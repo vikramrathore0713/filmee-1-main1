@@ -15,9 +15,13 @@ View your app in AI Studio: https://ai.studio/apps/drive/1SzJKjz9hFqfE-Q6qsuhuZ4
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Set `TMDB_KEY` in `.env.local` to your TMDB API key. If you use Gemini locally, also set `GEMINI_API_KEY`.
 3. Run the app:
    `npm run dev`
+
+## Deploy on Vercel
+
+Add `TMDB_KEY` to the project's Vercel environment variables for Production and Preview, then redeploy. The `/api/tmdb` serverless route keeps the key off the client and forwards only validated TMDB API paths.
 
 ## Run Mobile In Expo Go
 

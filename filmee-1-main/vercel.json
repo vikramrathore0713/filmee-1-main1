@@ -1,10 +1,6 @@
 {
     "rewrites": [
         {
-            "source": "/api/tmdb",
-            "destination": "https://us-central1-filmee-1-61498837-5c8e4.cloudfunctions.net/tmdbProxy"
-        },
-        {
             "source": "/(.*)",
             "destination": "/index.html"
         }
