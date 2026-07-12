@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import { DEFAULT_AVATAR, mockDb, TMDB_BACKDROP_BASE } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
@@ -25,11 +25,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const [isSpoiler, setIsSpoiler] = useState(false);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
     const submissionLockRef = useRef(false);
-    const dialogRef = useRef<HTMLDivElement>(null);
-    const closeButtonRef = useRef<HTMLButtonElement>(null);
-    const previouslyFocusedRef = useRef<HTMLElement | null>(null);
     const onCloseRef = useRef(onClose);
-    const titleId = useId();
     onCloseRef.current = onClose;
 
     const handleRequestClose = useCallback(() => {
@@ -89,60 +85,6 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         existingReview?.isSpoiler,
     ]);
 
-    useEffect(() => {
-        if (!isOpen) return;
-
-        previouslyFocusedRef.current = document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : null;
-
-        const focusFrame = window.requestAnimationFrame(() => {
-            closeButtonRef.current?.focus({ preventScroll: true });
-        });
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                handleRequestClose();
-                return;
-            }
-
-            if (event.key !== 'Tab' || !dialogRef.current) return;
-
-            const focusable: HTMLElement[] = [];
-            dialogRef.current.querySelectorAll<HTMLElement>(
-                'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-            ).forEach((element) => {
-                if (element.getClientRects().length > 0) focusable.push(element);
-            });
-
-            if (focusable.length === 0) {
-                event.preventDefault();
-                return;
-            }
-
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            const activeElement = document.activeElement;
-
-            if (event.shiftKey && (activeElement === first || !dialogRef.current.contains(activeElement))) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && (activeElement === last || !dialogRef.current.contains(activeElement))) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-
-        document.addEventListener('keydown', handleKeyDown, true);
-        return () => {
-            window.cancelAnimationFrame(focusFrame);
-            document.removeEventListener('keydown', handleKeyDown, true);
-            previouslyFocusedRef.current?.focus({ preventScroll: true });
-        };
-    }, [isOpen, handleRequestClose]);
-
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (submissionLockRef.current) return;
@@ -196,19 +138,19 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const canSubmit = rating > 0 && Boolean(text.trim()) && !isSubmitting;
 
     return (
-        <Modal isOpen={isOpen} onClose={handleRequestClose} className="flex h-full w-full items-end justify-center sm:items-center sm:p-5" fullScreen>
+        <Modal
+            isOpen={isOpen}
+            onClose={handleRequestClose}
+            ariaLabel={existingReview ? 'Refine your review' : 'Share your take'}
+            className="flex h-full w-full items-end justify-center sm:items-center sm:p-5"
+            fullScreen
+        >
                 <ModalContent className="flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-2xl sm:border">
-                    <div
-                        ref={dialogRef}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby={titleId}
-                        className="flex min-h-0 flex-1 flex-col"
-                    >
-                    <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur-2xl sm:px-5 sm:py-3">
+                    <div className="flex min-h-0 flex-1 flex-col">
+                    <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/90 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur-2xl sm:px-5 sm:py-3">
                         <div className="min-w-0">
-                            <span className="section-eyebrow !text-cinema-cyan">Review studio</span>
-                            <h3 id={titleId} className="mt-1 truncate text-lg font-extrabold text-foreground">
+                            <span className="section-eyebrow hidden !text-cinema-cyan sm:block">Review studio</span>
+                            <h3 className="truncate text-base font-extrabold text-foreground sm:mt-1 sm:text-lg">
                                 {existingReview ? 'Refine your review' : 'Share your take'}
                             </h3>
                         </div>
@@ -218,7 +160,6 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                             size="icon"
                             onClick={handleRequestClose}
                             disabled={isSubmitting}
-                            ref={closeButtonRef}
                             aria-label="Close review editor"
                             className="pressable h-11 w-11 shrink-0 text-muted-foreground hover:text-foreground"
                         >
@@ -227,7 +168,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                     </header>
 
                     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-                        <div className="min-h-0 flex-1 overflow-y-auto bg-background/45 px-3 py-4 sm:px-5 sm:py-5">
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background/45 px-2 py-2 sm:px-5 sm:py-5">
                             <ReviewComposerSurface
                                 movie={{
                                     title: movie.title,
@@ -249,7 +190,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                             />
                         </div>
 
-                        <div className="z-20 flex shrink-0 items-center justify-between gap-4 border-t border-border bg-card/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-2xl sm:px-5 sm:pb-4">
+                        <div className="z-20 flex shrink-0 items-center justify-between gap-4 border-t border-border bg-card/95 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur-2xl sm:px-5 sm:pb-4 sm:pt-3">
                             <p className="hidden text-xs font-bold text-muted-foreground sm:block">
                                 {rating === 0 ? 'Choose a verdict to continue' : text.trim() ? 'Ready when you are.' : 'Add your perspective to continue'}
                             </p>
@@ -257,7 +198,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                                 type="submit"
                                 variant="primary"
                                 disabled={!canSubmit}
-                                className="pressable h-12 w-full rounded-xl px-7 font-extrabold sm:ml-auto sm:w-auto sm:min-w-[10.5rem]"
+                                className="pressable h-11 w-full rounded-xl px-7 font-extrabold sm:ml-auto sm:h-12 sm:w-auto sm:min-w-[10.5rem]"
                             >
                                 {isSubmitting ? (
                                     <>

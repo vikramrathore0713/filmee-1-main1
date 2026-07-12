@@ -69,15 +69,23 @@ export default function LandingPage() {
     if (!checkingAuth) navigate("/welcome");
   };
 
+  const landscapeShelfMovies =
+    showcaseMovies.length >= 5 ? showcaseMovies.slice(3, 5) : showcaseMovies.slice(0, 2);
+
   return (
-    <div className="dark relative min-h-dvh overflow-x-clip bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
-      <header className="relative z-50 h-14 bg-[#080d18]/40 backdrop-blur-xl sm:h-20">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center px-5 sm:px-8 lg:px-12 xl:px-16">
-          <Logo size="h-8 sm:h-9" className="text-[15px] text-[#f5f1e8] sm:text-base" />
+    <div className="dark relative h-screen h-svh overflow-hidden bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(130,102,224,0.16)_0%,rgba(90,71,164,0.07)_38%,transparent_72%)] lg:hidden"
+        aria-hidden="true"
+      />
+
+      <header className="relative z-50 h-16 bg-[#080d18]/40 backdrop-blur-xl sm:h-20 [@media(max-height:540px)]:h-14">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
+          <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f5f1e8] sm:text-base [@media(max-height:540px)]:text-[15px]" />
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid min-h-[calc(100dvh-3.5rem)] max-w-[1440px] content-center items-center gap-3 px-5 pb-4 pt-2 sm:min-h-[calc(100dvh-5rem)] sm:gap-6 sm:px-8 sm:pb-10 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2">
+      <main className="relative z-10 mx-auto grid h-[calc(100svh-4rem)] min-h-0 max-w-[1440px] content-start items-center gap-3 overflow-hidden px-4 pb-3 pt-3 sm:h-[calc(100svh-5rem)] sm:content-center sm:gap-6 sm:px-8 sm:pb-10 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:h-[calc(100svh-3.5rem)] [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1">
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -90,22 +98,22 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <h1 className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem]">
+          <h1 className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
             Movies are better <span className="italic text-[#a99fff]">together.</span>
           </h1>
 
-          <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aeb8c8] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px]">
+          <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aeb8c8] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px] [@media(max-height:540px)]:!mt-1.5 [@media(max-height:540px)]:!text-xs [@media(max-height:540px)]:leading-4">
             Social media meets movie lovers, share what you think, and find your people.
           </p>
 
-          <div className="mx-auto mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 lg:mx-0 lg:mt-8 lg:max-w-none lg:flex [@media(max-height:700px)]:mt-3">
+          <div className="mx-auto mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 lg:mx-0 lg:mt-8 lg:max-w-none lg:flex [@media(max-height:700px)]:mt-3 [@media(max-height:540px)]:!mt-2">
             <Button
               type="button"
               onClick={createAccount}
               size="lg"
               disabled={checkingAuth}
               aria-busy={checkingAuth}
-              className="h-12 w-full rounded-full border border-[#f5f1e8] !bg-[#f5f1e8] px-3 text-xs font-extrabold !text-[#080d18] shadow-[0_14px_40px_rgba(0,0,0,0.24)] hover:!bg-white sm:h-14 sm:min-w-48 sm:px-6 sm:text-sm lg:w-auto [@media(max-height:700px)]:h-11"
+              className="h-12 w-full rounded-full border border-[#f5f1e8] !bg-[#f5f1e8] px-3 text-xs font-extrabold !text-[#080d18] shadow-[0_14px_40px_rgba(0,0,0,0.24)] hover:!bg-white sm:h-14 sm:min-w-48 sm:px-6 sm:text-sm lg:w-auto [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
             >
               {checkingAuth ? (
                 <>
@@ -122,7 +130,7 @@ export default function LandingPage() {
               onClick={() => navigate("/login")}
               size="lg"
               variant="ghost"
-              className="h-12 w-full rounded-full border border-white/[0.12] bg-white/[0.025] px-3 text-xs font-bold !text-[#f5f1e8] hover:border-white/25 hover:bg-white/[0.07] sm:h-14 sm:w-auto sm:px-6 sm:text-sm [@media(max-height:700px)]:h-11"
+              className="h-12 w-full rounded-full border border-white/[0.12] bg-white/[0.025] px-3 text-xs font-bold !text-[#f5f1e8] hover:border-white/25 hover:bg-white/[0.07] sm:h-14 sm:w-auto sm:px-6 sm:text-sm [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
             >
               Sign in
             </Button>
@@ -131,6 +139,29 @@ export default function LandingPage() {
         </motion.section>
 
         <LandingPosterRail movies={showcaseMovies} isLoading={showcaseLoading} />
+
+        <div
+          className="order-3 mx-auto grid w-full max-w-md grid-cols-2 gap-2 lg:hidden [@media(max-height:540px)]:mt-1 [@media(max-height:460px)]:hidden"
+          aria-hidden="true"
+        >
+          {landscapeShelfMovies.length > 0
+            ? landscapeShelfMovies.map((movie) => (
+                <img
+                  key={`landscape-shelf-${movie.id}`}
+                  src={movie.backdrop || movie.poster}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="aspect-video w-full rounded-xl border border-white/[0.1] object-cover shadow-[0_16px_34px_rgba(0,0,0,0.34)]"
+                />
+              ))
+            : Array.from({ length: 2 }, (_, index) => (
+                <span
+                  key={`landscape-shelf-placeholder-${index}`}
+                  className="aspect-video w-full rounded-xl border border-white/[0.1] bg-gradient-to-br from-[#b9a4ff] via-[#6552ac] to-[#182338] shadow-[0_16px_34px_rgba(0,0,0,0.3)]"
+                />
+              ))}
+        </div>
       </main>
     </div>
   );

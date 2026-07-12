@@ -308,9 +308,9 @@ export const fetchNewsSnapshot = async (region: NewsRegion): Promise<CachedNews 
         return {
             timestamp: Number.isFinite(generatedAt)
                 ? generatedAt
-                : Number.isFinite(lastModified)
-                    ? lastModified
-                    : newestArticleTimestamp,
+                : newestArticleTimestamp > 0
+                    ? newestArticleTimestamp
+                    : lastModified,
             data: articles,
         };
     } catch {

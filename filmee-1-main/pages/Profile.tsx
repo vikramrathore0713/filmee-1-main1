@@ -724,18 +724,23 @@ export default function ProfilePage() {
                                             />
                                         )}
 
-                                        <div className="relative flex flex-col items-center gap-1.5 sm:flex-row sm:justify-center">
-                                            <Icon className={`h-[18px] w-[18px] transition-colors duration-300 ${isActive ? 'text-primary' : 'text-muted-foreground'
-                                                }`} />
+                                        <div className="relative flex flex-col items-center justify-center gap-1.5">
+                                            <span className="relative grid h-6 w-7 place-items-center">
+                                                <Icon className={`h-[18px] w-[18px] transition-colors duration-300 ${isActive ? 'text-primary' : 'text-muted-foreground'
+                                                    }`} />
+                                                {section.count !== undefined && (
+                                                    <span
+                                                        className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-primary px-1 text-[8px] font-black leading-none text-primary-foreground shadow-sm tabular-nums"
+                                                        aria-hidden="true"
+                                                    >
+                                                        {section.count > 99 ? '99+' : section.count}
+                                                    </span>
+                                                )}
+                                            </span>
                                             <span className={`text-[10px] font-extrabold tracking-tight transition-colors duration-300 sm:text-xs ${isActive ? 'text-foreground' : 'text-muted-foreground'
                                                 }`}>
                                                 {section.label}
                                             </span>
-                                            {section.count !== undefined && (
-                                                <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black tabular-nums ${isActive ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                                                    {section.count}
-                                                </span>
-                                            )}
                                         </div>
                                     </motion.button>
                                 );

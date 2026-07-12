@@ -105,7 +105,7 @@ export default function Review() {
     const actionLabel = reviewToEdit ? 'Update' : 'Post';
 
     return (
-        <div className="relative isolate flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground">
+        <div className="relative isolate flex h-dvh min-h-[100svh] flex-col overflow-x-clip overflow-y-hidden bg-background text-foreground">
             {displayMovie.backdrop && (
                 <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
                     <img src={displayMovie.backdrop} alt="" className="h-[65vh] w-full object-cover opacity-[0.16] blur-[1px] dark:opacity-[0.22]" />
@@ -114,8 +114,8 @@ export default function Review() {
                 </div>
             )}
 
-            <header className="sticky top-0 z-30 border-b border-border/80 bg-background/80 backdrop-blur-2xl">
-                <div className="mx-auto grid min-h-16 w-full max-w-[72rem] grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 sm:px-5">
+            <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-background/80 backdrop-blur-2xl">
+                <div className="mx-auto grid min-h-14 w-full max-w-[72rem] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:min-h-16 sm:gap-3 sm:px-5">
                     <button
                         type="button"
                         onClick={() => navigate(-1)}
@@ -137,7 +137,7 @@ export default function Review() {
                         onClick={handleSubmit}
                         variant="primary"
                         disabled={!canSubmit}
-                        className="h-10 justify-self-end rounded-xl px-4 sm:min-w-[6.5rem]"
+                        className="h-11 justify-self-end rounded-xl px-3 sm:min-w-[6.5rem] sm:px-4"
                     >
                         {isSubmitting ? (
                             <>
@@ -154,7 +154,7 @@ export default function Review() {
                 </div>
             </header>
 
-            <main className="relative mx-auto w-full max-w-[72rem] flex-1 px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-5 sm:pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pt-6 lg:pb-8 lg:pt-8">
+            <main className="relative mx-auto min-h-0 w-full max-w-[72rem] flex-1 overflow-y-auto overscroll-contain px-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:pt-3 lg:pb-6 lg:pt-5">
                 <ReviewComposerSurface
                     movie={displayMovie}
                     rating={rating}
