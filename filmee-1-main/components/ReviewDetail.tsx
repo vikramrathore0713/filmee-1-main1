@@ -8,6 +8,7 @@ import { Dropdown } from './Dropdown';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { VerificationBadge } from './VerificationBadge';
 import { MentionText } from './MentionText';
+import { VerdictTag } from './VerdictTag';
 import {
     CommentAction,
     CommentActionDialog,
@@ -42,14 +43,6 @@ const buildCommentTree = (comments: Comment[]): CommentTreeNode[] => {
     sortChronologically(roots);
     return roots;
 };
-
-function ReviewRatingPill({ rating }: { rating: number }) {
-    if (rating === 1) return <span className="rounded-md bg-red-500 px-2.5 py-1 text-[10px] font-black tracking-[0.08em] text-white">TERRIBLE</span>;
-    if (rating === 2) return <span className="rounded-md bg-yellow-500 px-2.5 py-1 text-[10px] font-black tracking-[0.08em] text-black">ONE TIME WATCH</span>;
-    if (rating === 3) return <span className="rounded-md bg-green-500 px-2.5 py-1 text-[10px] font-black tracking-[0.08em] text-white">RECOMMENDED</span>;
-    if (rating === 4) return <span className="rounded-md bg-blue-600 px-2.5 py-1 text-[10px] font-black tracking-[0.08em] text-white">THIS IS CINEMA</span>;
-    return null;
-}
 
 export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: ReviewDetailProps) {
     const navigate = useNavigate();
@@ -351,11 +344,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
                         >
                             <img src={localReview.moviePoster} alt={localReview.movieTitle} className="h-24 w-16 shrink-0 rounded-lg border border-border object-cover" />
                             <div className="flex min-w-0 flex-1 flex-col justify-center">
-                                <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <h4 className="min-w-0 flex-1 truncate text-lg font-extrabold text-foreground">{localReview.movieTitle}</h4>
-                                    <div className="shrink-0"><ReviewRatingPill rating={localReview.rating} /></div>
-                                </div>
-                                <div className="flex items-center gap-2">
+                                <h4 className="truncate text-lg font-extrabold text-foreground">{localReview.movieTitle}</h4>
+                                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                    <VerdictTag rating={localReview.rating} variant="detail" />
                                     <span className="text-sm font-semibold text-cinema-blue/70">{localReview.movieYear}</span>
                                     {(localReview.rating === 0 || localReview.rating > 4) && (
                                         <div className="flex items-center gap-0.5">

@@ -1,10 +1,46 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AlertCircle, Check, CheckCircle2, Loader2, X } from 'lucide-react';
 import { DEFAULT_AVATAR, mockDb, TMDB_BACKDROP_BASE } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
 import { Movie, Review, User } from '../types';
 import { ReviewComposerSurface } from './ReviewComposerSurface';
+import { ConfirmationModal } from './ConfirmationModal';
+import { Logo } from './Logo';
 import { Button, Modal, ModalContent } from './ui';
+
+type ReviewDraft = {
+    rating: number;
+    text: string;
+    isSpoiler: boolean;
+};
+
+type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
+
+const getDraftKey = (movie: Movie) => `filmee:review-draft:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
+
+const readDraft = (key: string): ReviewDraft | null => {
+    try {
+        const parsed = JSON.parse(sessionStorage.getItem(key) || 'null') as Partial<ReviewDraft> | null;
+        if (!parsed || typeof parsed.text !== 'string') return null;
+        return {
+            text: parsed.text.slice(0, 3000),
+            rating: typeof parsed.rating === 'number' && parsed.rating >= 1 && parsed.rating <= 4 ? parsed.rating : 0,
+            isSpoiler: parsed.isSpoiler === true,
+        };
+    } catch {
+        return null;
+    }
+};
+
+const removeDraft = (key: string | null) => {
+    if (!key) return;
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // Storage can be unavailable in privacy-restricted browsers.
+    }
+};
 
 interface ReviewDialogProps {
     isOpen: boolean;
@@ -15,6 +51,8 @@ interface ReviewDialogProps {
 }
 
 export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewPosted }: ReviewDialogProps) {
+    const prefersReducedMotion = useReducedMotion();
+    const draftKey = existingReview ? null : getDraftKey(movie);
     const [rating, setRating] = useState(0);
     const [text, setText] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,14 +62,30 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     );
     const [isSpoiler, setIsSpoiler] = useState(false);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [submitState, setSubmitState] = useState<SubmitState>('idle');
+    const [errorMessage, setErrorMessage] = useState('');
+    const [showDraftRecovered, setShowDraftRecovered] = useState(false);
+    const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
+    const [initializedDraftKey, setInitializedDraftKey] = useState<string | null>(null);
     const submissionLockRef = useRef(false);
+    const successTimerRef = useRef<number | null>(null);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
+    const isDirty = existingReview
+        ? text !== (existingReview.text || '')
+            || rating !== (existingReview.rating || 0)
+            || isSpoiler !== Boolean(existingReview.isSpoiler)
+        : Boolean(text || rating || isSpoiler);
+
     const handleRequestClose = useCallback(() => {
         if (submissionLockRef.current) return;
+        if (isDirty) {
+            setShowDiscardConfirmation(true);
+            return;
+        }
         onCloseRef.current();
-    }, []);
+    }, [isDirty]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -39,15 +93,21 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         let ignoreAsyncResponse = false;
         const knownMediaType = existingReview?.mediaType || (movie.media_type === 'tv' ? 'tv' : 'movie');
         const suppliedBackdrop = existingReview?.movieBackdrop || movie.backdrop || '';
+        const restoredDraft = draftKey ? readDraft(draftKey) : null;
 
         submissionLockRef.current = false;
         setIsSubmitting(false);
-        setRating(existingReview?.rating || 0);
-        setText(existingReview?.text || '');
+        setSubmitState('idle');
+        setErrorMessage('');
+        setShowDiscardConfirmation(false);
+        setRating(existingReview?.rating || restoredDraft?.rating || 0);
+        setText(existingReview?.text || restoredDraft?.text || '');
         setMovieBackdrop(suppliedBackdrop);
         setCurrentMediaType(knownMediaType);
-        setIsSpoiler(existingReview?.isSpoiler || false);
+        setIsSpoiler(existingReview?.isSpoiler || restoredDraft?.isSpoiler || false);
         setCurrentUser(null);
+        setShowDraftRecovered(Boolean(restoredDraft));
+        setInitializedDraftKey(draftKey);
 
         mockDb.getMe()
             .then((user) => {
@@ -83,22 +143,74 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         existingReview?.movieBackdrop,
         existingReview?.mediaType,
         existingReview?.isSpoiler,
+        draftKey,
     ]);
+
+    useEffect(() => {
+        if (!isOpen || !draftKey || initializedDraftKey !== draftKey || submitState === 'success') return;
+        try {
+            if (!text && rating === 0 && !isSpoiler) {
+                sessionStorage.removeItem(draftKey);
+            } else {
+                sessionStorage.setItem(draftKey, JSON.stringify({ text, rating, isSpoiler } satisfies ReviewDraft));
+            }
+        } catch {
+            // Draft recovery is an enhancement and must never block reviewing.
+        }
+    }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, submitState, text]);
+
+    useEffect(() => () => {
+        if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
+    }, []);
+
+    const clearTransientStatus = () => {
+        if (submitState === 'error') {
+            setSubmitState('idle');
+            setErrorMessage('');
+        }
+        setShowDraftRecovered(false);
+    };
+
+    const handleRatingChange = (nextRating: number) => {
+        clearTransientStatus();
+        setRating(nextRating);
+    };
+
+    const handleTextChange = (nextText: string) => {
+        clearTransientStatus();
+        setText(nextText);
+    };
+
+    const handleSpoilerChange = (nextIsSpoiler: boolean) => {
+        clearTransientStatus();
+        setIsSpoiler(nextIsSpoiler);
+    };
+
+    const handleDiscard = () => {
+        removeDraft(draftKey);
+        setInitializedDraftKey(null);
+        onCloseRef.current();
+    };
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (submissionLockRef.current) return;
         if (rating === 0) {
-            alert('Please select a rating');
+            setSubmitState('error');
+            setErrorMessage('Choose the verdict that best matches your experience.');
             return;
         }
         if (!text.trim()) {
-            alert('Please write a review');
+            setSubmitState('error');
+            setErrorMessage('Add a few words about what stayed with you.');
             return;
         }
 
         submissionLockRef.current = true;
         setIsSubmitting(true);
+        setSubmitState('submitting');
+        setErrorMessage('');
+        setShowDraftRecovered(false);
         try {
             if (existingReview) {
                 await mockDb.updateReview(existingReview.id, text, rating, movieBackdrop, currentMediaType, isSpoiler);
@@ -120,39 +232,61 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
             }
         } catch (error) {
             console.error('Failed to post review', error);
-            alert('Failed to post review. Please try again.');
             submissionLockRef.current = false;
             setIsSubmitting(false);
+            setSubmitState('error');
+            setErrorMessage('Your review could not be saved. Your draft is safe—please try again.');
             return;
         }
 
+        removeDraft(draftKey);
+        setSubmitState('success');
         try {
             onReviewPosted();
         } catch (error) {
             console.error('Review was saved, but the feed could not refresh', error);
         }
+        await new Promise<void>((resolve) => {
+            successTimerRef.current = window.setTimeout(resolve, prefersReducedMotion ? 450 : 750);
+        });
         onCloseRef.current();
     };
 
     const avatarSrc = currentUser?.profileImageUrl || existingReview?.userAvatar || DEFAULT_AVATAR;
     const canSubmit = rating > 0 && Boolean(text.trim()) && !isSubmitting;
+    const actionLabel = submitState === 'success'
+        ? (existingReview ? 'Changes saved' : 'Review posted')
+        : submitState === 'submitting'
+            ? (existingReview ? 'Updating…' : 'Posting…')
+            : rating === 0
+                ? 'Choose a verdict'
+                : !text.trim()
+                    ? 'Add your take'
+                    : existingReview ? 'Update review' : 'Post review';
+    const statusNotice = submitState === 'error'
+        ? { tone: 'error' as const, message: errorMessage }
+        : submitState === 'success'
+            ? { tone: 'success' as const, message: existingReview ? 'Your changes are saved.' : 'Your review is live.' }
+            : showDraftRecovered
+                ? { tone: 'recovered' as const, message: 'Your session draft was recovered.' }
+                : null;
 
     return (
-        <Modal
+        <>
+            <Modal
             isOpen={isOpen}
             onClose={handleRequestClose}
-            ariaLabel={existingReview ? 'Refine your review' : 'Share your take'}
+            ariaLabel={existingReview ? 'Refine your review' : `Review ${movie.title}`}
             className="flex h-full w-full items-end justify-center sm:items-center sm:p-5"
             fullScreen
         >
                 <ModalContent className="flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-auto sm:max-h-[94vh] sm:max-w-3xl sm:rounded-2xl sm:border">
                     <div className="flex min-h-0 flex-1 flex-col">
-                    <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/90 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur-2xl sm:px-5 sm:py-3">
-                        <div className="min-w-0">
-                            <span className="section-eyebrow hidden !text-cinema-cyan sm:block">Review studio</span>
-                            <h3 className="truncate text-base font-extrabold text-foreground sm:mt-1 sm:text-lg">
-                                {existingReview ? 'Refine your review' : 'Share your take'}
-                            </h3>
+                    <header className="relative z-10 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-card/90 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur-2xl sm:px-5 sm:py-3">
+                        <div aria-hidden="true" />
+                        <div className="flex items-center justify-center">
+                            <h3 className="sr-only">{existingReview ? `Refine your review of ${movie.title}` : `Review ${movie.title}`}</h3>
+                            <Logo size="h-8" compact />
                         </div>
                         <Button
                             type="button"
@@ -161,7 +295,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                             onClick={handleRequestClose}
                             disabled={isSubmitting}
                             aria-label="Close review editor"
-                            className="pressable h-11 w-11 shrink-0 text-muted-foreground hover:text-foreground"
+                            className="pressable h-11 w-11 shrink-0 justify-self-end text-muted-foreground hover:text-foreground"
                         >
                             <X className="h-5 w-5" aria-hidden="true" />
                         </Button>
@@ -169,6 +303,28 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
 
                     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background/45 px-2 py-2 sm:px-5 sm:py-5">
+                            <AnimatePresence initial={false}>
+                                {statusNotice && (
+                                    <motion.div
+                                        initial={prefersReducedMotion ? false : { opacity: 0, y: -8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                                        role={statusNotice.tone === 'error' ? 'alert' : 'status'}
+                                        aria-live={statusNotice.tone === 'error' ? 'assertive' : 'polite'}
+                                        className={`mb-2 flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm font-bold shadow-sm sm:mb-3 ${statusNotice.tone === 'error'
+                                            ? 'border-red-400/35 bg-red-500/10 text-red-200'
+                                            : statusNotice.tone === 'success'
+                                                ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
+                                                : 'border-cinema-cyan/30 bg-cinema-cyan/[0.08] text-foreground'
+                                            }`}
+                                    >
+                                        {statusNotice.tone === 'error'
+                                            ? <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            : <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                                        <span>{statusNotice.message}</span>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                             <ReviewComposerSurface
                                 movie={{
                                     title: movie.title,
@@ -177,11 +333,11 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                                     backdrop: movieBackdrop,
                                 }}
                                 rating={rating}
-                                onRatingChange={setRating}
+                                onRatingChange={handleRatingChange}
                                 text={text}
-                                onTextChange={setText}
+                                onTextChange={handleTextChange}
                                 isSpoiler={isSpoiler}
-                                onSpoilerChange={setIsSpoiler}
+                                onSpoilerChange={handleSpoilerChange}
                                 avatarSrc={avatarSrc}
                                 displayName={currentUser?.displayName || existingReview?.userDisplayName}
                                 username={currentUser?.username || existingReview?.userUsername}
@@ -198,24 +354,46 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                                 type="submit"
                                 variant="primary"
                                 disabled={!canSubmit}
-                                className="pressable h-11 w-full rounded-xl px-7 font-extrabold sm:ml-auto sm:h-12 sm:w-auto sm:min-w-[10.5rem]"
+                                aria-label={actionLabel}
+                                className={`pressable h-11 w-full rounded-xl px-7 font-extrabold sm:ml-auto sm:h-12 sm:w-auto sm:min-w-[10.5rem] ${submitState === 'success' ? '!bg-emerald-500 !text-slate-950' : ''}`}
                             >
-                                {isSubmitting ? (
-                                    <>
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                                        {existingReview ? 'Updating...' : 'Posting...'}
-                                    </>
-                                ) : (
-                                    <>
-                                        <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                                        {existingReview ? 'Update Review' : 'Post Review'}
-                                    </>
-                                )}
+                                <AnimatePresence mode="wait" initial={false}>
+                                    <motion.span
+                                        key={actionLabel}
+                                        initial={prefersReducedMotion ? false : { opacity: 0, y: 5 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={prefersReducedMotion ? undefined : { opacity: 0, y: -5 }}
+                                        transition={{ duration: prefersReducedMotion ? 0 : 0.14 }}
+                                        className="flex items-center justify-center whitespace-nowrap"
+                                    >
+                                        {submitState === 'submitting' ? (
+                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                                        ) : submitState === 'success' ? (
+                                            <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                                        ) : (
+                                            <Check className="mr-2 h-4 w-4" aria-hidden="true" />
+                                        )}
+                                        {actionLabel}
+                                    </motion.span>
+                                </AnimatePresence>
                             </Button>
                         </div>
                     </form>
                     </div>
                 </ModalContent>
             </Modal>
+            <ConfirmationModal
+                isOpen={showDiscardConfirmation}
+                onClose={() => setShowDiscardConfirmation(false)}
+                onConfirm={handleDiscard}
+                title={existingReview ? 'Discard your changes?' : 'Discard this draft?'}
+                message={existingReview
+                    ? 'Your unsaved edits will be lost and the published review will stay unchanged.'
+                    : 'Your review draft will be removed from this session.'}
+                confirmText="Discard"
+                cancelText="Keep writing"
+                isDestructive
+            />
+        </>
     );
 }

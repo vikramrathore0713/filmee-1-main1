@@ -46,6 +46,18 @@ const colors = {
   danger: "#ff6b6b"
 };
 
+const reviewVerdictLabels: Readonly<Record<1 | 2 | 3 | 4, string>> = {
+  1: "Terrible",
+  2: "One-time watch",
+  3: "Recommended",
+  4: "This is cinema"
+};
+
+function reviewVerdictLabel(value: unknown): string | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 4) return null;
+  return reviewVerdictLabels[value as 1 | 2 | 3 | 4];
+}
+
 function relativeDate(value?: string) {
   if (!value) return "now";
   const date = new Date(value);
@@ -217,6 +229,8 @@ function MediaCard({ item, onPress }: { item: TmdbMedia; onPress: (item: TmdbMed
 }
 
 function FeedCard({ post }: { post: FeedPost }) {
+  const verdictLabel = reviewVerdictLabel(post.rating);
+
   return (
     <View style={styles.feedCard}>
       <View style={styles.feedHeader}>
@@ -233,7 +247,7 @@ function FeedCard({ post }: { post: FeedPost }) {
           {post.moviePoster && <Image source={{ uri: post.moviePoster }} style={styles.reviewPoster} />}
           <View style={styles.reviewMovieText}>
             <Text style={styles.reviewMovieTitle}>{post.movieTitle}</Text>
-            {typeof post.rating === "number" && <Text style={styles.mediaMeta}>{post.rating}/5 rating</Text>}
+            {verdictLabel && <Text style={styles.mediaMeta}>{verdictLabel}</Text>}
           </View>
         </View>
       )}

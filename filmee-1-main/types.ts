@@ -56,7 +56,7 @@ export interface Review {
   movieBackdrop?: string; // Added for large card display
   movieYear?: number;
   mediaType?: 'movie' | 'tv'; // Added for correct navigation
-  rating: number; // 0-5
+  rating: number; // Persisted review verdict: 1–4
 
   userId: string;
   userDisplayName: string;

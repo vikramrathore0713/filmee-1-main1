@@ -10,7 +10,7 @@ import { ReportModal } from './ReportModal';
 import { ExpandableText } from './ExpandableText';
 import { mockDb } from '../mockDb';
 import { MovieTag } from '../types';
-import { getReviewVerdict } from '../utils/reviewVerdict';
+import { VerdictTag } from './VerdictTag';
 
 interface GlassFeedCardProps {
     key?: any;
@@ -60,17 +60,6 @@ interface GlassFeedCardProps {
     onEdit?: () => void;
     onDelete?: () => void;
     onClick?: () => void;
-}
-
-function ReviewRatingPill({ rating }: { rating: number }) {
-    const verdict = getReviewVerdict(rating);
-    if (!verdict) return null;
-
-    return (
-        <span className={`rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.11em] ${verdict.className}`}>
-            {verdict.label}
-        </span>
-    );
 }
 
 export function GlassFeedCard({
@@ -304,11 +293,13 @@ export function GlassFeedCard({
                                                 />
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                                    <h4 className="min-w-0 flex-1 text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-xl">{movie.title}</h4>
-                                                    <div className="shrink-0"><ReviewRatingPill rating={movie.rating} /></div>
+                                                <div className="min-w-0">
+                                                    <h4 className="text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-xl">{movie.title}</h4>
+                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                        <VerdictTag rating={movie.rating} />
+                                                        {movie.year && <span className="text-[11px] font-bold text-muted-foreground">{movie.year}</span>}
+                                                    </div>
                                                 </div>
-                                                {movie.year && <span className="mt-1.5 block text-[11px] font-bold text-muted-foreground">{movie.year}</span>}
                                             </div>
                                         </div>
 
