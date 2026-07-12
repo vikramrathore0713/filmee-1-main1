@@ -6,7 +6,7 @@ type Theme = 'dark' | 'light';
 
 interface ThemeContextType {
     theme: Theme;
-    setTheme: (theme: Theme) => void;
+    setTheme: (theme: Theme) => Promise<void>;
     toggleTheme: () => void;
 }
 
@@ -30,9 +30,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setThemeState(user.theme);
         } else {
             // Fallback to local storage if user not logged in or theme not set
-            const savedTheme = localStorage.getItem('theme') as Theme;
-            if (savedTheme) {
-                setThemeState(savedTheme);
+            try {
+                const savedTheme = localStorage.getItem('theme') as Theme;
+                if (savedTheme === 'dark' || savedTheme === 'light') {
+                    setThemeState(savedTheme);
+                }
+            } catch {
+                // Some browser privacy modes block storage; the in-memory default still works.
             }
         }
     }, [user]);
@@ -49,16 +53,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         localStorage.setItem('theme', newTheme);
 
         if (user) {
-            try {
-                await mockDb.updateUserTheme(user.id, newTheme);
-            } catch (error) {
+            void mockDb.updateUserTheme(user.id, newTheme).catch((error) => {
                 console.error("Failed to sync theme to backend", error);
-            }
+            });
         }
     };
 
     const toggleTheme = () => {
-        setTheme(theme === 'dark' ? 'light' : 'dark');
+        void setTheme(theme === 'dark' ? 'light' : 'dark');
     };
 
     return (

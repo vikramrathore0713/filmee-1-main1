@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './components/AuthProvider';
+import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
 import { ThemeProvider } from './components/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
@@ -52,23 +52,29 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/signup" element={<Signup />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
-                <Route path="/theme-selection" element={<ThemeSelection />} />
                 <Route path="/admin" element={<AdminDashboard />} />
 
-                <Route element={<Layout />}>
-                  <Route path="/home" element={<Home />} />
-                  <Route path="/search" element={<Search />} />
-                  <Route path="/notifications" element={<Notifications />} />
-                  <Route path="/profile" element={<Profile />} />
-                  <Route path="/videos" element={<Videos />} />
-                  <Route path="/news" element={<News />} />
-                  <Route path="/compose" element={<Compose />} />
-                  <Route path="/review" element={<Review />} />
-                  <Route path="/reply" element={<Reply />} />
+                <Route element={<AuthenticatedRoute />}>
+                  <Route path="/theme-selection" element={<ThemeSelection />} />
                 </Route>
 
-                {/* Public Profile - accessible without login */}
-                <Route path="/profile/:username" element={<Profile />} />
+                <Route element={<Layout />}>
+                  {/* Public profiles share the shell, but navigation is only shown to members. */}
+                  <Route path="/profile/:username" element={<Profile />} />
+
+                  <Route element={<AuthenticatedRoute />}>
+                    <Route path="/home" element={<Home />} />
+                    <Route path="/search" element={<Search />} />
+                    <Route path="/notifications" element={<Notifications />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/videos" element={<Videos />} />
+                    <Route path="/news" element={<News />} />
+                    <Route path="/compose" element={<Compose />} />
+                    <Route path="/review" element={<Review />} />
+                    {/* Backward-compatible entry point; new conversations open in-place. */}
+                    <Route path="/reply" element={<Reply />} />
+                  </Route>
+                </Route>
 
                 <Route path="/movie/:id" element={<MovieDetails />} />
                 <Route path="/tv/:id" element={<MovieDetails />} />

@@ -4,7 +4,7 @@ import { Button, Input } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { mockDb } from "../mockDb";
 import { motion } from "framer-motion";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { getCurrentMovieShowcase } from "../services/movieCatalogService";
 import { AuthShell } from "../components/AuthShell";
 
@@ -20,6 +20,7 @@ export default function Login() {
   const [resetMessage, setResetMessage] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [artworkUrl, setArtworkUrl] = useState(LOGIN_ARTWORK_FALLBACK);
@@ -182,7 +183,18 @@ export default function Login() {
                   <label htmlFor="login-password" className="text-xs font-semibold text-slate-300">Password</label>
                   <button type="button" onClick={() => { setIsResetMode(true); setError(''); }} className="inline-flex h-11 items-center px-1 text-xs font-semibold text-slate-400 underline underline-offset-4 hover:text-white">Forgot password?</button>
                 </div>
-                <Input id="login-password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                <div className="relative">
+                  <Input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] pr-12 text-base text-white placeholder:text-slate-600" required />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-400"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                  </button>
+                </div>
               </div>
 
               {error && <div role="alert" className="border-l-2 border-red-400 bg-red-400/8 px-4 py-3 text-sm text-red-200">{error}</div>}

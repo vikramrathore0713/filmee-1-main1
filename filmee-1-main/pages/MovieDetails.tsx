@@ -139,7 +139,11 @@ export default function MovieDetails() {
         if (!details || isUpdating) return;
         setIsUpdating(true);
         try {
-            await mockDb.toggleUserMovie(details, status);
+            const libraryMovie: Movie = {
+                ...details,
+                genres: details.genres?.map((genre) => genre.name),
+            };
+            await mockDb.toggleUserMovie(libraryMovie, status);
             const newStatus = await mockDb.getUserMovieStatus(details.id);
             setMovieStatus(newStatus);
         } finally {

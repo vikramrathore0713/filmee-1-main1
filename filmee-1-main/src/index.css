@@ -48,6 +48,17 @@
 
 @layer base {
   :root {
+    --app-navigation-height: 4rem;
+    --app-navigation-width: 4.75rem;
+    --app-navigation-inset: calc(var(--app-navigation-height) + env(safe-area-inset-bottom));
+    --app-content-bottom: calc(var(--app-navigation-inset) + 1.5rem);
+    --visual-viewport-height: 100dvh;
+    --visual-viewport-offset-top: 0px;
+    --z-header: 50;
+    --z-navigation: 100;
+    --z-modal-backdrop: 900;
+    --z-modal: 910;
+    --z-toast: 1100;
     --background: #f6f7fb;
     --foreground: #11131a;
     --card: #ffffff;
@@ -195,9 +206,45 @@
   }
 
   @media (min-width: 64rem) {
-    .app-shell {
-      padding-left: 4.75rem;
+    .app-shell[data-navigation="true"] {
+      padding-left: var(--app-navigation-width);
     }
+
+    :root {
+      --app-content-bottom: 1.5rem;
+    }
+  }
+
+  .app-content-inset {
+    padding-bottom: var(--app-content-bottom);
+  }
+
+  .modal-viewport {
+    position: fixed;
+    top: var(--visual-viewport-offset-top);
+    right: 0;
+    left: 0;
+    height: var(--visual-viewport-height);
+    overscroll-behavior: none;
+  }
+
+  [data-modal-scroll] {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-viewport [data-fullscreen="true"] [data-modal-content] {
+    height: 100% !important;
+    max-height: 100% !important;
+  }
+
+  .safe-screen {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
   }
 
   .app-shell::before {

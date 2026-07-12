@@ -22,6 +22,7 @@ interface PointerGesture {
 const MOVE_THRESHOLD = 7;
 const INTERACTION_PAUSE_MS = 8_000;
 const TOUCH_PAUSE_MS = 2_500;
+const RESIZE_PAUSE_MS = 600;
 const DEFAULT_SPEED_PX_PER_SECOND = 30;
 
 function PosterArtwork({
@@ -108,9 +109,15 @@ export function LandingPosterRail({
   speedPixelsPerSecond = DEFAULT_SPEED_PX_PER_SECOND,
 }: LandingPosterRailProps) {
   const navigate = useNavigate();
-  const prefersReducedMotion = Boolean(useReducedMotion());
+  // Framer's hook may report its initial value one render late in some WebViews.
+  // Read the native query as well so autoplay never starts for reduced-motion users.
+  const prefersReducedMotion = Boolean(useReducedMotion()) || (
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   const railRef = useRef<HTMLDivElement>(null);
   const sequenceRef = useRef<HTMLDivElement>(null);
+  const sequenceWidthRef = useRef(0);
+  const positionRef = useRef(0);
   const gestureRef = useRef<PointerGesture | null>(null);
   const suppressClickUntilRef = useRef(0);
   const cooldownTimerRef = useRef<number | undefined>(undefined);
@@ -149,17 +156,40 @@ export function LandingPosterRail({
   }, []);
 
   useEffect(() => {
-    if (railRef.current) railRef.current.scrollLeft = 0;
+    // A background catalog refresh must not visibly snap the strip back to zero.
+    // Keep the current position and let the resize measurement normalize it.
+    positionRef.current = railRef.current?.scrollLeft ?? positionRef.current;
   }, [movieSequenceKey]);
 
+  useEffect(() => {
+    const rail = railRef.current;
+    const sequence = sequenceRef.current;
+    if (!rail || !sequence) return;
+
+    const updateMeasurements = () => {
+      const nextWidth = sequence.getBoundingClientRect().width;
+      if (nextWidth <= 0) return;
+
+      sequenceWidthRef.current = nextWidth;
+      positionRef.current = rail.scrollLeft % nextWidth;
+      rail.scrollLeft = positionRef.current;
+      startInteractionCooldown(RESIZE_PAUSE_MS);
+    };
+
+    updateMeasurements();
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(updateMeasurements);
+    observer.observe(sequence);
+    observer.observe(rail);
+    return () => observer.disconnect();
+  }, [movieSequenceKey, startInteractionCooldown]);
+
   const autoMovePaused =
-    isLoading ||
     movies.length === 0 ||
     !pageVisible ||
-    interactionCoolingDown;
-  const effectiveSpeed = prefersReducedMotion
-    ? Math.min(speedPixelsPerSecond, 18)
-    : speedPixelsPerSecond;
+    interactionCoolingDown ||
+    prefersReducedMotion;
 
   useEffect(() => {
     if (autoMovePaused) return;
@@ -171,14 +201,14 @@ export function LandingPosterRail({
     let previousTime = performance.now();
 
     const moveFilmStrip = (currentTime: number) => {
-      const sequenceWidth = sequenceRef.current?.offsetWidth ?? 0;
+      const sequenceWidth = sequenceWidthRef.current;
       const elapsed = Math.min(currentTime - previousTime, 100);
       previousTime = currentTime;
 
       if (sequenceWidth > 0) {
-        let nextScrollLeft = rail.scrollLeft + (elapsed / 1000) * effectiveSpeed;
-        if (nextScrollLeft >= sequenceWidth) nextScrollLeft %= sequenceWidth;
-        rail.scrollLeft = nextScrollLeft;
+        positionRef.current =
+          (positionRef.current + (elapsed / 1000) * speedPixelsPerSecond) % sequenceWidth;
+        rail.scrollLeft = positionRef.current;
       }
 
       animationFrame = window.requestAnimationFrame(moveFilmStrip);
@@ -186,13 +216,15 @@ export function LandingPosterRail({
 
     animationFrame = window.requestAnimationFrame(moveFilmStrip);
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [autoMovePaused, effectiveSpeed]);
+  }, [autoMovePaused, speedPixelsPerSecond]);
 
   const normalizeLoopPosition = () => {
     const rail = railRef.current;
-    const sequenceWidth = sequenceRef.current?.offsetWidth ?? 0;
-    if (!rail || sequenceWidth <= 0 || rail.scrollLeft < sequenceWidth) return;
-    rail.scrollLeft %= sequenceWidth;
+    const sequenceWidth = sequenceWidthRef.current;
+    if (!rail || sequenceWidth <= 0 || !interactionCoolingDown) return;
+
+    positionRef.current = Math.max(0, rail.scrollLeft) % sequenceWidth;
+    if (rail.scrollLeft >= sequenceWidth) rail.scrollLeft = positionRef.current;
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -227,7 +259,14 @@ export function LandingPosterRail({
 
     if (gesture.pointerType !== "mouse" || Math.abs(deltaX) <= Math.abs(deltaY)) return;
     event.preventDefault();
-    event.currentTarget.scrollLeft = gesture.startScrollLeft - deltaX;
+    const sequenceWidth = sequenceWidthRef.current;
+    let nextPosition = gesture.startScrollLeft - deltaX;
+    if (sequenceWidth > 0) {
+      while (nextPosition < 0) nextPosition += sequenceWidth;
+      nextPosition %= sequenceWidth;
+    }
+    positionRef.current = nextPosition;
+    event.currentTarget.scrollLeft = nextPosition;
   };
 
   const finishPointerGesture = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -255,7 +294,7 @@ export function LandingPosterRail({
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
 
     const rail = railRef.current;
-    const sequenceWidth = sequenceRef.current?.offsetWidth ?? 0;
+    const sequenceWidth = sequenceWidthRef.current;
     if (!rail || sequenceWidth <= 0) return;
 
     event.preventDefault();
@@ -265,6 +304,7 @@ export function LandingPosterRail({
     let target = rail.scrollLeft + direction * distance;
     if (target < 0) target = Math.max(0, sequenceWidth + target);
     if (target >= sequenceWidth) target %= sequenceWidth;
+    positionRef.current = target;
     rail.scrollTo({ left: target, behavior: "smooth" });
   };
 
@@ -302,7 +342,16 @@ export function LandingPosterRail({
           touchAction: "pan-x pan-y pinch-zoom",
         }}
       >
-        {isLoading ? (
+        {movies.length > 0 ? (
+          <>
+            <FilmSequence
+              movies={movies}
+              sequenceRef={sequenceRef}
+              onPosterClick={handlePosterClick}
+            />
+            <FilmSequence movies={movies} duplicate onPosterClick={handlePosterClick} />
+          </>
+        ) : isLoading ? (
           <div className="flex h-full shrink-0 items-center gap-2.5 pr-2.5 lg:gap-4 lg:pr-4">
             {Array.from({ length: 5 }, (_, index) => (
               <div
@@ -314,15 +363,6 @@ export function LandingPosterRail({
               </div>
             ))}
           </div>
-        ) : movies.length > 0 ? (
-          <>
-            <FilmSequence
-              movies={movies}
-              sequenceRef={sequenceRef}
-              onPosterClick={handlePosterClick}
-            />
-            <FilmSequence movies={movies} duplicate onPosterClick={handlePosterClick} />
-          </>
         ) : (
           <div className="flex h-full w-full items-center justify-center px-8 text-center text-sm font-semibold text-[#9aa6b8]">
             The movie showcase is taking a moment to load.

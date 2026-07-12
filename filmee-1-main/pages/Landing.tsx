@@ -8,6 +8,7 @@ import { Button } from "../components/ui";
 import { mockDb } from "../mockDb";
 import {
   getCurrentMovieShowcase,
+  getInitialMovieShowcase,
   type ShowcaseMovie,
 } from "../services/movieCatalogService";
 
@@ -15,7 +16,7 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>([]);
+  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialMovieShowcase);
   const [showcaseLoading, setShowcaseLoading] = useState(true);
   const reduceMotion = useReducedMotion();
 
@@ -46,24 +47,22 @@ export default function LandingPage() {
   }, [navigate, searchParams]);
 
   useEffect(() => {
-    if (checkingAuth) return;
-
-    let cancelled = false;
-    getCurrentMovieShowcase()
+    const controller = new AbortController();
+    getCurrentMovieShowcase({ signal: controller.signal, refresh: true })
       .then((movies) => {
-        if (!cancelled) setShowcaseMovies(movies);
+        if (!controller.signal.aborted) setShowcaseMovies(movies);
       })
       .catch((error) => {
-        console.error("Movie showcase failed to load", error);
+        if (!controller.signal.aborted) console.error("Movie showcase failed to load", error);
       })
       .finally(() => {
-        if (!cancelled) setShowcaseLoading(false);
+        if (!controller.signal.aborted) setShowcaseLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [checkingAuth]);
+  }, []);
 
   const createAccount = () => {
     if (!checkingAuth) navigate("/welcome");
@@ -73,19 +72,19 @@ export default function LandingPage() {
     showcaseMovies.length >= 5 ? showcaseMovies.slice(3, 5) : showcaseMovies.slice(0, 2);
 
   return (
-    <div className="dark relative h-screen h-svh overflow-hidden bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
+    <div className="dark relative min-h-screen min-h-[100svh] overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(130,102,224,0.16)_0%,rgba(90,71,164,0.07)_38%,transparent_72%)] lg:hidden"
         aria-hidden="true"
       />
 
-      <header className="relative z-50 h-16 bg-[#080d18]/40 backdrop-blur-xl sm:h-20 [@media(max-height:540px)]:h-14">
+      <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] bg-[#080d18]/40 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
         <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
           <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f5f1e8] sm:text-base [@media(max-height:540px)]:text-[15px]" />
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid h-[calc(100svh-4rem)] min-h-0 max-w-[1440px] content-start items-center gap-3 overflow-hidden px-4 pb-3 pt-3 sm:h-[calc(100svh-5rem)] sm:content-center sm:gap-6 sm:px-8 sm:pb-10 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:h-[calc(100svh-3.5rem)] [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1">
+      <main className="relative z-10 mx-auto grid min-h-[calc(100svh-4rem-env(safe-area-inset-top))] max-w-[1440px] content-start items-center gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:min-h-[calc(100svh-5rem-env(safe-area-inset-top))] sm:content-center sm:gap-6 sm:px-8 sm:pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1">
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}

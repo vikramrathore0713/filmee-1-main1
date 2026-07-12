@@ -27,7 +27,7 @@ export function Toast({ message, isVisible, onClose, duration = 2000 }: ToastPro
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 20, scale: 0.95 }}
                     transition={{ duration: 0.2, ease: 'easeOut' }}
-                    className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] px-4 w-full max-w-md"
+                    className="fixed bottom-[calc(var(--app-navigation-inset)+0.75rem)] left-1/2 z-[var(--z-toast)] w-full max-w-md -translate-x-1/2 px-4 lg:bottom-6"
                 >
                     <div className="bg-gradient-to-r from-green-600/95 to-green-500/95 backdrop-blur-sm text-white px-4 py-3 rounded-xl shadow-lg shadow-green-900/30 border border-green-400/30 flex items-center gap-3">
                         <CheckCircle className="w-5 h-5 text-green-200 flex-shrink-0" />

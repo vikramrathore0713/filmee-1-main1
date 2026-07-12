@@ -2,13 +2,18 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
 import { Check, Bookmark, Settings, LogOut, Camera, Trash2, Users, RefreshCw, Lock, Instagram, Film } from "lucide-react";
-import { Button } from "../components/ui";
+import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
-import { User, Dialog, UserMovie, Review, Prediction } from "../types";
-import { motion, AnimatePresence } from "framer-motion";
+import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, ConversationTarget } from "../types";
+import { motion } from "framer-motion";
 
 import { TweetDetail } from "../components/TweetDetail";
 import { ReviewDetail } from "../components/ReviewDetail";
+import {
+    ConversationComposer,
+    conversationTargetFromDialog,
+    conversationTargetFromReview,
+} from "../components/ConversationComposer";
 import { ProfileSettingsModal } from "../components/ProfileSettingsModal";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { CineMatchModals } from "../components/CineMatchModals";
@@ -57,6 +62,7 @@ export default function ProfilePage() {
     // Edit State
     const [isComposeOpen, setIsComposeOpen] = useState(false);
     const [dialogToEdit, setDialogToEdit] = useState<Dialog | null>(null);
+    const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
 
     const [confirmationModal, setConfirmationModal] = useState<{
         isOpen: boolean;
@@ -354,6 +360,22 @@ export default function ProfilePage() {
                 setDataVersion(v => v + 1);
             }
         });
+    };
+
+    const updateCommentCount = (contentType: ConversationContentType, contentId: string, delta: number) => {
+        const updateCount = <T extends { id: string; comments?: number }>(item: T): T => (
+            item.id === contentId
+                ? { ...item, comments: Math.max(0, (item.comments || 0) + delta) }
+                : item
+        );
+
+        if (contentType === 'dialog') {
+            setDialogs((items) => items.map(updateCount));
+            setTweetDetailData((item) => item ? updateCount(item) : item);
+        } else {
+            setReviews((items) => items.map(updateCount));
+            setReviewDetailData((item) => item ? updateCount(item) : item);
+        }
     };
 
     const handleDeletePrediction = async (predictionId: string) => {
@@ -810,7 +832,7 @@ export default function ProfilePage() {
                                                 await mockDb.toggleDialogRepost(d.id);
                                                 setDataVersion(v => v + 1);
                                             }}
-                                            onComment={isGuest ? undefined : () => navigate('/reply', { state: { replyingTo: d } })}
+                                            onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
                                             onUserClick={() => navigate(`/profile/${d.username}`)}
                                             onClick={isGuest ? undefined : () => setTweetDetailData(d)}
                                             onEdit={isOwnProfile && !isGuest && !d.isPrediction ? () => {
@@ -865,22 +887,7 @@ export default function ProfilePage() {
                                         isSpoiler={r.isSpoiler}
                                         onLike={isGuest ? undefined : async () => await mockDb.toggleReviewLike(r.id)}
                                         onRetweet={isGuest ? undefined : async () => await mockDb.toggleReviewRepost(r.id)}
-                                        onComment={isGuest ? undefined : () => {
-                                            const d: Dialog = {
-                                                id: r.id,
-                                                user: r.userDisplayName,
-                                                username: r.userUsername,
-                                                userAvatar: r.userAvatar,
-                                                text: r.text,
-                                                createdAt: r.createdAt,
-                                                likes: r.likes,
-                                                comments: r.comments,
-                                                reposts: r.reposts,
-                                                likedBy: r.likedBy,
-                                                repostedBy: r.repostedBy
-                                            };
-                                            navigate('/reply', { state: { replyingTo: d } });
-                                        }}
+                                        onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview(r))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
                                         onClick={isGuest ? undefined : () => setReviewDetailData(r)}
@@ -1121,11 +1128,19 @@ export default function ProfilePage() {
                 isOpen={!!tweetDetailData}
                 onClose={() => setTweetDetailData(null)}
                 tweet={tweetDetailData}
+                onCommentCountChange={(contentId, delta) => updateCommentCount('dialog', contentId, delta)}
             />
             <ReviewDetail
                 isOpen={!!reviewDetailData}
                 onClose={() => setReviewDetailData(null)}
                 review={reviewDetailData}
+                onCommentCountChange={(contentId, delta) => updateCommentCount('review', contentId, delta)}
+            />
+            <ConversationComposer
+                isOpen={!!conversationTarget}
+                target={conversationTarget}
+                onClose={() => setConversationTarget(null)}
+                onOptimisticCountChange={(delta, target) => updateCommentCount(target.contentType, target.contentId, delta)}
             />
             {user && (
                 <ProfileSettingsModal
@@ -1175,24 +1190,13 @@ export default function ProfilePage() {
                 />
             )}
 
-            {/* Followers Modal */}
-            <AnimatePresence>
-                {isFollowersModalOpen && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-                        onClick={() => setIsFollowersModalOpen(false)}
-                    >
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                            className="bg-card border border-border rounded-2xl w-full max-w-md max-h-[70vh] overflow-hidden"
-                            onClick={(e) => e.stopPropagation()}
-                        >
+            <Modal
+                isOpen={isFollowersModalOpen}
+                onClose={() => setIsFollowersModalOpen(false)}
+                ariaLabel="Followers"
+                className="max-w-md"
+            >
+                        <ModalContent className="max-h-[min(42rem,80dvh)] w-full max-w-md rounded-2xl bg-card">
                             <div className="p-4 border-b border-border flex items-center justify-between">
                                 <h2 className="text-lg font-bold text-foreground">Followers</h2>
                                 <button
@@ -1204,7 +1208,7 @@ export default function ProfilePage() {
                                     <span className="text-muted-foreground text-xl">&times;</span>
                                 </button>
                             </div>
-                            <div className="overflow-y-auto max-h-[calc(70vh-60px)]">
+                            <div className="max-h-[calc(min(42rem,80dvh)-4.75rem)] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
                                 {isGuest ? (
                                     <div className="p-4">
                                         <SignupCTA variant="locked" message="Sign up to see followers" />
@@ -1241,10 +1245,8 @@ export default function ProfilePage() {
                                     </div>
                                 )}
                             </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                        </ModalContent>
+            </Modal>
         </div>
     );
 }

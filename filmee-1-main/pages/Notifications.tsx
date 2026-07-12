@@ -8,6 +8,7 @@ import { mockDb } from "../mockDb";
 import { Notification } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getNotificationPresentation } from "../utils/notificationPresentation";
+import { useAuth } from "../components/AuthProvider";
 
 const NOTIFICATION_BATCH_SIZE = 20;
 
@@ -93,29 +94,42 @@ function NotificationRow({ notification, index, onOpenSender, onOpenNotification
 
 export default function Notifications() {
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [loading, setLoading] = useState(true);
     const [visibleCount, setVisibleCount] = useState(NOTIFICATION_BATCH_SIZE);
     const [liveAnnouncement, setLiveAnnouncement] = useState('');
-    const userIdRef = useRef<string | null>(null);
     const previousUnreadCount = useRef<number | null>(null);
+    const markedInitialSnapshotRef = useRef(false);
 
     useEffect(() => {
         let unsubscribe: (() => void) | undefined;
         let active = true;
+        markedInitialSnapshotRef.current = false;
+        setLoading(true);
 
-        const subscribe = async () => {
-            const user = await mockDb.getMe();
-            if (!active) return;
-            if (!user) {
-                navigate('/');
-                return;
-            }
-
-            userIdRef.current = user.id;
+        const subscribe = () => {
+            if (!user) return;
             unsubscribe = mockDb.subscribeToNotifications(user.id, (nextNotifications) => {
                 if (!active) return;
-                setNotifications(nextNotifications);
+
+                const isInitialSnapshot = !markedInitialSnapshotRef.current;
+                if (isInitialSnapshot) {
+                    markedInitialSnapshotRef.current = true;
+                    const hasUnread = nextNotifications.some(notification => !notification.read);
+                    setNotifications(hasUnread
+                        ? nextNotifications.map(notification => ({ ...notification, read: true }))
+                        : nextNotifications);
+
+                    if (hasUnread) {
+                        window.dispatchEvent(new Event('filmee:notifications-read'));
+                        void mockDb.markNotificationsAsRead(user.id).catch(error => {
+                            console.error('[Notifications] Unable to mark notifications as read', error);
+                        });
+                    }
+                } else {
+                    setNotifications(nextNotifications);
+                }
                 setLoading(false);
             });
         };
@@ -125,9 +139,8 @@ export default function Notifications() {
         return () => {
             active = false;
             unsubscribe?.();
-            if (userIdRef.current) mockDb.markNotificationsAsRead(userIdRef.current);
         };
-    }, [navigate]);
+    }, [user]);
 
     const unreadCount = notifications.filter((notification) => !notification.read).length;
 
@@ -205,7 +218,7 @@ export default function Notifications() {
     };
 
     return (
-        <div className="min-h-[100dvh] bg-background pb-32 text-foreground">
+        <div className="app-content-inset min-h-[100dvh] bg-background text-foreground">
             <GlassHeader />
 
             <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-8 sm:pt-10">

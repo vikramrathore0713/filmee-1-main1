@@ -3,6 +3,110 @@ import { Dialog as HeadlessDialog } from "@headlessui/react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
+interface ScrollLockSnapshot {
+  scrollY: number;
+  body: Partial<Record<'overflow' | 'position' | 'top' | 'right' | 'left' | 'width' | 'paddingRight', string>>;
+  rootOverflow: string;
+  rootOverscrollBehavior: string;
+  viewportHeight: string;
+  viewportOffsetTop: string;
+}
+
+let modalLockDepth = 0;
+let modalSequence = 0;
+let scrollLockSnapshot: ScrollLockSnapshot | null = null;
+let removeViewportListeners: (() => void) | null = null;
+
+function updateVisualViewportVariables() {
+  const viewport = window.visualViewport;
+  document.documentElement.style.setProperty('--visual-viewport-height', viewport ? `${viewport.height}px` : '100dvh');
+  document.documentElement.style.setProperty('--visual-viewport-offset-top', viewport ? `${viewport.offsetTop}px` : '0px');
+}
+
+function preventBackgroundTouchMove(event: TouchEvent) {
+  const target = event.target;
+  if (target instanceof Element && target.closest('[data-modal-scroll]')) return;
+  event.preventDefault();
+}
+
+function lockDocumentScroll() {
+  modalLockDepth += 1;
+  if (modalLockDepth > 1) return;
+
+  const body = document.body;
+  const root = document.documentElement;
+  const scrollY = window.scrollY;
+  scrollLockSnapshot = {
+    scrollY,
+    body: {
+      overflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      right: body.style.right,
+      left: body.style.left,
+      width: body.style.width,
+      paddingRight: body.style.paddingRight,
+    },
+    rootOverflow: root.style.overflow,
+    rootOverscrollBehavior: root.style.overscrollBehavior,
+    viewportHeight: root.style.getPropertyValue('--visual-viewport-height'),
+    viewportOffsetTop: root.style.getPropertyValue('--visual-viewport-offset-top'),
+  };
+
+  const scrollbarWidth = window.innerWidth - root.clientWidth;
+  body.style.overflow = 'hidden';
+  body.style.position = 'fixed';
+  body.style.top = `-${scrollY}px`;
+  body.style.right = '0';
+  body.style.left = '0';
+  body.style.width = '100%';
+  if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+  root.style.overflow = 'hidden';
+  root.style.overscrollBehavior = 'none';
+
+  updateVisualViewportVariables();
+  const viewport = window.visualViewport;
+  viewport?.addEventListener('resize', updateVisualViewportVariables);
+  viewport?.addEventListener('scroll', updateVisualViewportVariables);
+  removeViewportListeners = () => {
+    viewport?.removeEventListener('resize', updateVisualViewportVariables);
+    viewport?.removeEventListener('scroll', updateVisualViewportVariables);
+  };
+  document.addEventListener('touchmove', preventBackgroundTouchMove, { passive: false });
+}
+
+function unlockDocumentScroll() {
+  modalLockDepth = Math.max(0, modalLockDepth - 1);
+  if (modalLockDepth > 0 || !scrollLockSnapshot) return;
+
+  const snapshot = scrollLockSnapshot;
+  scrollLockSnapshot = null;
+  removeViewportListeners?.();
+  removeViewportListeners = null;
+  document.removeEventListener('touchmove', preventBackgroundTouchMove);
+
+  const body = document.body;
+  const root = document.documentElement;
+  body.style.overflow = snapshot.body.overflow ?? '';
+  body.style.position = snapshot.body.position ?? '';
+  body.style.top = snapshot.body.top ?? '';
+  body.style.right = snapshot.body.right ?? '';
+  body.style.left = snapshot.body.left ?? '';
+  body.style.width = snapshot.body.width ?? '';
+  body.style.paddingRight = snapshot.body.paddingRight ?? '';
+  root.style.overflow = snapshot.rootOverflow;
+  root.style.overscrollBehavior = snapshot.rootOverscrollBehavior;
+  if (snapshot.viewportHeight) root.style.setProperty('--visual-viewport-height', snapshot.viewportHeight);
+  else root.style.removeProperty('--visual-viewport-height');
+  if (snapshot.viewportOffsetTop) root.style.setProperty('--visual-viewport-offset-top', snapshot.viewportOffsetTop);
+  else root.style.removeProperty('--visual-viewport-offset-top');
+
+  const previousScrollBehavior = root.style.scrollBehavior;
+  root.style.scrollBehavior = 'auto';
+  window.scrollTo({ top: snapshot.scrollY, left: 0, behavior: 'auto' });
+  root.style.scrollBehavior = previousScrollBehavior;
+}
+
 // --- UTILS ---
 export function cn(...classes: (string | undefined | null | false)[]) {
   return classes.filter(Boolean).join(" ");
@@ -146,21 +250,31 @@ export function Modal({
   fullScreen,
   ariaLabel = "Dialog",
 }: ModalProps) {
-  React.useEffect(() => {
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
+  const layerRef = React.useRef(0);
+  const wasOpenRef = React.useRef(false);
+
+  if (isOpen && !wasOpenRef.current) {
+    modalSequence += 1;
+    layerRef.current = modalSequence;
+  }
+  wasOpenRef.current = isOpen;
+
+  React.useLayoutEffect(() => {
     if (!isOpen) return;
-
-    const originalOverflow = document.body.style.overflow;
-    const originalPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-
-    document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lockDocumentScroll();
 
     return () => {
-      document.body.style.overflow = originalOverflow;
-      document.body.style.paddingRight = originalPaddingRight;
+      unlockDocumentScroll();
+      const returnFocusTarget = returnFocusRef.current;
+      window.requestAnimationFrame(() => {
+        if (returnFocusTarget?.isConnected) returnFocusTarget.focus({ preventScroll: true });
+      });
     };
   }, [isOpen]);
+
+  const modalZIndex = 910 + layerRef.current * 2;
 
   return (
     <AnimatePresence>
@@ -170,19 +284,25 @@ export function Modal({
           open={isOpen}
           onClose={onClose}
           aria-label={ariaLabel}
-          className="relative z-[9999]"
+          className="relative"
+          style={{ zIndex: modalZIndex }}
+          data-modal-layer={layerRef.current}
         >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[9999] bg-[#05060a]/72 backdrop-blur-md"
-            onClick={onClose}
+            className="modal-viewport bg-[#05060a]/72 backdrop-blur-md"
+            style={{ zIndex: modalZIndex }}
             aria-hidden="true"
           />
-          <div className={cn("pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center", fullScreen ? "p-0" : "p-4")}>
+          <div
+            className={cn("modal-viewport pointer-events-none flex items-center justify-center", fullScreen ? "p-0" : "p-4")}
+            style={{ zIndex: modalZIndex + 1 }}
+          >
             <HeadlessDialog.Panel
               className={cn("pointer-events-auto relative w-full", className, fullScreen && "h-full")}
+              data-fullscreen={fullScreen ? 'true' : 'false'}
             >
               <motion.div
                 initial={fullScreen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.96, y: 20 }}
@@ -203,7 +323,11 @@ export function Modal({
 
 export function ModalContent({ children, className, onClose }: { children?: React.ReactNode; className?: string; onClose?: () => void }) {
   return (
-    <Card className={cn("overflow-hidden border border-white/10 shadow-[0_28px_100px_rgba(0,0,0,0.45)] max-h-[90vh] flex flex-col", className)}>
+    <Card
+      data-modal-content
+      data-modal-scroll
+      className={cn("flex max-h-[min(90dvh,var(--visual-viewport-height))] flex-col overflow-hidden border border-white/10 shadow-[0_28px_100px_rgba(0,0,0,0.45)]", className)}
+    >
       {onClose && (
         <button
           type="button"

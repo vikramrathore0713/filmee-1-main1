@@ -10,21 +10,21 @@ export default function ThemeSelection() {
     const { setTheme } = useTheme();
     const [selectedTheme, setSelectedTheme] = useState<'dark' | 'light' | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [saveError, setSaveError] = useState("");
 
     const handleThemeSelect = async (theme: 'dark' | 'light') => {
         setSelectedTheme(theme);
         setIsLoading(true);
+        setSaveError("");
 
         try {
             // Update global theme context (handles local storage + backend sync)
             await setTheme(theme);
 
-            // Small delay for visual feedback
-            setTimeout(() => {
-                navigate("/home");
-            }, 300);
+            navigate("/home", { replace: true });
         } catch (error) {
             console.error("Failed to save theme preference:", error);
+            setSaveError("We couldn't save that preference. Please try again.");
             setIsLoading(false);
         }
     };
@@ -35,12 +35,12 @@ export default function ThemeSelection() {
     ];
 
     return (
-        <div className="dark grid h-dvh grid-rows-[3.5rem_minmax(0,1fr)] overflow-hidden bg-[#080d18] text-foreground sm:grid-rows-[4rem_minmax(0,1fr)]">
-            <header className="flex items-center border-b border-slate-700/70 px-5 sm:px-8">
+        <div className="dark min-h-screen min-h-[100dvh] overflow-x-hidden overflow-y-auto bg-[#080d18] text-foreground">
+            <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center border-b border-slate-700/70 px-5 pt-[env(safe-area-inset-top)] sm:h-[calc(4rem+env(safe-area-inset-top))] sm:px-8">
                 <Logo size="h-8 sm:h-9" className="text-base text-white sm:text-lg" />
             </header>
 
-            <motion.main initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mx-auto flex min-h-0 w-full max-w-5xl flex-col overflow-hidden px-5 py-[clamp(1rem,3vh,2.5rem)] sm:px-8">
+            <motion.main initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mx-auto flex min-h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] w-full max-w-5xl flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[clamp(1rem,3vh,2.5rem)] sm:min-h-[calc(100dvh-4rem-env(safe-area-inset-top))] sm:px-8 sm:pb-[max(2.5rem,env(safe-area-inset-bottom))]">
                 <div className="h-0.5 w-9 shrink-0 bg-gradient-to-r from-purple-500 to-cyan-400" aria-hidden="true" />
                 <p className="mt-3 shrink-0 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:mt-4 sm:text-[11px]">Display preference</p>
                 <h1 className="mt-2 max-w-3xl shrink-0 text-[clamp(2rem,5.5vw,4rem)] font-black leading-[0.98] tracking-[-0.05em] text-white">
@@ -84,6 +84,7 @@ export default function ThemeSelection() {
                 </div>
 
                 <div className="mt-3 flex min-h-5 shrink-0 items-center gap-2 text-xs text-slate-400 sm:mt-5 sm:text-sm" role="status" aria-live="polite">
+                    {!isLoading && saveError && <span className="text-red-300">{saveError}</span>}
                     {isLoading && <><Loader2 className="h-4 w-4 animate-spin text-purple-400" aria-hidden="true" /> Applying theme…</>}
                 </div>
             </motion.main>

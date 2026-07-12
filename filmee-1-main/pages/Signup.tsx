@@ -5,7 +5,7 @@ import { Logo } from "../components/Logo";
 import { mockDb } from "../mockDb";
 import { ImageCropperModal } from "../components/ImageCropperModal";
 import { motion } from "framer-motion";
-import { ArrowLeft, Camera, Upload, Loader2, CheckCircle, XCircle } from "lucide-react";
+import { ArrowLeft, Camera, Upload, Loader2, CheckCircle, Eye, EyeOff, XCircle } from "lucide-react";
 import { AuthShell } from "../components/AuthShell";
 
 export default function Signup() {
@@ -24,6 +24,7 @@ export default function Signup() {
     const [isLoading, setIsLoading] = useState(false);
     const [isCropperOpen, setIsCropperOpen] = useState(false);
     const [selectedImageForCrop, setSelectedImageForCrop] = useState<string | null>(null);
+    const [showPassword, setShowPassword] = useState(false);
 
     // Username validation state
     const [isCheckingUsername, setIsCheckingUsername] = useState(false);
@@ -31,9 +32,14 @@ export default function Signup() {
     const [usernameMessage, setUsernameMessage] = useState('');
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const usernameCheckRequestRef = useRef(0);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        const value = e.target.name === "username"
+            ? e.target.value.toLowerCase().replace(/^@/, "")
+            : e.target.value;
+        setFormData((current) => ({ ...current, [e.target.name]: value }));
+        if (error) setError("");
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -80,23 +86,28 @@ export default function Signup() {
 
     // Debounced username check
     React.useEffect(() => {
+        const requestId = ++usernameCheckRequestRef.current;
+        let isActive = true;
+
         const checkUsername = async () => {
-            const username = formData.username;
+            const username = formData.username.trim().toLowerCase();
             if (!username) {
+                setIsCheckingUsername(false);
                 setUsernameAvailable(null);
                 setUsernameMessage('');
                 return;
             }
 
             if (username.length < 3 || !/^[a-zA-Z0-9_]+$/.test(username)) {
+                setIsCheckingUsername(false);
                 setUsernameAvailable(false);
-                setUsernameMessage('Invalid format (3+ chars, alphanumeric only)');
+                setUsernameMessage('Use 3+ letters, numbers, or underscores');
                 return;
             }
 
-            setIsCheckingUsername(true);
             try {
                 const isTaken = await mockDb.isUsernameTaken(username);
+                if (!isActive || requestId !== usernameCheckRequestRef.current) return;
                 if (isTaken) {
                     setUsernameAvailable(false);
                     setUsernameMessage('Username is already taken');
@@ -105,28 +116,48 @@ export default function Signup() {
                     setUsernameMessage('Username is available');
                 }
             } catch (err) {
+                if (!isActive || requestId !== usernameCheckRequestRef.current) return;
                 console.error("Failed to check username", err);
+                setUsernameAvailable(null);
+                setUsernameMessage('Could not verify this username. Try again.');
             } finally {
-                setIsCheckingUsername(false);
+                if (isActive && requestId === usernameCheckRequestRef.current) {
+                    setIsCheckingUsername(false);
+                }
             }
         };
 
+        if (formData.username.trim()) setIsCheckingUsername(true);
         const timeoutId = setTimeout(checkUsername, 500);
-        return () => clearTimeout(timeoutId);
+        return () => {
+            isActive = false;
+            clearTimeout(timeoutId);
+        };
     }, [formData.username]);
 
     const handleNext = async (e: React.FormEvent) => {
         e.preventDefault();
         if (step === 1) {
-            if (!formData.displayName || !formData.email || !formData.password) {
+            const displayName = formData.displayName.trim();
+            const email = formData.email.trim().toLowerCase();
+
+            if (!displayName || !email || !formData.password) {
                 setError("Please fill in all fields");
+                return;
+            }
+            if (!/^\S+@\S+\.\S+$/.test(email)) {
+                setError("Please enter a valid email address");
+                return;
+            }
+            if (formData.password.length < 6) {
+                setError("Password must be at least 6 characters");
                 return;
             }
 
             setIsLoading(true);
             try {
                 // Check if email is already taken
-                const emailTaken = await mockDb.isEmailTaken(formData.email);
+                const emailTaken = await mockDb.isEmailTaken(email);
                 if (emailTaken) {
                     setError("This email is already registered. Please log in instead.");
                     setIsLoading(false);
@@ -134,8 +165,14 @@ export default function Signup() {
                 }
 
                 // Auto-generate initial username based on name
-                const suggestedUsername = formData.displayName.toLowerCase().replace(/\s+/g, '') + Math.floor(Math.random() * 1000);
-                setFormData(prev => ({ ...prev, username: prev.username || suggestedUsername }));
+                const usernameStem = displayName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'moviefan';
+                const suggestedUsername = `${usernameStem}${Math.floor(100 + Math.random() * 900)}`;
+                setFormData(prev => ({
+                    ...prev,
+                    displayName,
+                    email,
+                    username: prev.username || suggestedUsername,
+                }));
                 setError("");
                 setStep(2);
             } catch (err) {
@@ -153,7 +190,28 @@ export default function Signup() {
         setError("");
         setIsLoading(true);
         try {
-            await mockDb.register(formData);
+            const username = formData.username.trim().toLowerCase();
+            if (username.length < 3 || !/^[a-z0-9_]+$/.test(username)) {
+                setUsernameAvailable(false);
+                setUsernameMessage('Use 3+ letters, numbers, or underscores');
+                setError("Choose a valid username before continuing");
+                return;
+            }
+
+            const usernameTaken = await mockDb.isUsernameTaken(username);
+            if (usernameTaken) {
+                setUsernameAvailable(false);
+                setUsernameMessage('Username is already taken');
+                setError("That username was just taken. Please choose another.");
+                return;
+            }
+
+            await mockDb.register({
+                ...formData,
+                displayName: formData.displayName.trim(),
+                email: formData.email.trim().toLowerCase(),
+                username,
+            });
             navigate("/theme-selection");
         } catch (err: any) {
             console.error("Signup error:", err);
@@ -209,7 +267,18 @@ export default function Signup() {
                                 </div>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between"><label htmlFor="signup-password" className="text-xs font-semibold text-slate-300">Password</label><span className="text-[11px] text-slate-500">6+ characters</span></div>
-                                    <Input id="signup-password" name="password" type="password" autoComplete="new-password" placeholder="Create a password" value={formData.password} onChange={handleChange} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                                    <div className="relative">
+                                        <Input id="signup-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a password" value={formData.password} onChange={handleChange} minLength={6} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] pr-12 text-base text-white placeholder:text-slate-600" required />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword((visible) => !visible)}
+                                            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-400"
+                                            aria-label={showPassword ? "Hide password" : "Show password"}
+                                            aria-pressed={showPassword}
+                                        >
+                                            {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         )}

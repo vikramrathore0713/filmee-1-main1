@@ -157,25 +157,32 @@ const isShowcaseMovie = (value: unknown): value is ShowcaseMovie => {
 const readCache = (key: string) => {
   if (typeof window === "undefined") return undefined;
 
-  try {
-    const cached = window.sessionStorage.getItem(key);
-    if (!cached) return undefined;
-    const parsed: unknown = JSON.parse(cached);
-    return Array.isArray(parsed) && parsed.length > 0 && parsed.every(isShowcaseMovie)
-      ? parsed
-      : undefined;
-  } catch {
-    return undefined;
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      const cached = storage.getItem(key);
+      if (!cached) continue;
+      const parsed: unknown = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isShowcaseMovie)) {
+        return parsed;
+      }
+    } catch {
+      // Storage or a stale cache entry can be unavailable without blocking the page.
+    }
   }
+
+  return undefined;
 };
 
 const writeCache = (key: string, movies: ShowcaseMovie[]) => {
   if (typeof window === "undefined") return;
 
-  try {
-    window.sessionStorage.setItem(key, JSON.stringify(movies));
-  } catch {
-    // Storage may be blocked by the browser. The live result can still be used.
+  const serializedMovies = JSON.stringify(movies);
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      storage.setItem(key, serializedMovies);
+    } catch {
+      // Storage may be blocked by the browser. The live result can still be used.
+    }
   }
 };
 
@@ -240,23 +247,45 @@ const interleaveMovies = (movies: RankedShowcaseMovie[]): ShowcaseMovie[] => {
   return mixed.map(({ popularity: _popularity, ...movie }) => movie);
 };
 
-export const getCurrentMovieShowcase = async (): Promise<ShowcaseMovie[]> => {
+const getCacheKeys = () => {
   const now = new Date();
   const today = formatLocalDate(now);
+  const region = getBrowserRegion();
+  return {
+    now,
+    today,
+    region,
+    cacheKey: `${CACHE_PREFIX}:${today}:${region ?? "worldwide"}`,
+    lastGoodCacheKey: `${CACHE_PREFIX}:last-good:${region ?? "worldwide"}`,
+  };
+};
+
+/** Returns usable artwork synchronously so the landing rail never starts empty. */
+export const getInitialMovieShowcase = (): ShowcaseMovie[] => {
+  const { cacheKey, lastGoodCacheKey } = getCacheKeys();
+  return readCache(cacheKey) ?? readCache(lastGoodCacheKey) ?? STATIC_FALLBACK;
+};
+
+interface MovieShowcaseOptions {
+  signal?: AbortSignal;
+  refresh?: boolean;
+}
+
+export const getCurrentMovieShowcase = async (
+  options: MovieShowcaseOptions = {},
+): Promise<ShowcaseMovie[]> => {
+  const { now, today, region, cacheKey, lastGoodCacheKey } = getCacheKeys();
   const earliestDate = shiftLocalDate(now, -30);
   const latestDate = shiftLocalDate(now, 90);
-  const region = getBrowserRegion();
-  const cacheKey = `${CACHE_PREFIX}:${today}:${region ?? "worldwide"}`;
-  const lastGoodCacheKey = `${CACHE_PREFIX}:last-good:${region ?? "worldwide"}`;
   const cached = readCache(cacheKey);
-  if (cached) return cached;
+  if (cached && !options.refresh) return cached;
 
   const params: Record<string, string> = { page: "1" };
   if (region) params.region = region;
 
   const responses = await Promise.allSettled([
-    fetchTMDB("/movie/now_playing", params),
-    fetchTMDB("/movie/upcoming", params),
+    fetchTMDB("/movie/now_playing", params, options.signal),
+    fetchTMDB("/movie/upcoming", params, options.signal),
   ]);
 
   const deduplicated = new Map<number, RankedShowcaseMovie>();
@@ -284,6 +313,5 @@ export const getCurrentMovieShowcase = async (): Promise<ShowcaseMovie[]> => {
   }
 
   console.warn("Current movie showcase unavailable; using curated poster fallback.");
-  writeCache(cacheKey, STATIC_FALLBACK);
   return STATIC_FALLBACK;
 };

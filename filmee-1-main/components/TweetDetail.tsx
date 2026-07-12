@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Play, Volume2, VolumeX, Maximize2 } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
-import { Dialog, Comment } from '../types';
+import { Dialog, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
 import { VideoModal } from './VideoModal';
 
@@ -10,11 +9,19 @@ import { Dropdown } from './Dropdown';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { VerificationBadge } from './VerificationBadge';
 import { MentionText } from './MentionText';
+import {
+    CommentAction,
+    CommentActionDialog,
+    ConversationComposer,
+    conversationTargetFromComment,
+    conversationTargetFromDialog,
+} from './ConversationComposer';
 
 interface TweetDetailProps {
     isOpen: boolean;
     onClose: () => void;
     tweet: Dialog | null;
+    onCommentCountChange?: (contentId: string, delta: number) => void;
 }
 
 // Helper to build tree from flat list
@@ -47,8 +54,7 @@ const buildCommentTree = (comments: Comment[]) => {
     return roots;
 };
 
-export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
-    const navigate = useNavigate();
+export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
     const [comments, setComments] = useState<Comment[]>([]);
     const [loading, setLoading] = useState(false);
     const [localTweet, setLocalTweet] = useState<Dialog | null>(null);
@@ -57,6 +63,8 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isLiked, setIsLiked] = useState(false);
     const [isRetweeted, setIsRetweeted] = useState(false);
+    const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
+    const [commentAction, setCommentAction] = useState<CommentAction>(null);
 
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(true);
@@ -132,6 +140,8 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
             setCommentUserBadges({});
             setIsLiked(false);
             setIsRetweeted(false);
+            setConversationTarget(null);
+            setCommentAction(null);
             setLocalTweet(null);
         }
     }, [isOpen, tweet?.id]);
@@ -182,29 +192,30 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
         }
     };
 
-    const handleEditComment = async (comment: Comment) => {
-        const newText = prompt("Edit your comment:", comment.text);
-        if (newText && newText !== comment.text) {
-            try {
-                await mockDb.updateComment(comment.id, newText);
-                // Refresh comments
-                if (localTweet) loadComments(localTweet.id);
-            } catch (e) {
-                console.error("Failed to update comment", e);
-            }
+    const handleEditComment = async (comment: Comment, newText: string) => {
+        if (newText === comment.text) return;
+        setComments((items) => items.map((item) => item.id === comment.id ? { ...item, text: newText } : item));
+        try {
+            await mockDb.updateComment(comment.id, newText);
+        } catch (error) {
+            setComments((items) => items.map((item) => item.id === comment.id ? comment : item));
+            throw error;
         }
     };
 
     const handleDeleteComment = async (comment: Comment) => {
-        if (window.confirm("Are you sure you want to delete this comment?")) {
-            try {
-                if (localTweet) {
-                    await mockDb.deleteComment(comment.id, localTweet.id);
-                    loadComments(localTweet.id);
-                }
-            } catch (e) {
-                console.error("Failed to delete comment", e);
-            }
+        if (!localTweet) return;
+        const previousComments = comments;
+        setComments((items) => items.filter((item) => item.id !== comment.id));
+        setLocalTweet((item) => item ? { ...item, comments: Math.max(0, (item.comments || 0) - 1) } : item);
+        onCommentCountChange?.(localTweet.id, -1);
+        try {
+            await mockDb.deleteComment(comment.id, localTweet.id);
+        } catch (error) {
+            setComments(previousComments);
+            setLocalTweet((item) => item ? { ...item, comments: (item.comments || 0) + 1 } : item);
+            onCommentCountChange?.(localTweet.id, 1);
+            throw error;
         }
     };
 
@@ -306,17 +317,30 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
 
     const handleCommentReply = (comment: Comment) => {
         if (localTweet) {
-            navigate('/reply', { state: { replyingTo: comment } });
+            setConversationTarget(conversationTargetFromComment(comment, 'dialog'));
         }
+    };
+
+    const handleReplyToTweet = () => {
+        if (localTweet) setConversationTarget(conversationTargetFromDialog(localTweet));
+    };
+
+    const handleOptimisticCommentCount = (delta: number) => {
+        if (!localTweet) return;
+        setLocalTweet((item) => item ? { ...item, comments: Math.max(0, (item.comments || 0) + delta) } : item);
+        onCommentCountChange?.(localTweet.id, delta);
     };
 
     const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
 
-    const CommentNode = ({ node, depth = 0 }: { node: any, depth?: number, key?: any }) => {
-        const isLast = false; // Simplified for now
+    const CommentNode = ({ node, depth = 0 }: { node: Comment & { children: Array<Comment & { children: any[] }> }, depth?: number, key?: any }) => {
+        const currentUser = mockDb.currentUser;
+        const ownsComment = !!currentUser && (
+            node.userId ? node.userId === currentUser.id : node.username === currentUser.username
+        );
 
         return (
-            <div className={`relative ${depth > 0 ? 'ml-6 sm:ml-8' : ''}`}>
+            <div className={`relative ${depth > 0 && depth <= 2 ? 'ml-4 sm:ml-8' : depth > 2 ? 'sm:ml-8' : ''}`}>
                 {/* Connector Line for nested comments */}
                 {depth > 0 && (
                     <div className="absolute -left-3 bottom-0 top-0 w-px bg-border sm:-left-4"
@@ -346,10 +370,10 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
                                     <span className="text-xs font-medium text-muted-foreground">@{node.username}</span>
                                     <span className="text-xs font-medium text-cinema-blue/65">· {formatRelativeTime(node.createdAt)}</span>
                                 </div>
-                                {mockDb.currentUser?.displayName === node.user && (
+                                {ownsComment && (
                                     <Dropdown
-                                        onEdit={() => handleEditComment(node)}
-                                        onDelete={() => handleDeleteComment(node)}
+                                        onEdit={() => setCommentAction({ mode: 'edit', comment: node })}
+                                        onDelete={() => setCommentAction({ mode: 'delete', comment: node })}
                                     />
                                 )}
                             </div>
@@ -395,6 +419,7 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
     if (!isOpen || !localTweet) return null;
 
     return (
+        <>
         <Modal isOpen={isOpen} onClose={onClose} className="flex h-full w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
             <ModalContent className="flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-[92vh] sm:max-h-[92vh] sm:max-w-2xl sm:rounded-xl sm:border">
                 {/* Header */}
@@ -488,7 +513,7 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-3 sm:justify-start sm:gap-8">
-                            <button type="button" aria-label={`Reply. ${localTweet.comments || 0} comments`} className="pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan" onClick={() => navigate('/reply', { state: { replyingTo: localTweet } })}>
+                            <button type="button" aria-label={`Reply. ${localTweet.comments || 0} comments`} className="pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan" onClick={handleReplyToTweet}>
                                 <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
                                 <span className="text-xs font-extrabold tabular-nums">{localTweet.comments || 0}</span>
                             </button>
@@ -538,7 +563,7 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
                     <button
                         type="button"
                         className="pressable flex min-h-12 w-full items-center rounded-lg border border-border bg-muted/60 px-4 text-left text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
-                        onClick={() => navigate('/reply', { state: { replyingTo: localTweet } })}
+                        onClick={handleReplyToTweet}
                     >
                         Post your reply
                     </button>
@@ -556,5 +581,19 @@ export function TweetDetail({ isOpen, onClose, tweet }: TweetDetailProps) {
                 )}
             </ModalContent>
         </Modal>
+        <ConversationComposer
+            isOpen={!!conversationTarget}
+            target={conversationTarget}
+            onClose={() => setConversationTarget(null)}
+            onOptimisticCountChange={handleOptimisticCommentCount}
+            onReplyPosted={(comment) => setComments((items) => items.some((item) => item.id === comment.id) ? items : [...items, comment])}
+        />
+        <CommentActionDialog
+            action={commentAction}
+            onClose={() => setCommentAction(null)}
+            onEdit={handleEditComment}
+            onDelete={handleDeleteComment}
+        />
+        </>
     );
 }

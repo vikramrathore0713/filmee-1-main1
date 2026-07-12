@@ -50,6 +50,12 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
         };
     }, []);
 
+    useEffect(() => {
+        const handleNotificationsRead = () => setUnreadCount(0);
+        window.addEventListener('filmee:notifications-read', handleNotificationsRead);
+        return () => window.removeEventListener('filmee:notifications-read', handleNotificationsRead);
+    }, []);
+
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
         { path: "/news", icon: NewsIcon, label: "News" },
@@ -72,9 +78,9 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     return (
         <nav
             aria-label="Primary navigation"
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] text-foreground lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[4.75rem]"
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-navigation)] text-foreground lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[var(--app-navigation-width)]"
         >
-            <div className="pointer-events-auto flex min-h-[calc(4rem+env(safe-area-inset-bottom))] w-full items-center border-t border-border/80 bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:h-full lg:min-h-0 lg:flex-col lg:justify-center lg:gap-1 lg:border-r lg:border-t-0 lg:bg-background lg:px-2 lg:pb-0 lg:backdrop-blur-none">
+            <div className="pointer-events-auto flex min-h-[var(--app-navigation-inset)] w-full items-center border-t border-border/80 bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:h-full lg:min-h-0 lg:flex-col lg:justify-center lg:gap-1 lg:border-r lg:border-t-0 lg:bg-background lg:px-2 lg:pb-0 lg:backdrop-blur-none">
                 <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
                     {unreadCount > 0
                         ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
@@ -82,7 +88,9 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                 </span>
                 {navItems.map((item) => {
                     const Icon = item.icon;
-                    const isActive = location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
+                    const isActive = item.path === '/profile'
+                        ? location.pathname === '/profile' || location.pathname.startsWith('/profile/')
+                        : location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
                     const accessibleLabel = item.badge
                         ? `${item.label}, ${item.badge} unread notification${item.badge === 1 ? "" : "s"}`
                         : item.label;
@@ -114,7 +122,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                                     </span>
                                 )}
                             </span>
-                            <span className="max-w-full truncate px-0.5 text-[8px] font-bold leading-none tracking-[-0.02em] sm:text-[9px] lg:sr-only">
+                            <span className="max-w-full truncate px-0.5 text-[10px] font-bold leading-none tracking-[-0.02em] sm:text-[11px] lg:sr-only">
                                 {item.label}
                             </span>
                         </button>

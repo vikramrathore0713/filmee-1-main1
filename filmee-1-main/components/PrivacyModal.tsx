@@ -1,6 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { Button } from './ui';
+import { Button, Modal, ModalContent } from './ui';
 
 interface PrivacyModalProps {
     isOpen: boolean;
@@ -8,18 +8,18 @@ interface PrivacyModalProps {
 }
 
 export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="bg-slate-900 w-full max-w-2xl max-h-[80vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-slate-800">
+        <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Privacy Policy">
+            <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-slate-800 bg-slate-900 text-white">
 
                 {/* Header */}
                 <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
                     <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
                     <button
+                        type="button"
                         onClick={onClose}
                         className="p-2 hover:bg-slate-800 rounded-full transition-colors text-slate-400 hover:text-white"
+                        aria-label="Close privacy policy"
                     >
                         <X className="w-5 h-5" />
                     </button>
@@ -172,13 +172,15 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                 {/* Footer */}
                 <div className="p-4 border-t border-slate-800 bg-slate-900/50 flex justify-end">
                     <Button
+                        type="button"
                         onClick={onClose}
-                        className="bg-white !text-black hover:bg-slate-200 font-bold rounded-full px-8"
+                        variant="outline"
+                        className="border-slate-700 bg-slate-800 text-white hover:bg-slate-700 font-bold rounded-full px-8"
                     >
                         Back to Sign Up
                     </Button>
                 </div>
-            </div>
-        </div>
+            </ModalContent>
+        </Modal>
     );
 }

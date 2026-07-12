@@ -78,7 +78,11 @@ export function MovieDetailsModal({
     const targetMovie = details || movie;
     if (!targetMovie) return;
 
-    await mockDb.toggleUserMovie(targetMovie, status);
+    const libraryMovie: Movie = {
+      ...targetMovie,
+      genres: details?.genres?.map((genre) => genre.name) ?? movie?.genres,
+    };
+    await mockDb.toggleUserMovie(libraryMovie, status);
     const newStatus = await mockDb.getUserMovieStatus(targetMovie.id);
     setMovieStatus(newStatus);
   };

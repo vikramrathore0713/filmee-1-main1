@@ -13,7 +13,11 @@ export interface Movie {
   cast?: CastMember[];
   media_type?: 'movie' | 'tv' | 'person';
   release_date?: string;
+  first_air_date?: string;
   vote_count?: number;
+  vote_average?: number;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
 }
 
 export interface MovieTag {
@@ -121,6 +125,35 @@ export interface Comment {
   likedBy?: string[];
   parentId?: string; // ID of the comment being replied to (for nesting)
 }
+
+export type ConversationContentType = 'dialog' | 'review';
+
+/**
+ * A route-independent description of the content a user is replying to.
+ * Keeping this separate from Dialog/Review lets every surface use the same
+ * composer without navigating away from (and unmounting) the feed below it.
+ */
+export interface ConversationTarget {
+  contentType: ConversationContentType;
+  contentId: string;
+  parentCommentId?: string;
+  author: {
+    userId?: string;
+    displayName: string;
+    username: string;
+    avatar?: string;
+  };
+  excerpt: string;
+  createdAt: string;
+  initialText?: string;
+}
+
+export type ReplyTarget = ConversationTarget;
+
+export type ConversationReplyPosted = (
+  comment: Comment,
+  target: ConversationTarget,
+) => void;
 
 export interface User {
   id: string;

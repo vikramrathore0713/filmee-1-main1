@@ -1,7 +1,6 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { AlertTriangle, X } from 'lucide-react';
-import { useTheme } from './ThemeContext';
+import { AlertTriangle } from 'lucide-react';
+import { Modal, ModalContent } from './ui';
 
 interface ConfirmationModalProps {
     isOpen: boolean;
@@ -24,60 +23,44 @@ export function ConfirmationModal({
     cancelText = "Cancel",
     isDestructive = false
 }: ConfirmationModalProps) {
-    const { theme } = useTheme();
-
-    if (!isOpen) return null;
-
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className={`w-full max-w-md rounded-2xl shadow-2xl overflow-hidden ${theme === 'light' ? 'bg-white' : 'bg-slate-900 border border-slate-800'}`}
-                >
-                    <div className="p-6">
-                        <div className="flex items-start gap-4">
-                            <div className={`p-3 rounded-full shrink-0 ${isDestructive ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'}`}>
-                                <AlertTriangle className="w-6 h-6" />
-                            </div>
-                            <div className="flex-1">
-                                <h3 className={`text-lg font-bold mb-2 ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
-                                    {title}
-                                </h3>
-                                <p className={`text-sm leading-relaxed ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
-                                    {message}
-                                </p>
-                            </div>
+        <Modal isOpen={isOpen} onClose={onClose} className="max-w-md" ariaLabel={title}>
+            <ModalContent className="w-full border-border bg-card text-card-foreground">
+                <div className="p-6">
+                    <div className="flex items-start gap-4">
+                        <div className={`shrink-0 rounded-full p-3 ${isDestructive ? 'bg-red-500/10 text-red-500' : 'bg-primary/10 text-primary'}`}>
+                            <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <h3 className="mb-2 text-lg font-bold text-foreground">{title}</h3>
+                            <p className="text-sm leading-relaxed text-muted-foreground">{message}</p>
                         </div>
                     </div>
+                </div>
 
-                    <div className={`px-6 py-4 flex justify-end gap-3 ${theme === 'light' ? 'bg-slate-50' : 'bg-slate-800/50'}`}>
-                        <button
-                            onClick={onClose}
-                            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${theme === 'light'
-                                ? 'text-slate-700 hover:bg-slate-200'
-                                : 'text-slate-300 hover:bg-slate-700'
-                                }`}
-                        >
-                            {cancelText}
-                        </button>
-                        <button
-                            onClick={() => {
-                                onConfirm();
-                                onClose();
-                            }}
-                            className={`px-4 py-2 text-sm font-medium rounded-lg text-white shadow-sm transition-transform active:scale-95 ${isDestructive
-                                ? 'bg-red-600 hover:bg-red-700'
-                                : 'bg-blue-600 hover:bg-blue-700'
-                                }`}
-                        >
-                            {confirmText}
-                        </button>
-                    </div>
-                </motion.div>
-            </div>
-        </AnimatePresence>
+                <div className="flex justify-end gap-3 border-t border-border bg-muted/35 px-6 py-4">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="min-h-11 rounded-xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                        {cancelText}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onConfirm();
+                            onClose();
+                        }}
+                        className={`min-h-11 rounded-xl px-4 text-sm font-bold text-white shadow-sm transition-[background-color,transform] active:scale-[0.97] ${isDestructive
+                            ? 'bg-red-600 hover:bg-red-500'
+                            : 'bg-primary hover:bg-primary/90'
+                            }`}
+                    >
+                        {confirmText}
+                    </button>
+                </div>
+            </ModalContent>
+        </Modal>
     );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
@@ -11,10 +11,16 @@ import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
 import { ReviewDetail } from "../components/ReviewDetail";
+import {
+  ConversationComposer,
+  conversationTargetFromDialog,
+  conversationTargetFromReview,
+} from "../components/ConversationComposer";
 import { UpcomingReleasesDialog } from "../components/UpcomingReleasesDialog";
+import { ConfirmationModal } from "../components/ConfirmationModal";
 import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
 import { fetchTMDB } from "../services/tmdbService";
-import { Dialog, FeedItem, Review, User } from "../types";
+import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { applyFeedDiversity } from "../utils/feedDiversityUtils";
@@ -83,13 +89,6 @@ const mergeTrendingMovies = (primary: CarouselMovie[], fallback: CarouselMovie[]
 export default function Home() {
   const navigate = useNavigate();
 
-  // Scroll persistence: ref for the scrollable container
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  // Track if we should restore scroll position (only on initial mount when cached)
-  const shouldRestoreScrollRef = useRef(homeFeedStore.hasCachedData());
-  const savedScrollPositionRef = useRef(homeFeedStore.getScrollPosition());
-
   // Initialize from cache if available
   const cachedData = homeFeedStore.getFeed();
   const hasCachedData = homeFeedStore.hasCachedData();
@@ -125,6 +124,13 @@ export default function Home() {
 
   // New state for Upcoming Releases
   const [isUpcomingOpen, setIsUpcomingOpen] = useState(false);
+  const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    action: () => Promise<void>;
+  }>({ isOpen: false, title: '', message: '', action: async () => undefined });
 
   const [userReviewCounts, setUserReviewCounts] = useState<Record<string, number>>({});
 
@@ -148,25 +154,6 @@ export default function Home() {
     checkAuth();
   }, []);
 
-  // Scroll persistence: restore scroll position after component mounts
-  useEffect(() => {
-    console.log('[SCROLL DEBUG] Mount - shouldRestore:', shouldRestoreScrollRef.current, 'savedPosition:', savedScrollPositionRef.current);
-    if (shouldRestoreScrollRef.current && savedScrollPositionRef.current > 0) {
-      // Mark as restored immediately to prevent duplicate attempts
-      shouldRestoreScrollRef.current = false;
-      const targetPosition = savedScrollPositionRef.current;
-
-      console.log('[SCROLL DEBUG] Scheduling scroll restore to:', targetPosition);
-      // Wait for DOM to be fully rendered before restoring scroll
-      // Note: We intentionally don't clear this timeout on unmount because
-      // React StrictMode unmounts very quickly, and we want the scroll to happen
-      setTimeout(() => {
-        console.log('[SCROLL DEBUG] Executing scrollTo:', targetPosition);
-        window.scrollTo({ top: targetPosition, behavior: 'instant' });
-      }, 150);
-    }
-  }, []);
-
   // Scroll persistence: save scroll position on scroll events (not just unmount)
   // This is necessary because the scroll position gets reset before unmount cleanup runs
   useEffect(() => {
@@ -186,7 +173,6 @@ export default function Home() {
     // Cleanup: only save if user actually scrolled in this session
     return () => {
       window.removeEventListener('scroll', handleScroll);
-      console.log('[SCROLL DEBUG] Unmount - hasScrolled:', hasScrolledInSession, 'lastY:', lastScrollY);
       // Only save if user scrolled in this session, don't overwrite good values with 0
       if (hasScrolledInSession && lastScrollY > 0) {
         homeFeedStore.saveScrollPosition(lastScrollY);
@@ -448,17 +434,50 @@ export default function Home() {
   };
 
   const handleDeleteDialog = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this post?")) {
-      await mockDb.deleteDialog(id);
-      loadData();
-    }
+    setDeleteConfirmation({
+      isOpen: true,
+      title: 'Delete post?',
+      message: 'This post and its conversation will be permanently removed.',
+      action: async () => {
+        await mockDb.deleteDialog(id);
+        loadData();
+      },
+    });
   };
 
   const handleDeleteReview = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this review?")) {
-      await mockDb.deleteReview(id);
-      loadData();
+    setDeleteConfirmation({
+      isOpen: true,
+      title: 'Delete review?',
+      message: 'This review and its conversation will be permanently removed.',
+      action: async () => {
+        await mockDb.deleteReview(id);
+        loadData();
+      },
+    });
+  };
+
+  const updateCommentCount = (contentType: ConversationContentType, contentId: string, delta: number) => {
+    const updateCount = <T extends { id: string; comments?: number }>(item: T): T => (
+      item.id === contentId
+        ? { ...item, comments: Math.max(0, (item.comments || 0) + delta) }
+        : item
+    );
+
+    if (contentType === 'dialog') {
+      setRealDialogs((items) => items.map(updateCount));
+      setSelectedTweet((item) => item ? updateCount(item) : item);
+    } else {
+      setRealReviews((items) => items.map(updateCount));
+      setSelectedReview((item) => item ? updateCount(item) : item);
     }
+
+    setFeed((items) => items.map((item) => {
+      const matchesType = contentType === 'dialog' ? item.type === 'dialog' : item.type === 'review_real';
+      return matchesType && item.payload.id === contentId
+        ? { ...item, payload: updateCount(item.payload) }
+        : item;
+    }));
   };
 
   return (
@@ -577,7 +596,7 @@ export default function Home() {
                     predictionMovie: d.predictionMovie,
                     onLike: async () => await mockDb.toggleDialogLike(d.id),
                     onRetweet: async () => await mockDb.toggleDialogRepost(d.id),
-                    onComment: () => navigate('/reply', { state: { replyingTo: d } }),
+                    onComment: () => setConversationTarget(conversationTargetFromDialog(d)),
                     onUserClick: () => navigate(`/profile/${d.username || d.user.toLowerCase().replace(/\s+/g, '')}`),
                     onEdit: (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) && !d.isPrediction ? () => {
                       setDialogToEdit(d);
@@ -629,22 +648,7 @@ export default function Home() {
                     retweetedBy: r.isRetweet ? (r.retweetedByUsername && mockDb.currentUser?.username && r.retweetedByUsername === mockDb.currentUser.username ? "You" : r.retweetedBy) : undefined,
                     onLike: async () => await mockDb.toggleReviewLike(r.id),
                     onRetweet: async () => await mockDb.toggleReviewRepost(r.id),
-                    onComment: () => {
-                      const d: Dialog = {
-                        id: r.id,
-                        user: r.userDisplayName,
-                        username: r.userUsername,
-                        userAvatar: r.userAvatar,
-                        text: r.text,
-                        createdAt: r.createdAt,
-                        likes: r.likes,
-                        comments: r.comments,
-                        reposts: r.reposts,
-                        likedBy: r.likedBy,
-                        repostedBy: r.repostedBy
-                      };
-                      navigate('/reply', { state: { replyingTo: d } });
-                    },
+                    onComment: () => setConversationTarget(conversationTargetFromReview(r)),
                     onUserClick: () => navigate(`/profile/${r.userUsername}`),
                     onMovieClick: () => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`),
                     onEdit: (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => {
@@ -704,6 +708,7 @@ export default function Home() {
           setSelectedTweet(null);
         }}
         tweet={selectedTweet}
+        onCommentCountChange={(contentId, delta) => updateCommentCount('dialog', contentId, delta)}
       />
 
       <ReviewDetail
@@ -713,6 +718,14 @@ export default function Home() {
           setSelectedReview(null);
         }}
         review={selectedReview}
+        onCommentCountChange={(contentId, delta) => updateCommentCount('review', contentId, delta)}
+      />
+
+      <ConversationComposer
+        isOpen={!!conversationTarget}
+        target={conversationTarget}
+        onClose={() => setConversationTarget(null)}
+        onOptimisticCountChange={(delta, target) => updateCommentCount(target.contentType, target.contentId, delta)}
       />
 
       {
@@ -742,6 +755,16 @@ export default function Home() {
       <UpcomingReleasesDialog
         isOpen={isUpcomingOpen}
         onClose={() => setIsUpcomingOpen(false)}
+      />
+
+      <ConfirmationModal
+        isOpen={deleteConfirmation.isOpen}
+        onClose={() => setDeleteConfirmation((confirmation) => ({ ...confirmation, isOpen: false }))}
+        onConfirm={deleteConfirmation.action}
+        title={deleteConfirmation.title}
+        message={deleteConfirmation.message}
+        confirmText="Delete"
+        isDestructive
       />
 
     </div >
