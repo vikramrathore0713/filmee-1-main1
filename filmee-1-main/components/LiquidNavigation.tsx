@@ -1,0 +1,126 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+    HomeIcon,
+    IconProps,
+    NewsIcon,
+    NotificationIcon,
+    ProfileIcon,
+    VideoIcon,
+} from "./CustomIcons";
+import { mockDb } from "../mockDb";
+import { homeFeedStore } from "../utils/homeFeedStore";
+
+interface NavigationItem {
+    path: string;
+    icon: React.ComponentType<IconProps>;
+    label: string;
+    badge?: number;
+}
+
+export const LiquidNavigation = React.memo(function LiquidNavigation() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    useEffect(() => {
+        let disposed = false;
+        let unsubscribe: (() => void) | undefined;
+
+        const subscribe = async () => {
+            try {
+                const user = await mockDb.getMe();
+                if (!user || disposed) return;
+
+                unsubscribe = mockDb.subscribeToNotifications(user.id, (notifications) => {
+                    if (!disposed) {
+                        setUnreadCount(notifications.filter(notification => !notification.read).length);
+                    }
+                });
+            } catch (error) {
+                console.error("[Navigation] Unable to subscribe to notifications", error);
+            }
+        };
+
+        void subscribe();
+
+        return () => {
+            disposed = true;
+            unsubscribe?.();
+        };
+    }, []);
+
+    const navItems = useMemo<NavigationItem[]>(() => [
+        { path: "/home", icon: HomeIcon, label: "Home" },
+        { path: "/news", icon: NewsIcon, label: "News" },
+        { path: "/videos", icon: VideoIcon, label: "Trailers" },
+        { path: "/notifications", icon: NotificationIcon, label: "Notifications", badge: unreadCount },
+        { path: "/profile", icon: ProfileIcon, label: "Profile" },
+    ], [unreadCount]);
+
+    const handleNavigation = (item: NavigationItem) => {
+        const isOnHome = location.pathname === "/home" || location.pathname === "/";
+
+        if (item.path === "/home" && isOnHome) {
+            homeFeedStore.emitScrollToTop();
+            return;
+        }
+
+        navigate(item.path);
+    };
+
+    return (
+        <nav
+            aria-label="Primary navigation"
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] text-foreground lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[4.75rem]"
+        >
+            <div className="pointer-events-auto flex min-h-[calc(4rem+env(safe-area-inset-bottom))] w-full items-center border-t border-border/80 bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:h-full lg:min-h-0 lg:flex-col lg:justify-center lg:gap-1 lg:border-r lg:border-t-0 lg:bg-background lg:px-2 lg:pb-0 lg:backdrop-blur-none">
+                <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                    {unreadCount > 0
+                        ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
+                        : "No unread notifications"}
+                </span>
+                {navItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
+                    const accessibleLabel = item.badge
+                        ? `${item.label}, ${item.badge} unread notification${item.badge === 1 ? "" : "s"}`
+                        : item.label;
+
+                    return (
+                        <button
+                            key={item.path}
+                            type="button"
+                            className={`group relative flex h-16 min-h-11 min-w-11 flex-1 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                            aria-label={accessibleLabel}
+                            title={item.label}
+                            aria-current={isActive ? "page" : undefined}
+                            onClick={() => handleNavigation(item)}
+                        >
+                            {isActive && (
+                                <span
+                                    className="absolute top-0 h-0.5 w-6 rounded-b-full bg-primary lg:left-0 lg:top-1/2 lg:h-6 lg:w-0.5 lg:-translate-y-1/2 lg:rounded-r-full"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            <span className="relative grid h-7 w-8 place-items-center lg:h-8">
+                                <Icon className="h-[1.42rem] w-[1.42rem]" active={isActive} />
+                                {!!item.badge && (
+                                    <span
+                                        className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white"
+                                        aria-hidden="true"
+                                    >
+                                        {item.badge > 99 ? "99+" : item.badge}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="max-w-full truncate px-0.5 text-[8px] font-bold leading-none tracking-[-0.02em] sm:text-[9px] lg:sr-only">
+                                {item.label}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </nav>
+    );
+});

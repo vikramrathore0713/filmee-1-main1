@@ -1,0 +1,137 @@
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Logo } from "../components/Logo";
+import { LandingPosterRail } from "../components/LandingPosterRail";
+import { Button } from "../components/ui";
+import { mockDb } from "../mockDb";
+import {
+  getCurrentMovieShowcase,
+  type ShowcaseMovie,
+} from "../services/movieCatalogService";
+
+export default function LandingPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>([]);
+  const [showcaseLoading, setShowcaseLoading] = useState(true);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    const mode = searchParams.get("mode");
+    const oobCode = searchParams.get("oobCode");
+
+    if (oobCode && (mode === "resetPassword" || mode === "action")) {
+      navigate(`/reset-password?oobCode=${oobCode}`);
+      return;
+    }
+
+    const checkAuth = async () => {
+      try {
+        const user = await mockDb.getMe();
+        if (user) {
+          navigate("/home", { replace: true });
+        } else {
+          setCheckingAuth(false);
+        }
+      } catch (error) {
+        console.error("Auth check failed", error);
+        setCheckingAuth(false);
+      }
+    };
+
+    checkAuth();
+  }, [navigate, searchParams]);
+
+  useEffect(() => {
+    if (checkingAuth) return;
+
+    let cancelled = false;
+    getCurrentMovieShowcase()
+      .then((movies) => {
+        if (!cancelled) setShowcaseMovies(movies);
+      })
+      .catch((error) => {
+        console.error("Movie showcase failed to load", error);
+      })
+      .finally(() => {
+        if (!cancelled) setShowcaseLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checkingAuth]);
+
+  const createAccount = () => {
+    if (!checkingAuth) navigate("/welcome");
+  };
+
+  return (
+    <div className="dark relative min-h-dvh overflow-x-clip bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
+      <header className="relative z-50 h-14 bg-[#080d18]/40 backdrop-blur-xl sm:h-20">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center px-5 sm:px-8 lg:px-12 xl:px-16">
+          <Logo size="h-8 sm:h-9" className="text-[15px] text-[#f5f1e8] sm:text-base" />
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto grid min-h-[calc(100dvh-3.5rem)] max-w-[1440px] content-center items-center gap-3 px-5 pb-4 pt-2 sm:min-h-[calc(100dvh-5rem)] sm:gap-6 sm:px-8 sm:pb-10 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2">
+        <motion.section
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="order-2 relative z-40 mx-auto w-full max-w-xl text-center lg:order-1 lg:mx-0 lg:max-w-[39rem] lg:text-left"
+        >
+          <div className="mb-3 flex items-center justify-center lg:mb-4 lg:justify-start [@media(max-height:620px)]:hidden">
+            <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#b6c0d0] sm:text-[11px]">
+              Your social cinema club
+            </p>
+          </div>
+
+          <h1 className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem]">
+            Movies are better <span className="italic text-[#a99fff]">together.</span>
+          </h1>
+
+          <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aeb8c8] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px]">
+            Social media meets movie lovers, share what you think, and find your people.
+          </p>
+
+          <div className="mx-auto mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 lg:mx-0 lg:mt-8 lg:max-w-none lg:flex [@media(max-height:700px)]:mt-3">
+            <Button
+              type="button"
+              onClick={createAccount}
+              size="lg"
+              disabled={checkingAuth}
+              aria-busy={checkingAuth}
+              className="h-12 w-full rounded-full border border-[#f5f1e8] !bg-[#f5f1e8] px-3 text-xs font-extrabold !text-[#080d18] shadow-[0_14px_40px_rgba(0,0,0,0.24)] hover:!bg-white sm:h-14 sm:min-w-48 sm:px-6 sm:text-sm lg:w-auto [@media(max-height:700px)]:h-11"
+            >
+              {checkingAuth ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  Checking account
+                </>
+              ) : (
+                "Create account"
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              onClick={() => navigate("/login")}
+              size="lg"
+              variant="ghost"
+              className="h-12 w-full rounded-full border border-white/[0.12] bg-white/[0.025] px-3 text-xs font-bold !text-[#f5f1e8] hover:border-white/25 hover:bg-white/[0.07] sm:h-14 sm:w-auto sm:px-6 sm:text-sm [@media(max-height:700px)]:h-11"
+            >
+              Sign in
+            </Button>
+          </div>
+
+        </motion.section>
+
+        <LandingPosterRail movies={showcaseMovies} isLoading={showcaseLoading} />
+      </main>
+    </div>
+  );
+}

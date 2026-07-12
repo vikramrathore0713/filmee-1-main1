@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if user is the owner of the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Users collection
+    // Read: Public (needed for profiles)
+    // Write: Only the user themselves
+    match /users/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId) && !request.resource.data.keys().hasAny(['isAdmin', 'isShadowBanned']);
+      allow update: if isOwner(userId) && (
+        resource.data.isAdmin == true || 
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'isShadowBanned'])
+      );
+      allow delete: if isOwner(userId);
+    }
+
+    // User Movies (Watched/Watchlist)
+    // Read: Public (needed for profile lists and compatibility score)
+    // Write: Only the user themselves
+    match /user_movies/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      // For delete, we check resource.data because request.resource is null on delete
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Dialogs (Tweets)
+    // Read: Public
+    // Create: Authenticated users
+    // Update: Owner OR Authenticated users (for likes/reposts/comments count)
+    // Delete: Owner
+    match /dialogs/{dialogId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        // Allow others to update only specific fields (likes, reposts, comments)
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
+      );
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Reviews
+    // Same rules as Dialogs
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
+      );
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Comments
+    // Read: Public
+    // Write: Owner
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Notifications
+    // Read: Recipient only
+    // Create: Authenticated users (senders)
+    // Update/Delete: Recipient only (marking read or deleting)
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAuthenticated(); // Senders create notifications
+      allow update, delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+    }
+
+    // Reports
+    // Read: Admin only (assuming custom claim or specific user check, for now restricting to no public read)
+    // Create: Authenticated users
+    match /reports/{reportId} {
+      allow read: if false; // Only backend/admin SDK should read this ideally, or specific admin users
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    // Predictions - "The Vault" for Receipts Engine
+    // Read: Public (for viewing locked predictions and receipts)
+    // Create: Authenticated users only, must start as 'locked' with null outcome
+    // Update: ONLY status, outcome, and linkedReviewId can be updated by owner
+    //         predictionText, userId, movieId, movieTitle, createdAt are STRICTLY FORBIDDEN from being changed
+    // Delete: Not allowed (predictions are permanent records)
+    match /predictions/{predictionId} {
+      allow read: if true;
+      
+      allow create: if isAuthenticated() 
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'locked'
+        && request.resource.data.outcome == null;
+      
+      // CRITICAL: Only allow updating status, outcome, and linkedReviewId
+      // predictionText CANNOT be changed once written - this is the anti-cheat mechanism
+      allow update: if isAuthenticated() 
+        && resource.data.userId == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['predictionText', 'userId', 'movieId', 'movieTitle', 'createdAt']);
+      
+      allow delete: if false;
+    }
+  }
+}

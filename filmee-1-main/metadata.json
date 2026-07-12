@@ -1,0 +1,5 @@
+{
+  "name": "FILMEE",
+  "description": "A social movie review application featuring trending feeds, trailers, and user profiles.",
+  "requestFramePermissions": []
+}

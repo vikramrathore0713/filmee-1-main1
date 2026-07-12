@@ -1,0 +1,2481 @@
+import {
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    signOut,
+    onAuthStateChanged,
+    updateEmail,
+    sendPasswordResetEmail,
+    confirmPasswordReset,
+    verifyPasswordResetCode
+} from "firebase/auth";
+import {
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    setDoc,
+    addDoc,
+    updateDoc,
+    deleteDoc,
+    query,
+    where,
+    orderBy,
+    onSnapshot,
+    Unsubscribe,
+    getCountFromServer
+} from "firebase/firestore";
+import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { auth, db, storage } from "./src/firebase";
+import { User, Dialog, Movie, UserMovie, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
+
+// Constants
+export const TMDB_API = "/api/tmdb";
+// TMDB_KEY is now secured in Firebase Cloud Functions
+export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w780";
+export const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
+export const DEFAULT_AVATAR = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png";
+
+type UserCallback = (user: User | null) => void;
+
+class FirebaseStorage {
+    currentUser: User | null = null;
+    private listeners: UserCallback[] = [];
+
+    constructor() {
+        // Initialize from local storage if available (Instant load)
+        const cached = localStorage.getItem('cachedUser');
+        if (cached) {
+            try {
+                this.currentUser = JSON.parse(cached);
+            } catch (e) {
+                // Error handled silently
+            }
+        }
+
+        // Keep the listener to update state in real-time
+        onAuthStateChanged(auth, async (firebaseUser) => {
+            if (firebaseUser) {
+                // If we have a firebase user but local state doesn't match or is outdated
+                if (!this.currentUser || this.currentUser.id !== firebaseUser.uid) {
+                    await this.fetchUserProfile(firebaseUser.uid);
+                } else {
+                    // Even if current user is same, notify listeners
+                    this.notifyListeners();
+                }
+            } else {
+                // IMPORTANT: We do NOT clear the local cache here automatically.
+                // onAuthStateChanged can fire with null during initialization or network glitches.
+                // We only clear this.currentUser if we are sure (which is hard to know here).
+                // Instead, we rely on logout() to clear everything.
+
+                // However, we should sync memory state if it was definitely a logout action elsewhere.
+                // For now, we keep the cached user in memory to prevent UI flash/redirects.
+                // If the token is truly invalid, DB calls will fail, which is handled elsewhere.
+            }
+        });
+    }
+
+    // --- Subscription Method ---
+    onUserChange(callback: UserCallback) {
+        this.listeners.push(callback);
+        // Invoke immediately with current state
+        callback(this.currentUser);
+        return () => {
+            this.listeners = this.listeners.filter(cb => cb !== callback);
+        };
+    }
+
+    private notifyListeners() {
+        this.listeners.forEach(cb => cb(this.currentUser));
+    }
+
+    // --- Auth Methods ---
+    async fetchUserProfile(uid: string): Promise<User | null> {
+        try {
+            const userDoc = await getDoc(doc(db, "users", uid));
+            if (userDoc.exists()) {
+                const userData = userDoc.data() as User;
+
+                // Auto-promote specific email to Admin
+                let isAdmin = userData.isAdmin || false;
+                if (userData.email?.toLowerCase() === "harrykumar.ghai@gmail.com" && !isAdmin) {
+                    console.log('[mockDb] Auto-promoting user to Admin:', userData.email);
+                    isAdmin = true;
+                    updateDoc(doc(db, "users", uid), { isAdmin: true }).catch(e => console.error("Failed to persist admin role", e));
+                }
+
+                if (userData.isSuspended) {
+                    console.warn("User is suspended:", uid);
+                    this.currentUser = null;
+                    localStorage.removeItem('cachedUser');
+                    this.notifyListeners();
+                    return null;
+                }
+
+                this.currentUser = {
+                    ...userData,
+                    id: uid,
+                    isAdmin: isAdmin
+                };
+                localStorage.setItem('cachedUser', JSON.stringify(this.currentUser));
+                this.notifyListeners();
+                return this.currentUser;
+            }
+        } catch (e) {
+            // Error handled silently
+        }
+        return null;
+    }
+
+    async login(identifier: string, password?: string): Promise<User> {
+        if (!password) throw new Error("Password required");
+
+        let email = identifier;
+        if (!identifier.includes("@")) {
+            const q = query(collection(db, "users"), where("username", "==", identifier));
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) {
+                email = querySnapshot.docs[0].data().email || "";
+            } else {
+                throw new Error("Username not found");
+            }
+        }
+
+        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        const user = await this.fetchUserProfile(userCredential.user.uid);
+        if (!user) throw new Error("User profile missing or suspended");
+        return user;
+    }
+
+    async register(data: Partial<User> & { password: string }): Promise<User> {
+        if (!data.email || !data.password) throw new Error("Email and password required");
+
+        if (data.username) {
+            const q = query(collection(db, "users"), where("username", "==", data.username));
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) throw new Error("Username taken");
+        }
+
+        const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+        const uid = userCredential.user.uid;
+
+        const newUser: User = {
+            id: uid,
+            username: data.username || `user_${uid.substring(0, 5)}`,
+            displayName: data.displayName || "New User",
+            email: data.email,
+            bio: data.bio || "",
+            profileImageUrl: data.profileImageUrl || DEFAULT_AVATAR,
+            isProfileSetup: true,
+            isAdmin: false
+        };
+
+        await setDoc(doc(db, "users", uid), newUser);
+        this.currentUser = newUser;
+        localStorage.setItem('cachedUser', JSON.stringify(newUser));
+        this.notifyListeners();
+        return newUser;
+    }
+
+    async logout() {
+        await signOut(auth);
+        this.currentUser = null;
+        localStorage.removeItem('cachedUser');
+        // Clear home feed cache so new users don't see stale data
+        const { homeFeedStore } = await import('./utils/homeFeedStore');
+        homeFeedStore.clearCache();
+        this.notifyListeners();
+    }
+
+    async getMe(): Promise<User | null> {
+        // 1. Try returning cached user immediately (FASTEST)
+        if (this.currentUser) return this.currentUser;
+
+        // 2. Wait for Firebase Auth to initialize
+        await auth.authStateReady();
+
+        // 3. Check if there is a firebase user
+        const firebaseUser = auth.currentUser;
+        if (!firebaseUser) {
+            this.currentUser = null;
+            this.notifyListeners();
+            return null;
+        }
+
+        // 4. Fetch fresh profile
+        return await this.fetchUserProfile(firebaseUser.uid);
+    }
+
+    async updateUser(id: string, updates: Partial<User>): Promise<User> {
+        if (!auth.currentUser) throw new Error("Unauthorized");
+        if (auth.currentUser.uid !== id && !this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        const userRef = doc(db, "users", id);
+        await updateDoc(userRef, updates);
+
+        if (this.currentUser) {
+            this.currentUser = { ...this.currentUser, ...updates };
+            localStorage.setItem('cachedUser', JSON.stringify(this.currentUser));
+            this.notifyListeners();
+        }
+
+        // Propagate profile picture and badge changes to all existing content
+        if ((updates.profileImageUrl || updates.verificationBadge !== undefined) && this.currentUser) {
+            const newAvatar = updates.profileImageUrl || this.currentUser.profileImageUrl;
+            const newBadge = updates.verificationBadge !== undefined ? updates.verificationBadge : (this.currentUser.verificationBadge || null);
+            const username = this.currentUser.username;
+
+            // Update all dialogs
+            const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
+            const dialogsSnap = await getDocs(dialogsQ);
+            const dialogUpdates = dialogsSnap.docs.map(d => updateDoc(d.ref, {
+                userAvatar: newAvatar,
+                userVerificationBadge: newBadge
+            }));
+
+            // Update all reviews
+            const reviewsQ = query(collection(db, "reviews"), where("userUsername", "==", username));
+            const reviewsSnap = await getDocs(reviewsQ);
+            const reviewUpdates = reviewsSnap.docs.map(d => updateDoc(d.ref, {
+                userAvatar: newAvatar,
+                userVerificationBadge: newBadge
+            }));
+
+            // Update all comments
+            const commentsQ = query(collection(db, "comments"), where("username", "==", username));
+            const commentsSnap = await getDocs(commentsQ);
+            const commentUpdates = commentsSnap.docs.map(d => updateDoc(d.ref, {
+                userAvatar: newAvatar
+                // Comments don't have badge yet in types, so skipping
+            }));
+
+            // Execute all updates in parallel
+            await Promise.all([...dialogUpdates, ...reviewUpdates, ...commentUpdates]);
+        }
+
+        return this.currentUser!;
+    }
+
+    async isUsernameTaken(username: string): Promise<boolean> {
+        const q = query(collection(db, "users"), where("username", "==", username));
+        const querySnapshot = await getDocs(q);
+        return !querySnapshot.empty;
+    }
+
+    async isEmailTaken(email: string): Promise<boolean> {
+        const q = query(collection(db, "users"), where("email", "==", email));
+        const querySnapshot = await getDocs(q);
+        return !querySnapshot.empty;
+    }
+
+    async updateUserTheme(userId: string, theme: 'dark' | 'light'): Promise<void> {
+        if (!auth.currentUser || auth.currentUser.uid !== userId) throw new Error("Unauthorized");
+
+        await this.updateUser(userId, { theme });
+    }
+    async updateUsername(userId: string, newUsername: string, newDisplayName: string): Promise<void> {
+        if (!auth.currentUser || auth.currentUser.uid !== userId) throw new Error("Unauthorized");
+
+        // Fetch fresh user data to ensure we have the correct old username
+        const userDoc = await getDoc(doc(db, "users", userId));
+        if (!userDoc.exists()) throw new Error("User not found");
+
+        const userData = userDoc.data() as User;
+        const oldUsername = userData.username;
+
+        console.log('[mockDb] updateUsername called', { userId, oldUsername, newUsername });
+
+        // Check uniqueness if username changed
+        if (oldUsername !== newUsername) {
+            const q = query(collection(db, "users"), where("username", "==", newUsername));
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) throw new Error("Username already taken");
+        }
+
+        await this.updateUser(userId, {
+            username: newUsername,
+            displayName: newDisplayName
+        });
+
+        // Propagate changes to Dialogs
+        console.log('[mockDb] Propagating username change to dialogs for userId', userId);
+
+        // 1. Find dialogs by userId
+        const dialogsByUserIdQ = query(collection(db, "dialogs"), where("userId", "==", userId));
+        const dialogsByUserIdSnap = await getDocs(dialogsByUserIdQ);
+
+        let dialogsToUpdate = dialogsByUserIdSnap.docs;
+
+        // 2. Find legacy dialogs by oldUsername (if exists)
+        if (oldUsername) {
+            const dialogsByUsernameQ = query(collection(db, "dialogs"), where("username", "==", oldUsername));
+            const dialogsByUsernameSnap = await getDocs(dialogsByUsernameQ);
+
+            // Merge results
+            const existingIds = new Set(dialogsToUpdate.map(d => d.id));
+            dialogsByUsernameSnap.docs.forEach(d => {
+                if (!existingIds.has(d.id)) {
+                    dialogsToUpdate.push(d);
+                }
+            });
+        }
+
+        console.log(`[mockDb] Found ${dialogsToUpdate.length} dialogs to update`);
+        const dialogUpdates = dialogsToUpdate.map(d => updateDoc(d.ref, {
+            username: newUsername,
+            user: newDisplayName
+        }));
+        await Promise.all(dialogUpdates);
+        console.log('[mockDb] Dialogs updated');
+
+        // Propagate to Reviews
+        // 1. Find reviews by userId
+        const reviewsByUserIdQ = query(collection(db, "reviews"), where("userId", "==", userId));
+        const reviewsByUserIdSnap = await getDocs(reviewsByUserIdQ);
+
+        let reviewsToUpdate = reviewsByUserIdSnap.docs;
+
+        // 2. Find legacy reviews by oldUsername
+        if (oldUsername) {
+            const reviewsByUsernameQ = query(collection(db, "reviews"), where("userUsername", "==", oldUsername));
+            const reviewsByUsernameSnap = await getDocs(reviewsByUsernameQ);
+
+            // Merge results
+            const existingIds = new Set(reviewsToUpdate.map(d => d.id));
+            reviewsByUsernameSnap.docs.forEach(d => {
+                if (!existingIds.has(d.id)) {
+                    reviewsToUpdate.push(d);
+                }
+            });
+        }
+
+        console.log(`[mockDb] Found ${reviewsToUpdate.length} reviews to update`);
+        const reviewUpdates = reviewsToUpdate.map(d => updateDoc(d.ref, {
+            userUsername: newUsername,
+            userDisplayName: newDisplayName
+        }));
+        await Promise.all(reviewUpdates);
+        console.log('[mockDb] Reviews updated');
+
+        // Propagate to Comments
+        const commentsByUserIdQ = query(collection(db, "comments"), where("userId", "==", userId));
+        const commentsByUserIdSnap = await getDocs(commentsByUserIdQ);
+
+        let commentsToUpdate = commentsByUserIdSnap.docs;
+
+        if (oldUsername) {
+            const commentsByUsernameQ = query(collection(db, "comments"), where("username", "==", oldUsername));
+            const commentsByUsernameSnap = await getDocs(commentsByUsernameQ);
+
+            // Merge results to avoid duplicates
+            const existingIds = new Set(commentsToUpdate.map(d => d.id));
+            commentsByUsernameSnap.docs.forEach(d => {
+                if (!existingIds.has(d.id)) {
+                    commentsToUpdate.push(d);
+                }
+            });
+        }
+
+        console.log(`[mockDb] Found ${commentsToUpdate.length} comments to update`);
+
+        const commentUpdates = commentsToUpdate.map(d => updateDoc(d.ref, {
+            username: newUsername,
+            user: newDisplayName
+        }));
+        await Promise.all(commentUpdates);
+        console.log('[mockDb] Comments updated');
+    }
+
+    async syncUserData(userId: string): Promise<void> {
+        if (!auth.currentUser) throw new Error("Unauthorized");
+        if (auth.currentUser.uid !== userId && !this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        const userDoc = await getDoc(doc(db, "users", userId));
+        if (!userDoc.exists()) throw new Error("User not found");
+        const userData = userDoc.data() as User;
+
+        console.log('[mockDb] Syncing user data for', userId, userData.username);
+
+        // 1. Sync Dialogs
+        const dialogsQ = query(collection(db, "dialogs"), where("userId", "==", userId));
+        const dialogsSnap = await getDocs(dialogsQ);
+        const dialogUpdates = dialogsSnap.docs.map(d => updateDoc(d.ref, {
+            username: userData.username,
+            user: userData.displayName,
+            userAvatar: userData.profileImageUrl,
+            userVerificationBadge: userData.verificationBadge || null
+        }));
+        await Promise.all(dialogUpdates);
+
+        // 2. Sync Reviews
+        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
+        const reviewsSnap = await getDocs(reviewsQ);
+        const reviewUpdates = reviewsSnap.docs.map(d => updateDoc(d.ref, {
+            userUsername: userData.username,
+            userDisplayName: userData.displayName,
+            userAvatar: userData.profileImageUrl,
+            userVerificationBadge: userData.verificationBadge || null
+        }));
+        await Promise.all(reviewUpdates);
+
+        // 3. Sync Comments
+        const commentsQ = query(collection(db, "comments"), where("userId", "==", userId));
+        const commentsSnap = await getDocs(commentsQ);
+        const commentUpdates = commentsSnap.docs.map(d => updateDoc(d.ref, {
+            username: userData.username,
+            user: userData.displayName,
+            userAvatar: userData.profileImageUrl
+        }));
+        await Promise.all(commentUpdates);
+
+        console.log('[mockDb] Sync complete');
+    }
+
+    async syncAllUsers(onProgress?: (current: number, total: number, username: string) => void): Promise<{ synced: number; errors: number }> {
+        if (!auth.currentUser || !this.currentUser?.isAdmin) throw new Error("Admin only");
+
+        console.log('[mockDb] Starting bulk sync of all users...');
+
+        const usersSnap = await getDocs(collection(db, "users"));
+        const total = usersSnap.size;
+        let synced = 0;
+        let errors = 0;
+
+        for (const userDoc of usersSnap.docs) {
+            const userData = userDoc.data() as User;
+            const userId = userDoc.id;
+
+            if (onProgress) {
+                onProgress(synced + errors + 1, total, userData.username || 'unknown');
+            }
+
+            if (!userData.username) {
+                console.log(`[mockDb] Skipping user ${userId} - no username`);
+                errors++;
+                continue;
+            }
+
+            try {
+                // Sync Dialogs
+                const dialogsQ = query(collection(db, "dialogs"), where("userId", "==", userId));
+                const dialogsSnap = await getDocs(dialogsQ);
+                await Promise.all(dialogsSnap.docs.map(d => updateDoc(d.ref, {
+                    username: userData.username,
+                    user: userData.displayName,
+                    userAvatar: userData.profileImageUrl,
+                    userVerificationBadge: userData.verificationBadge || null
+                })));
+
+                // Sync Reviews
+                const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
+                const reviewsSnap = await getDocs(reviewsQ);
+                await Promise.all(reviewsSnap.docs.map(d => updateDoc(d.ref, {
+                    userUsername: userData.username,
+                    userDisplayName: userData.displayName,
+                    userAvatar: userData.profileImageUrl,
+                    userVerificationBadge: userData.verificationBadge || null
+                })));
+
+                // Sync Comments
+                const commentsQ = query(collection(db, "comments"), where("userId", "==", userId));
+                const commentsSnap = await getDocs(commentsQ);
+                await Promise.all(commentsSnap.docs.map(d => updateDoc(d.ref, {
+                    username: userData.username,
+                    user: userData.displayName,
+                    userAvatar: userData.profileImageUrl
+                })));
+
+                synced++;
+                console.log(`[mockDb] Synced user @${userData.username} (${synced}/${total})`);
+            } catch (error) {
+                console.error(`[mockDb] Error syncing user ${userId}:`, error);
+                errors++;
+            }
+        }
+
+        console.log(`[mockDb] Bulk sync complete. Synced: ${synced}, Errors: ${errors}`);
+        return { synced, errors };
+    }
+
+    async updateUserEmail(newEmail: string): Promise<void> {
+        if (!auth.currentUser) throw new Error("Not logged in");
+
+        // 1. Check if email is taken in Firestore
+        const isTaken = await this.isEmailTaken(newEmail);
+        if (isTaken) throw new Error("Email is already in use");
+
+        // 2. Update Firebase Auth Email
+        try {
+            await updateEmail(auth.currentUser, newEmail);
+        } catch (error: any) {
+            if (error.code === 'auth/requires-recent-login') {
+                throw new Error("For security, please log out and log in again to change your email.");
+            }
+            throw error;
+        }
+
+        // 3. Update Firestore User Profile
+        await this.updateUser(auth.currentUser.uid, { email: newEmail });
+    }
+
+    async sendPasswordReset(email: string): Promise<void> {
+        try {
+            await sendPasswordResetEmail(auth, email);
+        } catch (error: any) {
+            console.error("Error sending password reset email:", error);
+            throw new Error(error.message || "Failed to send password reset email");
+        }
+    }
+
+    async verifyResetCode(code: string): Promise<string> {
+        try {
+            return await verifyPasswordResetCode(auth, code);
+        } catch (error: any) {
+            console.error("Error verifying reset code:", error);
+            throw new Error(error.message || "Invalid or expired reset code");
+        }
+    }
+
+    async confirmPasswordReset(code: string, newPassword: string): Promise<void> {
+        try {
+            await confirmPasswordReset(auth, code, newPassword);
+        } catch (error: any) {
+            console.error("Error confirming password reset:", error);
+            throw new Error(error.message || "Failed to reset password");
+        }
+    }
+
+    async deleteAccount(): Promise<void> {
+        if (!auth.currentUser || !this.currentUser) throw new Error("Not logged in");
+        const userId = this.currentUser.id;
+        const user = auth.currentUser;
+
+        // 1. Delete User Movies
+        const moviesQ = query(collection(db, "user_movies"), where("userId", "==", userId));
+        const moviesSnap = await getDocs(moviesQ);
+        await Promise.all(moviesSnap.docs.map(d => deleteDoc(d.ref)));
+
+        // 2. Delete Dialogs
+        // Note: This leaves comments on these dialogs orphaned in the DB, but that's acceptable for now.
+        // Ideally we'd delete sub-collections or related comments too.
+        const dialogsQ = query(collection(db, "dialogs"), where("username", "==", this.currentUser.username));
+        const dialogsSnap = await getDocs(dialogsQ);
+        await Promise.all(dialogsSnap.docs.map(d => deleteDoc(d.ref)));
+
+        // 3. Delete Comments
+        const commentsQ = query(collection(db, "comments"), where("username", "==", this.currentUser.username));
+        const commentsSnap = await getDocs(commentsQ);
+        await Promise.all(commentsSnap.docs.map(d => deleteDoc(d.ref)));
+
+        // 4. Delete Notifications (received and sent)
+        const notifsRecQ = query(collection(db, "notifications"), where("recipientId", "==", userId));
+        const notifsRecSnap = await getDocs(notifsRecQ);
+        await Promise.all(notifsRecSnap.docs.map(d => deleteDoc(d.ref)));
+
+        const notifsSentQ = query(collection(db, "notifications"), where("senderId", "==", userId));
+        const notifsSentSnap = await getDocs(notifsSentQ);
+        await Promise.all(notifsSentSnap.docs.map(d => deleteDoc(d.ref)));
+
+        // 5. Delete User Reviews
+        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
+        const reviewsSnap = await getDocs(reviewsQ);
+        await Promise.all(reviewsSnap.docs.map(d => deleteDoc(d.ref)));
+
+        // 6. Delete User Profile
+        await deleteDoc(doc(db, "users", userId));
+
+        // 6. Delete Auth Account
+        await user.delete();
+
+        this.currentUser = null;
+        localStorage.removeItem('cachedUser');
+        this.notifyListeners();
+    }
+
+    // --- Storage Methods ---
+
+    async uploadImage(file: File, path: string): Promise<string> {
+        // Fix for "Posting..." stuck issue: Ensure auth state is synced for Storage
+        if (!auth.currentUser) {
+            await auth.authStateReady();
+            if (!auth.currentUser) throw new Error("Not authenticated for upload");
+        }
+
+        const storageRef = ref(storage, path);
+        // Use uploadBytesResumable instead of uploadBytes for better reliability
+        const metadata = { contentType: file.type };
+        // Wait for upload to complete properly
+        const snapshot = await uploadBytesResumable(storageRef, file, metadata);
+        // Ensure we get the download URL properly
+        const downloadURL = await getDownloadURL(snapshot.ref);
+        return downloadURL;
+    }
+
+    // --- Dialog Methods ---
+
+    async getDialogs(): Promise<Dialog[]> {
+        const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
+    }
+
+    async getDialog(id: string): Promise<Dialog | null> {
+        try {
+            const docRef = doc(db, "dialogs", id);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                return { id: docSnap.id, ...docSnap.data() } as Dialog;
+            }
+        } catch (e) {
+            console.error("Error fetching dialog:", e);
+        }
+        return null;
+    }
+
+    subscribeToDialogs(callback: (dialogs: Dialog[]) => void, onError?: (error: Error) => void): Unsubscribe {
+        const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
+        return onSnapshot(q, (snapshot) => {
+            const dialogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
+            callback(dialogs);
+        }, (error) => {
+            console.error("Dialog subscription failed:", error);
+            onError?.(error);
+        });
+    }
+
+    /**
+     * Create mention notifications for @mentions in text
+     * @param text - The text containing @mentions
+     * @param postId - ID of the post (dialog or review)
+     * @param contentType - Type of post ('dialog' or 'review')
+     * @param postText - Snippet of the post text for notification preview
+     */
+    private async createMentionNotifications(
+        text: string,
+        postId: string,
+        contentType: 'dialog' | 'review',
+        postText: string
+    ): Promise<void> {
+        if (!this.currentUser) return;
+
+        // Dynamic import to avoid circular dependencies
+        const { extractMentions } = await import('./utils/mentionUtils');
+        const mentions = extractMentions(text);
+
+        if (mentions.length === 0) return;
+
+        console.log('[mockDb] Processing mentions:', mentions);
+
+        for (const username of mentions) {
+            // Skip if user is mentioning themselves
+            if (username.toLowerCase() === this.currentUser.username.toLowerCase()) {
+                continue;
+            }
+
+            try {
+                const mentionedUser = await this.getUserByUsername(username);
+                if (!mentionedUser) {
+                    console.log(`[mockDb] Mentioned user @${username} not found, skipping`);
+                    continue;
+                }
+
+                const notification: Omit<Notification, 'id'> = {
+                    recipientId: mentionedUser.id,
+                    senderId: this.currentUser.id,
+                    senderName: this.currentUser.displayName,
+                    senderUsername: this.currentUser.username,
+                    senderAvatar: this.currentUser.profileImageUrl,
+                    type: 'mention',
+                    postId: postId,
+                    contentType: contentType,
+                    postText: postText.substring(0, 50),
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+
+                await addDoc(collection(db, "notifications"), notification);
+                console.log(`[mockDb] Mention notification created for @${username}`);
+            } catch (error) {
+                console.error(`[mockDb] Failed to create mention notification for @${username}:`, error);
+            }
+        }
+    }
+
+    async createDialog(text: string, imageUrl?: string, videoData?: any, movieTags?: any[]): Promise<Dialog> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        // Fetch fresh user data from Firestore to ensure we have the latest badge
+        const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
+        const freshUserData = userDoc.exists() ? userDoc.data() : null;
+        const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
+
+        const dialogData = {
+            userId: this.currentUser.id,
+            user: this.currentUser.displayName,
+            username: this.currentUser.username,
+            userAvatar: this.currentUser.profileImageUrl,
+            userVerificationBadge: currentBadge,
+            text,
+            imageUrl: imageUrl || null,
+            videoUrl: videoData?.videoUrl || null,
+            videoStartTime: videoData?.videoStartTime || 0,
+            videoEndTime: videoData?.videoEndTime || 0,
+            movieTags: movieTags || [],
+            createdAt: new Date().toISOString(),
+            likes: 0,
+            likedBy: [],
+            comments: 0,
+            reposts: 0,
+            repostedBy: []
+        };
+
+        const docRef = await addDoc(collection(db, "dialogs"), dialogData);
+
+        // Create mention notifications for @mentions in the dialog text
+        await this.createMentionNotifications(text, docRef.id, 'dialog', text);
+
+        return { id: docRef.id, ...dialogData } as Dialog;
+    }
+
+    /**
+     * Create a dialog post from a revealed prediction
+     */
+    async createDialogFromPrediction(prediction: Prediction): Promise<Dialog> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        if (prediction.status !== 'revealed') throw new Error("Can only post revealed predictions");
+
+        // Fetch fresh user data
+        const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
+        const freshUserData = userDoc.exists() ? userDoc.data() : null;
+        const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
+
+        const dialogData = {
+            userId: this.currentUser.id,
+            user: this.currentUser.displayName,
+            username: this.currentUser.username,
+            userAvatar: this.currentUser.profileImageUrl,
+            userVerificationBadge: currentBadge,
+            text: prediction.predictionText,
+            imageUrl: null,
+            videoUrl: null,
+            movieTags: [],
+            createdAt: new Date().toISOString(),
+            likes: 0,
+            likedBy: [],
+            comments: 0,
+            reposts: 0,
+            repostedBy: [],
+            // Prediction-specific fields
+            isPrediction: true,
+            predictionMovie: {
+                id: prediction.movieId,
+                title: prediction.movieTitle,
+                poster: prediction.moviePoster || null
+            }
+        };
+
+        const docRef = await addDoc(collection(db, "dialogs"), dialogData);
+
+        // Mark prediction as posted
+        await updateDoc(doc(db, "predictions", prediction.id), {
+            linkedDialogId: docRef.id
+        });
+
+        return { id: docRef.id, ...dialogData } as Dialog;
+    }
+
+    async deleteDialog(id: string): Promise<void> {
+        await deleteDoc(doc(db, "dialogs", id));
+    }
+
+    async updateDialog(id: string, text: string, imageUrl?: string, videoData?: any, movieTags?: any[]): Promise<Dialog> {
+        const ref = doc(db, "dialogs", id);
+        const updates: any = { text };
+
+        if (imageUrl !== undefined) {
+            updates.imageUrl = imageUrl;
+        }
+
+        if (videoData) {
+            if (videoData.videoUrl !== undefined) updates.videoUrl = videoData.videoUrl;
+            if (videoData.videoStartTime !== undefined) updates.videoStartTime = videoData.videoStartTime;
+            if (videoData.videoEndTime !== undefined) updates.videoEndTime = videoData.videoEndTime;
+        }
+
+        if (movieTags !== undefined) {
+            updates.movieTags = movieTags;
+        }
+
+        await updateDoc(ref, updates);
+        const snap = await getDoc(ref);
+        return { id: snap.id, ...snap.data() } as Dialog;
+    }
+
+    async toggleDialogLike(dialogId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        const userId = this.currentUser.id;
+        const ref = doc(db, "dialogs", dialogId);
+
+        // Transaction or simple get/update. Simple get/update is fine for this scale.
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+
+        const data = snap.data() as Dialog;
+        const likedBy = data.likedBy || [];
+        const alreadyLiked = likedBy.includes(userId);
+
+        let newLikedBy;
+        if (alreadyLiked) {
+            newLikedBy = likedBy.filter(id => id !== userId);
+        } else {
+            newLikedBy = [...likedBy, userId];
+        }
+
+        await updateDoc(ref, {
+            likedBy: newLikedBy,
+            likes: newLikedBy.length
+        });
+
+        // Create Notification if liked
+        if (!alreadyLiked) {
+            console.log('[mockDb] Creating like notification for dialog:', { dialogId, userId, ownerId: data.userId, ownerUsername: data.username });
+
+            let recipientId = data.userId || "";
+
+            // Fallback: Look up by username if userId is missing (legacy data)
+            if (!recipientId && data.username) {
+                const user = await this.getUserByUsername(data.username);
+                if (user) recipientId = user.id;
+            }
+
+            if (recipientId && recipientId !== userId) {
+                try {
+                    const notification: Omit<Notification, "id"> = {
+                        recipientId: recipientId,
+                        senderId: userId,
+                        senderName: this.currentUser.displayName,
+                        senderUsername: this.currentUser.username,
+                        senderAvatar: this.currentUser.profileImageUrl,
+                        type: 'like',
+                        postId: dialogId,
+                        contentType: 'dialog',
+                        postText: data.text.substring(0, 50),
+                        createdAt: new Date().toISOString(),
+                        read: false
+                    };
+                    await addDoc(collection(db, "notifications"), notification);
+                    console.log('[mockDb] Dialog like notification created');
+                } catch (error) {
+                    console.error('[mockDb] Failed to create dialog like notification:', error);
+                }
+            }
+        }
+    }
+
+    async toggleDialogRepost(dialogId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        const userId = this.currentUser.id;
+
+        // 1. Determine the Original Document ID
+        let ref = doc(db, "dialogs", dialogId);
+        let snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        let data = snap.data() as Dialog;
+
+        let originalId = dialogId;
+        // If we are acting on a retweet, we need to target the ORIGINAL document
+        if (data.isRetweet && data.originalId) {
+            originalId = data.originalId;
+            ref = doc(db, "dialogs", originalId);
+            snap = await getDoc(ref);
+            if (!snap.exists()) return; // Original might be deleted
+            data = snap.data() as Dialog;
+        }
+
+        const repostedBy = data.repostedBy || [];
+        const alreadyReposted = repostedBy.includes(userId);
+
+        let newRepostedBy;
+        if (alreadyReposted) {
+            newRepostedBy = repostedBy.filter(id => id !== userId);
+        } else {
+            newRepostedBy = [...repostedBy, userId];
+        }
+
+        await updateDoc(ref, {
+            repostedBy: newRepostedBy,
+            reposts: newRepostedBy.length
+        });
+
+        // Handle Retweet Document Creation/Deletion
+        if (!alreadyReposted) {
+            // Create a new Dialog document representing the retweet
+            const retweetData: Omit<Dialog, 'id'> = {
+                ...data,
+                isRetweet: true,
+                retweetedBy: this.currentUser.displayName,
+                retweetedByUsername: this.currentUser.username,
+                originalId: originalId,
+                createdAt: new Date().toISOString(),
+                likes: data.likes,
+                likedBy: data.likedBy,
+                comments: data.comments,
+                reposts: newRepostedBy.length,
+                repostedBy: newRepostedBy
+            };
+
+            await addDoc(collection(db, "dialogs"), retweetData);
+            console.log('[mockDb] Retweet dialog created');
+
+            // Create notification if reposted (notify original author)
+            console.log('[mockDb] Creating repost notification for dialog:', { dialogId: originalId, userId, ownerId: data.userId, ownerUsername: data.username });
+
+            let recipientId = data.userId || "";
+
+            // Fallback: Look up by username if userId is missing (legacy data)
+            if (!recipientId && data.username) {
+                const user = await this.getUserByUsername(data.username);
+                if (user) recipientId = user.id;
+            }
+
+            if (recipientId && recipientId !== userId) {
+                try {
+                    const notification: Omit<Notification, "id"> = {
+                        recipientId: recipientId,
+                        senderId: userId,
+                        senderName: this.currentUser.displayName,
+                        senderUsername: this.currentUser.username,
+                        senderAvatar: this.currentUser.profileImageUrl,
+                        type: 'repost',
+                        postId: originalId,
+                        contentType: 'dialog',
+                        postText: data.text.substring(0, 50),
+                        createdAt: new Date().toISOString(),
+                        read: false
+                    };
+                    await addDoc(collection(db, "notifications"), notification);
+                    console.log('[mockDb] Dialog repost notification created');
+                } catch (error) {
+                    console.error('[mockDb] Failed to create dialog repost notification:', error);
+                }
+            }
+        } else {
+            // Un-retweet: Find and delete the retweet document
+            const q = query(
+                collection(db, "dialogs"),
+                where("originalId", "==", originalId),
+                where("retweetedByUsername", "==", this.currentUser.username)
+            );
+            const snap = await getDocs(q);
+            snap.forEach(async (d) => {
+                await deleteDoc(d.ref);
+            });
+            console.log('[mockDb] Retweet dialog deleted');
+        }
+    }
+
+    // --- Report Methods ---
+
+    async createReport(reason: string, tweetId: string, reportedUser: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const reportData: Omit<Report, 'id'> = {
+            reason,
+            tweetId,
+            reportedBy: this.currentUser.id,
+            reportedUser,
+            status: 'Pending',
+            timestamp: new Date().toISOString()
+        };
+
+        await addDoc(collection(db, "reports"), reportData);
+        console.log('[mockDb] Report created:', reportData);
+    }
+
+    async getPendingReports(): Promise<any[]> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        const q = query(collection(db, "reports"), where("status", "==", "Pending"));
+        const snapshot = await getDocs(q);
+
+        const reports = await Promise.all(snapshot.docs.map(async (docSnap) => {
+            const report = { id: docSnap.id, ...docSnap.data() } as Report;
+
+            // Fetch reporter email
+            const reporterRef = doc(db, "users", report.reportedBy);
+            const reporterSnap = await getDoc(reporterRef);
+            const reporterEmail = reporterSnap.exists() ? reporterSnap.data().email : "Unknown";
+
+            // Fetch content
+            let contentText = "Content not found";
+            let contentId = report.tweetId;
+
+            // Try dialogs first
+            let contentRef = doc(db, "dialogs", contentId);
+            let contentSnap = await getDoc(contentRef);
+
+            if (contentSnap.exists()) {
+                contentText = contentSnap.data().text;
+            } else {
+                // Try reviews
+                contentRef = doc(db, "reviews", contentId);
+                contentSnap = await getDoc(contentRef);
+                if (contentSnap.exists()) {
+                    contentText = contentSnap.data().text;
+                }
+            }
+
+            return {
+                ...report,
+                reporterEmail,
+                content: contentText,
+                contentType: contentSnap.exists() ? (contentSnap.ref.path.includes('dialogs') ? 'dialog' : 'review') : 'unknown'
+            };
+        }));
+
+        return reports;
+    }
+
+    async resolveReport(reportId: string, action: 'keep' | 'delete_tweet' | 'ban_user'): Promise<void> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        const reportRef = doc(db, "reports", reportId);
+        const reportSnap = await getDoc(reportRef);
+
+        if (!reportSnap.exists()) throw new Error("Report not found");
+        const report = reportSnap.data() as Report;
+
+        // Update report status
+        await updateDoc(reportRef, { status: 'Resolved' });
+
+        if (action === 'keep') return;
+
+        if (action === 'delete_tweet' || action === 'ban_user') {
+            // Delete content
+            try {
+                // Try deleting as dialog
+                await deleteDoc(doc(db, "dialogs", report.tweetId));
+            } catch (e) {
+                // If failed, might be review or already deleted
+                try {
+                    await deleteDoc(doc(db, "reviews", report.tweetId));
+                } catch (e2) {
+                    console.log("Content already deleted or not found");
+                }
+            }
+        }
+
+        if (action === 'ban_user') {
+            await this.suspendUser(report.reportedUser);
+        }
+    }
+
+
+    // --- Comment Methods ---
+
+    async getComments(dialogId: string): Promise<Comment[]> {
+        const q = query(
+            collection(db, "comments"),
+            where("dialogId", "==", dialogId)
+        );
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment));
+    }
+
+    async addComment(dialogId: string, text: string, parentId?: string): Promise<Comment> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const commentData = {
+            dialogId,
+            parentId: parentId || null,
+            userId: this.currentUser.id,
+            user: this.currentUser.displayName,
+            username: this.currentUser.username,
+            userAvatar: this.currentUser.profileImageUrl,
+            text,
+            createdAt: new Date().toISOString(),
+            likes: 0,
+            likedBy: []
+        };
+
+        const docRef = await addDoc(collection(db, "comments"), commentData);
+
+        // Update comment count on dialog OR review
+        const dialogRef = doc(db, "dialogs", dialogId);
+        const dialogSnap = await getDoc(dialogRef);
+
+        if (dialogSnap.exists()) {
+            const currentComments = dialogSnap.data().comments || 0;
+            await updateDoc(dialogRef, { comments: currentComments + 1 });
+
+            // Notify post owner
+            const dialogData = dialogSnap.data() as Dialog;
+            let recipientId = "";
+            if (dialogData.username) {
+                const q = query(collection(db, "users"), where("username", "==", dialogData.username));
+                const snap = await getDocs(q);
+                if (!snap.empty) recipientId = snap.docs[0].id;
+            }
+
+            if (recipientId && recipientId !== this.currentUser.id) {
+                const notification: Omit<Notification, "id"> = {
+                    recipientId: recipientId,
+                    senderId: this.currentUser.id,
+                    senderName: this.currentUser.displayName,
+                    senderUsername: this.currentUser.username,
+                    senderAvatar: this.currentUser.profileImageUrl,
+                    type: 'comment',
+                    postId: dialogId,
+                    contentType: 'dialog',
+                    postText: text.substring(0, 50),
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                await addDoc(collection(db, "notifications"), notification);
+            }
+        } else {
+            // Check if it's a review
+            const reviewRef = doc(db, "reviews", dialogId);
+            const reviewSnap = await getDoc(reviewRef);
+            if (reviewSnap.exists()) {
+                const currentComments = reviewSnap.data().comments || 0;
+                await updateDoc(reviewRef, { comments: currentComments + 1 });
+
+                // Notify review owner
+                const reviewData = reviewSnap.data() as Review;
+                let recipientId = "";
+                if (reviewData.userUsername) {
+                    const q = query(collection(db, "users"), where("username", "==", reviewData.userUsername));
+                    const snap = await getDocs(q);
+                    if (!snap.empty) recipientId = snap.docs[0].id;
+                }
+
+                if (recipientId && recipientId !== this.currentUser.id) {
+                    const notification: Omit<Notification, "id"> = {
+                        recipientId: recipientId,
+                        senderId: this.currentUser.id,
+                        senderName: this.currentUser.displayName,
+                        senderUsername: this.currentUser.username,
+                        senderAvatar: this.currentUser.profileImageUrl,
+                        type: 'comment',
+                        postId: dialogId,
+                        contentType: 'review',
+                        postText: text.substring(0, 50),
+                        createdAt: new Date().toISOString(),
+                        read: false
+                    };
+                    await addDoc(collection(db, "notifications"), notification);
+                }
+            }
+        }
+
+        return { id: docRef.id, ...commentData } as Comment;
+    }
+
+    async updateComment(id: string, text: string): Promise<void> {
+        const ref = doc(db, "comments", id);
+        await updateDoc(ref, { text });
+    }
+
+    async deleteComment(commentId: string, dialogId: string): Promise<void> {
+        await deleteDoc(doc(db, "comments", commentId));
+
+        // Decrement comment count
+        const dialogRef = doc(db, "dialogs", dialogId);
+        const dialogSnap = await getDoc(dialogRef);
+        if (dialogSnap.exists()) {
+            const currentComments = dialogSnap.data().comments || 0;
+            await updateDoc(dialogRef, { comments: Math.max(0, currentComments - 1) });
+        } else {
+            // Check reviews
+            const reviewRef = doc(db, "reviews", dialogId);
+            const reviewSnap = await getDoc(reviewRef);
+            if (reviewSnap.exists()) {
+                const currentComments = reviewSnap.data().comments || 0;
+                await updateDoc(reviewRef, { comments: Math.max(0, currentComments - 1) });
+            }
+        }
+    }
+
+    async toggleCommentLike(commentId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const ref = doc(db, "comments", commentId);
+        const snap = await getDoc(ref);
+
+        if (!snap.exists()) throw new Error("Comment not found");
+
+        const data = snap.data() as Comment;
+        const likedBy = data.likedBy || [];
+        const userId = this.currentUser.id;
+        const isLiked = likedBy.includes(userId);
+
+        let newLikedBy: string[];
+        if (isLiked) {
+            newLikedBy = likedBy.filter(id => id !== userId);
+        } else {
+            newLikedBy = [...likedBy, userId];
+        }
+
+        await updateDoc(ref, {
+            likedBy: newLikedBy,
+            likes: newLikedBy.length
+        });
+    }
+
+
+    // --- Movie Methods ---
+
+    async getUserMovies(status: 'watched' | 'watchlist'): Promise<UserMovie[]> {
+        if (!this.currentUser) return [];
+        const q = query(
+            collection(db, "user_movies"),
+            where("userId", "==", this.currentUser.id),
+            where("status", "==", status)
+        );
+        const querySnapshot = await getDocs(q);
+        const movies = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserMovie));
+
+        // If fetching watched movies, also include reviewed movies
+        if (status === 'watched') {
+            const reviewsQ = query(collection(db, "reviews"), where("userId", "==", this.currentUser.id));
+            const reviewsSnap = await getDocs(reviewsQ);
+            reviewsSnap.docs.forEach(doc => {
+                const review = doc.data();
+                // Create synthetic UserMovie from review data
+                movies.push({
+                    id: `review_${doc.id}`,
+                    userId: this.currentUser!.id,
+                    movieId: review.movieId,
+                    status: 'watched',
+                    dateAdded: review.createdAt,
+                    rating: review.rating,
+                    movie: {
+                        id: review.movieId,
+                        title: review.movieTitle,
+                        poster: review.moviePoster,
+                        year: review.movieYear,
+                        media_type: review.mediaType || 'movie',
+                    }
+                } as UserMovie);
+            });
+        }
+
+        // Deduplicate by movieId
+        const uniqueMovies = new Map<string, UserMovie>();
+        movies.forEach(m => {
+            if (!uniqueMovies.has(m.movieId)) {
+                uniqueMovies.set(m.movieId, m);
+            }
+        });
+
+        return Array.from(uniqueMovies.values());
+    }
+
+    async getUserMoviesByUserId(userId: string, status: 'watched' | 'watchlist'): Promise<UserMovie[]> {
+        const q = query(
+            collection(db, "user_movies"),
+            where("userId", "==", userId),
+            where("status", "==", status)
+        );
+        const querySnapshot = await getDocs(q);
+        const movies = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserMovie));
+
+        // If fetching watched movies, also include reviewed movies
+        if (status === 'watched') {
+            const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
+            const reviewsSnap = await getDocs(reviewsQ);
+            reviewsSnap.docs.forEach(doc => {
+                const review = doc.data();
+                // Create synthetic UserMovie from review data
+                movies.push({
+                    id: `review_${doc.id}`,
+                    userId: userId,
+                    movieId: review.movieId,
+                    status: 'watched',
+                    dateAdded: review.createdAt,
+                    rating: review.rating,
+                    movie: {
+                        id: review.movieId,
+                        title: review.movieTitle,
+                        poster: review.moviePoster,
+                        year: review.movieYear,
+                        media_type: review.mediaType || 'movie',
+                    }
+                } as UserMovie);
+            });
+        }
+
+        // Deduplicate by movieId
+        const uniqueMovies = new Map<string, UserMovie>();
+        movies.forEach(m => {
+            if (!uniqueMovies.has(m.movieId)) {
+                uniqueMovies.set(m.movieId, m);
+            }
+        });
+
+        return Array.from(uniqueMovies.values());
+    }
+
+    async toggleUserMovie(movie: Movie, status: 'watched' | 'watchlist'): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const deterministicId = `${this.currentUser.id}_${movie.id}`;
+        const docRef = doc(db, "user_movies", deterministicId);
+
+        // 1. Check if the deterministic doc exists
+        const docSnap = await getDoc(docRef);
+
+        // 2. Also check for ANY legacy duplicates (random IDs)
+        const q = query(
+            collection(db, "user_movies"),
+            where("userId", "==", this.currentUser.id),
+            where("movieId", "==", movie.id)
+        );
+        const legacySnap = await getDocs(q);
+
+        // Determine current status (prioritize deterministic doc, but fall back to legacy)
+        let currentStatus: 'watched' | 'watchlist' | null = null;
+        if (docSnap.exists()) {
+            currentStatus = docSnap.data().status;
+        } else if (!legacySnap.empty) {
+            currentStatus = legacySnap.docs[0].data().status;
+        }
+
+        // Logic:
+        // If status matches current -> Remove (Toggle OFF)
+        // If status differs or null -> Set new status (Toggle ON / Switch)
+
+        if (currentStatus === status) {
+            // Toggle OFF: Delete deterministic doc AND all legacy docs
+            const deletePromises = [deleteDoc(docRef)];
+            legacySnap.docs.forEach(d => deletePromises.push(deleteDoc(d.ref)));
+            await Promise.all(deletePromises);
+        } else {
+            // Toggle ON / Switch: Set deterministic doc, Delete legacy docs
+            const setPromise = setDoc(docRef, {
+                userId: this.currentUser.id,
+                movieId: movie.id,
+                status,
+                dateAdded: new Date().toISOString(),
+                movie: {
+                    id: movie.id,
+                    title: movie.title,
+                    year: movie.year || "",
+                    poster: movie.poster || "",
+                    rating: movie.rating || 0,
+                    media_type: movie.media_type || 'movie', // Ensure media_type is saved
+                    release_date: movie.release_date || "" // Save release date for notifications
+                }
+            });
+
+            // Delete legacy docs to clean up
+            const deleteLegacyPromises = legacySnap.docs.map(d => deleteDoc(d.ref));
+
+            await Promise.all([setPromise, ...deleteLegacyPromises]);
+
+            // AUTO-REVEAL: If marking as watched, reveal any locked predictions for this movie
+            if (status === 'watched') {
+                await this.autoRevealPredictionsForMovie(movie.id);
+            }
+        }
+    }
+
+    async getUserMovieStatus(movieId: string): Promise<'watched' | 'watchlist' | null> {
+        if (!this.currentUser) return null;
+
+        // Use deterministic ID for direct lookup (faster and consistent with toggleUserMovie)
+        const deterministicId = `${this.currentUser.id}_${movieId}`;
+        const docRef = doc(db, "user_movies", deterministicId);
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+            return docSnap.data().status;
+        }
+
+        // Fallback: check for legacy documents (random IDs)
+        const q = query(
+            collection(db, "user_movies"),
+            where("userId", "==", this.currentUser.id),
+            where("movieId", "==", movieId)
+        );
+        const querySnapshot = await getDocs(q);
+        if (!querySnapshot.empty) {
+            return querySnapshot.docs[0].data().status;
+        }
+
+        return null;
+    }
+
+    // --- Follow System Methods ---
+
+    async followUser(targetUserId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        if (this.currentUser.id === targetUserId) throw new Error("Cannot follow yourself");
+
+        const followerId = this.currentUser.id;
+        const followId = `${followerId}_${targetUserId}`;
+
+        const followData: Follow = {
+            id: followId,
+            followerId,
+            followingId: targetUserId,
+            createdAt: new Date().toISOString()
+        };
+
+        await setDoc(doc(db, "follows", followId), followData);
+
+        // Create notification for the target user
+        if (targetUserId !== followerId) {
+            try {
+                const notification: Omit<Notification, "id"> = {
+                    recipientId: targetUserId,
+                    senderId: followerId,
+                    senderName: this.currentUser.displayName,
+                    senderUsername: this.currentUser.username,
+                    senderAvatar: this.currentUser.profileImageUrl,
+                    type: 'follow',
+                    postId: "", // No post ID for follow
+                    postText: "started following you",
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                await addDoc(collection(db, "notifications"), notification);
+            } catch (e) {
+                console.error("Failed to send follow notification", e);
+            }
+        }
+    }
+
+    async unfollowUser(targetUserId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        const followerId = this.currentUser.id;
+        const followId = `${followerId}_${targetUserId}`;
+        await deleteDoc(doc(db, "follows", followId));
+    }
+
+    async isFollowing(targetUserId: string): Promise<boolean> {
+        if (!this.currentUser) return false;
+        const followerId = this.currentUser.id;
+        const followId = `${followerId}_${targetUserId}`;
+        const docSnap = await getDoc(doc(db, "follows", followId));
+        return docSnap.exists();
+    }
+
+    async getFollowers(userId: string): Promise<User[]> {
+        const q = query(collection(db, "follows"), where("followingId", "==", userId));
+        const snapshot = await getDocs(q);
+        const followerIds = snapshot.docs.map(d => d.data().followerId);
+
+        if (followerIds.length === 0) return [];
+
+        const users: User[] = [];
+        for (const id of followerIds) {
+            const userDoc = await getDoc(doc(db, "users", id));
+            if (userDoc.exists()) {
+                users.push({ id: userDoc.id, ...userDoc.data() } as User);
+            }
+        }
+        return users;
+    }
+
+    async getFollowing(userId: string): Promise<User[]> {
+        const q = query(collection(db, "follows"), where("followerId", "==", userId));
+        const snapshot = await getDocs(q);
+        const followingIds = snapshot.docs.map(d => d.data().followingId);
+
+        if (followingIds.length === 0) return [];
+
+        const users: User[] = [];
+        for (const id of followingIds) {
+            const userDoc = await getDoc(doc(db, "users", id));
+            if (userDoc.exists()) {
+                users.push({ id: userDoc.id, ...userDoc.data() } as User);
+            }
+        }
+        return users;
+    }
+
+    subscribeToFollowers(userId: string, callback: (followersCount: number, followers: User[]) => void): Unsubscribe {
+        const q = query(collection(db, "follows"), where("followingId", "==", userId));
+        return onSnapshot(q, async (snapshot) => {
+            const followerIds = snapshot.docs.map(d => d.data().followerId);
+
+            const users: User[] = [];
+            for (const id of followerIds) {
+                const userDoc = await getDoc(doc(db, "users", id));
+                if (userDoc.exists()) {
+                    users.push({ id: userDoc.id, ...userDoc.data() } as User);
+                }
+            }
+
+            callback(snapshot.size, users);
+        });
+    }
+
+    // --- Review Methods ---
+
+    async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>): Promise<Review> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        // Fetch fresh user data from Firestore to ensure we have the latest badge
+        const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
+        const freshUserData = userDoc.exists() ? userDoc.data() : null;
+        const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
+
+        const newReview: Omit<Review, 'id'> = {
+            ...reviewData,
+            userId: this.currentUser.id,
+            userDisplayName: this.currentUser.displayName,
+            userUsername: this.currentUser.username,
+            userAvatar: this.currentUser.profileImageUrl,
+            userVerificationBadge: currentBadge,
+            createdAt: new Date().toISOString(),
+            likes: 0,
+            likedBy: [],
+            comments: 0,
+            reposts: 0,
+            repostedBy: [],
+            isSpoiler: reviewData.isSpoiler || false
+        };
+
+        const docRef = await addDoc(collection(db, "reviews"), newReview);
+
+        // Create mention notifications for @mentions in the review text
+        await this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text);
+
+        return { id: docRef.id, ...newReview };
+    }
+
+    async getReview(id: string): Promise<Review | null> {
+        try {
+            const docRef = doc(db, "reviews", id);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                return { id: docSnap.id, ...docSnap.data() } as Review;
+            }
+        } catch (e) {
+            console.error("Error fetching review:", e);
+        }
+        return null;
+    }
+
+    subscribeToReviews(callback: (reviews: Review[]) => void, onError?: (error: Error) => void): Unsubscribe {
+        const q = query(collection(db, "reviews"), orderBy("createdAt", "desc"));
+        return onSnapshot(q, (snapshot) => {
+            const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
+            callback(reviews);
+        }, (error) => {
+            console.error("Review subscription failed:", error);
+            onError?.(error);
+        });
+    }
+
+    async getUserReviews(userId: string): Promise<Review[]> {
+        const q = query(
+            collection(db, "reviews"),
+            where("userId", "==", userId)
+        );
+        const snapshot = await getDocs(q);
+        const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
+        // Sort in memory to avoid Firestore composite index requirement
+        return reviews.sort((a, b) => {
+            if (a.createdAt > b.createdAt) return -1;
+            if (a.createdAt < b.createdAt) return 1;
+            return 0;
+        });
+    }
+
+    async getUserReviewForMovie(userId: string, movieId: string): Promise<Review | null> {
+        const q = query(
+            collection(db, "reviews"),
+            where("userId", "==", userId),
+            where("movieId", "==", movieId)
+        );
+        const snapshot = await getDocs(q);
+        if (snapshot.empty) return null;
+        return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Review;
+    }
+
+
+    subscribeToUserReviews(userId: string, callback: (reviews: Review[]) => void): Unsubscribe {
+        const q = query(
+            collection(db, "reviews"),
+            where("userId", "==", userId)
+        );
+        return onSnapshot(q, (snapshot) => {
+            const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
+            // Sort in memory
+            reviews.sort((a, b) => {
+                if (a.createdAt > b.createdAt) return -1;
+                if (a.createdAt < b.createdAt) return 1;
+                return 0;
+            });
+            callback(reviews);
+        });
+    }
+
+    async getMovieReviews(movieId: string): Promise<Review[]> {
+        const q = query(
+            collection(db, "reviews"),
+            where("movieId", "==", movieId)
+        );
+        const snapshot = await getDocs(q);
+        const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
+        // Sort in memory to avoid Firestore composite index requirement
+        return reviews.sort((a, b) => {
+            if (a.createdAt > b.createdAt) return -1;
+            if (a.createdAt < b.createdAt) return 1;
+            return 0;
+        });
+    }
+
+    async toggleReviewLike(reviewId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        const userId = this.currentUser.id;
+        const ref = doc(db, "reviews", reviewId);
+
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+
+        const data = snap.data() as Review;
+        const likedBy = data.likedBy || [];
+        const alreadyLiked = likedBy.includes(userId);
+
+        let newLikedBy;
+        if (alreadyLiked) {
+            newLikedBy = likedBy.filter(id => id !== userId);
+        } else {
+            newLikedBy = [...likedBy, userId];
+        }
+
+        await updateDoc(ref, {
+            likedBy: newLikedBy,
+            likes: newLikedBy.length
+        });
+
+        // Notify review owner if liked
+        if (!alreadyLiked && data.userId !== userId) {
+            console.log('[mockDb] Creating like notification for review:', { reviewId, userId, ownerId: data.userId });
+            try {
+                const notification: Omit<Notification, "id"> = {
+                    recipientId: data.userId,
+                    senderId: userId,
+                    senderName: this.currentUser.displayName,
+                    senderUsername: this.currentUser.username,
+                    senderAvatar: this.currentUser.profileImageUrl,
+                    type: 'like',
+                    postId: reviewId,
+                    contentType: 'review',
+                    postText: `liked your review of ${data.movieTitle}`,
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                const docRef = await addDoc(collection(db, "notifications"), notification);
+                console.log('[mockDb] Like notification created successfully:', docRef.id);
+            } catch (error) {
+                console.error('[mockDb] Failed to create like notification:', error);
+            }
+        }
+    }
+
+    async toggleReviewRepost(reviewId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+        const userId = this.currentUser.id;
+
+        // 1. Determine the Original Document ID
+        let ref = doc(db, "reviews", reviewId);
+        let snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        let data = snap.data() as Review;
+
+        let originalId = reviewId;
+        if (data.isRetweet && data.originalId) {
+            originalId = data.originalId;
+            ref = doc(db, "reviews", originalId);
+            snap = await getDoc(ref);
+            if (!snap.exists()) return;
+            data = snap.data() as Review;
+        }
+
+        const repostedBy = data.repostedBy || [];
+        const alreadyReposted = repostedBy.includes(userId);
+
+        let newRepostedBy;
+        if (alreadyReposted) {
+            newRepostedBy = repostedBy.filter(id => id !== userId);
+        } else {
+            newRepostedBy = [...repostedBy, userId];
+        }
+
+        await updateDoc(ref, {
+            repostedBy: newRepostedBy,
+            reposts: newRepostedBy.length
+        });
+
+        // Handle Review Retweet Creation/Deletion
+        if (!alreadyReposted) {
+            // Create a new Review document representing the retweet
+            const retweetData: Omit<Review, 'id'> = {
+                ...data,
+                isRetweet: true,
+                retweetedBy: this.currentUser.displayName,
+                retweetedByUsername: this.currentUser.username,
+                originalId: originalId,
+                createdAt: new Date().toISOString(),
+                likes: data.likes,
+                likedBy: data.likedBy,
+                comments: data.comments,
+                reposts: newRepostedBy.length,
+                repostedBy: newRepostedBy
+            };
+
+            await addDoc(collection(db, "reviews"), retweetData);
+            console.log('[mockDb] Retweet review created');
+
+            try {
+                const notification: Omit<Notification, "id"> = {
+                    recipientId: data.userId,
+                    senderId: userId,
+                    senderName: this.currentUser.displayName,
+                    senderUsername: this.currentUser.username,
+                    senderAvatar: this.currentUser.profileImageUrl,
+                    type: 'repost',
+                    postId: originalId,
+                    contentType: 'review',
+                    postText: `reposted your review of ${data.movieTitle}`,
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                const docRef = await addDoc(collection(db, "notifications"), notification);
+                console.log('[mockDb] Repost notification created successfully:', docRef.id);
+            } catch (error) {
+                console.error('[mockDb] Failed to create repost notification:', error);
+            }
+        } else {
+            // Un-retweet: Find and delete the retweet document
+            const q = query(
+                collection(db, "reviews"),
+                where("originalId", "==", originalId),
+                where("retweetedByUsername", "==", this.currentUser.username)
+            );
+            const snap = await getDocs(q);
+            snap.forEach(async (d) => {
+                await deleteDoc(d.ref);
+            });
+            console.log('[mockDb] Retweet review deleted');
+        }
+    }
+
+    async deleteReview(reviewId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const reviewRef = doc(db, "reviews", reviewId);
+        const reviewSnap = await getDoc(reviewRef);
+
+        if (!reviewSnap.exists()) {
+            throw new Error("Review not found");
+        }
+
+        // Check if the current user owns this review
+        const reviewData = reviewSnap.data();
+
+        // Allow if userId matches OR (userId is missing AND username matches)
+        const isOwner = reviewData.userId === this.currentUser.id ||
+            (!reviewData.userId && reviewData.userUsername === this.currentUser.username);
+
+        if (!isOwner) {
+            throw new Error("Not authorized to delete this review");
+        }
+
+        await deleteDoc(reviewRef);
+    }
+
+    async updateReview(reviewId: string, text: string, rating: number, movieBackdrop?: string, mediaType?: 'movie' | 'tv', isSpoiler?: boolean): Promise<Review> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const reviewRef = doc(db, "reviews", reviewId);
+        const reviewSnap = await getDoc(reviewRef);
+
+        if (!reviewSnap.exists()) {
+            throw new Error("Review not found");
+        }
+
+        // Check if the current user owns this review
+        const reviewData = reviewSnap.data();
+        if (reviewData.userId !== this.currentUser.id) {
+            throw new Error("Not authorized to update this review");
+        }
+
+        const updates: any = { text, rating };
+        if (movieBackdrop) {
+            updates.movieBackdrop = movieBackdrop;
+        }
+        if (mediaType) {
+            updates.mediaType = mediaType;
+        }
+        if (isSpoiler !== undefined) {
+            updates.isSpoiler = isSpoiler;
+        }
+        await updateDoc(reviewRef, updates);
+
+        const snap = await getDoc(reviewRef);
+        return { id: snap.id, ...snap.data() } as Review;
+    }
+
+    async getUserByUsername(username: string): Promise<User | null> {
+        // 1. Try exact match (Fast)
+        const q = query(collection(db, "users"), where("username", "==", username));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+            const userData = snap.docs[0].data() as User;
+            return { ...userData, id: snap.docs[0].id };
+        }
+
+        // 2. Fallback: Case-insensitive search (Slower, fetches all users)
+        // This handles cases where the link might be lowercase but the DB has mixed case
+        try {
+            const allUsersSnap = await getDocs(collection(db, "users"));
+            const match = allUsersSnap.docs.find(doc =>
+                doc.data().username?.toLowerCase() === username.toLowerCase()
+            );
+
+            if (match) {
+                return { id: match.id, ...match.data() } as User;
+            }
+        } catch (e) {
+            console.error("Error in case-insensitive user search", e);
+        }
+
+        return null;
+    }
+
+    async getUser(userId: string): Promise<User | null> {
+        try {
+            const userDoc = await getDoc(doc(db, "users", userId));
+            if (userDoc.exists()) {
+                return { id: userDoc.id, ...userDoc.data() } as User;
+            }
+        } catch (e) {
+            console.error("Error fetching user:", e);
+        }
+        return null;
+    }
+
+    /**
+     * Search users by username or displayName (case-insensitive, partial match)
+     * Used for user search in the home page search box
+     */
+    async searchUsers(query: string, limit: number = 5): Promise<User[]> {
+        const searchTerm = query.toLowerCase().trim();
+        if (searchTerm.length < 2) return [];
+
+        try {
+            const allUsersSnap = await getDocs(collection(db, "users"));
+            const results: User[] = [];
+
+            for (const userDoc of allUsersSnap.docs) {
+                const user = { id: userDoc.id, ...userDoc.data() } as User;
+                const usernameMatch = user.username?.toLowerCase().includes(searchTerm);
+                const nameMatch = user.displayName?.toLowerCase().includes(searchTerm);
+
+                if (usernameMatch || nameMatch) {
+                    results.push(user);
+                    if (results.length >= limit) break;
+                }
+            }
+
+            return results;
+        } catch (e) {
+            console.error("Error searching users:", e);
+            return [];
+        }
+    }
+
+    async getUserReviewCount(username: string): Promise<number> {
+        let targetUserId = "";
+        if (this.currentUser && this.currentUser.username === username) {
+            targetUserId = this.currentUser.id;
+        } else {
+            const q = query(collection(db, "users"), where("username", "==", username));
+            const snap = await getDocs(q);
+            if (snap.empty) return 0;
+            targetUserId = snap.docs[0].id;
+        }
+
+        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
+        const snapshot = await getCountFromServer(reviewsQ);
+        return snapshot.data().count;
+    }
+
+    /**
+     * Get badge-eligible review count with daily cap
+     * Only the first MAX_REVIEWS_PER_DAY reviews each day count toward badges
+     * This prevents users from spamming reviews to game the badge system
+     */
+    async getBadgeEligibleReviewCount(username: string): Promise<number> {
+        const MAX_REVIEWS_PER_DAY = 5;
+
+        let targetUserId = "";
+        if (this.currentUser && this.currentUser.username === username) {
+            targetUserId = this.currentUser.id;
+        } else {
+            const q = query(collection(db, "users"), where("username", "==", username));
+            const snap = await getDocs(q);
+            if (snap.empty) return 0;
+            targetUserId = snap.docs[0].id;
+        }
+
+        // Fetch all reviews to group by day
+        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
+        const snapshot = await getDocs(reviewsQ);
+
+        if (snapshot.empty) return 0;
+
+        // Group reviews by date (YYYY-MM-DD)
+        const reviewsByDay = new Map<string, number>();
+        snapshot.docs.forEach(doc => {
+            const data = doc.data();
+            // Skip retweets - they shouldn't count toward badges
+            if (data.isRetweet) return;
+
+            const createdAt = data.createdAt;
+            if (createdAt) {
+                const dateKey = createdAt.split('T')[0]; // Get YYYY-MM-DD
+                reviewsByDay.set(dateKey, (reviewsByDay.get(dateKey) || 0) + 1);
+            }
+        });
+
+        // Sum up capped counts (max 5 per day)
+        let totalEligible = 0;
+        reviewsByDay.forEach((count) => {
+            totalEligible += Math.min(count, MAX_REVIEWS_PER_DAY);
+        });
+
+        return totalEligible;
+    }
+
+    async getUserStats(username: string) {
+        // Query Firestore to get real counts
+        let targetUserId = "";
+
+        if (this.currentUser && this.currentUser.username === username) {
+            targetUserId = this.currentUser.id;
+        } else {
+            const q = query(collection(db, "users"), where("username", "==", username));
+            const snap = await getDocs(q);
+            if (snap.empty) return { dialogsCount: 0, watchedCount: 0, watchlistCount: 0, reviewsCount: 0, followersCount: 0 };
+            targetUserId = snap.docs[0].id;
+        }
+
+        // Optimized counting using getCountFromServer where possible
+
+        const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
+        const dialogsCountSnap = await getCountFromServer(dialogsQ);
+
+        // For user_movies, we need to check distinct movies, so we keep the old logic for now or query carefully.
+        // To be safe and identical to previous logic (de-duping by movieId), we fetch docs.
+        const watchedQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watched"));
+        const watchedSnap = await getDocs(watchedQ);
+        const uniqueWatched = new Set();
+        watchedSnap.docs.forEach(doc => uniqueWatched.add(doc.data().movieId));
+
+        // Also include reviewed movies in watched count
+        const reviewsForWatchedQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
+        const reviewsForWatchedSnap = await getDocs(reviewsForWatchedQ);
+        reviewsForWatchedSnap.docs.forEach(doc => uniqueWatched.add(doc.data().movieId));
+
+        const watchlistQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watchlist"));
+        const watchlistSnap = await getDocs(watchlistQ);
+        const uniqueWatchlist = new Set();
+        watchlistSnap.docs.forEach(doc => uniqueWatchlist.add(doc.data().movieId));
+
+        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
+        const reviewsCountSnap = await getCountFromServer(reviewsQ);
+
+        const followersQ = query(collection(db, "follows"), where("followingId", "==", targetUserId));
+        const followersCountSnap = await getCountFromServer(followersQ);
+
+        return {
+            dialogsCount: dialogsCountSnap.data().count,
+            watchedCount: uniqueWatched.size,
+            watchlistCount: uniqueWatchlist.size,
+            reviewsCount: reviewsCountSnap.data().count,
+            followersCount: followersCountSnap.data().count
+        };
+    }
+
+    async getTotalUserCount(): Promise<number> {
+        const coll = collection(db, "users");
+        const snapshot = await getDocs(coll);
+        return snapshot.size;
+    }
+
+    // --- Notification Methods ---
+
+    async getNotifications(userId: string): Promise<Notification[]> {
+        const q = query(
+            collection(db, "notifications"),
+            where("recipientId", "==", userId),
+            orderBy("createdAt", "desc")
+        );
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+    }
+
+    subscribeToNotifications(userId: string, callback: (n: Notification[]) => void): Unsubscribe {
+        const q = query(
+            collection(db, "notifications"),
+            where("recipientId", "==", userId),
+            orderBy("createdAt", "desc")
+        );
+        return onSnapshot(q, (snapshot) => {
+            const notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+            callback(notifications);
+        });
+    }
+
+    async markNotificationsAsRead(userId: string): Promise<void> {
+        const q = query(
+            collection(db, "notifications"),
+            where("recipientId", "==", userId),
+            where("read", "==", false)
+        );
+        const snapshot = await getDocs(q);
+        const batchPromises = snapshot.docs.map(doc => updateDoc(doc.ref, { read: true }));
+        await Promise.all(batchPromises);
+    }
+    // --- Admin Methods ---
+
+    async getAllUsers(): Promise<User[]> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+        const q = query(collection(db, "users"));
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as User));
+    }
+
+    async suspendUser(userId: string): Promise<void> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+        await updateDoc(doc(db, "users", userId), { isSuspended: true });
+    }
+
+    async unsuspendUser(userId: string): Promise<void> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+        await updateDoc(doc(db, "users", userId), { isSuspended: false });
+    }
+
+    async getAllContent(): Promise<any[]> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        const dialogsQ = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
+        const reviewsQ = query(collection(db, "reviews"), orderBy("createdAt", "desc"));
+
+        const [dialogsSnap, reviewsSnap] = await Promise.all([
+            getDocs(dialogsQ),
+            getDocs(reviewsQ)
+        ]);
+
+        const dialogs = dialogsSnap.docs.map(d => ({ ...d.data(), id: d.id, type: 'dialog' }));
+        const reviews = reviewsSnap.docs.map(d => ({ ...d.data(), id: d.id, type: 'review' }));
+
+        // Combine and sort
+        const allContent = [...dialogs, ...reviews].sort((a: any, b: any) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+
+        return allContent;
+    }
+
+    async deleteContent(id: string, type: 'dialog' | 'review'): Promise<void> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        if (type === 'dialog') {
+            await this.deleteDialog(id);
+        } else {
+            // Assuming deleteReview exists or using generic delete
+            await deleteDoc(doc(db, "reviews", id));
+        }
+    }
+
+    /**
+     * Get top movies by review count within a date range
+     * Used for admin analytics dashboard
+     * Includes rating breakdown (terrible, oneTimeWatch, recommended, thisIsCinema)
+     */
+    async getTopReviewedMovies(startDate: Date, endDate: Date): Promise<{
+        movieId: string;
+        movieTitle: string;
+        moviePoster: string;
+        reviewCount: number;
+        ratingBreakdown: {
+            terrible: number;      // rating 1
+            oneTimeWatch: number;  // rating 2
+            recommended: number;   // rating 3
+            thisIsCinema: number;  // rating 4+
+        };
+    }[]> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        // Query all reviews - we'll filter by date in memory to avoid composite index
+        const reviewsQ = query(collection(db, "reviews"));
+        const snapshot = await getDocs(reviewsQ);
+
+        // Filter by date range and exclude retweets
+        const startISO = startDate.toISOString();
+        const endISO = endDate.toISOString();
+
+        const movieCounts = new Map<string, {
+            movieId: string;
+            movieTitle: string;
+            moviePoster: string;
+            count: number;
+            ratingBreakdown: {
+                terrible: number;
+                oneTimeWatch: number;
+                recommended: number;
+                thisIsCinema: number;
+            };
+        }>();
+
+        snapshot.docs.forEach(doc => {
+            const data = doc.data();
+            // Skip retweets
+            if (data.isRetweet) return;
+
+            const createdAt = data.createdAt;
+            if (createdAt && createdAt >= startISO && createdAt <= endISO) {
+                const movieId = data.movieId;
+                const rating = data.rating || 0;
+                if (movieId) {
+                    const existing = movieCounts.get(movieId);
+                    if (existing) {
+                        existing.count++;
+                        // Update rating breakdown
+                        if (rating === 1) existing.ratingBreakdown.terrible++;
+                        else if (rating === 2) existing.ratingBreakdown.oneTimeWatch++;
+                        else if (rating === 3) existing.ratingBreakdown.recommended++;
+                        else if (rating >= 4) existing.ratingBreakdown.thisIsCinema++;
+                    } else {
+                        const breakdown = { terrible: 0, oneTimeWatch: 0, recommended: 0, thisIsCinema: 0 };
+                        if (rating === 1) breakdown.terrible = 1;
+                        else if (rating === 2) breakdown.oneTimeWatch = 1;
+                        else if (rating === 3) breakdown.recommended = 1;
+                        else if (rating >= 4) breakdown.thisIsCinema = 1;
+
+                        movieCounts.set(movieId, {
+                            movieId,
+                            movieTitle: data.movieTitle || 'Unknown Movie',
+                            moviePoster: data.moviePoster || '',
+                            count: 1,
+                            ratingBreakdown: breakdown
+                        });
+                    }
+                }
+            }
+        });
+
+        // Convert to array, sort by count descending, take top 5
+        const sortedMovies = Array.from(movieCounts.values())
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5)
+            .map(m => ({
+                movieId: m.movieId,
+                movieTitle: m.movieTitle,
+                moviePoster: m.moviePoster,
+                reviewCount: m.count,
+                ratingBreakdown: m.ratingBreakdown
+            }));
+
+        return sortedMovies;
+    }
+
+    /**
+     * Get user reviews analytics for admin dashboard
+     * Groups reviews by user, showing who reviewed what movies with what ratings
+     * Supports filtering by rating type
+     */
+    async getUserReviewsAnalytics(startDate: Date, endDate: Date, ratingFilter?: 'all' | 'terrible' | 'oneTimeWatch' | 'recommended' | 'thisIsCinema'): Promise<{
+        userId: string;
+        displayName: string;
+        username: string;
+        avatar: string;
+        reviewCount: number;
+        movies: {
+            movieId: string;
+            movieTitle: string;
+            moviePoster: string;
+            rating: number;
+            ratingLabel: string;
+            createdAt: string;
+        }[];
+    }[]> {
+        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+
+        // Query all reviews - we'll filter by date in memory
+        const reviewsQ = query(collection(db, "reviews"));
+        const snapshot = await getDocs(reviewsQ);
+
+        const startISO = startDate.toISOString();
+        const endISO = endDate.toISOString();
+
+        // Map rating numbers to labels
+        const getRatingLabel = (rating: number): string => {
+            if (rating === 1) return 'TERRIBLE';
+            if (rating === 2) return 'ONE TIME WATCH';
+            if (rating === 3) return 'RECOMMENDED';
+            if (rating >= 4) return 'THIS IS CINEMA';
+            return 'UNKNOWN';
+        };
+
+        // Map filter to rating number
+        const filterToRating: Record<string, number | null> = {
+            'all': null,
+            'terrible': 1,
+            'oneTimeWatch': 2,
+            'recommended': 3,
+            'thisIsCinema': 4
+        };
+
+        const targetRating = ratingFilter ? filterToRating[ratingFilter] : null;
+
+        // Group reviews by user
+        const userReviews = new Map<string, {
+            userId: string;
+            displayName: string;
+            username: string;
+            avatar: string;
+            movies: {
+                movieId: string;
+                movieTitle: string;
+                moviePoster: string;
+                rating: number;
+                ratingLabel: string;
+                createdAt: string;
+            }[];
+        }>();
+
+        snapshot.docs.forEach(doc => {
+            const data = doc.data();
+            // Skip retweets
+            if (data.isRetweet) return;
+
+            const createdAt = data.createdAt;
+            if (!createdAt || createdAt < startISO || createdAt > endISO) return;
+
+            const rating = data.rating || 0;
+
+            // Apply rating filter if set
+            if (targetRating !== null) {
+                if (targetRating === 4) {
+                    // THIS IS CINEMA is rating >= 4
+                    if (rating < 4) return;
+                } else if (rating !== targetRating) {
+                    return;
+                }
+            }
+
+            const userId = data.userId;
+            if (!userId) return;
+
+            const movieEntry = {
+                movieId: data.movieId || '',
+                movieTitle: data.movieTitle || 'Unknown Movie',
+                moviePoster: data.moviePoster || '',
+                rating: rating,
+                ratingLabel: getRatingLabel(rating),
+                createdAt: createdAt
+            };
+
+            const existing = userReviews.get(userId);
+            if (existing) {
+                existing.movies.push(movieEntry);
+            } else {
+                userReviews.set(userId, {
+                    userId,
+                    displayName: data.userDisplayName || 'Unknown User',
+                    username: data.userUsername || 'unknown',
+                    avatar: data.userAvatar || '',
+                    movies: [movieEntry]
+                });
+            }
+        });
+
+        // Convert to array, sort movies by date, and sort users by review count
+        const result = Array.from(userReviews.values())
+            .map(user => ({
+                ...user,
+                reviewCount: user.movies.length,
+                movies: user.movies.sort((a, b) =>
+                    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+                )
+            }))
+            .sort((a, b) => b.reviewCount - a.reviewCount);
+
+        return result;
+    }
+
+    // --- Prediction Methods (Receipts Engine Vault) ---
+
+    /**
+     * Create a new prediction (locked in the vault)
+     * IMPORTANT: predictionText becomes immutable once created
+     */
+    async createPrediction(
+        movieId: string,
+        movieTitle: string,
+        predictionText: string,
+        moviePoster?: string
+    ): Promise<Prediction> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const predictionData = {
+            userId: this.currentUser.id,
+            movieId,
+            movieTitle,
+            moviePoster: moviePoster || null,
+            predictionText,
+            createdAt: new Date().toISOString(),
+            status: 'locked' as const,
+            outcome: null,
+            linkedReviewId: null
+        };
+
+        const docRef = await addDoc(collection(db, "predictions"), predictionData);
+        return { id: docRef.id, ...predictionData };
+    }
+
+    /**
+     * Get a single prediction by ID
+     */
+    async getPrediction(id: string): Promise<Prediction | null> {
+        try {
+            const docRef = doc(db, "predictions", id);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                return { id: docSnap.id, ...docSnap.data() } as Prediction;
+            }
+        } catch (e) {
+            console.error("Error fetching prediction:", e);
+        }
+        return null;
+    }
+
+    /**
+     * Get all predictions for a specific user
+     */
+    async getUserPredictions(userId: string): Promise<Prediction[]> {
+        const q = query(
+            collection(db, "predictions"),
+            where("userId", "==", userId)
+        );
+        const querySnapshot = await getDocs(q);
+        const predictions = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Prediction));
+        // Sort by createdAt desc in JS to avoid composite index requirement
+        return predictions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+
+    /**
+     * Get all predictions for a specific movie
+     */
+    async getMoviePredictions(movieId: string): Promise<Prediction[]> {
+        const q = query(
+            collection(db, "predictions"),
+            where("movieId", "==", movieId),
+            orderBy("createdAt", "desc")
+        );
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Prediction));
+    }
+
+    /**
+     * Delete a prediction
+     */
+    async deletePrediction(predictionId: string): Promise<void> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const predictionRef = doc(db, "predictions", predictionId);
+        const predictionSnap = await getDoc(predictionRef);
+
+        if (!predictionSnap.exists()) throw new Error("Prediction not found");
+
+        if (predictionSnap.data().userId !== this.currentUser.id) {
+            throw new Error("Unauthorized");
+        }
+
+        await deleteDoc(predictionRef);
+    }
+
+    /**
+     * Reveal a prediction with outcome (used when user reviews the movie)
+     * Only status, outcome, and linkedReviewId can be updated
+     */
+    async revealPrediction(
+        predictionId: string,
+        outcome: 'correct' | 'incorrect',
+        linkedReviewId: string
+    ): Promise<Prediction> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const predictionRef = doc(db, "predictions", predictionId);
+        const predictionSnap = await getDoc(predictionRef);
+
+        if (!predictionSnap.exists()) {
+            throw new Error("Prediction not found");
+        }
+
+        const predictionData = predictionSnap.data() as Prediction;
+
+        if (predictionData.userId !== this.currentUser.id) {
+            throw new Error("Unauthorized: You can only reveal your own predictions");
+        }
+
+        if (predictionData.status === 'revealed') {
+            throw new Error("Prediction has already been revealed");
+        }
+
+        await updateDoc(predictionRef, {
+            status: 'revealed',
+            outcome,
+            linkedReviewId
+        });
+
+        return {
+            ...predictionData,
+            id: predictionId,
+            status: 'revealed',
+            outcome,
+            linkedReviewId
+        };
+    }
+
+    /**
+     * Auto-reveal all locked predictions for a movie when user marks it as watched or reviews it
+     * This is called automatically by toggleUserMovie (watched) and addReview
+     */
+    async autoRevealPredictionsForMovie(movieId: string): Promise<void> {
+        if (!this.currentUser) return;
+
+        try {
+            // Get all locked predictions for this user and movie
+            const q = query(
+                collection(db, "predictions"),
+                where("userId", "==", this.currentUser.id),
+                where("movieId", "==", movieId),
+                where("status", "==", "locked")
+            );
+            const querySnapshot = await getDocs(q);
+
+            // Reveal each prediction
+            const revealPromises = querySnapshot.docs.map(doc =>
+                updateDoc(doc.ref, { status: 'revealed' })
+            );
+
+            await Promise.all(revealPromises);
+            console.log(`Auto-revealed ${querySnapshot.size} predictions for movie ${movieId}`);
+        } catch (error) {
+            console.error("Failed to auto-reveal predictions:", error);
+        }
+    }
+}
+
+export const mockDb = new FirebaseStorage();

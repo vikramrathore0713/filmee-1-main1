@@ -1,0 +1,207 @@
+import React, { useEffect, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { Button, Input } from "../components/ui";
+import { Logo } from "../components/Logo";
+import { mockDb } from "../mockDb";
+import { motion } from "framer-motion";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { getCurrentMovieShowcase } from "../services/movieCatalogService";
+import { AuthShell } from "../components/AuthShell";
+
+const LOGIN_ARTWORK_FALLBACK = "https://image.tmdb.org/t/p/original/p1F51Lvj3sMopG948F5HsBbl43C.jpg";
+
+const getOriginalTmdbArtwork = (url: string) =>
+  url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/original/");
+
+export default function Login() {
+  const navigate = useNavigate();
+  const [isResetMode, setIsResetMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetMessage, setResetMessage] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [artworkUrl, setArtworkUrl] = useState(LOGIN_ARTWORK_FALLBACK);
+
+  useEffect(() => {
+    let isActive = true;
+
+    getCurrentMovieShowcase()
+      .then((movies) => {
+        const currentBackdrop = movies.find((movie) => movie.backdrop)?.backdrop;
+        if (isActive && currentBackdrop) {
+          setArtworkUrl(getOriginalTmdbArtwork(currentBackdrop));
+        }
+      })
+      .catch(() => {
+        // The curated fallback already keeps the screen visually complete offline.
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setIsLoading(true);
+
+    // Input Sanitization
+    const sanitizedIdentifier = identifier.trim();
+
+    if (!sanitizedIdentifier) {
+      setError("Please enter your email or username");
+      setIsLoading(false);
+      return;
+    }
+
+    if (!password) {
+      setError("Please enter your password");
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      await mockDb.login(sanitizedIdentifier, password);
+      navigate("/home");
+    } catch (err: any) {
+      setError(err.message || "Invalid credentials");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setResetMessage("");
+    setIsLoading(true);
+
+    const sanitizedEmail = resetEmail.trim();
+
+    if (!sanitizedEmail) {
+      setError("Please enter your email");
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      await mockDb.sendPasswordReset(sanitizedEmail);
+      setResetMessage("Password reset email sent! Check your inbox.");
+    } catch (err: any) {
+      setError(err.message || "Failed to send reset email");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <AuthShell className="bg-[#050914] text-foreground">
+      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-video overflow-hidden bg-[#070d19] lg:hidden" aria-hidden="true">
+        <img
+          src={artworkUrl}
+          alt=""
+          className="h-full w-full object-contain object-top saturate-[0.88]"
+          loading="eager"
+          decoding="async"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#030711]/20 via-transparent to-[#050914]" />
+        <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#050914] via-[#050914]/75 to-transparent" />
+      </div>
+
+      <div className="pointer-events-none fixed inset-y-0 left-0 hidden w-[calc(100%_-_27rem)] min-w-[56%] overflow-hidden bg-[#070d19] lg:block" aria-hidden="true">
+        <img
+          src={artworkUrl}
+          alt=""
+          className="h-full w-full object-cover object-center saturate-[0.9]"
+          loading="eager"
+          decoding="async"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#030711]/15 via-[#050914]/10 to-[#050914]" />
+        <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#050914]/80 to-transparent" />
+      </div>
+
+      <div className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 sm:left-5 sm:top-[max(1.25rem,env(safe-area-inset-top))]">
+        <Button variant="ghost" onClick={() => navigate('/')} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label="Back to landing page">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
+        </Button>
+      </div>
+
+      <motion.main
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-8 sm:pt-[min(40vw,20rem)] lg:min-h-screen lg:min-h-[100svh] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(3rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"
+      >
+        <div className="hidden self-end pb-3 lg:block" aria-hidden="true">
+          <div className="h-px w-16 bg-gradient-to-r from-cyan-300 via-purple-400 to-transparent" />
+          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-white/55">Your cinema, remembered</p>
+          <p className="mt-2 max-w-sm text-3xl font-semibold leading-tight tracking-[-0.035em] text-white/90 xl:text-4xl">Watch. Review. Remember.</p>
+        </div>
+
+        <section className="mx-auto w-full max-w-[25rem] rounded-[1.35rem] border border-white/12 bg-[#07101e]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.44)] backdrop-blur-md sm:p-5 lg:mx-0 lg:justify-self-end" aria-labelledby="login-heading">
+        <Logo size="h-7" className="text-sm text-white" />
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <div className="h-0.5 w-9 bg-gradient-to-r from-purple-500 to-cyan-400" aria-hidden="true" />
+          <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:text-[11px]">{isResetMode ? 'Account recovery' : 'Welcome back'}</p>
+          <h1 className="mt-1 text-[clamp(1.9rem,5vw,2.4rem)] font-bold leading-none tracking-[-0.045em] text-white" id="login-heading">
+            {isResetMode ? 'Reset your password.' : 'Sign in.'}
+          </h1>
+          <p className="mt-1.5 text-[12px] leading-[1.15rem] text-slate-400 sm:text-[13px]">
+            {isResetMode ? "Enter the email connected to your account. We'll send you a reset link." : 'Return to your films, reviews, and conversations.'}
+          </p>
+
+          {isResetMode ? (
+            <form onSubmit={handleResetPassword} className="mt-3.5 space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor="reset-email" className="block text-xs font-semibold text-slate-300">Email address</label>
+                <Input id="reset-email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+              </div>
+
+              {error && <div role="alert" className="border-l-2 border-red-400 bg-red-400/8 px-4 py-3 text-sm text-red-200">{error}</div>}
+              {resetMessage && <div role="status" className="border-l-2 border-green-400 bg-green-400/8 px-4 py-3 text-sm text-green-200">{resetMessage}</div>}
+
+              <Button type="submit" className="h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold !text-white shadow-lg shadow-purple-950/30 hover:brightness-110" disabled={isLoading} aria-busy={isLoading}>
+                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                {isLoading ? 'Sending' : 'Send reset link'}
+              </Button>
+              <button type="button" onClick={() => { setIsResetMode(false); setError(''); setResetMessage(''); }} className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-400 underline underline-offset-4 hover:text-white">
+                Back to sign in
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleLogin} className="mt-3.5 space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor="login-identifier" className="block text-xs font-semibold text-slate-300">Email or username</label>
+                <Input id="login-identifier" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com or @username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex min-h-11 items-center justify-between">
+                  <label htmlFor="login-password" className="text-xs font-semibold text-slate-300">Password</label>
+                  <button type="button" onClick={() => { setIsResetMode(true); setError(''); }} className="inline-flex h-11 items-center px-1 text-xs font-semibold text-slate-400 underline underline-offset-4 hover:text-white">Forgot password?</button>
+                </div>
+                <Input id="login-password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+              </div>
+
+              {error && <div role="alert" className="border-l-2 border-red-400 bg-red-400/8 px-4 py-3 text-sm text-red-200">{error}</div>}
+
+              <Button type="submit" className="h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold !text-white shadow-lg shadow-purple-950/30 hover:brightness-110" disabled={isLoading} aria-busy={isLoading}>
+                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                {isLoading ? 'Signing in' : 'Sign in'}
+              </Button>
+            </form>
+          )}
+
+          {!isResetMode && (
+            <p className="mt-2.5 flex min-h-11 items-center border-t border-white/10 pt-1.5 text-xs text-slate-400 sm:text-sm">
+              New to Filmee? <Link to="/signup" className="ml-1 inline-flex min-h-11 items-center font-semibold text-blue-300 underline underline-offset-4">Create an account</Link>
+            </p>
+          )}
+        </div>
+        </section>
+      </motion.main>
+    </AuthShell>
+  );
+}

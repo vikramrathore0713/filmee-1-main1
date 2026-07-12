@@ -1,0 +1,24 @@
+[[redirects]]
+  from = "/api/tmdb"
+  to = "https://us-central1-filmee-1-61498837-5c8e4.cloudfunctions.net/tmdbProxy"
+  status = 200
+  force = true
+
+
+[[redirects]]
+  from = "/api/news"
+  to = "https://us-central1-filmee-1-61498837-5c8e4.cloudfunctions.net/newsProxy"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[build.environment]
+
+# Edge Function for dynamic Open Graph meta tags
+[[edge_functions]]
+  path = "/profile/*"
+  function = "og-profile"
