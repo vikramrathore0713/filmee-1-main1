@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { fetchTMDB } from '../services/tmdbService';
 import { MovieTag } from '../types';
+import { TMDB_IMAGE_BASE } from '../mockDb';
 
-const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w92";
+const TMDB_THUMB_BASE = "https://image.tmdb.org/t/p/w92";
 
 interface MovieTagAutocompleteProps {
     query: string;
@@ -96,6 +97,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
 
                         return (
                             <button
+                                type="button"
                                 key={`${result.media_type}-${result.id}`}
                                 onClick={() => handleSelect(result)}
                                 className="w-full flex items-center gap-3 p-2 hover:bg-muted transition-colors text-left"
@@ -104,7 +106,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
                                 <div className="w-10 h-14 bg-muted rounded overflow-hidden shrink-0">
                                     {result.poster_path ? (
                                         <img
-                                            src={`${TMDB_IMAGE_BASE}${result.poster_path}`}
+                                            src={`${TMDB_THUMB_BASE}${result.poster_path}`}
                                             alt={title}
                                             className="w-full h-full object-cover"
                                         />

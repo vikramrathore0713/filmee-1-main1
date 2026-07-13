@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
     AlertCircle,
+    ArrowLeft,
+    ChevronRight,
     Clapperboard,
+    MessageCircle,
     Image as ImageIcon,
     Loader2,
     Pause,
@@ -10,9 +14,11 @@ import {
     X,
 } from 'lucide-react';
 import { Button, Modal, ModalContent } from './ui';
-import { DEFAULT_AVATAR, mockDb } from '../mockDb';
-import { Dialog, MovieTag, User } from '../types';
+import { DEFAULT_AVATAR, mockDb, TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE } from '../mockDb';
+import { Dialog, Movie, MovieTag, Review, User } from '../types';
 import { MovieTagAutocomplete } from './MovieTagAutocomplete';
+import { ReviewComposerSurface } from './ReviewComposerSurface';
+import { fetchTMDB } from '../services/tmdbService';
 
 interface DialogVideoData {
     videoUrl: string | null;
@@ -30,10 +36,15 @@ interface ComposeDialogProps {
         videoData?: DialogVideoData,
         movieTags?: MovieTag[],
     ) => void | Promise<void>;
+    onReviewPosted?: () => void | Promise<void>;
     dialogToEdit?: Dialog | null;
 }
 
-export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: ComposeDialogProps) {
+type ComposeKind = 'dialog' | 'review';
+
+export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit }: ComposeDialogProps) {
+    const prefersReducedMotion = useReducedMotion();
+    const [composeKind, setComposeKind] = useState<ComposeKind | null>(dialogToEdit ? 'dialog' : null);
     const [text, setText] = useState('');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -51,16 +62,28 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
     const videoInputRef = useRef<HTMLInputElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const dialogChoiceRef = useRef<HTMLButtonElement>(null);
+    const reviewMovieKeyRef = useRef<string | null>(null);
 
     const [movieTags, setMovieTags] = useState<MovieTag[]>([]);
     const [showMovieAutocomplete, setShowMovieAutocomplete] = useState(false);
     const [movieSearchQuery, setMovieSearchQuery] = useState('');
     const [tagStartPosition, setTagStartPosition] = useState<number | null>(null);
+    const [reviewMovieQuery, setReviewMovieQuery] = useState('');
+    const [reviewMovie, setReviewMovie] = useState<Movie | null>(null);
+    const [reviewRating, setReviewRating] = useState(0);
+    const [reviewText, setReviewText] = useState('');
+    const [reviewIsSpoiler, setReviewIsSpoiler] = useState(false);
+    const [existingReview, setExistingReview] = useState<Review | null>(null);
+    const [reviewLookupPending, setReviewLookupPending] = useState(false);
 
     const hasContent = useMemo(
         () => Boolean(text.trim() || imageFile || imagePreview || videoFile || videoPreview),
         [imageFile, imagePreview, text, videoFile, videoPreview],
     );
+    const canSubmit = composeKind === 'review'
+        ? Boolean(reviewMovie && !reviewLookupPending && reviewRating > 0 && reviewText.trim())
+        : composeKind === 'dialog' && hasContent;
 
     useEffect(() => {
         if (!isOpen) return;
@@ -73,6 +96,14 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
         setShowMovieAutocomplete(false);
         setMovieSearchQuery('');
         setTagStartPosition(null);
+        setComposeKind(dialogToEdit ? 'dialog' : null);
+        setReviewMovieQuery('');
+        setReviewMovie(null);
+        setReviewRating(0);
+        setReviewText('');
+        setReviewIsSpoiler(false);
+        setExistingReview(null);
+        setReviewLookupPending(false);
 
         if (dialogToEdit) {
             setText(dialogToEdit.text);
@@ -98,7 +129,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
             })
             .catch((userError) => console.error('Failed to load composer identity', userError));
 
-        const focusFrame = requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        const focusFrame = requestAnimationFrame(() => {
+            if (dialogToEdit) textareaRef.current?.focus({ preventScroll: true });
+            else dialogChoiceRef.current?.focus({ preventScroll: true });
+        });
         return () => {
             isActive = false;
             cancelAnimationFrame(focusFrame);
@@ -136,7 +170,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
         clearError();
 
         const textBeforeCursor = newText.substring(0, cursorPos);
-        const hashMatch = textBeforeCursor.match(/#([a-zA-Z0-9\s]*)$/);
+        const hashMatch = textBeforeCursor.match(/@([a-zA-Z0-9\s]*)$/);
 
         if (hashMatch) {
             const fullQuery = hashMatch[1];
@@ -146,7 +180,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
 
             if (query.length >= 2 && !alreadyTagged) {
                 setMovieSearchQuery(query);
-                setTagStartPosition(textBeforeCursor.lastIndexOf('#'));
+                setTagStartPosition(textBeforeCursor.lastIndexOf('@'));
                 setShowMovieAutocomplete(true);
             } else {
                 setShowMovieAutocomplete(false);
@@ -164,12 +198,14 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
             const beforeTag = text.substring(0, tagStartPosition);
             const cursorPos = textareaRef.current?.selectionStart || text.length;
             const afterTag = text.substring(cursorPos);
+            // `@` opens title search, but the structured title itself is stored as
+            // plain text. This keeps it distinct from real @username mentions.
             const displayTitle = movie.year ? `${movie.title} (${movie.year})` : movie.title;
             const newText = `${beforeTag}${displayTitle} ${afterTag}`;
 
             setText(newText);
             const updatedMovie = { ...movie, displayTitle };
-            if (!movieTags.find((tag) => tag.id === movie.id)) {
+            if (!movieTags.find((tag) => tag.id === movie.id && tag.media_type === movie.media_type)) {
                 setMovieTags((currentTags) => [...currentTags, updatedMovie]);
             }
         }
@@ -185,7 +221,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
         const selectionStart = textarea?.selectionStart ?? text.length;
         const selectionEnd = textarea?.selectionEnd ?? selectionStart;
         const needsLeadingSpace = selectionStart > 0 && !/\s/.test(text.charAt(selectionStart - 1));
-        const insertion = `${needsLeadingSpace ? ' ' : ''}#`;
+        const insertion = `${needsLeadingSpace ? ' ' : ''}@`;
         const newText = `${text.slice(0, selectionStart)}${insertion}${text.slice(selectionEnd)}`;
         const nextCursor = selectionStart + insertion.length;
 
@@ -195,6 +231,73 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
             textarea?.focus({ preventScroll: true });
             textarea?.setSelectionRange(nextCursor, nextCursor);
         });
+    };
+
+    const handleReviewMovieSelect = (tag: MovieTag) => {
+        const selectedKey = `${tag.media_type}:${tag.id}`;
+        reviewMovieKeyRef.current = selectedKey;
+        const selectedMovie: Movie = {
+            id: tag.id,
+            title: tag.title,
+            year: tag.year ? Number.parseInt(tag.year, 10) : undefined,
+            poster: tag.poster,
+            media_type: tag.media_type,
+        };
+
+        setReviewMovie(selectedMovie);
+        setReviewMovieQuery('');
+        setExistingReview(null);
+        clearError();
+
+        const viewerId = currentUser?.id || mockDb.currentUser?.id;
+        if (viewerId) {
+            setReviewLookupPending(true);
+            void mockDb.getUserReviewForMovie(viewerId, tag.id, tag.media_type)
+                .then((review) => {
+                    if (!review || reviewMovieKeyRef.current !== selectedKey) return;
+                    setExistingReview(review);
+                    setReviewRating(review.rating);
+                    setReviewText(review.text);
+                    setReviewIsSpoiler(Boolean(review.isSpoiler));
+                })
+                .catch((reviewError) => console.error('Failed to check for an existing review', reviewError))
+                .finally(() => {
+                    if (reviewMovieKeyRef.current === selectedKey) setReviewLookupPending(false);
+                });
+        } else {
+            setReviewLookupPending(false);
+        }
+
+        void fetchTMDB(`/${tag.media_type}/${tag.id}`)
+            .then((details) => {
+                setReviewMovie((current) => {
+                    if (!current || current.id !== tag.id || current.media_type !== tag.media_type) return current;
+                    const releaseDate = details.release_date || details.first_air_date;
+                    return {
+                        ...current,
+                        title: details.title || details.name || current.title,
+                        year: releaseDate ? Number.parseInt(releaseDate.slice(0, 4), 10) : current.year,
+                        poster: details.poster_path ? `${TMDB_IMAGE_BASE}${details.poster_path}` : current.poster,
+                        backdrop: details.backdrop_path ? `${TMDB_BACKDROP_BASE}${details.backdrop_path}` : current.backdrop,
+                    };
+                });
+            })
+            .catch((movieError) => console.error('Failed to load selected title details', movieError));
+    };
+
+    const returnToChoice = () => {
+        if (dialogToEdit || isUploading) return;
+        setComposeKind(null);
+        setError('');
+        requestAnimationFrame(() => dialogChoiceRef.current?.focus({ preventScroll: true }));
+    };
+
+    const chooseComposeKind = (kind: ComposeKind) => {
+        setComposeKind(kind);
+        setError('');
+        if (kind === 'dialog') {
+            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        }
     };
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -292,11 +395,58 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
-        if (!hasContent || isUploading) return;
+        if (!canSubmit || isUploading || !composeKind) return;
 
         setIsUploading(true);
         setError('');
         try {
+            if (composeKind === 'review') {
+                if (!reviewMovie) return;
+                const mediaType = reviewMovie.media_type === 'tv' ? 'tv' : 'movie';
+                const viewerId = currentUser?.id || mockDb.currentUser?.id;
+                const matchingReview = existingReview || (viewerId
+                    ? await mockDb.getUserReviewForMovie(viewerId, reviewMovie.id, mediaType)
+                    : null);
+
+                if (matchingReview && (matchingReview.mediaType || 'movie') === mediaType) {
+                    await mockDb.updateReview(
+                        matchingReview.id,
+                        reviewText.trim(),
+                        reviewRating,
+                        reviewMovie.backdrop,
+                        mediaType,
+                        reviewIsSpoiler,
+                    );
+                } else {
+                    await mockDb.addReview({
+                        movieId: reviewMovie.id,
+                        movieTitle: reviewMovie.title,
+                        moviePoster: reviewMovie.poster || '',
+                        movieBackdrop: reviewMovie.backdrop,
+                        movieYear: reviewMovie.year,
+                        mediaType,
+                        rating: reviewRating,
+                        text: reviewText.trim(),
+                        userId: '',
+                        userDisplayName: '',
+                        userUsername: '',
+                        isSpoiler: reviewIsSpoiler,
+                    });
+                }
+                try {
+                    await onReviewPosted?.();
+                } catch (refreshError) {
+                    console.error('Review was saved, but the surrounding view could not refresh', refreshError);
+                }
+                setReviewMovie(null);
+                setReviewMovieQuery('');
+                setReviewRating(0);
+                setReviewText('');
+                setReviewIsSpoiler(false);
+                onClose();
+                return;
+            }
+
             let imageUrl = dialogToEdit?.imageUrl;
             let videoUrl = dialogToEdit?.videoUrl;
 
@@ -340,10 +490,12 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
             if (videoInputRef.current) videoInputRef.current.value = '';
             onClose();
         } catch (submitError) {
-            console.error('Error posting dialog:', submitError);
-            setError(dialogToEdit
-                ? 'Your changes could not be saved. Please try again.'
-                : 'Your dialog could not be posted. Please try again.');
+            console.error(`Error posting ${composeKind}:`, submitError);
+            setError(composeKind === 'review'
+                ? 'Your review could not be posted. Your writing is still here - please try again.'
+                : dialogToEdit
+                    ? 'Your changes could not be saved. Please try again.'
+                    : 'Your dialog could not be posted. Please try again.');
         } finally {
             setIsUploading(false);
         }
@@ -352,21 +504,34 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
     const avatarSrc = currentUser?.profileImageUrl || DEFAULT_AVATAR;
     const displayName = currentUser?.displayName || dialogToEdit?.user || 'You';
     const username = currentUser?.username || dialogToEdit?.username;
-    const submitLabel = dialogToEdit ? 'Update' : 'Post';
-    const submittingLabel = dialogToEdit ? 'Updating dialog' : 'Posting dialog';
+    const submitLabel = dialogToEdit ? 'Update' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post';
+    const submittingLabel = dialogToEdit ? 'Updating dialog' : composeKind === 'review' ? existingReview ? 'Updating review' : 'Posting review' : 'Posting dialog';
 
     return (
         <Modal
             isOpen={isOpen}
             onClose={handleRequestClose}
-            ariaLabel={dialogToEdit ? 'Edit dialog' : 'New dialog'}
+            ariaLabel={dialogToEdit ? 'Edit dialog' : composeKind === 'review' ? 'New review' : composeKind === 'dialog' ? 'New dialog' : 'Create a post'}
             className="conversation-composer-panel h-full w-full"
             backdropClassName="conversation-composer-backdrop"
             fullScreen
         >
-            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-2xl sm:rounded-2xl sm:border">
+            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card">
                 <form id="dialog-compose-form" onSubmit={handleSubmit} aria-busy={isUploading} className="flex min-h-0 flex-1 flex-col">
-                    <header className="conversation-composer-header flex shrink-0 items-center gap-3 border-b border-border/80 bg-card/95 backdrop-blur-xl">
+                    <header className="conversation-composer-header relative flex shrink-0 items-center gap-3 border-b border-border/80 bg-card/95 backdrop-blur-xl">
+                        {composeKind && !dialogToEdit && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={returnToChoice}
+                                disabled={isUploading}
+                                className="h-10 w-10 shrink-0 rounded-full text-foreground"
+                                aria-label="Back to post type"
+                            >
+                                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="ghost"
@@ -376,17 +541,191 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
                         >
                             Cancel
                         </Button>
+                        {composeKind === null && (
+                            <h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">
+                                Create
+                            </h2>
+                        )}
                         <span className="min-w-0 flex-1" aria-hidden="true" />
-                        <Button
-                            type="submit"
-                            disabled={!hasContent || isUploading}
-                            aria-label={isUploading ? submittingLabel : `${submitLabel} dialog`}
-                            className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-5 font-extrabold"
-                        >
-                            {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : submitLabel}
-                        </Button>
+                        {composeKind && (
+                            <Button
+                                type="submit"
+                                disabled={!canSubmit || isUploading}
+                                aria-label={isUploading ? submittingLabel : dialogToEdit ? 'Update dialog' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post dialog'}
+                                className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-5 font-extrabold"
+                            >
+                                {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : submitLabel}
+                            </Button>
+                        )}
                     </header>
 
+                    <AnimatePresence mode="sync" initial={false}>
+                    {composeKind === null ? (
+                        <motion.div
+                            key="post-type-choice"
+                            initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                            transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                            className="conversation-composer-body flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-4 py-7"
+                        >
+                            <div className="w-full max-w-[35rem]">
+                                <div className="mb-5 px-1">
+                                    <p className="text-lg font-extrabold tracking-[-0.025em] text-foreground">What would you like to share?</p>
+                                    <p className="mt-1 text-sm leading-5 text-muted-foreground">Choose a format. You can return here without losing your draft.</p>
+                                </div>
+                                <div className="compose-kind-options grid grid-cols-1 gap-3" role="group" aria-label="Choose post type">
+                                    <motion.button
+                                        ref={dialogChoiceRef}
+                                        type="button"
+                                        onClick={() => chooseComposeKind('dialog')}
+                                        aria-labelledby="compose-dialog-option-title"
+                                        aria-describedby="compose-dialog-option-description"
+                                        whileHover={prefersReducedMotion ? undefined : { y: -1 }}
+                                        whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                                        transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-2xl border border-border bg-surface px-3.5 py-3 text-left shadow-sm outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 hover:shadow-md focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/15"
+                                    >
+                                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+                                            <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span id="compose-dialog-option-title" className="block text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">Dialog</span>
+                                            <span id="compose-dialog-option-description" className="mt-0.5 block text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground">Share a thought or start a conversation</span>
+                                        </span>
+                                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
+                                    </motion.button>
+                                    <motion.button
+                                        type="button"
+                                        onClick={() => chooseComposeKind('review')}
+                                        aria-labelledby="compose-review-option-title"
+                                        aria-describedby="compose-review-option-description"
+                                        whileHover={prefersReducedMotion ? undefined : { y: -1 }}
+                                        whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                                        transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-2xl border border-border bg-surface px-3.5 py-3 text-left shadow-sm outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 hover:shadow-md focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/15"
+                                    >
+                                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+                                            <Clapperboard className="h-5 w-5" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span id="compose-review-option-title" className="block text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">Review</span>
+                                            <span id="compose-review-option-description" className="mt-0.5 block text-[0.8125rem] font-medium leading-[1.125rem] text-muted-foreground">Choose a title and add your verdict</span>
+                                        </span>
+                                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
+                                    </motion.button>
+                                </div>
+                            </div>
+                        </motion.div>
+                    ) : composeKind === 'review' ? (
+                        <motion.div
+                            key="review-composer"
+                            initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
+                            transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                            className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
+                        >
+                            {!reviewMovie ? (
+                                <div className="review-title-chooser mx-auto flex min-h-[14rem] w-full max-w-md flex-col justify-start pt-5">
+                                    <label htmlFor="review-title-search" className="mb-2 text-sm font-extrabold text-foreground">
+                                        Movie or series
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            id="review-title-search"
+                                            type="search"
+                                            value={reviewMovieQuery ? `@${reviewMovieQuery}` : ''}
+                                            onChange={(event) => {
+                                                setReviewMovieQuery(event.target.value.replace(/^@/, ''));
+                                                clearError();
+                                            }}
+                                            placeholder="@ Search a movie or series"
+                                            aria-label="Search for a movie or series to review"
+                                            autoComplete="off"
+                                            autoFocus
+                                            disabled={isUploading}
+                                            className="h-14 w-full rounded-2xl border border-border bg-surface px-4 text-base font-semibold text-foreground outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+                                        />
+                                        <MovieTagAutocomplete
+                                            query={reviewMovieQuery.trim()}
+                                            onSelect={handleReviewMovieSelect}
+                                            onClose={() => setReviewMovieQuery('')}
+                                        />
+                                    </div>
+                                    <p className="mt-3 text-xs leading-5 text-muted-foreground">A review is connected to one title so people can find it from that movie or series.</p>
+                                </div>
+                            ) : (
+                                <div className="mx-auto w-full">
+                                    <div className="mb-3 flex justify-end">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            onClick={() => {
+                                                reviewMovieKeyRef.current = null;
+                                                setReviewMovie(null);
+                                                setReviewMovieQuery('');
+                                                setExistingReview(null);
+                                                setReviewLookupPending(false);
+                                                setReviewRating(0);
+                                                setReviewText('');
+                                                setReviewIsSpoiler(false);
+                                                clearError();
+                                            }}
+                                            disabled={isUploading}
+                                            className="h-9 rounded-full px-3 text-xs font-bold text-muted-foreground"
+                                            aria-label="Choose a different movie or series"
+                                        >
+                                            Change title
+                                        </Button>
+                                    </div>
+                                    <ReviewComposerSurface
+                                        movie={reviewMovie}
+                                        rating={reviewRating}
+                                        onRatingChange={(rating) => {
+                                            setReviewRating(rating);
+                                            clearError();
+                                        }}
+                                        text={reviewText}
+                                        onTextChange={(nextText) => {
+                                            setReviewText(nextText);
+                                            clearError();
+                                        }}
+                                        isSpoiler={reviewIsSpoiler}
+                                        onSpoilerChange={(isSpoiler) => {
+                                            setReviewIsSpoiler(isSpoiler);
+                                            clearError();
+                                        }}
+                                        avatarSrc={avatarSrc}
+                                        displayName={displayName}
+                                        username={username}
+                                        mode="dialog"
+                                        disabled={isUploading || reviewLookupPending}
+                                    />
+                                    {reviewLookupPending && (
+                                        <p role="status" className="mt-3 text-center text-xs font-semibold text-muted-foreground">Checking your existing review...</p>
+                                    )}
+                                    {existingReview && !reviewLookupPending && (
+                                        <p role="status" className="mt-3 text-center text-xs font-semibold text-muted-foreground">You already reviewed this title. Posting will update that review.</p>
+                                    )}
+                                    {error && (
+                                        <p id="review-compose-error" role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-sm font-semibold text-red-500">
+                                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                                            {error}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </motion.div>
+                    ) : (
+                        <motion.div
+                            key="dialog-composer"
+                            initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
+                            transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                            className="flex min-h-0 flex-1 flex-col"
+                        >
                     <div className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 sm:py-5">
                         <div className="flex gap-3">
                             <img
@@ -430,7 +769,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
                                 </div>
 
                                 <p id="dialog-compose-hint" className="mt-2 text-xs leading-5 text-muted-foreground">
-                                    Add one photo or video. Use <span className="font-bold text-foreground">#</span> to tag a movie or series.
+                                    Add one photo or video. Use <span className="font-bold text-foreground">@</span> to tag a movie or series.
                                 </p>
 
                                 {movieTags.length > 0 && (
@@ -634,6 +973,9 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: Compo
                             </span>
                         </div>
                     </div>
+                        </motion.div>
+                    )}
+                    </AnimatePresence>
                 </form>
             </ModalContent>
         </Modal>

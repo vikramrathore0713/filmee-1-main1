@@ -1663,14 +1663,19 @@ class FirebaseStorage {
         });
     }
 
-    async getUserReviewForMovie(userId: string, movieId: string): Promise<Review | null> {
+    async getUserReviewForMovie(userId: string, movieId: string, mediaType?: 'movie' | 'tv'): Promise<Review | null> {
         const q = query(
             collection(db, "reviews"),
             where("userId", "==", userId),
             where("movieId", "==", movieId)
         );
         const snapshot = await getDocs(q);
-        const originalReview = snapshot.docs.find(review => !review.data().isRetweet);
+        const originalReview = snapshot.docs.find((review) => {
+            const data = review.data() as Review;
+            if (data.isRetweet) return false;
+            if (!mediaType) return true;
+            return (data.mediaType || 'movie') === mediaType;
+        });
         if (!originalReview) return null;
         return { id: originalReview.id, ...originalReview.data() } as Review;
     }

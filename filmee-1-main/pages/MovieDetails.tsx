@@ -211,7 +211,7 @@ export default function MovieDetails() {
 
         mockDb.getMe().then(user => {
             if (!active || !user) return;
-            mockDb.getUserReviewForMovie(user.id, id).then(review => {
+            mockDb.getUserReviewForMovie(user.id, id, isTv ? 'tv' : 'movie').then(review => {
                 if (active) setExistingReview(review);
             });
         }).catch(() => undefined);

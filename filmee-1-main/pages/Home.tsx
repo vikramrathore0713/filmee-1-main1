@@ -724,6 +724,7 @@ export default function Home() {
           setDialogToEdit(null);
         }}
         onSubmit={handleComposeSubmit}
+        onReviewPosted={loadData}
         dialogToEdit={dialogToEdit}
       />
 

@@ -5,8 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposeDialog } from "../components/ComposeDialog";
 import type { Dialog } from "../types";
 
-const { getMeMock, uploadImageMock, viewer } = vi.hoisted(() => ({
+const { addReviewMock, fetchTMDBMock, getMeMock, getUserReviewForMovieMock, updateReviewMock, uploadImageMock, viewer } = vi.hoisted(() => ({
+  addReviewMock: vi.fn(),
+  fetchTMDBMock: vi.fn(),
   getMeMock: vi.fn(),
+  getUserReviewForMovieMock: vi.fn(),
+  updateReviewMock: vi.fn(),
   uploadImageMock: vi.fn(),
   viewer: {
     id: "viewer-1",
@@ -18,11 +22,20 @@ const { getMeMock, uploadImageMock, viewer } = vi.hoisted(() => ({
 
 vi.mock("../mockDb", () => ({
   DEFAULT_AVATAR: "fallback-avatar.jpg",
+  TMDB_BACKDROP_BASE: "https://images.example.test/w780",
+  TMDB_IMAGE_BASE: "https://images.example.test/w500",
   mockDb: {
     currentUser: viewer,
+    addReview: addReviewMock,
     getMe: getMeMock,
+    getUserReviewForMovie: getUserReviewForMovieMock,
+    updateReview: updateReviewMock,
     uploadImage: uploadImageMock,
   },
+}));
+
+vi.mock("../services/tmdbService", () => ({
+  fetchTMDB: fetchTMDBMock,
 }));
 
 const editDialog = {
@@ -35,14 +48,55 @@ const editDialog = {
   movieTags: [],
 } as unknown as Dialog;
 
+const chooseDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: "Dialog" }));
+};
+
+const chooseReviewMovie = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: "Review" }));
+  await user.type(
+    screen.getByRole("searchbox", { name: "Search for a movie or series to review" }),
+    "Matrix",
+  );
+  await user.click(await screen.findByRole("button", { name: /The Matrix Movie/ }));
+  expect(await screen.findByRole("region", { name: "Quick review composer" })).toBeInTheDocument();
+};
+
 describe("ComposeDialog", () => {
   beforeEach(() => {
     getMeMock.mockReset();
     getMeMock.mockResolvedValue(viewer);
     uploadImageMock.mockReset();
+    addReviewMock.mockReset();
+    addReviewMock.mockResolvedValue({ id: "review-1" });
+    getUserReviewForMovieMock.mockReset();
+    getUserReviewForMovieMock.mockResolvedValue(null);
+    updateReviewMock.mockReset();
+    fetchTMDBMock.mockReset();
+    fetchTMDBMock.mockImplementation(async (path: string) => {
+      if (path === "/search/multi") {
+        return {
+          results: [{
+            id: 603,
+            title: "The Matrix",
+            media_type: "movie",
+            poster_path: "/matrix.jpg",
+            release_date: "1999-03-31",
+          }],
+        };
+      }
+
+      return {
+        id: 603,
+        title: "The Matrix",
+        poster_path: "/matrix-large.jpg",
+        backdrop_path: "/matrix-backdrop.jpg",
+        release_date: "1999-03-31",
+      };
+    });
   });
 
-  it("only renders while open and exposes a working cancel control", async () => {
+  it("opens with the Dialog and Review bubble choice, then reveals the current Dialog UI", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const { rerender } = render(
@@ -52,7 +106,20 @@ describe("ComposeDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     rerender(<ComposeDialog isOpen onClose={onClose} onSubmit={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Create a post" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Choose post type" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dialog" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
+
+    await chooseDialog(user);
+
     expect(screen.getByRole("dialog", { name: "New dialog" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Post text" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Post dialog" })).toBeDisabled();
+    expect(screen.queryByRole("region", { name: "Quick review composer" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Back to post type" }));
+    expect(screen.getByRole("group", { name: "Choose post type" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -61,6 +128,7 @@ describe("ComposeDialog", () => {
   it("keeps Post disabled until text or media is present", async () => {
     const user = userEvent.setup();
     render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseDialog(user);
 
     const post = screen.getByRole("button", { name: "Post dialog" });
     expect(post).toBeDisabled();
@@ -82,6 +150,7 @@ describe("ComposeDialog", () => {
     const onClose = vi.fn();
 
     render(<ComposeDialog isOpen onClose={onClose} onSubmit={onSubmit} />);
+    await chooseDialog(user);
     const textbox = screen.getByRole("textbox", { name: "Post text" });
     await user.type(textbox, "The score is still stuck in my head.");
     await user.click(screen.getByRole("button", { name: "Post dialog" }));
@@ -90,7 +159,7 @@ describe("ComposeDialog", () => {
     expect(screen.getByRole("button", { name: "Posting dialog" })).toBeDisabled();
     expect(textbox.closest("form")).toHaveAttribute("aria-busy", "true");
     expect(textbox).toHaveAttribute("readonly");
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back to post type" })).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
 
     await user.keyboard("{Escape}");
@@ -122,7 +191,9 @@ describe("ComposeDialog", () => {
   });
 
   it("supports a media-only draft and restores the disabled state after removing it", async () => {
+    const user = userEvent.setup();
     render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseDialog(user);
     const post = screen.getByRole("button", { name: "Post dialog" });
     const photoInput = document.querySelector<HTMLInputElement>('input[accept="image/*"]');
     expect(photoInput).not.toBeNull();
@@ -163,9 +234,10 @@ describe("ComposeDialog", () => {
     expect(screen.getByRole("button", { name: "Update dialog" })).toBeDisabled();
   });
 
-  it("offers an accessible movie-tagging control that inserts and focuses the tag trigger", async () => {
+  it("uses @ for the Dialog movie-tag trigger and inserts the selected title", async () => {
     const user = userEvent.setup();
     render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseDialog(user);
 
     const textbox = screen.getByRole("textbox", { name: "Post text" });
     await user.type(textbox, "Watching");
@@ -173,8 +245,104 @@ describe("ComposeDialog", () => {
 
     await waitFor(() => {
       expect(textbox).toHaveFocus();
-      expect(textbox).toHaveValue("Watching #");
+      expect(textbox).toHaveValue("Watching @");
     });
+
+    await user.type(textbox, "Matrix");
+    await user.click(await screen.findByRole("button", { name: /The Matrix Movie/ }));
+
+    expect(textbox).toHaveValue("Watching The Matrix (1999) ");
+    expect(screen.getByLabelText("Tagged titles")).toHaveTextContent("The Matrix (1999)");
+  });
+
+  it("requires a title, verdict, and written take before a quick Review can post", async () => {
+    const user = userEvent.setup();
+    render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Post review" })).toBeDisabled();
+    expect(screen.getByRole("searchbox", { name: "Search for a movie or series to review" }))
+      .toHaveAttribute("placeholder", "@ Search a movie or series");
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search for a movie or series to review" }),
+      "Matrix",
+    );
+    await user.click(await screen.findByRole("button", { name: /The Matrix Movie/ }));
+
+    expect(screen.getByRole("button", { name: "Post review" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "Recommended: Easy to pass along." }));
+    expect(screen.getByRole("button", { name: "Post review" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Review text" }), "Still thrilling and beautifully precise.");
+    expect(screen.getByRole("button", { name: "Post review" })).toBeEnabled();
+  });
+
+  it("posts the selected movie review payload, refreshes the feed, and closes", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onReviewPosted = vi.fn();
+    render(
+      <ComposeDialog
+        isOpen
+        onClose={onClose}
+        onSubmit={vi.fn()}
+        onReviewPosted={onReviewPosted}
+      />,
+    );
+    await chooseReviewMovie(user);
+
+    await user.click(screen.getByRole("radio", { name: "This is cinema: An unforgettable watch." }));
+    await user.type(screen.getByRole("textbox", { name: "Review text" }), "Every choice still feels electric.");
+    await user.click(screen.getByRole("switch", { name: /^Contains spoilers/ }));
+    await user.click(screen.getByRole("button", { name: "Post review" }));
+
+    await waitFor(() => expect(addReviewMock).toHaveBeenCalledOnce());
+    expect(addReviewMock).toHaveBeenCalledWith(expect.objectContaining({
+      movieId: "603",
+      movieTitle: "The Matrix",
+      movieYear: 1999,
+      mediaType: "movie",
+      rating: 4,
+      text: "Every choice still feels electric.",
+      isSpoiler: true,
+    }));
+    expect(addReviewMock.mock.calls[0][0].moviePoster).toContain("matrix");
+    await waitFor(() => expect(onReviewPosted).toHaveBeenCalledOnce());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("locks the whole quick Review flow while its submission is pending", async () => {
+    const user = userEvent.setup();
+    let resolveReview!: () => void;
+    addReviewMock.mockReturnValue(new Promise<void>((resolve) => {
+      resolveReview = resolve;
+    }));
+    const onClose = vi.fn();
+    render(<ComposeDialog isOpen onClose={onClose} onSubmit={vi.fn()} />);
+    await chooseReviewMovie(user);
+
+    await user.click(screen.getByRole("radio", { name: "Recommended: Easy to pass along." }));
+    await user.type(screen.getByRole("textbox", { name: "Review text" }), "A landmark action film.");
+    const form = screen.getByRole("button", { name: "Post review" }).closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    fireEvent.submit(form!);
+
+    await waitFor(() => expect(addReviewMock).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Posting review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back to post type" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Review text" })).toBeDisabled();
+    expect(form).toHaveAttribute("aria-busy", "true");
+
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    const backdrop = document.querySelector(".conversation-composer-backdrop");
+    expect(backdrop).not.toBeNull();
+    await user.click(backdrop!);
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveReview();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it("does not render the legacy branded composer copy", () => {

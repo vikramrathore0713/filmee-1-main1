@@ -121,7 +121,7 @@ export function ReviewComposerSurface({
             data-review-composer-mode={mode}
             className={isPage
                 ? 'grid min-h-0 items-start gap-2 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-5'
-                : 'grid min-h-0 items-start gap-2 sm:grid-cols-[11.5rem_minmax(0,1fr)] sm:gap-4'}
+                : 'quick-review-composer grid min-h-0 items-start gap-2'}
         >
             <motion.aside
                 animate={{ opacity: isWriting ? 0.82 : 1, scale: isWriting && !prefersReducedMotion ? 0.992 : 1 }}
@@ -131,7 +131,7 @@ export function ReviewComposerSurface({
                 <section
                     className={`relative isolate flex overflow-hidden border border-white/10 bg-[#07101f] shadow-[0_22px_70px_rgba(0,0,0,0.28)] ${isPage
                         ? 'min-h-[6.75rem] items-end rounded-2xl lg:min-h-[21rem]'
-                        : 'min-h-[6.5rem] items-end rounded-2xl sm:min-h-[19rem]'
+                        : 'quick-review-hero min-h-[6.5rem] items-end rounded-2xl'
                         }`}
                     aria-label={`Reviewing ${movie.title}`}
                 >
@@ -159,7 +159,7 @@ export function ReviewComposerSurface({
                         />
                     </AnimatePresence>
 
-                    <div className="w-full p-2.5 sm:p-4 lg:p-5">
+                    <div className={isPage ? 'w-full p-2.5 sm:p-4 lg:p-5' : 'quick-review-hero-content w-full p-2.5'}>
                         <div className="flex min-w-0 items-end gap-3 lg:gap-4">
                             <motion.div
                                 initial={prefersReducedMotion ? false : { y: 8, opacity: 0 }}
@@ -167,7 +167,7 @@ export function ReviewComposerSurface({
                                 transition={springTransition}
                                 className={`poster-depth shrink-0 overflow-hidden border border-white/20 bg-white/10 ${isPage
                                     ? 'h-16 w-[2.7rem] rounded-lg sm:h-20 sm:w-[3.35rem] lg:h-36 lg:w-24 lg:rounded-xl'
-                                    : 'h-16 w-[2.7rem] rounded-lg sm:h-28 sm:w-[4.65rem] sm:rounded-xl'
+                                    : 'quick-review-poster h-16 w-[2.7rem] rounded-lg'
                                     }`}
                             >
                                 {movie.poster ? (
@@ -197,10 +197,10 @@ export function ReviewComposerSurface({
                                         </motion.span>
                                     )}
                                 </div>
-                                <h2 className={`${isPage ? 'text-lg lg:text-2xl' : 'text-base sm:text-xl'} line-clamp-2 font-extrabold leading-tight tracking-[-0.035em]`}>
+                                <h2 className={`${isPage ? 'text-lg lg:text-2xl' : 'quick-review-title text-base'} line-clamp-2 font-extrabold leading-tight tracking-[-0.035em]`}>
                                     {movie.title}
                                 </h2>
-                                {movie.year && <p className="mt-1 text-[0.7rem] font-semibold text-white/60 sm:text-xs">{movie.year}</p>}
+                                {movie.year && <p className={`mt-1 font-semibold text-white/60 ${isPage ? 'text-[0.7rem] sm:text-xs' : 'text-[0.7rem]'}`}>{movie.year}</p>}
                             </div>
                         </div>
                     </div>

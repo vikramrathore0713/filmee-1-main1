@@ -1173,6 +1173,7 @@ export default function ProfilePage() {
                     setDialogToEdit(null);
                 }}
                 onSubmit={handleComposeSubmit}
+                onReviewPosted={() => setDataVersion(version => version + 1)}
                 dialogToEdit={dialogToEdit}
             />
 

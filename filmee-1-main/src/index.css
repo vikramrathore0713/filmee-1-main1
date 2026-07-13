@@ -251,6 +251,10 @@
   .modal-viewport [data-fullscreen="true"] .conversation-composer-surface {
     height: 100% !important;
     max-height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
   }
 
   .conversation-composer-panel > div {
@@ -271,7 +275,10 @@
     padding-right: max(1rem, env(safe-area-inset-right));
   }
 
-  @media (min-width: 40rem) {
+  /* A wide phone in landscape still needs the edge-to-edge composer. Only
+   * promote the surface to a floating desktop dialog when the viewport is
+   * both roomy and controlled by a precise pointer. */
+  @media (min-width: 48rem) and (min-height: 42rem) and (hover: hover) and (pointer: fine) {
     .conversation-composer-panel > div {
       align-items: center;
       padding: 1.25rem;
@@ -280,6 +287,10 @@
     .modal-viewport [data-fullscreen="true"] .conversation-composer-surface {
       height: auto !important;
       max-height: min(42rem, calc(100% - 2rem)) !important;
+      width: min(42rem, calc(100% - 2.5rem));
+      border: 1px solid var(--border) !important;
+      border-radius: 1rem !important;
+      box-shadow: 0 24px 72px rgba(0, 0, 0, 0.28) !important;
     }
 
     .conversation-composer-header {
@@ -292,6 +303,39 @@
     .conversation-composer-body {
       padding-left: 1.5rem;
       padding-right: 1.5rem;
+    }
+
+    .review-title-chooser {
+      min-height: 22rem;
+      justify-content: center;
+      padding-top: 0;
+    }
+
+    .compose-kind-options {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quick-review-composer {
+      grid-template-columns: 11.5rem minmax(0, 1fr);
+      gap: 1rem;
+    }
+
+    .quick-review-hero {
+      min-height: 19rem;
+    }
+
+    .quick-review-hero-content {
+      padding: 1rem;
+    }
+
+    .quick-review-poster {
+      width: 4.65rem;
+      height: 7rem;
+      border-radius: 0.75rem;
+    }
+
+    .quick-review-title {
+      font-size: 1.25rem;
     }
   }
 
