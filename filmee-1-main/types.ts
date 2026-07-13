@@ -75,8 +75,11 @@ export interface Review {
   isRetweet?: boolean;
   retweetedBy?: string;
   retweetedByUsername?: string;
+  retweetedByUserId?: string;
+  originalAuthorId?: string;
   originalId?: string;
   isSpoiler?: boolean;
+  tmdbRefreshedAt?: string;
 }
 
 export interface Dialog {
@@ -101,6 +104,8 @@ export interface Dialog {
   isRetweet?: boolean;
   retweetedBy?: string;
   retweetedByUsername?: string;
+  retweetedByUserId?: string;
+  originalAuthorId?: string;
   originalId?: string;
   movieTags?: MovieTag[]; // Tagged movies in text (for dialogs only)
   // Prediction-specific fields
@@ -109,7 +114,9 @@ export interface Dialog {
     id: string;
     title: string;
     poster?: string;
+    mediaType?: 'movie' | 'tv';
   };
+  tmdbRefreshedAt?: string;
 }
 
 export interface Comment {
@@ -181,6 +188,7 @@ export interface UserMovie {
   personalNote?: string;
   dateAdded: string;
   movie: Movie;
+  tmdbRefreshedAt?: string;
 }
 
 export interface Trailer {
@@ -260,10 +268,12 @@ export interface Prediction {
   movieId: string;                   // TMDB ID
   movieTitle: string;                // Display title
   moviePoster?: string;              // Optional poster for UI
+  mediaType?: 'movie' | 'tv';        // TMDB endpoint used to refresh metadata
   predictionText: string;            // The user's theory (IMMUTABLE after creation)
   createdAt: string;                 // ISO timestamp
   status: 'locked' | 'revealed';     // locked = waiting, revealed = resolved
   outcome: 'correct' | 'incorrect' | null;  // null until revealed
   linkedReviewId: string | null;     // ID of review when resolved
   linkedDialogId?: string;           // ID of dialog post when shared to feed
+  tmdbRefreshedAt?: string;
 }

@@ -5,6 +5,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -45,6 +46,9 @@ const colors = {
   cyan: "#53d9e6",
   danger: "#ff6b6b"
 };
+
+const TMDB_WEBSITE_URL = "https://www.themoviedb.org";
+const TMDB_LOGO_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Tmdb.new.logo.svg/330px-Tmdb.new.logo.svg.png";
 
 const reviewVerdictLabels: Readonly<Record<1 | 2 | 3 | 4, string>> = {
   1: "Terrible",
@@ -409,7 +413,7 @@ function ComposeScreen({ user, onPosted }: { user: FilmeeUser; onPosted: () => v
 
 function ProfileScreen({ user }: { user: FilmeeUser }) {
   return (
-    <View style={styles.content}>
+    <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.screenTitle}>Profile</Text>
       <View style={styles.profileCard}>
         <Image source={{ uri: user.profileImageUrl ?? posterPlaceholder(user.displayName) }} style={styles.profileAvatar} />
@@ -418,7 +422,22 @@ function ProfileScreen({ user }: { user: FilmeeUser }) {
         <Text style={styles.profileBio}>{user.bio || "No bio yet."}</Text>
       </View>
       <PrimaryButton label="Sign out" onPress={() => logout().catch((error) => Alert.alert("Sign out failed", error.message))} />
-    </View>
+
+      <View style={styles.creditsCard} accessibilityLabel="Filmee data credits">
+        <Text style={styles.creditsEyebrow}>FILMEE · DATA CREDITS</Text>
+        <Pressable
+          onPress={() => void Linking.openURL(TMDB_WEBSITE_URL)}
+          accessibilityRole="link"
+          accessibilityLabel="Visit The Movie Database website"
+          style={styles.tmdbLogoLink}
+        >
+          <Image source={{ uri: TMDB_LOGO_URL }} style={styles.tmdbLogo} resizeMode="contain" accessibilityLabel="TMDB" />
+        </Pressable>
+        <Text style={styles.creditsNotice}>
+          This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </Text>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -879,6 +898,36 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     marginTop: 12
+  },
+  creditsCard: {
+    backgroundColor: colors.panel,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 16,
+    marginTop: 18
+  },
+  creditsEyebrow: {
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.2
+  },
+  tmdbLogoLink: {
+    alignSelf: "flex-start",
+    minHeight: 48,
+    justifyContent: "center",
+    marginTop: 8
+  },
+  tmdbLogo: {
+    width: 92,
+    height: 66
+  },
+  creditsNotice: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    maxWidth: 420
   },
   tabBar: {
     position: "absolute",

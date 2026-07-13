@@ -12,6 +12,10 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function currentUsername() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username;
+    }
+
     // Users collection
     // Read: Public (needed for profiles)
     // Write: Only the user themselves
@@ -48,7 +52,13 @@ service cloud.firestore {
         // Allow others to update only specific fields (likes, reposts, comments)
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
       );
-      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        (resource.data.isRetweet == true && (
+          resource.data.retweetedByUserId == request.auth.uid ||
+          (!resource.data.keys().hasAny(['retweetedByUserId']) && resource.data.retweetedByUsername == currentUsername())
+        ))
+      );
     }
 
     // Reviews
@@ -60,7 +70,13 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid || 
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
       );
-      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        (resource.data.isRetweet == true && (
+          resource.data.retweetedByUserId == request.auth.uid ||
+          (!resource.data.keys().hasAny(['retweetedByUserId']) && resource.data.retweetedByUsername == currentUsername())
+        ))
+      );
     }
 
     // Comments

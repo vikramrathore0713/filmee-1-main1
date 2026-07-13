@@ -12,4 +12,13 @@ npm run start:tunnel
 
 Scan the QR code with Expo Go.
 
-The mobile app uses direct TMDB requests because the Vite/Firebase Hosting `/api/tmdb` proxy is not available inside Expo Go. Keep OpenAI server-side only; do not expose an OpenAI key with an `EXPO_PUBLIC_` prefix.
+The mobile app sends TMDB requests through the deployed Firebase `tmdbProxy`, so the
+TMDB API key stays server-side. No `EXPO_PUBLIC_TMDB_API_KEY` is needed. To use a
+different compatible proxy, set its full URL in `mobile/.env.local`:
+
+```dotenv
+EXPO_PUBLIC_TMDB_PROXY_URL=https://your-project.cloudfunctions.net/tmdbProxy
+```
+
+Keep all provider secrets server-side; values with an `EXPO_PUBLIC_` prefix are
+included in the mobile bundle and must not contain API keys.

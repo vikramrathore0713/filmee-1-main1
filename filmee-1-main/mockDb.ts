@@ -22,7 +22,9 @@ import {
     orderBy,
     onSnapshot,
     Unsubscribe,
-    getCountFromServer
+    getCountFromServer,
+    increment,
+    runTransaction
 } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { auth, db, storage } from "./src/firebase";
@@ -34,6 +36,61 @@ export const TMDB_API = "/api/tmdb";
 export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w780";
 export const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 export const DEFAULT_AVATAR = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png";
+
+type RepostablePost = Dialog | Review;
+
+/** Keep original content/engagement live while preserving a repost's feed position. */
+function hydrateRepostCopies<T extends RepostablePost>(posts: T[]): T[] {
+    const originals = new Map(posts.filter(post => !post.isRetweet).map(post => [post.id, post]));
+
+    return posts.map((post) => {
+        if (!post.isRetweet || !post.originalId) return post;
+        const original = originals.get(post.originalId) as T | undefined;
+        if (!original) return post;
+
+        return {
+            ...post,
+            ...original,
+            id: post.id,
+            createdAt: post.createdAt,
+            isRetweet: true,
+            originalId: post.originalId,
+            originalAuthorId: post.originalAuthorId || original.userId,
+            retweetedBy: post.retweetedBy,
+            retweetedByUsername: post.retweetedByUsername,
+            retweetedByUserId: post.retweetedByUserId,
+        } as T;
+    });
+}
+
+async function hydrateMissingRepostCopies<T extends RepostablePost>(
+    collectionName: 'dialogs' | 'reviews',
+    posts: T[]
+): Promise<T[]> {
+    const hydrated = hydrateRepostCopies(posts);
+
+    return Promise.all(hydrated.map(async (post) => {
+        if (!post.isRetweet || !post.originalId) return post;
+        if (post.originalAuthorId && post.userId === post.originalAuthorId) return post;
+
+        const originalSnap = await getDoc(doc(db, collectionName, post.originalId));
+        if (!originalSnap.exists()) return post;
+        const original = { id: originalSnap.id, ...originalSnap.data() } as T;
+
+        return {
+            ...post,
+            ...original,
+            id: post.id,
+            createdAt: post.createdAt,
+            isRetweet: true,
+            originalId: post.originalId,
+            originalAuthorId: post.originalAuthorId || original.userId,
+            retweetedBy: post.retweetedBy,
+            retweetedByUsername: post.retweetedByUsername,
+            retweetedByUserId: post.retweetedByUserId,
+        } as T;
+    }));
+}
 
 type UserCallback = (user: User | null) => void;
 
@@ -228,7 +285,7 @@ class FirebaseStorage {
             // Update all dialogs
             const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
             const dialogsSnap = await getDocs(dialogsQ);
-            const dialogUpdates = dialogsSnap.docs.map(d => updateDoc(d.ref, {
+            const dialogUpdates = dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
                 userAvatar: newAvatar,
                 userVerificationBadge: newBadge
             }));
@@ -236,7 +293,7 @@ class FirebaseStorage {
             // Update all reviews
             const reviewsQ = query(collection(db, "reviews"), where("userUsername", "==", username));
             const reviewsSnap = await getDocs(reviewsQ);
-            const reviewUpdates = reviewsSnap.docs.map(d => updateDoc(d.ref, {
+            const reviewUpdates = reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
                 userAvatar: newAvatar,
                 userVerificationBadge: newBadge
             }));
@@ -399,7 +456,7 @@ class FirebaseStorage {
         // 1. Sync Dialogs
         const dialogsQ = query(collection(db, "dialogs"), where("userId", "==", userId));
         const dialogsSnap = await getDocs(dialogsQ);
-        const dialogUpdates = dialogsSnap.docs.map(d => updateDoc(d.ref, {
+        const dialogUpdates = dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
             username: userData.username,
             user: userData.displayName,
             userAvatar: userData.profileImageUrl,
@@ -410,7 +467,7 @@ class FirebaseStorage {
         // 2. Sync Reviews
         const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
         const reviewsSnap = await getDocs(reviewsQ);
-        const reviewUpdates = reviewsSnap.docs.map(d => updateDoc(d.ref, {
+        const reviewUpdates = reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
             userUsername: userData.username,
             userDisplayName: userData.displayName,
             userAvatar: userData.profileImageUrl,
@@ -459,7 +516,7 @@ class FirebaseStorage {
                 // Sync Dialogs
                 const dialogsQ = query(collection(db, "dialogs"), where("userId", "==", userId));
                 const dialogsSnap = await getDocs(dialogsQ);
-                await Promise.all(dialogsSnap.docs.map(d => updateDoc(d.ref, {
+                await Promise.all(dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
                     username: userData.username,
                     user: userData.displayName,
                     userAvatar: userData.profileImageUrl,
@@ -469,7 +526,7 @@ class FirebaseStorage {
                 // Sync Reviews
                 const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
                 const reviewsSnap = await getDocs(reviewsQ);
-                await Promise.all(reviewsSnap.docs.map(d => updateDoc(d.ref, {
+                await Promise.all(reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
                     userUsername: userData.username,
                     userDisplayName: userData.displayName,
                     userAvatar: userData.profileImageUrl,
@@ -616,7 +673,8 @@ class FirebaseStorage {
     async getDialogs(): Promise<Dialog[]> {
         const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
+        const dialogs = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
+        return hydrateRepostCopies(dialogs);
     }
 
     async getDialog(id: string): Promise<Dialog | null> {
@@ -636,7 +694,7 @@ class FirebaseStorage {
         const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
         return onSnapshot(q, (snapshot) => {
             const dialogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
-            callback(dialogs);
+            callback(hydrateRepostCopies(dialogs));
         }, (error) => {
             console.error("Dialog subscription failed:", error);
             onError?.(error);
@@ -726,7 +784,8 @@ class FirebaseStorage {
             likedBy: [],
             comments: 0,
             reposts: 0,
-            repostedBy: []
+            repostedBy: [],
+            ...(movieTags?.length ? { tmdbRefreshedAt: new Date().toISOString() } : {})
         };
 
         const docRef = await addDoc(collection(db, "dialogs"), dialogData);
@@ -770,8 +829,10 @@ class FirebaseStorage {
             predictionMovie: {
                 id: prediction.movieId,
                 title: prediction.movieTitle,
-                poster: prediction.moviePoster || null
-            }
+                poster: prediction.moviePoster || null,
+                mediaType: prediction.mediaType || 'movie'
+            },
+            tmdbRefreshedAt: prediction.tmdbRefreshedAt || prediction.createdAt
         };
 
         const docRef = await addDoc(collection(db, "dialogs"), dialogData);
@@ -872,105 +933,105 @@ class FirebaseStorage {
         }
     }
 
-    async toggleDialogRepost(dialogId: string): Promise<void> {
+    async toggleDialogRepost(dialogId: string, shouldRepost?: boolean): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
+        const currentUser = this.currentUser;
+        const userId = currentUser.id;
 
-        // 1. Determine the Original Document ID
-        let ref = doc(db, "dialogs", dialogId);
-        let snap = await getDoc(ref);
-        if (!snap.exists()) return;
-        let data = snap.data() as Dialog;
+        const selectedSnap = await getDoc(doc(db, "dialogs", dialogId));
+        if (!selectedSnap.exists()) throw new Error("Dialog not found");
+        const selectedData = selectedSnap.data() as Dialog;
+        const originalId = selectedData.isRetweet && selectedData.originalId ? selectedData.originalId : dialogId;
+        const originalRef = doc(db, "dialogs", originalId);
+        const repostRef = doc(db, "dialogs", `${originalId}_${userId}`);
 
-        let originalId = dialogId;
-        // If we are acting on a retweet, we need to target the ORIGINAL document
-        if (data.isRetweet && data.originalId) {
-            originalId = data.originalId;
-            ref = doc(db, "dialogs", originalId);
-            snap = await getDoc(ref);
-            if (!snap.exists()) return; // Original might be deleted
-            data = snap.data() as Dialog;
-        }
+        // Older reposts used random ids. Include them in the same atomic removal so
+        // one undo cannot leave duplicate feed cards behind.
+        const legacySnapshot = await getDocs(query(collection(db, "dialogs"), where("originalId", "==", originalId)));
+        const legacyRefs = legacySnapshot.docs
+            .filter(candidate => candidate.id !== repostRef.id)
+            .filter(candidate => {
+                const value = candidate.data() as Dialog;
+                return value.retweetedByUserId === userId ||
+                    (!value.retweetedByUserId && value.retweetedByUsername === currentUser.username);
+            })
+            .map(candidate => candidate.ref);
 
-        const repostedBy = data.repostedBy || [];
-        const alreadyReposted = repostedBy.includes(userId);
+        const result = await runTransaction(db, async (transaction) => {
+            const originalSnap = await transaction.get(originalRef);
+            const repostSnap = await transaction.get(repostRef);
+            if (!originalSnap.exists()) throw new Error("Original dialog not found");
 
-        let newRepostedBy;
-        if (alreadyReposted) {
-            newRepostedBy = repostedBy.filter(id => id !== userId);
-        } else {
-            newRepostedBy = [...repostedBy, userId];
-        }
+            const data = originalSnap.data() as Dialog;
+            const repostedBy = [...new Set(data.repostedBy || [])];
+            const currentlyReposted = repostedBy.includes(userId) || repostSnap.exists() || legacyRefs.length > 0;
+            const nextReposted = shouldRepost ?? !currentlyReposted;
+            const newRepostedBy = nextReposted
+                ? [...repostedBy.filter(id => id !== userId), userId]
+                : repostedBy.filter(id => id !== userId);
 
-        await updateDoc(ref, {
-            repostedBy: newRepostedBy,
-            reposts: newRepostedBy.length
+            transaction.update(originalRef, {
+                repostedBy: newRepostedBy,
+                reposts: newRepostedBy.length,
+            });
+
+            if (nextReposted) {
+                const repostData: Omit<Dialog, 'id'> = {
+                    ...data,
+                    // The wrapper belongs to the reposter for Firestore ownership and
+                    // profile queries; author identity stays in the original fields.
+                    userId,
+                    ...(data.userId ? { originalAuthorId: data.userId } : {}),
+                    isRetweet: true,
+                    retweetedBy: currentUser.displayName,
+                    retweetedByUsername: currentUser.username,
+                    retweetedByUserId: userId,
+                    originalId,
+                    createdAt: new Date().toISOString(),
+                    tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
+                    reposts: newRepostedBy.length,
+                    repostedBy: newRepostedBy,
+                };
+                transaction.set(repostRef, repostData);
+                legacyRefs.forEach(ref => transaction.delete(ref));
+            } else {
+                transaction.delete(repostRef);
+                legacyRefs.forEach(ref => transaction.delete(ref));
+            }
+
+            return { data, didAdd: nextReposted && !currentlyReposted };
         });
 
-        // Handle Retweet Document Creation/Deletion
-        if (!alreadyReposted) {
-            // Create a new Dialog document representing the retweet
-            const retweetData: Omit<Dialog, 'id'> = {
-                ...data,
-                isRetweet: true,
-                retweetedBy: this.currentUser.displayName,
-                retweetedByUsername: this.currentUser.username,
-                originalId: originalId,
-                createdAt: new Date().toISOString(),
-                likes: data.likes,
-                likedBy: data.likedBy,
-                comments: data.comments,
-                reposts: newRepostedBy.length,
-                repostedBy: newRepostedBy
-            };
+        if (!result.didAdd) return;
+        const data = result.data;
+        let recipientId = data.userId || "";
 
-            await addDoc(collection(db, "dialogs"), retweetData);
-            console.log('[mockDb] Retweet dialog created');
+        if (!recipientId && data.username) {
+            const user = await this.getUserByUsername(data.username);
+            if (user) recipientId = user.id;
+        }
 
-            // Create notification if reposted (notify original author)
-            console.log('[mockDb] Creating repost notification for dialog:', { dialogId: originalId, userId, ownerId: data.userId, ownerUsername: data.username });
-
-            let recipientId = data.userId || "";
-
-            // Fallback: Look up by username if userId is missing (legacy data)
-            if (!recipientId && data.username) {
-                const user = await this.getUserByUsername(data.username);
-                if (user) recipientId = user.id;
+        if (recipientId && recipientId !== userId) {
+            try {
+                const notification: Omit<Notification, "id"> = {
+                    recipientId,
+                    senderId: userId,
+                    senderName: currentUser.displayName,
+                    senderUsername: currentUser.username,
+                    senderAvatar: currentUser.profileImageUrl,
+                    type: 'repost',
+                    postId: originalId,
+                    contentType: 'dialog',
+                    postText: data.text.substring(0, 50),
+                    createdAt: new Date().toISOString(),
+                    read: false
+                };
+                await addDoc(collection(db, "notifications"), notification);
+            } catch (error) {
+                // The repost itself has committed; notification delivery must not
+                // roll a successful interaction back in the UI.
+                console.error('[mockDb] Failed to create dialog repost notification:', error);
             }
-
-            if (recipientId && recipientId !== userId) {
-                try {
-                    const notification: Omit<Notification, "id"> = {
-                        recipientId: recipientId,
-                        senderId: userId,
-                        senderName: this.currentUser.displayName,
-                        senderUsername: this.currentUser.username,
-                        senderAvatar: this.currentUser.profileImageUrl,
-                        type: 'repost',
-                        postId: originalId,
-                        contentType: 'dialog',
-                        postText: data.text.substring(0, 50),
-                        createdAt: new Date().toISOString(),
-                        read: false
-                    };
-                    await addDoc(collection(db, "notifications"), notification);
-                    console.log('[mockDb] Dialog repost notification created');
-                } catch (error) {
-                    console.error('[mockDb] Failed to create dialog repost notification:', error);
-                }
-            }
-        } else {
-            // Un-retweet: Find and delete the retweet document
-            const q = query(
-                collection(db, "dialogs"),
-                where("originalId", "==", originalId),
-                where("retweetedByUsername", "==", this.currentUser.username)
-            );
-            const snap = await getDocs(q);
-            snap.forEach(async (d) => {
-                await deleteDoc(d.ref);
-            });
-            console.log('[mockDb] Retweet dialog deleted');
         }
     }
 
@@ -1085,13 +1146,15 @@ class FirebaseStorage {
     async addComment(dialogId: string, text: string, parentId?: string): Promise<Comment> {
         if (!this.currentUser) throw new Error("Not logged in");
 
+        const author = this.currentUser;
+
         const commentData = {
             dialogId,
             parentId: parentId || null,
-            userId: this.currentUser.id,
-            user: this.currentUser.displayName,
-            username: this.currentUser.username,
-            userAvatar: this.currentUser.profileImageUrl,
+            userId: author.id,
+            user: author.displayName,
+            username: author.username,
+            userAvatar: author.profileImageUrl,
             text,
             createdAt: new Date().toISOString(),
             likes: 0,
@@ -1100,13 +1163,23 @@ class FirebaseStorage {
 
         const docRef = await addDoc(collection(db, "comments"), commentData);
 
+        // The reply is durable as soon as addDoc resolves. Counter and notification
+        // maintenance should not keep the composer spinning or turn a successful post
+        // into a visible failure (and a duplicate-producing retry).
+        void this.syncCommentSideEffects(dialogId, text, author).catch((error) => {
+            console.error("Failed to sync comment metadata", error);
+        });
+
+        return { id: docRef.id, ...commentData } as Comment;
+    }
+
+    private async syncCommentSideEffects(dialogId: string, text: string, author: User): Promise<void> {
         // Update comment count on dialog OR review
         const dialogRef = doc(db, "dialogs", dialogId);
         const dialogSnap = await getDoc(dialogRef);
 
         if (dialogSnap.exists()) {
-            const currentComments = dialogSnap.data().comments || 0;
-            await updateDoc(dialogRef, { comments: currentComments + 1 });
+            await updateDoc(dialogRef, { comments: increment(1) });
 
             // Notify post owner
             const dialogData = dialogSnap.data() as Dialog;
@@ -1117,13 +1190,13 @@ class FirebaseStorage {
                 if (!snap.empty) recipientId = snap.docs[0].id;
             }
 
-            if (recipientId && recipientId !== this.currentUser.id) {
+            if (recipientId && recipientId !== author.id) {
                 const notification: Omit<Notification, "id"> = {
                     recipientId: recipientId,
-                    senderId: this.currentUser.id,
-                    senderName: this.currentUser.displayName,
-                    senderUsername: this.currentUser.username,
-                    senderAvatar: this.currentUser.profileImageUrl,
+                    senderId: author.id,
+                    senderName: author.displayName,
+                    senderUsername: author.username,
+                    senderAvatar: author.profileImageUrl,
                     type: 'comment',
                     postId: dialogId,
                     contentType: 'dialog',
@@ -1138,8 +1211,7 @@ class FirebaseStorage {
             const reviewRef = doc(db, "reviews", dialogId);
             const reviewSnap = await getDoc(reviewRef);
             if (reviewSnap.exists()) {
-                const currentComments = reviewSnap.data().comments || 0;
-                await updateDoc(reviewRef, { comments: currentComments + 1 });
+                await updateDoc(reviewRef, { comments: increment(1) });
 
                 // Notify review owner
                 const reviewData = reviewSnap.data() as Review;
@@ -1150,13 +1222,13 @@ class FirebaseStorage {
                     if (!snap.empty) recipientId = snap.docs[0].id;
                 }
 
-                if (recipientId && recipientId !== this.currentUser.id) {
+                if (recipientId && recipientId !== author.id) {
                     const notification: Omit<Notification, "id"> = {
                         recipientId: recipientId,
-                        senderId: this.currentUser.id,
-                        senderName: this.currentUser.displayName,
-                        senderUsername: this.currentUser.username,
-                        senderAvatar: this.currentUser.profileImageUrl,
+                        senderId: author.id,
+                        senderName: author.displayName,
+                        senderUsername: author.username,
+                        senderAvatar: author.profileImageUrl,
                         type: 'comment',
                         postId: dialogId,
                         contentType: 'review',
@@ -1168,8 +1240,6 @@ class FirebaseStorage {
                 }
             }
         }
-
-        return { id: docRef.id, ...commentData } as Comment;
     }
 
     async updateComment(id: string, text: string): Promise<void> {
@@ -1242,6 +1312,7 @@ class FirebaseStorage {
             const reviewsSnap = await getDocs(reviewsQ);
             reviewsSnap.docs.forEach(doc => {
                 const review = doc.data();
+                if (review.isRetweet) return;
                 // Create synthetic UserMovie from review data
                 movies.push({
                     id: `review_${doc.id}`,
@@ -1287,6 +1358,7 @@ class FirebaseStorage {
             const reviewsSnap = await getDocs(reviewsQ);
             reviewsSnap.docs.forEach(doc => {
                 const review = doc.data();
+                if (review.isRetweet) return;
                 // Create synthetic UserMovie from review data
                 movies.push({
                     id: `review_${doc.id}`,
@@ -1366,7 +1438,8 @@ class FirebaseStorage {
                     rating: movie.rating || 0,
                     media_type: movie.media_type || 'movie', // Ensure media_type is saved
                     release_date: movie.release_date || "" // Save release date for notifications
-                }
+                },
+                tmdbRefreshedAt: new Date().toISOString()
             });
 
             // Delete legacy docs to clean up
@@ -1536,7 +1609,8 @@ class FirebaseStorage {
             comments: 0,
             reposts: 0,
             repostedBy: [],
-            isSpoiler: reviewData.isSpoiler || false
+            isSpoiler: reviewData.isSpoiler || false,
+            tmdbRefreshedAt: new Date().toISOString()
         };
 
         const docRef = await addDoc(collection(db, "reviews"), newReview);
@@ -1564,7 +1638,7 @@ class FirebaseStorage {
         const q = query(collection(db, "reviews"), orderBy("createdAt", "desc"));
         return onSnapshot(q, (snapshot) => {
             const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
-            callback(reviews);
+            callback(hydrateRepostCopies(reviews));
         }, (error) => {
             console.error("Review subscription failed:", error);
             onError?.(error);
@@ -1577,7 +1651,10 @@ class FirebaseStorage {
             where("userId", "==", userId)
         );
         const snapshot = await getDocs(q);
-        const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
+        const rawReviews = snapshot.docs
+            .map(doc => ({ id: doc.id, ...doc.data() } as Review))
+            .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
+        const reviews = await hydrateMissingRepostCopies('reviews', rawReviews);
         // Sort in memory to avoid Firestore composite index requirement
         return reviews.sort((a, b) => {
             if (a.createdAt > b.createdAt) return -1;
@@ -1593,8 +1670,9 @@ class FirebaseStorage {
             where("movieId", "==", movieId)
         );
         const snapshot = await getDocs(q);
-        if (snapshot.empty) return null;
-        return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Review;
+        const originalReview = snapshot.docs.find(review => !review.data().isRetweet);
+        if (!originalReview) return null;
+        return { id: originalReview.id, ...originalReview.data() } as Review;
     }
 
 
@@ -1603,16 +1681,23 @@ class FirebaseStorage {
             collection(db, "reviews"),
             where("userId", "==", userId)
         );
-        return onSnapshot(q, (snapshot) => {
-            const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
-            // Sort in memory
-            reviews.sort((a, b) => {
-                if (a.createdAt > b.createdAt) return -1;
-                if (a.createdAt < b.createdAt) return 1;
-                return 0;
-            });
-            callback(reviews);
+        let active = true;
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const rawReviews = snapshot.docs
+                .map(doc => ({ id: doc.id, ...doc.data() } as Review))
+                .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
+
+            void hydrateMissingRepostCopies('reviews', rawReviews).then((reviews) => {
+                if (!active) return;
+                reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+                callback(reviews);
+            }).catch(error => console.error('Failed to hydrate reposted reviews', error));
         });
+
+        return () => {
+            active = false;
+            unsubscribe();
+        };
     }
 
     async getMovieReviews(movieId: string): Promise<Review[]> {
@@ -1679,91 +1764,90 @@ class FirebaseStorage {
         }
     }
 
-    async toggleReviewRepost(reviewId: string): Promise<void> {
+    async toggleReviewRepost(reviewId: string, shouldRepost?: boolean): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
+        const currentUser = this.currentUser;
+        const userId = currentUser.id;
 
-        // 1. Determine the Original Document ID
-        let ref = doc(db, "reviews", reviewId);
-        let snap = await getDoc(ref);
-        if (!snap.exists()) return;
-        let data = snap.data() as Review;
+        const selectedSnap = await getDoc(doc(db, "reviews", reviewId));
+        if (!selectedSnap.exists()) throw new Error("Review not found");
+        const selectedData = selectedSnap.data() as Review;
+        const originalId = selectedData.isRetweet && selectedData.originalId ? selectedData.originalId : reviewId;
+        const originalRef = doc(db, "reviews", originalId);
+        const repostRef = doc(db, "reviews", `${originalId}_${userId}`);
+        const legacySnapshot = await getDocs(query(collection(db, "reviews"), where("originalId", "==", originalId)));
+        const legacyRefs = legacySnapshot.docs
+            .filter(candidate => candidate.id !== repostRef.id)
+            .filter(candidate => {
+                const value = candidate.data() as Review;
+                return value.retweetedByUserId === userId ||
+                    (!value.retweetedByUserId && value.retweetedByUsername === currentUser.username);
+            })
+            .map(candidate => candidate.ref);
 
-        let originalId = reviewId;
-        if (data.isRetweet && data.originalId) {
-            originalId = data.originalId;
-            ref = doc(db, "reviews", originalId);
-            snap = await getDoc(ref);
-            if (!snap.exists()) return;
-            data = snap.data() as Review;
-        }
+        const result = await runTransaction(db, async (transaction) => {
+            const originalSnap = await transaction.get(originalRef);
+            const repostSnap = await transaction.get(repostRef);
+            if (!originalSnap.exists()) throw new Error("Original review not found");
 
-        const repostedBy = data.repostedBy || [];
-        const alreadyReposted = repostedBy.includes(userId);
+            const data = originalSnap.data() as Review;
+            const repostedBy = [...new Set(data.repostedBy || [])];
+            const currentlyReposted = repostedBy.includes(userId) || repostSnap.exists() || legacyRefs.length > 0;
+            const nextReposted = shouldRepost ?? !currentlyReposted;
+            const newRepostedBy = nextReposted
+                ? [...repostedBy.filter(id => id !== userId), userId]
+                : repostedBy.filter(id => id !== userId);
 
-        let newRepostedBy;
-        if (alreadyReposted) {
-            newRepostedBy = repostedBy.filter(id => id !== userId);
-        } else {
-            newRepostedBy = [...repostedBy, userId];
-        }
+            transaction.update(originalRef, {
+                repostedBy: newRepostedBy,
+                reposts: newRepostedBy.length,
+            });
 
-        await updateDoc(ref, {
-            repostedBy: newRepostedBy,
-            reposts: newRepostedBy.length
+            if (nextReposted) {
+                const repostData: Omit<Review, 'id'> = {
+                    ...data,
+                    userId,
+                    originalAuthorId: data.userId,
+                    isRetweet: true,
+                    retweetedBy: currentUser.displayName,
+                    retweetedByUsername: currentUser.username,
+                    retweetedByUserId: userId,
+                    originalId,
+                    createdAt: new Date().toISOString(),
+                    tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
+                    reposts: newRepostedBy.length,
+                    repostedBy: newRepostedBy,
+                };
+                transaction.set(repostRef, repostData);
+                legacyRefs.forEach(ref => transaction.delete(ref));
+            } else {
+                transaction.delete(repostRef);
+                legacyRefs.forEach(ref => transaction.delete(ref));
+            }
+
+            return { data, didAdd: nextReposted && !currentlyReposted };
         });
 
-        // Handle Review Retweet Creation/Deletion
-        if (!alreadyReposted) {
-            // Create a new Review document representing the retweet
-            const retweetData: Omit<Review, 'id'> = {
-                ...data,
-                isRetweet: true,
-                retweetedBy: this.currentUser.displayName,
-                retweetedByUsername: this.currentUser.username,
-                originalId: originalId,
+        if (!result.didAdd || result.data.userId === userId) return;
+
+        try {
+            const data = result.data;
+            const notification: Omit<Notification, "id"> = {
+                recipientId: data.userId,
+                senderId: userId,
+                senderName: currentUser.displayName,
+                senderUsername: currentUser.username,
+                senderAvatar: currentUser.profileImageUrl,
+                type: 'repost',
+                postId: originalId,
+                contentType: 'review',
+                postText: `reposted your review of ${data.movieTitle}`,
                 createdAt: new Date().toISOString(),
-                likes: data.likes,
-                likedBy: data.likedBy,
-                comments: data.comments,
-                reposts: newRepostedBy.length,
-                repostedBy: newRepostedBy
+                read: false
             };
-
-            await addDoc(collection(db, "reviews"), retweetData);
-            console.log('[mockDb] Retweet review created');
-
-            try {
-                const notification: Omit<Notification, "id"> = {
-                    recipientId: data.userId,
-                    senderId: userId,
-                    senderName: this.currentUser.displayName,
-                    senderUsername: this.currentUser.username,
-                    senderAvatar: this.currentUser.profileImageUrl,
-                    type: 'repost',
-                    postId: originalId,
-                    contentType: 'review',
-                    postText: `reposted your review of ${data.movieTitle}`,
-                    createdAt: new Date().toISOString(),
-                    read: false
-                };
-                const docRef = await addDoc(collection(db, "notifications"), notification);
-                console.log('[mockDb] Repost notification created successfully:', docRef.id);
-            } catch (error) {
-                console.error('[mockDb] Failed to create repost notification:', error);
-            }
-        } else {
-            // Un-retweet: Find and delete the retweet document
-            const q = query(
-                collection(db, "reviews"),
-                where("originalId", "==", originalId),
-                where("retweetedByUsername", "==", this.currentUser.username)
-            );
-            const snap = await getDocs(q);
-            snap.forEach(async (d) => {
-                await deleteDoc(d.ref);
-            });
-            console.log('[mockDb] Retweet review deleted');
+            await addDoc(collection(db, "notifications"), notification);
+        } catch (error) {
+            console.error('[mockDb] Failed to create repost notification:', error);
         }
     }
 
@@ -1971,7 +2055,8 @@ class FirebaseStorage {
         // Optimized counting using getCountFromServer where possible
 
         const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
-        const dialogsCountSnap = await getCountFromServer(dialogsQ);
+        const dialogsSnapshot = await getDocs(dialogsQ);
+        const dialogsCount = dialogsSnapshot.docs.filter(dialog => !dialog.data().isRetweet).length;
 
         // For user_movies, we need to check distinct movies, so we keep the old logic for now or query carefully.
         // To be safe and identical to previous logic (de-duping by movieId), we fetch docs.
@@ -1983,7 +2068,9 @@ class FirebaseStorage {
         // Also include reviewed movies in watched count
         const reviewsForWatchedQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
         const reviewsForWatchedSnap = await getDocs(reviewsForWatchedQ);
-        reviewsForWatchedSnap.docs.forEach(doc => uniqueWatched.add(doc.data().movieId));
+        reviewsForWatchedSnap.docs.forEach(doc => {
+            if (!doc.data().isRetweet) uniqueWatched.add(doc.data().movieId);
+        });
 
         const watchlistQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watchlist"));
         const watchlistSnap = await getDocs(watchlistQ);
@@ -1991,16 +2078,17 @@ class FirebaseStorage {
         watchlistSnap.docs.forEach(doc => uniqueWatchlist.add(doc.data().movieId));
 
         const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
-        const reviewsCountSnap = await getCountFromServer(reviewsQ);
+        const reviewsSnapshot = await getDocs(reviewsQ);
+        const reviewsCount = reviewsSnapshot.docs.filter(review => !review.data().isRetweet).length;
 
         const followersQ = query(collection(db, "follows"), where("followingId", "==", targetUserId));
         const followersCountSnap = await getCountFromServer(followersQ);
 
         return {
-            dialogsCount: dialogsCountSnap.data().count,
+            dialogsCount,
             watchedCount: uniqueWatched.size,
             watchlistCount: uniqueWatchlist.size,
-            reviewsCount: reviewsCountSnap.data().count,
+            reviewsCount,
             followersCount: followersCountSnap.data().count
         };
     }
@@ -2324,7 +2412,8 @@ class FirebaseStorage {
         movieId: string,
         movieTitle: string,
         predictionText: string,
-        moviePoster?: string
+        moviePoster?: string,
+        mediaType: 'movie' | 'tv' = 'movie'
     ): Promise<Prediction> {
         if (!this.currentUser) throw new Error("Not logged in");
 
@@ -2333,8 +2422,10 @@ class FirebaseStorage {
             movieId,
             movieTitle,
             moviePoster: moviePoster || null,
+            mediaType,
             predictionText,
             createdAt: new Date().toISOString(),
+            tmdbRefreshedAt: new Date().toISOString(),
             status: 'locked' as const,
             outcome: null,
             linkedReviewId: null

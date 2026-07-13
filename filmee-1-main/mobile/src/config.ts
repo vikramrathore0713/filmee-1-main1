@@ -1,5 +1,8 @@
+const DEFAULT_TMDB_PROXY_URL =
+  "https://us-central1-filmee-1-61498837-5c8e4.cloudfunctions.net/tmdbProxy";
+
 export const config = {
-  tmdbApiKey: process.env.EXPO_PUBLIC_TMDB_API_KEY ?? "",
+  tmdbProxyUrl: process.env.EXPO_PUBLIC_TMDB_PROXY_URL?.trim() || DEFAULT_TMDB_PROXY_URL,
   firebase: {
     apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "",
     authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
@@ -11,7 +14,6 @@ export const config = {
 };
 
 export const missingConfig = [
-  ["EXPO_PUBLIC_TMDB_API_KEY", config.tmdbApiKey],
   ["EXPO_PUBLIC_FIREBASE_API_KEY", config.firebase.apiKey],
   ["EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN", config.firebase.authDomain],
   ["EXPO_PUBLIC_FIREBASE_PROJECT_ID", config.firebase.projectId]

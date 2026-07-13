@@ -238,6 +238,7 @@ interface ModalProps {
   onClose: () => void;
   children?: React.ReactNode;
   className?: string;
+  backdropClassName?: string;
   fullScreen?: boolean;
   ariaLabel?: string;
 }
@@ -247,6 +248,7 @@ export function Modal({
   onClose,
   children,
   className,
+  backdropClassName,
   fullScreen,
   ariaLabel = "Dialog",
 }: ModalProps) {
@@ -292,7 +294,7 @@ export function Modal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="modal-viewport bg-[#05060a]/72 backdrop-blur-md"
+            className={cn("modal-viewport bg-[#05060a]/72 backdrop-blur-md", backdropClassName)}
             style={{ zIndex: modalZIndex }}
             aria-hidden="true"
           />

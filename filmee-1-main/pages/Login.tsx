@@ -8,8 +8,6 @@ import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { getCurrentMovieShowcase } from "../services/movieCatalogService";
 import { AuthShell } from "../components/AuthShell";
 
-const LOGIN_ARTWORK_FALLBACK = "https://image.tmdb.org/t/p/original/p1F51Lvj3sMopG948F5HsBbl43C.jpg";
-
 const getOriginalTmdbArtwork = (url: string) =>
   url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/original/");
 
@@ -23,7 +21,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [artworkUrl, setArtworkUrl] = useState(LOGIN_ARTWORK_FALLBACK);
+  const [artworkUrl, setArtworkUrl] = useState("");
 
   useEffect(() => {
     let isActive = true;
@@ -36,7 +34,7 @@ export default function Login() {
         }
       })
       .catch(() => {
-        // The curated fallback already keeps the screen visually complete offline.
+        // The owned background treatment remains usable when live artwork is unavailable.
       });
 
     return () => {
@@ -101,25 +99,29 @@ export default function Login() {
   return (
     <AuthShell className="bg-[#050914] text-foreground">
       <div className="pointer-events-none absolute inset-x-0 top-0 aspect-video overflow-hidden bg-[#070d19] lg:hidden" aria-hidden="true">
-        <img
-          src={artworkUrl}
-          alt=""
-          className="h-full w-full object-contain object-top saturate-[0.88]"
-          loading="eager"
-          decoding="async"
-        />
+        {artworkUrl ? (
+          <img
+            src={artworkUrl}
+            alt=""
+            className="h-full w-full object-contain object-top saturate-[0.88]"
+            loading="eager"
+            decoding="async"
+          />
+        ) : null}
         <div className="absolute inset-0 bg-gradient-to-b from-[#030711]/20 via-transparent to-[#050914]" />
         <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#050914] via-[#050914]/75 to-transparent" />
       </div>
 
       <div className="pointer-events-none fixed inset-y-0 left-0 hidden w-[calc(100%_-_27rem)] min-w-[56%] overflow-hidden bg-[#070d19] lg:block" aria-hidden="true">
-        <img
-          src={artworkUrl}
-          alt=""
-          className="h-full w-full object-cover object-center saturate-[0.9]"
-          loading="eager"
-          decoding="async"
-        />
+        {artworkUrl ? (
+          <img
+            src={artworkUrl}
+            alt=""
+            className="h-full w-full object-cover object-center saturate-[0.9]"
+            loading="eager"
+            decoding="async"
+          />
+        ) : null}
         <div className="absolute inset-0 bg-gradient-to-r from-[#030711]/15 via-[#050914]/10 to-[#050914]" />
         <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#050914]/80 to-transparent" />
       </div>

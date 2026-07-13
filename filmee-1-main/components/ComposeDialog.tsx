@@ -1,79 +1,149 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Image as ImageIcon, Loader2, Video as VideoIcon, Play, Pause } from 'lucide-react';
-import { Modal, ModalContent, Button } from './ui';
-import { mockDb } from '../mockDb';
-import { MovieTag } from '../types';
-import { MovieTagAutocomplete, normalizeMovieTag } from './MovieTagAutocomplete';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    AlertCircle,
+    Clapperboard,
+    Image as ImageIcon,
+    Loader2,
+    Pause,
+    Play,
+    Video as VideoIcon,
+    X,
+} from 'lucide-react';
+import { Button, Modal, ModalContent } from './ui';
+import { DEFAULT_AVATAR, mockDb } from '../mockDb';
+import { Dialog, MovieTag, User } from '../types';
+import { MovieTagAutocomplete } from './MovieTagAutocomplete';
 
-export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: any) {
+interface DialogVideoData {
+    videoUrl: string | null;
+    videoStartTime?: number;
+    videoEndTime?: number;
+}
+
+interface ComposeDialogProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onSubmit: (
+        text: string,
+        id?: string,
+        imageUrl?: string | null,
+        videoData?: DialogVideoData,
+        movieTags?: MovieTag[],
+    ) => void | Promise<void>;
+    dialogToEdit?: Dialog | null;
+}
+
+export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: ComposeDialogProps) {
     const [text, setText] = useState('');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [videoFile, setVideoFile] = useState<File | null>(null);
     const [videoPreview, setVideoPreview] = useState<string | null>(null);
-    const [videoDuration, setVideoDuration] = useState<number>(0);
-    const [trimStart, setTrimStart] = useState<number>(0);
-    const [trimEnd, setTrimEnd] = useState<number>(0);
+    const [videoDuration, setVideoDuration] = useState(0);
+    const [trimStart, setTrimStart] = useState(0);
+    const [trimEnd, setTrimEnd] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
-
     const [isUploading, setIsUploading] = useState(false);
+    const [error, setError] = useState('');
+    const [currentUser, setCurrentUser] = useState<User | null>(mockDb.currentUser);
+
     const fileInputRef = useRef<HTMLInputElement>(null);
     const videoInputRef = useRef<HTMLInputElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    // Movie tagging state
     const [movieTags, setMovieTags] = useState<MovieTag[]>([]);
     const [showMovieAutocomplete, setShowMovieAutocomplete] = useState(false);
     const [movieSearchQuery, setMovieSearchQuery] = useState('');
     const [tagStartPosition, setTagStartPosition] = useState<number | null>(null);
 
+    const hasContent = useMemo(
+        () => Boolean(text.trim() || imageFile || imagePreview || videoFile || videoPreview),
+        [imageFile, imagePreview, text, videoFile, videoPreview],
+    );
+
     useEffect(() => {
+        if (!isOpen) return;
+
+        setError('');
+        setIsPlaying(false);
+        setImageFile(null);
+        setVideoFile(null);
+        setVideoDuration(0);
+        setShowMovieAutocomplete(false);
+        setMovieSearchQuery('');
+        setTagStartPosition(null);
+
         if (dialogToEdit) {
             setText(dialogToEdit.text);
             setImagePreview(dialogToEdit.imageUrl || null);
             setVideoPreview(dialogToEdit.videoUrl || null);
             setTrimStart(dialogToEdit.videoStartTime || 0);
             setTrimEnd(dialogToEdit.videoEndTime || 0);
+            setMovieTags(dialogToEdit.movieTags || []);
         } else {
             setText('');
-            setImageFile(null);
             setImagePreview(null);
-            setVideoFile(null);
             setVideoPreview(null);
-            setVideoDuration(0);
             setTrimStart(0);
             setTrimEnd(0);
             setMovieTags([]);
-            setShowMovieAutocomplete(false);
-            setMovieSearchQuery('');
         }
+
+        let isActive = true;
+        setCurrentUser(mockDb.currentUser);
+        mockDb.getMe()
+            .then((user) => {
+                if (isActive) setCurrentUser(user);
+            })
+            .catch((userError) => console.error('Failed to load composer identity', userError));
+
+        const focusFrame = requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        return () => {
+            isActive = false;
+            cancelAnimationFrame(focusFrame);
+        };
     }, [dialogToEdit, isOpen]);
 
-    // Detect #movie tagging while typing (# allows spaces for movie search)
-    const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        const newText = e.target.value;
-        const cursorPos = e.target.selectionStart || 0;
-        setText(newText);
+    useEffect(() => {
+        if (!isOpen) return;
+        const resizeFrame = requestAnimationFrame(() => {
+            const textarea = textareaRef.current;
+            if (!textarea) return;
+            textarea.style.height = '0px';
+            textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 168), 340)}px`;
+        });
+        return () => cancelAnimationFrame(resizeFrame);
+    }, [isOpen, text]);
 
-        // Look for # followed by text (can include spaces for movie search)
+    useEffect(() => {
+        if (!videoPreview?.startsWith('blob:')) return;
+        return () => URL.revokeObjectURL(videoPreview);
+    }, [videoPreview]);
+
+    const clearError = () => {
+        if (error) setError('');
+    };
+
+    const handleRequestClose = () => {
+        if (!isUploading) onClose();
+    };
+
+    const handleTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+        const newText = event.target.value;
+        const cursorPos = event.target.selectionStart || 0;
+        setText(newText);
+        clearError();
+
         const textBeforeCursor = newText.substring(0, cursorPos);
-        // Match # followed by any characters until the cursor (allows spaces)
         const hashMatch = textBeforeCursor.match(/#([a-zA-Z0-9\s]*)$/);
 
         if (hashMatch) {
             const fullQuery = hashMatch[1];
             const query = fullQuery.trim();
-
-            // Get the first "word" (no spaces) after # to check against existing tags
             const firstWord = fullQuery.split(/\s+/)[0]?.toLowerCase() || '';
+            const alreadyTagged = movieTags.some((tag) => tag.tagName === firstWord);
 
-            // Check if the first word matches any already-selected movie tag
-            const alreadyTagged = movieTags.some(tag => tag.tagName === firstWord);
-
-            // Only show autocomplete if:
-            // 1. Query is at least 2 chars
-            // 2. The first word doesn't match an existing tag (meaning user is typing something new)
             if (query.length >= 2 && !alreadyTagged) {
                 setMovieSearchQuery(query);
                 setTagStartPosition(textBeforeCursor.lastIndexOf('#'));
@@ -89,394 +159,482 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, dialogToEdit }: any) 
         }
     };
 
-    // Handle movie selection from autocomplete
     const handleMovieSelect = (movie: MovieTag) => {
         if (tagStartPosition !== null) {
-            // Replace #query with the actual movie title (no hashtag displayed)
             const beforeTag = text.substring(0, tagStartPosition);
             const cursorPos = textareaRef.current?.selectionStart || text.length;
             const afterTag = text.substring(cursorPos);
-
-            // Format: "Movie Title (Year)" - this will be displayed in the tweet
             const displayTitle = movie.year ? `${movie.title} (${movie.year})` : movie.title;
             const newText = `${beforeTag}${displayTitle} ${afterTag}`;
 
             setText(newText);
-
-            // Update the movie tag with displayTitle for matching in MentionText
             const updatedMovie = { ...movie, displayTitle };
-
-            // Add to movie tags if not already present
-            if (!movieTags.find(t => t.id === movie.id)) {
-                setMovieTags([...movieTags, updatedMovie]);
+            if (!movieTags.find((tag) => tag.id === movie.id)) {
+                setMovieTags((currentTags) => [...currentTags, updatedMovie]);
             }
         }
 
         setShowMovieAutocomplete(false);
         setMovieSearchQuery('');
         setTagStartPosition(null);
-
-        // Re-focus textarea
-        textareaRef.current?.focus();
+        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
     };
 
+    const insertMovieTagTrigger = () => {
+        const textarea = textareaRef.current;
+        const selectionStart = textarea?.selectionStart ?? text.length;
+        const selectionEnd = textarea?.selectionEnd ?? selectionStart;
+        const needsLeadingSpace = selectionStart > 0 && !/\s/.test(text.charAt(selectionStart - 1));
+        const insertion = `${needsLeadingSpace ? ' ' : ''}#`;
+        const newText = `${text.slice(0, selectionStart)}${insertion}${text.slice(selectionEnd)}`;
+        const nextCursor = selectionStart + insertion.length;
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0];
-            setImageFile(file);
-            setVideoFile(null);
-            setVideoPreview(null);
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setImagePreview(reader.result as string);
-            };
-            reader.readAsDataURL(file);
-        }
+        setText(newText);
+        clearError();
+        requestAnimationFrame(() => {
+            textarea?.focus({ preventScroll: true });
+            textarea?.setSelectionRange(nextCursor, nextCursor);
+        });
     };
 
-    const handleVideoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0];
-            setVideoFile(file);
-            setImageFile(null);
-            setImagePreview(null);
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
 
-            const url = URL.createObjectURL(file);
-            setVideoPreview(url);
+        videoRef.current?.pause();
+        setIsPlaying(false);
+        setImageFile(file);
+        setVideoFile(null);
+        setVideoPreview(null);
+        setVideoDuration(0);
+        setTrimStart(0);
+        setTrimEnd(0);
+        if (videoInputRef.current) videoInputRef.current.value = '';
+        clearError();
 
-            // Reset trim
-            setTrimStart(0);
-            setTrimEnd(0); // Will be set when metadata loads
-        }
+        const reader = new FileReader();
+        reader.onloadend = () => setImagePreview(reader.result as string);
+        reader.readAsDataURL(file);
+    };
+
+    const handleVideoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        videoRef.current?.pause();
+        setIsPlaying(false);
+        setVideoFile(file);
+        setImageFile(null);
+        setImagePreview(null);
+        setVideoDuration(0);
+        setTrimStart(0);
+        setTrimEnd(0);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        clearError();
+        setVideoPreview(URL.createObjectURL(file));
     };
 
     const handleVideoMetadata = () => {
-        if (videoRef.current) {
-            const duration = videoRef.current.duration;
-            setVideoDuration(duration);
-            setTrimStart(0);
-            // Default to max 60s or full duration
-            setTrimEnd(Math.min(duration, 60));
-        }
+        if (!videoRef.current) return;
+        const duration = videoRef.current.duration;
+        setVideoDuration(duration);
+        setTrimStart((currentStart) => Math.min(currentStart, Math.max(0, duration - 0.1)));
+        setTrimEnd((currentEnd) => currentEnd > 0
+            ? Math.min(currentEnd, duration)
+            : Math.min(duration, 60));
     };
 
     const togglePlay = () => {
-        if (videoRef.current) {
-            if (isPlaying) {
-                videoRef.current.pause();
-            } else {
-                videoRef.current.play();
-            }
-            setIsPlaying(!isPlaying);
+        const video = videoRef.current;
+        if (!video) return;
+
+        if (isPlaying) {
+            video.pause();
+            setIsPlaying(false);
+            return;
         }
+
+        if (video.currentTime < trimStart || video.currentTime >= trimEnd) {
+            video.currentTime = trimStart;
+        }
+        void video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
     };
 
     const handleTimeUpdate = () => {
-        if (videoRef.current) {
-            if (videoRef.current.currentTime >= trimEnd) {
-                videoRef.current.pause();
-                videoRef.current.currentTime = trimStart;
-                setIsPlaying(false);
-            }
-        }
+        const video = videoRef.current;
+        if (!video || video.currentTime < trimEnd) return;
+        video.pause();
+        video.currentTime = trimStart;
+        setIsPlaying(false);
     };
 
     const formatTime = (seconds: number) => {
-        const m = Math.floor(seconds / 60);
-        const s = Math.floor(seconds % 60);
-        return `${m}:${s.toString().padStart(2, '0')}`;
+        const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+        const minutes = Math.floor(safeSeconds / 60);
+        const remainingSeconds = Math.floor(safeSeconds % 60);
+        return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
     };
 
     const removeMedia = () => {
+        videoRef.current?.pause();
+        setIsPlaying(false);
         setImageFile(null);
         setImagePreview(null);
         setVideoFile(null);
         setVideoPreview(null);
-        if (fileInputRef.current) fileInputRef.current.value = "";
-        if (videoInputRef.current) videoInputRef.current.value = "";
+        setVideoDuration(0);
+        setTrimStart(0);
+        setTrimEnd(0);
+        clearError();
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        if (videoInputRef.current) videoInputRef.current.value = '';
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!text.trim() && !imageFile && !imagePreview && !videoFile && !videoPreview) return;
+    const handleSubmit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        if (!hasContent || isUploading) return;
 
         setIsUploading(true);
+        setError('');
         try {
             let imageUrl = dialogToEdit?.imageUrl;
             let videoUrl = dialogToEdit?.videoUrl;
 
             if (imageFile) {
-                // Upload image
-                const sanitizedName = imageFile.name.replace(/[^a-zA-Z0-9.]/g, "_");
+                const sanitizedName = imageFile.name.replace(/[^a-zA-Z0-9.]/g, '_');
                 const path = `dialogs/${Date.now()}_${sanitizedName}`;
                 imageUrl = await mockDb.uploadImage(imageFile, path);
-                videoUrl = null; // Clear video if image uploaded
+                videoUrl = undefined;
             } else if (!imagePreview && dialogToEdit?.imageUrl) {
-                // Image was removed
-                imageUrl = null;
+                imageUrl = undefined;
             }
 
             if (videoFile) {
-                // Upload video (mock)
-                const sanitizedName = videoFile.name.replace(/[^a-zA-Z0-9.]/g, "_");
+                const sanitizedName = videoFile.name.replace(/[^a-zA-Z0-9.]/g, '_');
                 const path = `dialogs/videos/${Date.now()}_${sanitizedName}`;
-                // Using uploadImage for now as it just returns a URL
                 videoUrl = await mockDb.uploadImage(videoFile, path);
-                imageUrl = null; // Clear image if video uploaded
+                imageUrl = undefined;
             } else if (!videoPreview && dialogToEdit?.videoUrl) {
-                videoUrl = null;
+                videoUrl = undefined;
             }
 
-            // Pass video metadata
-            const videoData = videoUrl ? {
+            const videoData: DialogVideoData = videoUrl ? {
                 videoUrl,
                 videoStartTime: trimStart,
-                videoEndTime: trimEnd
+                videoEndTime: trimEnd,
             } : {
                 videoUrl: null,
                 videoStartTime: undefined,
-                videoEndTime: undefined
+                videoEndTime: undefined,
             };
 
-            await onSubmit(text, dialogToEdit?.id, imageUrl, videoData, movieTags);
+            await onSubmit(text, dialogToEdit?.id, imageUrl ?? null, videoData, movieTags);
 
-            // Reset
             setText('');
             setImageFile(null);
             setImagePreview(null);
             setVideoFile(null);
             setVideoPreview(null);
             setMovieTags([]);
-
-            // Fix: Reset file input so user can re-upload same file if needed
-            if (fileInputRef.current) fileInputRef.current.value = "";
-            if (videoInputRef.current) videoInputRef.current.value = "";
-
-            // Close modal after success
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            if (videoInputRef.current) videoInputRef.current.value = '';
             onClose();
-
-        } catch (error) {
-            console.error("Error posting dialog:", error);
-            alert("Failed to post. Please try again.");
+        } catch (submitError) {
+            console.error('Error posting dialog:', submitError);
+            setError(dialogToEdit
+                ? 'Your changes could not be saved. Please try again.'
+                : 'Your dialog could not be posted. Please try again.');
         } finally {
             setIsUploading(false);
         }
     };
 
+    const avatarSrc = currentUser?.profileImageUrl || DEFAULT_AVATAR;
+    const displayName = currentUser?.displayName || dialogToEdit?.user || 'You';
+    const username = currentUser?.username || dialogToEdit?.username;
+    const submitLabel = dialogToEdit ? 'Update' : 'Post';
+    const submittingLabel = dialogToEdit ? 'Updating dialog' : 'Posting dialog';
+
     return (
-        <Modal isOpen={isOpen} onClose={onClose} className="flex h-full w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
-            <ModalContent className="flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:rounded-xl sm:border">
-                <div className="relative flex shrink-0 items-center justify-between gap-3 border-b border-cinema-blue/15 bg-surface-raised px-4 py-3 sm:px-5">
-                    <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close composer" className="pressable h-11 w-11 text-foreground">
-                        <X className="h-5 w-5" aria-hidden="true" />
-                    </Button>
-                    <div className="min-w-0 flex-1 text-center">
-                        <span className="section-eyebrow !text-cinema-cyan/80">Filmee Dialog</span>
-                        <h3 className="truncate text-lg font-extrabold text-foreground">{dialogToEdit ? 'Edit your post' : 'Share with film lovers'}</h3>
-                    </div>
-                    <Button
-                        type="button"
-                        onClick={handleSubmit}
-                        disabled={(!text.trim() && !imageFile && !imagePreview && !videoFile && !videoPreview) || isUploading}
-                        className="pressable h-11 min-w-[82px] rounded-lg bg-primary px-5 font-extrabold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                    >
-                        {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Uploading" /> : (dialogToEdit ? 'Update' : 'Post')}
-                    </Button>
-                </div>
+        <Modal
+            isOpen={isOpen}
+            onClose={handleRequestClose}
+            ariaLabel={dialogToEdit ? 'Edit dialog' : 'New dialog'}
+            className="conversation-composer-panel h-full w-full"
+            backdropClassName="conversation-composer-backdrop"
+            fullScreen
+        >
+            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-2xl sm:rounded-2xl sm:border">
+                <form id="dialog-compose-form" onSubmit={handleSubmit} aria-busy={isUploading} className="flex min-h-0 flex-1 flex-col">
+                    <header className="conversation-composer-header flex shrink-0 items-center gap-3 border-b border-border/80 bg-card/95 backdrop-blur-xl">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={handleRequestClose}
+                            disabled={isUploading}
+                            className="h-10 shrink-0 rounded-full px-3 text-sm font-bold text-foreground"
+                        >
+                            Cancel
+                        </Button>
+                        <span className="min-w-0 flex-1" aria-hidden="true" />
+                        <Button
+                            type="submit"
+                            disabled={!hasContent || isUploading}
+                            aria-label={isUploading ? submittingLabel : `${submitLabel} dialog`}
+                            className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-5 font-extrabold"
+                        >
+                            {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : submitLabel}
+                        </Button>
+                    </header>
 
-                <div className="flex-1 overflow-y-auto bg-background/25 px-4 py-5 sm:px-6 sm:py-6">
-                    <div className="relative rounded-xl border border-cinema-blue/15 bg-surface-raised/70 p-4 sm:p-5">
-                        <textarea
-                            ref={textareaRef}
-                            value={text}
-                            onChange={handleTextChange}
-                            placeholder="What are you watching, thinking, or predicting?"
-                            aria-label="Post text"
-                            className="min-h-[190px] w-full resize-none border-0 bg-transparent p-0 text-lg leading-8 text-foreground outline-none placeholder:text-muted-foreground/65 focus:ring-0 sm:text-xl"
-                            autoFocus
-                        />
-
-                        <div className="mt-3 flex items-center justify-between gap-4 border-t border-border/70 pt-3 text-[11px] font-bold text-muted-foreground">
-                            <span>Type <span className="text-cinema-cyan">#</span> to tag a movie or series</span>
-                            <span className="tabular-nums text-cinema-blue/75">{text.length} chars</span>
-                        </div>
-
-                        {/* Movie Tag Autocomplete */}
-                        {showMovieAutocomplete && (
-                            <MovieTagAutocomplete
-                                query={movieSearchQuery}
-                                onSelect={handleMovieSelect}
-                                onClose={() => setShowMovieAutocomplete(false)}
+                    <div className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 sm:py-5">
+                        <div className="flex gap-3">
+                            <img
+                                src={avatarSrc}
+                                alt=""
+                                className="h-10 w-10 shrink-0 rounded-full border border-border bg-muted object-cover"
                             />
-                        )}
-                    </div>
-
-                    {imagePreview && (
-                        <div className="relative mt-5 inline-block max-w-full overflow-hidden rounded-xl border border-border bg-muted">
-                            <img src={imagePreview} alt="Post preview" className="max-h-[50vh] max-w-full object-contain" />
-                            <button type="button" aria-label="Remove image" onClick={removeMedia} className="pressable absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white hover:bg-black/80">
-                                <X className="h-5 w-5" aria-hidden="true" />
-                            </button>
-                        </div>
-                    )}
-
-                    {videoPreview && (
-                        <div className="mt-5 w-full">
-                            <div className="relative overflow-hidden rounded-xl border border-border bg-black">
-                                <video
-                                    ref={videoRef}
-                                    src={videoPreview}
-                                    className="max-h-[50vh] w-full object-contain"
-                                    onLoadedMetadata={handleVideoMetadata}
-                                    onTimeUpdate={handleTimeUpdate}
-                                    onEnded={() => setIsPlaying(false)}
-                                />
-                                <button type="button" aria-label="Remove video" onClick={removeMedia} className="pressable absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white hover:bg-black/80">
-                                    <X className="h-5 w-5" aria-hidden="true" />
-                                </button>
-
-                                {/* Play Button Overlay */}
-                                {!isPlaying && (
-                                    <button type="button" aria-label="Play video preview" className="absolute inset-0 flex w-full items-center justify-center bg-black/20" onClick={togglePlay}>
-                                        <span className="pressable flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white">
-                                            <Play className="h-7 w-7 translate-x-0.5 fill-current" aria-hidden="true" />
-                                        </span>
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* Trimmer UI */}
-                            <div className="mt-4 rounded-xl border border-border bg-surface/70 p-4">
-                                <div className="mb-3 flex items-center justify-between gap-3 text-xs font-bold text-muted-foreground">
-                                    <span>Trim video <span className="font-medium opacity-70">· max 60s</span></span>
-                                    <span className="font-extrabold text-foreground">{formatTime(trimEnd - trimStart)} selected</span>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm leading-5">
+                                    <span className="truncate font-extrabold text-foreground">{displayName}</span>
+                                    {username && <span className="truncate text-muted-foreground">@{username}</span>}
                                 </div>
 
-                                <div className="flex items-center gap-3">
+                                <div className="relative mt-2">
+                                    <textarea
+                                        ref={textareaRef}
+                                        value={text}
+                                        onChange={handleTextChange}
+                                        onKeyDown={(event) => {
+                                            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                                                event.preventDefault();
+                                                event.currentTarget.form?.requestSubmit();
+                                            }
+                                        }}
+                                        placeholder="What are you watching, thinking, or predicting?"
+                                        aria-label="Post text"
+                                        aria-describedby={error ? 'dialog-compose-error' : 'dialog-compose-hint'}
+                                        aria-invalid={Boolean(error)}
+                                        readOnly={isUploading}
+                                        className="block min-h-[10.5rem] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-xl leading-8 text-foreground outline-none placeholder:text-muted-foreground/65 focus:ring-0 read-only:cursor-wait"
+                                        autoFocus
+                                    />
+
+                                    {showMovieAutocomplete && (
+                                        <MovieTagAutocomplete
+                                            query={movieSearchQuery}
+                                            onSelect={handleMovieSelect}
+                                            onClose={() => setShowMovieAutocomplete(false)}
+                                        />
+                                    )}
+                                </div>
+
+                                <p id="dialog-compose-hint" className="mt-2 text-xs leading-5 text-muted-foreground">
+                                    Add one photo or video. Use <span className="font-bold text-foreground">#</span> to tag a movie or series.
+                                </p>
+
+                                {movieTags.length > 0 && (
+                                    <div className="mt-3 flex flex-wrap gap-2" aria-label="Tagged titles">
+                                        {movieTags.map((tag) => (
+                                            <span key={`${tag.media_type}-${tag.id}`} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-bold text-foreground">
+                                                <Clapperboard className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                                                <span className="truncate">{tag.title}{tag.year ? ` (${tag.year})` : ''}</span>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {imagePreview && (
+                            <div className="relative mt-4 overflow-hidden rounded-2xl border border-border bg-muted sm:ml-[3.25rem]">
+                                <img src={imagePreview} alt="Post preview" className="max-h-[48vh] w-full object-contain" />
+                                <button
+                                    type="button"
+                                    aria-label="Remove image"
+                                    onClick={removeMedia}
+                                    disabled={isUploading}
+                                    className="pressable absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white shadow-sm hover:bg-black/85 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30 disabled:opacity-50"
+                                >
+                                    <X className="h-5 w-5" aria-hidden="true" />
+                                </button>
+                            </div>
+                        )}
+
+                        {videoPreview && (
+                            <div className="mt-4 sm:ml-[3.25rem]">
+                                <div className="relative overflow-hidden rounded-2xl border border-border bg-black">
+                                    <video
+                                        ref={videoRef}
+                                        src={videoPreview}
+                                        className="max-h-[45vh] w-full object-contain"
+                                        onLoadedMetadata={handleVideoMetadata}
+                                        onTimeUpdate={handleTimeUpdate}
+                                        onEnded={() => setIsPlaying(false)}
+                                        playsInline
+                                    />
                                     <button
                                         type="button"
-                                        aria-label={isPlaying ? 'Pause video preview' : 'Play video preview'}
-                                        onClick={togglePlay}
-                                        className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary hover:bg-primary/20"
+                                        aria-label="Remove video"
+                                        onClick={removeMedia}
+                                        disabled={isUploading}
+                                        className="pressable absolute right-2.5 top-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white shadow-sm hover:bg-black/85 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30 disabled:opacity-50"
                                     >
-                                        {isPlaying ? <Pause className="h-4 w-4 fill-current" aria-hidden="true" /> : <Play className="h-4 w-4 translate-x-px fill-current" aria-hidden="true" />}
+                                        <X className="h-5 w-5" aria-hidden="true" />
                                     </button>
+                                    {!isPlaying && (
+                                        <button
+                                            type="button"
+                                            aria-label="Play video preview"
+                                            className="absolute inset-0 flex items-center justify-center bg-black/15 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-white/35"
+                                            onClick={togglePlay}
+                                        >
+                                            <span className="pressable flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white shadow-lg">
+                                                <Play className="h-6 w-6 translate-x-0.5 fill-current" aria-hidden="true" />
+                                            </span>
+                                        </button>
+                                    )}
+                                </div>
 
-                                    <div className="flex-1 flex flex-col gap-2">
-                                        <div className="relative h-11 overflow-hidden rounded-xl border border-border bg-muted">
-                                            {/* Timeline track */}
-                                            <div className="absolute inset-0 flex items-center px-2">
-                                                <div className="h-1 w-full rounded-full bg-muted-foreground/25"></div>
-                                            </div>
-
-                                            {/* Selected Range */}
-                                            {videoDuration > 0 && (
-                                                <div
-                                                    className="absolute bottom-0 top-0 border-x-2 border-primary bg-primary/20"
-                                                    style={{
-                                                        left: `${(trimStart / videoDuration) * 100}%`,
-                                                        width: `${((trimEnd - trimStart) / videoDuration) * 100}%`
-                                                    }}
-                                                ></div>
-                                            )}
-
-                                            {/* Inputs */}
-                                            <input
-                                                type="range"
-                                                aria-label="Video trim start"
-                                                min="0"
-                                                max={videoDuration}
-                                                step="0.1"
-                                                value={trimStart}
-                                                onChange={(e) => {
-                                                    const val = parseFloat(e.target.value);
-                                                    if (val < trimEnd) {
-                                                        setTrimStart(val);
-                                                        // Enforce max 60s
-                                                        if (trimEnd - val > 60) {
-                                                            setTrimEnd(val + 60);
-                                                        }
-                                                        if (videoRef.current) videoRef.current.currentTime = val;
-                                                    }
-                                                }}
-                                                className="absolute inset-0 w-full opacity-0 cursor-pointer z-10"
-                                            />
-                                            <input
-                                                type="range"
-                                                aria-label="Video trim end"
-                                                min="0"
-                                                max={videoDuration}
-                                                step="0.1"
-                                                value={trimEnd}
-                                                onChange={(e) => {
-                                                    const val = parseFloat(e.target.value);
-                                                    if (val > trimStart) {
-                                                        // Enforce max 60s
-                                                        if (val - trimStart <= 60) {
-                                                            setTrimEnd(val);
-                                                        } else {
-                                                            setTrimEnd(trimStart + 60);
-                                                        }
-                                                    }
-                                                }}
-                                                className="absolute inset-0 w-full opacity-0 cursor-pointer z-10"
-                                            />
+                                <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
+                                    <div className="mb-4 flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-extrabold text-foreground">Choose clip</p>
+                                            <p className="mt-0.5 text-xs text-muted-foreground">Up to 60 seconds</p>
                                         </div>
+                                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold tabular-nums text-foreground">
+                                            {formatTime(trimEnd - trimStart)} selected
+                                        </span>
+                                    </div>
 
-                                        <div className="flex justify-between font-mono text-xs font-bold text-muted-foreground">
-                                            <span>{formatTime(trimStart)}</span>
-                                            <span>{formatTime(trimEnd)}</span>
+                                    <div className="flex items-start gap-3">
+                                        <button
+                                            type="button"
+                                            aria-label={isPlaying ? 'Pause video preview' : 'Play video preview'}
+                                            onClick={togglePlay}
+                                            className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-foreground hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+                                        >
+                                            {isPlaying
+                                                ? <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
+                                                : <Play className="h-4 w-4 translate-x-px fill-current" aria-hidden="true" />}
+                                        </button>
+
+                                        <div className="min-w-0 flex-1 space-y-3">
+                                            <label className="grid grid-cols-[2.75rem_1fr_3rem] items-center gap-2 text-xs font-bold text-muted-foreground">
+                                                <span>Start</span>
+                                                <input
+                                                    type="range"
+                                                    aria-label="Video trim start"
+                                                    min="0"
+                                                    max={videoDuration}
+                                                    step="0.1"
+                                                    value={trimStart}
+                                                    disabled={!videoDuration || isUploading}
+                                                    onChange={(event) => {
+                                                        const value = Number.parseFloat(event.target.value);
+                                                        if (value >= trimEnd) return;
+                                                        setTrimStart(value);
+                                                        if (trimEnd - value > 60) setTrimEnd(value + 60);
+                                                        if (videoRef.current) videoRef.current.currentTime = value;
+                                                    }}
+                                                    className="h-5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                                />
+                                                <span className="text-right tabular-nums text-foreground">{formatTime(trimStart)}</span>
+                                            </label>
+                                            <label className="grid grid-cols-[2.75rem_1fr_3rem] items-center gap-2 text-xs font-bold text-muted-foreground">
+                                                <span>End</span>
+                                                <input
+                                                    type="range"
+                                                    aria-label="Video trim end"
+                                                    min="0"
+                                                    max={videoDuration}
+                                                    step="0.1"
+                                                    value={trimEnd}
+                                                    disabled={!videoDuration || isUploading}
+                                                    onChange={(event) => {
+                                                        const value = Number.parseFloat(event.target.value);
+                                                        if (value <= trimStart) return;
+                                                        setTrimEnd(Math.min(value, trimStart + 60));
+                                                    }}
+                                                    className="h-5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                                />
+                                                <span className="text-right tabular-nums text-foreground">{formatTime(trimEnd)}</span>
+                                            </label>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                    )}
-                </div>
+                        )}
 
-                <div className="z-50 shrink-0 border-t border-cinema-blue/15 bg-surface-raised px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="file"
-                            ref={fileInputRef}
-                            className="hidden"
-                            accept="image/*"
-                            onChange={handleFileChange}
-                        />
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            className="pressable h-11 rounded-lg border border-cinema-cyan/20 bg-cinema-cyan/[0.07] px-4 text-cinema-cyan hover:bg-cinema-cyan/10"
-                            onClick={() => fileInputRef.current?.click()}
-                            title="Add Image"
-                            aria-label="Add photo"
-                        >
-                            <ImageIcon className="h-5 w-5" aria-hidden="true" />
-                            <span className="text-sm font-extrabold">Photo</span>
-                        </Button>
-
-                        <input
-                            type="file"
-                            ref={videoInputRef}
-                            className="hidden"
-                            accept="video/*"
-                            onChange={handleVideoChange}
-                        />
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            className="pressable h-11 rounded-lg border border-primary/20 bg-primary/[0.07] px-4 text-primary hover:bg-primary/10"
-                            onClick={() => videoInputRef.current?.click()}
-                            title="Add Video"
-                            aria-label="Add video"
-                        >
-                            <VideoIcon className="h-5 w-5" aria-hidden="true" />
-                            <span className="text-sm font-extrabold">Video</span>
-                        </Button>
-                        <span className="ml-auto hidden text-xs font-semibold text-muted-foreground sm:block">One photo or video per post</span>
+                        {error && (
+                            <p id="dialog-compose-error" role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-sm font-semibold text-red-500 sm:ml-[3.25rem]">
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                                {error}
+                            </p>
+                        )}
                     </div>
-                </div>
+
+                    <div className="shrink-0 border-t border-border bg-card/95 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl sm:px-5 sm:pb-3">
+                        <div className="flex items-center gap-1">
+                            <input
+                                type="file"
+                                ref={fileInputRef}
+                                className="hidden"
+                                accept="image/*"
+                                onChange={handleFileChange}
+                            />
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isUploading}
+                                title="Add photo"
+                                aria-label="Add photo"
+                                className="text-foreground hover:text-primary"
+                            >
+                                <ImageIcon className="h-5 w-5" aria-hidden="true" />
+                            </Button>
+
+                            <input
+                                type="file"
+                                ref={videoInputRef}
+                                className="hidden"
+                                accept="video/*"
+                                onChange={handleVideoChange}
+                            />
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => videoInputRef.current?.click()}
+                                disabled={isUploading}
+                                title="Add video"
+                                aria-label="Add video"
+                                className="text-foreground hover:text-primary"
+                            >
+                                <VideoIcon className="h-5 w-5" aria-hidden="true" />
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={insertMovieTagTrigger}
+                                disabled={isUploading}
+                                title="Tag a movie or series"
+                                aria-label="Tag a movie or series"
+                                className="text-foreground hover:text-primary"
+                            >
+                                <Clapperboard className="h-5 w-5" aria-hidden="true" />
+                            </Button>
+
+                            <span className="ml-auto hidden text-xs font-semibold text-muted-foreground sm:block">
+                                {dialogToEdit ? 'Editing your dialog' : 'Share it with the community'}
+                            </span>
+                        </div>
+                    </div>
+                </form>
             </ModalContent>
         </Modal>
     );

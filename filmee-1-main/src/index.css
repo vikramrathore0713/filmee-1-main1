@@ -238,6 +238,63 @@
     max-height: 100% !important;
   }
 
+  .conversation-composer-backdrop {
+    background: rgba(5, 6, 10, 0.58);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Keep the phone composer tied to the keyboard-aware parent viewport. Using
+   * a `100dvh` utility on the surface produced a 390px-tall box at 390x844 in
+   * the affected browser, leaving half the screen blank. Parent-relative sizing
+   * avoids that axis mix-up while the visualViewport listener handles the keyboard. */
+  .modal-viewport [data-fullscreen="true"] .conversation-composer-surface {
+    height: 100% !important;
+    max-height: 100% !important;
+  }
+
+  .conversation-composer-panel > div {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .conversation-composer-header {
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+    padding-top: max(0.625rem, env(safe-area-inset-top));
+    padding-bottom: 0.625rem;
+  }
+
+  .conversation-composer-body {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  @media (min-width: 40rem) {
+    .conversation-composer-panel > div {
+      align-items: center;
+      padding: 1.25rem;
+    }
+
+    .modal-viewport [data-fullscreen="true"] .conversation-composer-surface {
+      height: auto !important;
+      max-height: min(42rem, calc(100% - 2rem)) !important;
+    }
+
+    .conversation-composer-header {
+      padding-left: 1rem;
+      padding-right: 1rem;
+      padding-top: 0.75rem;
+      padding-bottom: 0.75rem;
+    }
+
+    .conversation-composer-body {
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+
   .safe-screen {
     min-height: 100vh;
     min-height: 100dvh;

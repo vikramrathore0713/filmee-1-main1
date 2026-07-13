@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
@@ -23,7 +23,7 @@ import { fetchTMDB } from "../services/tmdbService";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getBadgeTier } from "../utils/badgeUtils";
-import { applyFeedDiversity } from "../utils/feedDiversityUtils";
+import { applyFeedDiversity, dedupeCanonicalFeedItems } from "../utils/feedDiversityUtils";
 
 const TRENDING_TARGET_COUNT = 10;
 const TRENDING_MINIMUM_COUNT = 5;
@@ -137,6 +137,37 @@ export default function Home() {
   // Feed Management - initialize from cache if available
   const [realDialogs, setRealDialogs] = useState<Dialog[]>(cachedData.dialogs);
   const [realReviews, setRealReviews] = useState<Review[]>(cachedData.reviews);
+
+  const trendingWithReviews = useMemo(() => {
+    const reviewsByMovie = new Map<string, Review[]>();
+
+    realReviews.forEach((review) => {
+      if (review.isRetweet) return;
+
+      const movieId = String(review.movieId);
+      const movieReviews = reviewsByMovie.get(movieId);
+      if (movieReviews) movieReviews.push(review);
+      else reviewsByMovie.set(movieId, [review]);
+    });
+
+    return trending.map((movie) => {
+      const movieReviews = reviewsByMovie.get(String(movie.id));
+      if (!movieReviews?.length) return movie;
+
+      const reviewerAvatars = Array.from(new Set(
+        movieReviews.map((review) => (
+          review.userAvatar
+          || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(review.userUsername || review.userId)}`
+        )),
+      )).slice(0, 3);
+
+      return {
+        ...movie,
+        filmeeReviewCount: movieReviews.length,
+        filmeeReviewerAvatars: reviewerAvatars,
+      };
+    });
+  }, [realReviews, trending]);
 
 
   const location = useLocation();
@@ -324,8 +355,9 @@ export default function Home() {
       if (dateA < dateB) return 1;
       return 0;
     });
-    // Apply diversity: max 2 consecutive posts per user
-    const diverseFeed = applyFeedDiversity(all, 2);
+    // A repost and its original represent one canonical timeline item. Since the
+    // list is newest-first, a fresh repost wrapper wins and keeps its attribution.
+    const diverseFeed = applyFeedDiversity(dedupeCanonicalFeedItems(all), 2);
     setFeed(diverseFeed);
   }, [realDialogs, realReviews]);
 
@@ -506,15 +538,13 @@ export default function Home() {
         }
       />
 
-      <main className="relative z-10 mx-auto max-w-[46rem] px-4 py-5 sm:px-7 sm:py-8">
-        <div className="mb-5 px-1">
-          <h1 className="text-[1.7rem] font-black tracking-[-0.045em] text-foreground sm:text-4xl">Home</h1>
-        </div>
+      <main className="relative z-10 mx-auto max-w-[46rem] px-4 pb-5 pt-4 sm:px-7 sm:pb-8 sm:pt-6">
+        <h1 className="sr-only">Home</h1>
 
         {/* Trending Section */}
         <section aria-label="Trending films" className="mb-8">
           <LiquidCarousel
-            movies={trending}
+            movies={trendingWithReviews}
             showTrendingLabel
             isLoading={trendingLoading}
             error={trendingError}
@@ -522,11 +552,7 @@ export default function Home() {
           />
         </section>
 
-        <section aria-labelledby="latest-heading">
-          <div className="border-b border-border/80 px-1 pb-3">
-            <h2 id="latest-heading" className="text-lg font-black tracking-[-0.025em] text-foreground">Latest activity</h2>
-          </div>
-
+        <section aria-label="Latest activity" className="border-t border-border/80">
           {loading ? (
             <div className="divide-y divide-border/70">
               {[1, 2, 3].map(i => <div key={i} className="h-52 animate-pulse bg-muted/20" />)}
@@ -595,14 +621,14 @@ export default function Home() {
                     isPrediction: d.isPrediction,
                     predictionMovie: d.predictionMovie,
                     onLike: async () => await mockDb.toggleDialogLike(d.id),
-                    onRetweet: async () => await mockDb.toggleDialogRepost(d.id),
+                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleDialogRepost(d.id, shouldRepost),
                     onComment: () => setConversationTarget(conversationTargetFromDialog(d)),
                     onUserClick: () => navigate(`/profile/${d.username || d.user.toLowerCase().replace(/\s+/g, '')}`),
-                    onEdit: (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) && !d.isPrediction ? () => {
+                    onEdit: !d.isRetweet && (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) && !d.isPrediction ? () => {
                       setDialogToEdit(d);
                       setIsComposeOpen(true);
                     } : undefined,
-                    onDelete: (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) ? () => handleDeleteDialog(d.id) : undefined,
+                    onDelete: !d.isRetweet && (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) ? () => handleDeleteDialog(d.id) : undefined,
                     onClick: () => {
                       setSelectedTweet(d);
                       setIsTweetDetailOpen(true);
@@ -647,15 +673,15 @@ export default function Home() {
                     isSpoiler: r.isSpoiler,
                     retweetedBy: r.isRetweet ? (r.retweetedByUsername && mockDb.currentUser?.username && r.retweetedByUsername === mockDb.currentUser.username ? "You" : r.retweetedBy) : undefined,
                     onLike: async () => await mockDb.toggleReviewLike(r.id),
-                    onRetweet: async () => await mockDb.toggleReviewRepost(r.id),
+                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleReviewRepost(r.id, shouldRepost),
                     onComment: () => setConversationTarget(conversationTargetFromReview(r)),
                     onUserClick: () => navigate(`/profile/${r.userUsername}`),
                     onMovieClick: () => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`),
-                    onEdit: (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => {
+                    onEdit: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => {
                       setReviewToEdit(r);
                       setIsReviewEditOpen(true);
                     } : undefined,
-                    onDelete: (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => handleDeleteReview(r.id) : undefined,
+                    onDelete: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => handleDeleteReview(r.id) : undefined,
                     onClick: () => {
                       setSelectedReview(r);
                       setIsReviewDetailOpen(true);

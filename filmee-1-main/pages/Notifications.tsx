@@ -221,23 +221,9 @@ export default function Notifications() {
         <div className="app-content-inset min-h-[100dvh] bg-background text-foreground">
             <GlassHeader />
 
-            <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-8 sm:pt-10">
+            <main className="mx-auto max-w-6xl px-5 pb-10 pt-5 sm:px-8 sm:pt-7">
                 <div className="mx-auto max-w-3xl">
-                    <motion.header
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="mb-6 flex items-end justify-between gap-4 border-b border-border pb-5"
-                    >
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Notifications</h1>
-                            <p className="mt-1.5 text-sm text-muted-foreground">Replies, mentions, reactions, and new followers.</p>
-                        </div>
-                        {!loading && unreadCount > 0 && (
-                            <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-extrabold text-primary" aria-label={`${unreadCount} unread notifications`}>
-                                {unreadCount} new
-                            </span>
-                        )}
-                    </motion.header>
+                    <h1 className="sr-only">Notifications</h1>
 
                     <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
 

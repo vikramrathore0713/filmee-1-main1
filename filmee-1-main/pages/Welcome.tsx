@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui";
 import { Logo } from "../components/Logo";
@@ -6,17 +6,40 @@ import { motion } from "framer-motion";
 import { TermsModal } from "../components/TermsModal";
 import { PrivacyModal } from "../components/PrivacyModal";
 import { ArrowRight } from "lucide-react";
+import { getCurrentMovieShowcase } from "../services/movieCatalogService";
+
+const getOriginalTmdbArtwork = (url: string) =>
+    url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/original/");
 
 export default function Welcome() {
     const navigate = useNavigate();
     const [showTerms, setShowTerms] = useState(false);
     const [showPrivacy, setShowPrivacy] = useState(false);
+    const [artworkUrl, setArtworkUrl] = useState("");
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        getCurrentMovieShowcase({ signal: controller.signal })
+            .then((movies) => {
+                const currentBackdrop = movies.find((movie) => movie.backdrop)?.backdrop;
+                if (currentBackdrop) setArtworkUrl(getOriginalTmdbArtwork(currentBackdrop));
+            })
+            .catch(() => {
+                // The owned gradient below remains usable when live artwork is unavailable.
+            });
+
+        return () => controller.abort();
+    }, []);
 
     return (
         <div className="dark flex min-h-dvh flex-col overflow-x-hidden bg-[#080d18] text-foreground md:flex-row">
             {/* Left Side - Banner Image (Desktop) */}
             <section className="relative flex h-[28dvh] min-h-40 shrink-0 overflow-hidden bg-[#080d18] md:sticky md:top-0 md:h-dvh md:min-h-dvh md:w-[55%]" aria-label="Filmee introduction">
-                <div className="absolute inset-0 bg-[url('https://image.tmdb.org/t/p/original/p1F51Lvj3sMopG948F5HsBbl43C.jpg')] bg-cover bg-center" />
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_24%,rgba(124,92,246,0.3),transparent_38%),linear-gradient(145deg,#111a2c,#080d18_72%)]" />
+                {artworkUrl ? (
+                    <img src={artworkUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-center" aria-hidden="true" />
+                ) : null}
                 <div className="absolute inset-0 bg-gradient-to-b from-[#080d18]/20 via-[#080d18]/10 to-[#080d18] md:bg-gradient-to-r md:from-[#080d18]/15 md:via-[#080d18]/10 md:to-[#080d18]/80" />
 
                 <motion.div

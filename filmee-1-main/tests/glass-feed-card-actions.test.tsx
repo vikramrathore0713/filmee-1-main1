@@ -1,0 +1,207 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GlassFeedCard } from "../components/GlassFeedCard";
+
+vi.mock("../mockDb", () => ({
+  mockDb: {
+    createReport: vi.fn(),
+  },
+}));
+
+type GlassFeedCardProps = React.ComponentProps<typeof GlassFeedCard>;
+
+const baseProps: GlassFeedCardProps = {
+  id: "review-42",
+  user: {
+    name: "Avery Stone",
+    username: "avery",
+    avatar: "avery.jpg",
+  },
+  content: "The ending changes everything that came before it.",
+  timestamp: "2m",
+  stats: {
+    likes: 7,
+    retweets: 4,
+    comments: 2,
+  },
+  movie: {
+    title: "The Last Horizon",
+    year: 2026,
+    rating: 3,
+    poster: "poster.jpg",
+    backdrop: "backdrop.jpg",
+  },
+};
+
+const renderCard = (props: Partial<GlassFeedCardProps> = {}) =>
+  render(
+    <MemoryRouter>
+      <GlassFeedCard {...baseProps} {...props} />
+    </MemoryRouter>,
+  );
+
+describe("GlassFeedCard spoiler and action behavior", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
+  it("seals a spoiler review with clear copy and reveals it without opening the post", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    renderCard({ isSpoiler: true, onClick: onOpen });
+
+    const revealButton = screen.getByRole("button", {
+      name: "Reveal spoiler in this review",
+    });
+    expect(revealButton).toHaveTextContent("Review contains spoilers");
+    expect(revealButton).toHaveTextContent("Tap to reveal");
+    expect(
+      screen.queryByRole("button", { name: `Open ${baseProps.movie?.title}` }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(baseProps.content).closest('[aria-hidden="true"]')).toBeInTheDocument();
+
+    await user.click(revealButton);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Reveal spoiler in this review" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText(baseProps.content)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Open ${baseProps.movie?.title}` }),
+    ).toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps prediction reveal language distinct from a regular spoiler", async () => {
+    const user = userEvent.setup();
+    renderCard({
+      movie: undefined,
+      isSpoiler: true,
+      isPrediction: true,
+      predictionMovie: {
+        id: "movie-99",
+        title: "Neon Harbor",
+        poster: "neon-harbor.jpg",
+      },
+    });
+
+    expect(screen.getByText(/Prediction for/)).toHaveTextContent(
+      "Prediction for Neon Harbor",
+    );
+    expect(
+      screen.queryByText("Review contains spoilers"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reveal prediction" }));
+
+    expect(
+      screen.queryByRole("button", { name: "Reveal prediction" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Revealed")).toBeInTheDocument();
+    expect(screen.getByText(baseProps.content)).toBeInTheDocument();
+  });
+
+  it("invokes reply, repost, and like handlers with accessible state and counts", async () => {
+    const user = userEvent.setup();
+    const onComment = vi.fn();
+    const onRetweet = vi.fn();
+    const onLike = vi.fn();
+    const onOpen = vi.fn();
+    renderCard({
+      isLiked: true,
+      isRetweeted: false,
+      onComment,
+      onRetweet,
+      onLike,
+      onClick: onOpen,
+    });
+
+    const replyButton = screen.getByRole("button", {
+      name: "Comment. 2 comments",
+    });
+    const repostButton = screen.getByRole("button", {
+      name: "Repost. 4 reposts",
+    });
+    const likeButton = screen.getByRole("button", {
+      name: "Unlike. 7 likes",
+    });
+
+    expect(replyButton).toHaveTextContent("2");
+    expect(repostButton).toHaveTextContent("4");
+    expect(repostButton).toHaveAttribute("aria-pressed", "false");
+    expect(likeButton).toHaveTextContent("7");
+    expect(likeButton).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(replyButton);
+    await user.click(repostButton);
+    await user.click(likeButton);
+
+    expect(onComment).toHaveBeenCalledOnce();
+    expect(onRetweet).not.toHaveBeenCalled();
+    expect(screen.getByRole("menu", { name: "Repost options" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Repost" }));
+
+    await waitFor(() => expect(onRetweet).toHaveBeenCalledWith(true));
+    expect(repostButton).toHaveTextContent("5");
+    expect(repostButton).toHaveAttribute("aria-pressed", "true");
+    expect(onLike).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("rolls an optimistic repost back when persistence fails", async () => {
+    const user = userEvent.setup();
+    const onRetweet = vi.fn().mockRejectedValue(new Error("offline"));
+    renderCard({ isRetweeted: false, onRetweet });
+
+    const repostButton = screen.getByRole("button", { name: "Repost. 4 reposts" });
+    await user.click(repostButton);
+    await user.click(screen.getByRole("menuitem", { name: "Repost" }));
+
+    await waitFor(() => {
+      expect(repostButton).toHaveTextContent("4");
+      expect(repostButton).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't update repost");
+    });
+  });
+
+  it("offers undo for an existing repost and sends an explicit desired state", async () => {
+    const user = userEvent.setup();
+    const onRetweet = vi.fn();
+    renderCard({ isRetweeted: true, onRetweet });
+
+    const repostButton = screen.getByRole("button", { name: "Remove repost. 4 reposts" });
+    await user.click(repostButton);
+    await user.click(screen.getByRole("menuitem", { name: "Undo repost" }));
+
+    await waitFor(() => expect(onRetweet).toHaveBeenCalledWith(false));
+    expect(repostButton).toHaveTextContent("3");
+    expect(repostButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("disables unavailable actions while preserving their accessible state", () => {
+    renderCard({
+      stats: { likes: 0, retweets: 0, comments: 0 },
+      isLiked: false,
+      isRetweeted: false,
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Comment. 0 comments" }),
+    ).toBeDisabled();
+
+    const repostButton = screen.getByRole("button", {
+      name: "Repost. 0 reposts",
+    });
+    expect(repostButton).toBeDisabled();
+    expect(repostButton).toHaveAttribute("aria-pressed", "false");
+
+    const likeButton = screen.getByRole("button", { name: "Like. 0 likes" });
+    expect(likeButton).toBeDisabled();
+    expect(likeButton).toHaveAttribute("aria-pressed", "false");
+  });
+});

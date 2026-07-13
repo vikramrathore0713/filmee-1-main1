@@ -1,238 +1,310 @@
-import React, { useState, useEffect } from 'react';
-import { X, Calendar, Info } from 'lucide-react';
-import { Dialog, Transition } from '@headlessui/react';
-import { Fragment } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Film, ImageOff, RotateCw, Tv, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { UPCOMING_RELEASES, Release } from '../src/data/upcomingReleases';
-import { fetchTMDB } from '../services/tmdbService';
-import { TMDB_IMAGE_BASE } from '../mockDb';
-import { useTheme } from './ThemeContext';
+import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
+import { Modal, ModalContent } from './ui';
 
 interface UpcomingReleasesDialogProps {
     isOpen: boolean;
     onClose: () => void;
 }
 
-interface EnrichedRelease extends Release {
-    posterPath?: string;
-    tmdbId?: number;
-    mediaType?: 'movie' | 'tv';
-}
+type ReleaseFilter = 'all' | 'movie' | 'tv';
+
+const FILTERS: Array<{ id: ReleaseFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'movie', label: 'Movies' },
+    { id: 'tv', label: 'New series' },
+];
+
+const parseConfirmedDate = (date: string) => {
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+};
+
+const formatMonth = (date: string) =>
+    new Intl.DateTimeFormat(undefined, {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(parseConfirmedDate(date));
+
+const formatDay = (date: string) => {
+    const parsed = parseConfirmedDate(date);
+    return {
+        weekday: new Intl.DateTimeFormat(undefined, {
+            weekday: 'short',
+            timeZone: 'UTC',
+        }).format(parsed),
+        day: new Intl.DateTimeFormat(undefined, {
+            day: '2-digit',
+            timeZone: 'UTC',
+        }).format(parsed),
+        accessible: new Intl.DateTimeFormat(undefined, {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+        }).format(parsed),
+    };
+};
+
+const scoreAsPercent = (rating?: number) => {
+    if (!rating || !Number.isFinite(rating) || rating <= 0) return null;
+    return Math.round(rating <= 10 ? rating * 10 : rating);
+};
 
 export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDialogProps) {
-    const { theme } = useTheme();
     const navigate = useNavigate();
-    const [releases, setReleases] = useState<EnrichedRelease[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    // Cache to store enriched releases
-    const releasesCache = React.useRef<Record<string, EnrichedRelease>>({});
+    const [releases, setReleases] = useState<ReleaseCalendarItem[]>([]);
+    const [filter, setFilter] = useState<ReleaseFilter>('all');
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
 
     useEffect(() => {
-        if (isOpen) {
-            loadReleases();
-        }
-    }, [isOpen]);
+        if (!isOpen) return;
 
-    const loadReleases = async () => {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0); // Normalize to midnight to include today's releases
-        const futureLimit = new Date(today);
-        futureLimit.setFullYear(today.getFullYear() + 2); // Extend to 2 years to cover Dec 2026
+        const controller = new AbortController();
+        setLoading(true);
+        setError(null);
 
-        // Filter releases: Today <= Release Date <= Today + 2 Years
-        const filtered = UPCOMING_RELEASES.filter(r => {
-            // Parse release date in local time to match 'today'
-            const [year, month, day] = r.date.split('-').map(Number);
-            const rDate = new Date(year, month - 1, day);
-            return rDate >= today && rDate <= futureLimit;
+        getUpcomingReleases({ signal: controller.signal })
+            .then((items) => {
+                if (!controller.signal.aborted) setReleases(items);
+            })
+            .catch((loadError: unknown) => {
+                if (controller.signal.aborted) return;
+                console.error('Failed to load the release calendar', loadError);
+                setError('The release calendar could not be loaded.');
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
+            });
+
+        return () => controller.abort();
+    }, [isOpen, loadAttempt]);
+
+    const filteredReleases = useMemo(() => {
+        const matching = filter === 'all'
+            ? releases
+            : releases.filter((release) => release.mediaType === filter);
+
+        return [...matching].sort((a, b) =>
+            a.releaseDate.localeCompare(b.releaseDate) || a.title.localeCompare(b.title)
+        );
+    }, [filter, releases]);
+
+    const monthGroups = useMemo(() => {
+        const groups = new Map<string, ReleaseCalendarItem[]>();
+
+        filteredReleases.forEach((release) => {
+            const key = release.releaseDate.slice(0, 7);
+            const month = groups.get(key) ?? [];
+            month.push(release);
+            groups.set(key, month);
         });
 
-        // Sort by date
-        filtered.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        return Array.from(groups.entries());
+    }, [filteredReleases]);
 
-        // Check if we have all needed data in cache
-        const allCached = filtered.every(r => releasesCache.current[r.title]);
-
-        if (allCached) {
-            // Instant load from cache
-            const cachedReleases = filtered.map(r => releasesCache.current[r.title]);
-            setReleases(cachedReleases);
-            setLoading(false);
-            return;
-        }
-
-        setLoading(true);
-
-        // Fetch posters for missing items
-        const enriched = await Promise.all(filtered.map(async (release) => {
-            // Return from cache if available
-            if (releasesCache.current[release.title]) {
-                return releasesCache.current[release.title];
-            }
-
-            try {
-                // Search for the movie/show to get the poster
-                const searchType = release.type.toLowerCase().includes('tv') ? 'tv' : 'movie';
-                const query = release.title.split('(')[0].trim();
-
-                const data = await fetchTMDB(`/search/${searchType}`, { query });
-
-                let enrichedRelease: EnrichedRelease = { ...release, mediaType: searchType };
-
-                if (data.results && data.results.length > 0) {
-                    const match = data.results[0];
-                    enrichedRelease = {
-                        ...release,
-                        posterPath: match.poster_path ? `${TMDB_IMAGE_BASE}${match.poster_path}` : undefined,
-                        tmdbId: match.id,
-                        mediaType: searchType
-                    };
-                }
-
-                // Store in cache
-                releasesCache.current[release.title] = enrichedRelease;
-                return enrichedRelease;
-            } catch (e) {
-                console.error(`Failed to fetch info for ${release.title}`, e);
-                // Even on error, cache the basic info so we don't retry immediately
-                const basicRelease = { ...release };
-                releasesCache.current[release.title] = basicRelease;
-                return basicRelease;
-            }
-        }));
-
-        setReleases(enriched);
-        setLoading(false);
-    };
-
-    const formatDate = (dateStr: string) => {
-        // Parse YYYY-MM-DD manually to avoid timezone issues with new Date(string)
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const date = new Date(y, m - 1, d); // Local midnight
-
-        const day = date.getDate();
-        const month = date.toLocaleString('default', { month: 'short' });
-        const year = date.getFullYear();
-
-        const suffix = ["th", "st", "nd", "rd"];
-        const v = day % 100;
-        const ord = suffix[(v - 20) % 10] || suffix[v] || suffix[0];
-
-        return `${day}${ord} ${month} ${year}`;
-    };
-
-    const handleReleaseClick = (release: EnrichedRelease) => {
-        if (release.tmdbId && release.mediaType) {
-            onClose(); // Close dialog first
-            navigate(`/${release.mediaType}/${release.tmdbId}`);
-        }
+    const openRelease = (release: ReleaseCalendarItem) => {
+        onClose();
+        navigate(`/${release.mediaType}/${release.id}`);
     };
 
     return (
-        <Transition appear show={isOpen} as={Fragment}>
-            <Dialog as="div" className="relative z-[100]" onClose={onClose}>
-                <Transition.Child
-                    as={Fragment}
-                    enter="ease-out duration-300"
-                    enterFrom="opacity-0"
-                    enterTo="opacity-100"
-                    leave="ease-in duration-200"
-                    leaveFrom="opacity-100"
-                    leaveTo="opacity-0"
-                >
-                    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm" />
-                </Transition.Child>
-
-                <div className="fixed inset-0 z-[100] overflow-hidden">
-                    <div className="flex h-full flex-col">
-                        <Transition.Child
-                            as={Fragment}
-                            enter="ease-out duration-300"
-                            enterFrom="opacity-0 translate-y-full"
-                            enterTo="opacity-100 translate-y-0"
-                            leave="ease-in duration-200"
-                            leaveFrom="opacity-100 translate-y-0"
-                            leaveTo="opacity-0 translate-y-full"
-                        >
-                            <Dialog.Panel className="w-full h-full bg-[#0f0f0f] shadow-xl flex flex-col">
-                                <div className="flex justify-between items-center p-4 md:p-6 border-b border-white/10 bg-[#0f0f0f] z-10 shrink-0">
-                                    <Dialog.Title as="h3" className="text-xl font-bold text-white flex items-center gap-2">
-                                        <Calendar className="w-5 h-5 text-purple-500" />
-                                        Release Calendar
-                                    </Dialog.Title>
-                                    <button
-                                        onClick={onClose}
-                                        className="p-2 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                                    >
-                                        <X className="w-6 h-6" />
-                                    </button>
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            ariaLabel="Release calendar"
+            fullScreen
+            backdropClassName="bg-black/75"
+        >
+            <ModalContent className="mx-auto h-[100dvh] max-h-none w-full max-w-none rounded-none border-0 bg-card p-0 text-card-foreground sm:my-auto sm:h-[min(92dvh,var(--visual-viewport-height))] sm:max-h-[min(92dvh,var(--visual-viewport-height))] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-border">
+                <header className="relative z-30 shrink-0 border-b border-border/80 bg-card/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-6 sm:pb-4 sm:pt-5">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2.5">
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                    <CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" />
+                                </span>
+                                <div className="min-w-0">
+                                    <h2 className="truncate text-lg font-black tracking-tight sm:text-xl">Release calendar</h2>
+                                    <p className="truncate text-xs text-muted-foreground sm:text-sm">Movies &amp; new series with confirmed dates</p>
                                 </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close release calendar"
+                            className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background/80 text-foreground hover:bg-muted"
+                        >
+                            <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                    </div>
 
-                                {loading ? (
-                                    <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
-                                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 animate-pulse">
-                                            {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
-                                                <div key={i} className="aspect-[2/3] bg-white/5 rounded-xl" />
-                                            ))}
+                    <div className="mt-3 flex gap-1 rounded-xl bg-muted/70 p-1" aria-label="Filter releases">
+                        {FILTERS.map((option) => (
+                            <button
+                                key={option.id}
+                                type="button"
+                                aria-pressed={filter === option.id}
+                                onClick={() => setFilter(option.id)}
+                                className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-bold transition-colors ${
+                                    filter === option.id
+                                        ? 'bg-background text-foreground shadow-sm'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </header>
+
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-modal-scroll>
+                    {loading ? (
+                        <ReleaseCalendarSkeleton />
+                    ) : error ? (
+                        <div className="flex min-h-[55vh] flex-col items-center justify-center px-6 text-center">
+                            <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+                                <CalendarDays className="h-6 w-6" aria-hidden="true" />
+                            </span>
+                            <h3 className="text-base font-extrabold">Calendar unavailable</h3>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error}</p>
+                            <button
+                                type="button"
+                                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                                className="pressable mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground"
+                            >
+                                <RotateCw className="h-4 w-4" aria-hidden="true" />
+                                Try again
+                            </button>
+                        </div>
+                    ) : monthGroups.length === 0 ? (
+                        <div className="flex min-h-[55vh] flex-col items-center justify-center px-6 text-center">
+                            <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+                                {filter === 'tv' ? <Tv className="h-6 w-6" aria-hidden="true" /> : <Film className="h-6 w-6" aria-hidden="true" />}
+                            </span>
+                            <h3 className="text-base font-extrabold">No confirmed releases</h3>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                                There are no {filter === 'movie' ? 'movies' : filter === 'tv' ? 'new series' : 'titles'} with confirmed dates in this window.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="pb-[max(2rem,env(safe-area-inset-bottom))]">
+                            {monthGroups.map(([monthKey, items]) => (
+                                <section key={monthKey} aria-labelledby={`month-${monthKey}`}>
+                                    <div className="sticky top-0 z-20 border-y border-border/70 bg-card/95 px-4 py-2.5 backdrop-blur-xl sm:px-6">
+                                        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+                                            <h3 id={`month-${monthKey}`} className="text-sm font-black tracking-tight">
+                                                {formatMonth(items[0].releaseDate)}
+                                            </h3>
+                                            <span className="text-xs font-semibold text-muted-foreground">
+                                                {items.length} {items.length === 1 ? 'release' : 'releases'}
+                                            </span>
                                         </div>
                                     </div>
-                                ) : (
-                                    <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar pb-24">
-                                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8">
-                                            {releases.map((release, idx) => (
-                                                <div key={idx} className="flex flex-col">
-                                                    {/* Poster Container */}
-                                                    <div
-                                                        className={`relative aspect-[2/3] rounded-xl overflow-hidden bg-white/5 mb-3 shadow-lg group ${release.tmdbId ? 'cursor-pointer' : ''}`}
-                                                        onClick={() => handleReleaseClick(release)}
-                                                    >
-                                                        {release.posterPath ? (
-                                                            <img
-                                                                src={release.posterPath}
-                                                                alt={release.title}
-                                                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                                            />
-                                                        ) : (
-                                                            <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-gray-500 bg-white/5">
-                                                                <Info className="w-8 h-8 mb-2 opacity-50" />
-                                                                <span className="text-xs">No Poster</span>
-                                                            </div>
-                                                        )}
 
-                                                        {/* Date Badge on Poster */}
-                                                        <div className="absolute top-2 right-2 px-2 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-xs font-bold text-white shadow-sm">
-                                                            {formatDate(release.date)}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Title and Info Below Poster */}
-                                                    <div className="flex flex-col gap-1">
-                                                        <h4
-                                                            className={`text-white font-bold text-sm leading-tight line-clamp-2 ${release.tmdbId ? 'cursor-pointer hover:text-purple-400 transition-colors' : ''}`}
-                                                            onClick={() => handleReleaseClick(release)}
-                                                        >
-                                                            {release.title}
-                                                        </h4>
-                                                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                                            <span className="text-gray-400 uppercase tracking-wider bg-white/5 px-1.5 py-0.5 rounded">
-                                                                {release.type.split(' ')[0]} {/* e.g. "TV" or "Movie" */}
-                                                            </span>
-                                                            <span className="text-cyan-400 font-medium truncate max-w-full">
-                                                                {release.platform}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
+                                    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-2 px-3 py-3 sm:px-6 md:grid-cols-2 md:gap-3 md:py-4">
+                                        {items.map((release) => (
+                                            <ReleaseRow key={`${release.mediaType}-${release.id}-${release.releaseDate}`} release={release} onOpen={openRelease} />
+                                        ))}
                                     </div>
-                                )}
-                            </Dialog.Panel>
-                        </Transition.Child>
+                                </section>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </ModalContent>
+        </Modal>
+    );
+}
+
+function ReleaseRow({ release, onOpen }: { release: ReleaseCalendarItem; onOpen: (release: ReleaseCalendarItem) => void }) {
+    const date = formatDay(release.releaseDate);
+    const score = scoreAsPercent(release.rating);
+
+    return (
+        <button
+            type="button"
+            onClick={() => onOpen(release)}
+            aria-label={`Open ${release.title}, releasing ${date.accessible}`}
+            className="group flex min-h-[104px] w-full items-stretch gap-3 rounded-2xl border border-transparent bg-muted/35 p-2 text-left transition-colors hover:border-border hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+            <time
+                dateTime={release.releaseDate}
+                aria-label={date.accessible}
+                className="flex w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-border/70 bg-background/75 text-center"
+            >
+                <span className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground">{date.weekday}</span>
+                <span className="mt-0.5 text-xl font-black leading-none tabular-nums">{date.day}</span>
+            </time>
+
+            <div className="relative aspect-[2/3] w-[58px] shrink-0 overflow-hidden rounded-lg bg-muted shadow-sm">
+                {release.poster ? (
+                    <img
+                        src={release.poster}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                ) : (
+                    <span className="flex h-full w-full items-center justify-center text-muted-foreground">
+                        <ImageOff className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                )}
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col justify-center py-1">
+                <h4 className="line-clamp-2 text-sm font-extrabold leading-snug text-foreground sm:text-[15px]">{release.title}</h4>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-background/75 px-2 py-1 text-muted-foreground">
+                        {release.mediaType === 'movie' ? (
+                            <Film className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                            <Tv className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {release.mediaType === 'movie' ? 'Movie' : 'New series'}
+                    </span>
+                    {score !== null && (
+                        <span className="tabular-nums text-primary" aria-label={`${score} percent score`}>
+                            {score}%
+                        </span>
+                    )}
+                </div>
+            </div>
+        </button>
+    );
+}
+
+function ReleaseCalendarSkeleton() {
+    return (
+        <div className="animate-pulse pb-10" aria-label="Loading release calendar" role="status">
+            {[0, 1].map((month) => (
+                <div key={month}>
+                    <div className="border-y border-border/70 px-4 py-3 sm:px-6">
+                        <div className="mx-auto h-4 max-w-4xl rounded bg-muted" />
+                    </div>
+                    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-2 px-3 py-3 sm:px-6 md:grid-cols-2 md:gap-3">
+                        {[0, 1, 2, 3].map((row) => (
+                            <div key={row} className="flex min-h-[104px] items-stretch gap-3 rounded-2xl bg-muted/35 p-2">
+                                <div className="w-12 shrink-0 rounded-xl bg-muted" />
+                                <div className="aspect-[2/3] w-[58px] shrink-0 rounded-lg bg-muted" />
+                                <div className="flex flex-1 flex-col justify-center gap-3">
+                                    <div className="h-4 w-4/5 rounded bg-muted" />
+                                    <div className="h-5 w-20 rounded-full bg-muted" />
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
-            </Dialog>
-        </Transition>
+            ))}
+            <span className="sr-only">Loading releases</span>
+        </div>
     );
 }

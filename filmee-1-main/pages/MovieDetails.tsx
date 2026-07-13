@@ -1,15 +1,29 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-    Star, ArrowLeft, Play, Bookmark, Heart,
-    Facebook, Twitter, Instagram, Link as LinkIcon, ChevronRight, Users, MessageSquarePlus, Lock
+    ArrowLeft,
+    Bookmark,
+    ChevronDown,
+    ChevronRight,
+    Eye,
+    Globe2,
+    LoaderCircle,
+    Lock,
+    MessageSquarePlus,
+    Play,
+    Share2,
+    Sparkles,
 } from 'lucide-react';
-import { Button } from '../components/ui';
-import { Movie } from '../types';
-import { TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE, mockDb } from '../mockDb';
-import { fetchTMDB } from '../services/tmdbService';
-import { PredictionVault } from '../components/PredictionVault';
 
+import { MovieCastRail } from '../components/movie-details/MovieCastRail';
+import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
+import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
+import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
+import { PredictionVault } from '../components/PredictionVault';
+import { Button, Modal, ModalContent } from '../components/ui';
+import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
+import { fetchTMDB } from '../services/tmdbService';
+import type { Movie, Review } from '../types';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
     runtime?: number;
@@ -35,24 +49,70 @@ interface FullMovieDetails extends Omit<Movie, 'genres'> {
     release_dates?: {
         results: { iso_3166_1: string; release_dates: { certification: string; type: number }[] }[];
     };
+    content_ratings?: {
+        results: { iso_3166_1: string; rating: string }[];
+    };
     external_ids?: {
         facebook_id?: string;
         instagram_id?: string;
         twitter_id?: string;
     };
     keywords?: {
-        keywords: { id: number; name: string }[];
+        keywords?: { id: number; name: string }[];
+        results?: { id: number; name: string }[];
     };
-    recommendations?: {
-        results: Movie[];
-    };
-    // TV Specific
+    recommendations?: { results: Movie[] };
     number_of_seasons?: number;
     number_of_episodes?: number;
     created_by?: { id: number; name: string }[];
     first_air_date?: string;
     name?: string;
     episode_run_time?: number[];
+}
+
+interface ActionButtonProps {
+    label: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+    selected?: boolean;
+    disabled?: boolean;
+    busy?: boolean;
+}
+
+function ActionButton({ label, icon, onClick, selected, disabled, busy }: ActionButtonProps) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            aria-pressed={selected}
+            aria-busy={busy || undefined}
+            className={`pressable flex min-h-[74px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-45 ${
+                selected ? 'bg-primary/12 text-primary' : 'text-foreground hover:bg-muted'
+            }`}
+        >
+            <span className={`flex h-9 w-9 items-center justify-center rounded-full ${selected ? 'bg-primary/15' : 'bg-muted/70'}`} aria-hidden="true">
+                {busy ? <LoaderCircle className="h-[18px] w-[18px] animate-spin motion-reduce:animate-none" /> : icon}
+            </span>
+            <span className="w-full truncate text-[11px] font-bold leading-none sm:text-xs">{label}</span>
+        </button>
+    );
+}
+
+function formatRuntime(minutes?: number) {
+    if (!minutes) return '';
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    return hours ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
+}
+
+function formatMoney(value?: number) {
+    if (!value) return null;
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0,
+    }).format(value);
 }
 
 export default function MovieDetails() {
@@ -65,105 +125,167 @@ export default function MovieDetails() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
-    const [activeMediaTab, setActiveMediaTab] = useState<'popular' | 'videos' | 'backdrops' | 'posters'>('popular');
-    const [isUpdating, setIsUpdating] = useState(false);
-    const [existingReview, setExistingReview] = useState<any>(null);
+    const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
+    const [existingReview, setExistingReview] = useState<Review | null>(null);
+    const [movieReviews, setMovieReviews] = useState<Review[]>([]);
     const [playingVideo, setPlayingVideo] = useState<string | null>(null);
+    const [selectedPhoto, setSelectedPhoto] = useState<MovieMediaPhoto | null>(null);
+    const [overviewExpanded, setOverviewExpanded] = useState(false);
     const [isPredictionVaultOpen, setIsPredictionVaultOpen] = useState(false);
     const [showPredictionToast, setShowPredictionToast] = useState(false);
-
+    const [feedbackMessage, setFeedbackMessage] = useState('');
 
     useEffect(() => {
-        if (id) {
-            setLoading(true);
-            setError(false);
-            const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
+        if (!feedbackMessage) return;
+        const timer = window.setTimeout(() => setFeedbackMessage(''), 2600);
+        return () => window.clearTimeout(timer);
+    }, [feedbackMessage]);
 
-            // Fetch details with all necessary appends
-            fetchTMDB(endpoint, { append_to_response: "credits,videos,images,release_dates,external_ids,keywords,recommendations" })
-                .then(data => {
-                    setDetails({
-                        id: String(data.id),
-                        title: isTv ? (data.name) : (data.title),
-                        year: isTv
-                            ? (data.first_air_date ? parseInt(data.first_air_date.split('-')[0], 10) : undefined)
-                            : (data.release_date ? parseInt(data.release_date.split('-')[0], 10) : undefined),
-                        poster: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : "",
-                        backdrop: data.backdrop_path ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}` : "",
-                        synopsis: data.overview,
-                        // Rating override for specific movies with missing TMDB data
-                        rating: (() => {
-                            const baseRating = data.vote_average ? Number((data.vote_average).toFixed(1)) : 0;
-                            const title = isTv ? data.name : data.title;
-                            // Override "Tere Ishk Mein" (2025) to 53% since TMDB returns 0
-                            if (title === "Tere Ishk Mein" && baseRating === 0) return 5.3;
-                            return baseRating;
-                        })(),
-                        media_type: isTv ? 'tv' : 'movie',
-                        ...data,
-                        runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
-                    });
-                })
-                .catch(async (err) => {
-                    console.error(`Failed to fetch details as ${isTv ? 'tv' : 'movie'}`, err);
+    useEffect(() => {
+        if (!id) return;
 
-                    // Fallback logic: Try the other media type
-                    const fallbackEndpoint = isTv ? `/movie/${id}` : `/tv/${id}`;
-                    try {
-                        // Just check if it exists by fetching basic details
-                        await fetchTMDB(fallbackEndpoint);
-                        // If successful, redirect to the correct route
-                        console.log(`Redirecting to correct media type: ${isTv ? 'movie' : 'tv'}`);
-                        navigate(`/${isTv ? 'movie' : 'tv'}/${id}`, { replace: true });
-                    } catch (fallbackErr) {
-                        // If both fail, show error
-                        console.error("Failed to fetch details (fallback also failed)", fallbackErr);
-                        setError(true);
-                    }
-                })
-                .finally(() => setLoading(false));
+        const controller = new AbortController();
+        let active = true;
+        const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
 
-            mockDb.getUserMovieStatus(id).then(status => setMovieStatus(status));
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        setLoading(true);
+        setError(false);
+        setDetails(null);
+        setMovieStatus(null);
+        setExistingReview(null);
+        setMovieReviews([]);
+        setPlayingVideo(null);
+        setSelectedPhoto(null);
+        setOverviewExpanded(false);
 
-            mockDb.getMe().then(user => {
-                if (user) {
-                    mockDb.getUserReviewForMovie(user.id, id).then(review => {
-                        setExistingReview(review);
-                    });
+        fetchTMDB(endpoint, {
+            append_to_response: 'credits,videos,images,release_dates,content_ratings,external_ids,keywords,recommendations',
+        }, controller.signal)
+            .then(data => {
+                if (!active) return;
+                const normalizedRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : 0;
+                const normalizedTitle = isTv ? data.name : data.title;
+                setDetails({
+                    ...data,
+                    id: String(data.id),
+                    title: normalizedTitle,
+                    year: isTv
+                        ? (data.first_air_date ? parseInt(data.first_air_date.split('-')[0], 10) : undefined)
+                        : (data.release_date ? parseInt(data.release_date.split('-')[0], 10) : undefined),
+                    poster: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : '',
+                    backdrop: data.backdrop_path ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}` : '',
+                    synopsis: data.overview,
+                    rating: normalizedTitle === 'Tere Ishk Mein' && normalizedRating === 0 ? 5.3 : normalizedRating,
+                    media_type: isTv ? 'tv' : 'movie',
+                    runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
+                });
+            })
+            .catch(async tmdbError => {
+                if (!active || controller.signal.aborted) return;
+                console.error(`Failed to fetch details as ${isTv ? 'tv' : 'movie'}`, tmdbError);
+                try {
+                    await fetchTMDB(isTv ? `/movie/${id}` : `/tv/${id}`, {}, controller.signal);
+                    if (active) navigate(`/${isTv ? 'movie' : 'tv'}/${id}`, { replace: true });
+                } catch (fallbackError) {
+                    if (controller.signal.aborted) return;
+                    console.error('Failed to fetch details using either media type', fallbackError);
+                    if (active) setError(true);
                 }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
             });
-        }
-    }, [id, isTv]);
+
+        mockDb.getUserMovieStatus(id)
+            .then(status => {
+                if (active) setMovieStatus(status);
+            })
+            .catch(() => undefined);
+
+        mockDb.getMovieReviews(id)
+            .then(reviews => {
+                if (active) setMovieReviews(reviews.filter(review => !review.isRetweet));
+            })
+            .catch(reviewError => console.error('Failed to load movie reviews', reviewError));
+
+        mockDb.getMe().then(user => {
+            if (!active || !user) return;
+            mockDb.getUserReviewForMovie(user.id, id).then(review => {
+                if (active) setExistingReview(review);
+            });
+        }).catch(() => undefined);
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [id, isTv, navigate]);
 
     const handleToggleStatus = async (status: 'watched' | 'watchlist') => {
-        if (!details || isUpdating) return;
-        setIsUpdating(true);
+        if (!details || updatingStatus) return;
+
+        const previousStatus = movieStatus;
+        const optimisticStatus = previousStatus === status ? null : status;
+        setMovieStatus(optimisticStatus);
+        setUpdatingStatus(status);
+
         try {
             const libraryMovie: Movie = {
                 ...details,
-                genres: details.genres?.map((genre) => genre.name),
+                genres: details.genres?.map(genre => genre.name),
             };
             await mockDb.toggleUserMovie(libraryMovie, status);
-            const newStatus = await mockDb.getUserMovieStatus(details.id);
-            setMovieStatus(newStatus);
+            setFeedbackMessage(optimisticStatus === 'watched'
+                ? 'Marked as watched'
+                : optimisticStatus === 'watchlist'
+                    ? 'Added to watchlist'
+                    : 'Removed from your films');
+        } catch (statusError) {
+            console.error('Failed to update movie status', statusError);
+            setMovieStatus(previousStatus);
+            setFeedbackMessage('That change could not be saved. Please try again.');
         } finally {
-            setIsUpdating(false);
+            setUpdatingStatus(null);
+        }
+    };
+
+    const handleShare = async () => {
+        if (!details) return;
+        const shareData = {
+            title: details.title,
+            text: `Check out ${details.title} on Filmee`,
+            url: window.location.href,
+        };
+
+        try {
+            if (navigator.share) await navigator.share(shareData);
+            else {
+                await navigator.clipboard.writeText(window.location.href);
+                setFeedbackMessage('Link copied');
+            }
+        } catch (shareError) {
+            if ((shareError as DOMException).name !== 'AbortError') setFeedbackMessage('Unable to share this title');
         }
     };
 
     if (loading) {
         return (
-            <div className="flex min-h-dvh items-center justify-center bg-background">
-                <div className="h-12 w-12 animate-spin rounded-full border-2 border-primary/20 border-t-primary"></div>
+            <div className="min-h-dvh bg-background text-foreground" role="status" aria-label="Loading movie details">
+                <div className="h-[410px] animate-pulse bg-muted motion-reduce:animate-none sm:h-[520px]" />
+                <div className="mx-auto max-w-6xl px-4 py-6">
+                    <div className="h-20 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />
+                    <div className="mt-10 h-44 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />
+                </div>
             </div>
         );
     }
 
     if (error || !details) {
         return (
-            <div className="flex min-h-dvh items-center justify-center bg-background p-4">
+            <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
                 <div className="cinema-card max-w-md p-8 text-center">
-                    <h2 className="mb-2 text-xl font-bold text-foreground">Unable to load details</h2>
+                    <h1 className="mb-2 text-xl font-bold">Unable to load details</h1>
                     <p className="mb-5 text-sm text-muted-foreground">This title is temporarily out of frame. Try loading it again.</p>
                     <Button onClick={() => window.location.reload()} variant="outline">Retry</Button>
                 </div>
@@ -171,520 +293,451 @@ export default function MovieDetails() {
         );
     }
 
-
-    // --- Data Processing ---
-
-    // Certification
-    const certification = details.release_dates?.results?.find(r => r.iso_3166_1 === 'US')?.release_dates?.find(d => d.certification)?.certification || 'NR';
-
-    // Crew (Director, Writer, Creator)
-    const director = details.credits?.crew?.find(c => c.job === 'Director');
-    const writers = details.credits?.crew?.filter(c => ['Screenplay', 'Writer', 'Story'].includes(c.job)).slice(0, 2);
-    const creators = details.created_by;
-
-    // Format Runtime
-    const formatRuntime = (mins?: number) => {
-        if (!mins) return '';
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return `${h}h ${m}m`;
-    };
-
-    // Trailer
-    const trailer = details.videos?.results?.find(v => v.type === 'Trailer' && v.site === 'YouTube');
-
-    // Score Color
-    const getScoreColor = (score: number) => {
-        if (score >= 7) return 'text-green-400 border-green-400';
-        if (score >= 4) return 'text-yellow-400 border-yellow-400';
-        return 'text-red-400 border-red-400';
-    };
-
-    // Check if movie is unreleased (release date > today)
     const releaseDate = details.release_date || details.first_air_date;
     const isUnreleased = releaseDate ? new Date(releaseDate) > new Date() : false;
-
+    const certification = isTv
+        ? details.content_ratings?.results?.find(result => result.iso_3166_1 === 'US')?.rating || 'NR'
+        : details.release_dates?.results
+            ?.find(result => result.iso_3166_1 === 'US')
+            ?.release_dates.find(item => item.certification)?.certification || 'NR';
+    const director = details.credits?.crew?.find(member => member.job === 'Director');
+    const writers = details.credits?.crew
+        ?.filter(member => ['Screenplay', 'Writer', 'Story'].includes(member.job))
+        .filter((member, index, collection) => collection.findIndex(item => item.id === member.id) === index)
+        .slice(0, 2);
+    const creators = details.created_by?.slice(0, 2);
+    const trailer = details.videos?.results?.find(video => video.type === 'Trailer' && video.site === 'YouTube')
+        || details.videos?.results?.find(video => video.site === 'YouTube');
+    const keywords = details.keywords?.keywords || details.keywords?.results || [];
+    const cast = (details.credits?.cast || []).map(member => ({
+        id: member.id,
+        name: member.name,
+        character: member.character,
+        imageUrl: member.profile_path ? `${TMDB_IMAGE_BASE}${member.profile_path}` : null,
+    }));
+    const mediaVideos = (details.videos?.results || []).filter(video => video.site === 'YouTube');
+    const mediaPhotos: MovieMediaPhoto[] = [
+        ...(details.images?.backdrops || []).map((image, index) => ({
+            id: `backdrop-${index}-${image.file_path}`,
+            imageUrl: `${TMDB_BACKDROP_BASE}${image.file_path}`,
+            alt: `${details.title} backdrop ${index + 1}`,
+            orientation: 'landscape' as const,
+            kind: 'backdrop' as const,
+        })),
+        ...(details.images?.posters || []).map((image, index) => ({
+            id: `poster-${index}-${image.file_path}`,
+            imageUrl: `${TMDB_IMAGE_BASE}${image.file_path}`,
+            alt: `${details.title} poster ${index + 1}`,
+            orientation: 'portrait' as const,
+            kind: 'poster' as const,
+        })),
+    ];
+    const hasMedia = mediaVideos.length > 0 || mediaPhotos.length > 0;
+    const overviewNeedsExpansion = (details.synopsis?.length || 0) > 260;
+    const displayedGenres = details.genres?.slice(0, 2) || [];
+    const runtime = formatRuntime(details.runtime);
+    const externalLinks = [
+        details.homepage ? { label: 'Official site', href: details.homepage } : null,
+        details.external_ids?.instagram_id ? { label: 'Instagram', href: `https://instagram.com/${details.external_ids.instagram_id}` } : null,
+        details.external_ids?.twitter_id ? { label: 'X / Twitter', href: `https://x.com/${details.external_ids.twitter_id}` } : null,
+        details.external_ids?.facebook_id ? { label: 'Facebook', href: `https://facebook.com/${details.external_ids.facebook_id}` } : null,
+    ].filter((link): link is { label: string; href: string } => Boolean(link));
+    const navItems = [
+        { id: 'about', label: 'About', visible: true },
+        { id: 'cast', label: 'Cast', visible: cast.length > 0 },
+        { id: 'reviews', label: 'Reviews', visible: movieReviews.length > 0 },
+        { id: 'media', label: 'Media', visible: hasMedia },
+        { id: 'details', label: 'Details', visible: true },
+    ].filter(item => item.visible);
 
     return (
-        <div className="min-h-dvh bg-background text-foreground">
+        <div className="min-h-dvh overflow-x-clip bg-background pb-[max(2rem,env(safe-area-inset-bottom))] text-foreground">
+            <header className="pointer-events-none absolute inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)]">
+                <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-3 sm:px-6">
+                    <button
+                        type="button"
+                        onClick={() => navigate(-1)}
+                        aria-label="Go back"
+                        className="pressable pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white shadow-lg backdrop-blur-xl outline-none hover:bg-black/65 focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleShare}
+                        aria-label={`Share ${details.title}`}
+                        className="pressable pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white shadow-lg backdrop-blur-xl outline-none hover:bg-black/65 focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                        <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                    </button>
+                </div>
+            </header>
 
-            {/* --- HERO SECTION --- */}
-            <div
-                className="relative w-full bg-cover bg-center bg-no-repeat"
-                style={{
-                    backgroundImage: `url(${details.backdrop})`,
-                    backgroundColor: '#0f172a' // Fallback
-                }}
-            >
-                {/* Dark Overlay with Gradient */}
-                <div className="absolute inset-0 bg-[#08090d]/82 bg-gradient-to-r from-[#08090d] via-[#08090d]/88 to-[#08090d]/58" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-transparent to-black/20" />
-
-                <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-start gap-8 px-4 py-7 md:flex-row md:gap-10 md:px-6 md:py-14">
-
-                    {/* Poster */}
-                    <div className="poster-depth group relative mx-auto w-[min(70vw,280px)] flex-shrink-0 overflow-hidden rounded-2xl border border-white/10 md:mx-0 md:w-[280px]">
+            <section className="relative overflow-hidden bg-[#07080c] text-white">
+                <div className="relative min-h-[410px] sm:min-h-[520px]">
+                    {details.backdrop ? (
                         <img
-                            src={details.poster}
-                            alt={details.title}
-                            className="w-full h-auto object-cover"
+                            src={details.backdrop}
+                            alt=""
+                            fetchPriority="high"
+                            className="absolute inset-0 h-full w-full object-cover object-center"
                         />
-                        {/* Mobile Back Button Overlay */}
-                        <div className="absolute top-2 left-2 md:hidden">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Go back"
-                                className="border-white/10 bg-black/50 text-white backdrop-blur-xl hover:bg-black/70"
-                                onClick={() => navigate(-1)}
-                            >
-                                <ArrowLeft className="w-6 h-6" />
-                            </Button>
-                        </div>
-                    </div>
+                    ) : (
+                        <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-950 to-black" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/15 to-[#07080c]" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-black/10" />
 
-                    {/* Content */}
-                    <div className="flex-1 space-y-6 text-white">
+                    {trailer ? (
+                        <button
+                            type="button"
+                            onClick={() => setPlayingVideo(trailer.key)}
+                            aria-label={`Play ${details.title} trailer`}
+                            className="pressable absolute left-1/2 top-[42%] flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white shadow-2xl backdrop-blur-xl outline-none hover:scale-105 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-white sm:h-16 sm:w-16"
+                        >
+                            <Play className="ml-1 h-6 w-6 fill-current sm:h-7 sm:w-7" aria-hidden="true" />
+                        </button>
+                    ) : null}
 
-                        {/* Title & Facts */}
-                        <div>
-                            <p className="mb-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/55">{isTv ? 'Series spotlight' : 'Film spotlight'}</p>
-                            <h1 className="text-3xl font-bold leading-tight md:text-5xl">
-                                {details.title}
-                                <span className="text-white/60 font-normal ml-2">
-                                    ({details.year})
-                                </span>
-                            </h1>
+                    <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-4 pb-5 sm:px-6 sm:pb-8">
+                        <div className="flex items-end gap-4 sm:gap-7">
+                            <div className="poster-depth aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white/10 shadow-2xl sm:w-40 sm:rounded-2xl md:w-48">
+                                {details.poster ? (
+                                    <img src={details.poster} alt={`${details.title} poster`} className="h-full w-full object-cover" />
+                                ) : (
+                                    <span className="flex h-full w-full items-center justify-center text-white/50"><Sparkles className="h-8 w-8" /></span>
+                                )}
+                            </div>
 
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-sm md:text-base text-white/90">
-                                <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80 backdrop-blur-md">
-                                    {certification}
-                                </span>
-
-                                <span>{details.release_date || details.first_air_date} (US)</span>
-
-                                <span className="w-1 h-1 bg-white/60 rounded-full" />
-
-                                <div className="flex gap-1">
-                                    {details.genres?.map((g, i) => (
-                                        <span key={g.id}>
-                                            {g.name}{i < (details.genres?.length || 0) - 1 ? ',' : ''}
+                            <div className="min-w-0 flex-1 pb-0.5 sm:pb-2">
+                                <h1 className="line-clamp-2 text-[clamp(1.55rem,7.4vw,2.25rem)] font-extrabold leading-[1.02] tracking-[-0.045em] sm:text-5xl md:text-6xl">
+                                    {details.title}
+                                </h1>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-white/75 sm:mt-3 sm:text-sm">
+                                    {details.year ? <span>{details.year}</span> : null}
+                                    <span aria-hidden="true">·</span>
+                                    <span>{certification}</span>
+                                    {runtime ? <><span aria-hidden="true">·</span><span>{runtime}</span></> : null}
+                                    {isTv && details.number_of_seasons ? <><span aria-hidden="true">·</span><span>{details.number_of_seasons} season{details.number_of_seasons === 1 ? '' : 's'}</span></> : null}
+                                </div>
+                                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                    {typeof details.rating === 'number' && details.rating > 0 ? (
+                                        <span
+                                            className="inline-flex h-7 items-center rounded-full border border-white/15 bg-black/30 px-2.5 text-xs font-extrabold tabular-nums text-white backdrop-blur-md"
+                                            aria-label={`Score ${Math.round(details.rating * 10)} percent`}
+                                        >
+                                            {Math.round(details.rating * 10)}%
+                                        </span>
+                                    ) : null}
+                                    {displayedGenres.map(genre => (
+                                        <span key={genre.id} className="hidden h-7 items-center rounded-full border border-white/15 bg-black/25 px-2.5 text-[11px] font-semibold text-white/75 backdrop-blur-md min-[360px]:inline-flex">
+                                            {genre.name}
                                         </span>
                                     ))}
                                 </div>
-
-                                <span className="w-1 h-1 bg-white/60 rounded-full" />
-
-                                <span>{formatRuntime(details.runtime)}</span>
+                                {(director || creators?.length) ? (
+                                    <p className="mt-2.5 truncate text-xs text-white/60 sm:text-sm">
+                                        {isTv ? 'Created by ' : 'Directed by '}
+                                        <span className="font-bold text-white/85">{isTv ? creators?.map(creator => creator.name).join(', ') : director?.name}</span>
+                                    </p>
+                                ) : null}
                             </div>
                         </div>
-
-                        {/* Actions Row */}
-                        <div className="mt-6 flex flex-col items-start gap-6 md:flex-row md:items-center">
-                            {/* User Score */}
-                            <div className="flex items-center gap-3">
-                                <div className={`flex h-14 w-14 items-center justify-center rounded-full border-[3px] ${getScoreColor(details.rating)} bg-black/35 text-lg font-extrabold shadow-lg backdrop-blur-xl`}>
-                                    {Math.round(details.rating * 10)}<span className="text-xs -mt-2">%</span>
-                                </div>
-                                <div className="text-sm font-bold leading-tight w-10 text-white">
-                                    User Score
-                                </div>
-                            </div>
-
-                            {/* Primary Actions - Restored Logic */}
-                            <div className="flex flex-wrap items-center gap-2.5">
-
-
-                                <Button
-                                    onClick={() => handleToggleStatus('watchlist')}
-                                    disabled={isUpdating}
-                                    variant="ghost"
-                                    className={`gap-2 font-semibold shadow-lg transition-all ${movieStatus === 'watchlist'
-                                        ? 'bg-blue-600 hover:bg-blue-700 text-white border-transparent'
-                                        : 'bg-slate-800/80 hover:bg-slate-700/80 text-white backdrop-blur-sm border border-white/10'
-                                        } ${isUpdating ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                >
-                                    {movieStatus === 'watchlist' ? (
-                                        <>
-                                            <Bookmark className="w-4 h-4 fill-current" />
-                                            In Watchlist
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Bookmark className="w-4 h-4" />
-                                            Add to Watchlist
-                                        </>
-                                    )}
-                                </Button>
-
-                                <Button
-                                    onClick={() => handleToggleStatus('watched')}
-                                    disabled={isUpdating}
-                                    variant="ghost"
-                                    className={`gap-2 font-semibold shadow-lg transition-all ${movieStatus === 'watched'
-                                        ? 'bg-green-600 hover:bg-green-700 text-white border-transparent'
-                                        : 'bg-slate-800/80 hover:bg-slate-700/80 text-white backdrop-blur-sm border border-white/10'
-                                        } ${isUpdating ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                >
-                                    {movieStatus === 'watched' ? (
-                                        <>
-                                            <Heart className="w-4 h-4 fill-current" />
-                                            Watched
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Heart className="w-4 h-4" />
-                                            Mark as Watched
-                                        </>
-                                    )}
-                                </Button>
-
-                                <Button
-                                    onClick={() => navigate('/review', {
-                                        state: existingReview
-                                            ? { reviewToEdit: existingReview, movie: details }
-                                            : { movie: details }
-                                    })}
-                                    variant="ghost"
-                                    className="gap-2 font-semibold shadow-lg transition-all bg-slate-800/80 hover:bg-slate-700/80 text-white backdrop-blur-sm border border-white/10"
-                                >
-                                    <MessageSquarePlus className="w-4 h-4" />
-                                    {existingReview ? 'Edit Review' : 'Review'}
-                                </Button>
-
-                                {/* Play Trailer */}
-                                {trailer && (
-                                    <Button
-                                        variant="ghost"
-                                        className="gap-2 text-white hover:bg-white/20 hover:text-white"
-                                        onClick={() => setPlayingVideo(trailer.key)}
-                                    >
-                                        <Play className="w-5 h-5 fill-current" />
-                                        Play Trailer
-                                    </Button>
-                                )}
-
-                                {/* Predict Button - Only for unreleased movies */}
-                                {isUnreleased && (
-                                    <Button
-                                        variant="ghost"
-                                        className="gap-2 font-semibold shadow-lg transition-all bg-gradient-to-r from-amber-600/80 to-orange-600/80 hover:from-amber-500 hover:to-orange-500 text-white backdrop-blur-sm border border-amber-500/30"
-                                        onClick={() => setIsPredictionVaultOpen(true)}
-                                    >
-                                        <Lock className="w-4 h-4" />
-                                        Predict
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Tagline */}
-                        {details.tagline && (
-                            <div className="text-white/70 italic text-lg mt-4">
-                                {details.tagline}
-                            </div>
-                        )}
-
-                        {/* Overview */}
-                        <div className="mt-4">
-                            <h3 className="text-xl font-bold mb-2">Overview</h3>
-                            <p className="text-white/90 leading-relaxed text-sm md:text-base">
-                                {details.synopsis}
-                            </p>
-                        </div>
-
-                        {/* Crew Grid */}
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-y-6 gap-x-4 pt-4">
-                            {isTv ? (
-                                creators?.map(c => (
-                                    <div key={c.id}>
-                                        <p className="font-bold text-sm">{c.name}</p>
-                                        <p className="text-xs text-white/70">Creator</p>
-                                    </div>
-                                ))
-                            ) : (
-                                <>
-                                    {director && (
-                                        <div>
-                                            <p className="font-bold text-sm">{director.name}</p>
-                                            <p className="text-xs text-white/70">Director</p>
-                                        </div>
-                                    )}
-                                    {writers?.map(w => (
-                                        <div key={w.id}>
-                                            <p className="font-bold text-sm">{w.name}</p>
-                                            <p className="text-xs text-white/70">{w.job}</p>
-                                        </div>
-                                    ))}
-                                </>
-                            )}
-                        </div>
-
                     </div>
                 </div>
-            </div>
+            </section>
 
-
-            {/* --- MAIN CONTENT --- */}
-            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-10 md:px-6 lg:grid-cols-[1fr_280px]">
-
-                {/* Left Column */}
-                <div className="overflow-hidden space-y-10">
-
-                    {/* Top Cast */}
-                    <section>
-                        <div className="mb-4 flex items-end justify-between">
-                            <div>
-                                <p className="section-eyebrow mb-2">Faces of the story</p>
-                                <h3 className="text-xl font-bold text-foreground">Top billed cast</h3>
-                            </div>
-                        </div>
-                        <div className="flex overflow-x-auto gap-4 pb-4 scrollbar-hide">
-                            {details.credits?.cast?.slice(0, 15).map(person => (
-                                <div
-                                    key={person.id}
-                                    className="pressable cinema-card min-w-[138px] w-[138px] cursor-pointer overflow-hidden rounded-2xl"
-                                    onClick={() => navigate(`/person/${person.id}`)}
-                                >
-                                    <div className="h-[175px] w-full bg-muted">
-                                        {person.profile_path ? (
-                                            <img src={`${TMDB_IMAGE_BASE}${person.profile_path}`} alt={person.name} className="w-full h-full object-cover" />
-                                        ) : (
-                                            <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                                                <Users className="w-10 h-10" />
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="p-3">
-                                        <p className="text-sm font-bold leading-tight text-foreground">{person.name}</p>
-                                        <p className="mt-1 text-xs leading-tight text-muted-foreground">{person.character}</p>
-                                    </div>
-                                </div>
-                            ))}
-                            <div className="min-w-[138px] flex items-center justify-center">
-                                <Button variant="ghost" className="gap-1 font-bold text-foreground" onClick={() => { }}>
-                                    View More <ChevronRight className="w-4 h-4" />
-                                </Button>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* Media Tabs */}
-                    <section>
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex gap-6 border-b border-transparent">
-                                <h3 className="text-xl font-bold text-foreground">Media</h3>
-                                <div className="no-scrollbar flex max-w-[70vw] gap-4 overflow-x-auto text-sm font-semibold">
-                                    <button
-                                        className={`pressable whitespace-nowrap border-b-2 pb-1 ${activeMediaTab === 'popular' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-                                        onClick={() => setActiveMediaTab('popular')}
-                                    >
-                                        Most Popular
-                                    </button>
-                                    <button
-                                        className={`pressable whitespace-nowrap border-b-2 pb-1 ${activeMediaTab === 'videos' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-                                        onClick={() => setActiveMediaTab('videos')}
-                                    >
-                                        Videos <span className="ml-1 text-muted-foreground">{details.videos?.results.length}</span>
-                                    </button>
-                                    <button
-                                        className={`pressable whitespace-nowrap border-b-2 pb-1 ${activeMediaTab === 'backdrops' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-                                        onClick={() => setActiveMediaTab('backdrops')}
-                                    >
-                                        Backdrops <span className="ml-1 text-muted-foreground">{details.images?.backdrops.length}</span>
-                                    </button>
-                                    <button
-                                        className={`pressable whitespace-nowrap border-b-2 pb-1 ${activeMediaTab === 'posters' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-                                        onClick={() => setActiveMediaTab('posters')}
-                                    >
-                                        Posters <span className="ml-1 text-muted-foreground">{details.images?.posters.length}</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="cinema-surface relative flex min-h-[300px] items-center justify-center overflow-hidden rounded-3xl">
-                            {/* Simple implementation for now - just showing videos or backdrops based on tab */}
-                            {activeMediaTab === 'videos' || activeMediaTab === 'popular' ? (
-                                <div className="flex overflow-x-auto gap-4 p-4 w-full scrollbar-hide">
-                                    {details.videos?.results.slice(0, 6).map(video => (
-                                        <div
-                                            key={video.key}
-                                            className="poster-depth pressable group relative aspect-video min-w-[280px] cursor-pointer overflow-hidden rounded-2xl md:min-w-[400px]"
-                                            onClick={() => setPlayingVideo(video.key)}
-                                        >
-                                            <img src={`https://img.youtube.com/vi/${video.key}/hqdefault.jpg`} alt={video.name} className="w-full h-full object-cover" />
-                                            <div className="absolute inset-0 bg-black/20 group-hover:bg-black/0 transition-colors flex items-center justify-center">
-                                                <Play className="w-12 h-12 text-white fill-white opacity-80 group-hover:scale-110 transition-transform" />
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="flex overflow-x-auto gap-4 p-4 w-full scrollbar-hide">
-                                    {details.images?.[activeMediaTab === 'posters' ? 'posters' : 'backdrops']?.slice(0, 10).map((img, i) => (
-                                        <div key={i} className={`poster-depth flex-shrink-0 overflow-hidden rounded-2xl ${activeMediaTab === 'posters' ? 'w-[180px] aspect-[2/3]' : 'w-[320px] sm:w-[400px] aspect-video'}`}>
-                                            <img src={`${TMDB_IMAGE_BASE}${img.file_path}`} alt="" className="w-full h-full object-cover" />
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </section>
-
-                    {/* Recommendations / Collection (Placeholder for now) */}
-                    {details.recommendations && details.recommendations.results.length > 0 && (
-                        <section>
-                            <p className="section-eyebrow mb-2">Keep watching</p>
-                            <h3 className="mb-4 text-xl font-bold text-foreground">Recommendations</h3>
-                            <div className="flex overflow-x-auto gap-4 pb-4 scrollbar-hide">
-                                {details.recommendations.results.slice(0, 10).map(movie => (
-                                    <div
-                                        key={movie.id}
-                                        className="pressable group min-w-[250px] cursor-pointer"
-                                        onClick={() => navigate(`/${movie.media_type || 'movie'}/${movie.id}`)}
-                                    >
-                                        <div className="poster-depth mb-2 aspect-video overflow-hidden rounded-2xl border border-border">
-                                            <img
-                                                src={movie.backdrop_path ? `${TMDB_BACKDROP_BASE}${movie.backdrop_path}` : `${TMDB_IMAGE_BASE}${movie.poster_path}`}
-                                                alt={movie.title}
-                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                            />
-                                        </div>
-                                        <div className="flex justify-between items-start">
-                                            <p className="w-[80%] truncate font-bold text-foreground">{movie.title || (movie as any).name}</p>
-                                            <span className="text-sm font-bold text-muted-foreground">{(movie.vote_average * 10).toFixed(0)}%</span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-                    )}
-
+            <section className="border-b border-border bg-background" aria-label="Movie actions">
+                <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                    <ActionButton
+                        label="Watched"
+                        icon={<Eye className="h-[18px] w-[18px]" />}
+                        selected={movieStatus === 'watched'}
+                        busy={updatingStatus === 'watched'}
+                        disabled={Boolean(updatingStatus)}
+                        onClick={() => handleToggleStatus('watched')}
+                    />
+                    <ActionButton
+                        label="Watchlist"
+                        icon={<Bookmark className="h-[18px] w-[18px]" />}
+                        selected={movieStatus === 'watchlist'}
+                        busy={updatingStatus === 'watchlist'}
+                        disabled={Boolean(updatingStatus)}
+                        onClick={() => handleToggleStatus('watchlist')}
+                    />
+                    <ActionButton
+                        label={existingReview ? 'Edit review' : 'Review'}
+                        icon={<MessageSquarePlus className="h-[18px] w-[18px]" />}
+                        onClick={() => navigate('/review', {
+                            state: existingReview ? { reviewToEdit: existingReview, movie: details } : { movie: details },
+                        })}
+                    />
+                    {trailer ? (
+                        <ActionButton
+                            label="Trailer"
+                            icon={<Play className="ml-0.5 h-[18px] w-[18px] fill-current" />}
+                            onClick={() => setPlayingVideo(trailer.key)}
+                        />
+                    ) : null}
                 </div>
-
-                {/* Right Sidebar */}
-                <aside className="space-y-6">
-
-                    {/* Social Links */}
-                    <div className="cinema-surface flex gap-2 rounded-2xl p-3">
-                        {details.external_ids?.facebook_id && (
-                            <a href={`https://facebook.com/${details.external_ids.facebook_id}`} target="_blank" rel="noreferrer" className="icon-button pressable" title="Visit Facebook">
-                                <Facebook className="w-6 h-6" />
-                            </a>
-                        )}
-                        {details.external_ids?.twitter_id && (
-                            <a href={`https://twitter.com/${details.external_ids.twitter_id}`} target="_blank" rel="noreferrer" className="icon-button pressable" title="Visit Twitter">
-                                <Twitter className="w-6 h-6" />
-                            </a>
-                        )}
-                        {details.external_ids?.instagram_id && (
-                            <a href={`https://instagram.com/${details.external_ids.instagram_id}`} target="_blank" rel="noreferrer" className="icon-button pressable" title="Visit Instagram">
-                                <Instagram className="w-6 h-6" />
-                            </a>
-                        )}
-                        {details.homepage && (
-                            <a href={details.homepage} target="_blank" rel="noreferrer" className="icon-button pressable" title="Visit Homepage">
-                                <LinkIcon className="w-6 h-6" />
-                            </a>
-                        )}
-                    </div>
-
-                    {/* Facts */}
-                    <div className="cinema-card space-y-4 p-5">
-                        <div>
-                            <h4 className="section-eyebrow mb-1.5">Status</h4>
-                            <p className="font-semibold text-foreground">{details.status}</p>
-                        </div>
-                        <div>
-                            <h4 className="section-eyebrow mb-1.5">Original language</h4>
-                            <p className="font-semibold uppercase text-foreground">{details.original_language}</p>
-                        </div>
-                        {details.budget && details.budget > 0 ? (
-                            <div>
-                                <h4 className="section-eyebrow mb-1.5">Budget</h4>
-                                <p className="font-semibold text-foreground">${details.budget.toLocaleString()}</p>
-                            </div>
-                        ) : null}
-                        {details.revenue && details.revenue > 0 ? (
-                            <div>
-                                <h4 className="section-eyebrow mb-1.5">Revenue</h4>
-                                <p className="font-semibold text-foreground">${details.revenue.toLocaleString()}</p>
-                            </div>
-                        ) : null}
-                    </div>
-
-                    {/* Keywords */}
-                    {details.keywords?.keywords && details.keywords.keywords.length > 0 && (
-                        <div>
-                            <h4 className="section-eyebrow mb-3">Keywords</h4>
-                            <div className="flex flex-wrap gap-2">
-                                {details.keywords.keywords.map(k => (
-                                    <span key={k.id} className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-                                        {k.name}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                </aside>
-            </div>
-
-            {/* Video Player Modal */}
-            {playingVideo && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" onClick={() => setPlayingVideo(null)}>
-                    <div className="relative w-full max-w-5xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl">
-                        <iframe
-                            width="100%"
-                            height="100%"
-                            src={`https://www.youtube.com/embed/${playingVideo}?autoplay=1`}
-                            title="YouTube video player"
-                            frameBorder="0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                        ></iframe>
+                {isUnreleased ? (
+                    <div className="mx-auto max-w-2xl px-4 pb-3">
                         <button
-                            aria-label="Close trailer"
-                            className="pressable absolute right-4 top-4 rounded-full border border-white/10 bg-black/50 p-2.5 text-white backdrop-blur-md hover:bg-black/70"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setPlayingVideo(null);
-                            }}
+                            type="button"
+                            onClick={() => setIsPredictionVaultOpen(true)}
+                            className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 text-sm font-bold text-amber-600 outline-none hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-300"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                            <Lock className="h-4 w-4" aria-hidden="true" />
+                            Lock in a prediction
                         </button>
                     </div>
-                </div>
-            )}
+                ) : null}
+            </section>
 
-            {/* Prediction Vault Modal */}
-            <PredictionVault
-                isOpen={isPredictionVaultOpen}
-                onClose={() => setIsPredictionVaultOpen(false)}
-                movie={{
-                    id: details.id,
-                    title: details.title || '',
-                    poster: details.poster,
-                    release_date: releaseDate
-                }}
-                onSuccess={() => {
-                    setShowPredictionToast(true);
-                    setTimeout(() => setShowPredictionToast(false), 3000);
+            <nav className="sticky top-0 z-40 border-b border-border/80 bg-background/92 pt-[env(safe-area-inset-top)] backdrop-blur-xl" aria-label="Movie sections">
+                <div className="mx-auto flex max-w-6xl items-center gap-1 px-2 py-1.5 sm:px-4">
+                    <button
+                        type="button"
+                        onClick={() => navigate(-1)}
+                        aria-label="Go back"
+                        className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <div className="no-scrollbar flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
+                        {navItems.map(item => (
+                            <a
+                                key={item.id}
+                                href={`#${item.id}`}
+                                className="pressable inline-flex min-h-10 shrink-0 items-center rounded-full px-3 text-xs font-bold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                                {item.label}
+                            </a>
+                        ))}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleShare}
+                        aria-label={`Share ${details.title}`}
+                        className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                        <Share2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                </div>
+            </nav>
+
+            <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+                <div className="mx-auto max-w-4xl space-y-10 sm:space-y-14">
+                    <section id="about" className="scroll-mt-24" aria-labelledby="about-heading">
+                        <div className="flex items-center justify-between gap-4">
+                            <h2 id="about-heading" className="text-xl font-extrabold tracking-[-0.025em] sm:text-2xl">About</h2>
+                        </div>
+                        {details.tagline ? <p className="mt-3 text-base font-medium italic text-muted-foreground sm:text-lg">{details.tagline}</p> : null}
+                        {details.synopsis ? (
+                            <div className="mt-3">
+                                <p className={`text-[15px] leading-7 text-foreground/85 sm:text-base ${overviewExpanded ? '' : 'line-clamp-4'}`}>
+                                    {details.synopsis}
+                                </p>
+                                {overviewNeedsExpansion ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setOverviewExpanded(expanded => !expanded)}
+                                        className="pressable mt-2 min-h-10 rounded-lg pr-3 text-sm font-bold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    >
+                                        {overviewExpanded ? 'Show less' : 'Read more'}
+                                    </button>
+                                ) : null}
+                            </div>
+                        ) : null}
+
+                        {(director || creators?.length || writers?.length) ? (
+                            <dl className="mt-6 grid grid-cols-2 gap-x-5 gap-y-4 border-t border-border pt-5 sm:grid-cols-3">
+                                {(director || creators?.length) ? (
+                                    <div>
+                                        <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{isTv ? 'Created by' : 'Director'}</dt>
+                                        <dd className="mt-1 text-sm font-bold">{isTv ? creators?.map(creator => creator.name).join(', ') : director?.name}</dd>
+                                    </div>
+                                ) : null}
+                                {writers?.map(writer => (
+                                    <div key={`${writer.id}-${writer.job}`}>
+                                        <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{writer.job}</dt>
+                                        <dd className="mt-1 text-sm font-bold">{writer.name}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        ) : null}
+                    </section>
+
+                    {cast.length > 0 ? (
+                        <div id="cast" className="scroll-mt-24">
+                            <MovieCastRail
+                                cast={cast}
+                                onSelectCastMember={member => navigate(`/person/${member.id}`)}
+                                maxItems={8}
+                            />
+                        </div>
+                    ) : null}
+
+                    {movieReviews.length > 0 ? (
+                        <div id="reviews" className="scroll-mt-24">
+                            <MovieReviewsSection
+                                reviews={movieReviews}
+                                totalCount={movieReviews.length}
+                                onReviewClick={review => navigate('/home', {
+                                    state: { openPostId: review.id, openPostType: 'review' },
+                                })}
+                            />
+                        </div>
+                    ) : null}
+
+                    {hasMedia ? (
+                        <div id="media" className="scroll-mt-24">
+                            <MovieMediaSection
+                                videos={mediaVideos}
+                                photos={mediaPhotos}
+                                onSelectVideo={video => setPlayingVideo(video.key)}
+                                onSelectPhoto={photo => setSelectedPhoto(photo)}
+                            />
+                        </div>
+                    ) : null}
+
+                    <section id="details" className="scroll-mt-24 border-y border-border">
+                        <details className="group">
+                            <summary className="pressable flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                                <span>
+                                    <span className="block text-lg font-extrabold tracking-[-0.02em]">Movie details</span>
+                                    <span className="mt-0.5 block text-xs font-medium text-muted-foreground">Facts, keywords and official links</span>
+                                </span>
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true">
+                                    <ChevronDown className="h-4 w-4" />
+                                </span>
+                            </summary>
+                            <div className="pb-6 pt-2">
+                                <dl className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+                                    {details.status ? <div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-1 text-sm font-bold">{details.status}</dd></div> : null}
+                                    {details.original_language ? <div><dt className="text-xs text-muted-foreground">Original language</dt><dd className="mt-1 text-sm font-bold uppercase">{details.original_language}</dd></div> : null}
+                                    {formatMoney(details.budget) ? <div><dt className="text-xs text-muted-foreground">Budget</dt><dd className="mt-1 text-sm font-bold">{formatMoney(details.budget)}</dd></div> : null}
+                                    {formatMoney(details.revenue) ? <div><dt className="text-xs text-muted-foreground">Revenue</dt><dd className="mt-1 text-sm font-bold">{formatMoney(details.revenue)}</dd></div> : null}
+                                </dl>
+
+                                {keywords.length > 0 ? (
+                                    <div className="mt-6 border-t border-border pt-5">
+                                        <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">Keywords</h3>
+                                        <div className="mt-3 flex flex-wrap gap-2">
+                                            {keywords.slice(0, 12).map(keyword => (
+                                                <span key={keyword.id} className="rounded-full border border-border bg-muted/55 px-2.5 py-1 text-xs font-semibold text-muted-foreground">{keyword.name}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : null}
+
+                                {externalLinks.length > 0 ? (
+                                    <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
+                                        {externalLinks.map(link => (
+                                            <a
+                                                key={link.label}
+                                                href={link.href}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="pressable inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+                                            >
+                                                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                {link.label}
+                                            </a>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </div>
+                        </details>
+                    </section>
+
+                    {details.recommendations?.results?.length ? (
+                        <section aria-labelledby="related-heading">
+                            <div className="mb-3 flex items-center justify-between gap-4">
+                                <h2 id="related-heading" className="text-lg font-extrabold tracking-[-0.02em] sm:text-xl">More like this</h2>
+                                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                            </div>
+                            <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0">
+                                {details.recommendations.results.slice(0, 12).map(recommendation => {
+                                    const extendedRecommendation = recommendation as Movie & { name?: string };
+                                    const recommendationTitle = extendedRecommendation.title || extendedRecommendation.name || 'Untitled';
+                                    const routeType = recommendation.media_type === 'tv' ? 'tv' : recommendation.media_type === 'movie' ? 'movie' : isTv ? 'tv' : 'movie';
+                                    const recommendationPoster = recommendation.poster_path
+                                        ? `${TMDB_IMAGE_BASE}${recommendation.poster_path}`
+                                        : recommendation.poster;
+                                    return (
+                                        <button
+                                            key={`${routeType}-${recommendation.id}`}
+                                            type="button"
+                                            onClick={() => navigate(`/${routeType}/${recommendation.id}`)}
+                                            className="pressable group w-[112px] shrink-0 snap-start rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-[132px]"
+                                            aria-label={`View ${recommendationTitle}`}
+                                        >
+                                            <span className="poster-depth block aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted">
+                                                {recommendationPoster ? (
+                                                    <img src={recommendationPoster} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.025]" />
+                                                ) : (
+                                                    <span className="flex h-full w-full items-center justify-center text-muted-foreground"><Sparkles className="h-6 w-6" /></span>
+                                                )}
+                                            </span>
+                                            <span className="mt-2 block truncate text-[13px] font-bold">{recommendationTitle}</span>
+                                            {recommendation.year ? <span className="mt-0.5 block text-[11px] text-muted-foreground">{recommendation.year}</span> : null}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    ) : null}
+                </div>
+            </main>
+
+            <MovieTrailerDialog
+                open={Boolean(playingVideo)}
+                videoKey={playingVideo}
+                title={details.title}
+                onOpenChange={open => {
+                    if (!open) setPlayingVideo(null);
                 }}
             />
 
-            {/* Prediction Toast */}
-            {showPredictionToast && (
-                <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 animate-in fade-in slide-in-from-bottom-4">
-                    <div className="flex items-center gap-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white px-5 py-3 rounded-xl shadow-lg shadow-green-500/30">
-                        <Lock className="w-5 h-5" />
-                        <span className="font-medium">Prediction locked! Watch or review to reveal.</span>
+            <Modal
+                isOpen={Boolean(selectedPhoto)}
+                onClose={() => setSelectedPhoto(null)}
+                ariaLabel={selectedPhoto?.alt || `${details.title} photo`}
+                className="w-full max-w-6xl"
+                backdropClassName="bg-black/90"
+            >
+                <ModalContent className="max-h-[min(92dvh,var(--visual-viewport-height))] border-white/10 bg-black p-0" onClose={() => setSelectedPhoto(null)}>
+                    {selectedPhoto ? (
+                        <img src={selectedPhoto.imageUrl} alt={selectedPhoto.alt || `${details.title} photo`} className="max-h-[88dvh] w-full object-contain" />
+                    ) : null}
+                </ModalContent>
+            </Modal>
+
+            <PredictionVault
+                isOpen={isPredictionVaultOpen}
+                onClose={() => setIsPredictionVaultOpen(false)}
+                movie={{ id: details.id, title: details.title, poster: details.poster, release_date: releaseDate, media_type: isTv ? 'tv' : 'movie' }}
+                onSuccess={() => {
+                    setShowPredictionToast(true);
+                    window.setTimeout(() => setShowPredictionToast(false), 3000);
+                }}
+            />
+
+            {feedbackMessage ? (
+                <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-[var(--z-toast)] -translate-x-1/2 px-4" role="status" aria-live="polite">
+                    <div className="whitespace-nowrap rounded-full border border-border bg-foreground px-4 py-2.5 text-sm font-bold text-background shadow-2xl">{feedbackMessage}</div>
+                </div>
+            ) : null}
+
+            {showPredictionToast ? (
+                <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-[var(--z-toast)] -translate-x-1/2 px-4" role="status">
+                    <div className="flex items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-2xl">
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                        Prediction locked
                     </div>
                 </div>
-            )}
-
+            ) : null}
         </div>
     );
-
 }

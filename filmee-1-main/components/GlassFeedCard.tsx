@@ -1,6 +1,6 @@
 import React from 'react';
-import { ChevronRight, Heart, MessageCircle, Repeat2, Play, Volume2, VolumeX, Maximize2, Lock } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ChevronRight, Heart, MessageCircle, Repeat2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
 import { VerificationBadge } from './VerificationBadge';
@@ -11,6 +11,8 @@ import { ExpandableText } from './ExpandableText';
 import { mockDb } from '../mockDb';
 import { MovieTag } from '../types';
 import { VerdictTag } from './VerdictTag';
+import { RepostMenu } from './RepostMenu';
+import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 
 interface GlassFeedCardProps {
     key?: any;
@@ -52,8 +54,8 @@ interface GlassFeedCardProps {
         title: string;
         poster?: string;
     };
-    onLike?: () => void;
-    onRetweet?: () => void;
+    onLike?: () => void | Promise<void>;
+    onRetweet?: (shouldRepost: boolean) => void | Promise<void>;
     onComment?: () => void;
     onUserClick?: () => void;
     onMovieClick?: () => void;
@@ -96,7 +98,52 @@ export function GlassFeedCard({
     const [isVideoModalOpen, setIsVideoModalOpen] = React.useState(false);
     const [isReportModalOpen, setIsReportModalOpen] = React.useState(false);
     const [isRevealed, setIsRevealed] = React.useState(false);
+    const [likeBurstKey, setLikeBurstKey] = React.useState(0);
+    const [isLikePending, setIsLikePending] = React.useState(false);
+    const [isRetweetPending, setIsRetweetPending] = React.useState(false);
+    const [displayIsRetweeted, setDisplayIsRetweeted] = React.useState(Boolean(isRetweeted));
+    const [displayRetweets, setDisplayRetweets] = React.useState(stats.retweets);
+    const [repostError, setRepostError] = React.useState<string | null>(null);
+    const likePendingRef = React.useRef(false);
+    const retweetPendingRef = React.useRef(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
+    const shouldReduceMotion = useReducedMotion();
+    const isRegularSpoilerSealed = Boolean(isSpoiler && !isPrediction && !isRevealed);
+    const spoilerRevealDuration = shouldReduceMotion ? 0 : 0.2;
+
+    React.useEffect(() => {
+        if (retweetPendingRef.current) return;
+        setDisplayIsRetweeted(Boolean(isRetweeted));
+        setDisplayRetweets(stats.retweets);
+    }, [isRetweeted, stats.retweets]);
+
+    React.useEffect(() => {
+        if (!repostError) return;
+        const timer = window.setTimeout(() => setRepostError(null), 3000);
+        return () => window.clearTimeout(timer);
+    }, [repostError]);
+
+    React.useEffect(() => {
+        if (isSpoiler && !isPrediction) {
+            setIsRevealed(wasSpoilerRevealed(id));
+        } else {
+            setIsRevealed(false);
+        }
+    }, [id, isPrediction, isSpoiler]);
+
+    const revealRegularSpoiler = () => {
+        rememberSpoilerReveal(id);
+        setIsRevealed(true);
+    };
+
+    const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+        if (isRegularSpoilerSealed) {
+            event.stopPropagation();
+            revealRegularSpoiler();
+            return;
+        }
+        onClick?.();
+    };
 
     const togglePlay = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -149,11 +196,71 @@ export function GlassFeedCard({
         }
     };
 
+    const runPendingAction = (
+        action: (() => void | Promise<void>) | undefined,
+        pendingRef: React.MutableRefObject<boolean>,
+        setPending: React.Dispatch<React.SetStateAction<boolean>>,
+        actionName: 'like' | 'repost'
+    ) => {
+        if (!action || pendingRef.current) return false;
+
+        // The ref closes the same-tick gap before React applies the pending state.
+        pendingRef.current = true;
+        setPending(true);
+
+        void Promise.resolve()
+            .then(action)
+            .catch((error) => {
+                console.error(`Unable to update ${actionName}`, error);
+            })
+            .finally(() => {
+                pendingRef.current = false;
+                setPending(false);
+            });
+
+        return true;
+    };
+
+    const handleRetweet = async () => {
+        if (!onRetweet || retweetPendingRef.current) return;
+
+        const previousIsRetweeted = displayIsRetweeted;
+        const previousRetweets = displayRetweets;
+        const nextIsRetweeted = !previousIsRetweeted;
+
+        retweetPendingRef.current = true;
+        setIsRetweetPending(true);
+        setRepostError(null);
+        setDisplayIsRetweeted(nextIsRetweeted);
+        setDisplayRetweets(Math.max(0, previousRetweets + (nextIsRetweeted ? 1 : -1)));
+
+        try {
+            await onRetweet(nextIsRetweeted);
+        } catch (error) {
+            console.error('Unable to update repost', error);
+            setDisplayIsRetweeted(previousIsRetweeted);
+            setDisplayRetweets(previousRetweets);
+            setRepostError("Couldn't update repost. Please try again.");
+        } finally {
+            retweetPendingRef.current = false;
+            setIsRetweetPending(false);
+        }
+    };
+
+    const handleLike = (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+        const actionStarted = runPendingAction(onLike, likePendingRef, setIsLikePending, 'like');
+
+        if (actionStarted && !isLiked && !shouldReduceMotion) {
+            setLikeBurstKey((current) => current + 1);
+        }
+    };
+
     return (
         <>
             <article
                 className={`relative border-b border-border/70 transition-colors duration-200 hover:bg-muted/[0.12] ${onClick ? 'cursor-pointer' : ''}`}
-                onClick={onClick}
+                onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
             >
                 <div className="relative px-1 py-5 sm:px-2 sm:py-6">
@@ -248,23 +355,50 @@ export function GlassFeedCard({
                                 </span>
                             </button>
                         )}
-                        {/* Regular Spoiler Overlay */}
-                        {isSpoiler && !isPrediction && !isRevealed && (
-                            <button
-                                type="button"
-                                aria-label="Reveal spoiler"
-                                className="absolute inset-0 z-10 flex w-full items-center justify-center rounded-xl border border-border bg-background/95 transition-colors hover:bg-background"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setIsRevealed(true);
-                                }}
-                            >
-                                <span className="pressable flex min-h-11 items-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-extrabold text-foreground">
-                                    Contains Spoilers
-                                </span>
-                            </button>
-                        )}
-                        <div className={((isSpoiler && !isPrediction) || isPrediction) && !isRevealed ? 'blur-lg opacity-40 select-none pointer-events-none' : ''}>
+                        {/* Regular spoilers use a violet sealed-review treatment; predictions retain their own amber language. */}
+                        <AnimatePresence initial={false}>
+                            {isRegularSpoilerSealed && (
+                                <motion.button
+                                    key="sealed-spoiler"
+                                    type="button"
+                                    aria-label={`Reveal spoiler in this ${movie ? 'review' : 'dialog'}`}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: spoilerRevealDuration, ease: [0.22, 1, 0.36, 1] }}
+                                    className="group/spoiler absolute inset-0 z-10 flex min-h-11 w-full items-center justify-center overflow-hidden rounded-xl border border-violet-400/30 bg-[radial-gradient(circle_at_50%_28%,rgba(139,92,246,0.2),rgba(12,8,22,0.9)_68%)] px-4 py-5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-[2px] transition-colors duration-200 hover:border-violet-400/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        revealRegularSpoiler();
+                                    }}
+                                >
+                                    <span
+                                        className="pointer-events-none absolute inset-x-[12%] top-0 h-px bg-gradient-to-r from-transparent via-violet-300/65 to-transparent"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="relative flex min-h-11 items-center gap-3 rounded-xl border border-violet-300/15 bg-violet-950/25 px-4 py-2.5 shadow-[0_14px_40px_rgba(76,29,149,0.18)] transition-colors duration-200 group-hover/spoiler:bg-violet-950/35">
+                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-violet-300/25 bg-violet-500/12 text-violet-300 shadow-[0_0_24px_rgba(139,92,246,0.18)]">
+                                            <ShieldAlert className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-extrabold tracking-[-0.01em] text-white">
+                                                {movie ? 'Review contains spoilers' : 'Dialog contains spoilers'}
+                                            </span>
+                                            <span className="mt-0.5 block text-xs font-semibold text-violet-200/75">Tap to reveal</span>
+                                        </span>
+                                    </span>
+                                </motion.button>
+                            )}
+                        </AnimatePresence>
+                        <motion.div
+                            aria-hidden={isRegularSpoilerSealed || undefined}
+                            inert={isRegularSpoilerSealed || undefined}
+                            initial={false}
+                            animate={isSpoiler && !isPrediction ? {
+                                filter: isRegularSpoilerSealed ? 'blur(7px)' : 'blur(0px)',
+                                opacity: isRegularSpoilerSealed ? 0.3 : 1
+                            } : undefined}
+                            transition={{ duration: spoilerRevealDuration, ease: [0.22, 1, 0.36, 1] }}
+                            className={`${isPrediction && !isRevealed ? 'blur-lg opacity-40' : ''} ${(isRegularSpoilerSealed || (isPrediction && !isRevealed)) ? 'select-none pointer-events-none' : ''}`}
+                        >
                             {/* Prediction Text Styling */}
                             {isPrediction ? (
                                 <div className="relative border-l-2 border-amber-500/45 py-1 pl-4">
@@ -391,55 +525,125 @@ export function GlassFeedCard({
                                     )}
                                 </>
                             )}
-                        </div>
+                        </motion.div>
                     </div>
 
                     {/* Actions */}
-                    <div className="mt-3 flex max-w-[24rem] items-center justify-between gap-2 pl-12 text-muted-foreground">
-                        <button
+                    <div className="mt-3 flex max-w-[24rem] items-center justify-between gap-1 pl-12 text-muted-foreground">
+                        <motion.button
                             type="button"
                             aria-label={`Comment. ${stats.comments} comments`}
                             onClick={(e) => { e.stopPropagation(); onComment?.(); }}
                             disabled={!onComment}
-                            className="pressable group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-1.5 rounded-full px-2 text-muted-foreground hover:bg-cinema-cyan/[0.08] hover:text-cinema-cyan disabled:cursor-default disabled:opacity-50"
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                            transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
+                            className="group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 text-muted-foreground outline-none transition-colors duration-150 hover:text-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-700/55 disabled:cursor-default disabled:opacity-50 dark:hover:text-cinema-cyan dark:focus-visible:ring-cinema-cyan/60"
                         >
-                            <MessageCircle className="h-[18px] w-[18px] transition-transform group-hover/action:-rotate-6" aria-hidden="true" />
-                            <span className="min-w-4 text-center text-xs font-extrabold tabular-nums">{stats.comments}</span>
-                        </button>
+                            <span className="flex h-9 w-9 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px group-hover/action:bg-cyan-700/[0.1] dark:group-hover/action:bg-cinema-cyan/[0.09]">
+                                <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+                            </span>
+                            <motion.span
+                                key={`comments-${stats.comments}`}
+                                initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
+                                animate={{ y: 0, opacity: 1 }}
+                                transition={{ duration: 0.16, ease: 'easeOut' }}
+                                className="min-w-4 text-center text-xs font-extrabold tabular-nums"
+                            >
+                                {stats.comments}
+                            </motion.span>
+                        </motion.button>
 
-                        <button
-                            type="button"
-                            aria-label={`${isRetweeted ? 'Remove repost' : 'Repost'}. ${stats.retweets} reposts`}
-                            aria-pressed={!!isRetweeted}
-                            onClick={(e) => { e.stopPropagation(); onRetweet?.(); }}
-                            disabled={!onRetweet}
-                            className={`pressable group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-1.5 rounded-full px-2 disabled:cursor-default disabled:opacity-50 ${isRetweeted ? 'text-primary' : 'text-muted-foreground hover:bg-cinema-cyan/[0.08] hover:text-cinema-cyan'}`}
+                        <RepostMenu
+                            isReposted={displayIsRetweeted}
+                            disabled={!onRetweet || isRetweetPending}
+                            onSelect={handleRetweet}
                         >
-                            <Repeat2 className="h-[18px] w-[18px] transition-transform group-hover/action:rotate-12" aria-hidden="true" />
-                            <span className="min-w-4 text-center text-xs font-extrabold tabular-nums">{stats.retweets}</span>
-                        </button>
+                            {(triggerProps) => (
+                                <motion.button
+                                    {...triggerProps}
+                                    type="button"
+                                    aria-label={`${displayIsRetweeted ? 'Remove repost' : 'Repost'}. ${displayRetweets} reposts`}
+                                    aria-pressed={displayIsRetweeted}
+                                    aria-busy={isRetweetPending}
+                                    disabled={!onRetweet || isRetweetPending}
+                                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                                    transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
+                                    className={`group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-emerald-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-emerald-400/60 ${displayIsRetweeted ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground hover:text-emerald-700 dark:hover:text-emerald-400'}`}
+                                >
+                                    <span className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${displayIsRetweeted ? 'bg-emerald-700/[0.12] dark:bg-emerald-400/[0.11]' : 'group-hover/action:bg-emerald-700/[0.1] dark:group-hover/action:bg-emerald-400/[0.09]'}`}>
+                                        <motion.span
+                                            initial={false}
+                                            animate={shouldReduceMotion || !displayIsRetweeted
+                                                ? { rotate: 0, scale: 1 }
+                                                : { rotate: [0, -7, 8, 0], scale: [1, 1.08, 1] }}
+                                            transition={{ duration: 0.24, ease: 'easeOut' }}
+                                        >
+                                            <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        </motion.span>
+                                    </span>
+                                    <motion.span
+                                        key={`reposts-${displayRetweets}`}
+                                        initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
+                                        animate={{ y: 0, opacity: 1 }}
+                                        transition={{ duration: 0.16, ease: 'easeOut' }}
+                                        className="min-w-4 text-center text-xs font-extrabold tabular-nums"
+                                    >
+                                        {displayRetweets}
+                                    </motion.span>
+                                </motion.button>
+                            )}
+                        </RepostMenu>
 
-                        <button
+                        <span className="sr-only" role={repostError ? 'alert' : 'status'} aria-live="polite">
+                            {repostError || (displayIsRetweeted ? 'Reposted' : 'Repost removed')}
+                        </span>
+
+                        <motion.button
                             type="button"
                             aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${stats.likes} likes`}
                             aria-pressed={!!isLiked}
-                            onClick={(e) => { e.stopPropagation(); onLike?.(); }}
-                            disabled={!onLike}
-                            className={`pressable group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-1.5 rounded-full px-2 disabled:cursor-default disabled:opacity-50 ${isLiked ? 'text-primary' : 'text-muted-foreground hover:bg-cinema-cyan/[0.08] hover:text-cinema-cyan'}`}
+                            aria-busy={isLikePending}
+                            onClick={handleLike}
+                            disabled={!onLike || isLikePending}
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                            transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
+                            className={`group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-rose-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-rose-400/60 ${isLiked ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground hover:text-rose-700 dark:hover:text-rose-400'}`}
                         >
-                            <motion.div
-                                key={isLiked ? "liked" : "unliked"}
-                                initial={{ scale: 1 }}
-                                animate={{ scale: isLiked ? [1, 1.45, 0.92, 1] : 1 }}
-                                transition={{ duration: 0.28 }}
+                            <span className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${isLiked ? 'bg-rose-700/[0.12] dark:bg-rose-400/[0.11]' : 'group-hover/action:bg-rose-700/[0.1] dark:group-hover/action:bg-rose-400/[0.09]'}`}>
+                                {likeBurstKey > 0 && (
+                                    <motion.span
+                                        key={likeBurstKey}
+                                        className="pointer-events-none absolute inset-[7px] rounded-full border border-rose-700/75 dark:border-rose-400/75"
+                                        initial={{ opacity: 0.8, scale: 0.35 }}
+                                        animate={{ opacity: 0, scale: 1.7 }}
+                                        transition={{ duration: 0.32, ease: 'easeOut' }}
+                                        onAnimationComplete={() => setLikeBurstKey(0)}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <motion.span
+                                    initial={false}
+                                    animate={shouldReduceMotion || !isLiked
+                                        ? { scale: 1 }
+                                        : { scale: [1, 1.2, 0.96, 1] }}
+                                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                                >
+                                    <Heart className={`h-[18px] w-[18px] transition-[fill] duration-150 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
+                                </motion.span>
+                            </span>
+                            <motion.span
+                                key={`likes-${stats.likes}`}
+                                initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
+                                animate={{ y: 0, opacity: 1 }}
+                                transition={{ duration: 0.16, ease: 'easeOut' }}
+                                className="min-w-4 text-center text-xs font-extrabold tabular-nums"
                             >
-                                <Heart className={`h-[18px] w-[18px] ${isLiked ? "fill-current" : ""}`} aria-hidden="true" />
-                            </motion.div>
-                            <span className="min-w-4 text-center text-xs font-extrabold tabular-nums">{stats.likes}</span>
-                        </button>
+                                {stats.likes}
+                            </motion.span>
+                        </motion.button>
 
-                        {onClick && (
-                            <button
+                        {onClick && !isRegularSpoilerSealed && (
+                            <motion.button
                                 type="button"
                                 aria-label={`Open ${movie ? 'review' : isPrediction ? 'prediction' : 'Dialog'} details`}
                                 title="Open details"
@@ -447,10 +651,12 @@ export function GlassFeedCard({
                                     event.stopPropagation();
                                     onClick();
                                 }}
-                                className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                                whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                                transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60"
                             >
                                 <ChevronRight className="h-[18px] w-[18px]" aria-hidden="true" />
-                            </button>
+                            </motion.button>
                         )}
                     </div>
                 </div>

@@ -1,6 +1,8 @@
 const functions = require("firebase-functions");
+const admin = require("firebase-admin");
 const fetch = require("node-fetch");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { refreshPersistedTmdbMetadata } = require("./tmdbMetadataRefresh");
 
 // Load environment variables from .env file
 require("dotenv").config();
@@ -9,6 +11,10 @@ require("dotenv").config();
 const TMDB_KEY = process.env.TMDB_KEY;
 const TMDB_API = "https://api.themoviedb.org/3";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+if (admin.apps.length === 0) {
+    admin.initializeApp();
+}
 
 // Initialize Gemini
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
@@ -63,6 +69,21 @@ exports.tmdbProxy = functions.https.onRequest(async (req, res) => {
         res.status(500).send("Internal Server Error");
     }
 });
+
+// Refresh durable TMDB-derived snapshots with a one-month safety margin. The
+// worker preserves user content and removes only stale provider metadata when
+// a refresh remains impossible at the hard retention boundary.
+exports.refreshTmdbMetadata = functions
+    .runWith({ timeoutSeconds: 540, memory: "512MB" })
+    .pubsub.schedule("every monday 03:00")
+    .timeZone("Etc/UTC")
+    .onRun(async () => refreshPersistedTmdbMetadata({
+        db: admin.firestore(),
+        FieldValue: admin.firestore.FieldValue,
+        fetchImpl: fetch,
+        apiKey: TMDB_KEY,
+        logger: functions.logger,
+    }));
 
 exports.newsProxy = functions.https.onRequest(async (req, res) => {
     // Enable CORS

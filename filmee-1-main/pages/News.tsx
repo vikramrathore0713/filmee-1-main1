@@ -294,13 +294,10 @@ export default function NewsPage() {
         }
       />
 
-      <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-8 sm:pt-10">
-        <header className="mb-6 flex flex-col gap-5 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">News</h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">Film industry headlines, releases, casting, and festival coverage.</p>
-          </div>
+      <main className="mx-auto max-w-6xl px-5 pb-10 pt-4 sm:px-8 sm:pt-6">
+        <h1 className="sr-only">News</h1>
 
+        <div className="mb-6">
           <div className="relative grid w-full max-w-md grid-cols-2 gap-1 rounded-2xl border border-border bg-muted/60 p-1.5" role="tablist" aria-label="Choose cinema news region">
             <button
               id="international-news-tab"
@@ -325,7 +322,7 @@ export default function NewsPage() {
               <Clapperboard className="h-4 w-4" /> Indian cinema
             </button>
           </div>
-        </header>
+        </div>
 
         <section
           id="news-feed"

@@ -3,8 +3,6 @@ import { config } from "./config";
 export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 export const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w780";
 
-const TMDB_API = "https://api.themoviedb.org/3";
-
 export type TmdbMedia = {
   id: string;
   title: string;
@@ -18,13 +16,9 @@ export type TmdbMedia = {
 };
 
 export async function fetchTMDB(endpoint: string, params: Record<string, string> = {}) {
-  if (!config.tmdbApiKey) {
-    throw new Error("Missing EXPO_PUBLIC_TMDB_API_KEY");
-  }
-
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  const url = new URL(`${TMDB_API}${cleanEndpoint}`);
-  url.searchParams.set("api_key", config.tmdbApiKey);
+  const url = new URL(config.tmdbProxyUrl);
+  url.searchParams.set("endpoint", cleanEndpoint);
 
   Object.entries(params).forEach(([key, value]) => {
     if (value) url.searchParams.set(key, value);

@@ -27,87 +27,21 @@ interface RankedShowcaseMovie extends ShowcaseMovie {
   popularity: number;
 }
 
+interface CachedShowcase {
+  cachedAt: string;
+  movies: ShowcaseMovie[];
+}
+
 const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280";
 const CACHE_PREFIX = "filmee:current-movie-showcase:v2";
 const MAX_MOVIES_PER_STATUS = 6;
+const BROWSER_CACHE_TTL_MS = 150 * 24 * 60 * 60 * 1000;
 
-// These are only shown when the live catalog is unavailable. Keeping them local
-// to the service means the landing experience never collapses into an empty box.
-const STATIC_FALLBACK: ShowcaseMovie[] = [
-  {
-    id: 1233413,
-    title: "Sinners",
-    poster: `${POSTER_BASE_URL}/jYfMTSiFFK7ffbY2lay4zyvTkEk.jpg`,
-    releaseDate: "2025-04-16",
-    rating: 7.6,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 911430,
-    title: "F1",
-    poster: `${POSTER_BASE_URL}/9PXZIUsSDh4alB80jheWX4fhZmy.jpg`,
-    releaseDate: "2025-06-25",
-    rating: 7.7,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 1061474,
-    title: "Superman",
-    poster: `${POSTER_BASE_URL}/ombsmhYUqR4qqOLOxAyr5V8hbyv.jpg`,
-    releaseDate: "2025-07-09",
-    rating: 7.4,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 575265,
-    title: "Mission: Impossible - The Final Reckoning",
-    poster: `${POSTER_BASE_URL}/z53D72EAOxGRqdr7KXXWp9dJiDe.jpg`,
-    releaseDate: "2025-05-17",
-    rating: 7.2,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 693134,
-    title: "Dune: Part Two",
-    poster: `${POSTER_BASE_URL}/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
-    releaseDate: "2024-02-27",
-    rating: 8.1,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 1022789,
-    title: "Inside Out 2",
-    poster: `${POSTER_BASE_URL}/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg`,
-    releaseDate: "2024-06-11",
-    rating: 7.6,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 533535,
-    title: "Deadpool & Wolverine",
-    poster: `${POSTER_BASE_URL}/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
-    releaseDate: "2024-07-24",
-    rating: 7.6,
-    status: "recent",
-    isFallback: true,
-  },
-  {
-    id: 1184918,
-    title: "The Wild Robot",
-    poster: `${POSTER_BASE_URL}/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg`,
-    releaseDate: "2024-09-12",
-    rating: 8.3,
-    status: "recent",
-    isFallback: true,
-  },
-];
+// Do not ship a permanent snapshot of TMDB metadata. The existing rail already
+// has an empty/loading state for the rare case where both live data and a fresh
+// browser cache are unavailable.
+const STATIC_FALLBACK: ShowcaseMovie[] = [];
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -154,6 +88,43 @@ const isShowcaseMovie = (value: unknown): value is ShowcaseMovie => {
   );
 };
 
+const isCachedShowcase = (value: unknown): value is CachedShowcase => {
+  if (!value || typeof value !== "object") return false;
+  const cache = value as Partial<CachedShowcase>;
+  return (
+    typeof cache.cachedAt === "string" &&
+    Array.isArray(cache.movies) &&
+    cache.movies.length > 0 &&
+    cache.movies.every(isShowcaseMovie)
+  );
+};
+
+const isFreshCache = (cache: CachedShowcase, now = Date.now()) => {
+  const cachedAt = new Date(cache.cachedAt).getTime();
+  return Number.isFinite(cachedAt) && now - cachedAt >= 0 && now - cachedAt < BROWSER_CACHE_TTL_MS;
+};
+
+const purgeExpiredMovieCaches = () => {
+  if (typeof window === "undefined") return;
+
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+        .filter((key): key is string => Boolean(key?.startsWith(CACHE_PREFIX)));
+      keys.forEach((key) => {
+        try {
+          const parsed: unknown = JSON.parse(storage.getItem(key) || "null");
+          if (!isCachedShowcase(parsed) || !isFreshCache(parsed)) storage.removeItem(key);
+        } catch {
+          storage.removeItem(key);
+        }
+      });
+    } catch {
+      // Storage can be unavailable in private/locked-down browsing contexts.
+    }
+  }
+};
+
 const readCache = (key: string) => {
   if (typeof window === "undefined") return undefined;
 
@@ -162,9 +133,10 @@ const readCache = (key: string) => {
       const cached = storage.getItem(key);
       if (!cached) continue;
       const parsed: unknown = JSON.parse(cached);
-      if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isShowcaseMovie)) {
-        return parsed;
+      if (isCachedShowcase(parsed) && isFreshCache(parsed)) {
+        return parsed.movies;
       }
+      storage.removeItem(key);
     } catch {
       // Storage or a stale cache entry can be unavailable without blocking the page.
     }
@@ -176,7 +148,10 @@ const readCache = (key: string) => {
 const writeCache = (key: string, movies: ShowcaseMovie[]) => {
   if (typeof window === "undefined") return;
 
-  const serializedMovies = JSON.stringify(movies);
+  const serializedMovies = JSON.stringify({
+    cachedAt: new Date().toISOString(),
+    movies,
+  } satisfies CachedShowcase);
   for (const storage of [window.sessionStorage, window.localStorage]) {
     try {
       storage.setItem(key, serializedMovies);
@@ -248,6 +223,7 @@ const interleaveMovies = (movies: RankedShowcaseMovie[]): ShowcaseMovie[] => {
 };
 
 const getCacheKeys = () => {
+  purgeExpiredMovieCaches();
   const now = new Date();
   const today = formatLocalDate(now);
   const region = getBrowserRegion();
@@ -308,10 +284,9 @@ export const getCurrentMovieShowcase = async (
 
   const lastGoodMovies = readCache(lastGoodCacheKey);
   if (lastGoodMovies) {
-    writeCache(cacheKey, lastGoodMovies);
     return lastGoodMovies;
   }
 
-  console.warn("Current movie showcase unavailable; using curated poster fallback.");
+  console.warn("Current movie showcase unavailable; no fresh cached TMDB data remains.");
   return STATIC_FALLBACK;
 };

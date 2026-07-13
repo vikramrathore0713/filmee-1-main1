@@ -52,7 +52,14 @@ const isCacheValid = (): boolean => {
 // Helper to load from localStorage
 const loadFromStorage = (): { feed: FeedItem[], dialogs: Dialog[], reviews: Review[] } | null => {
     try {
-        if (!isCacheValid()) return null;
+        if (!isCacheValid()) {
+            // The feed includes embedded movie posters/titles. Remove the expired
+            // payload instead of merely ignoring it so provider metadata cannot
+            // remain in browser storage indefinitely.
+            localStorage.removeItem(STORAGE_KEYS.FEED);
+            localStorage.removeItem(STORAGE_KEYS.TIMESTAMP);
+            return null;
+        }
         const stored = localStorage.getItem(STORAGE_KEYS.FEED);
         if (!stored) return null;
         return JSON.parse(stored);
@@ -247,4 +254,3 @@ export const homeFeedStore = {
         });
     },
 };
-

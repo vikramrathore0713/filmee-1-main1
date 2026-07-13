@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Star } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Star } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { Review, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
@@ -9,6 +10,8 @@ import { formatRelativeTime } from '../utils/dateUtils';
 import { VerificationBadge } from './VerificationBadge';
 import { MentionText } from './MentionText';
 import { VerdictTag } from './VerdictTag';
+import { RepostMenu } from './RepostMenu';
+import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 import {
     CommentAction,
     CommentActionDialog,
@@ -25,6 +28,24 @@ interface ReviewDetailProps {
 }
 
 type CommentTreeNode = Comment & { children: CommentTreeNode[] };
+
+function ActionCount({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
+    return (
+        <span className="relative inline-flex min-w-[1ch] justify-center overflow-hidden text-xs font-extrabold tabular-nums">
+            <AnimatePresence initial={false} mode="popLayout">
+                <motion.span
+                    key={value}
+                    initial={reduceMotion ? false : { opacity: 0, y: 5, scale: 0.92 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -5, scale: 0.92 }}
+                    transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34, mass: 0.45 }}
+                >
+                    {value}
+                </motion.span>
+            </AnimatePresence>
+        </span>
+    );
+}
 
 const buildCommentTree = (comments: Comment[]): CommentTreeNode[] => {
     const byId = new Map<string, CommentTreeNode>();
@@ -46,6 +67,7 @@ const buildCommentTree = (comments: Comment[]): CommentTreeNode[] => {
 
 export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: ReviewDetailProps) {
     const navigate = useNavigate();
+    const prefersReducedMotion = useReducedMotion();
     const [comments, setComments] = useState<Comment[]>([]);
     const [loading, setLoading] = useState(false);
     const [localReview, setLocalReview] = useState<Review | null>(null);
@@ -53,12 +75,22 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isRetweeted, setIsRetweeted] = useState(false);
+    const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(false);
+    const [isLikePending, setIsLikePending] = useState(false);
+    const [isRepostPending, setIsRepostPending] = useState(false);
+    const likePendingRef = useRef(false);
+    const repostPendingRef = useRef(false);
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
 
     useEffect(() => {
         if (isOpen && review) {
             setLocalReview(review);
+            setIsSpoilerRevealed(!review.isSpoiler || wasSpoilerRevealed(review.id));
+            likePendingRef.current = false;
+            repostPendingRef.current = false;
+            setIsLikePending(false);
+            setIsRepostPending(false);
             loadComments(review.id);
             loadAuthorReviewCount(review.userUsername || '');
 
@@ -73,6 +105,11 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
             setCommentReviewCounts({});
             setCommentUserBadges({});
             setIsRetweeted(false);
+            setIsSpoilerRevealed(false);
+            likePendingRef.current = false;
+            repostPendingRef.current = false;
+            setIsLikePending(false);
+            setIsRepostPending(false);
             setConversationTarget(null);
             setCommentAction(null);
         }
@@ -154,56 +191,82 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
 
     const handleLike = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!localReview) return;
+        if (!localReview || likePendingRef.current) return;
+
+        const reviewId = localReview.id;
+        const previousLikedBy = [...(localReview.likedBy || [])];
+        const previousLikes = localReview.likes || 0;
+        const userId = mockDb.currentUser?.id || '';
+        const wasLiked = previousLikedBy.includes(userId);
+        const nextLikedBy = wasLiked
+            ? previousLikedBy.filter(id => id !== userId)
+            : [...previousLikedBy, userId];
+
+        likePendingRef.current = true;
+        setIsLikePending(true);
 
         // Optimistic update
         setLocalReview(prev => {
-            if (!prev) return null;
-            const userId = mockDb.currentUser?.id || '';
-            const likedBy = prev.likedBy || [];
-            const isLiked = likedBy.includes(userId);
-            const newLikedBy = isLiked ? likedBy.filter(id => id !== userId) : [...likedBy, userId];
+            if (!prev || prev.id !== reviewId) return prev;
             return {
                 ...prev,
-                likedBy: newLikedBy,
-                likes: newLikedBy.length
+                likedBy: nextLikedBy,
+                likes: nextLikedBy.length
             };
         });
 
         try {
-            await mockDb.toggleReviewLike(localReview.id);
-        } catch (e) {
-            console.error("Failed to toggle like", e);
-            // Revert could be complex here without keeping track of previous state, 
-            // but for now we'll assume success or user will refresh if it fails.
+            await mockDb.toggleReviewLike(reviewId);
+        } catch (error) {
+            console.error("Failed to toggle like", error);
+            setLocalReview(prev => prev?.id === reviewId ? {
+                ...prev,
+                likedBy: previousLikedBy,
+                likes: previousLikes
+            } : prev);
+        } finally {
+            likePendingRef.current = false;
+            setIsLikePending(false);
         }
     };
 
-    const handleRetweet = async (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!localReview) return;
+    const handleRetweet = async () => {
+        if (!localReview || repostPendingRef.current) return;
+
+        const reviewId = localReview.id;
+        const previousIsRetweeted = isRetweeted;
+        const previousRepostedBy = [...(localReview.repostedBy || [])];
+        const previousReposts = localReview.reposts || 0;
+        const currentUserId = mockDb.currentUser?.id || '';
+        const nextIsRetweeted = !previousIsRetweeted;
+        const nextRepostedBy = nextIsRetweeted
+            ? [...previousRepostedBy.filter(id => id !== currentUserId), currentUserId]
+            : previousRepostedBy.filter(id => id !== currentUserId);
+
+        repostPendingRef.current = true;
+        setIsRepostPending(true);
 
         // Optimistic update
-        const newIsRetweeted = !isRetweeted;
-        setIsRetweeted(newIsRetweeted);
-        setLocalReview(prev => prev ? ({
+        setIsRetweeted(nextIsRetweeted);
+        setLocalReview(prev => prev?.id === reviewId ? ({
             ...prev,
-            reposts: (prev.reposts || 0) + (newIsRetweeted ? 1 : -1),
-            repostedBy: newIsRetweeted
-                ? [...(prev.repostedBy || []), mockDb.currentUser?.id || '']
-                : (prev.repostedBy || []).filter(id => id !== mockDb.currentUser?.id)
-        }) : null);
+            reposts: Math.max(0, previousReposts + (nextIsRetweeted ? 1 : -1)),
+            repostedBy: nextRepostedBy
+        }) : prev);
 
         try {
-            await mockDb.toggleReviewRepost(localReview.id);
+            await mockDb.toggleReviewRepost(reviewId, nextIsRetweeted);
         } catch (error) {
             console.error("Failed to toggle retweet", error);
-            // Revert on error
-            setIsRetweeted(!newIsRetweeted);
-            setLocalReview(prev => prev ? ({
+            setIsRetweeted(previousIsRetweeted);
+            setLocalReview(prev => prev?.id === reviewId ? ({
                 ...prev,
-                reposts: (prev.reposts || 0) + (!newIsRetweeted ? 1 : -1)
-            }) : null);
+                reposts: previousReposts,
+                repostedBy: previousRepostedBy
+            }) : prev);
+        } finally {
+            repostPendingRef.current = false;
+            setIsRepostPending(false);
         }
     };
 
@@ -358,33 +421,108 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
                             </div>
                         </div>
 
-                        <p className="mb-5 whitespace-pre-wrap text-[19px] leading-8 text-foreground sm:text-xl">
-                            <MentionText text={localReview.text} />
-                        </p>
+                        {localReview.isSpoiler && !isSpoilerRevealed ? (
+                            <button
+                                type="button"
+                                aria-label="Reveal spoiler review"
+                                className="group/spoiler mb-5 flex min-h-28 w-full items-center justify-center rounded-xl border border-violet-400/30 bg-[radial-gradient(circle_at_50%_28%,rgba(139,92,246,0.2),rgba(12,8,22,0.94)_70%)] px-4 py-5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 hover:border-violet-400/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    rememberSpoilerReveal(localReview.id);
+                                    setIsSpoilerRevealed(true);
+                                }}
+                            >
+                                <span className="flex min-h-11 items-center gap-3 rounded-xl border border-violet-300/15 bg-violet-950/30 px-4 py-2.5 shadow-[0_14px_40px_rgba(76,29,149,0.18)] transition-colors duration-200 group-hover/spoiler:bg-violet-950/40">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-violet-300/25 bg-violet-500/12 text-violet-300">
+                                        <ShieldAlert className="h-[18px] w-[18px]" aria-hidden="true" />
+                                    </span>
+                                    <span>
+                                        <span className="block text-sm font-extrabold text-white">Review contains spoilers</span>
+                                        <span className="mt-0.5 block text-xs font-semibold text-violet-200/75">Tap to reveal</span>
+                                    </span>
+                                </span>
+                            </button>
+                        ) : (
+                            <motion.p
+                                initial={prefersReducedMotion ? false : { opacity: 0, filter: 'blur(5px)' }}
+                                animate={{ opacity: 1, filter: 'blur(0px)' }}
+                                transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                                className="mb-5 whitespace-pre-wrap text-[19px] leading-8 text-foreground sm:text-xl"
+                            >
+                                <MentionText text={localReview.text} />
+                            </motion.p>
+                        )}
 
                         <div className="border-b border-cinema-blue/10 py-4 text-sm font-medium text-cinema-blue/65">
                             {new Date(localReview.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · {new Date(localReview.createdAt).toLocaleDateString()}
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-3 sm:justify-start sm:gap-8">
-                            <button type="button" aria-label={`Reply. ${localReview.comments || 0} comments`} className="pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan" onClick={handleReplyToReview}>
-                                <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
-                                <span className="text-xs font-extrabold tabular-nums">{localReview.comments || 0}</span>
-                            </button>
-                            <button
+                        <div className="flex items-center justify-between gap-2 pt-3 sm:justify-start sm:gap-6">
+                            <motion.button
                                 type="button"
-                                aria-label={`${isRetweeted ? 'Remove repost' : 'Repost'}. ${localReview.reposts || 0} reposts`}
-                                aria-pressed={isRetweeted}
-                                className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 ${isRetweeted ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                                onClick={handleRetweet}
+                                aria-label={`Reply. ${localReview.comments || 0} comments`}
+                                className="group/action flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-xl px-3 text-slate-600 transition-colors duration-150 hover:bg-cyan-100 hover:text-cyan-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600/45 focus-visible:ring-offset-2 focus-visible:ring-offset-card dark:text-muted-foreground dark:hover:bg-cinema-cyan/10 dark:hover:text-cinema-cyan dark:focus-visible:ring-cinema-cyan/55"
+                                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                                transition={{ type: 'spring', stiffness: 550, damping: 34 }}
+                                onClick={handleReplyToReview}
                             >
-                                <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
-                                <span className="text-xs font-extrabold tabular-nums">{localReview.reposts || 0}</span>
-                            </button>
-                            <button type="button" aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localReview.likes || 0} likes`} aria-pressed={isLiked} className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 ${isLiked ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={handleLike}>
-                                <Heart className={`h-[18px] w-[18px] ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
-                                <span className="text-xs font-extrabold tabular-nums">{localReview.likes || 0}</span>
-                            </button>
+                                <motion.span
+                                    className="inline-flex"
+                                    whileHover={prefersReducedMotion ? undefined : { y: -1 }}
+                                    transition={{ duration: 0.14 }}
+                                >
+                                    <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+                                </motion.span>
+                                <ActionCount value={localReview.comments || 0} reduceMotion={!!prefersReducedMotion} />
+                            </motion.button>
+                            <RepostMenu
+                                isReposted={isRetweeted}
+                                disabled={isRepostPending}
+                                onSelect={handleRetweet}
+                            >
+                                {(triggerProps) => (
+                                    <motion.button
+                                        {...triggerProps}
+                                        type="button"
+                                        aria-label={`${isRetweeted ? 'Remove repost' : 'Repost'}. ${localReview.reposts || 0} reposts`}
+                                        aria-pressed={isRetweeted}
+                                        aria-busy={isRepostPending}
+                                        disabled={isRepostPending}
+                                        className={`group/action flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-xl px-3 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/45 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-wait disabled:opacity-70 dark:focus-visible:ring-emerald-400/55 ${isRetweeted ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400' : 'text-slate-600 hover:bg-emerald-100 hover:text-emerald-800 dark:text-muted-foreground dark:hover:bg-emerald-500/10 dark:hover:text-emerald-400'}`}
+                                        whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                                        transition={{ type: 'spring', stiffness: 550, damping: 34 }}
+                                    >
+                                        <motion.span
+                                            className="inline-flex"
+                                            animate={prefersReducedMotion ? undefined : { rotate: isRetweeted ? -8 : 0, scale: isRetweeted ? 1.06 : 1 }}
+                                            transition={{ type: 'spring', stiffness: 440, damping: 26 }}
+                                        >
+                                            <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        </motion.span>
+                                        <ActionCount value={localReview.reposts || 0} reduceMotion={!!prefersReducedMotion} />
+                                    </motion.button>
+                                )}
+                            </RepostMenu>
+                            <motion.button
+                                type="button"
+                                aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localReview.likes || 0} likes`}
+                                aria-pressed={isLiked}
+                                aria-busy={isLikePending}
+                                disabled={isLikePending}
+                                className={`group/action flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-xl px-3 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600/45 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-wait disabled:opacity-70 dark:focus-visible:ring-rose-400/55 ${isLiked ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400' : 'text-slate-600 hover:bg-rose-100 hover:text-rose-800 dark:text-muted-foreground dark:hover:bg-rose-500/10 dark:hover:text-rose-400'}`}
+                                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                                transition={{ type: 'spring', stiffness: 550, damping: 34 }}
+                                onClick={handleLike}
+                            >
+                                <motion.span
+                                    className="inline-flex"
+                                    animate={prefersReducedMotion ? undefined : { scale: isLiked ? [1, 1.22, 1] : 1 }}
+                                    transition={{ duration: 0.24, times: [0, 0.45, 1], ease: 'easeOut' }}
+                                >
+                                    <Heart className={`h-[18px] w-[18px] transition-[fill] duration-150 ${isLiked ? 'fill-current' : 'fill-transparent'}`} aria-hidden="true" />
+                                </motion.span>
+                                <ActionCount value={localReview.likes || 0} reduceMotion={!!prefersReducedMotion} />
+                            </motion.button>
                         </div>
                     </article>
 

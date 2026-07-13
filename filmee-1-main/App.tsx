@@ -4,12 +4,13 @@ import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
 import { ThemeProvider } from './components/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { TmdbAttribution } from './components/TmdbAttribution';
 
 const Home = lazy(() => import('./pages/Home'));
 const Landing = lazy(() => import('./pages/Landing'));
 const Search = lazy(() => import('./pages/Search'));
 const Profile = lazy(() => import('./pages/Profile'));
-const Videos = lazy(() => import('./pages/Videos'));
+const Popular = lazy(() => import('./pages/Videos'));
 const News = lazy(() => import('./pages/News'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Login = lazy(() => import('./pages/Login'));
@@ -67,7 +68,8 @@ function App() {
                     <Route path="/search" element={<Search />} />
                     <Route path="/notifications" element={<Notifications />} />
                     <Route path="/profile" element={<Profile />} />
-                    <Route path="/videos" element={<Videos />} />
+                    <Route path="/popular" element={<Popular />} />
+                    <Route path="/videos" element={<Navigate to="/popular" replace />} />
                     <Route path="/news" element={<News />} />
                     <Route path="/compose" element={<Compose />} />
                     <Route path="/review" element={<Review />} />
@@ -82,6 +84,7 @@ function App() {
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>
             </Suspense>
+            <TmdbAttribution />
           </Router>
         </ThemeProvider>
       </AuthProvider>

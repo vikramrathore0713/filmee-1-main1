@@ -4,6 +4,7 @@ import { Modal, ModalContent, Button } from './ui';
 import { Dialog, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
 import { VideoModal } from './VideoModal';
+import { RepostMenu } from './RepostMenu';
 
 import { Dropdown } from './Dropdown';
 import { formatRelativeTime } from '../utils/dateUtils';
@@ -63,6 +64,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isLiked, setIsLiked] = useState(false);
     const [isRetweeted, setIsRetweeted] = useState(false);
+    const [isRepostPending, setIsRepostPending] = useState(false);
+    const repostPendingRef = React.useRef(false);
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
 
@@ -131,6 +134,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                     setIsLiked(tweet.likedBy?.includes(currentUserId) || false);
                     setIsRetweeted(tweet.repostedBy?.includes(currentUserId) || false);
                 }
+                repostPendingRef.current = false;
+                setIsRepostPending(false);
             }
         } else if (!isOpen) {
             // Reset when closed
@@ -140,6 +145,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setCommentUserBadges({});
             setIsLiked(false);
             setIsRetweeted(false);
+            repostPendingRef.current = false;
+            setIsRepostPending(false);
             setConversationTarget(null);
             setCommentAction(null);
             setLocalTweet(null);
@@ -247,31 +254,40 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
-    const handleRetweet = async (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!localTweet) return;
+    const handleRetweet = async () => {
+        if (!localTweet || repostPendingRef.current) return;
 
-        // Optimistic update
-        const newIsRetweeted = !isRetweeted;
-        setIsRetweeted(newIsRetweeted);
-        setLocalTweet(prev => prev ? ({
+        const dialogId = localTweet.id;
+        const userId = mockDb.currentUser?.id || '';
+        const previousIsRetweeted = isRetweeted;
+        const previousReposts = localTweet.reposts || 0;
+        const previousRepostedBy = [...(localTweet.repostedBy || [])];
+        const nextIsRetweeted = !previousIsRetweeted;
+
+        repostPendingRef.current = true;
+        setIsRepostPending(true);
+        setIsRetweeted(nextIsRetweeted);
+        setLocalTweet(prev => prev?.id === dialogId ? ({
             ...prev,
-            reposts: (prev.reposts || 0) + (newIsRetweeted ? 1 : -1),
-            repostedBy: newIsRetweeted
-                ? [...(prev.repostedBy || []), mockDb.currentUser?.id || '']
-                : (prev.repostedBy || []).filter(id => id !== mockDb.currentUser?.id)
-        }) : null);
+            reposts: Math.max(0, previousReposts + (nextIsRetweeted ? 1 : -1)),
+            repostedBy: nextIsRetweeted
+                ? [...previousRepostedBy.filter(id => id !== userId), userId]
+                : previousRepostedBy.filter(id => id !== userId)
+        }) : prev);
 
         try {
-            await mockDb.toggleDialogRepost(localTweet.id);
+            await mockDb.toggleDialogRepost(dialogId, nextIsRetweeted);
         } catch (error) {
-            console.error("Failed to toggle retweet", error);
-            // Revert on error
-            setIsRetweeted(!newIsRetweeted);
-            setLocalTweet(prev => prev ? ({
+            console.error("Failed to toggle repost", error);
+            setIsRetweeted(previousIsRetweeted);
+            setLocalTweet(prev => prev?.id === dialogId ? ({
                 ...prev,
-                reposts: (prev.reposts || 0) + (!newIsRetweeted ? 1 : -1)
-            }) : null);
+                reposts: previousReposts,
+                repostedBy: previousRepostedBy,
+            }) : prev);
+        } finally {
+            repostPendingRef.current = false;
+            setIsRepostPending(false);
         }
     };
 
@@ -517,16 +533,26 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                 <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
                                 <span className="text-xs font-extrabold tabular-nums">{localTweet.comments || 0}</span>
                             </button>
-                            <button
-                                type="button"
-                                aria-label={`${isRetweeted ? 'Remove repost' : 'Repost'}. ${localTweet.reposts || 0} reposts`}
-                                aria-pressed={isRetweeted}
-                                className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 ${isRetweeted ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                                onClick={handleRetweet}
+                            <RepostMenu
+                                isReposted={isRetweeted}
+                                disabled={isRepostPending}
+                                onSelect={handleRetweet}
                             >
-                                <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
-                                <span className="text-xs font-extrabold tabular-nums">{localTweet.reposts || 0}</span>
-                            </button>
+                                {(triggerProps) => (
+                                    <button
+                                        {...triggerProps}
+                                        type="button"
+                                        aria-label={`${isRetweeted ? 'Remove repost' : 'Repost'}. ${localTweet.reposts || 0} reposts`}
+                                        aria-pressed={isRetweeted}
+                                        aria-busy={isRepostPending}
+                                        disabled={isRepostPending}
+                                        className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 disabled:cursor-wait disabled:opacity-70 ${isRetweeted ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'}`}
+                                    >
+                                        <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        <span className="text-xs font-extrabold tabular-nums">{localTweet.reposts || 0}</span>
+                                    </button>
+                                )}
+                            </RepostMenu>
                             <button
                                 type="button"
                                 aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localTweet.likes || 0} likes`}

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { Comment, ConversationReplyPosted, ConversationTarget } from '../types';
 import { DEFAULT_AVATAR, mockDb } from '../mockDb';
@@ -23,43 +23,87 @@ export function ConversationComposer({
     const [text, setText] = useState('');
     const [isPosting, setIsPosting] = useState(false);
     const [error, setError] = useState('');
-    const openerRef = useRef<HTMLElement | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const draftsRef = useRef(new Map<string, string>());
+    const errorsRef = useRef(new Map<string, string>());
+    const pendingTargetsRef = useRef(new Set<string>());
+    const openSessionRef = useRef(0);
+    const activeTargetKeyRef = useRef<string | null>(null);
+
+    const targetKey = useMemo(() => target
+        ? `${target.contentType}:${target.contentId}:${target.parentCommentId || 'root'}`
+        : null, [target?.contentId, target?.contentType, target?.parentCommentId]);
+
+    // These refs intentionally update during render so a dismissal immediately
+    // invalidates an older async completion before its next microtask can run.
+    activeTargetKeyRef.current = isOpen ? targetKey : null;
+
+    useEffect(() => {
+        if (!isOpen || !targetKey) return;
+        openSessionRef.current += 1;
+        setIsPosting(pendingTargetsRef.current.has(targetKey));
+        setText(draftsRef.current.get(targetKey) ?? target?.initialText ?? '');
+        setError(errorsRef.current.get(targetKey) ?? '');
+        const frame = requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        return () => cancelAnimationFrame(frame);
+    }, [isOpen, targetKey, target?.initialText]);
 
     useEffect(() => {
         if (!isOpen) return;
-        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setText(target?.initialText || '');
-        setError('');
-        const frame = requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        const frame = requestAnimationFrame(() => {
+            const textarea = textareaRef.current;
+            if (!textarea) return;
+            textarea.style.height = '0px';
+            textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 112), 280)}px`;
+        });
         return () => cancelAnimationFrame(frame);
-    }, [isOpen, target?.contentId, target?.parentCommentId, target?.initialText]);
+    }, [isOpen, text]);
 
     const closeAndRestoreFocus = () => {
-        if (isPosting) return;
+        // Closing a surface must never depend on network latency. The request is
+        // allowed to finish in the background and still reconciles its count.
+        activeTargetKeyRef.current = null;
+        openSessionRef.current += 1;
         onClose();
-        requestAnimationFrame(() => openerRef.current?.focus({ preventScroll: true }));
     };
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         const trimmedText = text.trim();
-        if (!trimmedText || !target || isPosting) return;
+        if (!trimmedText || !target || !targetKey || pendingTargetsRef.current.has(targetKey)) return;
 
+        const submittedTarget = target;
+        const submittedTargetKey = targetKey;
+        const submittedSession = openSessionRef.current;
+        pendingTargetsRef.current.add(submittedTargetKey);
+        draftsRef.current.set(submittedTargetKey, text);
         setIsPosting(true);
         setError('');
-        onOptimisticCountChange?.(1, target);
+        errorsRef.current.delete(submittedTargetKey);
+        onOptimisticCountChange?.(1, submittedTarget);
         try {
-            const comment = await mockDb.addComment(target.contentId, trimmedText, target.parentCommentId);
-            onReplyPosted?.(comment, target);
-            onClose();
-            requestAnimationFrame(() => openerRef.current?.focus({ preventScroll: true }));
+            const comment = await mockDb.addComment(submittedTarget.contentId, trimmedText, submittedTarget.parentCommentId);
+            draftsRef.current.delete(submittedTargetKey);
+            errorsRef.current.delete(submittedTargetKey);
+            onReplyPosted?.(comment, submittedTarget);
+
+            if (activeTargetKeyRef.current === submittedTargetKey) {
+                setText('');
+                setError('');
+                if (openSessionRef.current === submittedSession) closeAndRestoreFocus();
+            }
         } catch (submitError) {
-            onOptimisticCountChange?.(-1, target);
+            const message = 'Your reply could not be posted. Check your connection and try again.';
+            onOptimisticCountChange?.(-1, submittedTarget);
             console.error('Failed to post reply', submitError);
-            setError('Your reply could not be posted. Check your connection and try again.');
+            errorsRef.current.set(submittedTargetKey, message);
+            if (activeTargetKeyRef.current === submittedTargetKey) {
+                setError(message);
+                requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+            }
         } finally {
-            setIsPosting(false);
+            pendingTargetsRef.current.delete(submittedTargetKey);
+            if (activeTargetKeyRef.current === submittedTargetKey) setIsPosting(false);
         }
     };
 
@@ -70,36 +114,35 @@ export function ConversationComposer({
             isOpen={isOpen}
             onClose={closeAndRestoreFocus}
             ariaLabel={`Reply to ${target.author.displayName}`}
-            className="flex h-full w-full items-end justify-center sm:h-auto sm:max-w-xl sm:items-center"
+            className="conversation-composer-panel h-full w-full"
+            backdropClassName="conversation-composer-backdrop"
             fullScreen
         >
-            <ModalContent className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col rounded-none border-x-0 border-b-0 bg-card sm:h-auto sm:max-h-[min(44rem,90dvh)] sm:max-w-xl sm:rounded-2xl sm:border">
-                <header className="flex shrink-0 items-center justify-between border-b border-border bg-surface-raised px-3 pb-3 pt-[calc(.75rem+env(safe-area-inset-top))] sm:px-4 sm:py-3">
+            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-xl sm:rounded-2xl sm:border">
+                <header className="conversation-composer-header relative flex shrink-0 items-center gap-2 border-b border-border/80 bg-card/95 backdrop-blur-xl">
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         onClick={closeAndRestoreFocus}
                         aria-label="Close reply composer"
-                        className="h-11 w-11 rounded-full"
+                        className="z-10 h-11 w-11 shrink-0 rounded-full text-foreground"
                     >
                         <X className="h-5 w-5" aria-hidden="true" />
                     </Button>
-                    <div className="text-center">
-                        <span className="section-eyebrow">Conversation</span>
-                        <h2 className="text-base font-extrabold text-foreground">Write a reply</h2>
-                    </div>
+                    <h2 className="min-w-0 flex-1 truncate text-lg font-extrabold tracking-[-0.02em] text-foreground">Reply</h2>
                     <Button
                         type="submit"
                         form="conversation-reply-form"
                         disabled={!text.trim() || isPosting}
-                        className="h-10 rounded-xl px-4 font-extrabold"
+                        aria-label={isPosting ? 'Posting reply' : 'Reply'}
+                        className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-4 font-extrabold"
                     >
-                        {isPosting ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Posting reply" /> : 'Reply'}
+                        {isPosting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : 'Reply'}
                     </Button>
                 </header>
 
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+                <div className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 sm:py-5">
                     <div className="relative flex gap-3">
                         <div className="flex shrink-0 flex-col items-center">
                             <img
@@ -109,61 +152,63 @@ export function ConversationComposer({
                             />
                             <div className="my-2 w-px flex-1 bg-border" aria-hidden="true" />
                         </div>
-                        <div className="min-w-0 flex-1 pb-6">
+                        <div className="min-w-0 flex-1 pb-4">
                             <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm">
                                 <span className="truncate font-extrabold text-foreground">{target.author.displayName}</span>
                                 <span className="truncate text-muted-foreground">@{target.author.username}</span>
                             </div>
-                            <p className="line-clamp-5 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90">{target.excerpt}</p>
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                Replying to <span className="font-bold text-primary">@{target.author.username}</span>
-                            </p>
+                            <p className="line-clamp-3 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90 sm:line-clamp-4">{target.excerpt}</p>
                         </div>
                     </div>
 
-                    <form id="conversation-reply-form" onSubmit={handleSubmit} className="flex gap-3">
+                    <form id="conversation-reply-form" onSubmit={handleSubmit} aria-busy={isPosting} className="flex min-h-0 gap-3">
                         <img
                             src={mockDb.currentUser?.profileImageUrl || DEFAULT_AVATAR}
                             alt=""
                             className="h-10 w-10 shrink-0 rounded-full border border-border bg-muted object-cover"
                         />
                         <div className="min-w-0 flex-1">
+                            <p className="mb-2 text-sm text-muted-foreground">
+                                Replying to <span className="font-bold text-primary">@{target.author.username}</span>
+                            </p>
                             <textarea
                                 ref={textareaRef}
                                 value={text}
                                 onChange={(event) => {
                                     setText(event.target.value);
+                                    if (targetKey) draftsRef.current.set(targetKey, event.target.value);
                                     if (error) setError('');
+                                    if (targetKey) errorsRef.current.delete(targetKey);
                                 }}
                                 placeholder="Post your reply"
                                 aria-label="Reply text"
                                 aria-describedby={error ? 'conversation-reply-error' : undefined}
+                                aria-invalid={Boolean(error)}
+                                readOnly={isPosting}
                                 maxLength={1000}
-                                className="min-h-[10rem] w-full resize-none rounded-xl border border-border bg-surface px-4 py-3 text-lg leading-7 text-foreground outline-none transition focus:border-primary/55 focus:ring-4 focus:ring-primary/10 sm:min-h-[8rem]"
+                                onKeyDown={(event) => {
+                                    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                                        event.preventDefault();
+                                        event.currentTarget.form?.requestSubmit();
+                                    }
+                                }}
+                                className="block min-h-28 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-xl leading-7 text-foreground outline-none placeholder:text-muted-foreground/70 focus:ring-0 read-only:cursor-wait"
                             />
-                            <div className="mt-2 flex min-h-6 items-start justify-between gap-3">
+                            <div className="mt-3 flex min-h-6 items-start justify-between gap-3 border-t border-border/70 pt-3">
                                 {error ? (
                                     <p id="conversation-reply-error" role="alert" className="flex gap-1.5 text-sm font-semibold text-red-500">
                                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                                         {error}
                                     </p>
                                 ) : <span />}
-                                <span className="shrink-0 text-xs font-bold tabular-nums text-muted-foreground">{text.length}/1000</span>
+                                <span className={`shrink-0 text-xs font-bold tabular-nums ${text.length >= 900 ? 'text-amber-500' : 'text-muted-foreground'}`} aria-live="polite">
+                                    {1000 - text.length}
+                                </span>
                             </div>
                         </div>
                     </form>
                 </div>
-
-                <div className="shrink-0 border-t border-border bg-surface-raised px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:hidden">
-                    <Button
-                        type="submit"
-                        form="conversation-reply-form"
-                        disabled={!text.trim() || isPosting}
-                        className="h-12 w-full rounded-xl font-extrabold"
-                    >
-                        {isPosting ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Posting reply" /> : 'Post reply'}
-                    </Button>
-                </div>
+                <div className="h-[env(safe-area-inset-bottom)] shrink-0 bg-card sm:hidden" aria-hidden="true" />
             </ModalContent>
         </Modal>
     );

@@ -11,7 +11,7 @@ interface ReviewCardProps {
     review: Review;
     reviewCount?: number;
     onLike?: () => void;
-    onRepost?: () => void;
+    onRepost?: (shouldRepost: boolean) => void | Promise<void>;
     onComment?: () => void;
     onClick?: () => void;
     onEdit?: () => void;

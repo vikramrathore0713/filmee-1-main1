@@ -14,12 +14,36 @@ import { FeedItem, Dialog, Review } from '../types';
 function getUserIdentifier(item: FeedItem): string {
     if (item.type === 'dialog') {
         const d = item.payload as Dialog;
+        if (d.isRetweet) {
+            return (d.retweetedByUsername || d.retweetedByUserId || '').toLowerCase();
+        }
         return (d.username || d.user || '').toLowerCase();
     } else if (item.type === 'review_real') {
         const r = item.payload as Review;
+        if (r.isRetweet) {
+            return (r.retweetedByUsername || r.retweetedByUserId || '').toLowerCase();
+        }
         return (r.userUsername || '').toLowerCase();
     }
     return '';
+}
+
+/**
+ * Keep one timeline entry per canonical post. The input is expected newest-first,
+ * so a fresh repost wrapper wins over the older original and carries its label.
+ */
+export function dedupeCanonicalFeedItems(feed: FeedItem[]): FeedItem[] {
+    const seen = new Set<string>();
+
+    return feed.filter((item) => {
+        const payload = item.payload as Dialog | Review;
+        const contentType = item.type === 'dialog' ? 'dialog' : 'review';
+        const canonicalId = payload.isRetweet && payload.originalId ? payload.originalId : item.id;
+        const key = `${contentType}:${canonicalId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
 }
 
 /**

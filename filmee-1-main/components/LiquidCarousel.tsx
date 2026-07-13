@@ -2,11 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
-    CalendarDays,
     ChevronLeft,
     ChevronRight,
-    Flame,
     ImageOff,
+    MessageCircle,
     RotateCcw,
 } from "lucide-react";
 
@@ -21,14 +20,17 @@ export interface CarouselMovie {
     backdrop?: string;
     releaseDate?: string;
     media_type?: string;
+    filmeeReviewCount?: number;
+    filmeeReviewerAvatars?: string[];
 }
 
-interface LiquidCarouselProps {
+export interface LiquidCarouselProps {
     movies: CarouselMovie[];
     showTrendingLabel?: boolean;
     isLoading?: boolean;
     error?: boolean;
     onRetry?: () => void;
+    onMovieClick?: (movie: CarouselMovie) => void;
 }
 
 interface PointerGesture {
@@ -63,6 +65,7 @@ export function LiquidCarousel({
     isLoading = false,
     error = false,
     onRetry,
+    onMovieClick,
 }: LiquidCarouselProps) {
     const navigate = useNavigate();
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -159,19 +162,18 @@ export function LiquidCarousel({
     if (isLoading) {
         return (
             <div
-                className="cinema-surface relative h-[8.5rem] w-full overflow-hidden rounded-[1.4rem] border border-border/70 p-2"
+                className="relative h-[10.75rem] w-full overflow-hidden sm:h-[11.5rem]"
                 role="status"
                 aria-live="polite"
                 aria-label="Loading trending movies"
             >
-                <div className="flex h-full animate-pulse items-center gap-3 rounded-[1.05rem] bg-muted/25 p-2.5">
-                    <div className="aspect-[2/3] h-full rounded-xl bg-foreground/10" />
-                    <div className="min-w-0 flex-1 space-y-2.5">
+                <div className="cinema-surface flex h-full w-full animate-pulse items-end gap-3 overflow-hidden rounded-[1.4rem] border border-border/70 p-4">
+                    <div className="aspect-[2/3] w-[4.25rem] shrink-0 rounded-xl bg-foreground/10" />
+                    <div className="min-w-0 flex-1 space-y-2.5 pb-1">
                         <div className="h-2.5 w-24 rounded-full bg-foreground/10" />
                         <div className="h-4 w-2/3 rounded-full bg-foreground/10" />
                         <div className="h-3 w-32 rounded-full bg-foreground/10" />
                     </div>
-                    <div className="h-20 w-11 rounded-xl bg-foreground/10" />
                 </div>
             </div>
         );
@@ -180,7 +182,7 @@ export function LiquidCarousel({
     if (error || movies.length === 0) {
         return (
             <div
-                className="cinema-surface flex h-[8.5rem] w-full items-center justify-between gap-4 overflow-hidden rounded-[1.4rem] border border-border/70 px-5"
+                className="cinema-surface flex h-[10.75rem] w-full items-center justify-between gap-4 overflow-hidden rounded-[1.4rem] border border-border/70 px-5 sm:h-[11.5rem]"
                 role="alert"
             >
                 <div className="min-w-0">
@@ -216,13 +218,22 @@ export function LiquidCarousel({
     const hasBackdrop = Boolean(backdropSource) && !failedBackdrops.has(movieKey);
     const compactDate = getCompactDate(currentMovie.releaseDate);
     const score = currentMovie.rating && currentMovie.rating > 0
-        ? Math.round(currentMovie.rating * 10)
+        ? Math.min(100, Math.round(currentMovie.rating <= 10 ? currentMovie.rating * 10 : currentMovie.rating))
         : null;
+    const filmeeReviewCount = Math.max(0, currentMovie.filmeeReviewCount ?? 0);
+    const filmeeReviewerAvatars = (currentMovie.filmeeReviewerAvatars ?? [])
+        .filter(Boolean)
+        .slice(0, 3);
 
     const handleMovieClick = (event: React.MouseEvent<HTMLButtonElement>) => {
         if (suppressClickRef.current) {
             event.preventDefault();
             suppressClickRef.current = false;
+            return;
+        }
+
+        if (onMovieClick) {
+            onMovieClick(currentMovie);
             return;
         }
 
@@ -247,32 +258,16 @@ export function LiquidCarousel({
 
     return (
         <div
-            className="cinema-surface group relative h-[8.5rem] w-full overflow-hidden rounded-[1.4rem] border border-border/70 bg-card p-2 shadow-[0_18px_45px_-32px_rgba(76,29,149,0.65)]"
+            className="group relative h-[10.75rem] w-full overflow-hidden sm:h-[11.5rem]"
             role="region"
             aria-roledescription="carousel"
             aria-label={showTrendingLabel ? "Trending movies" : "Movie carousel"}
             onKeyDown={handleKeyDown}
         >
-            {hasBackdrop && (
-                <motion.img
-                    key={`backdrop-${movieKey}`}
-                    src={backdropSource}
-                    alt=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16] saturate-75"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 0.16 }}
-                    transition={{ duration: 0.28 }}
-                    onError={handleBackdropError}
-                />
-            )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background via-background/90 to-background/65" aria-hidden="true" />
-            <div className="pointer-events-none absolute inset-x-16 bottom-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent" aria-hidden="true" />
-
             <motion.button
                 type="button"
                 aria-label={`Open ${currentMovie.title}`}
-                className="pressable relative z-10 flex h-full w-full items-center gap-3 rounded-[1.05rem] p-2.5 text-left outline-none [touch-action:pan-y] hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:gap-4 sm:pr-[3.75rem] [@media(pointer:coarse)]:!pr-2.5"
+                className="pressable relative z-10 h-full w-full overflow-hidden rounded-[1.4rem] border border-white/10 bg-card text-left shadow-[0_24px_60px_-32px_rgba(15,23,42,0.85)] outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 onClick={handleMovieClick}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
@@ -280,66 +275,104 @@ export function LiquidCarousel({
                 onPointerCancel={(event) => finishPointerGesture(event, true)}
                 whileTap={{ scale: 0.992 }}
             >
-                <motion.div
-                    key={`poster-${movieKey}`}
-                    initial={{ opacity: 0, x: 10, scale: 0.96 }}
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    transition={{ type: "spring", stiffness: 320, damping: 29 }}
-                    className="poster-depth relative aspect-[2/3] h-full shrink-0 overflow-hidden rounded-xl border border-white/10 bg-muted shadow-lg"
-                >
-                    {posterSource ? (
-                        <img
-                            src={posterSource}
-                            alt=""
-                            className="h-full w-full object-cover"
-                            loading="lazy"
-                            draggable={false}
-                            onError={handlePosterError}
-                        />
-                    ) : (
-                        <div className="grid h-full w-full place-items-center text-muted-foreground">
-                            <ImageOff className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                    )}
-                </motion.div>
+                {hasBackdrop && (
+                    <motion.img
+                        key={`backdrop-${movieKey}`}
+                        src={backdropSource}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 h-full w-[68%] object-cover opacity-95 saturate-[0.9]"
+                        initial={{ opacity: 0, scale: 1.025 }}
+                        animate={{ opacity: 0.95, scale: 1 }}
+                        transition={{ duration: 0.38, ease: "easeOut" }}
+                        onError={() => handleBackdropError()}
+                    />
+                )}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/90 to-card/10" aria-hidden="true" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-card/95 via-transparent to-black/15" aria-hidden="true" />
 
                 <motion.div
                     key={`info-${movieKey}`}
-                    initial={{ opacity: 0, x: 10 }}
+                    initial={{ opacity: 0, x: 12 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.22, delay: 0.03 }}
-                    className="min-w-0 flex-1"
+                    transition={{ duration: 0.28, delay: 0.02 }}
+                    className="absolute inset-x-3.5 bottom-3.5 z-10 flex items-end gap-3 sm:inset-x-4 sm:bottom-4 sm:gap-4"
                 >
-                    <div className="mb-1 flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground sm:text-[10px]">
-                        {showTrendingLabel ? (
-                            <Flame className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
+                    <motion.div
+                        key={`poster-${movieKey}`}
+                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ type: "spring", stiffness: 320, damping: 29 }}
+                        className="poster-depth relative aspect-[2/3] w-[4.25rem] shrink-0 overflow-hidden rounded-[0.7rem] border border-white/15 bg-muted shadow-xl sm:w-[4.5rem]"
+                    >
+                        {posterSource ? (
+                            <img
+                                src={posterSource}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                                draggable={false}
+                                onError={handlePosterError}
+                            />
                         ) : (
-                            <CalendarDays className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                            <span className="grid h-full w-full place-items-center text-muted-foreground">
+                                <ImageOff className="h-5 w-5" aria-hidden="true" />
+                            </span>
                         )}
-                        {showTrendingLabel ? "Trending now" : "Coming soon"}
-                    </div>
-                    <span className="block truncate text-sm font-black tracking-[-0.02em] text-foreground sm:text-base">
-                        {currentMovie.title}
-                    </span>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold text-muted-foreground sm:text-[11px]">
-                        {currentMovie.year && <span>{currentMovie.year}</span>}
-                        {compactDate && <span>{compactDate}</span>}
-                        <span aria-label={`Movie ${activeIndex + 1} of ${movies.length}`}>
-                            {activeIndex + 1} / {movies.length}
+                    </motion.div>
+
+                    <div className="min-w-0 max-w-[calc(100%-5rem)] flex-1 pb-0.5 sm:max-w-[calc(100%-5.5rem)]">
+                        <span className="block line-clamp-2 text-[1.05rem] font-black leading-[1.08] tracking-[-0.025em] text-foreground sm:text-xl">
+                            {currentMovie.title}
                         </span>
-                    </div>
-                    {score !== null && (
-                        <div className="mt-2 inline-flex items-center rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 text-[9px] font-black tracking-[0.04em] text-emerald-500 sm:text-[10px]" aria-label={`Movie score ${score} percent`}>
-                            <span>{score}%</span>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-muted-foreground sm:text-[11px]">
+                            {currentMovie.year && <span>{currentMovie.year}</span>}
+                            {!currentMovie.year && compactDate && <span>{compactDate}</span>}
+                            {score !== null && (
+                                <span className="inline-flex items-center rounded-full border border-emerald-400/25 bg-emerald-400/12 px-2 py-0.5 font-black tabular-nums text-emerald-500" aria-label={`Movie score ${score} percent`}>
+                                    {score}%
+                                </span>
+                            )}
                         </div>
-                    )}
+
+                        {currentMovie.description && filmeeReviewCount === 0 && (
+                            <p className="mt-1.5 line-clamp-2 max-w-[15rem] text-[10px] font-medium leading-4 text-muted-foreground sm:max-w-sm sm:text-[11px]">
+                                {currentMovie.description}
+                            </p>
+                        )}
+
+                        {filmeeReviewCount > 0 && (
+                            <div className="mt-2 flex min-w-0 items-center gap-2 text-[10px] font-bold text-foreground/80 sm:text-[11px]">
+                                {filmeeReviewerAvatars.length > 0 ? (
+                                    <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
+                                        {filmeeReviewerAvatars.map((avatar, index) => (
+                                            <img
+                                                key={`${avatar}-${index}`}
+                                                src={avatar}
+                                                alt=""
+                                                className="h-5 w-5 rounded-full border-2 border-card bg-muted object-cover"
+                                                loading="lazy"
+                                                onError={(event) => { event.currentTarget.hidden = true; }}
+                                            />
+                                        ))}
+                                    </span>
+                                ) : (
+                                    <MessageCircle className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                                )}
+                                <span className="truncate">
+                                    {filmeeReviewCount} Filmee {filmeeReviewCount === 1 ? "review" : "reviews"}
+                                </span>
+                            </div>
+                        )}
+                    </div>
                 </motion.div>
             </motion.button>
 
-            <div className="absolute inset-y-2 right-2 z-20 hidden w-11 flex-col justify-center gap-1 sm:flex [@media(pointer:coarse)]:!hidden">
+            <div className="absolute bottom-4 right-4 z-20 hidden items-center gap-2 sm:flex [@media(pointer:coarse)]:!hidden">
                 <button
                     type="button"
-                    className="pressable grid h-11 w-11 place-items-center rounded-xl border border-border/80 bg-background/80 text-muted-foreground shadow-sm backdrop-blur-md hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:opacity-35"
+                    className="pressable grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-black/35 text-white/85 shadow-sm backdrop-blur-md hover:bg-black/55 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:opacity-35"
                     aria-label="Previous movie"
                     onClick={handlePrevious}
                     disabled={movies.length < 2}
@@ -348,7 +381,7 @@ export function LiquidCarousel({
                 </button>
                 <button
                     type="button"
-                    className="pressable grid h-11 w-11 place-items-center rounded-xl border border-border/80 bg-background/80 text-muted-foreground shadow-sm backdrop-blur-md hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:opacity-35"
+                    className="pressable grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-black/35 text-white/85 shadow-sm backdrop-blur-md hover:bg-black/55 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:opacity-35"
                     aria-label="Next movie"
                     onClick={handleNext}
                     disabled={movies.length < 2}
@@ -357,7 +390,7 @@ export function LiquidCarousel({
                 </button>
             </div>
 
-            <span className="sr-only" aria-live="polite">
+            <span className="sr-only" aria-live="polite" aria-label={`Movie ${activeIndex + 1} of ${movies.length}`}>
                 {currentMovie.title}, movie {activeIndex + 1} of {movies.length}
             </span>
         </div>

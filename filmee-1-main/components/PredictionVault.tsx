@@ -12,6 +12,7 @@ interface PredictionVaultProps {
         title: string;
         poster?: string;
         release_date?: string;
+        media_type?: 'movie' | 'tv';
     };
     onSuccess?: () => void;
 }
@@ -41,7 +42,8 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                 movie.id,
                 movie.title,
                 predictionText.trim(),
-                movie.poster
+                movie.poster,
+                movie.media_type || 'movie'
             );
 
             // Show locked state for dramatic effect

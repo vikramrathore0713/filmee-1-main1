@@ -117,7 +117,9 @@ export default function ProfilePage() {
 
                 // Fetch public data
                 const d = await mockDb.getDialogs();
-                const myDialogs = d.filter(x => (x.username && x.username === profileUser.username) || x.user === profileUser.displayName);
+                const myDialogs = d.filter(x => x.isRetweet
+                    ? x.retweetedByUserId === profileUser.id || (!x.retweetedByUserId && x.retweetedByUsername === profileUser.username)
+                    : (x.username && x.username === profileUser.username) || x.user === profileUser.displayName);
                 setDialogs(myDialogs);
 
                 const myStats = await mockDb.getUserStats(profileUser.username);
@@ -160,7 +162,9 @@ export default function ProfilePage() {
         setIsOwnProfile(isOwn);
 
         const d = await mockDb.getDialogs();
-        const myDialogs = d.filter(x => (x.username && x.username === profileUser!.username) || x.user === profileUser!.displayName);
+        const myDialogs = d.filter(x => x.isRetweet
+            ? x.retweetedByUserId === profileUser!.id || (!x.retweetedByUserId && x.retweetedByUsername === profileUser!.username)
+            : (x.username && x.username === profileUser!.username) || x.user === profileUser!.displayName);
         setDialogs(myDialogs);
 
         const myStats = await mockDb.getUserStats(profileUser.username);
@@ -337,14 +341,20 @@ export default function ProfilePage() {
         window.location.href = '/';
     };
 
-    const handleComposeSubmit = async (text: string, id?: string, imageUrl?: string | null) => {
+    const handleComposeSubmit = async (
+        text: string,
+        id?: string,
+        imageUrl?: string | null,
+        videoData?: any,
+        movieTags?: any[]
+    ) => {
         if (id) {
-            await mockDb.updateDialog(id, text, imageUrl || undefined);
-            setDataVersion(v => v + 1);
+            // `null` intentionally clears existing image media; `undefined` leaves it unchanged.
+            await mockDb.updateDialog(id, text, imageUrl as any, videoData, movieTags);
         } else {
-            // Profile only uses this surface for editing existing Dialogs.
-            // but for editing it's needed.
+            await mockDb.createDialog(text, imageUrl || undefined, videoData, movieTags);
         }
+        setDataVersion(v => v + 1);
         setIsComposeOpen(false);
         setDialogToEdit(null);
     };
@@ -490,10 +500,7 @@ export default function ProfilePage() {
                     </nav>
                 </header>
             )}
-            <div className="mx-auto max-w-[46rem] space-y-5 px-4 pt-5 sm:px-7 sm:pt-8">
-                <div className="px-1">
-                    <h1 className="text-[1.7rem] font-black tracking-[-0.045em] sm:text-4xl">Profile</h1>
-                </div>
+            <div className="mx-auto max-w-[46rem] space-y-5 px-4 pt-4 sm:px-7 sm:pt-6">
                 {/* Profile Header */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
@@ -646,7 +653,7 @@ export default function ProfilePage() {
                         <div className="relative mb-5">
                             <div className="mb-1 flex items-start justify-between gap-3">
                                 <div className="flex min-w-0 items-start gap-2">
-                                    <h2 className="min-w-0 break-words text-xl font-black tracking-[-0.035em] text-foreground [overflow-wrap:anywhere] min-[360px]:text-2xl sm:text-3xl">{user.displayName}</h2>
+                                    <h1 className="min-w-0 break-words text-xl font-black tracking-[-0.035em] text-foreground [overflow-wrap:anywhere] min-[360px]:text-2xl sm:text-3xl">{user.displayName}</h1>
                                     <VerificationBadge reviewCount={badgeEligibleCount} type={user.verificationBadge} size={20} />
                                 </div>
 
@@ -828,18 +835,18 @@ export default function ProfilePage() {
                                                 await mockDb.toggleDialogLike(d.id);
                                                 setDataVersion(v => v + 1);
                                             }}
-                                            onRetweet={isGuest ? undefined : async () => {
-                                                await mockDb.toggleDialogRepost(d.id);
+                                            onRetweet={isGuest ? undefined : async (shouldRepost) => {
+                                                await mockDb.toggleDialogRepost(d.id, shouldRepost);
                                                 setDataVersion(v => v + 1);
                                             }}
                                             onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
                                             onUserClick={() => navigate(`/profile/${d.username}`)}
                                             onClick={isGuest ? undefined : () => setTweetDetailData(d)}
-                                            onEdit={isOwnProfile && !isGuest && !d.isPrediction ? () => {
+                                            onEdit={isOwnProfile && !isGuest && !d.isRetweet && !d.isPrediction ? () => {
                                                 setDialogToEdit(d);
                                                 setIsComposeOpen(true);
                                             } : undefined}
-                                            onDelete={isOwnProfile && !isGuest ? () => handleDeleteDialog(d.id) : undefined}
+                                            onDelete={isOwnProfile && !isGuest && !d.isRetweet ? () => handleDeleteDialog(d.id) : undefined}
                                         />
                                     );
                                 }
@@ -886,13 +893,13 @@ export default function ProfilePage() {
                                         retweetedBy={r.retweetedByUsername || r.retweetedBy}
                                         isSpoiler={r.isSpoiler}
                                         onLike={isGuest ? undefined : async () => await mockDb.toggleReviewLike(r.id)}
-                                        onRetweet={isGuest ? undefined : async () => await mockDb.toggleReviewRepost(r.id)}
+                                        onRetweet={isGuest ? undefined : async (shouldRepost) => await mockDb.toggleReviewRepost(r.id, shouldRepost)}
                                         onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview(r))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
                                         onClick={isGuest ? undefined : () => setReviewDetailData(r)}
-                                        onEdit={isOwnProfile && !isGuest ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
-                                        onDelete={isOwnProfile && !isGuest ? () => {
+                                        onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
+                                        onDelete={isOwnProfile && !isGuest && !r.isRetweet ? () => {
                                             setConfirmationModal({
                                                 isOpen: true,
                                                 title: "Delete Review",

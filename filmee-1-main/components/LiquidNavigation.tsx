@@ -59,7 +59,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
         { path: "/news", icon: NewsIcon, label: "News" },
-        { path: "/videos", icon: VideoIcon, label: "Trailers" },
+        { path: "/popular", icon: VideoIcon, label: "Popular" },
         { path: "/notifications", icon: NotificationIcon, label: "Notifications", badge: unreadCount },
         { path: "/profile", icon: ProfileIcon, label: "Profile" },
     ], [unreadCount]);
