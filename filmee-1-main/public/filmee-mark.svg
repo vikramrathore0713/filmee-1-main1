@@ -19,11 +19,8 @@
     <clipPath id="rear-clip">
       <rect x="17" y="3" width="28" height="28" rx="7"/>
     </clipPath>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="1.25" stdDeviation="1.6" flood-color="#4d35a8" flood-opacity=".3"/>
-    </filter>
   </defs>
-  <g filter="url(#shadow)">
+  <g>
     <rect x="17" y="3" width="28" height="28" rx="7" fill="url(#rear)" stroke="#a694d8" stroke-opacity=".42" stroke-width=".75"/>
     <rect x="3" y="17" width="28" height="28" rx="7" fill="url(#front)" stroke="#6e56c9" stroke-opacity=".34" stroke-width=".75"/>
     <g clip-path="url(#rear-clip)">

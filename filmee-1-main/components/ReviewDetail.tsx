@@ -396,32 +396,33 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
         <>
         <Modal isOpen={isOpen} onClose={onClose} ariaLabel="Review" className="flex h-full w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
             <ModalContent className="review-detail-surface flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-0 bg-card sm:mx-auto sm:my-auto sm:h-[92vh] sm:max-h-[92vh] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-border/70">
-                <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/75 via-black/35 to-transparent pt-[env(safe-area-inset-top)] text-white">
-                    <div className="relative flex min-h-14 items-center px-3 sm:px-4">
+                <header className="pointer-events-none relative z-30 shrink-0 border-b border-border/60 bg-card pt-[env(safe-area-inset-top)] text-foreground">
+                    <div className="grid min-h-14 grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-3 sm:px-4">
                         <Button
                             variant="ghost"
                             size="icon"
                             onClick={onClose}
                             aria-label="Close review details"
-                            className="pointer-events-auto h-11 w-11 border-white/10 bg-black/25 text-white shadow-sm backdrop-blur-md hover:border-white/15 hover:bg-black/45 hover:text-white"
+                            className="pointer-events-auto h-11 w-11 border-transparent bg-transparent text-foreground shadow-none hover:border-border hover:bg-muted/60 hover:text-foreground"
                         >
                             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                         </Button>
-                        <h2 className="pointer-events-none absolute inset-0 flex items-center justify-center text-base font-extrabold tracking-[-0.02em] text-white">Review</h2>
+                        <h2 className="pointer-events-none text-center text-base font-extrabold tracking-[-0.02em] text-foreground">Review</h2>
                         <img
                             src="/filmee-mark.svg"
                             alt="Filmee"
                             title="Original review on Filmee"
                             width="32"
                             height="32"
-                            className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 h-8 w-8 -translate-y-1/2 object-contain"
+                            className="pointer-events-none block h-8 w-8 justify-self-end object-contain"
                         />
                     </div>
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto bg-card">
                     <article className="bg-card">
-                        <section className="relative h-[clamp(16rem,38svh,23rem)] overflow-hidden bg-[radial-gradient(circle_at_30%_18%,rgba(53,215,232,0.14),transparent_34%),linear-gradient(145deg,#111b2d,#080d18_72%)] sm:aspect-video sm:h-auto" aria-label={`${localReview.movieTitle} artwork`}>
+                        <section className="relative h-[clamp(15.5rem,34svh,21rem)] bg-[radial-gradient(circle_at_30%_18%,rgba(53,215,232,0.14),transparent_34%),linear-gradient(145deg,#111b2d,#080d18_72%)] sm:aspect-video sm:h-auto" aria-label={`${localReview.movieTitle} artwork`}>
+                            <div className="absolute inset-0 overflow-hidden">
                             {heroArtwork && (
                                 <motion.img
                                     key={`${localReview.id}-${heroArtwork.source}-${heroArtwork.src}`}
@@ -438,83 +439,88 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
                                     className={`absolute inset-0 h-full w-full object-cover ${heroArtwork.source === 'poster' ? 'blur-[10px] saturate-[0.8]' : ''}`}
                                 />
                             )}
-                            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(2,6,14,0.16)_0%,rgba(2,6,14,0.2)_38%,rgba(2,6,14,0.78)_73%,var(--card)_100%)]" aria-hidden="true" />
+                            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(2,6,14,0.14)_0%,rgba(2,6,14,0.22)_42%,rgba(2,6,14,0.76)_73%,var(--card)_100%)]" aria-hidden="true" />
+                            </div>
 
-                            <button
-                                type="button"
-                                aria-label={`View ${localReview.userDisplayName}'s profile`}
-                                className="pressable absolute bottom-5 left-4 z-10 flex min-h-12 max-w-[calc(100%_-_7.5rem)] items-center gap-3 rounded-xl pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:bottom-6 sm:left-7"
-                                onClick={() => navigate(`/profile/${localReview.userUsername}`)}
-                            >
-                                <ImageWithFallback
-                                    key={`${localReview.id}-${localReview.userAvatar || 'avatar'}`}
-                                    src={localReview.userAvatar}
-                                    fallbackSrc={avatarFallback}
-                                    alt=""
-                                    className="h-11 w-11 shrink-0 rounded-full border border-white/20 bg-muted object-cover shadow-[0_6px_20px_rgba(0,0,0,0.3)]"
-                                />
-                                <span className="min-w-0">
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                        <span className="truncate text-[15px] font-extrabold tracking-[-0.015em] text-foreground">{localReview.userDisplayName}</span>
-                                        <VerificationBadge reviewCount={reviewAuthorReviewCount} type={localReview.userVerificationBadge} size={16} />
-                                    </span>
-                                    <span className="block truncate text-xs font-medium text-muted-foreground">@{localReview.userUsername}</span>
-                                </span>
-                            </button>
-                        </section>
-
-                        <section className="relative px-4 pb-2 sm:px-7">
-                            <button
-                                type="button"
-                                aria-label={`Open ${localReview.movieTitle} from poster`}
-                                className="pressable absolute right-4 top-[-4.5rem] z-10 aspect-[2/3] w-[5.25rem] overflow-hidden rounded-lg border border-white/15 bg-muted text-muted-foreground shadow-[0_18px_45px_rgba(0,0,0,0.38)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card max-[22rem]:relative max-[22rem]:right-auto max-[22rem]:top-auto max-[22rem]:mb-4 max-[22rem]:w-16 sm:right-7 sm:top-[-5.25rem] sm:w-24"
-                                onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
-                            >
-                                {!posterFailed && posterUrl ? (
-                                    <img
-                                        src={posterUrl}
-                                        alt={`${localReview.movieTitle} poster`}
-                                        fetchPriority="high"
-                                        className="h-full w-full object-cover"
-                                        onError={() => setPosterFailed(true)}
-                                    />
-                                ) : (
-                                    <span role="img" aria-label={`${localReview.movieTitle} poster unavailable`} className="flex h-full w-full items-center justify-center bg-[linear-gradient(150deg,rgba(53,215,232,0.16),rgba(124,108,255,0.13),rgba(8,13,24,0.96))] px-2 text-center text-[9px] font-bold uppercase leading-4 tracking-[0.12em] text-muted-foreground">
-                                        Artwork unavailable
-                                    </span>
-                                )}
-                            </button>
-
-                            <button
-                                type="button"
-                                aria-label={`View ${localReview.movieTitle} details`}
-                                className="pressable block min-h-[8.5rem] w-full pr-[6.5rem] pt-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary max-[22rem]:min-h-0 max-[22rem]:pr-0 max-[22rem]:pt-0 sm:min-h-[9rem] sm:pr-[7.5rem] sm:pt-5"
-                                onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
-                            >
-                                <span className="block text-[1.65rem] font-extrabold leading-[1.08] tracking-[-0.045em] text-foreground sm:text-[2rem]">
-                                    {localReview.movieTitle}
-                                    {localReview.movieYear && <span className="ml-2 whitespace-nowrap text-[0.62em] font-medium tracking-[-0.02em] text-muted-foreground">{localReview.movieYear}</span>}
-                                </span>
-                                <span className="mt-3 flex flex-wrap items-center gap-2.5">
-                                    <VerdictTag rating={localReview.rating} variant="detail" />
-                                    {(localReview.rating === 0 || localReview.rating > 4) && (
-                                        <span className="flex items-center gap-1 text-sm font-semibold text-amber-500">
-                                            <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                                            {localReview.rating}
+                            <div className="absolute inset-x-4 -bottom-4 z-10 flex items-end gap-3 sm:inset-x-7 sm:-bottom-5 sm:gap-4">
+                                <button
+                                    type="button"
+                                    aria-label={`Open ${localReview.movieTitle} from poster`}
+                                    className="pressable aspect-[2/3] w-[4.25rem] shrink-0 overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground shadow-[0_14px_34px_rgba(0,0,0,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card max-[22rem]:w-14 sm:w-20"
+                                    onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                >
+                                    {!posterFailed && posterUrl ? (
+                                        <img
+                                            src={posterUrl}
+                                            alt={`${localReview.movieTitle} poster`}
+                                            fetchPriority="high"
+                                            className="h-full w-full object-cover"
+                                            onError={() => setPosterFailed(true)}
+                                        />
+                                    ) : (
+                                        <span role="img" aria-label={`${localReview.movieTitle} poster unavailable`} className="flex h-full w-full items-center justify-center bg-[linear-gradient(150deg,rgba(53,215,232,0.16),rgba(124,108,255,0.13),rgba(8,13,24,0.96))] px-2 text-center text-[8px] font-bold uppercase leading-3 tracking-[0.1em] text-slate-400">
+                                            Artwork unavailable
                                         </span>
                                     )}
-                                </span>
-                                <span className="mt-3 block text-xs font-medium leading-5 text-muted-foreground">{reviewedLabel}</span>
-                            </button>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    aria-label={`View ${localReview.movieTitle} details`}
+                                    className="pressable min-w-0 flex-1 pb-0.5 text-left text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                >
+                                    <span className="block text-[1.45rem] font-extrabold leading-[1.08] tracking-[-0.04em] text-foreground max-[22rem]:text-xl sm:text-[1.75rem]">
+                                        {localReview.movieTitle}
+                                        {localReview.movieYear && <span className="ml-2 whitespace-nowrap text-[0.58em] font-medium tracking-[-0.02em] text-muted-foreground">{localReview.movieYear}</span>}
+                                    </span>
+                                    <span className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                                        <VerdictTag rating={localReview.rating} variant="detail" />
+                                        {(localReview.rating === 0 || localReview.rating > 4) && (
+                                            <span className="flex items-center gap-1 text-sm font-semibold text-amber-500">
+                                                <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                                                {localReview.rating}
+                                            </span>
+                                        )}
+                                    </span>
+                                </button>
+                            </div>
                         </section>
 
-                        <div className="mx-auto w-full max-w-[64ch] px-4 pb-5 sm:px-7 sm:pb-6">
+                        <section className="bg-card px-4 pb-3 pt-9 sm:px-7 sm:pb-4 sm:pt-10">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <button
+                                    type="button"
+                                    aria-label={`View ${localReview.userDisplayName}'s profile`}
+                                    className="pressable flex min-h-11 min-w-0 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    onClick={() => navigate(`/profile/${localReview.userUsername}`)}
+                                >
+                                    <ImageWithFallback
+                                        key={`${localReview.id}-${localReview.userAvatar || 'avatar'}`}
+                                        src={localReview.userAvatar}
+                                        fallbackSrc={avatarFallback}
+                                        alt=""
+                                        className="h-11 w-11 shrink-0 rounded-full border border-border bg-muted object-cover"
+                                    />
+                                    <span className="min-w-0">
+                                        <span className="flex min-w-0 items-center gap-1.5">
+                                            <span className="truncate text-[15px] font-extrabold tracking-[-0.015em] text-foreground">{localReview.userDisplayName}</span>
+                                            <VerificationBadge reviewCount={reviewAuthorReviewCount} type={localReview.userVerificationBadge} size={16} />
+                                        </span>
+                                        <span className="block truncate text-xs font-medium text-muted-foreground">@{localReview.userUsername}</span>
+                                    </span>
+                                </button>
+                                <span className="ml-auto max-w-[10rem] text-right text-[11px] font-medium leading-4 text-muted-foreground max-[22rem]:ml-14 max-[22rem]:basis-full max-[22rem]:max-w-none max-[22rem]:text-left">{reviewedLabel}</span>
+                            </div>
+                        </section>
 
+                        <div className="mx-auto w-full max-w-[60ch] px-4 pb-5 pt-2 sm:px-7 sm:pb-6 sm:pt-2">
+                        <div className="mb-6">
                         {localReview.isSpoiler && !isSpoilerRevealed ? (
                             <button
                                 type="button"
                                 aria-label="Reveal spoiler review"
-                                className="group/spoiler mb-6 flex min-h-20 w-full items-center gap-3 rounded-xl border border-violet-400/20 bg-violet-500/[0.055] px-4 py-4 text-left transition-colors duration-200 hover:border-violet-400/35 hover:bg-violet-500/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                                className="group/spoiler flex min-h-20 w-full items-center gap-3 rounded-xl border border-violet-400/20 bg-violet-500/[0.055] px-4 py-4 text-left transition-colors duration-200 hover:border-violet-400/35 hover:bg-violet-500/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                                 onClick={(event) => {
                                     event.stopPropagation();
                                     rememberSpoilerReveal(localReview.id);
@@ -534,11 +540,12 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange }: 
                                 initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
-                                className="mb-6 whitespace-pre-wrap text-[17px] font-normal leading-7 tracking-[-0.01em] text-foreground/95 sm:text-[18px] sm:leading-8"
+                                className="text-pretty whitespace-pre-wrap text-[17px] font-normal leading-7 tracking-[-0.01em] text-foreground/95 sm:text-[18px] sm:leading-8"
                             >
                                 <MentionText text={localReview.text} />
                             </motion.p>
                         )}
+                        </div>
 
                         <div className="flex max-w-sm items-center justify-between gap-3 border-y border-border/70 py-2 sm:justify-start sm:gap-5">
                             <motion.button

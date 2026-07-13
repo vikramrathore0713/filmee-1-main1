@@ -87,18 +87,36 @@ describe("ReviewDetail", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Review" });
     expect(dialog).toBeInTheDocument();
+
     const headerLogo = within(dialog).getByRole("img", { name: "Filmee" });
     expect(within(dialog).getByRole("banner")).toContainElement(headerLogo);
     expect(headerLogo).toHaveAttribute("src", "/filmee-mark.svg");
     expect(headerLogo).toHaveAttribute("width", "32");
     expect(headerLogo).toHaveAttribute("height", "32");
-    expect(
-      screen.getAllByRole("button", { name: "View The Last Horizon details" }).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByText("2026")).toBeInTheDocument();
-    expect(screen.getByText("Recommended")).toHaveClass("rounded-md", "border");
-    expect(screen.getByText(review.text)).toBeInTheDocument();
-    expect(screen.getByText(/Reviewed.*Jul.*12.*2026.*6:56.*PM/i)).toBeInTheDocument();
+
+    const artworkRegion = within(dialog).getByRole("region", {
+      name: "The Last Horizon artwork",
+    });
+    expect(artworkRegion).toContainElement(
+      within(artworkRegion).getByRole("button", {
+        name: "Open The Last Horizon from poster",
+      }),
+    );
+    expect(artworkRegion).toContainElement(
+      within(artworkRegion).getByRole("button", {
+        name: "View The Last Horizon details",
+      }),
+    );
+    expect(within(artworkRegion).getByText("2026")).toBeInTheDocument();
+    expect(within(artworkRegion).getByText("Recommended")).toBeInTheDocument();
+
+    const authorControl = within(dialog).getByRole("button", {
+      name: "View Avery Stone's profile",
+    });
+    const reviewedAt = within(dialog).getByText(/Reviewed.*Jul.*12.*2026.*6:56.*PM/i);
+    expect(artworkRegion).not.toContainElement(authorControl);
+    expect(artworkRegion).not.toContainElement(reviewedAt);
+    expect(artworkRegion).not.toContainElement(within(dialog).getByText(review.text));
     expect(screen.queryByText("Conversation")).not.toBeInTheDocument();
     expect(screen.queryByText("FILMEE REVIEW")).not.toBeInTheDocument();
   });
@@ -107,12 +125,12 @@ describe("ReviewDetail", () => {
     renderDetail();
     await screen.findByRole("dialog", { name: "Review" });
 
-    const hero = document.querySelector<HTMLImageElement>('img[alt=""]');
+    const hero = document.querySelector<HTMLImageElement>("img[data-review-hero]");
     expect(hero).toHaveAttribute("src", review.movieBackdrop);
 
     fireEvent.error(hero!);
     await waitFor(() => {
-      expect(document.querySelector<HTMLImageElement>('img[alt=""]')).toHaveAttribute(
+      expect(document.querySelector<HTMLImageElement>("img[data-review-hero]")).toHaveAttribute(
         "src",
         review.moviePoster,
       );
@@ -146,7 +164,7 @@ describe("ReviewDetail", () => {
     await user.click(await screen.findByRole("button", { name: "View Avery Stone's profile" }));
     expect(navigateMock).toHaveBeenLastCalledWith("/profile/avery");
 
-    await user.click(screen.getAllByRole("button", { name: "View The Last Horizon details" })[0]);
+    await user.click(screen.getByRole("button", { name: "View The Last Horizon details" }));
     expect(navigateMock).toHaveBeenLastCalledWith("/movie/movie-42");
   });
 
