@@ -1,14 +1,20 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { LiquidCarousel, type CarouselMovie } from '../components/LiquidCarousel';
+import {
+    LiquidCarousel,
+    type CarouselMovie,
+    type LiquidCarouselProps,
+} from '../components/LiquidCarousel';
 
-const renderCarousel = (movies: CarouselMovie[]) => render(
+const renderCarousel = (
+    movies: CarouselMovie[],
+    props: Partial<LiquidCarouselProps> = {},
+) => render(
     <MemoryRouter>
-        <LiquidCarousel movies={movies} showTrendingLabel />
+        <LiquidCarousel movies={movies} showTrendingLabel {...props} />
     </MemoryRouter>,
 );
 
@@ -22,13 +28,29 @@ const baseMovie: CarouselMovie = {
     backdrop: '/first-backdrop.jpg',
 };
 
+const secondMovie: CarouselMovie = {
+    ...baseMovie,
+    id: 202,
+    title: 'Second Feature',
+    poster: '/second-poster.jpg',
+    image: '/second-fallback.jpg',
+    backdrop: '/second-backdrop.jpg',
+};
+
+const installPointerCaptureStubs = (element: HTMLElement) => {
+    Object.defineProperties(element, {
+        setPointerCapture: { configurable: true, value: vi.fn() },
+        hasPointerCapture: { configurable: true, value: vi.fn(() => true) },
+        releasePointerCapture: { configurable: true, value: vi.fn() },
+    });
+};
+
 describe('LiquidCarousel', () => {
-    it('formats the movie score as a percentage without star or TMDB copy', () => {
+    it('shows a bare percentage with an accessible viewer-score label', () => {
         const { container } = renderCarousel([baseMovie]);
 
-        expect(screen.getByText('87%')).toBeInTheDocument();
-        expect(screen.getByLabelText('Movie score 87 percent')).toBeInTheDocument();
-        expect(screen.queryByText(/tmdb/i)).not.toBeInTheDocument();
+        const score = screen.getByLabelText('Viewer score 87 percent');
+        expect(score).toHaveTextContent('87%');
         expect(container).not.toHaveTextContent(String.fromCodePoint(0x2605));
     });
 
@@ -59,7 +81,7 @@ describe('LiquidCarousel', () => {
 
     it('falls back through the poster candidates when an image cannot load', async () => {
         const { container } = renderCarousel([baseMovie]);
-        const getPoster = () => container.querySelector('img:not([aria-hidden="true"])');
+        const getPoster = () => container.querySelector('img');
 
         expect(getPoster()).toHaveAttribute('src', '/first-poster.jpg');
         fireEvent.error(getPoster()!);
@@ -74,48 +96,153 @@ describe('LiquidCarousel', () => {
         });
     });
 
-    it('renders one full-width movie card without labels, a visible counter, or a next-card peek', () => {
-        const secondMovie: CarouselMovie = {
-            ...baseMovie,
-            id: 202,
-            title: 'Second Feature',
-            poster: '/second-poster.jpg',
-            backdrop: '/second-backdrop.jpg',
-        };
+    it('renders a compact full-pill filmstrip while exposing only the active slide by role', () => {
         const { container } = renderCarousel([baseMovie, secondMovie]);
 
-        const activeCard = screen.getByRole('button', { name: 'Open First Feature' });
-        expect(activeCard).toHaveClass('w-full');
+        const carousel = screen.getByRole('region', { name: 'Trending movies' });
+        expect(carousel).toHaveAttribute('aria-roledescription', 'carousel');
+        expect(carousel).toHaveClass('h-[5.5rem]', 'sm:h-24');
+
+        const activeSlide = screen.getByRole('button', { name: 'Open First Feature' });
+        expect(activeSlide).toHaveAttribute('aria-hidden', 'false');
+        expect(within(activeSlide).getByText('Trending')).toBeInTheDocument();
+        expect(within(activeSlide).getByText('1/2')).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(1);
         expect(screen.queryByRole('button', { name: 'Open Second Feature' })).not.toBeInTheDocument();
-        expect(screen.queryByText('Second Feature')).not.toBeInTheDocument();
-        expect(container.querySelector('img[src="/second-backdrop.jpg"]')).not.toBeInTheDocument();
-        expect(screen.queryByText(/trending now|coming soon/i)).not.toBeInTheDocument();
-        expect(screen.queryByText('1 / 2')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /preview next|peek/i })).not.toBeInTheDocument();
+
+        const adjacentSlide = container.querySelector<HTMLButtonElement>('button[aria-label="Open Second Feature"]');
+        expect(adjacentSlide).toBeInTheDocument();
+        expect(adjacentSlide).toHaveAttribute('aria-hidden', 'true');
+        expect(adjacentSlide).toHaveAttribute('tabindex', '-1');
+        expect(container.querySelector('img[src="/second-poster.jpg"]')).toBeInTheDocument();
+
+        expect(screen.queryByRole('button', { name: /play|pause|next|previous/i })).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Movie 1 of 2')).toBeInTheDocument();
     });
 
-    it('provides accessible previous and next controls that change the active movie', async () => {
-        const user = userEvent.setup();
-        const secondMovie: CarouselMovie = {
-            ...baseMovie,
-            id: 202,
-            title: 'Second Feature',
-        };
+    it('advances after 3800ms and stays still while the filmstrip is hovered', () => {
+        Object.defineProperty(window, 'requestAnimationFrame', {
+            configurable: true,
+            writable: true,
+            value: window.requestAnimationFrame,
+        });
+        vi.useFakeTimers();
+        try {
+            renderCarousel([baseMovie, secondMovie]);
 
+            const carousel = screen.getByRole('region', { name: 'Trending movies' });
+            expect(carousel).toHaveAttribute('data-autoplay', 'running');
+
+            act(() => vi.advanceTimersByTime(3799));
+            expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
+            expect(within(screen.getByRole('button', { name: 'Open First Feature' })).getByText('1/2')).toBeInTheDocument();
+
+            act(() => vi.advanceTimersByTime(1));
+            const secondSlide = screen.getByRole('button', { name: 'Open Second Feature' });
+            expect(within(secondSlide).getByText('2/2')).toBeInTheDocument();
+
+            fireEvent.mouseEnter(carousel);
+            expect(carousel).toHaveAttribute('data-autoplay', 'paused');
+            expect(screen.getByLabelText('Movie 2 of 2')).toHaveAttribute('aria-live', 'polite');
+
+            act(() => vi.advanceTimersByTime(3800));
+            expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+
+            fireEvent.mouseLeave(carousel);
+            expect(carousel).toHaveAttribute('data-autoplay', 'running');
+
+            act(() => vi.advanceTimersByTime(3800));
+            expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
+            expect(within(screen.getByRole('button', { name: 'Open First Feature' })).getByText('1/2')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('supports right and left arrow keys from the focused movie', () => {
         renderCarousel([baseMovie, secondMovie]);
 
-        const previousButton = screen.getByRole('button', { name: 'Previous movie' });
-        const nextButton = screen.getByRole('button', { name: 'Next movie' });
-        expect(previousButton).toBeEnabled();
-        expect(nextButton).toBeEnabled();
+        const firstMovie = screen.getByRole('button', { name: 'Open First Feature' });
+        firstMovie.focus();
+        fireEvent.keyDown(firstMovie, { key: 'ArrowRight' });
 
-        await user.click(nextButton);
-        expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+        const secondMovieButton = screen.getByRole('button', { name: 'Open Second Feature' });
+        expect(secondMovieButton).toBeInTheDocument();
+        expect(within(secondMovieButton).getByText('2/2')).toBeInTheDocument();
         expect(screen.getByLabelText('Movie 2 of 2')).toBeInTheDocument();
 
-        await user.click(previousButton);
-        expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
-        expect(screen.getByLabelText('Movie 1 of 2')).toBeInTheDocument();
+        fireEvent.keyDown(secondMovieButton, { key: 'ArrowLeft' });
+        const activeFirstMovie = screen.getByRole('button', { name: 'Open First Feature' });
+        expect(activeFirstMovie).toBeInTheDocument();
+        expect(within(activeFirstMovie).getByText('1/2')).toBeInTheDocument();
+    });
+
+    it('passes the active movie to the click callback', () => {
+        const onMovieClick = vi.fn();
+        renderCarousel([baseMovie], { onMovieClick });
+
+        const activeMovie = screen.getByRole('button', { name: 'Open First Feature' });
+        fireEvent.click(activeMovie);
+
+        expect(onMovieClick).toHaveBeenCalledOnce();
+        expect(onMovieClick).toHaveBeenCalledWith(baseMovie);
+    });
+
+    it('swipes to the next trend and suppresses the click produced by that drag', () => {
+        const onMovieClick = vi.fn();
+        renderCarousel([baseMovie, secondMovie], { onMovieClick });
+
+        const firstMovie = screen.getByRole('button', { name: 'Open First Feature' });
+        installPointerCaptureStubs(firstMovie);
+
+        fireEvent.pointerDown(firstMovie, {
+            pointerId: 1,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: 180,
+            clientY: 20,
+        });
+        fireEvent.pointerMove(firstMovie, {
+            pointerId: 1,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: 90,
+            clientY: 22,
+        });
+        fireEvent.pointerUp(firstMovie, {
+            pointerId: 1,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: 90,
+            clientY: 22,
+        });
+
+        const activeMovie = screen.getByRole('button', { name: 'Open Second Feature' });
+        expect(screen.getByLabelText('Movie 2 of 2')).toBeInTheDocument();
+
+        fireEvent.click(activeMovie);
+        expect(onMovieClick).not.toHaveBeenCalled();
+
+        fireEvent.click(activeMovie);
+        expect(onMovieClick).toHaveBeenCalledOnce();
+        expect(onMovieClick).toHaveBeenCalledWith(secondMovie);
+    });
+
+    it('keeps loading and error states compact and retries after an error', () => {
+        const onRetry = vi.fn();
+        const { rerender } = renderCarousel([], { isLoading: true });
+
+        expect(screen.getByRole('status', { name: 'Loading trending movies' }))
+            .toHaveClass('h-[5.5rem]', 'sm:h-24');
+
+        rerender(
+            <MemoryRouter>
+                <LiquidCarousel movies={[]} showTrendingLabel error onRetry={onRetry} />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole('alert')).toHaveClass('h-[5.5rem]', 'sm:h-24');
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(onRetry).toHaveBeenCalledOnce();
     });
 });

@@ -238,6 +238,13 @@
     max-height: 100% !important;
   }
 
+  @media (min-width: 40rem) {
+    .modal-viewport [data-fullscreen="true"] .review-detail-surface {
+      height: 92vh !important;
+      max-height: 92vh !important;
+    }
+  }
+
   .conversation-composer-backdrop {
     background: rgba(5, 6, 10, 0.58);
     -webkit-backdrop-filter: none;

@@ -542,7 +542,7 @@ export default function Home() {
         <h1 className="sr-only">Home</h1>
 
         {/* Trending Section */}
-        <section aria-label="Trending films" className="mb-8">
+        <section aria-label="Trending films" className="mb-4 sm:mb-5">
           <LiquidCarousel
             movies={trendingWithReviews}
             showTrendingLabel

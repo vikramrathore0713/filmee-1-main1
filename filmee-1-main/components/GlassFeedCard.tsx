@@ -412,20 +412,20 @@ export function GlassFeedCard({
                             ) : movie ? (
                                 <div className="w-full">
                                     {/* Movie identity leads the review on every viewport. */}
-                                    <button
-                                        type="button"
-                                        aria-label={`Open ${movie.title}`}
-                                        className="pressable group/movie mb-4 block w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                        onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
-                                    >
+                                    <div className="group/movie mb-4 w-full rounded-xl">
                                         <div className="flex min-h-[5rem] items-center gap-3 sm:mb-3 sm:min-h-0">
-                                            <div className="poster-depth aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted sm:hidden">
+                                            <button
+                                                type="button"
+                                                aria-label={`Open ${movie.title}`}
+                                                className="pressable poster-depth aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
+                                                onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
+                                            >
                                                 <ImageWithFallback
                                                     src={movie.poster}
-                                                    alt=""
+                                                    alt={`${movie.title} poster`}
                                                     className="h-full w-full object-cover"
                                                 />
-                                            </div>
+                                            </button>
                                             <div className="min-w-0 flex-1">
                                                 <div className="min-w-0">
                                                     <h4 className="text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-xl">{movie.title}</h4>
@@ -444,7 +444,7 @@ export function GlassFeedCard({
                                                 className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/movie:scale-[1.025]"
                                             />
                                         </div>
-                                    </button>
+                                    </div>
 
                                     <p className="mb-4 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90 sm:text-base sm:leading-7">
                                         <ExpandableText text={content} movieTags={movieTags} wordLimit={55} />
