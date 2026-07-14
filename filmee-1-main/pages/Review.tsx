@@ -8,6 +8,8 @@ import { ReviewComposerSurface } from '../components/ReviewComposerSurface';
 import { Button } from '../components/ui';
 import { DEFAULT_AVATAR, mockDb } from '../mockDb';
 import { Movie, Review as ReviewType, User } from '../types';
+import { draftStore } from '../utils/draftStore';
+import { navigateBackOrHome } from '../utils/navigation';
 
 type ReviewDraft = {
     rating: number;
@@ -17,11 +19,11 @@ type ReviewDraft = {
 
 type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
 
-const getDraftKey = (movie: Movie) => `filmee:review-draft:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
+const getDraftKey = (movie: Movie) => `review:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
 
 const readDraft = (key: string): ReviewDraft | null => {
     try {
-        const parsed = JSON.parse(sessionStorage.getItem(key) || 'null') as Partial<ReviewDraft> | null;
+        const parsed = draftStore.read<Partial<ReviewDraft>>(key);
         if (!parsed || typeof parsed.text !== 'string') return null;
 
         return {
@@ -37,7 +39,7 @@ const readDraft = (key: string): ReviewDraft | null => {
 const removeDraft = (key: string | null) => {
     if (!key) return;
     try {
-        sessionStorage.removeItem(key);
+        draftStore.remove(key);
     } catch {
         // Storage can be unavailable in privacy-restricted browsers.
     }
@@ -96,9 +98,9 @@ export default function Review() {
 
         try {
             if (!text && rating === 0 && !isSpoiler) {
-                sessionStorage.removeItem(draftKey);
+                draftStore.remove(draftKey);
             } else {
-                sessionStorage.setItem(draftKey, JSON.stringify({ text, rating, isSpoiler } satisfies ReviewDraft));
+                draftStore.write(draftKey, { text, rating, isSpoiler } satisfies ReviewDraft);
             }
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.
@@ -149,12 +151,12 @@ export default function Review() {
             setShowDiscardConfirmation(true);
             return;
         }
-        navigate(-1);
+        navigateBackOrHome(navigate);
     };
 
     const handleDiscard = () => {
         removeDraft(draftKey);
-        navigate(-1);
+        navigateBackOrHome(navigate);
     };
 
     const handleSubmit = async () => {
@@ -215,7 +217,7 @@ export default function Review() {
         await new Promise<void>((resolve) => {
             successTimerRef.current = window.setTimeout(resolve, prefersReducedMotion ? 450 : 750);
         });
-        navigate(-1);
+        navigateBackOrHome(navigate);
     };
 
     const displayMovie = reviewToEdit

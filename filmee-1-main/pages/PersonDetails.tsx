@@ -5,6 +5,7 @@ import { Badge, Button } from '../components/ui';
 import { Person } from '../types';
 import { TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
+import { navigateBackOrHome } from '../utils/navigation';
 
 interface FullPersonDetails extends Person {
     combined_credits?: {
@@ -59,7 +60,7 @@ export default function PersonDetails() {
                         <RefreshCw className="w-4 h-4" />
                         Retry
                     </Button>
-                    <Button variant="ghost" onClick={() => navigate(-1)} className="mt-2">
+                    <Button variant="ghost" onClick={() => navigateBackOrHome(navigate)} className="mt-2">
                         Go Back
                     </Button>
                 </div>
@@ -100,7 +101,7 @@ export default function PersonDetails() {
                         size="icon"
                         aria-label="Go back"
                         className="border border-white/10 bg-black/35 text-white hover:bg-black/60"
-                        onClick={() => navigate(-1)}
+                        onClick={() => navigateBackOrHome(navigate)}
                     >
                         <ArrowLeft className="w-6 h-6" />
                     </Button>

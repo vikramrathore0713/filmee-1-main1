@@ -19,6 +19,7 @@ import { Dialog, Movie, MovieTag, Review, User } from '../types';
 import { MovieTagAutocomplete } from './MovieTagAutocomplete';
 import { ReviewComposerSurface } from './ReviewComposerSurface';
 import { fetchTMDB } from '../services/tmdbService';
+import { draftStore } from '../utils/draftStore';
 
 interface DialogVideoData {
     videoUrl: string | null;
@@ -41,6 +42,19 @@ interface ComposeDialogProps {
 }
 
 type ComposeKind = 'dialog' | 'review';
+
+interface ComposeDraft {
+    composeKind: ComposeKind | null;
+    text: string;
+    movieTags: MovieTag[];
+    reviewMovie: Movie | null;
+    reviewMovieQuery: string;
+    reviewRating: number;
+    reviewText: string;
+    reviewIsSpoiler: boolean;
+}
+
+const COMPOSE_DRAFT_KEY = 'compose:new';
 
 export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit }: ComposeDialogProps) {
     const prefersReducedMotion = useReducedMotion();
@@ -88,6 +102,8 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     useEffect(() => {
         if (!isOpen) return;
 
+        const recoveredDraft = dialogToEdit ? null : draftStore.read<ComposeDraft>(COMPOSE_DRAFT_KEY);
+
         setError('');
         setIsPlaying(false);
         setImageFile(null);
@@ -96,12 +112,12 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         setShowMovieAutocomplete(false);
         setMovieSearchQuery('');
         setTagStartPosition(null);
-        setComposeKind(dialogToEdit ? 'dialog' : null);
-        setReviewMovieQuery('');
-        setReviewMovie(null);
-        setReviewRating(0);
-        setReviewText('');
-        setReviewIsSpoiler(false);
+        setComposeKind(dialogToEdit ? 'dialog' : recoveredDraft?.composeKind || null);
+        setReviewMovieQuery(recoveredDraft?.reviewMovieQuery || '');
+        setReviewMovie(recoveredDraft?.reviewMovie || null);
+        setReviewRating(recoveredDraft?.reviewRating || 0);
+        setReviewText(recoveredDraft?.reviewText || '');
+        setReviewIsSpoiler(recoveredDraft?.reviewIsSpoiler || false);
         setExistingReview(null);
         setReviewLookupPending(false);
 
@@ -113,12 +129,12 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             setTrimEnd(dialogToEdit.videoEndTime || 0);
             setMovieTags(dialogToEdit.movieTags || []);
         } else {
-            setText('');
+            setText(recoveredDraft?.text || '');
             setImagePreview(null);
             setVideoPreview(null);
             setTrimStart(0);
             setTrimEnd(0);
-            setMovieTags([]);
+            setMovieTags(recoveredDraft?.movieTags || []);
         }
 
         let isActive = true;
@@ -138,6 +154,47 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             cancelAnimationFrame(focusFrame);
         };
     }, [dialogToEdit, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen || dialogToEdit || isUploading) return;
+
+        const hasDraftContent = Boolean(
+            text.trim()
+            || movieTags.length
+            || reviewMovie
+            || reviewMovieQuery.trim()
+            || reviewRating
+            || reviewText.trim()
+            || reviewIsSpoiler,
+        );
+        if (!hasDraftContent) {
+            draftStore.remove(COMPOSE_DRAFT_KEY);
+            return;
+        }
+
+        draftStore.write<ComposeDraft>(COMPOSE_DRAFT_KEY, {
+            composeKind,
+            text: text.slice(0, 3000),
+            movieTags,
+            reviewMovie,
+            reviewMovieQuery,
+            reviewRating,
+            reviewText: reviewText.slice(0, 3000),
+            reviewIsSpoiler,
+        });
+    }, [
+        composeKind,
+        dialogToEdit,
+        isOpen,
+        isUploading,
+        movieTags,
+        reviewIsSpoiler,
+        reviewMovie,
+        reviewMovieQuery,
+        reviewRating,
+        reviewText,
+        text,
+    ]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -443,6 +500,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                 setReviewRating(0);
                 setReviewText('');
                 setReviewIsSpoiler(false);
+                draftStore.remove(COMPOSE_DRAFT_KEY);
                 onClose();
                 return;
             }
@@ -486,6 +544,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             setVideoFile(null);
             setVideoPreview(null);
             setMovieTags([]);
+            if (!dialogToEdit) draftStore.remove(COMPOSE_DRAFT_KEY);
             if (fileInputRef.current) fileInputRef.current.value = '';
             if (videoInputRef.current) videoInputRef.current.value = '';
             onClose();

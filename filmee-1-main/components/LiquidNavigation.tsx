@@ -32,9 +32,9 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                 const user = await mockDb.getMe();
                 if (!user || disposed) return;
 
-                unsubscribe = mockDb.subscribeToNotifications(user.id, (notifications) => {
+                unsubscribe = mockDb.subscribeToUnreadNotificationCount(user.id, (count) => {
                     if (!disposed) {
-                        setUnreadCount(notifications.filter(notification => !notification.read).length);
+                        setUnreadCount(count);
                     }
                 });
             } catch (error) {

@@ -10,7 +10,6 @@ import { TweetButton } from "../components/TweetButton";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
-import { ReviewDetail } from "../components/ReviewDetail";
 import {
   ConversationComposer,
   conversationTargetFromDialog,
@@ -24,10 +23,37 @@ import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, 
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { applyFeedDiversity, dedupeCanonicalFeedItems } from "../utils/feedDiversityUtils";
+import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 
 const TRENDING_TARGET_COUNT = 10;
 const TRENDING_MINIMUM_COUNT = 5;
 const FEED_BATCH_SIZE = 20;
+
+const mergeFeedSource = <T extends { id: string; createdAt: string }>(current: T[], incoming: T[]): T[] => {
+  const byId = new Map(current.map((item) => [item.id, item]));
+  incoming.forEach((item) => byId.set(item.id, item));
+  return Array.from(byId.values()).sort((a, b) => (
+    b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+  ));
+};
+
+const updateVisibleFeedSource = <T extends { id: string; createdAt: string }>(
+  current: T[],
+  liveWindow: T[],
+  paged: T[],
+): T[] => {
+  const liveById = new Map(liveWindow.map((item) => [item.id, item]));
+  return mergeFeedSource(current.map((item) => liveById.get(item.id) || item), paged);
+};
+
+const buildHomeFeed = (dialogs: Dialog[], reviews: Review[]): FeedItem[] => {
+  const dialogItems: FeedItem[] = dialogs.map((payload) => ({ type: 'dialog', id: payload.id, payload }));
+  const reviewItems: FeedItem[] = reviews.map((payload) => ({ type: 'review_real', id: payload.id, payload }));
+  const sorted = [...dialogItems, ...reviewItems].sort((a, b) => (
+    String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || ''))
+  ));
+  return applyFeedDiversity(dedupeCanonicalFeedItems(sorted), 2);
+};
 
 const normalizeTrendingMovies = (results: unknown): CarouselMovie[] => {
   if (!Array.isArray(results)) return [];
@@ -101,6 +127,14 @@ export default function Home() {
   const [loading, setLoading] = useState(!hasCachedData);
   const [error, setError] = useState(false);
   const [feedRetryKey, setFeedRetryKey] = useState(0);
+  const [feedUserId, setFeedUserId] = useState<string | null>(null);
+  const [hasMoreDialogs, setHasMoreDialogs] = useState(false);
+  const [hasMoreReviews, setHasMoreReviews] = useState(false);
+  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
+  const [newPostCount, setNewPostCount] = useState(0);
+  const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(cachedData.savedAt);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [canPersistFeed, setCanPersistFeed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [userSearchResults, setUserSearchResults] = useState<User[]>([]);
@@ -113,10 +147,6 @@ export default function Home() {
   // New state for TweetDetail
   const [selectedTweet, setSelectedTweet] = useState<Dialog | null>(null);
   const [isTweetDetailOpen, setIsTweetDetailOpen] = useState(false);
-
-  // New state for ReviewDetail
-  const [selectedReview, setSelectedReview] = useState<Review | null>(null);
-  const [isReviewDetailOpen, setIsReviewDetailOpen] = useState(false);
 
   // New state for Review Editing
   const [reviewToEdit, setReviewToEdit] = useState<Review | null>(null);
@@ -137,6 +167,24 @@ export default function Home() {
   // Feed Management - initialize from cache if available
   const [realDialogs, setRealDialogs] = useState<Dialog[]>(cachedData.dialogs);
   const [realReviews, setRealReviews] = useState<Review[]>(cachedData.reviews);
+  const pagedDialogsRef = React.useRef<Dialog[]>([]);
+  const pagedReviewsRef = React.useRef<Review[]>([]);
+  const liveDialogsRef = React.useRef<Dialog[]>([]);
+  const liveReviewsRef = React.useRef<Review[]>([]);
+  const pendingDialogsRef = React.useRef<Dialog[]>([]);
+  const pendingReviewsRef = React.useRef<Review[]>([]);
+  const acceptedDialogsRef = React.useRef(false);
+  const acceptedReviewsRef = React.useRef(false);
+  const isNearTopRef = React.useRef(true);
+  const hydratedCacheRef = React.useRef(false);
+  const lastRevalidationAtRef = React.useRef(0);
+  const visibleAuthorUsernames = useMemo(() => Array.from(new Set(feed
+    .slice(0, visibleFeedCount)
+    .map((item) => item.type === 'dialog'
+      ? (item.payload as Dialog).username
+      : (item.payload as Review).userUsername)
+    .filter((username): username is string => Boolean(username)))), [feed, visibleFeedCount]);
+  const visibleAuthorKey = visibleAuthorUsernames.join('\u0000');
 
   const trendingWithReviews = useMemo(() => {
     const reviewsByMovie = new Map<string, Review[]>();
@@ -177,8 +225,37 @@ export default function Home() {
       const user = await mockDb.getMe();
       if (!user) navigate('/');
       else {
-        // Always load current movie trends; feed data may be restored from cache.
-        // Feed data will be restored from cache if available
+        setCanPersistFeed(false);
+        acceptedDialogsRef.current = false;
+        acceptedReviewsRef.current = false;
+        liveDialogsRef.current = [];
+        liveReviewsRef.current = [];
+        pendingDialogsRef.current = [];
+        pendingReviewsRef.current = [];
+        pagedDialogsRef.current = [];
+        pagedReviewsRef.current = [];
+        setNewPostCount(0);
+        const restored = await homeFeedStore.hydrate(user.id);
+        homeFeedStore.setActiveUser(user.id);
+        hydratedCacheRef.current = Boolean(restored);
+        if (restored) {
+          setRealDialogs(restored.dialogs);
+          setRealReviews(restored.reviews);
+          setFeed(buildHomeFeed(restored.dialogs, restored.reviews));
+          setCachedSavedAt(restored.savedAt);
+          setLoading(false);
+        } else {
+          // `homeFeedStore` keeps a tiny in-memory mirror for fast remounts. If
+          // this account has no valid record, clear the rendered mirror before
+          // opening listeners so a rapid account switch cannot flash another
+          // account's activity while the first network snapshot is pending.
+          setRealDialogs([]);
+          setRealReviews([]);
+          setFeed([]);
+          setCachedSavedAt(null);
+          setLoading(true);
+        }
+        setFeedUserId(user.id);
         loadData();
       }
     };
@@ -193,6 +270,7 @@ export default function Home() {
 
     const handleScroll = () => {
       lastScrollY = window.scrollY;
+      isNearTopRef.current = lastScrollY <= 240;
       hasScrolledInSession = true;
       // Save immediately on each scroll
       homeFeedStore.saveScrollPosition(lastScrollY);
@@ -213,10 +291,12 @@ export default function Home() {
 
   // Scroll persistence: save feed data whenever it changes
   useEffect(() => {
-    if (feed.length > 0) {
+    if (feedUserId && canPersistFeed && !loading) {
+      homeFeedStore.setActiveUser(feedUserId);
       homeFeedStore.saveFeed(feed, realDialogs, realReviews);
+      setCachedSavedAt(Date.now());
     }
-  }, [feed, realDialogs, realReviews]);
+  }, [canPersistFeed, feed, feedUserId, loading, realDialogs, realReviews]);
 
   useEffect(() => {
     setVisibleFeedCount((count) => Math.max(FEED_BATCH_SIZE, Math.min(count, Math.max(feed.length, FEED_BATCH_SIZE))));
@@ -248,11 +328,7 @@ export default function Home() {
             setIsTweetDetailOpen(true);
           }
         } else if (state.openPostType === 'review') {
-          const review = await mockDb.getReview(state.openPostId);
-          if (review) {
-            setSelectedReview(review);
-            setIsReviewDetailOpen(true);
-          }
+          navigate(`/review/${encodeURIComponent(state.openPostId)}`);
         } else {
           // Fallback: Try dialog first, then review
           const dialog = await mockDb.getDialog(state.openPostId);
@@ -262,8 +338,7 @@ export default function Home() {
           } else {
             const review = await mockDb.getReview(state.openPostId);
             if (review) {
-              setSelectedReview(review);
-              setIsReviewDetailOpen(true);
+              navigate(getReviewPath(review));
             }
           }
         }
@@ -274,12 +349,77 @@ export default function Home() {
   }, [location]);
 
   useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!feedUserId) return;
+    lastRevalidationAtRef.current = navigator.onLine ? Date.now() : 0;
+
+    const revalidate = (force = false) => {
+      if (!navigator.onLine || document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastRevalidationAtRef.current < 15_000) return;
+      lastRevalidationAtRef.current = now;
+      setError(false);
+      setFeedRetryKey((key) => key + 1);
+    };
+    const handleRestored = () => revalidate(true);
+    const handleFocus = () => revalidate(false);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') revalidate(false);
+    };
+
+    window.addEventListener('filmee:network-restored', handleRestored);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('filmee:network-restored', handleRestored);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [feedUserId]);
+
+  const clearPendingPosts = () => {
+    pendingDialogsRef.current = [];
+    pendingReviewsRef.current = [];
+    setNewPostCount(0);
+  };
+
+  const revealLatestPosts = (scrollToTop: boolean) => {
+    if (acceptedDialogsRef.current) {
+      setRealDialogs(mergeFeedSource(
+        [...liveDialogsRef.current, ...pendingDialogsRef.current],
+        pagedDialogsRef.current,
+      ));
+    }
+    if (acceptedReviewsRef.current) {
+      setRealReviews(mergeFeedSource(
+        [...liveReviewsRef.current, ...pendingReviewsRef.current],
+        pagedReviewsRef.current,
+      ));
+    }
+    clearPendingPosts();
+    if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!feedUserId) return;
+
     // Track if we've received the first real data from subscriptions
     let hasReceivedDialogs = false;
     let hasReceivedReviews = false;
     let dialogsSettled = false;
     let reviewsSettled = false;
     let failedSources = 0;
+    let active = true;
 
     const settleSource = (source: 'dialogs' | 'reviews', failed = false) => {
       if (source === 'dialogs') {
@@ -294,72 +434,124 @@ export default function Home() {
 
       if (dialogsSettled && reviewsSettled) {
         setLoading(false);
+        if (failedSources === 0 || (!hydratedCacheRef.current && failedSources < 2)) {
+          setCanPersistFeed(true);
+        }
         // Keep any cached feed usable if the network is temporarily unavailable.
         setError(failedSources === 2 && !homeFeedStore.hasCachedData());
       }
     };
 
     const unsub1 = mockDb.subscribeToDialogs((dialogs) => {
-      // Only update if we receive actual data, or if this isn't our first callback
-      // This prevents empty arrays from overwriting cached data on subscription init
-      if (dialogs.length > 0 || hasReceivedDialogs) {
-        setRealDialogs(dialogs);
+      if (!active) return;
+      const firstNetworkSnapshot = !acceptedDialogsRef.current;
+      const previousIds = new Set(liveDialogsRef.current.map((dialog) => dialog.id));
+      const newDialogs = firstNetworkSnapshot ? [] : dialogs.filter((dialog) => !previousIds.has(dialog.id));
+      liveDialogsRef.current = dialogs;
+      acceptedDialogsRef.current = true;
+
+      if (firstNetworkSnapshot || isNearTopRef.current) {
+        setRealDialogs(mergeFeedSource(dialogs, pagedDialogsRef.current));
+        if (isNearTopRef.current && (pendingDialogsRef.current.length > 0 || pendingReviewsRef.current.length > 0)) {
+          revealLatestPosts(false);
+        }
+      } else {
+        const pendingIds = new Set(pendingDialogsRef.current.map((dialog) => dialog.id));
+        const pendingUpdates = dialogs.filter((dialog) => pendingIds.has(dialog.id));
+        pendingDialogsRef.current = mergeFeedSource(pendingDialogsRef.current, [...newDialogs, ...pendingUpdates]);
+        setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
+        setRealDialogs((current) => updateVisibleFeedSource(current, dialogs, pagedDialogsRef.current));
       }
+      setHasMoreDialogs(dialogs.length === 30);
       hasReceivedDialogs = true;
       settleSource('dialogs');
     }, () => settleSource('dialogs', true));
 
     const unsub2 = mockDb.subscribeToReviews((reviews) => {
-      if (reviews.length > 0 || hasReceivedReviews) {
-        setRealReviews(reviews);
+      if (!active) return;
+      const firstNetworkSnapshot = !acceptedReviewsRef.current;
+      const previousIds = new Set(liveReviewsRef.current.map((review) => review.id));
+      const newReviews = firstNetworkSnapshot ? [] : reviews.filter((review) => !previousIds.has(review.id));
+      liveReviewsRef.current = reviews;
+      acceptedReviewsRef.current = true;
+
+      if (firstNetworkSnapshot || isNearTopRef.current) {
+        setRealReviews(mergeFeedSource(reviews, pagedReviewsRef.current));
+        if (isNearTopRef.current && (pendingDialogsRef.current.length > 0 || pendingReviewsRef.current.length > 0)) {
+          revealLatestPosts(false);
+        }
+      } else {
+        const pendingIds = new Set(pendingReviewsRef.current.map((review) => review.id));
+        const pendingUpdates = reviews.filter((review) => pendingIds.has(review.id));
+        pendingReviewsRef.current = mergeFeedSource(pendingReviewsRef.current, [...newReviews, ...pendingUpdates]);
+        setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
+        setRealReviews((current) => updateVisibleFeedSource(current, reviews, pagedReviewsRef.current));
       }
+      setHasMoreReviews(reviews.length === 30);
       hasReceivedReviews = true;
       settleSource('reviews');
     }, () => settleSource('reviews', true));
 
-    return () => { unsub1(); unsub2(); };
-  }, [feedRetryKey]);
+    return () => { active = false; unsub1(); unsub2(); };
+  }, [feedRetryKey, feedUserId]);
 
   useEffect(() => {
     const loadReviewCounts = async () => {
-      // Collect usernames from both reviews AND dialogs
-      const reviewUsernames = realReviews.map(r => r.userUsername).filter((u): u is string => !!u);
-      const dialogUsernames = realDialogs.map(d => d.username).filter((u): u is string => !!u);
-      const usernames = [...new Set([...reviewUsernames, ...dialogUsernames])];
-
-      const counts: Record<string, number> = {};
-      await Promise.all(
-        usernames.map(async (username) => {
-          try {
-            // Use badge-eligible count (max 5 reviews/day count toward badges)
-            const count = await mockDb.getBadgeEligibleReviewCount(username as string);
-            counts[username as string] = count;
-          } catch (e) { }
-        })
-      );
-      setUserReviewCounts(counts);
+      // Keep initial Home within the 75-document budget: the two live feed
+      // windows use 60 reads, leaving room for auth and at most 12 authors.
+      const missingUsernames = visibleAuthorUsernames
+        .filter((username) => !(username in userReviewCounts))
+        .slice(0, 12);
+      if (missingUsernames.length === 0) return;
+      try {
+        const counts = await mockDb.getBadgeEligibleReviewCounts(missingUsernames);
+        setUserReviewCounts((current) => ({ ...current, ...counts }));
+      } catch {
+        // Stored badge values remain available while the batch lookup is offline.
+      }
     };
-    if (realReviews.length > 0 || realDialogs.length > 0) {
+    if (visibleAuthorUsernames.length > 0) {
       loadReviewCounts();
     }
-  }, [realReviews, realDialogs]);
+  }, [visibleAuthorKey]);
 
   useEffect(() => {
-    const dItems: FeedItem[] = realDialogs.map(d => ({ type: 'dialog', id: d.id, payload: d }));
-    const rItems: FeedItem[] = realReviews.map(r => ({ type: 'review_real', id: r.id, payload: r }));
-    const all = [...dItems, ...rItems];
-    all.sort((a, b) => {
-      const dateA = a.payload.createdAt || '';
-      const dateB = b.payload.createdAt || '';
-      if (dateA > dateB) return -1;
-      if (dateA < dateB) return 1;
-      return 0;
-    });
-    // A repost and its original represent one canonical timeline item. Since the
-    // list is newest-first, a fresh repost wrapper wins and keeps its attribution.
-    const diverseFeed = applyFeedDiversity(dedupeCanonicalFeedItems(all), 2);
-    setFeed(diverseFeed);
+    setFeed(buildHomeFeed(realDialogs, realReviews));
   }, [realDialogs, realReviews]);
+
+  const loadMoreActivity = async () => {
+    if (visibleFeedCount < feed.length) {
+      setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, feed.length));
+      return;
+    }
+    if (loadingMoreFeed || (!hasMoreDialogs && !hasMoreReviews)) return;
+
+    setLoadingMoreFeed(true);
+    try {
+      const oldestDialog = hasMoreDialogs ? realDialogs.at(-1) : undefined;
+      const oldestReview = hasMoreReviews ? realReviews.at(-1) : undefined;
+      const result = await mockDb.getOlderFeedPage(
+        oldestDialog ? { id: oldestDialog.id, createdAt: oldestDialog.createdAt } : null,
+        oldestReview ? { id: oldestReview.id, createdAt: oldestReview.createdAt } : null,
+      );
+
+      pagedDialogsRef.current = mergeFeedSource(pagedDialogsRef.current, result.dialogs);
+      pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, result.reviews);
+      const nextDialogs = mergeFeedSource(realDialogs, result.dialogs);
+      const nextReviews = mergeFeedSource(realReviews, result.reviews);
+      const nextFeed = buildHomeFeed(nextDialogs, nextReviews);
+      setRealDialogs(nextDialogs);
+      setRealReviews(nextReviews);
+      setFeed(nextFeed);
+      setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, nextFeed.length));
+      setHasMoreDialogs(result.hasMoreDialogs);
+      setHasMoreReviews(result.hasMoreReviews);
+    } catch (loadError) {
+      console.error('Failed to load older activity', loadError);
+    } finally {
+      setLoadingMoreFeed(false);
+    }
+  };
 
   useEffect(() => {
     if (searchQuery.length > 2) {
@@ -440,7 +632,8 @@ export default function Home() {
 
   const retryFeed = () => {
     setError(false);
-    setLoading(true);
+    setLoading(feed.length === 0);
+    lastRevalidationAtRef.current = Date.now();
     setFeedRetryKey((key) => key + 1);
     loadData();
   };
@@ -501,7 +694,6 @@ export default function Home() {
       setSelectedTweet((item) => item ? updateCount(item) : item);
     } else {
       setRealReviews((items) => items.map(updateCount));
-      setSelectedReview((item) => item ? updateCount(item) : item);
     }
 
     setFeed((items) => items.map((item) => {
@@ -538,6 +730,17 @@ export default function Home() {
         }
       />
 
+      {newPostCount > 0 && (
+        <button
+          type="button"
+          onClick={() => revealLatestPosts(true)}
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-40 min-h-11 -translate-x-1/2 rounded-full border border-primary/25 bg-background/95 px-4 text-sm font-bold text-primary shadow-lg backdrop-blur-xl transition-transform active:scale-[0.98]"
+          aria-live="polite"
+        >
+          {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
+        </button>
+      )}
+
       <main className="relative z-10 mx-auto max-w-[46rem] px-4 pb-5 pt-4 sm:px-7 sm:pb-8 sm:pt-6">
         <h1 className="sr-only">Home</h1>
 
@@ -553,6 +756,11 @@ export default function Home() {
         </section>
 
         <section aria-label="Latest activity" className="border-t border-border/80">
+          {!isOnline && cachedSavedAt && feed.length > 0 && (
+            <div className="border-b border-border/70 bg-muted/30 px-5 py-2 text-center text-xs font-semibold text-muted-foreground" role="status">
+              Showing saved activity · updated {formatRelativeTime(new Date(cachedSavedAt).toISOString())}
+            </div>
+          )}
           {loading ? (
             <div className="divide-y divide-border/70">
               {[1, 2, 3].map(i => <div key={i} className="h-52 animate-pulse bg-muted/20" />)}
@@ -672,9 +880,9 @@ export default function Home() {
                     isRetweet: !!r.isRetweet,
                     isSpoiler: r.isSpoiler,
                     retweetedBy: r.isRetweet ? (r.retweetedByUsername && mockDb.currentUser?.username && r.retweetedByUsername === mockDb.currentUser.username ? "You" : r.retweetedBy) : undefined,
-                    onLike: async () => await mockDb.toggleReviewLike(r.id),
-                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleReviewRepost(r.id, shouldRepost),
-                    onComment: () => setConversationTarget(conversationTargetFromReview(r)),
+                    onLike: async () => await mockDb.toggleReviewLike(getCanonicalReviewId(r)),
+                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost),
+                    onComment: () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) })),
                     onUserClick: () => navigate(`/profile/${r.userUsername}`),
                     onMovieClick: () => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`),
                     onEdit: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => {
@@ -682,10 +890,7 @@ export default function Home() {
                       setIsReviewEditOpen(true);
                     } : undefined,
                     onDelete: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => handleDeleteReview(r.id) : undefined,
-                    onClick: () => {
-                      setSelectedReview(r);
-                      setIsReviewDetailOpen(true);
-                    }
+                    onClick: () => navigate(getReviewPath(r))
                   };
                 }
 
@@ -696,14 +901,15 @@ export default function Home() {
                   />
                 );
               })}
-              {visibleFeedCount < feed.length && (
+              {(visibleFeedCount < feed.length || hasMoreDialogs || hasMoreReviews) && (
                 <div className="flex justify-center border-b border-border/70 py-5">
                   <Button
                     variant="outline"
                     className="min-h-11 rounded-xl px-5"
-                    onClick={() => setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, feed.length))}
+                    onClick={loadMoreActivity}
+                    disabled={loadingMoreFeed}
                   >
-                    Load more activity
+                    {loadingMoreFeed ? 'Loading activity...' : 'Load more activity'}
                   </Button>
                 </div>
               )}
@@ -736,16 +942,6 @@ export default function Home() {
         }}
         tweet={selectedTweet}
         onCommentCountChange={(contentId, delta) => updateCommentCount('dialog', contentId, delta)}
-      />
-
-      <ReviewDetail
-        isOpen={isReviewDetailOpen}
-        onClose={() => {
-          setIsReviewDetailOpen(false);
-          setSelectedReview(null);
-        }}
-        review={selectedReview}
-        onCommentCountChange={(contentId, delta) => updateCommentCount('review', contentId, delta)}
       />
 
       <ConversationComposer

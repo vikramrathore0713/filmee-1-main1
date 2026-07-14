@@ -1,7 +1,7 @@
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import { nodePolyfills } from 'vite-plugin-node-polyfills';
+import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
@@ -38,6 +38,55 @@ export default defineConfig(({ mode }) => {
       };
 
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(moduleId) {
+            const id = moduleId.replace(/\\/g, '/');
+
+            if (/\/node_modules\/(?:react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) {
+              return 'vendor-react';
+            }
+
+            if (
+              id.includes('/node_modules/@firebase/auth/') ||
+              id.includes('/node_modules/firebase/auth/')
+            ) {
+              return 'vendor-firebase-auth';
+            }
+
+            if (
+              id.includes('/node_modules/@firebase/firestore/') ||
+              id.includes('/node_modules/firebase/firestore/')
+            ) {
+              return 'vendor-firebase-firestore';
+            }
+
+            if (
+              id.includes('/node_modules/@firebase/storage/') ||
+              id.includes('/node_modules/firebase/storage/')
+            ) {
+              return 'vendor-firebase-storage';
+            }
+
+            if (
+              id.includes('/node_modules/@firebase/') ||
+              id.includes('/node_modules/firebase/')
+            ) {
+              return 'vendor-firebase-core';
+            }
+
+            if (
+              id.includes('/node_modules/framer-motion/') ||
+              id.includes('/node_modules/motion-dom/') ||
+              id.includes('/node_modules/motion-utils/')
+            ) {
+              return 'vendor-motion';
+            }
+          },
+        },
+      },
+    },
     server: {
       port: 3000,
       host: '0.0.0.0',
@@ -52,7 +101,80 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
-      nodePolyfills(),
+      VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        registerType: 'prompt',
+        injectRegister: 'auto',
+        manifestFilename: 'manifest.webmanifest',
+        includeAssets: [
+          'filmee-mark.svg',
+          'icons/*.png',
+          'news_snapshot.json',
+          'news_snapshot_bollywood.json',
+        ],
+        manifest: {
+          id: '/',
+          name: 'Filmee – Social Cinema',
+          short_name: 'Filmee',
+          description: 'Discover films, share reviews, and connect through cinema.',
+          lang: 'en',
+          start_url: '/home',
+          scope: '/',
+          display: 'standalone',
+          background_color: '#080d18',
+          theme_color: '#080d18',
+          categories: ['entertainment', 'social'],
+          icons: [
+            {
+              src: '/icons/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/icons/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/icons/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'Home',
+              short_name: 'Home',
+              url: '/home',
+              icons: [{ src: '/icons/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Search',
+              short_name: 'Search',
+              url: '/search',
+              icons: [{ src: '/icons/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Compose',
+              short_name: 'Compose',
+              url: '/compose',
+              icons: [{ src: '/icons/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
+        },
+        injectManifest: {
+          globPatterns: ['**/*.{js,css,html,woff2}'],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        },
+        devOptions: {
+          enabled: false,
+        },
+      }),
     ],
     define: {
       // Keys removed for security

@@ -8,6 +8,7 @@ import { useTheme } from './ThemeContext';
 
 import { ReportModal } from './ReportModal';
 import { mockDb } from '../mockDb';
+import { showAppToast } from './NetworkProvider';
 
 interface DialogCardProps {
   id?: string; // Added id for reporting
@@ -36,7 +37,7 @@ export function DialogCard({
   const handleReport = async (reason: string) => {
     if (id) {
       await mockDb.createReport(reason, id, handle);
-      alert("Thank you for reporting");
+      showAppToast('Thanks. Your report was sent for review.', 'success');
     }
   };
 
@@ -82,4 +83,3 @@ export function DialogCard({
     </>
   );
 }
-

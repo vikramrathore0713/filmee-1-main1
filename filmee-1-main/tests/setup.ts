@@ -14,6 +14,8 @@ Object.defineProperty(window, "requestAnimationFrame", {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
   document.body.style.cssText = "";
   document.documentElement.style.cssText = "";
 });

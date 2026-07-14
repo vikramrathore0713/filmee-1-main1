@@ -8,12 +8,27 @@ interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElemen
     fallbackSrc?: string;
 }
 
+const TMDB_IMAGE_PATTERN = /https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)(\/[^?#]+)/;
+
+const getTmdbResponsiveAttributes = (src?: string) => {
+    const match = src?.match(TMDB_IMAGE_PATTERN);
+    if (!match) return {};
+
+    const path = match[1];
+    const widths = [92, 185, 342, 500, 780, 1280];
+    return {
+        src: `https://image.tmdb.org/t/p/w780${path}`,
+        srcSet: widths.map((width) => `https://image.tmdb.org/t/p/w${width}${path} ${width}w`).join(', '),
+    };
+};
+
 export function ImageWithFallback({ src, alt, fallbackSrc, className, ...props }: ImageWithFallbackProps) {
     const [error, setError] = useState(false);
+    const responsive = getTmdbResponsiveAttributes(src);
 
     if (error || !src) {
         if (fallbackSrc) {
-            return <img src={fallbackSrc} alt={alt} className={className} {...props} />;
+            return <img src={fallbackSrc} alt={alt} className={className} loading="lazy" decoding="async" {...props} />;
         }
         return (
             <div className={`flex items-center justify-center bg-muted text-muted-foreground ${className}`}>
@@ -24,10 +39,14 @@ export function ImageWithFallback({ src, alt, fallbackSrc, className, ...props }
 
     return (
         <img
-            src={src}
+            src={responsive.src || src}
+            srcSet={props.srcSet || responsive.srcSet}
+            sizes={props.sizes || (responsive.srcSet ? '(max-width: 640px) 100vw, 50vw' : undefined)}
             alt={alt}
             className={className}
             onError={() => setError(true)}
+            loading={props.loading || 'lazy'}
+            decoding={props.decoding || 'async'}
             {...props}
         />
     );

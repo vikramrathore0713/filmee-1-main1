@@ -5,6 +5,7 @@ import { mockDb } from '../mockDb';
 import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { GlassFeedCard } from './GlassFeedCard';
+import { getReviewPath } from '../utils/reviewLinks';
 
 interface ReviewCardProps {
     key?: React.Key;
@@ -44,7 +45,8 @@ export function ReviewCard({
                 : undefined;
     const verificationBadge = review.userVerificationBadge === 'blue'
         ? 'blue'
-        : (automaticBadge || review.userVerificationBadge || undefined);
+            : (automaticBadge || review.userVerificationBadge || undefined);
+    const openReview = onClick ?? (() => navigate(getReviewPath(review)));
 
     return (
         <GlassFeedCard
@@ -77,7 +79,7 @@ export function ReviewCard({
             onLike={onLike}
             onRetweet={onRepost}
             onComment={onComment}
-            onClick={onClick}
+            onClick={openReview}
             onEdit={onEdit}
             onDelete={onDelete}
             onUserClick={() => navigate(`/profile/${review.userUsername}`)}

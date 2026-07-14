@@ -8,7 +8,6 @@ import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, C
 import { motion } from "framer-motion";
 
 import { TweetDetail } from "../components/TweetDetail";
-import { ReviewDetail } from "../components/ReviewDetail";
 import {
     ConversationComposer,
     conversationTargetFromDialog,
@@ -23,12 +22,14 @@ import { Dropdown } from "../components/Dropdown";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
+import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 import { GlassFeedCard } from "../components/GlassFeedCard";
 import { TwitterXIcon } from "../components/SocialLinksModal";
 import { SignupCTA } from "../components/SignupCTA";
 import { ImageWithFallback } from "../components/ImageWithFallback";
 import { Logo } from "../components/Logo";
 import { getBadgeTier } from "../utils/badgeUtils";
+import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
 
 // Guest mode content limit
 const GUEST_CONTENT_LIMIT = 5;
@@ -53,7 +54,6 @@ export default function ProfilePage() {
     const [predictions, setPredictions] = useState<Prediction[]>([]);
 
     const [tweetDetailData, setTweetDetailData] = useState<Dialog | null>(null);
-    const [reviewDetailData, setReviewDetailData] = useState<Review | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -116,11 +116,7 @@ export default function ProfilePage() {
                 setIsOwnProfile(false);
 
                 // Fetch public data
-                const d = await mockDb.getDialogs();
-                const myDialogs = d.filter(x => x.isRetweet
-                    ? x.retweetedByUserId === profileUser.id || (!x.retweetedByUserId && x.retweetedByUsername === profileUser.username)
-                    : (x.username && x.username === profileUser.username) || x.user === profileUser.displayName);
-                setDialogs(myDialogs);
+                setDialogs(await mockDb.getUserDialogs(profileUser.id, profileUser.username));
 
                 const myStats = await mockDb.getUserStats(profileUser.username);
                 setStats(myStats);
@@ -148,7 +144,7 @@ export default function ProfilePage() {
         if (username) {
             profileUser = await mockDb.getUserByUsername(username);
             if (!profileUser) {
-                alert(`User @${username} not found.`);
+                showAppToast(`We could not find @${username}.`, 'error');
                 navigate('/home');
                 return;
             }
@@ -161,11 +157,7 @@ export default function ProfilePage() {
         setUser(profileUser);
         setIsOwnProfile(isOwn);
 
-        const d = await mockDb.getDialogs();
-        const myDialogs = d.filter(x => x.isRetweet
-            ? x.retweetedByUserId === profileUser!.id || (!x.retweetedByUserId && x.retweetedByUsername === profileUser!.username)
-            : (x.username && x.username === profileUser!.username) || x.user === profileUser!.displayName);
-        setDialogs(myDialogs);
+        setDialogs(await mockDb.getUserDialogs(profileUser.id, profileUser.username));
 
         const myStats = await mockDb.getUserStats(profileUser.username);
         setStats(myStats);
@@ -247,7 +239,7 @@ export default function ProfilePage() {
         const file = e.target.files?.[0];
         if (file && user) {
             if (file.size > 5 * 1024 * 1024) {
-                alert("Image size should be less than 5MB");
+                showAppToast('Choose an image smaller than 5 MB.', 'error');
                 return;
             }
 
@@ -280,7 +272,7 @@ export default function ProfilePage() {
             setSelectedImage(null);
         } catch (err: any) {
             console.error("Failed to update profile picture", err);
-            alert("Failed to update profile picture: " + err.message);
+            showAppToast('We could not update your profile picture. Please try again.', 'error');
         }
     };
 
@@ -296,7 +288,7 @@ export default function ProfilePage() {
 
         if (email !== user.email) {
             await mockDb.updateUserEmail(email);
-            alert("Email updated successfully. Please log in with your new email.");
+            showAppToast('Email updated. Sign in again with your new address.', 'success');
             await handleLogout();
             return;
         }
@@ -327,9 +319,10 @@ export default function ProfilePage() {
                     await handleDeleteAccount();
                 } catch (e: any) {
                     if (e.code === 'auth/requires-recent-login') {
-                        alert("For security, please log out and log in again to delete your account.");
+                        showAppToast('For security, sign in again before deleting your account.', 'error');
                     } else {
-                        alert("Failed to delete account: " + e.message);
+                        console.error('Failed to delete account', e);
+                        showAppToast('We could not delete your account. Please try again.', 'error');
                     }
                 }
             }
@@ -384,7 +377,6 @@ export default function ProfilePage() {
             setTweetDetailData((item) => item ? updateCount(item) : item);
         } else {
             setReviews((items) => items.map(updateCount));
-            setReviewDetailData((item) => item ? updateCount(item) : item);
         }
     };
 
@@ -403,7 +395,8 @@ export default function ProfilePage() {
                         setPredictions(updatedPredictions);
                     }
                 } catch (e: any) {
-                    alert("Failed to delete prediction: " + e.message);
+                    console.error('Failed to delete prediction', e);
+                    showAppToast('We could not delete that prediction.', 'error');
                 }
             }
         });
@@ -428,7 +421,7 @@ export default function ProfilePage() {
             console.error("Failed to toggle follow", error);
             // Revert on failure
             setIsFollowing(previousState);
-            alert("Failed to update follow status");
+            showAppToast('We could not update that follow yet.', 'error');
         }
     };
 
@@ -629,13 +622,19 @@ export default function ProfilePage() {
                                                 size="sm"
                                                 className="w-full text-xs h-8 border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/10"
                                                 onClick={async () => {
-                                                    if (confirm('Admin: Sync this user data across all posts?')) {
+                                                    const accepted = await showAppConfirm({
+                                                        title: 'Sync user data?',
+                                                        message: 'This updates this user across all of their existing posts.',
+                                                        confirmLabel: 'Sync data',
+                                                    });
+                                                    if (accepted) {
                                                         try {
                                                             await mockDb.syncUserData(user.id);
-                                                            alert('Synced successfully');
+                                                            showAppToast('User data synced.', 'success');
                                                             setDataVersion(v => v + 1);
                                                         } catch (e: any) {
-                                                            alert('Sync failed: ' + e.message);
+                                                            console.error('Sync failed', e);
+                                                            showAppToast('User data could not be synced.', 'error');
                                                         }
                                                     }
                                                 }}
@@ -892,12 +891,12 @@ export default function ProfilePage() {
                                         isRetweet={Boolean(r.isRetweet)}
                                         retweetedBy={r.retweetedByUsername || r.retweetedBy}
                                         isSpoiler={r.isSpoiler}
-                                        onLike={isGuest ? undefined : async () => await mockDb.toggleReviewLike(r.id)}
-                                        onRetweet={isGuest ? undefined : async (shouldRepost) => await mockDb.toggleReviewRepost(r.id, shouldRepost)}
-                                        onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview(r))}
+                                        onLike={isGuest ? undefined : async () => await mockDb.toggleReviewLike(getCanonicalReviewId(r))}
+                                        onRetweet={isGuest ? undefined : async (shouldRepost) => await mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost)}
+                                        onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) }))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
-                                        onClick={isGuest ? undefined : () => setReviewDetailData(r)}
+                                        onClick={() => navigate(getReviewPath(r))}
                                         onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
                                         onDelete={isOwnProfile && !isGuest && !r.isRetweet ? () => {
                                             setConfirmationModal({
@@ -910,7 +909,8 @@ export default function ProfilePage() {
                                                         await mockDb.deleteReview(r.id);
                                                         setDataVersion(v => v + 1);
                                                     } catch (error) {
-                                                        alert('Failed to delete review.');
+                                                        console.error('Failed to delete review', error);
+                                                        showAppToast('We could not delete that review.', 'error');
                                                     }
                                                 }
                                             });
@@ -1136,12 +1136,6 @@ export default function ProfilePage() {
                 onClose={() => setTweetDetailData(null)}
                 tweet={tweetDetailData}
                 onCommentCountChange={(contentId, delta) => updateCommentCount('dialog', contentId, delta)}
-            />
-            <ReviewDetail
-                isOpen={!!reviewDetailData}
-                onClose={() => setReviewDetailData(null)}
-                review={reviewDetailData}
-                onCommentCountChange={(contentId, delta) => updateCommentCount('review', contentId, delta)}
             />
             <ConversationComposer
                 isOpen={!!conversationTarget}

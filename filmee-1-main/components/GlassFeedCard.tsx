@@ -13,6 +13,7 @@ import { MovieTag } from '../types';
 import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
+import { showAppToast } from './NetworkProvider';
 
 interface GlassFeedCardProps {
     key?: any;
@@ -192,7 +193,7 @@ export function GlassFeedCard({
     const handleReport = async (reason: string) => {
         if (id) {
             await mockDb.createReport(reason, id, user.username);
-            alert("Thank you for reporting");
+            showAppToast('Thanks. Your report was sent for review.', 'success');
         }
     };
 
@@ -259,6 +260,7 @@ export function GlassFeedCard({
     return (
         <>
             <article
+                data-feed-card
                 className={`relative border-b border-border/70 transition-colors duration-200 hover:bg-muted/[0.12] ${onClick ? 'cursor-pointer' : ''}`}
                 onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}

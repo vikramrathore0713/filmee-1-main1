@@ -4,12 +4,52 @@
     <meta name="google-site-verification" content="gdNBaDFK3_8BVOq9apJrh_ZdkX9xsc1r-H1JBYfEvSI" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>FILMEE</title>
+    <meta name="description" content="Discover films, share reviews, and connect through cinema." />
+    <meta name="application-name" content="Filmee" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Filmee" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="color-scheme" content="dark light" />
+    <meta id="theme-color" name="theme-color" content="#080d18" />
+    <title>Filmee</title>
     <link rel="icon" type="image/svg+xml" href="/filmee-mark.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      (() => {
+        const root = document.documentElement;
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        const syncThemeColor = () => {
+          let savedTheme = null;
+          try {
+            savedTheme = localStorage.getItem('theme');
+          } catch {
+            // Storage can be unavailable in restrictive browser modes.
+          }
+          const isLight = root.classList.contains('light') ||
+            (!root.classList.contains('dark') && savedTheme === 'light');
+          themeColor?.setAttribute('content', isLight ? '#f6f7fb' : '#080d18');
+        };
+        new MutationObserver(syncThemeColor).observe(root, {
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+        syncThemeColor();
+      })();
+    </script>
     <style>
+      @font-face {
+        font-family: "Manrope";
+        font-style: normal;
+        font-weight: 200 800;
+        font-display: swap;
+        src: url("/fonts/manrope-latin-variable.woff2") format("woff2");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC,
+          U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+          U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+
       /* Custom scrollbar for hiding it but allowing scroll */
       .no-scrollbar::-webkit-scrollbar {
         display: none;
@@ -62,18 +102,6 @@
         font-size: 16px !important;
       }
     </style>
-  <script type="importmap">
-{
-  "imports": {
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "framer-motion": "https://aistudiocdn.com/framer-motion@^12.23.24",
-    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.554.0",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "react-router-dom": "https://aistudiocdn.com/react-router-dom@^7.9.6"
-  }
-}
-</script>
 </head>
   <body>
     <div id="root"></div>

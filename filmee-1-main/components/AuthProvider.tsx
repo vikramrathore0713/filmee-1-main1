@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { User } from '../types';
-import { mockDb } from '../mockDb';
+import { authSessionService } from '../services/authSessionService';
 import { Loader2 } from 'lucide-react';
 
 interface AuthContextType {
@@ -45,45 +45,18 @@ export function AuthenticatedRoute() {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedUser = authSessionService.getCachedUser();
+  const [user, setUser] = useState<User | null>(cachedUser);
+  const [loading, setLoading] = useState(!cachedUser);
 
   useEffect(() => {
-    const initAuth = async () => {
-      try {
-        // This relies on mockDb's listener which now also checks cache first
-        // But for a "Auth Provider", we want to wait for the definitive answer
-        // mockDb.getMe() handles: cache -> wait for firebase -> return
-        const currentUser = await mockDb.getMe();
-        setUser(currentUser);
-      } catch (e) {
-        console.error("Auth init failed", e);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    initAuth();
-
-    // We could also subscribe to mockDb changes if mockDb exposed a listener,
-    // but mockDb is currently designed as a singleton service.
-    // However, for the purpose of the app, checking on mount is usually enough
-    // combined with the fact that mockDb updates its internal state.
-    // A better way is to listen to firebase directly here or make mockDb emit events.
-    // For now, let's trust getMe() on mount + navigation guards.
-    
-    // IMPROVEMENT: Set up a listener to keep the context in sync
-    // mockDb is a class, but it uses firebase auth under the hood.
-    // The onAuthStateChanged in mockDb handles internal state.
-    // We need to reflect that here.
-    
-    const unsubscribe = mockDb.onUserChange((updatedUser) => {
-        setUser(updatedUser);
-        setLoading(false);
+    const unsubscribe = authSessionService.subscribe((updatedUser) => {
+      setUser(updatedUser);
+      setLoading(false);
     });
     
     return () => {
-        unsubscribe();
+      unsubscribe();
     };
   }, []);
 

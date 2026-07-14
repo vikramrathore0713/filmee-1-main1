@@ -1,8 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, browserLocalPersistence, setPersistence } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
-import { getAnalytics } from "firebase/analytics";
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -13,18 +11,22 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+export const firebaseApp = initializeApp(firebaseConfig);
 
 // Initialize Services
-export const auth = getAuth(app);
+export const auth = getAuth(firebaseApp);
 
 // Set persistence to LOCAL (persists across browser restarts)
 setPersistence(auth, browserLocalPersistence).catch((error) => {
   console.error("Persistence setting error: ", error);
 });
 
-export const db = getFirestore(app);
-export const storage = getStorage(app);
-// Analytics is optional and requires an app ID. Keep local development usable
-// when only the Firebase services used by the app are configured.
-export const analytics = firebaseConfig.appId ? getAnalytics(app) : null;
+export const db = getFirestore(firebaseApp);
+
+/** Load Analytics only after the app is interactive; it is never on the boot path. */
+export const loadAnalytics = async () => {
+  if (!firebaseConfig.appId) return null;
+  const { getAnalytics, isSupported } = await import("firebase/analytics");
+  if (!(await isSupported())) return null;
+  return getAnalytics(firebaseApp);
+};

@@ -7,6 +7,7 @@ import { ImageCropperModal } from "../components/ImageCropperModal";
 import { motion } from "framer-motion";
 import { ArrowLeft, Camera, Upload, Loader2, CheckCircle, Eye, EyeOff, XCircle } from "lucide-react";
 import { AuthShell } from "../components/AuthShell";
+import { getUserFacingError } from "../utils/userFacingError";
 
 export default function Signup() {
     const navigate = useNavigate();
@@ -222,7 +223,7 @@ export default function Signup() {
             } else if (err.code === 'auth/weak-password') {
                 setError("Password should be at least 6 characters.");
             } else {
-                setError(err.message || "Failed to sign up. Please try again.");
+                setError(getUserFacingError(err, "We could not create your account. Please try again."));
             }
         } finally {
             setIsLoading(false);

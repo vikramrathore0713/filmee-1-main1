@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="background" cx="0" cy="0" r="1" gradientTransform="translate(256 192) rotate(90) scale(352)">
+      <stop stop-color="#131d35"/>
+      <stop offset="1" stop-color="#080d18"/>
+    </radialGradient>
+    <linearGradient id="rear" x1="20" y1="5" x2="43" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".58" stop-color="#fcfaff"/>
+      <stop offset="1" stop-color="#eeeaf7"/>
+    </linearGradient>
+    <linearGradient id="front" x1="4" y1="18" x2="33" y2="45" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b9a4ff"/>
+      <stop offset=".5" stop-color="#9d82f1"/>
+      <stop offset="1" stop-color="#8065de"/>
+    </linearGradient>
+    <linearGradient id="overlap" x1="18" y1="18" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e8dfff"/>
+      <stop offset=".55" stop-color="#d8cafa"/>
+      <stop offset="1" stop-color="#c6b5f3"/>
+    </linearGradient>
+    <clipPath id="rear-clip">
+      <rect x="17" y="3" width="28" height="28" rx="7"/>
+    </clipPath>
+    <filter id="shadow" x="-10" y="-10" width="68" height="70" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <g transform="translate(104 104) scale(6.333333)" filter="url(#shadow)">
+    <rect x="17" y="3" width="28" height="28" rx="7" fill="url(#rear)" stroke="#a694d8" stroke-opacity=".42" stroke-width=".75"/>
+    <rect x="3" y="17" width="28" height="28" rx="7" fill="url(#front)" stroke="#6e56c9" stroke-opacity=".34" stroke-width=".75"/>
+    <g clip-path="url(#rear-clip)">
+      <rect x="3" y="17" width="28" height="28" rx="7" fill="url(#overlap)" fill-opacity=".94"/>
+    </g>
+  </g>
+</svg>

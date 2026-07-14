@@ -2,6 +2,7 @@ import React, { forwardRef } from "react";
 import { Dialog as HeadlessDialog } from "@headlessui/react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 
 interface ScrollLockSnapshot {
   scrollY: number;
@@ -14,13 +15,34 @@ interface ScrollLockSnapshot {
 
 let modalLockDepth = 0;
 let modalSequence = 0;
+const modalHistoryStack: number[] = [];
+const pendingProgrammaticModalPops = new Set<number>();
+let modalPopSequence = 0;
+let currentPopIsProgrammatic = false;
 let scrollLockSnapshot: ScrollLockSnapshot | null = null;
 let removeViewportListeners: (() => void) | null = null;
 
-function updateVisualViewportVariables() {
-  const viewport = window.visualViewport;
-  document.documentElement.style.setProperty('--visual-viewport-height', viewport ? `${viewport.height}px` : '100dvh');
-  document.documentElement.style.setProperty('--visual-viewport-offset-top', viewport ? `${viewport.offsetTop}px` : '0px');
+if (typeof window !== 'undefined') {
+  // Mark programmatic sentinel removal before per-modal popstate listeners run.
+  // This prevents a newly opened or underlying modal from treating the delayed
+  // history.back() event as the user's Android Back gesture.
+  window.addEventListener('popstate', () => {
+    const token = pendingProgrammaticModalPops.values().next().value as number | undefined;
+    if (token === undefined) return;
+    pendingProgrammaticModalPops.delete(token);
+    currentPopIsProgrammatic = true;
+    window.setTimeout(() => {
+      currentPopIsProgrammatic = false;
+    }, 0);
+  }, true);
+}
+
+function removeModalHistoryEntry() {
+  modalPopSequence += 1;
+  const token = modalPopSequence;
+  pendingProgrammaticModalPops.add(token);
+  window.setTimeout(() => pendingProgrammaticModalPops.delete(token), 1000);
+  window.history.back();
 }
 
 function preventBackgroundTouchMove(event: TouchEvent) {
@@ -64,13 +86,13 @@ function lockDocumentScroll() {
   root.style.overflow = 'hidden';
   root.style.overscrollBehavior = 'none';
 
-  updateVisualViewportVariables();
+  syncVisualViewportCssVariables();
   const viewport = window.visualViewport;
-  viewport?.addEventListener('resize', updateVisualViewportVariables);
-  viewport?.addEventListener('scroll', updateVisualViewportVariables);
+  viewport?.addEventListener('resize', syncVisualViewportCssVariables);
+  viewport?.addEventListener('scroll', syncVisualViewportCssVariables);
   removeViewportListeners = () => {
-    viewport?.removeEventListener('resize', updateVisualViewportVariables);
-    viewport?.removeEventListener('scroll', updateVisualViewportVariables);
+    viewport?.removeEventListener('resize', syncVisualViewportCssVariables);
+    viewport?.removeEventListener('scroll', syncVisualViewportCssVariables);
   };
   document.addEventListener('touchmove', preventBackgroundTouchMove, { passive: false });
 }
@@ -100,6 +122,9 @@ function unlockDocumentScroll() {
   else root.style.removeProperty('--visual-viewport-height');
   if (snapshot.viewportOffsetTop) root.style.setProperty('--visual-viewport-offset-top', snapshot.viewportOffsetTop);
   else root.style.removeProperty('--visual-viewport-offset-top');
+  // The visual viewport may have changed while the modal was open. Do not
+  // leave the app with the stale pre-lock measurement after restoring styles.
+  syncVisualViewportCssVariables();
 
   const previousScrollBehavior = root.style.scrollBehavior;
   root.style.scrollBehavior = 'auto';
@@ -255,6 +280,8 @@ export function Modal({
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const layerRef = React.useRef(0);
   const wasOpenRef = React.useRef(false);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
 
   if (isOpen && !wasOpenRef.current) {
     modalSequence += 1;
@@ -264,10 +291,40 @@ export function Modal({
 
   React.useLayoutEffect(() => {
     if (!isOpen) return;
+    const layer = layerRef.current;
+    const previousHistoryState = window.history.state;
+    const supportsHistory = typeof window.history?.pushState === 'function';
+    let ownsHistoryEntry = false;
+
+    if (supportsHistory) {
+      window.history.pushState({ ...previousHistoryState, __filmeeModalLayer: layer }, document.title);
+      modalHistoryStack.push(layer);
+      ownsHistoryEntry = true;
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (currentPopIsProgrammatic) return;
+      const isTopLayer = modalHistoryStack[modalHistoryStack.length - 1] === layer;
+      const remainsOnOwnEntry = event.state?.__filmeeModalLayer === layer;
+      if (!isTopLayer || remainsOnOwnEntry) return;
+      ownsHistoryEntry = false;
+      modalHistoryStack.pop();
+      onCloseRef.current();
+    };
+
+    window.addEventListener('popstate', handlePopState);
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     lockDocumentScroll();
 
     return () => {
+      window.removeEventListener('popstate', handlePopState);
+      const stackIndex = modalHistoryStack.lastIndexOf(layer);
+      if (stackIndex >= 0) modalHistoryStack.splice(stackIndex, 1);
+      if (ownsHistoryEntry && window.history.state?.__filmeeModalLayer === layer) {
+        // Internal close buttons do not know about the sentinel entry. Remove it
+        // without adding another route so Android Back still targets app history.
+        removeModalHistoryEntry();
+      }
       unlockDocumentScroll();
       const returnFocusTarget = returnFocusRef.current;
       window.requestAnimationFrame(() => {

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, X, Loader2, Shield, KeyRound } from 'lucide-react';
 import { Button } from './ui';
 import { mockDb, TMDB_IMAGE_BASE } from '../mockDb';
+import { getUserFacingError } from '../utils/userFacingError';
 
 interface PredictionVaultProps {
     isOpen: boolean;
@@ -56,7 +57,7 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
             }, 2000);
         } catch (err: any) {
             console.error('Failed to lock prediction:', err);
-            setError(err.message || 'Failed to lock prediction');
+            setError(getUserFacingError(err, 'We could not lock that prediction. Please try again.'));
             setIsLocking(false);
         }
     };

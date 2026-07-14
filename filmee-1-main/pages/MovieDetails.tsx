@@ -19,11 +19,13 @@ import { MovieCastRail } from '../components/movie-details/MovieCastRail';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
+import { navigateBackOrHome } from '../utils/navigation';
 import { PredictionVault } from '../components/PredictionVault';
 import { Button, Modal, ModalContent } from '../components/ui';
 import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
 import type { Movie, Review } from '../types';
+import { getReviewPath } from '../utils/reviewLinks';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
     runtime?: number;
@@ -356,7 +358,7 @@ export default function MovieDetails() {
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-3 sm:px-6">
                     <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        onClick={() => navigateBackOrHome(navigate)}
                         aria-label="Go back"
                         className="pressable pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white shadow-lg backdrop-blur-xl outline-none hover:bg-black/65 focus-visible:ring-2 focus-visible:ring-white"
                     >
@@ -498,7 +500,7 @@ export default function MovieDetails() {
                 <div className="mx-auto flex max-w-6xl items-center gap-1 px-2 py-1.5 sm:px-4">
                     <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        onClick={() => navigateBackOrHome(navigate)}
                         aria-label="Go back"
                         className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
                     >
@@ -583,9 +585,7 @@ export default function MovieDetails() {
                             <MovieReviewsSection
                                 reviews={movieReviews}
                                 totalCount={movieReviews.length}
-                                onReviewClick={review => navigate('/home', {
-                                    state: { openPostId: review.id, openPostType: 'review' },
-                                })}
+                                onReviewClick={review => navigate(getReviewPath(review))}
                             />
                         </div>
                     ) : null}

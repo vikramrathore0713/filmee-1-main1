@@ -3,6 +3,8 @@ import { AlertCircle, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { Comment, ConversationReplyPosted, ConversationTarget } from '../types';
 import { DEFAULT_AVATAR, mockDb } from '../mockDb';
 import { Button, Modal, ModalContent } from './ui';
+import { getCanonicalReviewId } from '../utils/reviewLinks';
+import { draftStore } from '../utils/draftStore';
 
 interface ConversationComposerProps {
     isOpen: boolean;
@@ -33,6 +35,7 @@ export function ConversationComposer({
     const targetKey = useMemo(() => target
         ? `${target.contentType}:${target.contentId}:${target.parentCommentId || 'root'}`
         : null, [target?.contentId, target?.contentType, target?.parentCommentId]);
+    const persistentDraftKey = targetKey ? `reply:${targetKey}` : null;
 
     // These refs intentionally update during render so a dismissal immediately
     // invalidates an older async completion before its next microtask can run.
@@ -42,11 +45,14 @@ export function ConversationComposer({
         if (!isOpen || !targetKey) return;
         openSessionRef.current += 1;
         setIsPosting(pendingTargetsRef.current.has(targetKey));
-        setText(draftsRef.current.get(targetKey) ?? target?.initialText ?? '');
+        const persistedDraft = persistentDraftKey ? draftStore.read<{ text: string }>(persistentDraftKey) : null;
+        const recoveredText = draftsRef.current.get(targetKey) ?? persistedDraft?.text ?? target?.initialText ?? '';
+        draftsRef.current.set(targetKey, recoveredText);
+        setText(recoveredText);
         setError(errorsRef.current.get(targetKey) ?? '');
         const frame = requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
         return () => cancelAnimationFrame(frame);
-    }, [isOpen, targetKey, target?.initialText]);
+    }, [isOpen, persistentDraftKey, targetKey, target?.initialText]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -84,6 +90,7 @@ export function ConversationComposer({
         try {
             const comment = await mockDb.addComment(submittedTarget.contentId, trimmedText, submittedTarget.parentCommentId);
             draftsRef.current.delete(submittedTargetKey);
+            draftStore.remove(`reply:${submittedTargetKey}`);
             errorsRef.current.delete(submittedTargetKey);
             onReplyPosted?.(comment, submittedTarget);
 
@@ -176,7 +183,14 @@ export function ConversationComposer({
                                 value={text}
                                 onChange={(event) => {
                                     setText(event.target.value);
-                                    if (targetKey) draftsRef.current.set(targetKey, event.target.value);
+                                    if (targetKey) {
+                                        draftsRef.current.set(targetKey, event.target.value);
+                                        if (event.target.value.trim()) {
+                                            draftStore.write(`reply:${targetKey}`, { text: event.target.value.slice(0, 1000) });
+                                        } else {
+                                            draftStore.remove(`reply:${targetKey}`);
+                                        }
+                                    }
                                     if (error) setError('');
                                     if (targetKey) errorsRef.current.delete(targetKey);
                                 }}
@@ -320,6 +334,8 @@ export function conversationTargetFromDialog(dialog: {
 
 export function conversationTargetFromReview(review: {
     id: string;
+    isRetweet?: boolean;
+    originalId?: string;
     userId?: string;
     userDisplayName: string;
     userUsername: string;
@@ -329,7 +345,7 @@ export function conversationTargetFromReview(review: {
 }): ConversationTarget {
     return {
         contentType: 'review',
-        contentId: review.id,
+        contentId: getCanonicalReviewId(review),
         author: {
             userId: review.userId,
             displayName: review.userDisplayName,

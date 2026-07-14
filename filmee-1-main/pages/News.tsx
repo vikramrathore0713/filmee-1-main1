@@ -3,15 +3,12 @@ import { AlertCircle, Clapperboard, ExternalLink, Film, RefreshCw } from "lucide
 import { GlassHeader } from "../components/GlassHeader";
 import {
   BOLLYWOOD_CACHE_KEY,
-  BOLLYWOOD_FEEDS,
-  fetchFeed,
+  fetchNews,
   fetchNewsSnapshot,
   getStoredNews,
   HOLLYWOOD_CACHE_KEY,
   isCacheStale,
   NewsRegion,
-  RSS_FEEDS,
-  sortNewsByFreshness,
   storeNews,
 } from "../services/newsService";
 import { detectUserRegion } from "../services/locationService";
@@ -36,12 +33,12 @@ const createInitialFeed = (): RegionFeedState => ({
   updatedAt: null,
 });
 
-const REGION_CONFIG: Record<NewsRegion, { cacheKey: string; feeds: typeof RSS_FEEDS }> = {
-  hollywood: { cacheKey: HOLLYWOOD_CACHE_KEY, feeds: RSS_FEEDS },
-  bollywood: { cacheKey: BOLLYWOOD_CACHE_KEY, feeds: BOLLYWOOD_FEEDS },
+const REGION_CONFIG: Record<NewsRegion, { cacheKey: string }> = {
+  hollywood: { cacheKey: HOLLYWOOD_CACHE_KEY },
+  bollywood: { cacheKey: BOLLYWOOD_CACHE_KEY },
 };
 
-function NewsImage({ src, className }: { src?: string; className: string }) {
+function NewsImage({ src, className, priority = false }: { src?: string; className: string; priority?: boolean }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setFailed(false), [src]);
@@ -54,7 +51,17 @@ function NewsImage({ src, className }: { src?: string; className: string }) {
     );
   }
 
-  return <img src={src} alt="" className={className} loading="lazy" onError={() => setFailed(true)} />;
+  return (
+    <img
+      src={src}
+      alt=""
+      className={className}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 function FeaturedStory({ article, onOpen, observe }: { article: NewsArticle; onOpen: () => void; observe?: (node: HTMLDivElement | null) => void }) {
@@ -68,7 +75,7 @@ function FeaturedStory({ article, onOpen, observe }: { article: NewsArticle; onO
           aria-label={`Read ${article.title}`}
         >
           <span className="block aspect-[16/10] overflow-hidden bg-muted md:aspect-auto md:min-h-[22rem]">
-            <NewsImage src={article.imageUrl} className="h-full w-full object-cover object-top" />
+            <NewsImage src={article.imageUrl} className="h-full w-full object-cover object-top" priority />
           </span>
           <span className="flex min-w-0 flex-col p-5 sm:p-7">
             <span className="mb-3 text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary">Featured story</span>
@@ -156,7 +163,7 @@ export default function NewsPage() {
 
   const loadRegion = useCallback(async (region: NewsRegion, force = false) => {
     const requestId = ++requestVersion.current[region];
-    const { cacheKey, feeds } = REGION_CONFIG[region];
+    const { cacheKey } = REGION_CONFIG[region];
 
     updateRegion(region, (state) => ({
       ...state,
@@ -194,31 +201,21 @@ export default function NewsPage() {
     }
 
     try {
-      const results = await Promise.allSettled(feeds.map((feed) => fetchFeed(feed)));
+      const response = await fetchNews(region);
       if (requestId !== requestVersion.current[region]) return;
 
-      const fetchedArticles = results
-        .filter((result): result is PromiseFulfilledResult<NewsArticle[]> => result.status === 'fulfilled')
-        .flatMap((result) => result.value);
-      const uniqueArticles = Array.from(new Map(fetchedArticles.map((article) => [article.id, article])).values());
-
-      if (uniqueArticles.length > 0) {
-        const sorted = sortNewsByFreshness(uniqueArticles);
-        storeNews(sorted, cacheKey);
+      if (response.data.length > 0) {
+        const generatedAt = Date.parse(response.generatedAt);
+        storeNews(response.data, cacheKey);
         updateRegion(region, (state) => ({
           ...state,
-          articles: sorted,
-          error: null,
-          updatedAt: Date.now(),
+          articles: response.data,
+          error: response.stale
+            ? 'Live sources are unavailable. Showing the most recent saved edition.'
+            : null,
+          updatedAt: Number.isFinite(generatedAt) ? generatedAt : Date.now(),
         }));
         if (force) setPages((current) => ({ ...current, [region]: 1 }));
-      } else {
-        updateRegion(region, (state) => ({
-          ...state,
-          error: state.articles.length > 0
-            ? 'Could not update this edition. Showing the most recent saved stories.'
-            : 'Cinema news is unavailable right now. Please try again.',
-        }));
       }
     } catch {
       if (requestId === requestVersion.current[region]) {

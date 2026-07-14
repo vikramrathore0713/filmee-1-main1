@@ -1,256 +1,242 @@
 /**
- * Singleton store to persist home feed state across navigations.
- * This allows the feed to maintain its scroll position and data
- * when users navigate to comment, search, view movie details, or switch tabs.
- * 
- * Now includes localStorage persistence so data survives page refreshes.
+ * Small account-scoped cache for the signed-in home feed.
+ *
+ * Feed content is intentionally kept out of Firestore's unrestricted browser
+ * persistence so Filmee can enforce a short retention window and clear one
+ * account without retaining another account's timeline on a shared device.
  */
 
-import { FeedItem, Dialog, Review } from '../types';
+import { Dialog, FeedItem, Review } from '../types';
 
-// localStorage keys
-const STORAGE_KEYS = {
-    FEED: 'filmee_feed_cache',
-    FEED_TAB: 'filmee_feed_tab',
-    TIMESTAMP: 'filmee_feed_timestamp',
-    VERSION: 'filmee_cache_version',
-};
-
-// Cache version - increment this to force clear all user caches
-const CACHE_VERSION = 3;
-
-// Auto-clear old cache versions on module load
-try {
-    const storedVersion = localStorage.getItem(STORAGE_KEYS.VERSION);
-    if (storedVersion !== String(CACHE_VERSION)) {
-        console.log('[homeFeedStore] Cache version mismatch, clearing old cache');
-        localStorage.removeItem(STORAGE_KEYS.FEED);
-        localStorage.removeItem(STORAGE_KEYS.TIMESTAMP);
-        localStorage.removeItem(STORAGE_KEYS.FEED_TAB);
-        localStorage.setItem(STORAGE_KEYS.VERSION, String(CACHE_VERSION));
-    }
-} catch {
-    // Ignore localStorage errors
+export interface CachedFeedV1 {
+    version: 1;
+    userId: string;
+    savedAt: number;
+    expiresAt: number;
+    dialogs: Dialog[];
+    reviews: Review[];
 }
 
+export interface HomeFeedSnapshot {
+    feed: FeedItem[];
+    dialogs: Dialog[];
+    reviews: Review[];
+    savedAt: number | null;
+}
 
-// Cache expiry: 5 minutes (in milliseconds)
-const CACHE_EXPIRY_MS = 5 * 60 * 1000;
-
-// Helper to check if cache is still valid
-const isCacheValid = (): boolean => {
-    try {
-        const timestamp = localStorage.getItem(STORAGE_KEYS.TIMESTAMP);
-        if (!timestamp) return false;
-        const cacheAge = Date.now() - parseInt(timestamp, 10);
-        return cacheAge < CACHE_EXPIRY_MS;
-    } catch {
-        return false;
-    }
-};
-
-// Helper to load from localStorage
-const loadFromStorage = (): { feed: FeedItem[], dialogs: Dialog[], reviews: Review[] } | null => {
-    try {
-        if (!isCacheValid()) {
-            // The feed includes embedded movie posters/titles. Remove the expired
-            // payload instead of merely ignoring it so provider metadata cannot
-            // remain in browser storage indefinitely.
-            localStorage.removeItem(STORAGE_KEYS.FEED);
-            localStorage.removeItem(STORAGE_KEYS.TIMESTAMP);
-            return null;
-        }
-        const stored = localStorage.getItem(STORAGE_KEYS.FEED);
-        if (!stored) return null;
-        return JSON.parse(stored);
-    } catch {
-        return null;
-    }
-};
-
-// Maximum items to cache (to prevent localStorage quota exceeded)
+const DB_NAME = 'filmee-offline';
+const DB_VERSION = 1;
+const STORE_NAME = 'feed-v1';
+const CACHE_VERSION = 1 as const;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHED_ITEMS = 30;
+const LEGACY_KEYS = [
+    'filmee_feed_cache',
+    'filmee_feed_timestamp',
+    'filmee_feed_tab',
+    'filmee_cache_version',
+];
 
-// Strip large fields from items to reduce cache size
-const stripLargeFields = (item: any): any => {
-    if (!item) return item;
-    const { imageUrl, videoUrl, movieBackdrop, ...rest } = item;
-    // Keep poster but remove backdrop (smaller)
-    return rest;
+let activeUserId: string | null = null;
+let cachedRealDialogs: Dialog[] = [];
+let cachedRealReviews: Review[] = [];
+let cachedSavedAt: number | null = null;
+let cachedDialogsScrollPosition = 0;
+let cachedReviewsScrollPosition = 0;
+let cachedFeedTab: 'dialogs' | 'reviews' = 'reviews';
+
+// Old cache entries were not keyed by account. Remove them once rather than
+// risk assigning another user's timeline to the currently signed-in account.
+try {
+    if (localStorage.getItem('filmee_feed_cache_scope') !== 'account-v1') {
+        LEGACY_KEYS.forEach((key) => localStorage.removeItem(key));
+        localStorage.setItem('filmee_feed_cache_scope', 'account-v1');
+    }
+} catch {
+    // Storage can be unavailable in hardened/private browser contexts.
+}
+
+const openDatabase = (): Promise<IDBDatabase | null> => {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+
+    return new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+            const database = request.result;
+            if (!database.objectStoreNames.contains(STORE_NAME)) {
+                database.createObjectStore(STORE_NAME, { keyPath: 'userId' });
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => resolve(null);
+    }).catch(() => null);
 };
 
-// Helper to save to localStorage
-const saveToStorage = (feed: FeedItem[], dialogs: Dialog[], reviews: Review[]) => {
-    try {
-        // Limit items to prevent quota exceeded error
-        const limitedFeed = feed.slice(0, MAX_CACHED_ITEMS).map(item => ({
-            ...item,
-            payload: stripLargeFields(item.payload)
-        }));
-        const limitedDialogs = dialogs.slice(0, MAX_CACHED_ITEMS).map(stripLargeFields);
-        const limitedReviews = reviews.slice(0, MAX_CACHED_ITEMS).map(stripLargeFields);
+const runTransaction = async <T>(
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T | null> => {
+    const database = await openDatabase();
+    if (!database) return null;
 
-        const data = JSON.stringify({
-            feed: limitedFeed,
-            dialogs: limitedDialogs,
-            reviews: limitedReviews
+    try {
+        return await new Promise<T | null>((resolve) => {
+            const transaction = database.transaction(STORE_NAME, mode);
+            const request = operation(transaction.objectStore(STORE_NAME));
+            request.onsuccess = () => resolve(request.result ?? null);
+            request.onerror = () => resolve(null);
+            transaction.onabort = () => resolve(null);
         });
-
-        console.log('[homeFeedStore] Saving to localStorage, size:', (data.length / 1024).toFixed(1), 'KB');
-        localStorage.setItem(STORAGE_KEYS.FEED, data);
-        localStorage.setItem(STORAGE_KEYS.TIMESTAMP, Date.now().toString());
-    } catch (e) {
-        // localStorage might be full or disabled - fail silently
-        console.warn('[homeFeedStore] Failed to save to localStorage:', e);
+    } finally {
+        database.close();
     }
 };
 
+const stripLargeFields = <T extends Record<string, unknown>>(item: T): T => {
+    const {
+        imageUrl: _imageUrl,
+        videoUrl: _videoUrl,
+        movieBackdrop: _movieBackdrop,
+        likedBy: _likedBy,
+        repostedBy: _repostedBy,
+        ...rest
+    } = item;
+    return rest as T;
+};
 
-// Initialize from localStorage if available
-const storedData = loadFromStorage();
-console.log('[homeFeedStore] Init - storedData:', storedData ? `${storedData.feed?.length} feed items, ${storedData.dialogs?.length} dialogs, ${storedData.reviews?.length} reviews` : 'null');
+const trimDialogs = (dialogs: Dialog[]) => dialogs
+    .slice(0, MAX_CACHED_ITEMS)
+    .map((dialog) => stripLargeFields(dialog as unknown as Record<string, unknown>) as unknown as Dialog);
 
-// Cached state - persists across component mounts/unmounts
-let cachedFeed: FeedItem[] = storedData?.feed || [];
-let cachedRealDialogs: Dialog[] = storedData?.dialogs || [];
-let cachedRealReviews: Review[] = storedData?.reviews || [];
-let cachedFeedTab: 'dialogs' | 'reviews' = (() => {
-    try {
-        const tab = localStorage.getItem(STORAGE_KEYS.FEED_TAB);
-        return (tab === 'dialogs') ? 'dialogs' : 'reviews';
-    } catch {
-        return 'reviews';
-    }
-})();
+const trimReviews = (reviews: Review[]) => reviews
+    .slice(0, MAX_CACHED_ITEMS)
+    .map((review) => stripLargeFields(review as unknown as Record<string, unknown>) as unknown as Review);
 
+const buildFeed = (dialogs: Dialog[], reviews: Review[]): FeedItem[] => [
+    ...dialogs.map((payload) => ({ type: 'dialog' as const, id: payload.id, payload })),
+    ...reviews.map((payload) => ({ type: 'review_real' as const, id: payload.id, payload })),
+].sort((a, b) => String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || '')));
 
-
-// Separate scroll positions for each tab
-let cachedDialogsScrollPosition: number = 0;
-let cachedReviewsScrollPosition: number = 0;
+const resetMemory = () => {
+    cachedRealDialogs = [];
+    cachedRealReviews = [];
+    cachedSavedAt = null;
+    cachedDialogsScrollPosition = 0;
+    cachedReviewsScrollPosition = 0;
+    cachedFeedTab = 'reviews';
+};
 
 export const homeFeedStore = {
-    /**
-     * Save the current feed state
-     */
-    saveFeed: (feed: FeedItem[], dialogs: Dialog[], reviews: Review[]) => {
-        cachedFeed = feed;
-        cachedRealDialogs = dialogs;
-        cachedRealReviews = reviews;
-        // Persist to localStorage for page refresh survival
-        saveToStorage(feed, dialogs, reviews);
+    /** Load one account's last safe timeline before opening network listeners. */
+    hydrate: async (userId: string): Promise<HomeFeedSnapshot | null> => {
+        activeUserId = userId;
+        resetMemory();
+
+        const record = await runTransaction<CachedFeedV1>('readonly', (store) => store.get(userId));
+        if (!record || record.version !== CACHE_VERSION || record.expiresAt <= Date.now()) {
+            if (record) void runTransaction('readwrite', (store) => store.delete(userId));
+            return null;
+        }
+
+        // Ignore an operation that completed after the user switched accounts.
+        if (activeUserId !== userId) return null;
+
+        cachedRealDialogs = record.dialogs || [];
+        cachedRealReviews = record.reviews || [];
+        cachedSavedAt = record.savedAt;
+        return homeFeedStore.getFeed();
     },
 
-    /**
-     * Get the cached feed state
-     */
-    getFeed: () => ({
-        feed: cachedFeed,
+    setActiveUser: (userId: string | null) => {
+        if (activeUserId !== userId) resetMemory();
+        activeUserId = userId;
+    },
+
+    saveFeed: (_feed: FeedItem[], dialogs: Dialog[], reviews: Review[]) => {
+        if (!activeUserId) return;
+
+        const newest = [
+            ...trimDialogs(dialogs).map((payload) => ({ type: 'dialog' as const, payload })),
+            ...trimReviews(reviews).map((payload) => ({ type: 'review' as const, payload })),
+        ]
+            .sort((a, b) => String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || '')))
+            .slice(0, MAX_CACHED_ITEMS);
+
+        cachedRealDialogs = newest
+            .filter((item): item is { type: 'dialog'; payload: Dialog } => item.type === 'dialog')
+            .map((item) => item.payload);
+        cachedRealReviews = newest
+            .filter((item): item is { type: 'review'; payload: Review } => item.type === 'review')
+            .map((item) => ({ ...item.payload, likedBy: [], repostedBy: [] }));
+        cachedSavedAt = Date.now();
+
+        const record: CachedFeedV1 = {
+            version: CACHE_VERSION,
+            userId: activeUserId,
+            savedAt: cachedSavedAt,
+            expiresAt: cachedSavedAt + CACHE_TTL_MS,
+            dialogs: cachedRealDialogs,
+            reviews: cachedRealReviews,
+        };
+        void runTransaction('readwrite', (store) => store.put(record));
+    },
+
+    getFeed: (): HomeFeedSnapshot => ({
+        feed: buildFeed(cachedRealDialogs, cachedRealReviews),
         dialogs: cachedRealDialogs,
         reviews: cachedRealReviews,
+        savedAt: cachedSavedAt,
     }),
 
-    /**
-     * Save scroll position for a specific tab
-     */
+    getCacheMetadata: () => ({
+        savedAt: cachedSavedAt,
+        expiresAt: cachedSavedAt ? cachedSavedAt + CACHE_TTL_MS : null,
+        userId: activeUserId,
+    }),
+
+    hasCachedData: () => cachedRealDialogs.length > 0 || cachedRealReviews.length > 0,
+
     saveTabScrollPosition: (tab: 'dialogs' | 'reviews', position: number) => {
-        if (tab === 'dialogs') {
-            cachedDialogsScrollPosition = position;
-        } else {
-            cachedReviewsScrollPosition = position;
-        }
+        if (tab === 'dialogs') cachedDialogsScrollPosition = position;
+        else cachedReviewsScrollPosition = position;
     },
 
-    /**
-     * Get scroll position for a specific tab
-     */
-    getTabScrollPosition: (tab: 'dialogs' | 'reviews') => {
-        return tab === 'dialogs' ? cachedDialogsScrollPosition : cachedReviewsScrollPosition;
-    },
+    getTabScrollPosition: (tab: 'dialogs' | 'reviews') => (
+        tab === 'dialogs' ? cachedDialogsScrollPosition : cachedReviewsScrollPosition
+    ),
 
-    /**
-     * Legacy: Save the current scroll position (uses current tab)
-     */
     saveScrollPosition: (position: number) => {
-        if (cachedFeedTab === 'dialogs') {
-            cachedDialogsScrollPosition = position;
-        } else {
-            cachedReviewsScrollPosition = position;
-        }
+        homeFeedStore.saveTabScrollPosition(cachedFeedTab, position);
     },
 
-    /**
-     * Legacy: Get the cached scroll position (uses current tab)
-     */
-    getScrollPosition: () => {
-        return cachedFeedTab === 'dialogs' ? cachedDialogsScrollPosition : cachedReviewsScrollPosition;
-    },
+    getScrollPosition: () => homeFeedStore.getTabScrollPosition(cachedFeedTab),
 
-    /**
-     * Save the active feed tab
-     */
     saveFeedTab: (tab: 'dialogs' | 'reviews') => {
         cachedFeedTab = tab;
-        // Persist to localStorage
-        try {
-            localStorage.setItem(STORAGE_KEYS.FEED_TAB, tab);
-        } catch {
-            // Ignore localStorage errors
-        }
     },
 
-    /**
-     * Get the cached feed tab
-     */
     getFeedTab: () => cachedFeedTab,
 
-    /**
-     * Check if there is cached data available
-     */
-    hasCachedData: () => cachedFeed.length > 0,
-
-    /**
-     * Clear all cached data (useful for logout or force refresh)
-     */
-    clearCache: () => {
-        cachedFeed = [];
-        cachedDialogsScrollPosition = 0;
-        cachedReviewsScrollPosition = 0;
-        cachedRealDialogs = [];
-        cachedRealReviews = [];
-        cachedFeedTab = 'reviews';
-        // Clear localStorage
-        try {
-            localStorage.removeItem(STORAGE_KEYS.FEED);
-            localStorage.removeItem(STORAGE_KEYS.FEED_TAB);
-            localStorage.removeItem(STORAGE_KEYS.TIMESTAMP);
-        } catch {
-            // Ignore localStorage errors
+    clearCache: async (userId = activeUserId) => {
+        if (userId) await runTransaction('readwrite', (store) => store.delete(userId));
+        if (!userId || userId === activeUserId) {
+            resetMemory();
+            activeUserId = null;
         }
     },
-    /**
-     * Event emitter for scroll-to-top (when home button is tapped while on home)
-     */
-    scrollToTopListeners: [] as (() => void)[],
+
+    scrollToTopListeners: [] as Array<() => void>,
 
     onScrollToTop: (callback: () => void) => {
-        console.log('[SCROLL-TO-TOP] Registering listener, total:', homeFeedStore.scrollToTopListeners.length + 1);
         homeFeedStore.scrollToTopListeners.push(callback);
-        // Return unsubscribe function
         return () => {
-            console.log('[SCROLL-TO-TOP] Unregistering listener');
             const index = homeFeedStore.scrollToTopListeners.indexOf(callback);
-            if (index > -1) {
-                homeFeedStore.scrollToTopListeners.splice(index, 1);
-            }
+            if (index >= 0) homeFeedStore.scrollToTopListeners.splice(index, 1);
         };
     },
 
     emitScrollToTop: () => {
-        console.log('[SCROLL-TO-TOP] Emitting event to', homeFeedStore.scrollToTopListeners.length, 'listeners');
-        homeFeedStore.scrollToTopListeners.forEach(callback => {
-            console.log('[SCROLL-TO-TOP] Calling callback');
-            callback();
-        });
+        homeFeedStore.scrollToTopListeners.forEach((callback) => callback());
     },
 };

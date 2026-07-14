@@ -3,13 +3,19 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { X, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui';
 import { mockDb, DEFAULT_AVATAR } from '../mockDb';
+import { showAppToast } from '../components/NetworkProvider';
+import { draftStore } from '../utils/draftStore';
+import { navigateBackOrHome } from '../utils/navigation';
 
 export default function Compose() {
     const navigate = useNavigate();
     const location = useLocation();
     const dialogToEdit = location.state?.dialogToEdit;
+    const draftScope = `compose:page:${dialogToEdit?.id || 'new'}`;
 
-    const [text, setText] = useState('');
+    const [text, setText] = useState(() => (
+        draftStore.read<{ text: string }>(draftScope)?.text || ''
+    ));
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [isUploading, setIsUploading] = useState(false);
@@ -32,6 +38,10 @@ export default function Compose() {
             setImagePreview(dialogToEdit.imageUrl || null);
         }
     }, [dialogToEdit]);
+
+    useEffect(() => {
+        draftStore.write(draftScope, { text });
+    }, [draftScope, text]);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
@@ -71,10 +81,11 @@ export default function Compose() {
                 await mockDb.createDialog(text, imageUrl);
             }
 
+            draftStore.remove(draftScope);
             navigate('/home');
         } catch (error) {
             console.error("Error posting dialog:", error);
-            alert("Failed to post. Please try again.");
+            showAppToast('We could not publish that yet. Your draft is still here.', 'error');
         } finally {
             setIsUploading(false);
         }
@@ -86,7 +97,7 @@ export default function Compose() {
             {/* Header */}
             <div className="sticky top-0 z-10 border-b border-border bg-background">
                 <div className="mx-auto flex min-h-16 w-full max-w-[46rem] items-center justify-between px-4">
-                    <button onClick={() => navigate(-1)} className="pressable min-h-11 rounded-xl px-2 text-sm font-bold text-muted-foreground hover:text-foreground">Cancel</button>
+                    <button onClick={() => navigateBackOrHome(navigate)} className="pressable min-h-11 rounded-xl px-2 text-sm font-bold text-muted-foreground hover:text-foreground">Cancel</button>
                     <div className="text-center">
                         <p className="text-sm font-extrabold">{dialogToEdit ? 'Edit dialog' : 'New dialog'}</p>
                     </div>

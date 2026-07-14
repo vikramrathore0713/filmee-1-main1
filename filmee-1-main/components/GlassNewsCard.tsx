@@ -64,7 +64,7 @@ export const GlassNewsCard: React.FC<GlassNewsCardProps> = ({ article, onClick }
                             whileTap={{ scale: 0.9 }}
                             onClick={(e) => {
                                 e.stopPropagation();
-                                window.open(article.sourceUrl, '_blank');
+                                window.open(article.sourceUrl, '_blank', 'noopener,noreferrer');
                             }}
                             className="p-2 rounded-lg bg-muted/50 backdrop-blur-xl border border-border hover:bg-muted transition-colors"
                         >

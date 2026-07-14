@@ -6,6 +6,7 @@ import { mockDb } from "../mockDb";
 import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import { AuthShell } from "../components/AuthShell";
+import { getUserFacingError } from "../utils/userFacingError";
 
 export default function ResetPassword() {
     const navigate = useNavigate();
@@ -33,7 +34,7 @@ export default function ResetPassword() {
                 setVerifying(false);
             } catch (err: any) {
                 setVerifying(false);
-                setError(err.message || "Invalid or expired reset code.");
+                setError(getUserFacingError(err, "That reset link is invalid or expired."));
             }
         };
 
@@ -64,7 +65,7 @@ export default function ResetPassword() {
                 navigate("/login");
             }, 3000);
         } catch (err: any) {
-            setError(err.message || "Failed to reset password");
+            setError(getUserFacingError(err, "We could not reset your password. Please try again."));
         } finally {
             setIsLoading(false);
         }

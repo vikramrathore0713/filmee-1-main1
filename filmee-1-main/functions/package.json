@@ -2,7 +2,7 @@
     "name": "functions",
     "description": "Cloud Functions for Filmee",
     "scripts": {
-        "test": "node --test --test-isolation=none tmdbMetadataRefresh.test.js",
+        "test": "node --test --test-isolation=none",
         "serve": "firebase emulators:start --only functions",
         "shell": "firebase functions:shell",
         "start": "npm run shell",

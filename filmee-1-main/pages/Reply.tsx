@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Comment, ConversationTarget, Dialog } from '../types';
 import { ConversationComposer, conversationTargetFromComment, conversationTargetFromDialog } from '../components/ConversationComposer';
+import { navigateBackOrHome } from '../utils/navigation';
 
 /** Backward-compatible route. New reply actions keep their originating screen mounted. */
 export default function Reply() {
@@ -33,7 +34,7 @@ export default function Reply() {
             <ConversationComposer
                 isOpen
                 target={target}
-                onClose={() => navigate(-1)}
+                onClose={() => navigateBackOrHome(navigate)}
             />
         </div>
     );

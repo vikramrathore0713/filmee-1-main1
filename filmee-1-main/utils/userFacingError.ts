@@ -1,0 +1,25 @@
+type ErrorWithCode = { code?: unknown };
+
+/** Keep provider and SDK internals out of customer-facing recovery messages. */
+export function getUserFacingError(error: unknown, fallback: string): string {
+    const code = typeof (error as ErrorWithCode | null)?.code === 'string'
+        ? String((error as ErrorWithCode).code).toLowerCase()
+        : '';
+
+    if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+        return 'That email or password does not match an account.';
+    }
+    if (code.includes('email-already-in-use')) return 'An account already uses that email.';
+    if (code.includes('invalid-email')) return 'Enter a valid email address.';
+    if (code.includes('weak-password')) return 'Choose a stronger password with at least six characters.';
+    if (code.includes('too-many-requests')) return 'Too many attempts. Wait a moment, then try again.';
+    if (code.includes('network-request-failed') || code.includes('unavailable')) {
+        return 'Check your connection, then try again.';
+    }
+    if (code.includes('requires-recent-login')) return 'For security, sign in again before continuing.';
+    if (code.includes('permission-denied') || code.includes('unauthorized')) {
+        return 'Your account does not have permission to do that.';
+    }
+
+    return fallback;
+}

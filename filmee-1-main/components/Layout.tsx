@@ -5,8 +5,22 @@ import { mockDb } from '../mockDb';
 import { ReleaseNotificationModal } from './ReleaseNotificationModal';
 import { Movie } from '../types';
 import { useAuth } from './AuthProvider';
+import { useNetwork } from './NetworkProvider';
+import { isStandaloneDisplayMode } from './PwaProvider';
 
 const routeScrollPositions = new Map<string, number>();
+const routePrefetchers: Record<string, () => Promise<unknown>> = {
+    Home: () => import('../pages/Home'),
+    News: () => import('../pages/News'),
+    Popular: () => import('../pages/Videos'),
+    Notifications: () => import('../pages/Notifications'),
+    Profile: () => import('../pages/Profile'),
+};
+
+function prefetchRoute(label: string | null) {
+    if (!label) return;
+    void routePrefetchers[label]?.();
+}
 
 function RouteScrollRestoration() {
     const location = useLocation();
@@ -44,33 +58,85 @@ function RouteScrollRestoration() {
 
 export const Layout = () => {
     const { user } = useAuth();
+    const { isOnline, reconnectedAt } = useNetwork();
+    const location = useLocation();
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
+    const [outletVersion, setOutletVersion] = useState(0);
+    const isImmersiveReview = /^\/review\/[^/]+$/.test(location.pathname);
+    const showNavigation = Boolean(user && !isImmersiveReview);
+    const isStandalone = isStandaloneDisplayMode();
+
+    useEffect(() => {
+        const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+        const prefetchPrimaryRoutes = () => {
+            if (connection?.saveData) return;
+            Object.values(routePrefetchers).forEach((prefetch) => void prefetch());
+        };
+        const idleWindow = window as Window & {
+            requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
+            cancelIdleCallback?: (handle: number) => void;
+        };
+        const idleHandle = idleWindow.requestIdleCallback
+            ? idleWindow.requestIdleCallback(prefetchPrimaryRoutes, { timeout: 2500 })
+            : window.setTimeout(prefetchPrimaryRoutes, 1400);
+
+        const prefetchFromIntent = (event: Event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const navButton = target.closest<HTMLElement>('nav[aria-label="Primary navigation"] button[title]');
+            prefetchRoute(navButton?.getAttribute('title') ?? null);
+        };
+        document.addEventListener('pointerover', prefetchFromIntent, { passive: true });
+        document.addEventListener('pointerdown', prefetchFromIntent, { passive: true });
+        document.addEventListener('focusin', prefetchFromIntent);
+
+        return () => {
+            if (idleWindow.cancelIdleCallback && idleWindow.requestIdleCallback) idleWindow.cancelIdleCallback(idleHandle);
+            else window.clearTimeout(idleHandle);
+            document.removeEventListener('pointerover', prefetchFromIntent);
+            document.removeEventListener('pointerdown', prefetchFromIntent);
+            document.removeEventListener('focusin', prefetchFromIntent);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!reconnectedAt) return;
+        const hasOpenComposer = document.querySelector(
+            '.conversation-composer-surface, [data-review-composer-mode], form[id*="compose"]',
+        );
+        if (hasOpenComposer) return;
+        setOutletVersion((version) => version + 1);
+    }, [reconnectedAt]);
 
     useEffect(() => {
         const checkReleases = async () => {
-            if (!user) return;
+            if (!user || !isOnline) return;
 
-            const watchlist = await mockDb.getUserMovies('watchlist');
-            const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+            try {
+                const watchlist = await mockDb.getUserMovies('watchlist');
+                const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
-            // Check for movies released today
-            const releasedToday = watchlist.find(item => {
-                // Check if we have a release date and it matches today
-                // Note: movie.release_date might be undefined for old entries, so we check existence first
-                return item.movie.release_date === today;
-            });
+                // Check for movies released today
+                const releasedToday = watchlist.find(item => {
+                    // Check if we have a release date and it matches today
+                    // Note: movie.release_date might be undefined for old entries, so we check existence first
+                    return item.movie.release_date === today;
+                });
 
-            if (releasedToday) {
-                // Check if we've already shown this notification today
-                const lastShown = localStorage.getItem(`release_notification_${releasedToday.movieId}`);
-                if (lastShown !== today) {
-                    setReleaseNotificationMovie(releasedToday.movie);
+                if (releasedToday) {
+                    // Check if we've already shown this notification today
+                    const lastShown = localStorage.getItem(`release_notification_${releasedToday.movieId}`);
+                    if (lastShown !== today) {
+                        setReleaseNotificationMovie(releasedToday.movie);
+                    }
                 }
+            } catch (error) {
+                console.error('[Releases] Unable to check the watchlist', error);
             }
         };
 
         checkReleases();
-    }, [user]);
+    }, [isOnline, user]);
 
     const handleCloseNotification = () => {
         if (releaseNotificationMovie) {
@@ -83,11 +149,13 @@ export const Layout = () => {
     return (
         <div
             className="app-shell min-h-screen bg-background text-foreground"
-            data-navigation={user ? 'true' : 'false'}
+            data-navigation={showNavigation ? 'true' : 'false'}
+            data-standalone={isStandalone ? 'true' : 'false'}
+            data-network={isOnline ? 'online' : 'offline'}
         >
             <RouteScrollRestoration />
-            <Outlet />
-            {user && <LiquidNavigation />}
+            <Outlet key={outletVersion} />
+            {showNavigation && <LiquidNavigation />}
 
             {releaseNotificationMovie && (
                 <ReleaseNotificationModal

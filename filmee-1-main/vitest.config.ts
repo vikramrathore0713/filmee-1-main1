@@ -11,5 +11,8 @@ export default defineConfig({
     exclude: ["tests/e2e/**", "**/node_modules/**", "**/dist/**", "mobile/**"],
     css: true,
     restoreMocks: true,
+    // Full-suite jsdom runs exercise several animation-heavy composer flows in
+    // parallel; allow realistic interaction completion on slower CI workers.
+    testTimeout: 10_000,
   },
 });

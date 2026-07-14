@@ -8,6 +8,7 @@ import { ReviewComposerSurface } from './ReviewComposerSurface';
 import { ConfirmationModal } from './ConfirmationModal';
 import { Logo } from './Logo';
 import { Button, Modal, ModalContent } from './ui';
+import { draftStore } from '../utils/draftStore';
 
 type ReviewDraft = {
     rating: number;
@@ -17,11 +18,11 @@ type ReviewDraft = {
 
 type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
 
-const getDraftKey = (movie: Movie) => `filmee:review-draft:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
+const getDraftKey = (movie: Movie) => `review:${movie.media_type === 'tv' ? 'tv' : 'movie'}:${movie.id}`;
 
 const readDraft = (key: string): ReviewDraft | null => {
     try {
-        const parsed = JSON.parse(sessionStorage.getItem(key) || 'null') as Partial<ReviewDraft> | null;
+        const parsed = draftStore.read<Partial<ReviewDraft>>(key);
         if (!parsed || typeof parsed.text !== 'string') return null;
         return {
             text: parsed.text.slice(0, 3000),
@@ -36,7 +37,7 @@ const readDraft = (key: string): ReviewDraft | null => {
 const removeDraft = (key: string | null) => {
     if (!key) return;
     try {
-        sessionStorage.removeItem(key);
+        draftStore.remove(key);
     } catch {
         // Storage can be unavailable in privacy-restricted browsers.
     }
@@ -150,9 +151,9 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         if (!isOpen || !draftKey || initializedDraftKey !== draftKey || submitState === 'success') return;
         try {
             if (!text && rating === 0 && !isSpoiler) {
-                sessionStorage.removeItem(draftKey);
+                draftStore.remove(draftKey);
             } else {
-                sessionStorage.setItem(draftKey, JSON.stringify({ text, rating, isSpoiler } satisfies ReviewDraft));
+                draftStore.write(draftKey, { text, rating, isSpoiler } satisfies ReviewDraft);
             }
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.

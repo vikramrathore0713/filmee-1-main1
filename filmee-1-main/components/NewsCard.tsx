@@ -54,7 +54,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({ article, onClick }) => {
           <button
             onClick={(e) => {
               e.stopPropagation();
-              window.open(article.sourceUrl, '_blank');
+              window.open(article.sourceUrl, '_blank', 'noopener,noreferrer');
             }}
             className="text-slate-400 hover:text-blue-400"
           >

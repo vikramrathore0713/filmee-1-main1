@@ -8,8 +8,8 @@ import { PrivacyModal } from "../components/PrivacyModal";
 import { ArrowRight } from "lucide-react";
 import { getCurrentMovieShowcase } from "../services/movieCatalogService";
 
-const getOriginalTmdbArtwork = (url: string) =>
-    url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/original/");
+const getResponsiveTmdbArtwork = (url: string) =>
+    url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/w1280/");
 
 export default function Welcome() {
     const navigate = useNavigate();
@@ -23,7 +23,7 @@ export default function Welcome() {
         getCurrentMovieShowcase({ signal: controller.signal })
             .then((movies) => {
                 const currentBackdrop = movies.find((movie) => movie.backdrop)?.backdrop;
-                if (currentBackdrop) setArtworkUrl(getOriginalTmdbArtwork(currentBackdrop));
+                if (currentBackdrop) setArtworkUrl(getResponsiveTmdbArtwork(currentBackdrop));
             })
             .catch(() => {
                 // The owned gradient below remains usable when live artwork is unavailable.
@@ -38,7 +38,16 @@ export default function Welcome() {
             <section className="relative flex h-[28dvh] min-h-40 shrink-0 overflow-hidden bg-[#080d18] md:sticky md:top-0 md:h-dvh md:min-h-dvh md:w-[55%]" aria-label="Filmee introduction">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_24%,rgba(124,92,246,0.3),transparent_38%),linear-gradient(145deg,#111a2c,#080d18_72%)]" />
                 {artworkUrl ? (
-                    <img src={artworkUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-center" aria-hidden="true" />
+                    <img
+                        src={artworkUrl}
+                        alt=""
+                        width="1280"
+                        height="720"
+                        decoding="async"
+                        fetchPriority="high"
+                        className="absolute inset-0 h-full w-full object-cover object-center"
+                        aria-hidden="true"
+                    />
                 ) : null}
                 <div className="absolute inset-0 bg-gradient-to-b from-[#080d18]/20 via-[#080d18]/10 to-[#080d18] md:bg-gradient-to-r md:from-[#080d18]/15 md:via-[#080d18]/10 md:to-[#080d18]/80" />
 

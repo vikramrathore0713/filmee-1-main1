@@ -20,22 +20,69 @@ import {
     query,
     where,
     orderBy,
+    limit as firestoreLimit,
+    startAfter,
+    documentId,
     onSnapshot,
     Unsubscribe,
     getCountFromServer,
     increment,
     runTransaction
 } from "firebase/firestore";
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { auth, db, storage } from "./src/firebase";
+import { auth, db, firebaseApp } from "./src/firebase";
 import { User, Dialog, Movie, UserMovie, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
 
 // Constants
 export const TMDB_API = "/api/tmdb";
 // TMDB_KEY is now secured in Firebase Cloud Functions
-export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w780";
+export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 export const TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 export const DEFAULT_AVATAR = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png";
+
+const HOME_REALTIME_LIMIT = 30;
+const HOME_PAGE_SIZE = 20;
+
+export interface FeedPageCursor {
+    id: string;
+    createdAt: string;
+}
+
+export interface PaginatedFeedResult {
+    dialogs: Dialog[];
+    reviews: Review[];
+    dialogCursor: FeedPageCursor | null;
+    reviewCursor: FeedPageCursor | null;
+    hasMoreDialogs: boolean;
+    hasMoreReviews: boolean;
+    hasMore: boolean;
+}
+
+export interface NotificationPageCursor {
+    id: string;
+    createdAt: string;
+}
+
+export interface PaginatedNotificationsResult {
+    notifications: Notification[];
+    cursor: NotificationPageCursor | null;
+    hasMore: boolean;
+}
+
+const cursorFromPost = (post: Dialog | Review | undefined): FeedPageCursor | null => (
+    post?.id && post.createdAt ? { id: post.id, createdAt: post.createdAt } : null
+);
+
+const chunkValues = <T,>(values: T[], size = 30): T[][] => {
+    const chunks: T[][] = [];
+    for (let index = 0; index < values.length; index += size) {
+        chunks.push(values.slice(index, index + size));
+    }
+    return chunks;
+};
+
+const mergeUniquePosts = <T extends RepostablePost>(posts: T[]): T[] => Array.from(
+    new Map(posts.map(post => [post.id, post])).values(),
+).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 
 type RepostablePost = Dialog | Review;
 
@@ -120,14 +167,11 @@ class FirebaseStorage {
                     this.notifyListeners();
                 }
             } else {
-                // IMPORTANT: We do NOT clear the local cache here automatically.
-                // onAuthStateChanged can fire with null during initialization or network glitches.
-                // We only clear this.currentUser if we are sure (which is hard to know here).
-                // Instead, we rely on logout() to clear everything.
-
-                // However, we should sync memory state if it was definitely a logout action elsewhere.
-                // For now, we keep the cached user in memory to prevent UI flash/redirects.
-                // If the token is truly invalid, DB calls will fail, which is handled elsewhere.
+                // Firebase emits this after restoring local auth state, so null is a
+                // definitive signed-out session rather than a connectivity signal.
+                this.currentUser = null;
+                localStorage.removeItem('cachedUser');
+                this.notifyListeners();
             }
         });
     }
@@ -224,7 +268,8 @@ class FirebaseStorage {
             bio: data.bio || "",
             profileImageUrl: data.profileImageUrl || DEFAULT_AVATAR,
             isProfileSetup: true,
-            isAdmin: false
+            isAdmin: false,
+            badgeEligibleReviewCount: 0,
         };
 
         await setDoc(doc(db, "users", uid), newUser);
@@ -235,12 +280,15 @@ class FirebaseStorage {
     }
 
     async logout() {
+        const userId = this.currentUser?.id || auth.currentUser?.uid || null;
         await signOut(auth);
         this.currentUser = null;
         localStorage.removeItem('cachedUser');
         // Clear home feed cache so new users don't see stale data
         const { homeFeedStore } = await import('./utils/homeFeedStore');
-        homeFeedStore.clearCache();
+        const { draftStore } = await import('./utils/draftStore');
+        await homeFeedStore.clearCache(userId);
+        if (userId) draftStore.clearUser(userId);
         this.notifyListeners();
     }
 
@@ -646,6 +694,10 @@ class FirebaseStorage {
 
         this.currentUser = null;
         localStorage.removeItem('cachedUser');
+        const { homeFeedStore } = await import('./utils/homeFeedStore');
+        const { draftStore } = await import('./utils/draftStore');
+        await homeFeedStore.clearCache(userId);
+        draftStore.clearUser(userId);
         this.notifyListeners();
     }
 
@@ -658,7 +710,10 @@ class FirebaseStorage {
             if (!auth.currentUser) throw new Error("Not authenticated for upload");
         }
 
-        const storageRef = ref(storage, path);
+        // Storage is needed only by upload flows, so keep its SDK out of the
+        // authentication/home-feed startup chunk.
+        const { getStorage, ref, uploadBytesResumable, getDownloadURL } = await import("firebase/storage");
+        const storageRef = ref(getStorage(firebaseApp), path);
         // Use uploadBytesResumable instead of uploadBytes for better reliability
         const metadata = { contentType: file.type };
         // Wait for upload to complete properly
@@ -671,7 +726,12 @@ class FirebaseStorage {
     // --- Dialog Methods ---
 
     async getDialogs(): Promise<Dialog[]> {
-        const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
+        const q = query(
+            collection(db, "dialogs"),
+            orderBy("createdAt", "desc"),
+            orderBy(documentId(), "desc"),
+            firestoreLimit(HOME_REALTIME_LIMIT),
+        );
         const querySnapshot = await getDocs(q);
         const dialogs = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
         return hydrateRepostCopies(dialogs);
@@ -690,8 +750,38 @@ class FirebaseStorage {
         return null;
     }
 
+    /** Bounded profile activity query with a username fallback for legacy posts. */
+    async getUserDialogs(userId: string, username: string, resultLimit = 30): Promise<Dialog[]> {
+        const safeLimit = Math.max(1, Math.min(resultLimit, 30));
+        const [byUserId, byUsername] = await Promise.all([
+            getDocs(query(
+                collection(db, "dialogs"),
+                where("userId", "==", userId),
+                orderBy("createdAt", "desc"),
+                firestoreLimit(safeLimit),
+            )),
+            getDocs(query(
+                collection(db, "dialogs"),
+                where("username", "==", username),
+                orderBy("createdAt", "desc"),
+                firestoreLimit(safeLimit),
+            )),
+        ]);
+        const posts = [...byUserId.docs, ...byUsername.docs]
+            .map(item => ({ id: item.id, ...item.data() } as Dialog))
+            .filter(post => post.isRetweet
+                ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
+                : post.userId === userId || (!post.userId && post.username === username));
+        return hydrateRepostCopies(mergeUniquePosts(posts).slice(0, safeLimit));
+    }
+
     subscribeToDialogs(callback: (dialogs: Dialog[]) => void, onError?: (error: Error) => void): Unsubscribe {
-        const q = query(collection(db, "dialogs"), orderBy("createdAt", "desc"));
+        const q = query(
+            collection(db, "dialogs"),
+            orderBy("createdAt", "desc"),
+            orderBy(documentId(), "desc"),
+            firestoreLimit(HOME_REALTIME_LIMIT),
+        );
         return onSnapshot(q, (snapshot) => {
             const dialogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
             callback(hydrateRepostCopies(dialogs));
@@ -1635,7 +1725,12 @@ class FirebaseStorage {
     }
 
     subscribeToReviews(callback: (reviews: Review[]) => void, onError?: (error: Error) => void): Unsubscribe {
-        const q = query(collection(db, "reviews"), orderBy("createdAt", "desc"));
+        const q = query(
+            collection(db, "reviews"),
+            orderBy("createdAt", "desc"),
+            orderBy(documentId(), "desc"),
+            firestoreLimit(HOME_REALTIME_LIMIT),
+        );
         return onSnapshot(q, (snapshot) => {
             const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
             callback(hydrateRepostCopies(reviews));
@@ -1645,10 +1740,57 @@ class FirebaseStorage {
         });
     }
 
+    /**
+     * Fetch the next bounded page for both home-feed sources. Cursors are kept
+     * independent because one collection can run out before the other.
+     */
+    async getOlderFeedPage(
+        dialogCursor: FeedPageCursor | null,
+        reviewCursor: FeedPageCursor | null,
+        pageSize = HOME_PAGE_SIZE,
+    ): Promise<PaginatedFeedResult> {
+        const safePageSize = Math.max(1, Math.min(pageSize, HOME_PAGE_SIZE));
+
+        const fetchPage = async <T extends Dialog | Review>(
+            collectionName: 'dialogs' | 'reviews',
+            cursor: FeedPageCursor | null,
+        ): Promise<T[]> => {
+            if (!cursor) return [];
+            const pageQuery = query(
+                collection(db, collectionName),
+                orderBy("createdAt", "desc"),
+                orderBy(documentId(), "desc"),
+                startAfter(cursor.createdAt, cursor.id),
+                firestoreLimit(safePageSize),
+            );
+            const snapshot = await getDocs(pageQuery);
+            return hydrateRepostCopies(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as T)));
+        };
+
+        const [dialogs, reviews] = await Promise.all([
+            fetchPage<Dialog>('dialogs', dialogCursor),
+            fetchPage<Review>('reviews', reviewCursor),
+        ]);
+        const hasMoreDialogs = Boolean(dialogCursor) && dialogs.length === safePageSize;
+        const hasMoreReviews = Boolean(reviewCursor) && reviews.length === safePageSize;
+
+        return {
+            dialogs,
+            reviews,
+            dialogCursor: cursorFromPost(dialogs.at(-1)),
+            reviewCursor: cursorFromPost(reviews.at(-1)),
+            hasMoreDialogs,
+            hasMoreReviews,
+            hasMore: hasMoreDialogs || hasMoreReviews,
+        };
+    }
+
     async getUserReviews(userId: string): Promise<Review[]> {
         const q = query(
             collection(db, "reviews"),
-            where("userId", "==", userId)
+            where("userId", "==", userId),
+            orderBy("createdAt", "desc"),
+            firestoreLimit(30),
         );
         const snapshot = await getDocs(q);
         const rawReviews = snapshot.docs
@@ -1684,7 +1826,9 @@ class FirebaseStorage {
     subscribeToUserReviews(userId: string, callback: (reviews: Review[]) => void): Unsubscribe {
         const q = query(
             collection(db, "reviews"),
-            where("userId", "==", userId)
+            where("userId", "==", userId),
+            orderBy("createdAt", "desc"),
+            firestoreLimit(30),
         );
         let active = true;
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -1723,12 +1867,20 @@ class FirebaseStorage {
     async toggleReviewLike(reviewId: string): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
         const userId = this.currentUser.id;
-        const ref = doc(db, "reviews", reviewId);
+        let targetReviewId = reviewId;
+        let ref = doc(db, "reviews", targetReviewId);
 
-        const snap = await getDoc(ref);
+        let snap = await getDoc(ref);
         if (!snap.exists()) return;
 
-        const data = snap.data() as Review;
+        let data = snap.data() as Review;
+        if (data.isRetweet && data.originalId) {
+            targetReviewId = data.originalId;
+            ref = doc(db, "reviews", targetReviewId);
+            snap = await getDoc(ref);
+            if (!snap.exists()) return;
+            data = snap.data() as Review;
+        }
         const likedBy = data.likedBy || [];
         const alreadyLiked = likedBy.includes(userId);
 
@@ -1746,7 +1898,7 @@ class FirebaseStorage {
 
         // Notify review owner if liked
         if (!alreadyLiked && data.userId !== userId) {
-            console.log('[mockDb] Creating like notification for review:', { reviewId, userId, ownerId: data.userId });
+            console.log('[mockDb] Creating like notification for review:', { reviewId: targetReviewId, userId, ownerId: data.userId });
             try {
                 const notification: Omit<Notification, "id"> = {
                     recipientId: data.userId,
@@ -1755,7 +1907,7 @@ class FirebaseStorage {
                     senderUsername: this.currentUser.username,
                     senderAvatar: this.currentUser.profileImageUrl,
                     type: 'like',
-                    postId: reviewId,
+                    postId: targetReviewId,
                     contentType: 'review',
                     postText: `liked your review of ${data.movieTitle}`,
                     createdAt: new Date().toISOString(),
@@ -2003,45 +2155,28 @@ class FirebaseStorage {
      * This prevents users from spamming reviews to game the badge system
      */
     async getBadgeEligibleReviewCount(username: string): Promise<number> {
-        const MAX_REVIEWS_PER_DAY = 5;
+        const counts = await this.getBadgeEligibleReviewCounts([username]);
+        return counts[username] || 0;
+    }
 
-        let targetUserId = "";
-        if (this.currentUser && this.currentUser.username === username) {
-            targetUserId = this.currentUser.id;
-        } else {
-            const q = query(collection(db, "users"), where("username", "==", username));
-            const snap = await getDocs(q);
-            if (snap.empty) return 0;
-            targetUserId = snap.docs[0].id;
-        }
+    /** Read denormalized badge counters in batches (at most one query per 30 authors). */
+    async getBadgeEligibleReviewCounts(usernames: string[]): Promise<Record<string, number>> {
+        const uniqueUsernames = Array.from(new Set(usernames.map(value => value.trim()).filter(Boolean)));
+        const counts: Record<string, number> = Object.fromEntries(uniqueUsernames.map(username => [username, 0]));
+        if (uniqueUsernames.length === 0) return counts;
 
-        // Fetch all reviews to group by day
-        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
-        const snapshot = await getDocs(reviewsQ);
+        await Promise.all(chunkValues(uniqueUsernames).map(async (usernameChunk) => {
+            const usersQuery = query(collection(db, "users"), where("username", "in", usernameChunk));
+            const snapshot = await getDocs(usersQuery);
+            snapshot.docs.forEach((userDocument) => {
+                const user = userDocument.data() as Partial<User>;
+                if (!user.username) return;
+                const count = Number(user.badgeEligibleReviewCount);
+                counts[user.username] = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+            });
+        }));
 
-        if (snapshot.empty) return 0;
-
-        // Group reviews by date (YYYY-MM-DD)
-        const reviewsByDay = new Map<string, number>();
-        snapshot.docs.forEach(doc => {
-            const data = doc.data();
-            // Skip retweets - they shouldn't count toward badges
-            if (data.isRetweet) return;
-
-            const createdAt = data.createdAt;
-            if (createdAt) {
-                const dateKey = createdAt.split('T')[0]; // Get YYYY-MM-DD
-                reviewsByDay.set(dateKey, (reviewsByDay.get(dateKey) || 0) + 1);
-            }
-        });
-
-        // Sum up capped counts (max 5 per day)
-        let totalEligible = 0;
-        reviewsByDay.forEach((count) => {
-            totalEligible += Math.min(count, MAX_REVIEWS_PER_DAY);
-        });
-
-        return totalEligible;
+        return counts;
     }
 
     async getUserStats(username: string) {
@@ -2107,20 +2242,41 @@ class FirebaseStorage {
     // --- Notification Methods ---
 
     async getNotifications(userId: string): Promise<Notification[]> {
-        const q = query(
-            collection(db, "notifications"),
+        return (await this.getNotificationsPage(userId)).notifications;
+    }
+
+    async getNotificationsPage(
+        userId: string,
+        cursor: NotificationPageCursor | null = null,
+        pageSize = 30,
+    ): Promise<PaginatedNotificationsResult> {
+        const safePageSize = Math.max(1, Math.min(pageSize, 30));
+        const constraints = [
             where("recipientId", "==", userId),
-            orderBy("createdAt", "desc")
-        );
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+            orderBy("createdAt", "desc"),
+            orderBy(documentId(), "desc"),
+            ...(cursor ? [startAfter(cursor.createdAt, cursor.id)] : []),
+            firestoreLimit(safePageSize),
+        ];
+        const snapshot = await getDocs(query(collection(db, "notifications"), ...constraints));
+        const notifications = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Notification));
+        const lastNotification = notifications.at(-1);
+        return {
+            notifications,
+            cursor: lastNotification
+                ? { id: lastNotification.id, createdAt: lastNotification.createdAt }
+                : null,
+            hasMore: notifications.length === safePageSize,
+        };
     }
 
     subscribeToNotifications(userId: string, callback: (n: Notification[]) => void): Unsubscribe {
         const q = query(
             collection(db, "notifications"),
             where("recipientId", "==", userId),
-            orderBy("createdAt", "desc")
+            orderBy("createdAt", "desc"),
+            orderBy(documentId(), "desc"),
+            firestoreLimit(30),
         );
         return onSnapshot(q, (snapshot) => {
             const notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
@@ -2128,11 +2284,26 @@ class FirebaseStorage {
         });
     }
 
+    subscribeToUnreadNotificationCount(userId: string, callback: (count: number) => void): Unsubscribe {
+        const unreadQuery = query(
+            collection(db, "notifications"),
+            where("recipientId", "==", userId),
+            where("read", "==", false),
+            orderBy("createdAt", "desc"),
+            firestoreLimit(30),
+        );
+        return onSnapshot(unreadQuery, (snapshot) => callback(snapshot.size), (error) => {
+            console.error("Unread notification subscription failed:", error);
+        });
+    }
+
     async markNotificationsAsRead(userId: string): Promise<void> {
         const q = query(
             collection(db, "notifications"),
             where("recipientId", "==", userId),
-            where("read", "==", false)
+            where("read", "==", false),
+            orderBy("createdAt", "desc"),
+            firestoreLimit(30),
         );
         const snapshot = await getDocs(q);
         const batchPromises = snapshot.docs.map(doc => updateDoc(doc.ref, { read: true }));

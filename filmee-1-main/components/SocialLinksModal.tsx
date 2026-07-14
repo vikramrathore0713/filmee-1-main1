@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Loader2, Instagram } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { useTheme } from './ThemeContext';
+import { getUserFacingError } from '../utils/userFacingError';
 
 // Twitter/X icon component (lucide doesn't have the X logo)
 const TwitterXIcon = ({ className }: { className?: string }) => (
@@ -102,7 +103,7 @@ export function SocialLinksModal({ isOpen, onClose, instagramUrl = '', twitterUr
             await onSave(formattedInstagram, formattedTwitter);
             onClose();
         } catch (err: any) {
-            setError(err.message || 'Failed to save social links');
+            setError(getUserFacingError(err, 'We could not save those links. Please try again.'));
         } finally {
             setIsLoading(false);
         }

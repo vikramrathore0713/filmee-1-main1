@@ -3,6 +3,10 @@ const admin = require("firebase-admin");
 const fetch = require("node-fetch");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { refreshPersistedTmdbMetadata } = require("./tmdbMetadataRefresh");
+const { aggregateNews } = require("./newsAggregation");
+const { updateBadgeStatsForReviewWrite } = require("./badgeStats");
+const fs = require("node:fs/promises");
+const path = require("node:path");
 
 // Load environment variables from .env file
 require("dotenv").config();
@@ -85,80 +89,81 @@ exports.refreshTmdbMetadata = functions
         logger: functions.logger,
     }));
 
-exports.newsProxy = functions.https.onRequest(async (req, res) => {
-    // Enable CORS
+const NEWS_SNAPSHOT_FILES = {
+    hollywood: "news_snapshot.json",
+    bollywood: "news_snapshot_bollywood.json",
+};
+
+async function loadNewsSnapshot(region) {
+    const fileName = NEWS_SNAPSHOT_FILES[region];
+    if (!fileName) return null;
+    try {
+        return JSON.parse(await fs.readFile(path.join(__dirname, "..", "public", fileName), "utf8"));
+    } catch {
+        // In deployed Functions, Hosting assets are outside the function bundle.
+        // Read the same versioned static snapshot from the project's HTTPS host.
+        const projectId = process.env.GCLOUD_PROJECT || admin.app().options.projectId;
+        if (!projectId) return null;
+        try {
+            const response = await fetch(`https://${projectId}.web.app/${fileName}`, { timeout: 4_000 });
+            return response.ok ? response.json() : null;
+        } catch {
+            return null;
+        }
+    }
+}
+
+exports.newsProxy = functions.runWith({ timeoutSeconds: 30, memory: "256MB" }).https.onRequest(async (req, res) => {
     res.set("Access-Control-Allow-Origin", "*");
-    res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
     res.set("Access-Control-Allow-Headers", "Content-Type");
-    // Cache for 10 minutes
-    res.set("Cache-Control", "public, max-age=600, s-maxage=1200");
 
     if (req.method === "OPTIONS") {
         res.status(204).send("");
         return;
     }
+    if (req.method !== "GET") {
+        res.set("Allow", "GET, OPTIONS");
+        res.status(405).json({ error: "Method not allowed" });
+        return;
+    }
+
+    const region = String(Array.isArray(req.query.region) ? req.query.region[0] : req.query.region || "").toLowerCase();
+    if (region !== "hollywood" && region !== "bollywood") {
+        res.set("Cache-Control", "no-store");
+        res.status(400).json({ error: "region must be hollywood or bollywood" });
+        return;
+    }
 
     try {
-        const targetUrl = req.query.url;
-        if (!targetUrl) {
-            res.status(400).send("Missing url parameter");
+        const payload = await aggregateNews(region, { fetchImpl: fetch, loadSnapshot: loadNewsSnapshot });
+        if (!payload) {
+            res.set("Cache-Control", "no-store");
+            res.status(503).json({ error: "Cinema news is temporarily unavailable" });
             return;
         }
-
-        // Security: Validate domain
-        const allowedDomains = [
-            "screenrant.com",
-            "collider.com",
-            "variety.com",
-            "deadline.com",
-            "movieweb.com",
-            "lrmonline.com",
-            "consequence.net",
-            "www.eonline.com",
-            "www.pinkvilla.com",
-            "www.bollywoodhungama.com",
-            "www.koimoi.com",
-            "www.filmfare.com",
-            "hollywoodreporterindia.com"
-        ];
-
-        try {
-            const parsedUrl = new URL(targetUrl);
-            const hostname = parsedUrl.hostname;
-            const isAllowed = allowedDomains.some(domain => hostname === domain || hostname.endsWith("." + domain));
-
-            if (!isAllowed) {
-                console.warn(`Blocked SSRF attempt to: ${targetUrl}`);
-                res.status(403).send("Forbidden: Domain not allowed");
-                return;
-            }
-        } catch (e) {
-            res.status(400).send("Invalid URL");
-            return;
-        }
-
-        const response = await fetch(targetUrl);
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error(`News Proxy Error: ${response.status} ${errorText}`);
-            res.status(response.status).send(errorText);
-            return;
-        }
-
-        const contentType = response.headers.get("content-type");
-        if (contentType) {
-            res.set("Content-Type", contentType);
-        }
-
-        const data = await response.text();
-        res.status(200).send(data);
-
+        res.set("Cache-Control", "public, max-age=300, s-maxage=600, stale-while-revalidate=86400");
+        res.status(200).json(payload);
     } catch (error) {
-        console.error("News Proxy Error:", error);
-        res.status(500).send("Internal Server Error");
+        console.error("News aggregation failed", error);
+        res.set("Cache-Control", "no-store");
+        res.status(503).json({ error: "Cinema news is temporarily unavailable" });
     }
 });
+
+exports.syncBadgeReviewStats = functions.firestore
+    .document("reviews/{reviewId}")
+    .onWrite(async (change) => updateBadgeStatsForReviewWrite({
+        db: admin.firestore(),
+        before: change.before.exists
+            ? { ...change.before.data(), __badgeCreatedAt: change.before.createTime }
+            : null,
+        after: change.after.exists
+            ? { ...change.after.data(), __badgeCreatedAt: change.after.createTime }
+            : null,
+        FieldValue: admin.firestore.FieldValue,
+        logger: functions.logger,
+    }));
 
 exports.generateAntigravityContent = functions.https.onRequest(async (req, res) => {
     // Enable CORS

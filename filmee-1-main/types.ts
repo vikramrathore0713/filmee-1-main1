@@ -175,6 +175,7 @@ export interface User {
   isAdmin?: boolean;  // Added: Admin role
   isSuspended?: boolean; // Added: Suspended status
   verificationBadge?: 'bronze' | 'silver' | 'blue' | 'gold' | null; // Added: Verification Badge
+  badgeEligibleReviewCount?: number; // Denormalized count maintained by the review trigger
   instagramUrl?: string; // Added: Instagram profile URL
   twitterUrl?: string;   // Added: Twitter/X profile URL
 }

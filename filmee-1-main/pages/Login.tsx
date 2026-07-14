@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Button, Input } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { mockDb } from "../mockDb";
@@ -7,12 +7,14 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { getCurrentMovieShowcase } from "../services/movieCatalogService";
 import { AuthShell } from "../components/AuthShell";
+import { getUserFacingError } from "../utils/userFacingError";
 
-const getOriginalTmdbArtwork = (url: string) =>
-  url.replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/original/");
+const getTmdbArtwork = (url: string, size: 'w780' | 'w1280' = 'w1280') =>
+  url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${size}/`);
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [isResetMode, setIsResetMode] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetMessage, setResetMessage] = useState("");
@@ -30,7 +32,7 @@ export default function Login() {
       .then((movies) => {
         const currentBackdrop = movies.find((movie) => movie.backdrop)?.backdrop;
         if (isActive && currentBackdrop) {
-          setArtworkUrl(getOriginalTmdbArtwork(currentBackdrop));
+          setArtworkUrl(getTmdbArtwork(currentBackdrop));
         }
       })
       .catch(() => {
@@ -64,9 +66,14 @@ export default function Login() {
 
     try {
       await mockDb.login(sanitizedIdentifier, password);
-      navigate("/home");
+      const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
+      const requestedPath = routeState?.from ?? routeState?.returnTo;
+      const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
+        ? requestedPath
+        : '/home';
+      navigate(destination, { replace: true });
     } catch (err: any) {
-      setError(err.message || "Invalid credentials");
+      setError(getUserFacingError(err, "We could not sign you in. Please try again."));
     } finally {
       setIsLoading(false);
     }
@@ -90,7 +97,7 @@ export default function Login() {
       await mockDb.sendPasswordReset(sanitizedEmail);
       setResetMessage("Password reset email sent! Check your inbox.");
     } catch (err: any) {
-      setError(err.message || "Failed to send reset email");
+      setError(getUserFacingError(err, "We could not send the reset email. Please try again."));
     } finally {
       setIsLoading(false);
     }
@@ -102,10 +109,15 @@ export default function Login() {
         {artworkUrl ? (
           <img
             src={artworkUrl}
+            srcSet={`${getTmdbArtwork(artworkUrl, 'w780')} 780w, ${getTmdbArtwork(artworkUrl, 'w1280')} 1280w`}
+            sizes="100vw"
             alt=""
+            width="1280"
+            height="720"
             className="h-full w-full object-contain object-top saturate-[0.88]"
             loading="eager"
             decoding="async"
+            fetchPriority="high"
           />
         ) : null}
         <div className="absolute inset-0 bg-gradient-to-b from-[#030711]/20 via-transparent to-[#050914]" />
@@ -116,10 +128,15 @@ export default function Login() {
         {artworkUrl ? (
           <img
             src={artworkUrl}
+            srcSet={`${getTmdbArtwork(artworkUrl, 'w780')} 780w, ${getTmdbArtwork(artworkUrl, 'w1280')} 1280w`}
+            sizes="(min-width: 1024px) calc(100vw - 27rem), 100vw"
             alt=""
+            width="1280"
+            height="720"
             className="h-full w-full object-cover object-center saturate-[0.9]"
             loading="eager"
             decoding="async"
+            fetchPriority="high"
           />
         ) : null}
         <div className="absolute inset-0 bg-gradient-to-r from-[#030711]/15 via-[#050914]/10 to-[#050914]" />

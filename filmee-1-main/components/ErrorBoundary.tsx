@@ -1,4 +1,6 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, type ErrorInfo, type ReactNode } from 'react';
+import { ArrowRight, RefreshCw, WifiOff } from 'lucide-react';
+import { Logo } from './Logo';
 
 interface Props {
     children: ReactNode;
@@ -7,48 +9,70 @@ interface Props {
 interface State {
     hasError: boolean;
     error: Error | null;
-    errorInfo: ErrorInfo | null;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
     public state: State = {
         hasError: false,
         error: null,
-        errorInfo: null
     };
 
     public static getDerivedStateFromError(error: Error): State {
-        return { hasError: true, error, errorInfo: null };
+        return { hasError: true, error };
     }
 
     public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-        console.error("Uncaught error:", error, errorInfo);
-        this.setState({ error, errorInfo });
+        console.error('[Filmee recovery] Uncaught render error', error, errorInfo);
+        window.dispatchEvent(new CustomEvent('filmee:app-error', {
+            detail: { name: error.name, message: error.message },
+        }));
     }
 
     public render() {
-        if (this.state.hasError) {
-            return (
-                <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white p-4">
-                    <div className="max-w-2xl w-full bg-gray-800 rounded-lg p-8 shadow-xl border border-red-500/30">
-                        <h1 className="text-2xl font-bold text-red-400 mb-4">Something went wrong</h1>
-                        <div className="bg-black/50 rounded p-4 mb-4 overflow-auto max-h-60">
-                            <p className="font-mono text-sm text-red-300 mb-2">{this.state.error?.toString()}</p>
-                            <pre className="font-mono text-xs text-gray-400 whitespace-pre-wrap">
-                                {this.state.errorInfo?.componentStack}
-                            </pre>
-                        </div>
-                        <button
-                            onClick={() => window.location.reload()}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-sm font-medium transition-colors"
-                        >
-                            Reload Page
-                        </button>
-                    </div>
-                </div>
-            );
-        }
+        if (!this.state.hasError) return this.props.children;
 
-        return this.props.children;
+        const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+        return (
+            <main className="safe-screen relative grid min-h-dvh place-items-center overflow-hidden bg-[#080d18] px-5 text-white">
+                <div className="pointer-events-none absolute -left-28 top-[-8rem] h-72 w-72 rounded-full bg-violet-600/15 blur-3xl" aria-hidden="true" />
+                <div className="pointer-events-none absolute -right-28 bottom-[-9rem] h-80 w-80 rounded-full bg-cyan-500/10 blur-3xl" aria-hidden="true" />
+
+                <section className="relative w-full max-w-md rounded-[1.5rem] border border-white/10 bg-[#101827]/95 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] sm:p-8" aria-labelledby="recovery-title">
+                    <Logo size="h-9" className="text-base text-white" />
+                    <div className="mt-7 grid h-12 w-12 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-violet-300">
+                        {offline
+                            ? <WifiOff className="h-6 w-6" aria-hidden="true" />
+                            : <RefreshCw className="h-6 w-6" aria-hidden="true" />}
+                    </div>
+                    <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-violet-300">Recovery mode</p>
+                    <h1 id="recovery-title" className="mt-2 text-2xl font-extrabold tracking-[-0.035em] text-white">
+                        {offline ? 'Filmee lost its connection.' : 'That scene didn’t load.'}
+                    </h1>
+                    <p className="mt-3 text-sm leading-6 text-slate-400">
+                        {offline
+                            ? 'Reconnect, then try again. Your account and any saved drafts are still safe.'
+                            : 'We hit an unexpected problem while opening this screen. A fresh reload usually fixes it.'}
+                    </p>
+
+                    <div className="mt-7 grid gap-3 sm:grid-cols-2">
+                        <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-extrabold text-white shadow-lg shadow-violet-950/30 hover:bg-violet-500"
+                        >
+                            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                            Try again
+                        </button>
+                        <a
+                            href="/home"
+                            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 text-sm font-bold text-slate-200 hover:bg-white/[0.08] hover:text-white"
+                        >
+                            Go to Home
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                    </div>
+                </section>
+            </main>
+        );
     }
 }

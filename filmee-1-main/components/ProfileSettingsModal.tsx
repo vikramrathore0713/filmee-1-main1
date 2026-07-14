@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { X, Loader2, AlertTriangle, CheckCircle, XCircle, Sun, Moon, Link2, Copy, Instagram } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Loader2, AlertTriangle, CheckCircle, XCircle, Sun, Moon, Copy, Download, Instagram } from 'lucide-react';
 import { TwitterXIcon } from './SocialLinksModal';
 import { Modal, ModalContent, Button } from './ui';
 import { User } from '../types';
 import { mockDb } from '../mockDb';
 import { useTheme } from './ThemeContext';
+import { usePwa } from './PwaProvider';
+import { getUserFacingError } from '../utils/userFacingError';
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;
@@ -49,6 +51,7 @@ const formatSocialUrl = (value: string, platform: SocialPlatform): string | null
 
 export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAccount }: ProfileSettingsModalProps) {
     const { theme, setTheme } = useTheme();
+    const { installIssue, installState, requestInstall } = usePwa();
     const [displayName, setDisplayName] = useState(user.displayName);
     const [username, setUsername] = useState(user.username);
     const [email, setEmail] = useState(user.email);
@@ -57,6 +60,8 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     const [twitterUrl, setTwitterUrl] = useState(user.twitterUrl || '');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [isCopied, setIsCopied] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
     // Username validation state
@@ -74,6 +79,8 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
             setInstagramUrl(user.instagramUrl || '');
             setTwitterUrl(user.twitterUrl || '');
             setError('');
+            setNotice('');
+            setIsCopied(false);
             setShowDeleteConfirm(false);
             setUsernameAvailable(null);
             setUsernameMessage('');
@@ -159,7 +166,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
             await onSave(displayName, username, email, bio, formattedInstagramUrl, formattedTwitterUrl);
             onClose();
         } catch (err: any) {
-            setError(err.message || 'Failed to update profile');
+            setError(getUserFacingError(err, 'We could not update your profile. Please try again.'));
         } finally {
             setIsLoading(false);
         }
@@ -171,9 +178,45 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
             await onDeleteAccount();
             // No need to close, user will be redirected
         } catch (err: any) {
-            setError(err.message || 'Failed to delete account');
+            setError(getUserFacingError(err, 'We could not delete your account. Please try again.'));
             setIsLoading(false);
             setShowDeleteConfirm(false);
+        }
+    };
+
+    const handleInstall = async () => {
+        setError('');
+        try {
+            await requestInstall();
+        } catch {
+            setError('Filmee could not open the install prompt. Use your browser menu and choose Add to Home Screen.');
+        }
+    };
+
+    const handleCopyProfile = async () => {
+        const profileUrl = `https://filmeeapp.com/profile/${user.username}`;
+        setError('');
+        try {
+            await navigator.clipboard.writeText(profileUrl);
+            setIsCopied(true);
+            setNotice('Profile link copied.');
+            window.setTimeout(() => setIsCopied(false), 2000);
+        } catch {
+            setError('We could not copy the link. You can copy it from your browser address bar.');
+        }
+    };
+
+    const handleSync = async () => {
+        setError('');
+        setNotice('');
+        setIsLoading(true);
+        try {
+            await mockDb.syncUserData(user.id);
+            setNotice('Profile data is up to date.');
+        } catch {
+            setError('Profile data could not be synced. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -217,8 +260,13 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
 
                 <form onSubmit={handleSave} className="p-3 space-y-3 max-h-[70vh] overflow-y-auto pb-6">
                     {error && (
-                        <div className="bg-red-900/20 text-red-400 text-sm p-3 rounded-md border border-red-900/30">
+                        <div role="alert" className="bg-red-900/20 text-red-400 text-sm p-3 rounded-md border border-red-900/30">
                             {error}
+                        </div>
+                    )}
+                    {notice && (
+                        <div role="status" className="rounded-md border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-500">
+                            {notice}
                         </div>
                     )}
 
@@ -228,7 +276,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             type="text"
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
-                            className={`w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="Your Name"
                         />
                     </div>
@@ -241,7 +289,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 type="text"
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
-                                className={`w-full pl-7 p-1.5 border rounded-md focus:outline-none focus:ring-2 ${theme === 'light' ? 'bg-white text-slate-900' : 'bg-slate-800 text-slate-100'} ${usernameAvailable === false
+                                className={`min-h-11 w-full pl-7 p-1.5 border rounded-md focus:outline-none focus:ring-2 ${theme === 'light' ? 'bg-white text-slate-900' : 'bg-slate-800 text-slate-100'} ${usernameAvailable === false
                                     ? 'border-red-500 focus:ring-red-500/50'
                                     : usernameAvailable === true
                                         ? 'border-green-500 focus:ring-green-500/50'
@@ -266,7 +314,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                         <textarea
                             value={bio}
                             onChange={(e) => setBio(e.target.value)}
-                            className={`w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[60px] resize-none ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`w-full p-2.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[80px] resize-none ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="Tell us about yourself..."
                             maxLength={160}
                         />
@@ -316,7 +364,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className={`w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="your@email.com"
                         />
                         <p className="text-xs text-slate-500">Changing your email will require you to log in again.</p>
@@ -328,7 +376,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             <button
                                 type="button"
                                 onClick={() => setTheme('light')}
-                                className={`flex items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'light'
+                                className={`flex min-h-11 items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'light'
                                     ? 'bg-white text-blue-600 shadow-sm'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
@@ -339,7 +387,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             <button
                                 type="button"
                                 onClick={() => setTheme('dark')}
-                                className={`flex items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'dark'
+                                className={`flex min-h-11 items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'dark'
                                     ? 'bg-slate-800 text-blue-400 shadow-sm'
                                     : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                                     }`}
@@ -350,6 +398,31 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                         </div>
                     </div>
 
+                    <div className="space-y-1">
+                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Filmee app</label>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void handleInstall()}
+                            disabled={installState === 'installed'}
+                            className={`h-11 w-full justify-start gap-2 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                        >
+                            <Download className="h-4 w-4" aria-hidden="true" />
+                            {installState === 'installed'
+                                ? 'Filmee is installed'
+                                : installIssue
+                                    ? 'Check installation setup'
+                                : installState === 'ios-instructions'
+                                    ? 'Add Filmee to Home Screen'
+                                    : 'Install Filmee'}
+                        </Button>
+                        <p className="text-xs text-slate-500">
+                            {installIssue
+                                ? 'The full-screen app requires the production HTTPS address. Local HTTP links only create browser shortcuts.'
+                                : 'Launch Filmee full-screen from your phone, without the browser toolbar.'}
+                        </p>
+                    </div>
+
                     {/* Share Profile Section */}
                     <div className="space-y-1">
                         <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Share Profile</label>
@@ -357,27 +430,14 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={async () => {
-                                    const profileUrl = `https://filmeeapp.com/profile/${user.username}`;
-                                    try {
-                                        await navigator.clipboard.writeText(profileUrl);
-                                        // Show a brief success indicator
-                                        const btn = document.getElementById('copy-link-btn');
-                                        if (btn) {
-                                            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Copied!</span>';
-                                            setTimeout(() => {
-                                                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy Link</span>';
-                                            }, 2000);
-                                        }
-                                    } catch (err) {
-                                        alert('Failed to copy link');
-                                    }
-                                }}
-                                className={`flex-1 h-8 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                                onClick={() => void handleCopyProfile()}
+                                className={`h-11 flex-1 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
                             >
-                                <div id="copy-link-btn" className="flex items-center justify-center gap-1.5">
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>Copy Link</span>
+                                <div className="flex items-center justify-center gap-1.5">
+                                    {isCopied
+                                        ? <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                        : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    <span>{isCopied ? 'Copied' : 'Copy Link'}</span>
                                 </div>
                             </Button>
                             <Button
@@ -389,7 +449,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(profileUrl)}`;
                                     window.open(twitterUrl, '_blank', 'noopener,noreferrer,width=550,height=420');
                                 }}
-                                className={`flex-1 h-8 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                                className={`h-11 flex-1 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
                             >
                                 <div className="flex items-center justify-center gap-1.5">
                                     <TwitterXIcon className="w-3.5 h-3.5" />
@@ -405,18 +465,8 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={async () => {
-                                setIsLoading(true);
-                                try {
-                                    await mockDb.syncUserData(user.id);
-                                    alert('Profile data synced successfully!');
-                                } catch (e) {
-                                    alert('Failed to sync data');
-                                } finally {
-                                    setIsLoading(false);
-                                }
-                            }}
-                            className={`w-full justify-start h-8 text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                            onClick={() => void handleSync()}
+                            className={`h-11 w-full justify-start text-xs ${theme === 'light' ? 'border-slate-300 text-slate-700 hover:bg-slate-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
                         >
                             <div className="flex items-center gap-2">
                                 <Loader2 className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />

@@ -3,6 +3,12 @@ import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import App from './App';
 import './src/index.css';
+import { installVisualViewportCssVariableSync } from './utils/visualViewport';
+
+const removeVisualViewportSync = installVisualViewportCssVariableSync();
+if (import.meta.hot) {
+  import.meta.hot.dispose(removeVisualViewportSync);
+}
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -17,3 +23,37 @@ root.render(
     </MotionConfig>
   </React.StrictMode>
 );
+
+type PwaMetricDetail = {
+  name?: string;
+  params?: Record<string, string | number | boolean>;
+};
+
+const pendingPwaMetrics: PwaMetricDetail[] = [];
+let pwaMetricTracker: ((name: string, params?: PwaMetricDetail['params']) => void) | null = null;
+
+window.addEventListener('filmee:pwa-event', (event) => {
+  const detail = (event as CustomEvent<PwaMetricDetail>).detail;
+  if (!detail?.name) return;
+  if (pwaMetricTracker) pwaMetricTracker(detail.name, detail.params);
+  else pendingPwaMetrics.push(detail);
+});
+
+const startDeferredMonitoring = () => {
+  void import('./utils/performanceMetrics').then(({ startPerformanceMonitoring, trackPwaEvent }) => {
+    pwaMetricTracker = trackPwaEvent;
+    startPerformanceMonitoring();
+    pendingPwaMetrics.splice(0).forEach((detail) => {
+      if (detail.name) pwaMetricTracker?.(detail.name, detail.params);
+    });
+  });
+};
+
+const idleWindow = window as Window & {
+  requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
+};
+if (idleWindow.requestIdleCallback) {
+  idleWindow.requestIdleCallback(startDeferredMonitoring, { timeout: 3000 });
+} else {
+  window.setTimeout(startDeferredMonitoring, 1500);
+}

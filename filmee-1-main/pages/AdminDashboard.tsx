@@ -5,6 +5,7 @@ import { auth } from '../src/firebase';
 import { User } from '../types';
 import { GlassHeader } from '../components/GlassHeader';
 import { FaUserShield, FaUsers, FaTrash, FaBan, FaCheck, FaChartBar, FaChevronDown, FaChevronUp, FaSync } from 'react-icons/fa';
+import { showAppConfirm, showAppToast } from '../components/NetworkProvider';
 
 interface TopReviewedMovie {
     movieId: string;
@@ -205,7 +206,12 @@ const AdminDashboard: React.FC = () => {
 
     const handleSuspend = async (userId: string, currentStatus?: boolean) => {
         const action = currentStatus ? "unsuspend" : "suspend";
-        if (!window.confirm(`Are you sure you want to ${action} this user?`)) return;
+        if (!(await showAppConfirm({
+            title: `${currentStatus ? 'Unsuspend' : 'Suspend'} user?`,
+            message: `This will ${action} this Filmee account.`,
+            confirmLabel: currentStatus ? 'Unsuspend' : 'Suspend',
+            tone: currentStatus ? 'default' : 'destructive',
+        }))) return;
 
         try {
             if (currentStatus) {
@@ -229,12 +235,17 @@ const AdminDashboard: React.FC = () => {
             setUsers(users.map(u => u.id === userId ? { ...u, verificationBadge } : u));
         } catch (error) {
             console.error("Failed to update badge", error);
-            alert("Failed to update badge");
+            showAppToast('The badge could not be updated.', 'error');
         }
     };
 
     const handleDeleteContent = async (id: string, type: 'dialog' | 'review') => {
-        if (!window.confirm("Are you sure you want to delete this content?")) return;
+        if (!(await showAppConfirm({
+            title: 'Delete content?',
+            message: 'This permanently removes the selected content.',
+            confirmLabel: 'Delete',
+            tone: 'destructive',
+        }))) return;
         try {
             await mockDb.deleteContent(id, type);
             setContent(content.filter(c => c.id !== id));
@@ -244,7 +255,13 @@ const AdminDashboard: React.FC = () => {
     };
 
     const handleResolveReport = async (reportId: string, action: 'keep' | 'delete_tweet' | 'ban_user') => {
-        if (!window.confirm(`Are you sure you want to ${action.replace('_', ' ')}?`)) return;
+        const actionLabel = action.replaceAll('_', ' ');
+        if (!(await showAppConfirm({
+            title: 'Resolve report?',
+            message: `Apply the “${actionLabel}” moderation action?`,
+            confirmLabel: 'Apply action',
+            tone: action === 'keep' ? 'default' : 'destructive',
+        }))) return;
         try {
             await mockDb.resolveReport(reportId, action);
             setReports(reports.filter(r => r.id !== reportId));
@@ -256,13 +273,17 @@ const AdminDashboard: React.FC = () => {
             }
         } catch (error) {
             console.error("Failed to resolve report", error);
-            alert("Failed to resolve report");
+            showAppToast('The report could not be resolved.', 'error');
         }
     };
 
     const handleSyncAllUsers = async () => {
         if (isSyncing) return;
-        if (!window.confirm('This will sync all user data (username, avatar, badges) to their posts. This may take a while. Continue?')) return;
+        if (!(await showAppConfirm({
+            title: 'Sync every user?',
+            message: 'This updates usernames, avatars, and badges across existing posts and may take a while.',
+            confirmLabel: 'Start sync',
+        }))) return;
 
         setIsSyncing(true);
         setSyncProgress({ current: 0, total: 0, username: '' });
@@ -271,9 +292,10 @@ const AdminDashboard: React.FC = () => {
             const result = await mockDb.syncAllUsers((current, total, username) => {
                 setSyncProgress({ current, total, username });
             });
-            alert(`Sync complete!\n\nUsers synced: ${result.synced}\nErrors: ${result.errors}`);
+            showAppToast(`Sync complete: ${result.synced} users, ${result.errors} errors.`, result.errors ? 'info' : 'success');
         } catch (error: any) {
-            alert('Sync failed: ' + error.message);
+            console.error('Sync failed', error);
+            showAppToast('The user sync could not be completed.', 'error');
         } finally {
             setIsSyncing(false);
             setSyncProgress({ current: 0, total: 0, username: '' });

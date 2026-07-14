@@ -21,12 +21,22 @@ service cloud.firestore {
     // Write: Only the user themselves
     match /users/{userId} {
       allow read: if true;
-      allow create: if isOwner(userId) && !request.resource.data.keys().hasAny(['isAdmin', 'isShadowBanned']);
-      allow update: if isOwner(userId) && (
-        resource.data.isAdmin == true || 
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'isShadowBanned'])
-      );
+      allow create: if isOwner(userId)
+        && !request.resource.data.keys().hasAny(['badgeStatsUpdatedAt'])
+        && (!request.resource.data.keys().hasAny(['isAdmin']) || request.resource.data.isAdmin == false)
+        && (!request.resource.data.keys().hasAny(['isShadowBanned']) || request.resource.data.isShadowBanned == false)
+        && (!request.resource.data.keys().hasAny(['badgeEligibleReviewCount'])
+          || request.resource.data.badgeEligibleReviewCount == 0);
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned']);
       allow delete: if isOwner(userId);
+
+      // Aggregated by a trusted review-write Cloud Function. Clients consume
+      // only the denormalized count on the public user document.
+      match /badgeReviewDays/{day} {
+        allow read, write: if false;
+      }
     }
 
     // User Movies (Watched/Watchlist)
@@ -67,7 +77,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || 
+        (resource.data.userId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['userId', 'createdAt', 'isRetweet', 'originalId', 'originalAuthorId', 'retweetedByUserId'])) ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
       );
       allow delete: if isAuthenticated() && (

@@ -311,7 +311,7 @@ export function LiquidCarousel({
             onMouseLeave={() => setIsHovered(false)}
         >
             <motion.div
-                className="absolute inset-y-0 left-0 flex w-full will-change-transform"
+                className="absolute inset-y-0 left-0 flex w-full"
                 animate={{ x: `-${activeIndex * 100}%` }}
                 transition={{ duration: prefersReducedMotion ? 0.01 : 0.38, ease: [0.22, 1, 0.36, 1] }}
             >
