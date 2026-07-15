@@ -554,6 +554,7 @@ export default function Home() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     if (searchQuery.length > 2) {
       const handler = setTimeout(() => {
         // Check if query starts with @ for user/celebrity search
@@ -564,10 +565,10 @@ export default function Home() {
         if (!isPersonSearch) {
           fetchTMDB("/search/movie", { query: searchQuery })
             .then(data => {
-              setSearchResults((data.results || []).slice(0, 5));
+              if (!cancelled) setSearchResults((data.results || []).slice(0, 5));
             })
-            .catch(err => {
-              setSearchResults([]);
+            .catch(() => {
+              if (!cancelled) setSearchResults([]);
             });
         } else {
           setSearchResults([]);
@@ -577,28 +578,38 @@ export default function Home() {
         if (isPersonSearch && personSearchTerm.length >= 2) {
           // Search app users
           mockDb.searchUsers(personSearchTerm)
-            .then(users => setUserSearchResults(users))
-            .catch(() => setUserSearchResults([]));
+            .then(users => {
+              if (!cancelled) setUserSearchResults(users);
+            })
+            .catch(() => {
+              if (!cancelled) setUserSearchResults([]);
+            });
 
           // Search celebrities/people from TMDB
           fetchTMDB("/search/person", { query: personSearchTerm })
             .then(data => {
-              setCelebritySearchResults((data.results || []).slice(0, 5));
+              if (!cancelled) setCelebritySearchResults((data.results || []).slice(0, 5));
             })
             .catch(() => {
-              setCelebritySearchResults([]);
+              if (!cancelled) setCelebritySearchResults([]);
             });
         } else {
           setUserSearchResults([]);
           setCelebritySearchResults([]);
         }
       }, 500);
-      return () => { clearTimeout(handler); };
+      return () => {
+        cancelled = true;
+        clearTimeout(handler);
+      };
     } else {
       setSearchResults([]);
       setUserSearchResults([]);
       setCelebritySearchResults([]);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [searchQuery]);
 
   const loadData = async () => {

@@ -207,15 +207,147 @@
     background: #080d18;
   }
 
+  .auth-shell--login {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--visual-viewport-height, 100svh) - 1.25rem);
+  }
+
+  .auth-shell--login .auth-login-main {
+    flex: 0 0 auto;
+    margin-top: auto;
+  }
+
   html[data-network="offline"] .auth-shell {
     padding-top: 1.75rem;
   }
 
+  /* Fixed auth controls do not participate in the shell's offline padding.
+   * Move the sign-in masthead below the banner while keeping its own iOS
+   * safe-area inset for the status bar and Dynamic Island. */
+  html[data-network="offline"] .auth-signin-masthead {
+    top: 1.75rem;
+  }
+
   @media (max-width: 63.999rem) {
+    /* Keep the landing surface content-sized so its quiet data credit follows
+     * the poster rail directly instead of being pushed to the viewport edge. */
+    html.landing-document,
+    body.landing-document {
+      min-height: var(--visual-viewport-height, 100dvh);
+    }
+
+    html.landing-document,
+    body.landing-document {
+      background: #080d18;
+    }
+
+    body.landing-document #root {
+      display: block;
+      min-height: 0;
+    }
+
+    body.landing-document [data-landing-shell] {
+      flex: none;
+      min-height: 0;
+    }
+
+    body.landing-document .tmdb-attribution,
+    body.landing-document footer[aria-labelledby="data-credits-heading"] {
+      flex: 0 0 auto;
+    }
+  }
+
+  @media (max-width: 63.999rem) {
+    /* Public auth routes and the data credit share one viewport column. Let
+     * the auth surface absorb spare canvas so no empty strip follows the credit. */
+    body.auth-document-canvas,
+    body.auth-document-canvas #root {
+      min-height: var(--visual-viewport-height, 100dvh);
+    }
+
+    body.auth-document-canvas #root {
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.auth-document-canvas .auth-shell {
+      flex: 1 0 auto;
+      min-height: 0;
+    }
+
+    body.auth-document-canvas .tmdb-attribution,
+    body.auth-document-canvas footer[aria-labelledby="data-credits-heading"] {
+      flex: 0 0 auto;
+    }
+
     .auth-shell input,
     .auth-shell textarea,
     .auth-shell select {
       font-size: 1rem !important;
+    }
+  }
+
+  @media (max-width: 63.999rem) and (max-height: 46rem) {
+    /* Keep every 44px control intact while reclaiming decorative space on
+     * shorter iPhones and when standalone browser chrome reduces the canvas. */
+    body.auth-login-document .auth-login-hero {
+      height: 8.25rem !important;
+      aspect-ratio: auto;
+    }
+
+    body.auth-login-document .auth-login-masthead {
+      padding-top: calc(env(safe-area-inset-top) + 0.5rem) !important;
+      padding-bottom: 0.75rem !important;
+    }
+
+    body.auth-login-document .auth-login-main {
+      padding-top: max(7rem, calc(env(safe-area-inset-top) + 4rem)) !important;
+      padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
+    }
+
+    body.auth-login-document .auth-login-card {
+      padding: 0.75rem !important;
+    }
+
+    body.auth-login-document .auth-login-form {
+      margin-top: 0.625rem !important;
+    }
+
+    body.auth-login-document .auth-login-signup {
+      margin-top: 0.375rem !important;
+    }
+
+    body.auth-login-document .tmdb-attribution,
+    body.auth-login-document footer[aria-labelledby="data-credits-heading"] {
+      padding: 0.25rem 0.75rem env(safe-area-inset-bottom) !important;
+    }
+
+    body.auth-login-document .tmdb-attribution__content,
+    body.auth-login-document footer[aria-labelledby="data-credits-heading"] > div {
+      flex-direction: row;
+      justify-content: space-between;
+      gap: 0.5rem;
+      text-align: left;
+    }
+
+    body.auth-login-document .tmdb-attribution__copy p,
+    body.auth-login-document footer[aria-labelledby="data-credits-heading"] p {
+      margin-top: 0.125rem;
+      font-size: 0.625rem;
+      line-height: 0.875rem;
+    }
+
+    body.auth-login-document .tmdb-attribution__link,
+    body.auth-login-document footer[aria-labelledby="data-credits-heading"] a {
+      min-height: 2.75rem;
+      flex: 0 0 auto;
+      padding: 0.25rem;
+    }
+
+    body.auth-login-document .tmdb-attribution__logo,
+    body.auth-login-document footer[aria-labelledby="data-credits-heading"] img {
+      width: 4.5rem;
     }
   }
 
@@ -591,6 +723,46 @@
 
   .review-comment + .review-comment {
     border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  }
+
+  /* On short standalone phone reviews, keep the discussion surface attached to
+   * the bottom safe area instead of ending the card early and exposing a large
+   * background band. These are minimum-growth rules only: long reviews remain
+   * document-sized and continue to scroll normally. */
+  @media (max-width: 39.999rem) {
+    .review-detail-experience[data-review-presentation="page"] .review-detail-scroll-region,
+    .review-detail-experience[data-review-presentation="page"] .review-detail-page-canvas,
+    .review-detail-experience[data-review-presentation="page"] .review-detail-article,
+    .review-detail-experience[data-review-presentation="page"] .review-conversation,
+    .review-detail-experience[data-review-presentation="page"] .review-conversation-empty {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .review-detail-experience[data-review-presentation="page"] .review-detail-scroll-region,
+    .review-detail-experience[data-review-presentation="page"] .review-detail-page-canvas,
+    .review-detail-experience[data-review-presentation="page"] .review-detail-article,
+    .review-detail-experience[data-review-presentation="page"] .review-conversation {
+      flex: 1 1 auto;
+    }
+
+    .review-detail-experience[data-review-presentation="page"] .review-detail-scroll-region {
+      min-height: 0;
+    }
+
+    .review-detail-experience[data-review-presentation="page"] .review-detail-page-canvas {
+      padding-bottom: 0;
+    }
+
+    .review-detail-experience[data-review-presentation="page"] .review-conversation {
+      padding-bottom: max(0.75rem, var(--safe-area-bottom));
+    }
+
+    .review-detail-experience[data-review-presentation="page"] .review-conversation-empty {
+      flex: 1 1 7.5rem;
+      min-height: 7.5rem;
+      justify-content: center;
+    }
   }
 
   @media (min-width: 40rem) {

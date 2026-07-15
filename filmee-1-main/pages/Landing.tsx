@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -20,7 +20,17 @@ export default function LandingPage() {
   const [showcaseLoading, setShowcaseLoading] = useState(true);
   const reduceMotion = useReducedMotion();
 
+  useLayoutEffect(() => {
+    const documentElements = [document.documentElement, document.body];
+    documentElements.forEach((element) => element.classList.add("landing-document"));
+
+    return () => {
+      documentElements.forEach((element) => element.classList.remove("landing-document"));
+    };
+  }, []);
+
   useEffect(() => {
+    let isActive = true;
     const mode = searchParams.get("mode");
     const oobCode = searchParams.get("oobCode");
 
@@ -32,18 +42,25 @@ export default function LandingPage() {
     const checkAuth = async () => {
       try {
         const user = await mockDb.getMe();
+        if (!isActive) return;
+
         if (user) {
           navigate("/home", { replace: true });
         } else {
           setCheckingAuth(false);
         }
       } catch (error) {
+        if (!isActive) return;
         console.error("Auth check failed", error);
         setCheckingAuth(false);
       }
     };
 
-    checkAuth();
+    void checkAuth();
+
+    return () => {
+      isActive = false;
+    };
   }, [navigate, searchParams]);
 
   useEffect(() => {
@@ -64,15 +81,18 @@ export default function LandingPage() {
     };
   }, []);
 
-  const createAccount = () => {
-    if (!checkingAuth) navigate("/welcome");
+  const handlePrimaryAction = () => {
+    if (!checkingAuth) navigate("/signup");
   };
 
   const landscapeShelfMovies =
     showcaseMovies.length >= 5 ? showcaseMovies.slice(3, 5) : showcaseMovies.slice(0, 2);
 
   return (
-    <div className="dark relative min-h-screen min-h-[100svh] overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]">
+    <div
+      data-landing-shell
+      className="dark relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]"
+    >
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(130,102,224,0.16)_0%,rgba(90,71,164,0.07)_38%,transparent_72%)] lg:hidden"
         aria-hidden="true"
@@ -84,7 +104,10 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid min-h-[calc(100svh-4rem-env(safe-area-inset-top))] max-w-[1440px] content-start items-center gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:min-h-[calc(100svh-5rem-env(safe-area-inset-top))] sm:content-center sm:gap-6 sm:px-8 sm:pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:py-12 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1">
+      <main
+        aria-labelledby="landing-heading"
+        className="relative z-10 mx-auto grid max-w-[1440px] content-start items-center gap-3 px-4 pb-2 pt-3 sm:content-center sm:gap-6 sm:px-8 sm:pb-4 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:pb-5 lg:pt-8 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1"
+      >
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -97,7 +120,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <h1 className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
+          <h1 id="landing-heading" className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
             Movies are better <span className="italic text-[#a99fff]">together.</span>
           </h1>
 
@@ -108,7 +131,7 @@ export default function LandingPage() {
           <div className="mx-auto mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 lg:mx-0 lg:mt-8 lg:max-w-none lg:flex [@media(max-height:700px)]:mt-3 [@media(max-height:540px)]:!mt-2">
             <Button
               type="button"
-              onClick={createAccount}
+              onClick={handlePrimaryAction}
               size="lg"
               disabled={checkingAuth}
               aria-busy={checkingAuth}
@@ -135,12 +158,21 @@ export default function LandingPage() {
             </Button>
           </div>
 
+          <button
+            type="button"
+            onClick={() => navigate('/search')}
+            className="mx-auto mt-3 hidden min-h-11 rounded-full px-4 text-xs font-bold text-[#c8d0dc] underline decoration-white/25 underline-offset-4 hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a99fff] sm:block lg:mx-0 [@media(max-height:540px)]:hidden"
+          >
+            Browse films before joining
+          </button>
+
         </motion.section>
 
         <LandingPosterRail movies={showcaseMovies} isLoading={showcaseLoading} />
 
         <div
-          className="order-3 mx-auto grid w-full max-w-md grid-cols-2 gap-2 lg:hidden [@media(max-height:540px)]:mt-1 [@media(max-height:460px)]:hidden"
+          data-landing-secondary
+          className="order-3 mx-auto grid w-full max-w-md grid-cols-2 gap-2 lg:hidden [@media(max-height:700px)]:hidden"
           aria-hidden="true"
         >
           {landscapeShelfMovies.length > 0

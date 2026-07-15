@@ -120,7 +120,7 @@ export default defineConfig(({ mode }) => {
           short_name: 'Filmee',
           description: 'Discover films, share reviews, and connect through cinema.',
           lang: 'en',
-          start_url: '/home',
+          start_url: '/',
           scope: '/',
           display: 'standalone',
           background_color: '#080d18',
@@ -150,7 +150,7 @@ export default defineConfig(({ mode }) => {
             {
               name: 'Home',
               short_name: 'Home',
-              url: '/home',
+              url: '/home?source=pwa-shortcut',
               icons: [{ src: '/icons/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
             {

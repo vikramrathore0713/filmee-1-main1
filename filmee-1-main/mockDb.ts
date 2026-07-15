@@ -30,7 +30,17 @@ import {
     runTransaction
 } from "firebase/firestore";
 import { auth, db, firebaseApp } from "./src/firebase";
+import { authSessionService } from "./services/authSessionService";
 import { User, Dialog, Movie, UserMovie, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
+import {
+    EMPTY_PROFILE_STATS,
+    pickConfirmedProfileStats,
+    ProfileStats,
+    ProfileStatsStorage,
+    publishFollowerSnapshot,
+    readProfileStatsCache,
+    writeProfileStatsCache,
+} from "./utils/profileStats";
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -67,6 +77,16 @@ export interface PaginatedNotificationsResult {
     cursor: NotificationPageCursor | null;
     hasMore: boolean;
 }
+
+export type UserStatsResult = ProfileStats & { isPartial: boolean };
+
+const getProfileStatsStorage = (): ProfileStatsStorage | null => {
+    try {
+        return typeof window === 'undefined' ? null : window.localStorage;
+    } catch {
+        return null;
+    }
+};
 
 const cursorFromPost = (post: Dialog | Review | undefined): FeedPageCursor | null => (
     post?.id && post.createdAt ? { id: post.id, createdAt: post.createdAt } : null
@@ -276,6 +296,7 @@ class FirebaseStorage {
         this.currentUser = newUser;
         localStorage.setItem('cachedUser', JSON.stringify(newUser));
         this.notifyListeners();
+        authSessionService.publishAuthenticatedProfile(newUser);
         return newUser;
     }
 
@@ -318,17 +339,31 @@ class FirebaseStorage {
         const userRef = doc(db, "users", id);
         await updateDoc(userRef, updates);
 
-        if (this.currentUser) {
+        let updatedTargetUser: User;
+        if (this.currentUser?.id === id) {
             this.currentUser = { ...this.currentUser, ...updates };
+            updatedTargetUser = this.currentUser;
             localStorage.setItem('cachedUser', JSON.stringify(this.currentUser));
             this.notifyListeners();
+            authSessionService.publishAuthenticatedProfile(this.currentUser);
+        } else {
+            const updatedTargetSnapshot = await getDoc(userRef);
+            if (!updatedTargetSnapshot.exists()) throw new Error("User not found after update");
+            updatedTargetUser = { ...updatedTargetSnapshot.data(), id } as User;
+
+            if (auth.currentUser.uid === id) {
+                this.currentUser = updatedTargetUser;
+                localStorage.setItem('cachedUser', JSON.stringify(updatedTargetUser));
+                this.notifyListeners();
+                authSessionService.publishAuthenticatedProfile(updatedTargetUser);
+            }
         }
 
         // Propagate profile picture and badge changes to all existing content
-        if ((updates.profileImageUrl || updates.verificationBadge !== undefined) && this.currentUser) {
-            const newAvatar = updates.profileImageUrl || this.currentUser.profileImageUrl;
-            const newBadge = updates.verificationBadge !== undefined ? updates.verificationBadge : (this.currentUser.verificationBadge || null);
-            const username = this.currentUser.username;
+        if (updates.profileImageUrl || updates.verificationBadge !== undefined) {
+            const newAvatar = updates.profileImageUrl || updatedTargetUser.profileImageUrl;
+            const newBadge = updates.verificationBadge !== undefined ? updates.verificationBadge : (updatedTargetUser.verificationBadge || null);
+            const username = updatedTargetUser.username;
 
             // Update all dialogs
             const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
@@ -358,7 +393,7 @@ class FirebaseStorage {
             await Promise.all([...dialogUpdates, ...reviewUpdates, ...commentUpdates]);
         }
 
-        return this.currentUser!;
+        return updatedTargetUser;
     }
 
     async isUsernameTaken(username: string): Promise<boolean> {
@@ -939,7 +974,7 @@ class FirebaseStorage {
         await deleteDoc(doc(db, "dialogs", id));
     }
 
-    async updateDialog(id: string, text: string, imageUrl?: string, videoData?: any, movieTags?: any[]): Promise<Dialog> {
+    async updateDialog(id: string, text: string, imageUrl?: string | null, videoData?: any, movieTags?: any[]): Promise<Dialog> {
         const ref = doc(db, "dialogs", id);
         const updates: any = { text };
 
@@ -1659,21 +1694,62 @@ class FirebaseStorage {
         return users;
     }
 
-    subscribeToFollowers(userId: string, callback: (followersCount: number, followers: User[]) => void): Unsubscribe {
+    subscribeToFollowers(
+        userId: string,
+        callback: (
+            followersCount: number | null,
+            followers: User[],
+            followerProfilesHydrated: boolean,
+        ) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
         const q = query(collection(db, "follows"), where("followingId", "==", userId));
-        return onSnapshot(q, async (snapshot) => {
-            const followerIds = snapshot.docs.map(d => d.data().followerId);
+        const storage = getProfileStatsStorage();
+        let lastKnownCount = readProfileStatsCache(storage, userId).followersCount;
+        let active = true;
+        let hydrationSequence = 0;
 
-            const users: User[] = [];
-            for (const id of followerIds) {
-                const userDoc = await getDoc(doc(db, "users", id));
-                if (userDoc.exists()) {
-                    users.push({ id: userDoc.id, ...userDoc.data() } as User);
+        const unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, async (snapshot) => {
+            const snapshotSequence = ++hydrationSequence;
+            const followerIds = snapshot.docs.map(d => d.data().followerId);
+            const snapshotCount = snapshot.size;
+            const isPartialSnapshot = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
+            const followersCount = isPartialSnapshot
+                ? snapshotCount > 0 || lastKnownCount !== null
+                    ? Math.max(snapshotCount, lastKnownCount ?? 0)
+                    : null
+                : snapshotCount;
+
+            if (followersCount !== null) {
+                lastKnownCount = followersCount;
+                if (!isPartialSnapshot) {
+                    writeProfileStatsCache(storage, userId, { followersCount });
                 }
             }
 
-            callback(snapshot.size, users);
+            await publishFollowerSnapshot(
+                followerIds,
+                followersCount,
+                async (id) => {
+                    const userDocument = await getDoc(doc(db, "users", id));
+                    return userDocument.exists()
+                        ? { id: userDocument.id, ...userDocument.data() } as User
+                        : null;
+                },
+                callback,
+                () => active && snapshotSequence === hydrationSequence,
+            );
+        }, (error) => {
+            if (!active) return;
+            console.warn('Follower subscription is unavailable:', error);
+            onError?.(error);
         });
+
+        return () => {
+            active = false;
+            hydrationSequence += 1;
+            unsubscribe();
+        };
     }
 
     // --- Review Methods ---
@@ -1823,7 +1899,11 @@ class FirebaseStorage {
     }
 
 
-    subscribeToUserReviews(userId: string, callback: (reviews: Review[]) => void): Unsubscribe {
+    subscribeToUserReviews(
+        userId: string,
+        callback: (reviews: Review[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
         const q = query(
             collection(db, "reviews"),
             where("userId", "==", userId),
@@ -1840,7 +1920,13 @@ class FirebaseStorage {
                 if (!active) return;
                 reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
                 callback(reviews);
-            }).catch(error => console.error('Failed to hydrate reposted reviews', error));
+            }).catch(error => {
+                console.error('Failed to hydrate reposted reviews', error);
+                onError?.(error instanceof Error ? error : new Error('Failed to load reviews'));
+            });
+        }, (error) => {
+            console.warn('Review subscription is unavailable:', error);
+            onError?.(error);
         });
 
         return () => {
@@ -2179,57 +2265,195 @@ class FirebaseStorage {
         return counts;
     }
 
-    async getUserStats(username: string) {
-        // Query Firestore to get real counts
-        let targetUserId = "";
+    async getUserStats(username: string, knownUserId?: string): Promise<UserStatsResult> {
+        let targetUserId = knownUserId?.trim() || "";
 
-        if (this.currentUser && this.currentUser.username === username) {
+        if (!targetUserId && this.currentUser?.username.toLowerCase() === username.toLowerCase()) {
             targetUserId = this.currentUser.id;
-        } else {
-            const q = query(collection(db, "users"), where("username", "==", username));
-            const snap = await getDocs(q);
-            if (snap.empty) return { dialogsCount: 0, watchedCount: 0, watchlistCount: 0, reviewsCount: 0, followersCount: 0 };
-            targetUserId = snap.docs[0].id;
+        } else if (!targetUserId) {
+            try {
+                const userQuery = query(collection(db, "users"), where("username", "==", username));
+                const userSnapshot = await getDocs(userQuery);
+                if (userSnapshot.empty) {
+                    const isPartial = userSnapshot.metadata.fromCache || userSnapshot.metadata.hasPendingWrites;
+                    return {
+                        ...(isPartial
+                            ? EMPTY_PROFILE_STATS
+                            : {
+                                dialogsCount: 0,
+                                watchedCount: 0,
+                                watchlistCount: 0,
+                                reviewsCount: 0,
+                                followersCount: 0,
+                            }),
+                        isPartial,
+                    };
+                }
+                targetUserId = userSnapshot.docs[0].id;
+            } catch {
+                return { ...EMPTY_PROFILE_STATS, isPartial: true };
+            }
         }
 
-        // Optimized counting using getCountFromServer where possible
+        const storage = getProfileStatsStorage();
+        const cached = readProfileStatsCache(storage, targetUserId);
 
-        const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
-        const dialogsSnapshot = await getDocs(dialogsQ);
-        const dialogsCount = dialogsSnapshot.docs.filter(dialog => !dialog.data().isRetweet).length;
+        // A standalone PWA can render from `cachedUser` before Firebase Auth has
+        // restored its persisted token. Do not start own-profile aggregates in
+        // that window: permission failures would otherwise leave the one-shot
+        // watched/watchlist values unresolved while live followers recover later.
+        if (this.currentUser?.id === targetUserId) {
+            try {
+                const hasMatchingAuth = await authSessionService.waitForAuthenticatedUser(targetUserId);
+                if (!hasMatchingAuth) return { ...cached, isPartial: true };
+            } catch {
+                return { ...cached, isPartial: true };
+            }
+        }
 
-        // For user_movies, we need to check distinct movies, so we keep the old logic for now or query carefully.
-        // To be safe and identical to previous logic (de-duping by movieId), we fetch docs.
+        const dialogsByUserIdQ = query(collection(db, "dialogs"), where("userId", "==", targetUserId));
+        const dialogsByUsernameQ = query(collection(db, "dialogs"), where("username", "==", username));
         const watchedQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watched"));
-        const watchedSnap = await getDocs(watchedQ);
-        const uniqueWatched = new Set();
-        watchedSnap.docs.forEach(doc => uniqueWatched.add(doc.data().movieId));
-
-        // Also include reviewed movies in watched count
-        const reviewsForWatchedQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
-        const reviewsForWatchedSnap = await getDocs(reviewsForWatchedQ);
-        reviewsForWatchedSnap.docs.forEach(doc => {
-            if (!doc.data().isRetweet) uniqueWatched.add(doc.data().movieId);
-        });
-
-        const watchlistQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watchlist"));
-        const watchlistSnap = await getDocs(watchlistQ);
-        const uniqueWatchlist = new Set();
-        watchlistSnap.docs.forEach(doc => uniqueWatchlist.add(doc.data().movieId));
-
         const reviewsQ = query(collection(db, "reviews"), where("userId", "==", targetUserId));
-        const reviewsSnapshot = await getDocs(reviewsQ);
-        const reviewsCount = reviewsSnapshot.docs.filter(review => !review.data().isRetweet).length;
-
+        const watchlistQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watchlist"));
         const followersQ = query(collection(db, "follows"), where("followingId", "==", targetUserId));
-        const followersCountSnap = await getCountFromServer(followersQ);
+
+        const safeGetDocs = async (targetQuery: Parameters<typeof getDocs>[0]) => {
+            try {
+                return await getDocs(targetQuery);
+            } catch {
+                return null;
+            }
+        };
+
+        const followersCountPromise = !this.currentUser
+            ? Promise.resolve({ value: null, partial: false })
+            : (async (): Promise<{ value: number | null; partial: boolean }> => {
+                try {
+                    const countSnapshot = await getCountFromServer(followersQ);
+                    return { value: countSnapshot.data().count, partial: false };
+                } catch {
+                    const cachedSnapshot = await safeGetDocs(followersQ);
+                    if (!cachedSnapshot) return { value: cached.followersCount, partial: true };
+                    const snapshotCount = cachedSnapshot.size;
+                    const isPartial = cachedSnapshot.metadata.fromCache
+                        || cachedSnapshot.metadata.hasPendingWrites;
+                    return {
+                        value: isPartial
+                            ? snapshotCount > 0 || cached.followersCount !== null
+                                ? Math.max(snapshotCount, cached.followersCount ?? 0)
+                                : null
+                            : snapshotCount,
+                        partial: isPartial,
+                    };
+                }
+            })();
+
+        const [dialogsByUserIdSnapshot, dialogsByUsernameSnapshot, watchedSnapshot, reviewsSnapshot, watchlistSnapshot, followersResult] = await Promise.all([
+            safeGetDocs(dialogsByUserIdQ),
+            safeGetDocs(dialogsByUsernameQ),
+            safeGetDocs(watchedQ),
+            safeGetDocs(reviewsQ),
+            safeGetDocs(watchlistQ),
+            followersCountPromise,
+        ]);
+
+        const resolveCount = (
+            snapshot: Awaited<ReturnType<typeof safeGetDocs>>,
+            fallback: number | null,
+            count: number,
+        ): { value: number | null; partial: boolean } => {
+            if (!snapshot) return { value: fallback, partial: true };
+            const isPartial = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
+            if (!isPartial) return { value: count, partial: false };
+            return {
+                value: count > 0 || fallback !== null ? Math.max(count, fallback ?? 0) : null,
+                partial: true,
+            };
+        };
+
+        // Prefer immutable user IDs while retaining legacy dialogs that only
+        // stored a username. Dedupe the overlap so current posts are not counted
+        // twice by the compatibility query.
+        const dialogDocumentIds = new Set<string>();
+        [...(dialogsByUserIdSnapshot?.docs ?? []), ...(dialogsByUsernameSnapshot?.docs ?? [])]
+            .forEach((dialogDocument) => {
+                const dialog = dialogDocument.data() as Partial<Dialog>;
+                const belongsToProfile = dialog.userId === targetUserId
+                    || (!dialog.userId && dialog.username === username);
+                if (belongsToProfile && !dialog.isRetweet) {
+                    dialogDocumentIds.add(dialogDocument.id);
+                }
+            });
+        const dialogSourcesArePartial = !dialogsByUserIdSnapshot
+            || !dialogsByUsernameSnapshot
+            || dialogsByUserIdSnapshot.metadata.fromCache
+            || dialogsByUserIdSnapshot.metadata.hasPendingWrites
+            || dialogsByUsernameSnapshot.metadata.fromCache
+            || dialogsByUsernameSnapshot.metadata.hasPendingWrites;
+        const dialogResult = dialogSourcesArePartial
+            ? {
+                value: dialogDocumentIds.size > 0 || cached.dialogsCount !== null
+                    ? Math.max(dialogDocumentIds.size, cached.dialogsCount ?? 0)
+                    : null,
+                partial: true,
+            }
+            : { value: dialogDocumentIds.size, partial: false };
+        const reviewResult = resolveCount(
+            reviewsSnapshot,
+            cached.reviewsCount,
+            reviewsSnapshot?.docs.filter(review => !(review.data() as Partial<Review>).isRetweet).length ?? 0,
+        );
+        const watchlistIds = new Set(
+            watchlistSnapshot?.docs.map(item => (item.data() as Partial<UserMovie>).movieId).filter(Boolean) ?? [],
+        );
+        const watchlistResult = resolveCount(watchlistSnapshot, cached.watchlistCount, watchlistIds.size);
+
+        const watchedIds = new Set(
+            watchedSnapshot?.docs.map(item => (item.data() as Partial<UserMovie>).movieId).filter(Boolean) ?? [],
+        );
+        reviewsSnapshot?.docs.forEach((item) => {
+            const review = item.data() as Partial<Review>;
+            if (!review.isRetweet && review.movieId) watchedIds.add(review.movieId);
+        });
+        const watchedSourcesArePartial = !watchedSnapshot
+            || !reviewsSnapshot
+            || watchedSnapshot.metadata.fromCache
+            || watchedSnapshot.metadata.hasPendingWrites
+            || reviewsSnapshot.metadata.fromCache
+            || reviewsSnapshot.metadata.hasPendingWrites;
+        const watchedResult = watchedSourcesArePartial
+            ? {
+                value: watchedIds.size > 0 || cached.watchedCount !== null
+                    ? Math.max(watchedIds.size, cached.watchedCount ?? 0)
+                    : null,
+                partial: true,
+            }
+            : { value: watchedIds.size, partial: false };
+
+        const resolvedStats: ProfileStats = {
+            dialogsCount: dialogResult.value,
+            watchedCount: watchedResult.value,
+            watchlistCount: watchlistResult.value,
+            reviewsCount: reviewResult.value,
+            followersCount: followersResult.value,
+        };
+        const confirmedStats = pickConfirmedProfileStats(resolvedStats, {
+            dialogsCount: dialogResult.partial,
+            watchedCount: watchedResult.partial,
+            watchlistCount: watchlistResult.partial,
+            reviewsCount: reviewResult.partial,
+            followersCount: followersResult.partial,
+        });
+        writeProfileStatsCache(storage, targetUserId, confirmedStats);
 
         return {
-            dialogsCount,
-            watchedCount: uniqueWatched.size,
-            watchlistCount: uniqueWatchlist.size,
-            reviewsCount,
-            followersCount: followersCountSnap.data().count
+            ...resolvedStats,
+            isPartial: dialogResult.partial
+                || watchedResult.partial
+                || watchlistResult.partial
+                || reviewResult.partial
+                || followersResult.partial,
         };
     }
 

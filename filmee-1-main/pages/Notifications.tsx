@@ -40,12 +40,13 @@ const getPreviewText = (notification: Notification): string | null => {
 
 interface NotificationRowProps {
     notification: Notification;
+    isNew: boolean;
     index: number;
     onOpenSender: (notification: Notification) => void;
     onOpenNotification: (notification: Notification) => void;
 }
 
-function NotificationRow({ notification, index, onOpenSender, onOpenNotification }: NotificationRowProps) {
+function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotification }: NotificationRowProps) {
     const presentation = getNotificationPresentation(notification);
     const preview = getPreviewText(notification);
 
@@ -54,7 +55,7 @@ function NotificationRow({ notification, index, onOpenSender, onOpenNotification
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(index, 8) * 0.025 }}
-            className={`group flex items-stretch gap-1 px-2 py-2 sm:px-3 ${notification.read ? 'bg-card' : 'bg-primary/[0.045]'}`}
+            className={`group flex items-stretch gap-1 px-2 py-2 sm:px-3 ${isNew ? 'bg-primary/[0.045]' : 'bg-card'}`}
         >
             <button
                 type="button"
@@ -90,7 +91,7 @@ function NotificationRow({ notification, index, onOpenSender, onOpenNotification
                     {preview && <span className="mt-1.5 block line-clamp-2 text-sm leading-5 text-foreground/75">“{preview}”</span>}
                     <span className="mt-2 block text-xs font-medium text-muted-foreground">{formatRelativeTime(notification.createdAt)}</span>
                 </span>
-                {!notification.read && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-cinema-cyan" aria-label="Unread" />}
+                {isNew && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-cinema-cyan" aria-label="New" />}
             </button>
         </motion.article>
     );
@@ -104,72 +105,145 @@ export default function Notifications() {
     const [visibleCount, setVisibleCount] = useState(NOTIFICATION_BATCH_SIZE);
     const [hasMore, setHasMore] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
+    const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+    const [markReadError, setMarkReadError] = useState<string | null>(null);
+    const [markingRead, setMarkingRead] = useState(false);
+    const [subscriptionAttempt, setSubscriptionAttempt] = useState(0);
+    const [newNotificationIds, setNewNotificationIds] = useState<Set<string>>(() => new Set());
     const [liveAnnouncement, setLiveAnnouncement] = useState('');
-    const previousUnreadCount = useRef<number | null>(null);
+    const previousNewCount = useRef<number | null>(null);
     const markedInitialSnapshotRef = useRef(false);
     const pagedNotificationsRef = useRef<Notification[]>([]);
+    const markReadAttemptRef = useRef(0);
+    const markReadPendingRef = useRef(false);
+
+    const markNotificationsRead = async (userId: string) => {
+        if (markReadPendingRef.current) return;
+        const attempt = ++markReadAttemptRef.current;
+        markReadPendingRef.current = true;
+        setMarkingRead(true);
+        setMarkReadError(null);
+
+        try {
+            await mockDb.markNotificationsAsRead(userId);
+            if (attempt !== markReadAttemptRef.current) return;
+            window.dispatchEvent(new Event('filmee:notifications-read'));
+        } catch (error) {
+            if (attempt !== markReadAttemptRef.current) return;
+            console.error('[Notifications] Unable to mark notifications as read', error);
+            setMarkReadError('We could not update your unread status.');
+        } finally {
+            if (attempt === markReadAttemptRef.current) {
+                markReadPendingRef.current = false;
+                setMarkingRead(false);
+            }
+        }
+    };
+
+    useEffect(() => () => {
+        markReadAttemptRef.current += 1;
+        markReadPendingRef.current = false;
+    }, []);
 
     useEffect(() => {
         let unsubscribe: (() => void) | undefined;
         let active = true;
+        let receivedInitialSnapshot = false;
+        let initialSnapshotTimeout: number | undefined;
         markedInitialSnapshotRef.current = false;
         pagedNotificationsRef.current = [];
+        previousNewCount.current = null;
         setVisibleCount(NOTIFICATION_BATCH_SIZE);
         setHasMore(false);
+        setNotifications([]);
+        setNewNotificationIds(new Set());
+        setInitialLoadError(null);
+        setLoadMoreError(null);
+        setMarkReadError(null);
         setLoading(true);
 
         const subscribe = () => {
-            if (!user) return;
-            unsubscribe = mockDb.subscribeToNotifications(user.id, (nextNotifications) => {
-                if (!active) return;
-
-                const isInitialSnapshot = !markedInitialSnapshotRef.current;
-                if (isInitialSnapshot) {
-                    markedInitialSnapshotRef.current = true;
-                    const hasUnread = nextNotifications.some(notification => !notification.read);
-                    const canMarkRead = hasUnread && navigator.onLine;
-                    setNotifications(canMarkRead
-                        ? nextNotifications.map(notification => ({ ...notification, read: true }))
-                        : nextNotifications);
-                    setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
-
-                    if (canMarkRead) {
-                        window.dispatchEvent(new Event('filmee:notifications-read'));
-                        void mockDb.markNotificationsAsRead(user.id).catch(error => {
-                            console.error('[Notifications] Unable to mark notifications as read', error);
-                        });
-                    }
-                } else {
-                    setNotifications(mergeNotificationPages(nextNotifications, pagedNotificationsRef.current));
-                    if (pagedNotificationsRef.current.length === 0) {
-                        setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
-                    }
-                }
+            if (!user) {
                 setLoading(false);
-            });
+                return;
+            }
+
+            initialSnapshotTimeout = window.setTimeout(() => {
+                if (!active || receivedInitialSnapshot) return;
+                unsubscribe?.();
+                setInitialLoadError('Notifications are taking longer than expected to load.');
+                setLoading(false);
+            }, 12_000);
+
+            try {
+                unsubscribe = mockDb.subscribeToNotifications(user.id, (nextNotifications) => {
+                    if (!active) return;
+
+                    if (!receivedInitialSnapshot) {
+                        receivedInitialSnapshot = true;
+                        window.clearTimeout(initialSnapshotTimeout);
+                        setInitialLoadError(null);
+                    }
+
+                    const incomingNewIds = nextNotifications
+                        .filter(notification => !notification.read)
+                        .map(notification => notification.id);
+                    if (incomingNewIds.length > 0) {
+                        setNewNotificationIds(current => new Set([...current, ...incomingNewIds]));
+                    }
+
+                    const isInitialSnapshot = !markedInitialSnapshotRef.current;
+                    if (isInitialSnapshot) {
+                        markedInitialSnapshotRef.current = true;
+                        const hasUnread = nextNotifications.some(notification => !notification.read);
+                        const canMarkRead = hasUnread && navigator.onLine;
+                        setNotifications(nextNotifications);
+                        setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
+
+                        if (canMarkRead) {
+                            void markNotificationsRead(user.id);
+                        }
+                    } else {
+                        setNotifications(mergeNotificationPages(nextNotifications, pagedNotificationsRef.current));
+                        if (pagedNotificationsRef.current.length === 0) {
+                            setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
+                        }
+                    }
+                    setLoading(false);
+                });
+            } catch (error) {
+                window.clearTimeout(initialSnapshotTimeout);
+                console.error('[Notifications] Unable to subscribe to notifications', error);
+                setInitialLoadError('Notifications could not be loaded right now.');
+                setLoading(false);
+            }
         };
 
         subscribe();
 
         return () => {
             active = false;
+            markReadAttemptRef.current += 1;
+            markReadPendingRef.current = false;
+            window.clearTimeout(initialSnapshotTimeout);
             unsubscribe?.();
         };
-    }, [user]);
+    }, [user, subscriptionAttempt]);
 
-    const unreadCount = notifications.filter((notification) => !notification.read).length;
+    const newCount = notifications.filter((notification) => newNotificationIds.has(notification.id)).length;
 
     useEffect(() => {
         if (loading) return;
-        if (previousUnreadCount.current === null) {
-            previousUnreadCount.current = unreadCount;
+        if (previousNewCount.current === null) {
+            previousNewCount.current = newCount;
             return;
         }
-        if (previousUnreadCount.current !== unreadCount) {
-            setLiveAnnouncement(unreadCount === 0 ? 'All notifications are read.' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}.`);
-            previousUnreadCount.current = unreadCount;
+        if (previousNewCount.current !== newCount) {
+            setLiveAnnouncement(newCount === 0 ? 'No new notifications.' : `${newCount} new notification${newCount === 1 ? '' : 's'}.`);
+            previousNewCount.current = newCount;
         }
-    }, [loading, unreadCount]);
+    }, [loading, newCount]);
 
     const openSender = async (notification: Notification) => {
         if (notification.senderUsername) {
@@ -208,6 +282,7 @@ export default function Notifications() {
 
     const loadMoreNotifications = async () => {
         if (!user || loadingMore) return;
+        setLoadMoreError(null);
         if (visibleCount < notifications.length) {
             setVisibleCount((count) => Math.min(count + NOTIFICATION_BATCH_SIZE, notifications.length));
             return;
@@ -223,9 +298,13 @@ export default function Notifications() {
                 createdAt: oldest.createdAt,
             });
             const canMarkRead = navigator.onLine && page.notifications.some(notification => !notification.read);
-            const loadedNotifications = canMarkRead
-                ? page.notifications.map(notification => ({ ...notification, read: true }))
-                : page.notifications;
+            const loadedNotifications = page.notifications;
+            const loadedNewIds = loadedNotifications
+                .filter(notification => !notification.read)
+                .map(notification => notification.id);
+            if (loadedNewIds.length > 0) {
+                setNewNotificationIds(current => new Set([...current, ...loadedNewIds]));
+            }
             pagedNotificationsRef.current = mergeNotificationPages(pagedNotificationsRef.current, loadedNotifications);
             const merged = mergeNotificationPages(notifications, loadedNotifications);
             setNotifications(merged);
@@ -233,21 +312,19 @@ export default function Notifications() {
             setHasMore(page.hasMore);
 
             if (canMarkRead) {
-                window.dispatchEvent(new Event('filmee:notifications-read'));
-                void mockDb.markNotificationsAsRead(user.id).catch(error => {
-                    console.error('[Notifications] Unable to mark loaded notifications as read', error);
-                });
+                void markNotificationsRead(user.id);
             }
         } catch (error) {
             console.error('[Notifications] Unable to load older notifications', error);
+            setLoadMoreError('Older notifications could not be loaded.');
         } finally {
             setLoadingMore(false);
         }
     };
 
     const visibleNotifications = notifications.slice(0, visibleCount);
-    const newNotifications = visibleNotifications.filter((notification) => !notification.read);
-    const earlierNotifications = visibleNotifications.filter((notification) => notification.read);
+    const newNotifications = visibleNotifications.filter((notification) => newNotificationIds.has(notification.id));
+    const earlierNotifications = visibleNotifications.filter((notification) => !newNotificationIds.has(notification.id));
     const remainingCount = Math.max(0, notifications.length - visibleNotifications.length);
 
     const renderGroup = (title: string, items: Notification[]) => {
@@ -265,6 +342,7 @@ export default function Notifications() {
                         <div key={notification.id}>
                             <NotificationRow
                                 notification={notification}
+                                isNew={newNotificationIds.has(notification.id)}
                                 index={index}
                                 onOpenSender={openSender}
                                 onOpenNotification={openNotification}
@@ -286,7 +364,27 @@ export default function Notifications() {
 
                     <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
 
-                    {loading ? (
+                    {initialLoadError ? (
+                        <section
+                            className="flex min-h-72 items-center justify-center rounded-xl border border-border bg-card p-8 text-center"
+                            role="alert"
+                        >
+                            <div>
+                                <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
+                                    <Bell className="h-7 w-7" aria-hidden="true" />
+                                </span>
+                                <h2 className="text-xl font-bold">Notifications unavailable</h2>
+                                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">{initialLoadError}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => setSubscriptionAttempt(attempt => attempt + 1)}
+                                    className="mt-5 min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                                >
+                                    Try again
+                                </button>
+                            </div>
+                        </section>
+                    ) : loading ? (
                         <div className="overflow-hidden rounded-xl border border-border bg-card" aria-busy="true" aria-label="Loading notifications">
                             {[1, 2, 3, 4].map((item) => (
                                 <div key={item} className="flex h-24 items-center gap-4 border-b border-border p-4 last:border-0">
@@ -297,19 +395,42 @@ export default function Notifications() {
                         </div>
                     ) : notifications.length > 0 ? (
                         <div className="space-y-7">
+                            {markReadError && (
+                                <div className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between" role="alert">
+                                    <p className="text-sm font-semibold text-foreground">{markReadError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => user && void markNotificationsRead(user.id)}
+                                        disabled={markingRead}
+                                        aria-busy={markingRead}
+                                        className="min-h-11 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {markingRead ? 'Retrying...' : 'Retry unread update'}
+                                    </button>
+                                </div>
+                            )}
                             {renderGroup('New', newNotifications)}
                             {renderGroup('Earlier', earlierNotifications)}
                             {(remainingCount > 0 || hasMore) && (
-                                <div className="flex justify-center pt-1">
+                                <div className="flex flex-col items-center gap-3 pt-1">
+                                    {loadMoreError && (
+                                        <p id="notification-load-more-error" className="text-center text-sm font-semibold text-red-500" role="alert">
+                                            {loadMoreError}
+                                        </p>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={loadMoreNotifications}
                                         disabled={loadingMore}
+                                        aria-busy={loadingMore}
+                                        aria-describedby={loadMoreError ? 'notification-load-more-error' : undefined}
                                         className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-bold text-foreground transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-muted active:scale-[0.98]"
                                     >
                                         {loadingMore
                                             ? 'Loading notifications...'
-                                            : `Show ${remainingCount > 0 ? Math.min(NOTIFICATION_BATCH_SIZE, remainingCount) : NOTIFICATION_BATCH_SIZE} more`}
+                                            : loadMoreError
+                                                ? 'Try loading again'
+                                                : `Show ${remainingCount > 0 ? Math.min(NOTIFICATION_BATCH_SIZE, remainingCount) : NOTIFICATION_BATCH_SIZE} more`}
                                     </button>
                                 </div>
                             )}

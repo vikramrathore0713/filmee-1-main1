@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Search as SearchIcon, Star, Calendar, Film, User, AlertCircle, RefreshCw } from "lucide-react";
 import { Input, Button } from "../components/ui";
@@ -19,6 +19,7 @@ export default function SearchPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [error, setError] = useState(false);
+  const searchRequestRef = useRef(0);
 
   useEffect(() => {
     if (initialQuery) {
@@ -30,6 +31,7 @@ export default function SearchPage() {
   const performSearch = async (searchTerm: string, page: number) => {
     if (!searchTerm.trim()) return;
 
+    const requestId = page === 1 ? ++searchRequestRef.current : searchRequestRef.current;
     setLoading(true);
     setError(false);
     try {
@@ -78,6 +80,8 @@ export default function SearchPage() {
         })
         .filter((item): item is Movie => item !== null);
 
+      if (requestId !== searchRequestRef.current) return;
+
       if (page === 1) {
         setResults(mappedResults);
       } else {
@@ -87,16 +91,17 @@ export default function SearchPage() {
       setTotalPages(data.total_pages || 0);
       setCurrentPage(page);
     } catch (error) {
+      if (requestId !== searchRequestRef.current) return;
       console.error("Search failed", error);
       setError(true);
     } finally {
-      setLoading(false);
+      if (requestId === searchRequestRef.current) setLoading(false);
     }
   };
 
   const loadMore = () => {
     if (currentPage < totalPages) {
-      performSearch(query, currentPage + 1);
+      performSearch(initialQuery, currentPage + 1);
     }
   };
 
@@ -167,7 +172,7 @@ export default function SearchPage() {
             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-red-500/20 bg-red-500/10 text-red-400"><AlertCircle className="h-6 w-6" /></span>
             <h2 className="text-xl font-bold">Search is temporarily unavailable</h2>
             <p className="mb-6 mt-2 max-w-sm text-sm leading-6 text-muted-foreground">We couldn’t connect to the movie catalogue. Check your connection and try again.</p>
-            <Button onClick={() => performSearch(query, 1)} className="min-h-11 gap-2 rounded-lg px-5 transition-transform ease-out [transition-duration:120ms] active:scale-[0.98]">
+            <Button onClick={() => performSearch(initialQuery, 1)} className="min-h-11 gap-2 rounded-lg px-5 transition-transform ease-out [transition-duration:120ms] active:scale-[0.98]">
               <RefreshCw className="h-4 w-4" /> Retry search
             </Button>
           </section>
@@ -218,7 +223,7 @@ export default function SearchPage() {
                     </span>
                     {item.media_type !== 'person' && typeof item.rating === 'number' && (
                       <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-md border border-slate-400/20 bg-slate-950/85 px-2 py-1 text-[10px] font-bold text-slate-50">
-                        <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" /> {item.rating}
+                        <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" aria-hidden="true" /> {item.rating}/5
                       </span>
                     )}
                   </span>

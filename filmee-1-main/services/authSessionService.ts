@@ -6,6 +6,12 @@ import type { User } from '../types';
 type UserCallback = (user: User | null) => void;
 
 const CACHE_KEY = 'cachedUser';
+const listeners = new Set<UserCallback>();
+
+let unsubscribeFromAuth: (() => void) | null = null;
+let authLoadSequence = 0;
+let hasResolvedAuthState = false;
+let resolvedUser: User | null = null;
 
 function readCachedUser(): User | null {
   try {
@@ -24,7 +30,10 @@ function persistUser(user: User | null) {
   else localStorage.removeItem(CACHE_KEY);
 }
 
-async function loadProfile(firebaseUser: FirebaseUser): Promise<User | null> {
+async function loadProfile(
+  firebaseUser: FirebaseUser,
+  shouldCommit: () => boolean = () => true,
+): Promise<User | null> {
   const cached = readCachedUser();
 
   try {
@@ -33,11 +42,11 @@ async function loadProfile(firebaseUser: FirebaseUser): Promise<User | null> {
 
     const profile = { ...snapshot.data(), id: firebaseUser.uid } as User;
     if (profile.isSuspended) {
-      persistUser(null);
+      if (shouldCommit()) persistUser(null);
       return null;
     }
 
-    persistUser(profile);
+    if (shouldCommit()) persistUser(profile);
     return profile;
   } catch {
     // Firebase Auth persists the signed-in session locally. When the network is
@@ -46,8 +55,71 @@ async function loadProfile(firebaseUser: FirebaseUser): Promise<User | null> {
   }
 }
 
+function notifyListeners(user: User | null) {
+  resolvedUser = user;
+  hasResolvedAuthState = true;
+  listeners.forEach((callback) => callback(user));
+}
+
+function ensureAuthSubscription() {
+  if (unsubscribeFromAuth) return;
+
+  unsubscribeFromAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+    const loadSequence = ++authLoadSequence;
+
+    if (!firebaseUser) {
+      persistUser(null);
+      notifyListeners(null);
+      return;
+    }
+
+    const profile = await loadProfile(
+      firebaseUser,
+      () => loadSequence === authLoadSequence,
+    );
+
+    // Registration and profile updates can publish a newer, authoritative
+    // profile while this Firestore read is still in flight. Never let that
+    // older result replace the profile React has already received.
+    if (loadSequence !== authLoadSequence) return;
+    notifyListeners(profile);
+  });
+}
+
 export const authSessionService = {
   getCachedUser: readCachedUser,
+
+  /**
+   * Publish a profile only when it belongs to Firebase's active account.
+   * This closes the create-user/profile-write gap without trusting arbitrary
+   * callers or allowing a late async profile read to overwrite the result.
+   */
+  publishAuthenticatedProfile(user: User): boolean {
+    if (!user.id || auth.currentUser?.uid !== user.id) return false;
+
+    ++authLoadSequence;
+
+    if (user.isSuspended) {
+      persistUser(null);
+      notifyListeners(null);
+      return false;
+    }
+
+    persistUser(user);
+    notifyListeners(user);
+    return true;
+  },
+
+  /**
+   * Wait until Firebase has restored its persisted session and confirm that it
+   * belongs to the profile we are about to query. A cached app profile is only
+   * an optimistic rendering hint; it is not proof that Firestore has received
+   * the corresponding Auth credentials yet.
+   */
+  async waitForAuthenticatedUser(expectedUserId: string): Promise<boolean> {
+    await auth.authStateReady();
+    return auth.currentUser?.uid === expectedUserId;
+  },
 
   async getCurrentUser(): Promise<User | null> {
     await auth.authStateReady();
@@ -59,14 +131,21 @@ export const authSessionService = {
   },
 
   subscribe(callback: UserCallback) {
-    return onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
-        persistUser(null);
-        callback(null);
-        return;
-      }
+    listeners.add(callback);
+    ensureAuthSubscription();
 
-      callback(await loadProfile(firebaseUser));
-    });
+    if (hasResolvedAuthState) callback(resolvedUser);
+
+    return () => {
+      listeners.delete(callback);
+
+      if (listeners.size === 0 && unsubscribeFromAuth) {
+        ++authLoadSequence;
+        unsubscribeFromAuth();
+        unsubscribeFromAuth = null;
+        hasResolvedAuthState = false;
+        resolvedUser = null;
+      }
+    };
   },
 };

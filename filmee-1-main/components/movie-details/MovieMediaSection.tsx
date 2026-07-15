@@ -69,6 +69,29 @@ export function MovieMediaSection({
                 ? 'videos'
                 : 'photos';
 
+    const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: MediaTab) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+
+        const tabs = Array.from(
+            event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
+        );
+        const currentIndex = tabs.indexOf(event.currentTarget);
+        if (currentIndex < 0 || tabs.length < 2) return;
+
+        event.preventDefault();
+        const nextIndex = event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+                ? tabs.length - 1
+                : event.key === 'ArrowRight'
+                    ? (currentIndex + 1) % tabs.length
+                    : (currentIndex - 1 + tabs.length) % tabs.length;
+        const nextTab = tabs[nextIndex]?.dataset.mediaTab as MediaTab | undefined;
+
+        if (nextTab && nextTab !== tab) setRequestedTab(nextTab);
+        tabs[nextIndex]?.focus();
+    };
+
     const renderTab = (tab: MediaTab, label: string, count: number) => {
         const selected = activeTab === tab;
 
@@ -81,7 +104,9 @@ export function MovieMediaSection({
                 aria-selected={selected}
                 aria-controls={`${id}-panel`}
                 tabIndex={selected ? 0 : -1}
+                data-media-tab={tab}
                 onClick={() => setRequestedTab(tab)}
+                onKeyDown={(event) => handleTabKeyDown(event, tab)}
                 className={`pressable min-h-10 rounded-full px-3 text-xs font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${
                     selected
                         ? 'bg-foreground text-background'

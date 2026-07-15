@@ -213,7 +213,7 @@ export default function Signup() {
                 email: formData.email.trim().toLowerCase(),
                 username,
             });
-            navigate("/theme-selection");
+            navigate("/home", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
             if (err.code === 'auth/email-already-in-use') {
@@ -319,7 +319,7 @@ export default function Signup() {
 
                         <Button type="submit" className="h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold !text-white shadow-lg shadow-purple-950/30 hover:brightness-110" disabled={isLoading || (step === 2 && (usernameAvailable === false || isCheckingUsername))} aria-busy={isLoading}>
                             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating account') : (step === 1 ? 'Continue' : 'Create account')}
+                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create profile and open Filmee')}
                         </Button>
                     </form>
 

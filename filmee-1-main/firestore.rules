@@ -49,6 +49,21 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
+    // Follow graph
+    // Follow identities are visible only to signed-in members. Signed-out
+    // profile UI deliberately gates follower lists rather than exposing edges.
+    // A follow edge is immutable and can only be created/deleted by its follower.
+    match /follows/{followId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.followingId is string
+        && request.resource.data.followingId != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.followingId;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.followerId == request.auth.uid;
+    }
+
     // Dialogs (Tweets)
     // Read: Public
     // Create: Authenticated users

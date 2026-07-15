@@ -64,16 +64,17 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
 
             // Add the clickable mention
             parts.push(
-                <span
+                <button
                     key={`mention-${keyIndex++}`}
-                    className="text-blue-400 hover:text-blue-300 hover:underline cursor-pointer font-medium"
+                    type="button"
+                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-medium text-blue-400 hover:text-blue-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/profile/${username}`);
                     }}
                 >
                     @{username}
-                </span>
+                </button>
             );
 
             remainingText = remainingText.substring(matchIndex + matchText.length);
@@ -88,9 +89,10 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
 
             // Add the clickable movie title
             parts.push(
-                <span
+                <button
                     key={`movie-${keyIndex++}`}
-                    className="text-cyan-400 hover:text-cyan-300 hover:underline cursor-pointer font-medium"
+                    type="button"
+                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-medium text-cyan-400 hover:text-cyan-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/${movie.media_type}/${movie.id}`);
@@ -98,7 +100,7 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
                     title={`Go to ${movie.title}`}
                 >
                     {matchedText}
-                </span>
+                </button>
             );
 
             remainingText = remainingText.substring(index + matchedText.length);

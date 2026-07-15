@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '../types';
+
+const firebaseMocks = vi.hoisted(() => {
+  type FirebaseAccount = { uid: string };
+  type AuthObserver = {
+    active: boolean;
+    callback: (user: FirebaseAccount | null) => void | Promise<void>;
+  };
+
+  const observers: AuthObserver[] = [];
+  const auth = {
+    authStateReady: vi.fn<() => Promise<void>>().mockResolvedValue(),
+    currentUser: null as FirebaseAccount | null,
+  };
+
+  return {
+    auth,
+    observers,
+    emitAuthState(user: FirebaseAccount | null) {
+      auth.currentUser = user;
+      observers
+        .filter((observer) => observer.active)
+        .forEach((observer) => void observer.callback(user));
+    },
+    onAuthStateChanged: vi.fn((
+      _auth: unknown,
+      callback: AuthObserver['callback'],
+    ) => {
+      const observer = { active: true, callback };
+      observers.push(observer);
+      return () => { observer.active = false; };
+    }),
+    createUserWithEmailAndPassword: vi.fn(),
+    getDoc: vi.fn(),
+    getDocs: vi.fn(),
+    setDoc: vi.fn(),
+    updateDoc: vi.fn(),
+  };
+});
+
+vi.mock('firebase/auth', () => ({
+  createUserWithEmailAndPassword: firebaseMocks.createUserWithEmailAndPassword,
+  signInWithEmailAndPassword: vi.fn(),
+  signOut: vi.fn(),
+  onAuthStateChanged: firebaseMocks.onAuthStateChanged,
+  updateEmail: vi.fn(),
+  sendPasswordResetEmail: vi.fn(),
+  confirmPasswordReset: vi.fn(),
+  verifyPasswordResetCode: vi.fn(),
+}));
+
+vi.mock('firebase/firestore', () => {
+  const makeReference = (...parts: unknown[]) => ({ parts });
+
+  return {
+    collection: vi.fn(makeReference),
+    doc: vi.fn(makeReference),
+    getDoc: firebaseMocks.getDoc,
+    getDocs: firebaseMocks.getDocs,
+    setDoc: firebaseMocks.setDoc,
+    addDoc: vi.fn(),
+    updateDoc: firebaseMocks.updateDoc,
+    deleteDoc: vi.fn(),
+    query: vi.fn(makeReference),
+    where: vi.fn(makeReference),
+    orderBy: vi.fn(makeReference),
+    limit: vi.fn(makeReference),
+    startAfter: vi.fn(makeReference),
+    documentId: vi.fn(() => '__name__'),
+    onSnapshot: vi.fn(() => vi.fn()),
+    getCountFromServer: vi.fn(),
+    increment: vi.fn((value: number) => value),
+    runTransaction: vi.fn(),
+  };
+});
+
+vi.mock('../src/firebase', () => ({
+  auth: firebaseMocks.auth,
+  db: {},
+  firebaseApp: {},
+}));
+
+import { mockDb } from '../mockDb';
+import { authSessionService } from '../services/authSessionService';
+
+const profile = (overrides: Partial<User> = {}): User => ({
+  id: 'new-user',
+  username: 'newuser',
+  displayName: 'New User',
+  email: 'new@example.com',
+  bio: '',
+  profileImageUrl: 'avatar.png',
+  isProfileSetup: true,
+  isAdmin: false,
+  badgeEligibleReviewCount: 0,
+  ...overrides,
+});
+
+describe('signup auth profile publication', () => {
+  const subscriptions: Array<() => void> = [];
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    firebaseMocks.auth.currentUser = null;
+    mockDb.currentUser = null;
+    firebaseMocks.createUserWithEmailAndPassword.mockReset();
+    firebaseMocks.getDoc.mockReset();
+    firebaseMocks.getDocs.mockReset();
+    firebaseMocks.getDocs.mockResolvedValue({ empty: true, docs: [] });
+    firebaseMocks.setDoc.mockReset();
+    firebaseMocks.setDoc.mockResolvedValue(undefined);
+    firebaseMocks.updateDoc.mockReset();
+    firebaseMocks.updateDoc.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    subscriptions.splice(0).forEach((unsubscribe) => unsubscribe());
+  });
+
+  it('keeps the created profile when an older auth-state read reports it missing', async () => {
+    const pendingProfileReads: Array<(snapshot: { exists: () => false }) => void> = [];
+    firebaseMocks.getDoc.mockImplementation(() => new Promise((resolve) => {
+      pendingProfileReads.push(resolve);
+    }));
+    firebaseMocks.createUserWithEmailAndPassword.mockImplementation(async () => {
+      const account = { uid: 'new-user' };
+      firebaseMocks.emitAuthState(account);
+      return { user: account };
+    });
+
+    const onUser = vi.fn<(user: User | null) => void>();
+    subscriptions.push(authSessionService.subscribe(onUser));
+
+    const registeredUser = await mockDb.register({
+      email: 'new@example.com',
+      password: 'correct horse battery staple',
+      username: 'newuser',
+      displayName: 'New User',
+    });
+
+    expect(registeredUser).toMatchObject({ id: 'new-user', username: 'newuser' });
+    expect(onUser).toHaveBeenLastCalledWith(registeredUser);
+    expect(onUser).not.toHaveBeenCalledWith(null);
+
+    pendingProfileReads.forEach((resolve) => resolve({ exists: () => false }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onUser).toHaveBeenLastCalledWith(registeredUser);
+    expect(onUser).not.toHaveBeenCalledWith(null);
+  });
+
+  it('publishes an own-profile update without letting an older read overwrite the cache', async () => {
+    const existingUser = profile();
+    firebaseMocks.auth.currentUser = { uid: existingUser.id };
+    mockDb.currentUser = existingUser;
+    let resolveOlderProfile!: (snapshot: {
+      exists: () => true;
+      data: () => User;
+    }) => void;
+    firebaseMocks.getDoc.mockImplementation(() => new Promise((resolve) => {
+      resolveOlderProfile = resolve;
+    }));
+
+    const onUser = vi.fn<(user: User | null) => void>();
+    subscriptions.push(authSessionService.subscribe(onUser));
+    firebaseMocks.emitAuthState({ uid: existingUser.id });
+
+    await mockDb.updateUser(existingUser.id, { displayName: 'Updated Name' });
+    resolveOlderProfile({ exists: () => true, data: () => existingUser });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onUser).toHaveBeenLastCalledWith({
+      ...existingUser,
+      displayName: 'Updated Name',
+    });
+    expect(JSON.parse(window.localStorage.getItem('cachedUser') || '{}')).toMatchObject({
+      id: existingUser.id,
+      displayName: 'Updated Name',
+    });
+  });
+
+  it('does not let an in-flight profile read undo a later sign-out event', async () => {
+    let resolveProfile!: (snapshot: {
+      exists: () => true;
+      data: () => User;
+    }) => void;
+    firebaseMocks.getDoc.mockImplementation(() => new Promise((resolve) => {
+      resolveProfile = resolve;
+    }));
+
+    const onUser = vi.fn<(user: User | null) => void>();
+    subscriptions.push(authSessionService.subscribe(onUser));
+
+    firebaseMocks.emitAuthState({ uid: 'new-user' });
+    firebaseMocks.emitAuthState(null);
+    resolveProfile({ exists: () => true, data: () => profile() });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onUser).toHaveBeenLastCalledWith(null);
+  });
+
+  it('does not overwrite the signed-in admin profile when updating another member', async () => {
+    const admin = profile({ id: 'admin-1', username: 'admin', isAdmin: true, verificationBadge: null });
+    const member = profile({ id: 'member-1', username: 'member', verificationBadge: null });
+    firebaseMocks.auth.currentUser = { uid: admin.id };
+    mockDb.currentUser = admin;
+    window.localStorage.setItem('cachedUser', JSON.stringify(admin));
+    firebaseMocks.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ ...member, verificationBadge: 'critic' }),
+    });
+
+    const updatedMember = await mockDb.updateUser(member.id, { verificationBadge: 'critic' });
+
+    expect(updatedMember).toMatchObject({ id: member.id, username: 'member', verificationBadge: 'critic' });
+    expect(mockDb.currentUser).toEqual(admin);
+    expect(JSON.parse(window.localStorage.getItem('cachedUser') || '{}')).toEqual(admin);
+  });
+});

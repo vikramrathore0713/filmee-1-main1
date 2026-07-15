@@ -33,6 +33,19 @@ test.describe("public responsive experience", () => {
     await expect(page.getByRole("heading", { name: "Create your account." })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
   });
+
+  test("a landing poster opens public details in Filmee's dark default", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const rail = page.locator('[aria-describedby="landing-poster-instructions"]');
+    await expect(rail).toHaveAttribute("aria-busy", "false", { timeout: 8_000 });
+    await rail.getByRole("button", { name: /^Open / }).first().click();
+
+    await expect(page).toHaveURL(/\/movie\/\d+/);
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.locator("html")).not.toHaveClass(/light/);
+  });
 });
 
 test.describe("reduced motion", () => {

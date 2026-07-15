@@ -87,6 +87,14 @@ export default function ThemeSelection() {
                     {!isLoading && saveError && <span className="text-red-300">{saveError}</span>}
                     {isLoading && <><Loader2 className="h-4 w-4 animate-spin text-purple-400" aria-hidden="true" /> Applying theme…</>}
                 </div>
+                <button
+                    type="button"
+                    onClick={() => navigate('/home', { replace: true })}
+                    disabled={isLoading}
+                    className="mt-2 min-h-11 self-start rounded-xl px-3 text-sm font-bold text-slate-300 hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:opacity-50"
+                >
+                    Keep current theme
+                </button>
             </motion.main>
         </div>
     );

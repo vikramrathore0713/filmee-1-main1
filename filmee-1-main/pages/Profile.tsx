@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
 import { Check, Bookmark, Settings, LogOut, Camera, Trash2, Users, RefreshCw, Lock, Instagram, Film } from "lucide-react";
@@ -30,10 +30,20 @@ import { ImageWithFallback } from "../components/ImageWithFallback";
 import { Logo } from "../components/Logo";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
+import {
+    countUniqueMovieIds,
+    EMPTY_PROFILE_STATS,
+    mergeProfileStats,
+    ProfileStats,
+    resolveDisplayPostCount,
+} from "../utils/profileStats";
 
 // Guest mode content limit
 const GUEST_CONTENT_LIMIT = 5;
 const ACTIVITY_BATCH_SIZE = 20;
+const PROFILE_STATS_RETRY_DELAYS_MS = [2_000, 5_000, 15_000] as const;
+type ProfileLoadStatus = 'loading' | 'ready' | 'partial' | 'unavailable';
+type IsCurrentProfileRequest = () => boolean;
 
 
 
@@ -46,10 +56,14 @@ export default function ProfilePage() {
     const [reviews, setReviews] = useState<Review[]>([]);
     const [visibleActivityCount, setVisibleActivityCount] = useState(ACTIVITY_BATCH_SIZE);
     const [movies, setMovies] = useState<UserMovie[]>([]);
-    const [stats, setStats] = useState({ dialogsCount: 0, watchedCount: 0, watchlistCount: 0, reviewsCount: 0, followersCount: 0 });
+    const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
     const [badgeEligibleCount, setBadgeEligibleCount] = useState(0);
     const [isFollowing, setIsFollowing] = useState(false);
     const [followers, setFollowers] = useState<User[]>([]);
+    const [statsLoadStatus, setStatsLoadStatus] = useState<ProfileLoadStatus>('loading');
+    const [followersLoadStatus, setFollowersLoadStatus] = useState<ProfileLoadStatus>('loading');
+    const [dialogsLoadStatus, setDialogsLoadStatus] = useState<ProfileLoadStatus>('loading');
+    const [reviewsLoadStatus, setReviewsLoadStatus] = useState<ProfileLoadStatus>('loading');
     const [isFollowersModalOpen, setIsFollowersModalOpen] = useState(false);
     const [predictions, setPredictions] = useState<Prediction[]>([]);
 
@@ -98,35 +112,106 @@ export default function ProfilePage() {
     const navigate = useNavigate();
     const { username } = useParams<{ username: string }>();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const profileRouteGenerationRef = useRef(0);
+    const profileLoadGenerationRef = useRef(0);
 
-    const loadProfile = useCallback(async () => {
+    useLayoutEffect(() => {
+        // Profile routes reuse this component. Invalidate every outstanding lookup and
+        // subscription callback before clearing state for the next profile identity.
+        profileRouteGenerationRef.current += 1;
+        profileLoadGenerationRef.current += 1;
+        setUser(null);
+        setStats({ ...EMPTY_PROFILE_STATS });
+        setDialogs([]);
+        setReviews([]);
+        setFollowers([]);
+        setMovies([]);
+        setPredictions([]);
+        setBadgeEligibleCount(0);
+        setIsFollowing(false);
+        setCineMatchData(null);
+        setTweetDetailData(null);
+        setIsFollowersModalOpen(false);
+        setStatsLoadStatus('loading');
+        setDialogsLoadStatus('loading');
+        setReviewsLoadStatus('loading');
+        setFollowersLoadStatus('loading');
+    }, [username]);
+
+    const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
         const currentUser = await mockDb.getMe();
+        if (!isCurrent()) return;
+
+        const loadProfileData = async (profileUser: User) => {
+            // Publish each independent result as soon as it settles. In
+            // particular, a slow badge or activity query must not hold back
+            // already-resolved watched/watchlist/follower aggregates.
+            const dialogsRequest = mockDb.getUserDialogs(profileUser.id, profileUser.username).then(
+                (value) => {
+                    setDialogs(previous => isCurrent() ? value : previous);
+                    setDialogsLoadStatus(previous => isCurrent() ? 'ready' : previous);
+                },
+                (reason) => {
+                    console.warn('Profile dialogs are unavailable:', reason);
+                    setDialogsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
+                },
+            );
+            const statsRequest = mockDb.getUserStats(profileUser.username, profileUser.id).then(
+                (value) => {
+                    setStats(previous => isCurrent() ? mergeProfileStats(previous, value) : previous);
+                    setStatsLoadStatus(previous => isCurrent()
+                        ? value.isPartial ? 'partial' : 'ready'
+                        : previous);
+                },
+                (reason) => {
+                    console.warn('Profile statistics are unavailable:', reason);
+                    setStatsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
+                },
+            );
+            const badgeRequest = mockDb.getBadgeEligibleReviewCount(profileUser.username).then(
+                (value) => {
+                    setBadgeEligibleCount(previous => isCurrent() ? value : previous);
+                },
+                (reason) => {
+                    console.warn('Profile badge count is unavailable:', reason);
+                },
+            );
+
+            await Promise.all([dialogsRequest, statsRequest, badgeRequest]);
+        };
 
         // Guest mode: allow viewing public profiles without login
         if (!currentUser) {
             if (username) {
                 // Guest viewing a public profile
-                setIsGuest(true);
                 const profileUser = await mockDb.getUserByUsername(username);
+                if (!isCurrent()) return;
                 if (!profileUser) {
                     navigate('/');
                     return;
                 }
-                setUser(profileUser);
-                setIsOwnProfile(false);
+                setIsGuest(previous => isCurrent() ? true : previous);
+                setUser(previous => isCurrent() ? profileUser : previous);
+                setIsOwnProfile(previous => isCurrent() ? false : previous);
 
-                // Fetch public data
-                setDialogs(await mockDb.getUserDialogs(profileUser.id, profileUser.username));
-
-                const myStats = await mockDb.getUserStats(profileUser.username);
-                setStats(myStats);
-
-                const eligibleCount = await mockDb.getBadgeEligibleReviewCount(profileUser.username);
-                setBadgeEligibleCount(eligibleCount);
+                // Fetch public data without making the whole profile depend on one request.
+                await loadProfileData(profileUser);
+                if (!isCurrent()) return;
 
                 if (activeTab === 'watched' || activeTab === 'watchlist') {
-                    const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
-                    setMovies(m);
+                    try {
+                        const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
+                        setMovies(previous => isCurrent() ? m : previous);
+                        const visibleMovieCount = countUniqueMovieIds(m);
+                        if (visibleMovieCount > 0) {
+                            const countKey = activeTab === 'watched' ? 'watchedCount' : 'watchlistCount';
+                            setStats(previous => isCurrent()
+                                ? { ...previous, [countKey]: Math.max(previous[countKey] ?? 0, visibleMovieCount) }
+                                : previous);
+                        }
+                    } catch (error) {
+                        console.warn(`Profile ${activeTab} is unavailable:`, error);
+                    }
                 }
                 return;
             } else {
@@ -136,13 +221,14 @@ export default function ProfilePage() {
             }
         }
 
-        setIsGuest(false);
+        setIsGuest(previous => isCurrent() ? false : previous);
 
         let profileUser: User | null = null;
         let isOwn = true;
 
         if (username) {
             profileUser = await mockDb.getUserByUsername(username);
+            if (!isCurrent()) return;
             if (!profileUser) {
                 showAppToast(`We could not find @${username}.`, 'error');
                 navigate('/home');
@@ -154,76 +240,208 @@ export default function ProfilePage() {
             isOwn = true;
         }
 
-        setUser(profileUser);
-        setIsOwnProfile(isOwn);
+        setUser(previous => isCurrent() ? profileUser : previous);
+        setIsOwnProfile(previous => isCurrent() ? isOwn : previous);
 
-        setDialogs(await mockDb.getUserDialogs(profileUser.id, profileUser.username));
-
-        const myStats = await mockDb.getUserStats(profileUser.username);
-        setStats(myStats);
-
-        // Fetch badge-eligible count (uses daily cap for consistency with feed)
-        const eligibleCount = await mockDb.getBadgeEligibleReviewCount(profileUser.username);
-        setBadgeEligibleCount(eligibleCount);
+        await loadProfileData(profileUser);
+        if (!isCurrent()) return;
 
         if (activeTab === 'watched' || activeTab === 'watchlist') {
-            const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
-            setMovies(m);
+            try {
+                const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
+                setMovies(previous => isCurrent() ? m : previous);
+                const visibleMovieCount = countUniqueMovieIds(m);
+                if (visibleMovieCount > 0) {
+                    const countKey = activeTab === 'watched' ? 'watchedCount' : 'watchlistCount';
+                    setStats(previous => isCurrent()
+                        ? { ...previous, [countKey]: Math.max(previous[countKey] ?? 0, visibleMovieCount) }
+                        : previous);
+                }
+            } catch (error) {
+                console.warn(`Profile ${activeTab} is unavailable:`, error);
+            }
         }
 
         if (!isOwn) {
             // New Cine Match Logic
             try {
                 const data = await calculateCineMatch(currentUser.id, profileUser.id);
-                setCineMatchData(data);
+                setCineMatchData(previous => isCurrent() ? data : previous);
             } catch (e) {
                 console.error("Cine Match Error", e);
             }
         } else {
-            setCineMatchData(null);
+            setCineMatchData(previous => isCurrent() ? null : previous);
         }
 
         if (!isOwn && profileUser) {
             const following = await mockDb.isFollowing(profileUser.id);
-            setIsFollowing(following);
+            setIsFollowing(previous => isCurrent() ? following : previous);
         }
 
     }, [activeTab, navigate, username]);
 
     useEffect(() => {
-        loadProfile();
+        const routeGeneration = profileRouteGenerationRef.current;
+        const loadGeneration = ++profileLoadGenerationRef.current;
+        let active = true;
+        const isCurrent = () => active
+            && routeGeneration === profileRouteGenerationRef.current
+            && loadGeneration === profileLoadGenerationRef.current;
+
+        void loadProfile(isCurrent);
+        return () => {
+            active = false;
+        };
     }, [loadProfile, dataVersion]);
 
     useEffect(() => {
         setVisibleActivityCount(ACTIVITY_BATCH_SIZE);
     }, [user?.id]);
+
+    useEffect(() => {
+        if (!user || statsLoadStatus === 'loading' || statsLoadStatus === 'ready') return;
+
+        const routeGeneration = profileRouteGenerationRef.current;
+        let active = true;
+        let refreshInFlight = false;
+        let retryIndex = 0;
+        let retryTimer: number | null = null;
+        const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+
+        const scheduleRetry = () => {
+            if (!isCurrent() || retryTimer !== null || retryIndex >= PROFILE_STATS_RETRY_DELAYS_MS.length) return;
+            const delay = PROFILE_STATS_RETRY_DELAYS_MS[retryIndex++];
+            retryTimer = window.setTimeout(() => {
+                retryTimer = null;
+                void refreshStats();
+            }, delay);
+        };
+
+        const refreshStats = async () => {
+            if (!isCurrent() || refreshInFlight) return;
+            refreshInFlight = true;
+            let shouldRetry = true;
+
+            try {
+                const refreshed = await mockDb.getUserStats(user.username, user.id);
+                if (!isCurrent()) return;
+                setStats(previous => isCurrent() ? mergeProfileStats(previous, refreshed) : previous);
+                setStatsLoadStatus(previous => isCurrent()
+                    ? refreshed.isPartial ? 'partial' : 'ready'
+                    : previous);
+                shouldRetry = refreshed.isPartial;
+            } catch (error) {
+                if (isCurrent()) console.warn('Profile statistics retry is unavailable:', error);
+            } finally {
+                refreshInFlight = false;
+                if (shouldRetry && isCurrent()) scheduleRetry();
+            }
+        };
+
+        const handleOnline = () => {
+            if (!isCurrent()) return;
+            if (retryTimer !== null) {
+                window.clearTimeout(retryTimer);
+                retryTimer = null;
+            }
+            retryIndex = 0;
+            void refreshStats();
+        };
+
+        window.addEventListener('online', handleOnline);
+        scheduleRetry();
+
+        return () => {
+            active = false;
+            if (retryTimer !== null) window.clearTimeout(retryTimer);
+            window.removeEventListener('online', handleOnline);
+        };
+    }, [statsLoadStatus, user]);
+
     useEffect(() => {
         if (activeTab === 'activity' && user) {
+            const routeGeneration = profileRouteGenerationRef.current;
+            let active = true;
+            const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+            setReviewsLoadStatus('loading');
             const unsub = mockDb.subscribeToUserReviews(user.id, (r) => {
-                setReviews(r);
+                if (!isCurrent()) return;
+                setReviews(previous => isCurrent() ? r : previous);
+                const originalReviews = r.filter(review => !review.isRetweet);
+                const visibleOriginalReviewCount = originalReviews.length;
+                const visibleReviewedMovieCount = countUniqueMovieIds(originalReviews);
+                if (visibleOriginalReviewCount > 0 || visibleReviewedMovieCount > 0) {
+                    setStats(previous => isCurrent()
+                        ? {
+                            ...previous,
+                            reviewsCount: Math.max(previous.reviewsCount ?? 0, visibleOriginalReviewCount),
+                            watchedCount: Math.max(previous.watchedCount ?? 0, visibleReviewedMovieCount),
+                        }
+                        : previous);
+                }
+                setReviewsLoadStatus(previous => isCurrent() ? 'ready' : previous);
+            }, () => {
+                setReviewsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
             });
-            return () => unsub();
+            return () => {
+                active = false;
+                unsub();
+            };
         }
     }, [activeTab, user]);
 
     useEffect(() => {
-        if (user) {
-            const unsub = mockDb.subscribeToFollowers(user.id, (count, followersList) => {
-                setStats(prev => ({ ...prev, followersCount: count }));
-                setFollowers(followersList);
+        if (user && !isGuest) {
+            const routeGeneration = profileRouteGenerationRef.current;
+            let active = true;
+            const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+            setFollowersLoadStatus('loading');
+            const unsub = mockDb.subscribeToFollowers(user.id, (count, followersList, followerProfilesHydrated) => {
+                if (!isCurrent()) return;
+                if (count !== null) {
+                    setStats(previous => isCurrent()
+                        ? { ...previous, followersCount: count }
+                        : previous);
+                }
+                if (followerProfilesHydrated) {
+                    setFollowers(previous => isCurrent() ? followersList : previous);
+                }
+                if (!followerProfilesHydrated) {
+                    setFollowersLoadStatus(previous => isCurrent() ? 'loading' : previous);
+                } else if (count === 0 || (count !== null && followersList.length >= count)) {
+                    setFollowersLoadStatus(previous => isCurrent() ? 'ready' : previous);
+                } else if (followersList.length > 0) {
+                    setFollowersLoadStatus(previous => isCurrent() ? 'partial' : previous);
+                } else {
+                    setFollowersLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
+                }
+            }, () => {
+                setFollowersLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
             });
-            return () => unsub();
+            return () => {
+                active = false;
+                unsub();
+            };
         }
-    }, [user]);
+    }, [isGuest, user]);
 
     // Fetch predictions when tab is active
     useEffect(() => {
         if (activeTab === 'predictions' && user) {
+            const routeGeneration = profileRouteGenerationRef.current;
+            let active = true;
+            const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
             console.log('Fetching predictions for user:', user.id);
+            setPredictions([]);
             mockDb.getUserPredictions(user.id).then(preds => {
+                if (!isCurrent()) return;
                 console.log('Predictions fetched:', preds);
-                setPredictions(preds);
+                setPredictions(previous => isCurrent() ? preds : previous);
             }).catch(err => console.error('Failed to fetch predictions:', err));
+            return () => {
+                active = false;
+            };
         }
     }, [activeTab, user, dataVersion]);
 
@@ -303,7 +521,6 @@ export default function ProfilePage() {
             await mockDb.updateUser(user.id, { bio, instagramUrl, twitterUrl });
         }
 
-        await loadProfile();
         setDataVersion(v => v + 1);
     };
 
@@ -343,7 +560,7 @@ export default function ProfilePage() {
     ) => {
         if (id) {
             // `null` intentionally clears existing image media; `undefined` leaves it unchanged.
-            await mockDb.updateDialog(id, text, imageUrl as any, videoData, movieTags);
+            await mockDb.updateDialog(id, text, imageUrl, videoData, movieTags);
         } else {
             await mockDb.createDialog(text, imageUrl || undefined, videoData, movieTags);
         }
@@ -434,16 +651,34 @@ export default function ProfilePage() {
         </div>
     );
 
+    const visibleOriginalActivityCount = dialogs.filter(dialog => !dialog.isRetweet).length
+        + reviews.filter(review => !review.isRetweet).length;
+    const displayPostCount = resolveDisplayPostCount(stats, visibleOriginalActivityCount);
+
     const sections = [
         { label: 'Activity', icon: Film, key: 'activity' as const, count: undefined },
-        { label: 'Watched', icon: Check, key: 'watched' as const, count: stats.watchedCount },
-        { label: 'Watchlist', icon: Bookmark, key: 'watchlist' as const, count: stats.watchlistCount },
+        { label: 'Watched', icon: Check, key: 'watched' as const, count: stats.watchedCount ?? undefined },
+        { label: 'Watchlist', icon: Bookmark, key: 'watchlist' as const, count: stats.watchlistCount ?? undefined },
         { label: 'Predictions', icon: Lock, key: 'predictions' as const, count: undefined },
     ];
 
     const statsList = [
-        { label: 'Posts', value: stats.dialogsCount + stats.reviewsCount, key: 'activity' as const },
-        { label: 'Followers', value: stats.followersCount || 0, key: 'followers' as const, isClickableOnly: true },
+        {
+            label: 'Posts',
+            value: displayPostCount.value,
+            isLowerBound: displayPostCount.isLowerBound,
+            isLoading: displayPostCount.value === null && statsLoadStatus === 'loading',
+            key: 'activity' as const,
+        },
+        {
+            label: 'Followers',
+            value: stats.followersCount,
+            isLowerBound: false,
+            isLoading: stats.followersCount === null
+                && (statsLoadStatus === 'loading' || (!isGuest && followersLoadStatus === 'loading')),
+            key: 'followers' as const,
+            isClickableOnly: true,
+        },
     ];
 
     const activityItems: Array<
@@ -457,6 +692,11 @@ export default function ProfilePage() {
     const visibleActivity = isGuest
         ? activityItems.slice(0, GUEST_CONTENT_LIMIT)
         : activityItems.slice(0, visibleActivityCount);
+    const activityIsLoading = dialogsLoadStatus === 'loading' || reviewsLoadStatus === 'loading';
+    const hasConfirmedNoActivity = statsLoadStatus === 'ready'
+        && displayPostCount.value === 0
+        && dialogsLoadStatus === 'ready'
+        && reviewsLoadStatus === 'ready';
 
     const handleSectionKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, sectionKey: typeof activeTab) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
@@ -476,7 +716,7 @@ export default function ProfilePage() {
     return (
         <div className="min-h-dvh bg-background pb-36 text-foreground">
             {isGuest && (
-                <header className="border-b border-border/70 bg-background/90 backdrop-blur-xl">
+                <header className="border-b border-border/70 bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
                     <nav aria-label="Public profile" className="mx-auto flex min-h-16 max-w-[46rem] items-center justify-between gap-3 px-4 sm:px-7">
                         <button
                             type="button"
@@ -493,7 +733,10 @@ export default function ProfilePage() {
                     </nav>
                 </header>
             )}
-            <div className="mx-auto max-w-[46rem] space-y-5 px-4 pt-4 sm:px-7 sm:pt-6">
+            <div className={`mx-auto max-w-[46rem] space-y-5 px-4 sm:px-7 ${isGuest
+                ? 'pt-4 sm:pt-6'
+                : 'pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-[calc(env(safe-area-inset-top)+1.5rem)]'
+                }`}>
                 {/* Profile Header */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
@@ -693,6 +936,7 @@ export default function ProfilePage() {
                             {statsList.map((stat) => (
                                 <button
                                     key={stat.key}
+                                    type="button"
                                     onClick={() => {
                                         if (stat.isClickableOnly) {
                                             // Followers stat opens modal instead of switching tab
@@ -701,10 +945,18 @@ export default function ProfilePage() {
                                             setActiveTab(stat.key as typeof activeTab);
                                         }
                                     }}
+                                    aria-busy={stat.isLoading}
+                                    aria-label={`${stat.label}, ${stat.value === null
+                                        ? stat.isLoading ? 'loading' : 'unavailable'
+                                        : `${stat.value}${stat.isLowerBound ? ' or more' : ''}`}`}
                                     className="pressable group min-h-14 rounded-xl px-1 py-2 text-center hover:bg-muted/50"
                                 >
-                                    <div className="mb-0.5 text-lg font-black tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary sm:text-xl">
-                                        {stat.value}
+                                    <div className={`mb-0.5 text-lg font-black tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary sm:text-xl ${stat.isLoading ? 'animate-pulse' : ''}`}>
+                                        {stat.value === null ? (
+                                            <span aria-hidden="true">&mdash;</span>
+                                        ) : (
+                                            <>{stat.value}{stat.isLowerBound ? '+' : ''}</>
+                                        )}
                                     </div>
                                     <div className="text-muted-foreground text-xs group-hover:text-foreground transition-colors duration-300">
                                         {stat.label}
@@ -794,8 +1046,18 @@ export default function ProfilePage() {
                             {activityItems.length === 0 ? (
                                 <div className="border-b border-border/70 py-16 text-center">
                                     <Film className="mx-auto mb-3 h-10 w-10 text-muted-foreground/20" />
-                                    <p className="font-semibold text-muted-foreground">No activity yet.</p>
-                                    <p className="mt-1 text-sm text-muted-foreground/60">Reviews and Dialogs will appear together here.</p>
+                                    <p className="font-semibold text-muted-foreground">
+                                        {activityIsLoading
+                                            ? 'Loading activity...'
+                                            : hasConfirmedNoActivity ? 'No activity yet.' : 'Activity is unavailable right now.'}
+                                    </p>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {hasConfirmedNoActivity
+                                            ? 'Reviews and Dialogs will appear together here.'
+                                                : activityIsLoading
+                                                    ? 'Your reviews and Dialogs will appear shortly.'
+                                                : 'Reconnect to refresh reviews and Dialogs.'}
+                                    </p>
                                 </div>
                             ) : (
                                 <>
@@ -979,7 +1241,7 @@ export default function ProfilePage() {
                                 <div className="cinema-card py-14 text-center">
                                     <Lock className="w-12 h-12 text-muted-foreground/20 mx-auto mb-3" />
                                     <p className="text-muted-foreground">No predictions yet.</p>
-                                    <p className="text-muted-foreground/60 text-sm mt-1">Lock in your movie predictions before they release!</p>
+                                    <p className="text-muted-foreground text-sm mt-1">Lock in your movie predictions before they release!</p>
                                 </div>
                             ) : (
                                 <div className="space-y-4">
@@ -1013,7 +1275,7 @@ export default function ProfilePage() {
                                                                     <span className="font-bold text-foreground text-[15px] truncate">{user?.displayName}</span>
                                                                     <span className="text-muted-foreground text-sm truncate hidden sm:inline">@{user?.username}</span>
                                                                 </div>
-                                                                <span className="text-muted-foreground/50 text-xs">
+                                                                <span className="text-muted-foreground text-xs">
                                                                     {formatRelativeTime(prediction.createdAt)}
                                                                 </span>
                                                             </div>
@@ -1081,7 +1343,7 @@ export default function ProfilePage() {
                                                                     </div>
                                                                 )}
                                                                 <div>
-                                                                    <p className="text-muted-foreground/60 text-xs font-medium uppercase tracking-wide mb-0.5">Prediction for</p>
+                                                                    <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide mb-0.5">Prediction for</p>
                                                                     <p className="text-foreground font-bold text-sm leading-none">{prediction.movieTitle}</p>
                                                                 </div>
                                                             </div>
@@ -1215,36 +1477,52 @@ export default function ProfilePage() {
                                     <div className="p-4">
                                         <SignupCTA variant="locked" message="Sign up to see followers" />
                                     </div>
+                                ) : followersLoadStatus === 'loading' ? (
+                                    <div className="py-12 text-center" role="status">
+                                        <div className="mx-auto mb-3 h-10 w-10 animate-pulse rounded-full bg-muted" />
+                                        <p className="text-muted-foreground">Loading followers...</p>
+                                    </div>
                                 ) : followers.length === 0 ? (
                                     <div className="text-center py-12">
                                         <Users className="w-12 h-12 text-muted-foreground/20 mx-auto mb-3" />
-                                        <p className="text-muted-foreground">No followers yet.</p>
+                                        <p className="text-muted-foreground">
+                                            {followersLoadStatus === 'ready'
+                                                ? 'No followers yet.'
+                                                : 'Follower details are unavailable right now.'}
+                                        </p>
                                     </div>
                                 ) : (
-                                    <div className="divide-y divide-border">
-                                        {followers.map(follower => (
-                                            <button
-                                                type="button"
-                                                key={follower.id}
-                                                className="pressable flex min-h-14 w-full items-center gap-3 p-4 text-left transition-colors hover:bg-muted/50"
-                                                onClick={() => {
-                                                    setIsFollowersModalOpen(false);
-                                                    navigate(`/profile/${follower.username}`);
-                                                }}
-                                            >
-                                                <ImageWithFallback
-                                                    src={follower.profileImageUrl}
-                                                    fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(follower.username)}`}
-                                                    alt={follower.displayName}
-                                                    className="w-10 h-10 rounded-full object-cover border border-border"
-                                                />
-                                                <div>
-                                                    <div className="font-bold text-foreground">{follower.displayName}</div>
-                                                    <div className="text-sm text-muted-foreground">@{follower.username}</div>
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
+                                    <>
+                                        {followersLoadStatus === 'partial' && (
+                                            <p className="border-b border-border bg-muted/35 px-4 py-3 text-xs text-muted-foreground" role="status">
+                                                Showing the followers currently available. The full list will refresh when possible.
+                                            </p>
+                                        )}
+                                        <div className="divide-y divide-border">
+                                            {followers.map(follower => (
+                                                <button
+                                                    type="button"
+                                                    key={follower.id}
+                                                    className="pressable flex min-h-14 w-full items-center gap-3 p-4 text-left transition-colors hover:bg-muted/50"
+                                                    onClick={() => {
+                                                        setIsFollowersModalOpen(false);
+                                                        navigate(`/profile/${follower.username}`);
+                                                    }}
+                                                >
+                                                    <ImageWithFallback
+                                                        src={follower.profileImageUrl}
+                                                        fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(follower.username)}`}
+                                                        alt={follower.displayName}
+                                                        className="w-10 h-10 rounded-full object-cover border border-border"
+                                                    />
+                                                    <div>
+                                                        <div className="font-bold text-foreground">{follower.displayName}</div>
+                                                        <div className="text-sm text-muted-foreground">@{follower.username}</div>
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </>
                                 )}
                             </div>
                         </ModalContent>

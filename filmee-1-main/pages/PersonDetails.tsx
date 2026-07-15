@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, MapPin, Star, Film, Tv, AlertCircle, RefreshCw } from 'lucide-react';
 import { Badge, Button } from '../components/ui';
 import { Person } from '../types';
@@ -172,10 +172,10 @@ export default function PersonDetails() {
                             </h3>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {knownFor.map((item: any) => (
-                                    <div
+                                    <Link
                                         key={item.id}
-                                        className="pressable group cursor-pointer"
-                                        onClick={() => navigate(`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`)}
+                                        to={`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
+                                        className="pressable group w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                                     >
                                         <div className="poster-depth mb-3 aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted">
                                             {item.poster_path ? (
@@ -196,7 +196,7 @@ export default function PersonDetails() {
                                         <p className="text-xs text-muted-foreground">
                                             {item.media_type === 'tv' ? 'TV Series' : 'Movie'}
                                         </p>
-                                    </div>
+                                    </Link>
                                 ))}
                             </div>
                         </section>
@@ -211,10 +211,10 @@ export default function PersonDetails() {
                                     {filmography.map((item: any, index: number) => {
                                         const year = (item.release_date || item.first_air_date || "").split('-')[0];
                                         return (
-                                            <div
+                                            <Link
                                                 key={`${item.id}-${index}`}
-                                                className="pressable flex cursor-pointer items-center gap-4 p-4 hover:bg-muted/60 sm:gap-6"
-                                                onClick={() => navigate(`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`)}
+                                                to={`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
+                                                className="pressable flex w-full items-center gap-4 p-4 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:gap-6"
                                             >
                                                 <span className="w-14 text-center font-bold tabular-nums text-muted-foreground sm:w-16">{year || "—"}</span>
                                                 <div className="flex-1">
@@ -224,7 +224,7 @@ export default function PersonDetails() {
                                                         <span>{item.character ? `as ${item.character}` : item.job}</span>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </Link>
                                         );
                                     })}
                                 </div>

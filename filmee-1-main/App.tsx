@@ -7,7 +7,6 @@ import {
   PwaInstallPromotion,
   PwaProvider,
   StandaloneHistoryFallback,
-  isStandaloneDisplayMode,
 } from './components/PwaProvider';
 import { ThemeProvider } from './components/ThemeContext';
 import { TmdbAttribution } from './components/TmdbAttribution';
@@ -82,12 +81,6 @@ function lazyPage(name: string, node: ReactNode, withinShell = false) {
   );
 }
 
-function RootRoute() {
-  return isStandaloneDisplayMode()
-    ? <Navigate to="/home" replace />
-    : lazyPage('landing', <Landing />);
-}
-
 function App() {
   return (
     <ErrorBoundary>
@@ -98,15 +91,15 @@ function App() {
               <Router>
                 <StandaloneHistoryFallback />
                 <Routes>
-                  <Route path="/" element={<RootRoute />} />
+                  <Route path="/" element={lazyPage('landing', <Landing />)} />
                   <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
                   <Route path="/login" element={lazyPage('login', <Login />)} />
                   <Route path="/signup" element={lazyPage('signup', <Signup />)} />
                   <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
-                  <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
 
                   <Route element={<AuthenticatedRoute />}>
                     <Route path="/theme-selection" element={lazyPage('theme-selection', <ThemeSelection />)} />
+                    <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
                   </Route>
 
                   <Route element={(
@@ -117,10 +110,13 @@ function App() {
                     {/* Public profiles share the shell, but navigation is only shown to members. */}
                     <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
                     <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
+                    <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
+                    <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />, true)} />
+                    <Route path="/person/:id" element={lazyPage('person', <PersonDetails />, true)} />
+                    <Route path="/search" element={lazyPage('search', <Search />, true)} />
 
                     <Route element={<AuthenticatedRoute />}>
                       <Route path="/home" element={lazyPage('home', <Home />, true)} />
-                      <Route path="/search" element={lazyPage('search', <Search />, true)} />
                       <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />
                       <Route path="/profile" element={lazyPage('profile', <Profile />, true)} />
                       <Route path="/popular" element={lazyPage('popular', <Popular />, true)} />
@@ -133,9 +129,6 @@ function App() {
                     </Route>
                   </Route>
 
-                  <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />)} />
-                  <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />)} />
-                  <Route path="/person/:id" element={lazyPage('person', <PersonDetails />)} />
                   <Route path="*" element={<Navigate to="/" />} />
                 </Routes>
                 <NetworkStatus />

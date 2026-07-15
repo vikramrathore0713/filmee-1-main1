@@ -39,6 +39,7 @@ interface ComposeDialogProps {
     ) => void | Promise<void>;
     onReviewPosted?: () => void | Promise<void>;
     dialogToEdit?: Dialog | null;
+    manageModalHistory?: boolean;
 }
 
 type ComposeKind = 'dialog' | 'review';
@@ -56,7 +57,7 @@ interface ComposeDraft {
 
 const COMPOSE_DRAFT_KEY = 'compose:new';
 
-export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit }: ComposeDialogProps) {
+export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit, manageModalHistory = true }: ComposeDialogProps) {
     const prefersReducedMotion = useReducedMotion();
     const [composeKind, setComposeKind] = useState<ComposeKind | null>(dialogToEdit ? 'dialog' : null);
     const [text, setText] = useState('');
@@ -570,6 +571,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         <Modal
             isOpen={isOpen}
             onClose={handleRequestClose}
+            manageHistory={manageModalHistory}
             ariaLabel={dialogToEdit ? 'Edit dialog' : composeKind === 'review' ? 'New review' : composeKind === 'dialog' ? 'New dialog' : 'Create a post'}
             className="conversation-composer-panel h-full w-full"
             backdropClassName="conversation-composer-backdrop"

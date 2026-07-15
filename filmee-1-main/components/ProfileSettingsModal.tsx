@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Loader2, AlertTriangle, CheckCircle, XCircle, Sun, Moon, Copy, Download, Instagram } from 'lucide-react';
 import { TwitterXIcon } from './SocialLinksModal';
 import { Modal, ModalContent, Button } from './ui';
@@ -68,6 +68,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     const [isCheckingUsername, setIsCheckingUsername] = useState(false);
     const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
     const [usernameMessage, setUsernameMessage] = useState('');
+    const usernameCheckRequestRef = useRef(0);
 
     // Reset state when modal opens
     useEffect(() => {
@@ -89,22 +90,33 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
 
     // Debounced username check
     useEffect(() => {
+        const requestId = ++usernameCheckRequestRef.current;
+        let active = true;
+
+        if (!username || username === user.username) {
+            setIsCheckingUsername(false);
+            setUsernameAvailable(null);
+            setUsernameMessage('');
+            return () => {
+                active = false;
+            };
+        }
+
+        if (username.length < 3 || !/^[a-zA-Z0-9_]+$/.test(username)) {
+            setIsCheckingUsername(false);
+            setUsernameAvailable(false);
+            setUsernameMessage('Use at least 3 letters, numbers, or underscores');
+            return () => {
+                active = false;
+            };
+        }
+
+        setIsCheckingUsername(true);
+
         const checkUsername = async () => {
-            if (!username || username === user.username) {
-                setUsernameAvailable(null);
-                setUsernameMessage('');
-                return;
-            }
-
-            if (username.length < 3 || !/^[a-zA-Z0-9_]+$/.test(username)) {
-                setUsernameAvailable(false);
-                setUsernameMessage('Invalid format (3+ chars, alphanumeric only)');
-                return;
-            }
-
-            setIsCheckingUsername(true);
             try {
                 const isTaken = await mockDb.isUsernameTaken(username);
+                if (!active || requestId !== usernameCheckRequestRef.current) return;
                 if (isTaken) {
                     setUsernameAvailable(false);
                     setUsernameMessage('Username is already taken');
@@ -113,14 +125,22 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                     setUsernameMessage('Username is available');
                 }
             } catch (err) {
+                if (!active || requestId !== usernameCheckRequestRef.current) return;
                 console.error("Failed to check username", err);
+                setUsernameAvailable(null);
+                setUsernameMessage('We could not check availability. You can still try saving.');
             } finally {
-                setIsCheckingUsername(false);
+                if (active && requestId === usernameCheckRequestRef.current) {
+                    setIsCheckingUsername(false);
+                }
             }
         };
 
         const timeoutId = setTimeout(checkUsername, 500);
-        return () => clearTimeout(timeoutId);
+        return () => {
+            active = false;
+            clearTimeout(timeoutId);
+        };
     }, [username, user.username]);
 
     const handleSave = async (e: React.FormEvent) => {
@@ -140,15 +160,18 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
             setError('Username can only contain letters, numbers, and underscores');
             return;
         }
+        if (isCheckingUsername) {
+            setError('Please wait while we check that username');
+            return;
+        }
+        if (usernameAvailable === false) {
+            setError(usernameMessage || 'Choose an available username');
+            return;
+        }
         if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             setError('Please enter a valid email address');
             return;
         }
-        if (usernameAvailable === false) {
-            setError('Please choose a different username');
-            return;
-        }
-
         const formattedInstagramUrl = formatSocialUrl(instagramUrl, 'instagram');
         if (formattedInstagramUrl === null) {
             setError('Please enter a valid Instagram URL or username');
@@ -222,15 +245,15 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
 
     if (showDeleteConfirm) {
         return (
-            <Modal isOpen={isOpen} onClose={() => setShowDeleteConfirm(false)} className="max-w-md w-full">
+            <Modal isOpen={isOpen} onClose={() => setShowDeleteConfirm(false)} closeDisabled={isLoading} ariaLabel="Delete account confirmation" className="max-w-md w-full">
                 <ModalContent className={`p-6 border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#1e293b] border-slate-700'}`}>
                     <div className="text-center space-y-4">
                         <div className="mx-auto w-12 h-12 bg-red-900/20 rounded-full flex items-center justify-center">
-                            <AlertTriangle className="w-6 h-6 text-red-500" />
+                            <AlertTriangle className="w-6 h-6 text-red-500" aria-hidden="true" />
                         </div>
-                        <h3 className={`text-lg font-bold ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>Delete Account?</h3>
+                        <h3 className={`text-lg font-bold ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>Delete account?</h3>
                         <p className={theme === 'light' ? 'text-slate-600' : 'text-slate-400'}>
-                            This action cannot be undone. All your data, including posts, comments, and lists will be permanently removed.
+                            Your profile, posts, comments, reviews, movie lists, and notifications will be permanently removed. This cannot be undone.
                         </p>
                         <div className="flex gap-3 justify-center pt-2">
                             <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={isLoading} className={`border-slate-700 ${theme === 'light' ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'}`}>
@@ -240,8 +263,10 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 variant="destructive"
                                 onClick={handleDelete}
                                 disabled={isLoading}
+                                aria-busy={isLoading}
                             >
-                                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Delete Forever'}
+                                {isLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                                {isLoading ? 'Deleting account...' : 'Delete account'}
                             </Button>
                         </div>
                     </div>
@@ -251,11 +276,11 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     }
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} className="max-w-md w-full">
+        <Modal isOpen={isOpen} onClose={onClose} closeDisabled={isLoading} ariaLabel="Edit profile settings" className="max-w-md w-full">
             <ModalContent className={`p-0 overflow-hidden border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#1e293b] border-slate-700'}`}>
                 <div className={`flex justify-between items-center p-3 border-b ${theme === 'light' ? 'border-slate-200' : 'border-slate-800'}`}>
                     <h3 className={`font-bold text-lg ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>Edit Profile</h3>
-                    <Button variant="ghost" size="icon" onClick={onClose} className={`hover:text-current ${theme === 'light' ? 'text-slate-500 hover:bg-slate-100' : 'text-slate-400 hover:bg-slate-800'}`}><X className="w-5 h-5" /></Button>
+                    <Button type="button" variant="ghost" size="icon" onClick={onClose} disabled={isLoading} aria-label="Close profile settings" className={`hover:text-current ${theme === 'light' ? 'text-slate-500 hover:bg-slate-100' : 'text-slate-400 hover:bg-slate-800'}`}><X className="w-5 h-5" aria-hidden="true" /></Button>
                 </div>
 
                 <form onSubmit={handleSave} className="p-3 space-y-3 max-h-[70vh] overflow-y-auto pb-6">
@@ -271,8 +296,9 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                     )}
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Display Name</label>
+                        <label htmlFor="profile-display-name" className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Display name</label>
                         <input
+                            id="profile-display-name"
                             type="text"
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
@@ -282,10 +308,11 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                     </div>
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Username</label>
+                        <label htmlFor="profile-username" className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Username</label>
                         <div className="relative">
-                            <span className="absolute left-3 top-2.5 text-slate-500">@</span>
+                            <span className="absolute left-3 top-2.5 text-slate-500" aria-hidden="true">@</span>
                             <input
+                                id="profile-username"
                                 type="text"
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
@@ -296,8 +323,10 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                         : (theme === 'light' ? 'border-slate-300 focus:ring-blue-500' : 'border-slate-700 focus:ring-blue-500')
                                     }`}
                                 placeholder="username"
+                                aria-describedby="profile-username-status"
+                                aria-invalid={usernameAvailable === false}
                             />
-                            <div className="absolute right-3 top-2.5">
+                            <div className="absolute right-3 top-2.5" aria-hidden="true">
                                 {isCheckingUsername ? (
                                     <Loader2 className="w-5 h-5 text-slate-400 animate-spin" />
                                 ) : usernameAvailable === true ? (
@@ -307,18 +336,28 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 ) : null}
                             </div>
                         </div>
+                        <p
+                            id="profile-username-status"
+                            role="status"
+                            aria-live="polite"
+                            className={`min-h-4 text-xs ${usernameAvailable === false ? 'text-red-500' : usernameAvailable === true ? 'text-green-500' : 'text-slate-500'}`}
+                        >
+                            {isCheckingUsername ? 'Checking username...' : usernameMessage}
+                        </p>
                     </div>
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Bio</label>
+                        <label htmlFor="profile-bio" className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Bio</label>
                         <textarea
+                            id="profile-bio"
                             value={bio}
                             onChange={(e) => setBio(e.target.value)}
                             className={`w-full p-2.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[80px] resize-none ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="Tell us about yourself..."
                             maxLength={160}
+                            aria-describedby="profile-bio-count"
                         />
-                        <p className="text-xs text-slate-500 text-right">{bio.length}/160</p>
+                        <p id="profile-bio-count" className="text-xs text-slate-500 text-right">{bio.length}/160 characters</p>
                     </div>
 
                     <fieldset className={`space-y-3 rounded-xl border p-3 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700'}`}>
@@ -359,47 +398,51 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                     </fieldset>
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Email Address</label>
+                        <label htmlFor="profile-email" className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Email address</label>
                         <input
+                            id="profile-email"
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="your@email.com"
+                            aria-describedby="profile-email-help"
                         />
-                        <p className="text-xs text-slate-500">Changing your email will require you to log in again.</p>
+                        <p id="profile-email-help" className="text-xs text-slate-500">Changing your email will require you to log in again.</p>
                     </div>
 
-                    <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Appearance</label>
+                    <fieldset className="space-y-1">
+                        <legend className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Appearance</legend>
                         <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-lg border ${theme === 'light' ? 'bg-slate-100 border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
                             <button
                                 type="button"
                                 onClick={() => setTheme('light')}
+                                aria-pressed={theme === 'light'}
                                 className={`flex min-h-11 items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'light'
                                     ? 'bg-white text-blue-600 shadow-sm'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
                             >
-                                <Sun className="w-4 h-4" />
+                                <Sun className="w-4 h-4" aria-hidden="true" />
                                 Light
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setTheme('dark')}
+                                aria-pressed={theme === 'dark'}
                                 className={`flex min-h-11 items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'dark'
                                     ? 'bg-slate-800 text-blue-400 shadow-sm'
                                     : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                                     }`}
                             >
-                                <Moon className="w-4 h-4" />
+                                <Moon className="w-4 h-4" aria-hidden="true" />
                                 Dark
                             </button>
                         </div>
-                    </div>
+                    </fieldset>
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Filmee app</label>
+                        <h4 className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Filmee app</h4>
                         <Button
                             type="button"
                             variant="outline"
@@ -425,7 +468,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
 
                     {/* Share Profile Section */}
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Share Profile</label>
+                        <h4 className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Share profile</h4>
                         <div className="flex gap-2">
                             <Button
                                 type="button"
@@ -461,7 +504,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                     </div>
 
                     <div className="space-y-1">
-                        <label className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Troubleshooting</label>
+                        <h4 className={`text-xs font-medium ${theme === 'light' ? 'text-slate-700' : 'text-slate-300'}`}>Troubleshooting</h4>
                         <Button
                             type="button"
                             variant="outline"
@@ -482,8 +525,10 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             variant="primary"
                             className="w-full min-h-[44px]"
                             disabled={isLoading || usernameAvailable === false || isCheckingUsername}
+                            aria-busy={isLoading}
                         >
-                            {isLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Save Changes'}
+                            {isLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                            {isLoading ? 'Working...' : 'Save changes'}
                         </Button>
 
                         <button

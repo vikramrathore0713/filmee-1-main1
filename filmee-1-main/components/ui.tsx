@@ -266,6 +266,8 @@ interface ModalProps {
   backdropClassName?: string;
   fullScreen?: boolean;
   ariaLabel?: string;
+  manageHistory?: boolean;
+  closeDisabled?: boolean;
 }
 
 export function Modal({
@@ -276,12 +278,16 @@ export function Modal({
   backdropClassName,
   fullScreen,
   ariaLabel = "Dialog",
+  manageHistory = true,
+  closeDisabled = false,
 }: ModalProps) {
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const layerRef = React.useRef(0);
   const wasOpenRef = React.useRef(false);
   const onCloseRef = React.useRef(onClose);
+  const closeDisabledRef = React.useRef(closeDisabled);
   onCloseRef.current = onClose;
+  closeDisabledRef.current = closeDisabled;
 
   if (isOpen && !wasOpenRef.current) {
     modalSequence += 1;
@@ -293,7 +299,7 @@ export function Modal({
     if (!isOpen) return;
     const layer = layerRef.current;
     const previousHistoryState = window.history.state;
-    const supportsHistory = typeof window.history?.pushState === 'function';
+    const supportsHistory = manageHistory && typeof window.history?.pushState === 'function';
     let ownsHistoryEntry = false;
 
     if (supportsHistory) {
@@ -307,6 +313,13 @@ export function Modal({
       const isTopLayer = modalHistoryStack[modalHistoryStack.length - 1] === layer;
       const remainsOnOwnEntry = event.state?.__filmeeModalLayer === layer;
       if (!isTopLayer || remainsOnOwnEntry) return;
+
+      if (closeDisabledRef.current) {
+        window.history.pushState({ ...event.state, __filmeeModalLayer: layer }, document.title);
+        ownsHistoryEntry = true;
+        return;
+      }
+
       ownsHistoryEntry = false;
       modalHistoryStack.pop();
       onCloseRef.current();
@@ -331,7 +344,7 @@ export function Modal({
         if (returnFocusTarget?.isConnected) returnFocusTarget.focus({ preventScroll: true });
       });
     };
-  }, [isOpen]);
+  }, [isOpen, manageHistory]);
 
   const modalZIndex = 910 + layerRef.current * 2;
 
@@ -341,7 +354,9 @@ export function Modal({
         <HeadlessDialog
           static
           open={isOpen}
-          onClose={onClose}
+          onClose={() => {
+            if (!closeDisabledRef.current) onCloseRef.current();
+          }}
           aria-label={ariaLabel}
           className="relative"
           style={{ zIndex: modalZIndex }}

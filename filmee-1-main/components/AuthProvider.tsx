@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { User } from '../types';
 import { authSessionService } from '../services/authSessionService';
 import { Loader2 } from 'lucide-react';
+import { Logo } from './Logo';
 
 interface AuthContextType {
   user: User | null;
@@ -15,10 +16,13 @@ export const useAuth = () => useContext(AuthContext);
 
 function AuthLoadingScreen() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-background px-6 text-foreground" role="status" aria-live="polite">
-      <div className="flex items-center gap-3 text-sm font-semibold text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-        Checking your session
+    <div className="dark grid min-h-dvh place-items-center bg-[#080d18] px-6 text-white" role="status" aria-live="polite">
+      <div className="flex flex-col items-center gap-5">
+        <Logo size="h-11" showTagline className="text-base text-white" />
+        <div className="flex items-center gap-3 text-sm font-semibold text-slate-400">
+          <Loader2 className="h-5 w-5 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+          Checking your session
+        </div>
       </div>
     </div>
   );
@@ -32,6 +36,14 @@ export function AuthenticatedRoute() {
   if (loading) return <AuthLoadingScreen />;
 
   if (!user) {
+    // Older Home Screen installations may retain `/home` as their captured
+    // launch URL even after the web manifest moves to `/`. Treat that one
+    // protected entry point as a public-app launch so signed-out members see
+    // Filmee's landing experience instead of being stranded on Sign in.
+    if (location.pathname === '/home') {
+      return <Navigate to="/" replace />;
+    }
+
     return (
       <Navigate
         to="/login"

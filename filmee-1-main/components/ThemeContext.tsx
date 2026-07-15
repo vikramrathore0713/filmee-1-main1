@@ -11,6 +11,19 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+function getPreferredTheme(): Theme {
+    try {
+        const savedTheme = localStorage.getItem('theme') as Theme | null;
+        if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme;
+    } catch {
+        // Continue with Filmee's default when storage is restricted.
+    }
+
+    // Filmee's visual identity is dark by default. Light mode is only applied
+    // after an explicit saved or profile preference.
+    return 'dark';
+}
+
 export const useTheme = () => {
     const context = useContext(ThemeContext);
     if (!context) {
@@ -21,22 +34,14 @@ export const useTheme = () => {
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { user } = useAuth();
-    const [theme, setThemeState] = useState<Theme>('dark'); // Default to dark
+    const [theme, setThemeState] = useState<Theme>(getPreferredTheme);
 
     // Initialize theme from user profile or local storage
     useEffect(() => {
         if (user?.theme) {
             setThemeState(user.theme);
         } else {
-            // Fallback to local storage if user not logged in or theme not set
-            try {
-                const savedTheme = localStorage.getItem('theme') as Theme;
-                if (savedTheme === 'dark' || savedTheme === 'light') {
-                    setThemeState(savedTheme);
-                }
-            } catch {
-                // Some browser privacy modes block storage; the in-memory default still works.
-            }
+            setThemeState(getPreferredTheme());
         }
     }, [user]);
 

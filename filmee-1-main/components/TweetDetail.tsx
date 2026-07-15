@@ -74,31 +74,31 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
 
-    const togglePlay = (e: React.MouseEvent) => {
+    const togglePlay = (e: React.SyntheticEvent) => {
         e.stopPropagation();
-        if (videoRef.current) {
-            if (isPlaying) {
-                videoRef.current.pause();
-            } else {
-                videoRef.current.play();
-            }
-            setIsPlaying(!isPlaying);
+        const video = videoRef.current;
+        if (!video) return;
+
+        if (video.paused) {
+            void video.play().catch(() => setIsPlaying(false));
+        } else {
+            video.pause();
         }
     };
 
-    const toggleMute = (e: React.MouseEvent) => {
+    const toggleMute = (e: React.SyntheticEvent) => {
         e.stopPropagation();
-        if (videoRef.current) {
-            videoRef.current.muted = !isMuted;
-            setIsMuted(!isMuted);
-        }
+        const video = videoRef.current;
+        if (!video) return;
+
+        video.muted = !video.muted;
+        setIsMuted(video.muted);
     };
 
-    const openFullscreen = (e: React.MouseEvent) => {
+    const openFullscreen = (e: React.SyntheticEvent) => {
         e.stopPropagation();
         if (videoRef.current) {
             videoRef.current.pause();
-            setIsPlaying(false);
         }
         setIsVideoModalOpen(true);
     };
@@ -107,7 +107,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         if (videoRef.current && localTweet?.videoEndTime) {
             if (videoRef.current.currentTime >= localTweet.videoEndTime) {
                 videoRef.current.currentTime = localTweet.videoStartTime || 0;
-                videoRef.current.play();
+                void videoRef.current.play().catch(() => setIsPlaying(false));
             }
         }
     };
@@ -478,10 +478,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         )}
 
                         {localTweet.videoUrl && (
-                            <div
-                                className="group/video relative mb-5 aspect-video cursor-pointer overflow-hidden rounded-xl border border-border bg-black"
-                                onClick={togglePlay}
-                            >
+                            <div className="group/video relative mb-5 aspect-video overflow-hidden rounded-xl border border-border bg-black">
                                 <video
                                     ref={videoRef}
                                     src={localTweet.videoUrl}
@@ -490,20 +487,30 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                     loop={!localTweet.videoEndTime}
                                     onTimeUpdate={handleTimeUpdate}
                                     onLoadedMetadata={handleVideoLoaded}
+                                    onPlay={() => setIsPlaying(true)}
+                                    onPause={() => setIsPlaying(false)}
+                                    onEnded={() => setIsPlaying(false)}
+                                    onVolumeChange={(event) => setIsMuted(event.currentTarget.muted)}
+                                    aria-label="Attached video"
                                     playsInline
                                 />
 
-                                {/* Controls Overlay */}
-                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                {/* The full-frame button preserves click-to-toggle and makes the same action keyboard operable. */}
+                                <button
+                                    type="button"
+                                    aria-label={isPlaying ? 'Pause video' : 'Play video'}
+                                    className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                                    onClick={togglePlay}
+                                >
                                     {!isPlaying && (
-                                        <button type="button" aria-label="Play video" className="pressable pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white hover:bg-black/75" onClick={togglePlay}>
+                                        <span className="pressable pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors group-hover/video:bg-black/75">
                                             <Play className="h-7 w-7 translate-x-0.5 fill-current" aria-hidden="true" />
-                                        </button>
+                                        </span>
                                     )}
-                                </div>
+                                </button>
 
                                 {/* Bottom Controls */}
-                                <div className="absolute bottom-3 right-3 flex gap-2 pointer-events-auto">
+                                <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex gap-2">
                                     <button
                                         type="button"
                                         aria-label={isMuted ? 'Unmute video' : 'Mute video'}

@@ -21,6 +21,8 @@ import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSec
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
 import { navigateBackOrHome } from '../utils/navigation';
 import { PredictionVault } from '../components/PredictionVault';
+import { useAuth } from '../components/AuthProvider';
+import { showAppConfirm } from '../components/NetworkProvider';
 import { Button, Modal, ModalContent } from '../components/ui';
 import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
@@ -121,6 +123,7 @@ export default function MovieDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const location = useLocation();
+    const { user, loading: authLoading } = useAuth();
     const isTv = location.pathname.startsWith('/tv');
 
     const [details, setDetails] = useState<FullMovieDetails | null>(null);
@@ -224,8 +227,28 @@ export default function MovieDetails() {
         };
     }, [id, isTv, navigate]);
 
+    const promptForSignIn = async (action: string) => {
+        const accepted = await showAppConfirm({
+            title: `Sign in to ${action}`,
+            message: `Create or sign in to your Filmee account, then you will return to ${details?.title || 'this title'}.`,
+            confirmLabel: 'Sign in',
+            cancelLabel: 'Not now',
+        });
+
+        if (accepted) {
+            navigate('/login', {
+                state: { from: `${location.pathname}${location.search}${location.hash}` },
+            });
+        }
+        return accepted;
+    };
+
     const handleToggleStatus = async (status: 'watched' | 'watchlist') => {
         if (!details || updatingStatus) return;
+        if (!user) {
+            await promptForSignIn(status === 'watched' ? 'mark titles as watched' : 'build your watchlist');
+            return;
+        }
 
         const previousStatus = movieStatus;
         const optimisticStatus = previousStatus === status ? null : status;
@@ -250,6 +273,26 @@ export default function MovieDetails() {
         } finally {
             setUpdatingStatus(null);
         }
+    };
+
+    const handleReviewAction = async () => {
+        if (!details) return;
+        if (!user) {
+            await promptForSignIn('write a review');
+            return;
+        }
+
+        navigate('/review', {
+            state: existingReview ? { reviewToEdit: existingReview, movie: details } : { movie: details },
+        });
+    };
+
+    const handlePredictionAction = async () => {
+        if (!user) {
+            await promptForSignIn('lock in a prediction');
+            return;
+        }
+        setIsPredictionVaultOpen(true);
     };
 
     const handleShare = async () => {
@@ -456,7 +499,7 @@ export default function MovieDetails() {
                         icon={<Eye className="h-[18px] w-[18px]" />}
                         selected={movieStatus === 'watched'}
                         busy={updatingStatus === 'watched'}
-                        disabled={Boolean(updatingStatus)}
+                        disabled={Boolean(updatingStatus) || authLoading}
                         onClick={() => handleToggleStatus('watched')}
                     />
                     <ActionButton
@@ -464,15 +507,14 @@ export default function MovieDetails() {
                         icon={<Bookmark className="h-[18px] w-[18px]" />}
                         selected={movieStatus === 'watchlist'}
                         busy={updatingStatus === 'watchlist'}
-                        disabled={Boolean(updatingStatus)}
+                        disabled={Boolean(updatingStatus) || authLoading}
                         onClick={() => handleToggleStatus('watchlist')}
                     />
                     <ActionButton
                         label={existingReview ? 'Edit review' : 'Review'}
                         icon={<MessageSquarePlus className="h-[18px] w-[18px]" />}
-                        onClick={() => navigate('/review', {
-                            state: existingReview ? { reviewToEdit: existingReview, movie: details } : { movie: details },
-                        })}
+                        disabled={authLoading}
+                        onClick={handleReviewAction}
                     />
                     {trailer ? (
                         <ActionButton
@@ -486,7 +528,9 @@ export default function MovieDetails() {
                     <div className="mx-auto max-w-2xl px-4 pb-3">
                         <button
                             type="button"
-                            onClick={() => setIsPredictionVaultOpen(true)}
+                            onClick={handlePredictionAction}
+                            disabled={authLoading}
+                            aria-busy={authLoading}
                             className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 text-sm font-bold text-amber-600 outline-none hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-300"
                         >
                             <Lock className="h-4 w-4" aria-hidden="true" />

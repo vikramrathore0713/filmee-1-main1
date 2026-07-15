@@ -455,10 +455,10 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             </header>
 
             <div
-                className={presentation === 'modal' ? 'min-h-0 flex-1 overflow-y-auto' : 'flex-1'}
+                className={`review-detail-scroll-region ${presentation === 'modal' ? 'min-h-0 flex-1 overflow-y-auto' : 'flex-1'}`}
                 data-modal-scroll={presentation === 'modal' ? true : undefined}
             >
-                <main className="review-detail-canvas mx-auto w-full max-w-3xl pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6">
+                <main className={`review-detail-canvas mx-auto w-full max-w-3xl sm:px-5 sm:py-6 ${presentation === 'page' ? 'review-detail-page-canvas' : 'pb-[calc(2rem+env(safe-area-inset-bottom))]'}`}>
                     <motion.article
                         initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -655,7 +655,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                             </motion.button>
                         </div>
 
-                        <section className="review-conversation bg-card pb-2" aria-label="Conversation">
+                        <section className={`review-conversation bg-card ${presentation === 'page' ? '' : 'pb-2'}`} aria-label="Conversation">
                             <div className="flex items-end justify-between gap-4 px-[var(--review-gutter)] pb-3 pt-6">
                                 <div>
                                     <span className="section-eyebrow">Discussion</span>
@@ -688,7 +688,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                             {loading ? (
                                 <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Loading conversation" /></div>
                             ) : comments.length === 0 ? (
-                                <div className="px-6 py-9 text-center">
+                                <div className="review-conversation-empty px-6 py-9 text-center">
                                     <p className="text-sm font-extrabold text-foreground">No replies yet</p>
                                     <p className="mt-1 text-sm text-muted-foreground">Add the first thoughtful response.</p>
                                 </div>

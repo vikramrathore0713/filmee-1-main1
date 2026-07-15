@@ -12,6 +12,8 @@ import { getUserFacingError } from "../utils/userFacingError";
 const getTmdbArtwork = (url: string, size: 'w780' | 'w1280' = 'w1280') =>
   url.replace(/\/t\/p\/(?:w\d+|original)\//, `/t/p/${size}/`);
 
+const PUBLIC_LANDING_ROUTE = '/';
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -24,6 +26,12 @@ export default function Login() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [artworkUrl, setArtworkUrl] = useState("");
+
+  const handleReturnToLanding = () => {
+    // Replace the auth entry so browser/PWA Back cannot strand someone in a
+    // landing -> sign-in -> landing loop.
+    navigate(PUBLIC_LANDING_ROUTE, { replace: true });
+  };
 
   useEffect(() => {
     let isActive = true;
@@ -104,8 +112,8 @@ export default function Login() {
   };
 
   return (
-    <AuthShell className="bg-[#050914] text-foreground">
-      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-video overflow-hidden bg-[#070d19] lg:hidden" aria-hidden="true">
+    <AuthShell layout="login" className="bg-[#050914] text-foreground">
+      <div className="auth-login-hero pointer-events-none absolute inset-x-0 top-0 aspect-video overflow-hidden bg-[#070d19] lg:hidden" aria-hidden="true">
         {artworkUrl ? (
           <img
             src={artworkUrl}
@@ -143,17 +151,24 @@ export default function Login() {
         <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#050914]/80 to-transparent" />
       </div>
 
-      <div className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 sm:left-5 sm:top-[max(1.25rem,env(safe-area-inset-top))]">
-        <Button variant="ghost" onClick={() => navigate('/')} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label="Back to landing page">
+      <header
+        className="auth-login-masthead auth-signin-masthead fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-3 bg-gradient-to-b from-[#050914]/95 via-[#050914]/55 to-transparent px-3 pb-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-5 sm:pb-6 sm:pt-[calc(env(safe-area-inset-top)+1.25rem)]"
+        aria-label="Filmee sign-in"
+      >
+        <Button type="button" variant="ghost" onClick={handleReturnToLanding} className="h-11 shrink-0 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628]/95 px-3 text-xs text-slate-300 shadow-lg shadow-black/20 backdrop-blur-md hover:!bg-[#13203a] hover:text-white" aria-label="Back to landing page">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </Button>
-      </div>
+
+        <div className="rounded-xl border border-white/10 bg-[#08111f]/90 px-2.5 py-1.5 shadow-lg shadow-black/25 backdrop-blur-md sm:px-3">
+          <Logo size="h-9 sm:h-10" showTagline className="text-[14px] text-[#f5f1e8] sm:text-[15px]" />
+        </div>
+      </header>
 
       <motion.main
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-8 sm:pt-[min(40vw,20rem)] lg:min-h-screen lg:min-h-[100svh] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(3rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"
+        className="auth-login-main relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-5 sm:pt-[min(40vw,20rem)] lg:min-h-[calc(100svh-1.25rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"
       >
         <div className="hidden self-end pb-3 lg:block" aria-hidden="true">
           <div className="h-px w-16 bg-gradient-to-r from-cyan-300 via-purple-400 to-transparent" />
@@ -161,20 +176,19 @@ export default function Login() {
           <p className="mt-2 max-w-sm text-3xl font-semibold leading-tight tracking-[-0.035em] text-white/90 xl:text-4xl">Watch. Review. Remember.</p>
         </div>
 
-        <section className="mx-auto w-full max-w-[25rem] rounded-[1.35rem] border border-white/12 bg-[#07101e]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.44)] backdrop-blur-md sm:p-5 lg:mx-0 lg:justify-self-end" aria-labelledby="login-heading">
-        <Logo size="h-7" className="text-sm text-white" />
-        <div className="mt-3 border-t border-white/10 pt-3">
+        <section className="auth-login-card mx-auto w-full max-w-[25rem] rounded-[1.35rem] border border-white/12 bg-[#07101e]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.44)] backdrop-blur-md sm:p-5 lg:mx-0 lg:justify-self-end" aria-labelledby="login-heading">
+        <div>
           <div className="h-0.5 w-9 bg-gradient-to-r from-purple-500 to-cyan-400" aria-hidden="true" />
-          <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:text-[11px]">{isResetMode ? 'Account recovery' : 'Welcome back'}</p>
+          <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:text-[11px]">{isResetMode ? 'Filmee account recovery' : 'Welcome back'}</p>
           <h1 className="mt-1 text-[clamp(1.9rem,5vw,2.4rem)] font-bold leading-none tracking-[-0.045em] text-white" id="login-heading">
-            {isResetMode ? 'Reset your password.' : 'Sign in.'}
+            {isResetMode ? 'Reset your password.' : 'Sign in to Filmee.'}
           </h1>
           <p className="mt-1.5 text-[12px] leading-[1.15rem] text-slate-400 sm:text-[13px]">
             {isResetMode ? "Enter the email connected to your account. We'll send you a reset link." : 'Return to your films, reviews, and conversations.'}
           </p>
 
           {isResetMode ? (
-            <form onSubmit={handleResetPassword} className="mt-3.5 space-y-3">
+            <form onSubmit={handleResetPassword} className="auth-login-form mt-3.5 space-y-3">
               <div className="space-y-1.5">
                 <label htmlFor="reset-email" className="block text-xs font-semibold text-slate-300">Email address</label>
                 <Input id="reset-email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
@@ -192,7 +206,7 @@ export default function Login() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleLogin} className="mt-3.5 space-y-3">
+            <form onSubmit={handleLogin} className="auth-login-form mt-3.5 space-y-3">
               <div className="space-y-1.5">
                 <label htmlFor="login-identifier" className="block text-xs font-semibold text-slate-300">Email or username</label>
                 <Input id="login-identifier" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com or @username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
@@ -226,7 +240,7 @@ export default function Login() {
           )}
 
           {!isResetMode && (
-            <p className="mt-2.5 flex min-h-11 items-center border-t border-white/10 pt-1.5 text-xs text-slate-400 sm:text-sm">
+            <p className="auth-login-signup mt-2.5 flex min-h-11 items-center border-t border-white/10 pt-1.5 text-xs text-slate-400 sm:text-sm">
               New to Filmee? <Link to="/signup" className="ml-1 inline-flex min-h-11 items-center font-semibold text-blue-300 underline underline-offset-4">Create an account</Link>
             </p>
           )}

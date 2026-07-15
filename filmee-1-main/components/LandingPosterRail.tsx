@@ -240,10 +240,9 @@ export function LandingPosterRail({
       moved: false,
     };
 
-    // Touch and pen remain native; pointer capture adds desktop click-and-drag.
-    if (event.pointerType === "mouse") {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
+    // Keep a normal poster press as a native button click. Desktop pointer capture
+    // begins only after the movement threshold is crossed below; capturing here
+    // retargets the click to the rail in Chromium and makes posters look inert.
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -255,6 +254,12 @@ export function LandingPosterRail({
 
     if (!gesture.moved && Math.hypot(deltaX, deltaY) > MOVE_THRESHOLD) {
       gesture.moved = true;
+      if (
+        gesture.pointerType === "mouse" &&
+        !event.currentTarget.hasPointerCapture(event.pointerId)
+      ) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
     }
 
     if (gesture.pointerType !== "mouse" || Math.abs(deltaX) <= Math.abs(deltaY)) return;

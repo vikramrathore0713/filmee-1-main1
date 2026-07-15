@@ -26,6 +26,22 @@ function NestedModalHarness() {
   );
 }
 
+function PageModeModalHarness() {
+  return (
+    <Modal isOpen onClose={() => undefined} manageHistory={false} ariaLabel="Page composer">
+      <ModalContent><p>Page composer content</p></ModalContent>
+    </Modal>
+  );
+}
+
+function PendingModalHarness() {
+  return (
+    <Modal isOpen onClose={() => undefined} closeDisabled ariaLabel="Saving">
+      <ModalContent><p>Saving content</p></ModalContent>
+    </Modal>
+  );
+}
+
 describe("modal history stack", () => {
   beforeEach(() => {
     window.history.replaceState({ route: "/home" }, "", "/home");
@@ -57,5 +73,27 @@ describe("modal history stack", () => {
 
     await waitFor(() => expect(screen.queryByText("First modal content")).not.toBeInTheDocument());
     expect(document.querySelectorAll("[data-modal-layer]")).toHaveLength(0);
+  });
+
+  it("does not add a same-route history entry for page-mode dialogs", () => {
+    const originalState = window.history.state;
+
+    render(<PageModeModalHarness />);
+
+    expect(screen.getByText("Page composer content")).toBeInTheDocument();
+    expect(window.history.state).toEqual(originalState);
+  });
+
+  it("restores the modal sentinel when Back is attempted during a non-dismissible save", () => {
+    const originalState = window.history.state;
+    render(<PendingModalHarness />);
+
+    expect(window.history.state.__filmeeModalLayer).toBeDefined();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state: originalState }));
+    });
+
+    expect(screen.getByText("Saving content")).toBeInTheDocument();
+    expect(window.history.state.__filmeeModalLayer).toBeDefined();
   });
 });

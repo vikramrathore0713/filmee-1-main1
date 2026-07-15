@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import App from './App';
 import './src/index.css';
+import { migrateLegacyStandaloneHomeLaunch } from './utils/pwaLaunch';
 import { installVisualViewportCssVariableSync } from './utils/visualViewport';
+
+migrateLegacyStandaloneHomeLaunch();
 
 const removeVisualViewportSync = installVisualViewportCssVariableSync();
 if (import.meta.hot) {

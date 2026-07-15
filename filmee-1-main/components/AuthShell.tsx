@@ -3,6 +3,7 @@ import React, { useLayoutEffect } from "react";
 interface AuthShellProps {
   children?: React.ReactNode;
   className?: string;
+  layout?: "default" | "login";
 }
 
 /**
@@ -10,15 +11,20 @@ interface AuthShellProps {
  * the class to the document as well as the route prevents mobile keyboard and
  * overscroll movement from exposing the signed-in theme underneath.
  */
-export function AuthShell({ children, className = "" }: AuthShellProps) {
+export function AuthShell({ children, className = "", layout = "default" }: AuthShellProps) {
   useLayoutEffect(() => {
     const documentElements = [document.documentElement, document.body];
-    documentElements.forEach((element) => element.classList.add("auth-document-canvas"));
+    const documentClasses = [
+      "auth-document-canvas",
+      ...(layout === "login" ? ["auth-login-document"] : []),
+    ];
+    documentElements.forEach((element) => element.classList.add(...documentClasses));
 
     return () => {
-      documentElements.forEach((element) => element.classList.remove("auth-document-canvas"));
+      documentElements.forEach((element) => element.classList.remove(...documentClasses));
     };
-  }, []);
+  }, [layout]);
 
-  return <div className={`auth-shell dark ${className}`}>{children}</div>;
+  const layoutClass = layout === "login" ? "auth-shell--login" : "";
+  return <div className={`auth-shell ${layoutClass} dark ${className}`}>{children}</div>;
 }

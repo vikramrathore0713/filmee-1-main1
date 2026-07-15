@@ -31,7 +31,7 @@ if (existsSync(dist)) {
   check(manifest.short_name === "Filmee", "Manifest short_name must be Filmee");
   check(manifest.id === "/", "Manifest id must remain stable at /");
   check(manifest.scope === "/", "Manifest scope must be /");
-  check(manifest.start_url === "/home", "Manifest start_url must be /home");
+  check(manifest.start_url === "/", "Manifest start_url must be the public root /");
   check(manifest.display === "standalone", "Manifest display must be standalone");
   check(manifest.theme_color === "#080d18", "Manifest theme_color must use Filmee navy");
   check(manifest.background_color === "#080d18", "Manifest background_color must use Filmee navy");
@@ -40,7 +40,7 @@ if (existsSync(dist)) {
   check(icons.some((icon) => icon.sizes === "192x192" && String(icon.purpose).includes("any")), "Manifest is missing its 192px any-purpose icon");
   check(icons.some((icon) => icon.sizes === "512x512" && String(icon.purpose).includes("any")), "Manifest is missing its 512px any-purpose icon");
   check(icons.some((icon) => icon.sizes === "512x512" && String(icon.purpose).includes("maskable")), "Manifest is missing its 512px maskable icon");
-  check(JSON.stringify((manifest.shortcuts ?? []).map((shortcut) => shortcut.url)) === JSON.stringify(["/home", "/search", "/compose"]), "Manifest shortcuts must be Home, Search, and Compose");
+  check(JSON.stringify((manifest.shortcuts ?? []).map((shortcut) => shortcut.url)) === JSON.stringify(["/home?source=pwa-shortcut", "/search", "/compose"]), "Manifest shortcuts must be Home, Search, and Compose");
 
   for (const [file, size] of [
     ["icons/apple-touch-icon.png", 180],

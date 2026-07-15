@@ -6,6 +6,9 @@ import { useAuth } from './AuthProvider';
 import { Logo } from './Logo';
 import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
+import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
+
+export { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 
 export type InstallState = 'unsupported' | 'browser-menu' | 'prompt-ready' | 'ios-instructions' | 'installed';
 
@@ -33,14 +36,6 @@ function isAppleMobileBrowser() {
         || (/Mac/.test(platform) && navigator.maxTouchPoints > 1);
 }
 
-export function isStandaloneDisplayMode() {
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-    const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean };
-    const standaloneMedia = typeof window.matchMedia === 'function'
-        && window.matchMedia('(display-mode: standalone)').matches;
-    return standaloneMedia || navigatorWithStandalone.standalone === true;
-}
-
 function initialInstallState(): InstallState {
     if (isStandaloneDisplayMode()) return 'installed';
     if (getInstallIssue()) return 'unsupported';
@@ -66,6 +61,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const [isStandalone, setIsStandalone] = useState(isStandaloneDisplayMode);
     const [helpOpen, setHelpOpen] = useState(false);
     const [reloadBlocked, setReloadBlocked] = useState(false);
+    const [serviceWorkerRegistration, setServiceWorkerRegistration] = useState<ServiceWorkerRegistration | null>(null);
     const installIssue = useMemo(getInstallIssue, []);
 
     const {
@@ -75,16 +71,46 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     } = useRegisterSW({
         immediate: import.meta.env.PROD,
         onRegisteredSW(_swUrl, registration) {
-            if (!registration) return;
-            const timer = window.setInterval(() => {
-                if (navigator.onLine) void registration.update().catch(() => undefined);
-            }, 60 * 60 * 1000);
-            window.addEventListener('pagehide', () => window.clearInterval(timer), { once: true });
+            if (registration) setServiceWorkerRegistration(registration);
         },
         onRegisterError(error) {
             console.error('[PWA] Service worker registration failed', error);
         },
     });
+
+    useEffect(() => {
+        if (!serviceWorkerRegistration) return;
+
+        let updateInFlight = false;
+        const checkForUpdate = () => {
+            if (!navigator.onLine || updateInFlight) return;
+            updateInFlight = true;
+            void serviceWorkerRegistration.update()
+                .catch(() => undefined)
+                .finally(() => {
+                    updateInFlight = false;
+                });
+        };
+        const checkWhenVisible = () => {
+            if (document.visibilityState === 'visible') checkForUpdate();
+        };
+
+        // Mobile PWAs are commonly suspended instead of reloaded. Check on
+        // every foreground/online return so an old application shell does not
+        // remain active until the hourly timer happens to fire.
+        checkForUpdate();
+        const timer = window.setInterval(checkForUpdate, 60 * 60 * 1000);
+        window.addEventListener('online', checkForUpdate);
+        window.addEventListener('pageshow', checkForUpdate);
+        document.addEventListener('visibilitychange', checkWhenVisible);
+
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('online', checkForUpdate);
+            window.removeEventListener('pageshow', checkForUpdate);
+            document.removeEventListener('visibilitychange', checkWhenVisible);
+        };
+    }, [serviceWorkerRegistration]);
 
     useEffect(() => {
         const displayMode = typeof window.matchMedia === 'function'
@@ -294,7 +320,9 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             {offlineReady && !needRefresh && (
                 <aside className="pwa-ready-toast" role="status" aria-live="polite">
                     <Download className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 text-sm font-semibold">Filmee is ready for offline launch.</span>
+                    <span className="min-w-0 flex-1 text-sm font-semibold">
+                        Filmee can open offline. Saved Home activity remains available; live updates need a connection.
+                    </span>
                     <button type="button" onClick={() => setOfflineReady(false)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Dismiss message">
                         <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -419,7 +447,7 @@ export function PwaInstallPromotion() {
                 <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                     {installIssue
                         ? 'Use Filmee on HTTPS, then reinstall with Open as Web App turned on.'
-                        : 'Full-screen, faster to open, and ready when your signal drops.'}
+                        : 'Full-screen, faster to open, with saved Home activity available when your signal drops.'}
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                     <button type="button" onClick={() => void requestInstall()} className="h-11 rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground hover:bg-primary/90">

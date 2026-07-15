@@ -32,8 +32,10 @@ export function GlassHeader({
     actionButton,
 }: GlassHeaderProps) {
     const navigate = useNavigate();
+    const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
 
     const clearAllResults = () => {
+        setActiveSuggestionIndex(-1);
         setSearchResults?.([]);
         setUserSearchResults?.([]);
         setCelebritySearchResults?.([]);
@@ -57,6 +59,27 @@ export function GlassHeader({
     };
 
     const hasResults = searchResults.length > 0 || userSearchResults.length > 0 || celebritySearchResults.length > 0;
+    const suggestionCount = userSearchResults.length + celebritySearchResults.length + searchResults.length;
+
+    React.useEffect(() => {
+        setActiveSuggestionIndex(-1);
+    }, [searchQuery, searchResults.length, userSearchResults.length, celebritySearchResults.length]);
+
+    const selectSuggestion = (index: number) => {
+        if (index < userSearchResults.length) {
+            handleUserClick(userSearchResults[index]);
+            return;
+        }
+
+        const personIndex = index - userSearchResults.length;
+        if (personIndex < celebritySearchResults.length) {
+            handleCelebrityClick(celebritySearchResults[personIndex]);
+            return;
+        }
+
+        const title = searchResults[personIndex - celebritySearchResults.length];
+        if (title) handleMovieClick(title);
+    };
 
     return (
         <header className="sticky top-0 z-50 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)] text-foreground">
@@ -74,20 +97,42 @@ export function GlassHeader({
                 {performSearch && setSearchQuery && (
                     <div className="relative ml-auto min-w-0 flex-1 sm:max-w-lg">
                         <form onSubmit={performSearch} className="group relative" role="search">
-                            <label htmlFor="global-search" className="sr-only">Search films, series, people, and members</label>
+                            <label htmlFor="global-search" className="sr-only">Search titles, or type at sign before a person or member</label>
                             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-foreground" />
                             <Input
                                 id="global-search"
                                 type="search"
                                 autoComplete="off"
                                 enterKeyHint="search"
-                                aria-label="Search films, series, people, and members"
-                                placeholder="Search Filmee"
+                                role="combobox"
+                                aria-autocomplete="list"
+                                aria-controls={hasResults ? "global-search-suggestions" : undefined}
+                                aria-expanded={hasResults}
+                                aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
+                                aria-label="Search titles, or type at sign before a person or member"
+                                placeholder="Search titles or @people"
                                 className="h-11 w-full rounded-full border-transparent bg-muted/70 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-border focus-visible:bg-muted focus-visible:ring-0 sm:text-sm"
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
                                     if (event.key === "Escape") clearAllResults();
+                                    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestionCount > 0) {
+                                        event.preventDefault();
+                                        const direction = event.key === "ArrowDown" ? 1 : -1;
+                                        setActiveSuggestionIndex((current) => {
+                                            const next = current < 0
+                                                ? direction > 0 ? 0 : suggestionCount - 1
+                                                : (current + direction + suggestionCount) % suggestionCount;
+                                            window.requestAnimationFrame(() => {
+                                                document.getElementById(`global-search-option-${next}`)?.scrollIntoView({ block: "nearest" });
+                                            });
+                                            return next;
+                                        });
+                                    }
+                                    if (event.key === "Enter" && activeSuggestionIndex >= 0) {
+                                        event.preventDefault();
+                                        selectSuggestion(activeSuggestionIndex);
+                                    }
                                 }}
                             />
                             {!!searchQuery && (
@@ -104,19 +149,24 @@ export function GlassHeader({
 
                         {hasResults && (
                             <div
+                                id="global-search-suggestions"
                                 className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-2 shadow-[0_18px_50px_rgba(0,0,0,0.22)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
-                                role="region"
+                                role="listbox"
                                 aria-label="Search suggestions"
                             >
                                 {userSearchResults.length > 0 && (
                                     <section aria-labelledby="header-member-results">
                                         <div id="header-member-results" className="px-3 pb-1.5 pt-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">Members</div>
                                         <div className="space-y-0.5">
-                                            {userSearchResults.map(user => (
+                                            {userSearchResults.map((user, index) => (
                                                 <button
                                                     type="button"
                                                     key={user.id}
-                                                    className="flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99]"
+                                                    id={`global-search-option-${index}`}
+                                                    role="option"
+                                                    aria-selected={activeSuggestionIndex === index}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === index ? "bg-muted" : ""}`}
+                                                    onMouseEnter={() => setActiveSuggestionIndex(index)}
                                                     onClick={() => handleUserClick(user)}
                                                 >
                                                     <img
@@ -138,11 +188,17 @@ export function GlassHeader({
                                     <section className="mt-1 border-t border-border/70 pt-1" aria-labelledby="header-person-results">
                                         <div id="header-person-results" className="px-3 pb-1.5 pt-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">People</div>
                                         <div className="space-y-0.5">
-                                            {celebritySearchResults.map(celebrity => (
+                                            {celebritySearchResults.map((celebrity, index) => {
+                                                const optionIndex = userSearchResults.length + index;
+                                                return (
                                                 <button
                                                     type="button"
                                                     key={celebrity.id}
-                                                    className="flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99]"
+                                                    id={`global-search-option-${optionIndex}`}
+                                                    role="option"
+                                                    aria-selected={activeSuggestionIndex === optionIndex}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleCelebrityClick(celebrity)}
                                                 >
                                                     {celebrity.profile_path ? (
@@ -155,7 +211,8 @@ export function GlassHeader({
                                                         <span className="block truncate text-xs text-muted-foreground">{celebrity.known_for_department || "Film personality"}</span>
                                                     </span>
                                                 </button>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </section>
                                 )}
@@ -164,11 +221,17 @@ export function GlassHeader({
                                     <section className="mt-1 border-t border-border/70 pt-1" aria-labelledby="header-title-results">
                                         <div id="header-title-results" className="px-3 pb-1.5 pt-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">Titles</div>
                                         <div className="space-y-0.5">
-                                            {searchResults.map(movie => (
+                                            {searchResults.map((movie, index) => {
+                                                const optionIndex = userSearchResults.length + celebritySearchResults.length + index;
+                                                return (
                                                 <button
                                                     type="button"
                                                     key={movie.id}
-                                                    className="flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99]"
+                                                    id={`global-search-option-${optionIndex}`}
+                                                    role="option"
+                                                    aria-selected={activeSuggestionIndex === optionIndex}
+                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleMovieClick({
                                                         ...movie,
                                                         media_type: movie.media_type || (movie.first_air_date ? "tv" : "movie"),
@@ -186,7 +249,8 @@ export function GlassHeader({
                                                         </span>
                                                     </span>
                                                 </button>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </section>
                                 )}

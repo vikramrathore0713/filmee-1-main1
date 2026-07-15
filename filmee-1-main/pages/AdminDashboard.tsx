@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mockDb } from '../mockDb';
-import { auth } from '../src/firebase';
 import { User } from '../types';
 import { GlassHeader } from '../components/GlassHeader';
 import { FaUserShield, FaUsers, FaTrash, FaBan, FaCheck, FaChartBar, FaChevronDown, FaChevronUp, FaSync } from 'react-icons/fa';
@@ -307,43 +306,13 @@ const AdminDashboard: React.FC = () => {
     }
 
     if (!currentUser || !currentUser.isAdmin) {
-        const isLoggedOut = !auth.currentUser;
-
         return (
-            <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center gap-4">
-                <h1 className="text-2xl font-bold text-red-500">
-                    {isLoggedOut ? 'Authentication Required' : 'Access Denied'}
-                </h1>
-                <p className="text-gray-400">
-                    {isLoggedOut
-                        ? 'You must be logged in to view this page.'
-                        : 'You do not have permission to view this page.'}
+            <div className="min-h-screen bg-black px-5 text-white flex flex-col items-center justify-center gap-4 text-center">
+                <FaUserShield className="text-4xl text-gray-500" aria-hidden="true" />
+                <h1 className="text-2xl font-bold">Page unavailable</h1>
+                <p className="max-w-md text-gray-400">
+                    This page is only available to authorized administrators.
                 </p>
-
-                <div className="bg-white/10 p-6 rounded-lg text-sm max-w-md w-full space-y-2">
-                    <h3 className="font-bold border-b border-white/20 pb-2 mb-2">Debug Info</h3>
-
-                    <div className="grid grid-cols-2 gap-2">
-                        <span className="text-gray-400">Status:</span>
-                        <span className={`font-mono ${isLoggedOut ? 'text-yellow-400' : 'text-red-400'}`}>
-                            {isLoggedOut ? 'Not Logged In' : 'Unauthorized'}
-                        </span>
-
-                        <span className="text-gray-400">Current Email:</span>
-                        <span className="font-mono">{auth.currentUser?.email || 'None'}</span>
-
-                        <span className="text-gray-400">Required Email:</span>
-                        <span className="font-mono text-green-400">harrykumar.ghai@gmail.com</span>
-                    </div>
-
-                    {!isLoggedOut && (
-                        <div className="mt-4 p-2 bg-yellow-500/10 border border-yellow-500/20 rounded text-yellow-200 text-xs">
-                            Note: If you are logged in with the correct email but still see this,
-                            try logging out and logging back in to refresh your permissions.
-                        </div>
-                    )}
-                </div>
-
                 <div className="flex gap-4">
                     <button
                         onClick={() => navigate('/')}
@@ -355,7 +324,7 @@ const AdminDashboard: React.FC = () => {
                         onClick={() => navigate('/login')}
                         className="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg transition-colors"
                     >
-                        {isLoggedOut ? 'Log In Now' : 'Switch Account'}
+                        Sign in
                     </button>
                 </div>
             </div>
