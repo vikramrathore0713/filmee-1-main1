@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
     HomeIcon,
     IconProps,
-    NewsIcon,
     NotificationIcon,
     ProfileIcon,
     VideoIcon,
@@ -58,7 +57,6 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
 
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
-        { path: "/news", icon: NewsIcon, label: "News" },
         { path: "/popular", icon: VideoIcon, label: "Popular" },
         { path: "/notifications", icon: NotificationIcon, label: "Notifications", badge: unreadCount },
         { path: "/profile", icon: ProfileIcon, label: "Profile" },

@@ -35,7 +35,7 @@ describe('primary navigation density', () => {
         navigationMocks.subscribeToUnreadNotificationCount.mockReset();
     });
 
-    it('keeps the persistent bar to the five essential destinations', () => {
+    it('keeps the persistent bar to the four essential destinations', () => {
         render(
             <MemoryRouter initialEntries={['/home']}>
                 <LiquidNavigation />
@@ -50,7 +50,6 @@ describe('primary navigation density', () => {
 
         expect(labels).toEqual([
             'Home',
-            'News',
             'Popular',
             'Notifications',
             'Profile',
