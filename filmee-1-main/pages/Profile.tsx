@@ -479,13 +479,17 @@ export default function ProfilePage() {
             // Create a File object from the Blob
             const file = new File([blob], "profile.jpg", { type: "image/jpeg" });
 
-            // Upload to Storage
-            const downloadUrl = await mockDb.uploadImage(file, `profile_images/${user.id}_${Date.now()}.jpg`);
+            // Keep one avatar object per account. Timestamped filenames leave
+            // every previous crop in Storage and eventually exhaust its quota.
+            const downloadUrl = await mockDb.uploadImage(file, `profile_images/${user.id}.jpg`);
+            // The object URL remains stable after an overwrite, so version the
+            // displayed URL to make clients fetch the newly saved crop.
+            const profileImageUrl = `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
             // Update User Profile
-            await mockDb.updateUser(user.id, { profileImageUrl: downloadUrl });
+            await mockDb.updateUser(user.id, { profileImageUrl });
 
-            setUser(prev => prev ? ({ ...prev, profileImageUrl: downloadUrl }) : null);
+            setUser(prev => prev ? ({ ...prev, profileImageUrl }) : null);
             setDataVersion(v => v + 1);
             setIsCropperOpen(false);
             setSelectedImage(null);
