@@ -29,6 +29,7 @@ import { SignupCTA } from "../components/SignupCTA";
 import { ImageWithFallback } from "../components/ImageWithFallback";
 import { Logo } from "../components/Logo";
 import { getBadgeTier } from "../utils/badgeUtils";
+import { getUserFacingError } from "../utils/userFacingError";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
 import {
     countUniqueMovieIds,
@@ -490,7 +491,7 @@ export default function ProfilePage() {
             setSelectedImage(null);
         } catch (err: any) {
             console.error("Failed to update profile picture", err);
-            showAppToast('We could not update your profile picture. Please try again.', 'error');
+            showAppToast(getUserFacingError(err, 'We could not update your profile picture. Please try again.'), 'error');
         }
     };
 

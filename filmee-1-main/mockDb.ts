@@ -361,36 +361,40 @@ class FirebaseStorage {
 
         // Propagate profile picture and badge changes to all existing content
         if (updates.profileImageUrl || updates.verificationBadge !== undefined) {
-            const newAvatar = updates.profileImageUrl || updatedTargetUser.profileImageUrl;
-            const newBadge = updates.verificationBadge !== undefined ? updates.verificationBadge : (updatedTargetUser.verificationBadge || null);
-            const username = updatedTargetUser.username;
+            // These denormalized copies improve historical feed rendering, but
+            // the profile document above is the source of truth. A legacy post
+            // that cannot be rewritten must never make a completed avatar
+            // update look like a failed upload.
+            try {
+                const newAvatar = updates.profileImageUrl || updatedTargetUser.profileImageUrl;
+                const newBadge = updates.verificationBadge !== undefined
+                    ? updates.verificationBadge
+                    : (updatedTargetUser.verificationBadge || null);
+                const username = updatedTargetUser.username;
+                const [dialogsSnap, reviewsSnap, commentsSnap] = await Promise.all([
+                    getDocs(query(collection(db, "dialogs"), where("username", "==", username))),
+                    getDocs(query(collection(db, "reviews"), where("userUsername", "==", username))),
+                    getDocs(query(collection(db, "comments"), where("username", "==", username))),
+                ]);
 
-            // Update all dialogs
-            const dialogsQ = query(collection(db, "dialogs"), where("username", "==", username));
-            const dialogsSnap = await getDocs(dialogsQ);
-            const dialogUpdates = dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
-                userAvatar: newAvatar,
-                userVerificationBadge: newBadge
-            }));
-
-            // Update all reviews
-            const reviewsQ = query(collection(db, "reviews"), where("userUsername", "==", username));
-            const reviewsSnap = await getDocs(reviewsQ);
-            const reviewUpdates = reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
-                userAvatar: newAvatar,
-                userVerificationBadge: newBadge
-            }));
-
-            // Update all comments
-            const commentsQ = query(collection(db, "comments"), where("username", "==", username));
-            const commentsSnap = await getDocs(commentsQ);
-            const commentUpdates = commentsSnap.docs.map(d => updateDoc(d.ref, {
-                userAvatar: newAvatar
-                // Comments don't have badge yet in types, so skipping
-            }));
-
-            // Execute all updates in parallel
-            await Promise.all([...dialogUpdates, ...reviewUpdates, ...commentUpdates]);
+                const syncResults = await Promise.allSettled([
+                    ...dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
+                        userAvatar: newAvatar,
+                        userVerificationBadge: newBadge,
+                    })),
+                    ...reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
+                        userAvatar: newAvatar,
+                        userVerificationBadge: newBadge,
+                    })),
+                    ...commentsSnap.docs.map(d => updateDoc(d.ref, { userAvatar: newAvatar })),
+                ]);
+                const failedUpdates = syncResults.filter((result) => result.status === 'rejected');
+                if (failedUpdates.length > 0) {
+                    console.warn(`Profile saved, but ${failedUpdates.length} historical avatar update(s) could not be applied.`);
+                }
+            } catch (error) {
+                console.warn("Profile saved, but historical avatar updates are unavailable:", error);
+            }
         }
 
         return updatedTargetUser;
@@ -1757,9 +1761,18 @@ class FirebaseStorage {
     async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
 
-        // Fetch fresh user data from Firestore to ensure we have the latest badge
-        const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
-        const freshUserData = userDoc.exists() ? userDoc.data() : null;
+        // A badge refresh is supplementary metadata. Do not prevent a valid
+        // review from being written if that separate read is temporarily
+        // unavailable (for example during an intermittent connection).
+        let freshUserData: Pick<User, 'verificationBadge'> | null = null;
+        try {
+            const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
+            freshUserData = userDoc.exists()
+                ? userDoc.data() as Pick<User, 'verificationBadge'>
+                : null;
+        } catch (error) {
+            console.warn("Could not refresh review author metadata; using the active session.", error);
+        }
         const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
 
         const newReview: Omit<Review, 'id'> = {
@@ -1781,8 +1794,14 @@ class FirebaseStorage {
 
         const docRef = await addDoc(collection(db, "reviews"), newReview);
 
-        // Create mention notifications for @mentions in the review text
-        await this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text);
+        // The review is already durable at this point. Notification delivery
+        // must not make the composer report a failed post or invite a duplicate
+        // retry when a mentioned account cannot be resolved.
+        try {
+            await this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text);
+        } catch (error) {
+            console.error("Review posted, but mention notifications could not be created:", error);
+        }
 
         return { id: docRef.id, ...newReview };
     }
@@ -2128,9 +2147,12 @@ class FirebaseStorage {
             throw new Error("Review not found");
         }
 
-        // Check if the current user owns this review
+        // Match deleteReview's legacy ownership support. Older reviews can lack
+        // userId, but their author should still be able to edit them.
         const reviewData = reviewSnap.data();
-        if (reviewData.userId !== this.currentUser.id) {
+        const isOwner = reviewData.userId === this.currentUser.id ||
+            (!reviewData.userId && reviewData.userUsername === this.currentUser.username);
+        if (!isOwner) {
             throw new Error("Not authorized to update this review");
         }
 

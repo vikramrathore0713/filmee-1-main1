@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from 'lucide-react';
 
 interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElement> {
@@ -25,6 +25,13 @@ const getTmdbResponsiveAttributes = (src?: string) => {
 export function ImageWithFallback({ src, alt, fallbackSrc, className, ...props }: ImageWithFallbackProps) {
     const [error, setError] = useState(false);
     const responsive = getTmdbResponsiveAttributes(src);
+
+    // An avatar that failed once must retry when its owner uploads a new one.
+    // Without this reset, mounted profile and feed cards stay permanently on
+    // their fallback even after receiving a fresh download URL.
+    useEffect(() => {
+        setError(false);
+    }, [src, fallbackSrc]);
 
     if (error || !src) {
         if (fallbackSrc) {
