@@ -101,6 +101,7 @@ export function GlassHeader({
                             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-foreground" />
                             <Input
                                 id="global-search"
+                                data-home-tour-anchor="search"
                                 type="search"
                                 autoComplete="off"
                                 enterKeyHint="search"

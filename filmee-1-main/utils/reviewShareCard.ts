@@ -18,6 +18,8 @@ type LoadedImage = { image: HTMLImageElement; release: () => void };
 type ImageLoadOptions = { tmdbArtwork?: boolean };
 
 const FONT_STACK = '"Manrope", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
+const IMAGE_LOAD_TIMEOUT_MS = 7_000;
+const MAX_SHARE_IMAGE_BYTES = 8 * 1024 * 1024;
 
 function rgba(hex: string, alpha: number) {
     const clean = hex.replace('#', '');
@@ -47,7 +49,12 @@ function resolveImageSource(source: string, options: ImageLoadOptions) {
     if (options.tmdbArtwork && /^\/[a-zA-Z0-9_-]+\.(?:avif|jpe?g|png|webp)$/i.test(source)) {
         return `https://image.tmdb.org/t/p/w780${source}`;
     }
-    return new URL(source, window.location.origin).toString();
+    const resolved = new URL(source, window.location.origin);
+    const isLocalAsset = resolved.origin === window.location.origin;
+    if (!isLocalAsset && resolved.protocol !== 'https:') {
+        throw new Error('Unsupported image source.');
+    }
+    return resolved.toString();
 }
 
 async function waitForImage(image: HTMLImageElement) {
@@ -75,19 +82,30 @@ async function decodeImage(image: HTMLImageElement) {
 
 async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
     if (!source) return null;
+    let objectUrl: string | null = null;
+    let isLoaded = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), IMAGE_LOAD_TIMEOUT_MS);
     try {
         const resolvedSource = resolveImageSource(source, options);
-        const response = await fetch(resolvedSource, { mode: 'cors' });
+        const response = await fetch(resolvedSource, { mode: 'cors', signal: controller.signal });
         if (!response.ok) return null;
+        const contentLength = Number(response.headers.get('content-length') || 0);
+        if (Number.isFinite(contentLength) && contentLength > MAX_SHARE_IMAGE_BYTES) return null;
         const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
+        if (blob.size > MAX_SHARE_IMAGE_BYTES) return null;
+        objectUrl = URL.createObjectURL(blob);
         const image = new Image();
         image.decoding = 'async';
         image.src = objectUrl;
         await decodeImage(image);
+        isLoaded = true;
         return { image, release: () => URL.revokeObjectURL(objectUrl) };
     } catch {
         return null;
+    } finally {
+        window.clearTimeout(timeoutId);
+        if (!isLoaded && objectUrl) URL.revokeObjectURL(objectUrl);
     }
 }
 

@@ -176,6 +176,7 @@ export interface User {
   isSuspended?: boolean; // Added: Suspended status
   verificationBadge?: 'bronze' | 'silver' | 'blue' | 'gold' | null; // Added: Verification Badge
   badgeEligibleReviewCount?: number; // Denormalized count maintained by the review trigger
+  lastHomeOpenedAt?: string; // Used to offer a refresher after a long absence
   instagramUrl?: string; // Added: Instagram profile URL
   twitterUrl?: string;   // Added: Twitter/X profile URL
 }

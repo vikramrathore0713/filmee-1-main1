@@ -891,10 +891,11 @@ class FirebaseStorage {
     async createDialog(text: string, imageUrl?: string, videoData?: any, movieTags?: any[]): Promise<Dialog> {
         if (!this.currentUser) throw new Error("Not logged in");
 
-        // Fetch fresh user data from Firestore to ensure we have the latest badge
-        const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
-        const freshUserData = userDoc.exists() ? userDoc.data() : null;
-        const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
+        // Posting a Dialog must not wait on a second, unrelated Firestore
+        // request. The active session is the source used for review authors as
+        // well and prevents the composer from getting stuck when that read is
+        // slow or temporarily unavailable.
+        const currentBadge = this.currentUser.verificationBadge || null;
 
         const dialogData = {
             userId: this.currentUser.id,
@@ -919,8 +920,13 @@ class FirebaseStorage {
 
         const docRef = await addDoc(collection(db, "dialogs"), dialogData);
 
-        // Create mention notifications for @mentions in the dialog text
-        await this.createMentionNotifications(text, docRef.id, 'dialog', text);
+        // A Dialog is published as soon as its document is written. Mention
+        // lookups can take longer and must not keep the composer in a posting
+        // state or encourage the author to submit a duplicate.
+        void this.createMentionNotifications(text, docRef.id, 'dialog', text)
+            .catch((error) => {
+                console.error("Dialog posted, but mention notifications could not be created:", error);
+            });
 
         return { id: docRef.id, ...dialogData } as Dialog;
     }

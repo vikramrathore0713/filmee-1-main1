@@ -97,6 +97,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                         <button
                             key={item.path}
                             type="button"
+                            data-home-tour-anchor={item.path === '/popular' ? 'popular' : item.path === '/home' ? 'home' : undefined}
                             className={`group relative flex h-16 min-h-11 min-w-11 flex-1 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
                             aria-label={accessibleLabel}
                             title={item.label}

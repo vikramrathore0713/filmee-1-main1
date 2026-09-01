@@ -44,10 +44,19 @@ function saveBlob(blob: Blob, fileName: string) {
     const link = document.createElement('a');
     link.href = objectUrl;
     link.download = fileName;
+    link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    // Some installed mobile browsers begin a download asynchronously.
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+}
+
+function isAppleMobileDevice() {
+    const navigatorWithPlatform = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = navigatorWithPlatform.userAgentData?.platform || navigator.platform || '';
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (/Mac/.test(platform) && navigator.maxTouchPoints > 1);
 }
 
 export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
@@ -59,6 +68,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
     const [isMarkFailed, setIsMarkFailed] = useState(false);
     const [isPreviewTruncated, setIsPreviewTruncated] = useState(false);
     const previewCopyRef = useRef<HTMLParagraphElement>(null);
+    const imageActionLockRef = useRef(false);
     const verdict = getReviewVerdictOption(review.rating);
 
     const canonicalUrl = useMemo(
@@ -88,29 +98,33 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
     }, [review.id, review.movieBackdrop, review.moviePoster, review.userAvatar]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
-        if (status === 'working') return;
+        if (imageActionLockRef.current || status === 'working') return;
+        imageActionLockRef.current = true;
         setStatus('working');
         setErrorMessage('');
 
         try {
             const blob = await createReviewShareImage({ review: shareableReview, format, url: canonicalUrl });
             const fileName = reviewShareFileName(review, format);
+            const file = new File([blob], fileName, { type: 'image/png' });
+            const canShareFile = typeof navigator.share === 'function'
+                && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }));
 
-            if (action === 'share') {
-                const file = new File([blob], fileName, { type: 'image/png' });
-                const canShareFile = typeof navigator.share === 'function'
-                    && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }));
-
-                if (canShareFile) {
-                    await navigator.share({
-                        title: `${review.userDisplayName}'s review of ${review.movieTitle}`,
-                        text: `A FILMEE review of ${review.movieTitle}`,
-                        url: canonicalUrl,
-                        files: [file],
-                    });
-                    setStatus('shared');
-                    return;
-                }
+            // iOS Home Screen apps cannot reliably honor an anchor's download
+            // attribute. Its native file sheet includes Save Image, so use it
+            // for the save action while preserving a direct download elsewhere.
+            if (canShareFile && (action === 'share' || isAppleMobileDevice())) {
+                await navigator.share({
+                    title: action === 'share'
+                        ? `${review.userDisplayName}'s review of ${review.movieTitle}`
+                        : `FILMEE review image — ${review.movieTitle}`,
+                    ...(action === 'share'
+                        ? { text: `A FILMEE review of ${review.movieTitle}`, url: canonicalUrl }
+                        : {}),
+                    files: [file],
+                });
+                setStatus(action === 'share' ? 'shared' : 'saved');
+                return;
             }
 
             saveBlob(blob, fileName);
@@ -122,6 +136,8 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
             }
             setStatus('error');
             setErrorMessage(error instanceof Error ? error.message : 'The share image could not be created.');
+        } finally {
+            imageActionLockRef.current = false;
         }
     };
 

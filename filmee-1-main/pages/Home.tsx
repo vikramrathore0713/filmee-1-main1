@@ -17,13 +17,16 @@ import {
 } from "../components/ConversationComposer";
 import { UpcomingReleasesDialog } from "../components/UpcomingReleasesDialog";
 import { ConfirmationModal } from "../components/ConfirmationModal";
+import { HomeTour } from "../components/HomeTour";
 import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
+import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { applyFeedDiversity, dedupeCanonicalFeedItems } from "../utils/feedDiversityUtils";
 import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
+import { shouldShowHomeTour } from "../utils/homeTour";
 
 const TRENDING_TARGET_COUNT = 10;
 const TRENDING_MINIMUM_COUNT = 5;
@@ -114,6 +117,7 @@ const mergeTrendingMovies = (primary: CarouselMovie[], fallback: CarouselMovie[]
 
 export default function Home() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   // Initialize from cache if available
   const cachedData = homeFeedStore.getFeed();
@@ -139,6 +143,8 @@ export default function Home() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [userSearchResults, setUserSearchResults] = useState<User[]>([]);
   const [celebritySearchResults, setCelebritySearchResults] = useState<any[]>([]);
+  const [isHomeTourOpen, setIsHomeTourOpen] = useState(false);
+  const homeTourDecisionRef = React.useRef<string | null>(null);
 
   // Composer and post detail state
   const [isComposeOpen, setIsComposeOpen] = useState(false);
@@ -163,6 +169,18 @@ export default function Home() {
   }>({ isOpen: false, title: '', message: '', action: async () => undefined });
 
   const [userReviewCounts, setUserReviewCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!user || homeTourDecisionRef.current === user.id) return;
+
+    homeTourDecisionRef.current = user.id;
+    if (shouldShowHomeTour(user.lastHomeOpenedAt)) setIsHomeTourOpen(true);
+
+    // Check eligibility first so a member returning after six months receives
+    // the refresher once, then record this home visit for future returns.
+    void mockDb.updateUser(user.id, { lastHomeOpenedAt: new Date().toISOString() })
+      .catch((tourError) => console.warn('Could not record home visit', tourError));
+  }, [user]);
 
   // Feed Management - initialize from cache if available
   const [realDialogs, setRealDialogs] = useState<Dialog[]>(cachedData.dialogs);
@@ -933,6 +951,8 @@ export default function Home() {
         setDialogToEdit(null);
         setIsComposeOpen(true);
       }} />
+
+      {isHomeTourOpen && <HomeTour onFinish={() => setIsHomeTourOpen(false)} />}
 
       <ComposeDialog
         isOpen={isComposeOpen}
