@@ -491,11 +491,12 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         isSpoiler: reviewIsSpoiler,
                     });
                 }
-                try {
-                    await onReviewPosted?.();
-                } catch (refreshError) {
+                // Live Firestore subscriptions update the feed. Any optional
+                // surrounding refresh (such as TMDB trending data) should not
+                // keep a successfully posted review on its loading screen.
+                void Promise.resolve(onReviewPosted?.()).catch((refreshError) => {
                     console.error('Review was saved, but the surrounding view could not refresh', refreshError);
-                }
+                });
                 setReviewMovie(null);
                 setReviewMovieQuery('');
                 setReviewRating(0);

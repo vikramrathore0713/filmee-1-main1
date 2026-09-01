@@ -64,7 +64,6 @@ export default function Review() {
     const [showDraftRecovered, setShowDraftRecovered] = useState(Boolean(restoredDraft));
     const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
     const submissionLockRef = useRef(false);
-    const successTimerRef = useRef<number | null>(null);
 
     const isDirty = reviewToEdit
         ? text !== (reviewToEdit.text || '')
@@ -117,10 +116,6 @@ export default function Review() {
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [isDirty, isSubmitting]);
-
-    useEffect(() => () => {
-        if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
-    }, []);
 
     const clearTransientStatus = () => {
         if (submitState === 'error') {
@@ -213,10 +208,6 @@ export default function Review() {
         }
 
         removeDraft(draftKey);
-        setSubmitState('success');
-        await new Promise<void>((resolve) => {
-            successTimerRef.current = window.setTimeout(resolve, prefersReducedMotion ? 450 : 750);
-        });
         navigateBackOrHome(navigate);
     };
 
@@ -258,7 +249,7 @@ export default function Review() {
                 : null;
 
     return (
-        <div className="relative isolate flex h-dvh min-h-[100svh] flex-col overflow-x-clip overflow-y-hidden bg-background text-foreground">
+        <div className="fixed inset-0 isolate z-[var(--z-header)] flex min-h-0 flex-col overflow-x-clip overflow-y-hidden bg-background text-foreground">
             {displayMovie.backdrop && (
                 <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
                     <img src={displayMovie.backdrop} alt="" className="h-[65vh] w-full object-cover opacity-[0.16] blur-[1px] dark:opacity-[0.22]" />
@@ -267,7 +258,7 @@ export default function Review() {
                 </div>
             )}
 
-            <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-background/80 backdrop-blur-2xl">
+            <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
                 <div className="mx-auto grid min-h-14 w-full max-w-[72rem] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:min-h-16 sm:gap-3 sm:px-5">
                     <button
                         type="button"

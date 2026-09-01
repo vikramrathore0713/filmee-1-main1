@@ -7,6 +7,7 @@ import { Logo } from './Logo';
 import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
 import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
+import { hasUnsavedComposerWork } from '../utils/pwaUpdate';
 
 export { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 
@@ -46,13 +47,6 @@ function initialInstallState(): InstallState {
 
 function emitPwaEvent(name: string, detail: Record<string, unknown> = {}) {
     window.dispatchEvent(new CustomEvent('filmee:pwa-event', { detail: { name, params: detail } }));
-}
-
-function composerMayContainWork() {
-    if (/^\/(?:compose|review|reply)(?:\/|$)/.test(window.location.pathname)) return true;
-    return Boolean(document.querySelector(
-        '.conversation-composer-surface, [data-review-composer-mode], form[id*="compose"], textarea:focus',
-    ));
 }
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
@@ -187,7 +181,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [installState, showInstallHelp]);
 
     const reloadUpdate = useCallback(() => {
-        if (composerMayContainWork()) {
+        if (hasUnsavedComposerWork()) {
             setReloadBlocked(true);
             return;
         }
@@ -215,7 +209,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (!reloadBlocked) return;
         const timer = window.setInterval(() => {
-            if (!composerMayContainWork()) setReloadBlocked(false);
+            if (!hasUnsavedComposerWork()) setReloadBlocked(false);
         }, 750);
         return () => window.clearInterval(timer);
     }, [reloadBlocked]);

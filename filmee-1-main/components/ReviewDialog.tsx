@@ -69,7 +69,6 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
     const [initializedDraftKey, setInitializedDraftKey] = useState<string | null>(null);
     const submissionLockRef = useRef(false);
-    const successTimerRef = useRef<number | null>(null);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
@@ -160,10 +159,6 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         }
     }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, submitState, text]);
 
-    useEffect(() => () => {
-        if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
-    }, []);
-
     const clearTransientStatus = () => {
         if (submitState === 'error') {
             setSubmitState('idle');
@@ -241,15 +236,11 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         }
 
         removeDraft(draftKey);
-        setSubmitState('success');
         try {
             onReviewPosted();
         } catch (error) {
             console.error('Review was saved, but the feed could not refresh', error);
         }
-        await new Promise<void>((resolve) => {
-            successTimerRef.current = window.setTimeout(resolve, prefersReducedMotion ? 450 : 750);
-        });
         onCloseRef.current();
     };
 

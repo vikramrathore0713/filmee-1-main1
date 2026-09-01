@@ -1761,19 +1761,10 @@ class FirebaseStorage {
     async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
 
-        // A badge refresh is supplementary metadata. Do not prevent a valid
-        // review from being written if that separate read is temporarily
-        // unavailable (for example during an intermittent connection).
-        let freshUserData: Pick<User, 'verificationBadge'> | null = null;
-        try {
-            const userDoc = await getDoc(doc(db, "users", this.currentUser.id));
-            freshUserData = userDoc.exists()
-                ? userDoc.data() as Pick<User, 'verificationBadge'>
-                : null;
-        } catch (error) {
-            console.warn("Could not refresh review author metadata; using the active session.", error);
-        }
-        const currentBadge = freshUserData?.verificationBadge || this.currentUser.verificationBadge || null;
+        // The active session already contains the author data we need. Reading
+        // the user document here made every post wait on an unrelated network
+        // request before the actual review write could begin.
+        const currentBadge = this.currentUser.verificationBadge || null;
 
         const newReview: Omit<Review, 'id'> = {
             ...reviewData,
@@ -1794,14 +1785,13 @@ class FirebaseStorage {
 
         const docRef = await addDoc(collection(db, "reviews"), newReview);
 
-        // The review is already durable at this point. Notification delivery
-        // must not make the composer report a failed post or invite a duplicate
-        // retry when a mentioned account cannot be resolved.
-        try {
-            await this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text);
-        } catch (error) {
-            console.error("Review posted, but mention notifications could not be created:", error);
-        }
+        // The review is already durable at this point. Mention notifications
+        // can involve several lookups and writes, so keep them off the submit
+        // path rather than holding the review composer open.
+        void this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text)
+            .catch((error) => {
+                console.error("Review posted, but mention notifications could not be created:", error);
+            });
 
         return { id: docRef.id, ...newReview };
     }
