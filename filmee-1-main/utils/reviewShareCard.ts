@@ -15,6 +15,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
 };
 
 type LoadedImage = { image: HTMLImageElement; release: () => void };
+type ImageLoadOptions = { tmdbArtwork?: boolean };
 
 const FONT_STACK = '"Manrope", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
 
@@ -40,10 +41,42 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
     context.closePath();
 }
 
-async function loadImage(source?: string): Promise<LoadedImage | null> {
+function resolveImageSource(source: string, options: ImageLoadOptions) {
+    // Older reviews may contain only the TMDB file path. Browser previews can
+    // still render those paths in some contexts, but canvas export cannot.
+    if (options.tmdbArtwork && /^\/[a-zA-Z0-9_-]+\.(?:avif|jpe?g|png|webp)$/i.test(source)) {
+        return `https://image.tmdb.org/t/p/w780${source}`;
+    }
+    return new URL(source, window.location.origin).toString();
+}
+
+async function waitForImage(image: HTMLImageElement) {
+    if (image.complete && image.naturalWidth > 0) return;
+    await new Promise<void>((resolve, reject) => {
+        image.addEventListener('load', () => resolve(), { once: true });
+        image.addEventListener('error', () => reject(new Error('Image could not be loaded.')), { once: true });
+    });
+}
+
+async function decodeImage(image: HTMLImageElement) {
+    // Safari versions used by installed PWAs can reject or omit decode() even
+    // after the image loaded. Falling back to load prevents a valid poster
+    // from being discarded during canvas export.
+    if (typeof image.decode === 'function') {
+        try {
+            await image.decode();
+            return;
+        } catch {
+            // Continue to the broadly supported load-event path.
+        }
+    }
+    await waitForImage(image);
+}
+
+async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
     if (!source) return null;
     try {
-        const resolvedSource = new URL(source, window.location.origin).toString();
+        const resolvedSource = resolveImageSource(source, options);
         const response = await fetch(resolvedSource, { mode: 'cors' });
         if (!response.ok) return null;
         const blob = await response.blob();
@@ -51,7 +84,7 @@ async function loadImage(source?: string): Promise<LoadedImage | null> {
         const image = new Image();
         image.decoding = 'async';
         image.src = objectUrl;
-        await image.decode();
+        await decodeImage(image);
         return { image, release: () => URL.revokeObjectURL(objectUrl) };
     } catch {
         return null;
@@ -468,24 +501,24 @@ function drawPortraitCard(
     isStory: boolean,
 ) {
     const padding = isStory ? 84 : 72;
-    const markSize = isStory ? 54 : 48;
-    drawBrand(context, mark, padding, padding, markSize, isStory ? 27 : 24);
+    const markSize = isStory ? 68 : 60;
+    drawBrand(context, mark, padding, padding, markSize, isStory ? 34 : 30);
 
-    const rightX = Math.round(width * 0.42);
+    const rightX = Math.round(width * 0.4);
     const rightWidth = width - rightX - padding;
-    const authorY = isStory ? 224 : 164;
-    const avatarSize = isStory ? 62 : 54;
-    const authorCopyX = rightX + avatarSize + 18;
+    const authorY = isStory ? 244 : 178;
+    const avatarSize = isStory ? 76 : 66;
+    const authorCopyX = rightX + avatarSize + 22;
     const authorCopyWidth = width - padding - authorCopyX;
     drawAvatar(context, avatar, review.userDisplayName, accent, rightX, authorY, avatarSize);
     context.fillStyle = '#f8fafc';
-    context.font = `800 ${isStory ? 25 : 22}px ${FONT_STACK}`;
-    context.fillText(review.userDisplayName, authorCopyX, authorY + (isStory ? 26 : 23), authorCopyWidth);
+    context.font = `800 ${isStory ? 32 : 28}px ${FONT_STACK}`;
+    context.fillText(review.userDisplayName, authorCopyX, authorY + (isStory ? 33 : 29), authorCopyWidth);
     context.fillStyle = 'rgba(255,255,255,0.54)';
-    context.font = `650 ${isStory ? 18 : 16}px ${FONT_STACK}`;
-    context.fillText(`@${review.userUsername}`, authorCopyX, authorY + (isStory ? 52 : 46), authorCopyWidth);
+    context.font = `650 ${isStory ? 22 : 19}px ${FONT_STACK}`;
+    context.fillText(`@${review.userUsername}`, authorCopyX, authorY + (isStory ? 64 : 54), authorCopyWidth);
 
-    const ruleY = authorY + avatarSize + (isStory ? 38 : 32);
+    const ruleY = authorY + avatarSize + (isStory ? 46 : 38);
     const ruleGradient = context.createLinearGradient(rightX, ruleY, width - padding, ruleY);
     ruleGradient.addColorStop(0, accent);
     ruleGradient.addColorStop(0.36, rgba(accent, 0.34));
@@ -493,12 +526,12 @@ function drawPortraitCard(
     context.fillStyle = ruleGradient;
     context.fillRect(rightX, ruleY, rightWidth, 2);
 
-    const reviewY = ruleY + (isStory ? 54 : 44);
-    const reviewBoundary = height * (isStory ? 0.52 : 0.5);
+    const reviewY = ruleY + (isStory ? 68 : 56);
+    const reviewBoundary = height * (isStory ? 0.62 : 0.6);
     const baseFontSize = isStory
-        ? (review.text.length < 220 ? 32 : review.text.length > 720 ? 24 : 28)
-        : (review.text.length < 180 ? 29 : review.text.length > 620 ? 22 : 25);
-    const lineHeight = Math.round(baseFontSize * 1.52);
+        ? (review.text.length < 220 ? 48 : review.text.length > 1200 ? 31 : review.text.length > 720 ? 34 : 42)
+        : (review.text.length < 180 ? 42 : review.text.length > 1100 ? 29 : review.text.length > 620 ? 31 : 37);
+    const lineHeight = Math.round(baseFontSize * 1.42);
     const heightLimitedLines = Math.max(4, Math.floor((reviewBoundary - reviewY) / lineHeight));
     context.fillStyle = '#f7f7fb';
     context.font = `560 ${baseFontSize}px ${FONT_STACK}`;
@@ -509,10 +542,10 @@ function drawPortraitCard(
         reviewY,
         rightWidth,
         lineHeight,
-        Math.min(isStory ? 11 : 9, heightLimitedLines),
+        Math.min(isStory ? 10 : 8, heightLimitedLines),
     );
     if (reviewResult.truncated) {
-        drawContinuationNote(context, rightX, reviewResult.bottom + (isStory ? 26 : 22), accent, isStory ? 15 : 13);
+        drawContinuationNote(context, rightX, reviewResult.bottom + (isStory ? 30 : 26), accent, isStory ? 18 : 16);
     }
 
     drawAnchoredMovieDetails({
@@ -521,12 +554,12 @@ function drawPortraitCard(
         accent,
         verdictLabel,
         x: padding,
-        width: Math.round(width * 0.37),
+        width: Math.round(width * 0.36),
         bottom: height - padding,
-        titleFontSize: isStory ? 38 : 32,
-        titleLineHeight: isStory ? 46 : 39,
-        yearFontSize: isStory ? 18 : 16,
-        verdictFontSize: isStory ? 16 : 14,
+        titleFontSize: isStory ? 44 : 38,
+        titleLineHeight: isStory ? 53 : 46,
+        yearFontSize: isStory ? 22 : 19,
+        verdictFontSize: isStory ? 27 : 24,
     });
 }
 
@@ -541,22 +574,22 @@ function drawLandscapeCard(
     mark: HTMLImageElement | null,
 ) {
     const padding = 64;
-    drawBrand(context, mark, padding, padding, 46, 23);
+    drawBrand(context, mark, padding, padding, 58, 30);
 
-    const contentX = Math.round(width * 0.49);
+    const contentX = Math.round(width * 0.45);
     const contentWidth = width - contentX - padding;
-    const authorY = 128;
-    const avatarSize = 66;
-    const authorCopyX = contentX + avatarSize + 23;
+    const authorY = 132;
+    const avatarSize = 78;
+    const authorCopyX = contentX + avatarSize + 24;
     drawAvatar(context, avatar, review.userDisplayName, accent, contentX, authorY, avatarSize);
     context.fillStyle = '#f8fafc';
-    context.font = `800 28px ${FONT_STACK}`;
-    context.fillText(review.userDisplayName, authorCopyX, authorY + 29, width - padding - authorCopyX);
+    context.font = `800 34px ${FONT_STACK}`;
+    context.fillText(review.userDisplayName, authorCopyX, authorY + 35, width - padding - authorCopyX);
     context.fillStyle = 'rgba(255,255,255,0.54)';
-    context.font = `650 19px ${FONT_STACK}`;
-    context.fillText(`@${review.userUsername}`, authorCopyX, authorY + 60, width - padding - authorCopyX);
+    context.font = `650 23px ${FONT_STACK}`;
+    context.fillText(`@${review.userUsername}`, authorCopyX, authorY + 67, width - padding - authorCopyX);
 
-    const ruleY = authorY + avatarSize + 30;
+    const ruleY = authorY + avatarSize + 38;
     const ruleGradient = context.createLinearGradient(contentX, ruleY, width - padding, ruleY);
     ruleGradient.addColorStop(0, accent);
     ruleGradient.addColorStop(0.36, rgba(accent, 0.34));
@@ -564,13 +597,13 @@ function drawLandscapeCard(
     context.fillStyle = ruleGradient;
     context.fillRect(contentX, ruleY, contentWidth, 2);
 
-    const copyFontSize = review.text.length < 220 ? 42 : review.text.length > 700 ? 31 : 36;
-    const lineHeight = Math.round(copyFontSize * 1.48);
+    const copyFontSize = review.text.length < 220 ? 60 : review.text.length > 1200 ? 40 : review.text.length > 700 ? 44 : 52;
+    const lineHeight = Math.round(copyFontSize * 1.4);
     context.fillStyle = '#f7f7fb';
     context.font = `580 ${copyFontSize}px ${FONT_STACK}`;
-    const reviewResult = drawWrappedText(context, review.text, contentX, ruleY + 66, contentWidth, lineHeight, 7);
+    const reviewResult = drawWrappedText(context, review.text, contentX, ruleY + 78, contentWidth, lineHeight, 6);
     if (reviewResult.truncated) {
-        drawContinuationNote(context, contentX, reviewResult.bottom + 24, accent, 14);
+        drawContinuationNote(context, contentX, reviewResult.bottom + 28, accent, 18);
     }
 
     drawAnchoredMovieDetails({
@@ -579,12 +612,12 @@ function drawLandscapeCard(
         accent,
         verdictLabel,
         x: padding,
-        width: Math.round(width * 0.35),
+        width: Math.round(width * 0.36),
         bottom: height - padding,
-        titleFontSize: 38,
-        titleLineHeight: 46,
-        yearFontSize: 18,
-        verdictFontSize: 16,
+        titleFontSize: 48,
+        titleLineHeight: 57,
+        yearFontSize: 22,
+        verdictFontSize: 26,
     });
 }
 
@@ -609,8 +642,8 @@ export async function createReviewShareImage({
     const accent = verdict?.accent || '#8b5cf6';
     const verdictLabel = verdict?.label || 'FILMEE REVIEW';
     const [backdropAsset, posterAsset, avatarAsset, markAsset] = await Promise.all([
-        loadImage(review.movieBackdrop),
-        loadImage(review.moviePoster),
+        loadImage(review.movieBackdrop, { tmdbArtwork: true }),
+        loadImage(review.moviePoster, { tmdbArtwork: true }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
     ]);

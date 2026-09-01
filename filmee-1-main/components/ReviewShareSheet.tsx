@@ -221,27 +221,27 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                             } as React.CSSProperties}
                         />
                         <div className="relative h-full">
-                            <div className="absolute left-5 top-5 flex items-center gap-1.5">
+                            <div className="absolute left-5 top-5 flex items-center gap-2">
                                 {!isMarkFailed ? (
-                                    <img src="/filmee-mark.svg" alt="" onError={() => setIsMarkFailed(true)} className="h-5 w-5" />
+                                    <img src="/filmee-mark.svg" alt="" onError={() => setIsMarkFailed(true)} className="h-6 w-6" />
                                 ) : (
-                                    <span className="relative h-5 w-5" aria-hidden="true">
-                                        <span className="absolute right-0 top-0 h-3 w-3 rounded-[3px] bg-white/95" />
-                                        <span className="absolute bottom-0 left-0 h-3 w-3 rounded-[3px] bg-[#9d82f1]" />
+                                    <span className="relative h-6 w-6" aria-hidden="true">
+                                        <span className="absolute right-0 top-0 h-3.5 w-3.5 rounded-[3px] bg-white/95" />
+                                        <span className="absolute bottom-0 left-0 h-3.5 w-3.5 rounded-[3px] bg-[#9d82f1]" />
                                     </span>
                                 )}
-                                <span className="text-[9px] font-black tracking-[0.17em]">FILMEE</span>
+                                <span className="text-[11px] font-black tracking-[0.17em]">FILMEE</span>
                             </div>
 
                             <div className={`absolute bottom-5 left-5 min-w-0 ${format === 'landscape' ? 'w-[38%]' : 'w-[39%]'}`}>
-                                <span className={`${format === 'landscape' ? 'text-[14px]' : 'text-[12px]'} block line-clamp-3 font-extrabold leading-[1.12] tracking-[-0.03em] [overflow-wrap:anywhere]`}>{review.movieTitle}</span>
-                                {review.movieYear && <span className="mt-1.5 block text-[7px] font-semibold text-white/55">{review.movieYear}</span>}
-                                <div className="mt-2 h-5 origin-left scale-[0.68]"><VerdictTag rating={review.rating} variant="feed" /></div>
+                                <span className={`${format === 'landscape' ? 'text-[16px]' : 'text-[14px]'} block line-clamp-3 font-extrabold leading-[1.12] tracking-[-0.03em] [overflow-wrap:anywhere]`}>{review.movieTitle}</span>
+                                {review.movieYear && <span className="mt-1.5 block text-[8px] font-semibold text-white/55">{review.movieYear}</span>}
+                                <div className="mt-2 h-6 origin-left scale-[0.82]"><VerdictTag rating={review.rating} variant="feed" /></div>
                             </div>
 
                             <div className={`absolute right-5 min-w-0 ${format === 'landscape' ? 'top-[18%] w-[51%]' : 'top-[19%] w-[58%]'}`}>
-                                <div className="flex min-w-0 items-center gap-2 text-[9px] font-bold">
-                                    <span className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10" aria-hidden="true">
+                                <div className="flex min-w-0 items-center gap-2 text-[11px] font-bold">
+                                    <span className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10" aria-hidden="true">
                                         <span>{review.userDisplayName.charAt(0).toUpperCase()}</span>
                                         {review.userAvatar && !isAvatarFailed && (
                                             <img src={review.userAvatar} alt="" onError={() => setIsAvatarFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
@@ -249,7 +249,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                                     </span>
                                     <span className="min-w-0 leading-tight">
                                         <span className="block truncate font-extrabold">{review.userDisplayName}</span>
-                                        <span className="mt-0.5 block truncate text-[7px] font-semibold text-white/50">@{review.userUsername}</span>
+                                        <span className="mt-0.5 block truncate text-[8px] font-semibold text-white/50">@{review.userUsername}</span>
                                     </span>
                                 </div>
                                 <div className="relative mt-3 border-l border-white/16 pl-3">
@@ -257,7 +257,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                                     <p
                                         ref={previewCopyRef}
                                         data-review-share-preview-copy
-                                        className={`whitespace-pre-wrap text-[10px] font-medium leading-[1.55] tracking-[-0.01em] text-white/95 [overflow-wrap:anywhere] ${previewCopyLines}`}
+                                        className={`whitespace-pre-wrap text-[12px] font-semibold leading-[1.45] tracking-[-0.01em] text-white/95 [overflow-wrap:anywhere] ${previewCopyLines}`}
                                     >
                                         {shareableReview.text}
                                     </p>
