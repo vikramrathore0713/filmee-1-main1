@@ -43,7 +43,7 @@ try {
     const page = await browser.newPage();
     await page.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
     for (const [name, review] of Object.entries(fixtures)) {
-        for (const format of ['landscape', 'portrait', 'story']) {
+        for (const format of ['landscape', 'square', 'story']) {
             const base64 = await page.evaluate(async ({ review, format }) => {
                 const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
                 const texts = [];
@@ -81,7 +81,7 @@ try {
         }
     }
     // Inspect the same exported pixels at a 360px phone display width.
-    for (const format of ['landscape', 'portrait', 'story']) {
+    for (const format of ['landscape', 'square', 'story']) {
         const cards = await Promise.all(Object.keys(fixtures).map(async name => {
             const data = await readFile(path.join(outputDir, `${name}-${format}.png`));
             return `<figure><figcaption>${name} / ${format}</figcaption><img src="data:image/png;base64,${data.toString('base64')}" /></figure>`;
@@ -91,9 +91,9 @@ try {
         await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())));
         await page.screenshot({ path: path.join(outputDir, `inspection-${format}.png`), fullPage: true });
     }
-    const samples = await Promise.all(['landscape', 'portrait', 'story'].map(async format => {
+    const samples = await Promise.all(['landscape', 'square', 'story'].map(async format => {
         const data = await readFile(path.join(outputDir, `sample-${format}.png`));
-        return `<figure><figcaption>${format === 'landscape' ? '16:9' : format === 'portrait' ? '4:5' : '9:16'}</figcaption><img src="data:image/png;base64,${data.toString('base64')}" /></figure>`;
+        return `<figure><figcaption>${format === 'landscape' ? '16:9' : format === 'square' ? '1:1' : '9:16'}</figcaption><img src="data:image/png;base64,${data.toString('base64')}" /></figure>`;
     }));
     await page.setViewportSize({ width: 2400, height: 1800 });
     await page.setContent(`<style>html{background:#17151d}body{margin:0;padding:50px;background:#17151d;color:#aaa2bb;font:600 24px Manrope,Arial;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:34px}figure{margin:0}figcaption{padding:0 0 16px;text-transform:uppercase;letter-spacing:.16em}img{display:block;width:100%;height:auto;box-shadow:0 24px 80px rgba(0,0,0,.35)}</style>${samples.join('')}`);

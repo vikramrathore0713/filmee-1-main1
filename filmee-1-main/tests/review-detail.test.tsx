@@ -248,7 +248,7 @@ describe("ReviewDetail", () => {
     await user.click(await screen.findByRole("button", { name: "Share this review" }));
 
     const shareDialog = await screen.findByRole("dialog", { name: "Share review" });
-    expect(within(shareDialog).getByRole("region", { name: "Feed share card preview" })).toBeInTheDocument();
+    expect(within(shareDialog).getByRole("region", { name: "Square share card preview" })).toBeInTheDocument();
     await user.click(within(shareDialog).getByRole("button", { name: "Copy review link" }));
 
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/review/review-7`);

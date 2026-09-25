@@ -2,7 +2,7 @@ import type { Review } from '../types';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { drawReviewShareLayout } from './reviewShareLayout';
 
-export type ReviewShareFormat = 'portrait' | 'story' | 'landscape';
+export type ReviewShareFormat = 'square' | 'story' | 'landscape';
 
 export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     label: string;
@@ -10,7 +10,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     width: number;
     height: number;
 }> = {
-    portrait: { label: 'Feed', detail: '4:5', width: 1080, height: 1350 },
+    square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
     landscape: { label: 'Wide', detail: '16:9', width: 1600, height: 900 },
 };
@@ -107,11 +107,13 @@ export async function createReviewShareImage({
         document.fonts?.load?.('450 54px Manrope'),
         document.fonts?.load?.('500 42px Manrope'),
         document.fonts?.load?.('600 28px Manrope'),
+        document.fonts?.load?.('700 24px Manrope'),
+        document.fonts?.load?.('900 20px Manrope'),
         document.fonts?.ready,
     ].filter(Boolean));
     const verdict = getReviewVerdictOption(review.rating);
     const accent = verdict?.accent || '#8b5cf6';
-    const verdictLabel = verdict?.label || 'FILMEE REVIEW';
+    const verdictLabel = verdict?.label || '';
     const [backdropAsset, posterAsset, markAsset] = await Promise.all([
         loadImage(review.movieBackdrop, { tmdbArtwork: true }),
         loadImage(review.moviePoster, { tmdbArtwork: true }),

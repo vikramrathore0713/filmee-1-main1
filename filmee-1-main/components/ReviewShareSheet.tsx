@@ -20,7 +20,7 @@ interface ReviewShareSheetProps {
 type ShareStatus = 'idle' | 'working' | 'shared' | 'saved' | 'copied' | 'error';
 
 const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>> = {
-    portrait: ImageIcon,
+    square: ImageIcon,
     story: Smartphone,
     landscape: Monitor,
 };
@@ -46,7 +46,7 @@ function isAppleMobileDevice() {
 }
 
 export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
-    const [format, setFormat] = useState<ReviewShareFormat>('portrait');
+    const [format, setFormat] = useState<ReviewShareFormat>('square');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
@@ -144,8 +144,8 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
         }
     };
 
-    const previewAspect = format === 'portrait'
-        ? 'aspect-[4/5] max-w-[16rem]'
+    const previewAspect = format === 'square'
+        ? 'aspect-square max-w-[18rem]'
         : format === 'story'
             ? 'aspect-[9/16] max-w-[12rem]'
             : 'aspect-video max-w-[24rem]';

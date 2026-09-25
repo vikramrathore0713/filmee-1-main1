@@ -25,7 +25,6 @@ const LAYOUT = {
         headerY: 0.165,
         reviewY: 0.335,
         reviewEarliestY: 0.29,
-        verdictY: 0.82,
         artExtent: 0.56,
         reviewMax: 50,
         reviewMin: 34,
@@ -33,23 +32,28 @@ const LAYOUT = {
         titleMin: 27,
         secondary: 23,
         reviewTitleGap: 76,
-        detailVerdictGap: 68,
+        titleFloorY: 0.65,
+        badgeSize: 16,
+        tagGap: 24,
+        metadataBottomY: 0.84,
     },
-    portrait: {
+    square: {
         side: 0.074,
         contentX: 0.074,
-        headerY: 0.057,
-        reviewY: 0.56,
-        reviewEarliestY: 0.525,
-        verdictY: 0.925,
-        artExtent: 0.62,
-        reviewMax: 49,
-        reviewMin: 34,
-        titleMax: 38,
-        titleMin: 28,
-        secondary: 24,
-        reviewTitleGap: 52,
-        detailVerdictGap: 62,
+        headerY: 0.075,
+        reviewY: 0.54,
+        reviewEarliestY: 0.49,
+        artExtent: 0.64,
+        reviewMax: 46,
+        reviewMin: 32,
+        titleMax: 34,
+        titleMin: 25,
+        secondary: 19,
+        reviewTitleGap: 44,
+        titleFloorY: 0.72,
+        badgeSize: 16,
+        tagGap: 18,
+        metadataBottomY: 0.91,
     },
     story: {
         side: 0.08,
@@ -57,7 +61,6 @@ const LAYOUT = {
         headerY: 0.052,
         reviewY: 0.585,
         reviewEarliestY: 0.55,
-        verdictY: 0.905,
         artExtent: 0.64,
         reviewMax: 54,
         reviewMin: 36,
@@ -65,7 +68,10 @@ const LAYOUT = {
         titleMin: 30,
         secondary: 26,
         reviewTitleGap: 62,
-        detailVerdictGap: 78,
+        titleFloorY: 0.7,
+        badgeSize: 18,
+        tagGap: 22,
+        metadataBottomY: 0.88,
     },
 } as const;
 
@@ -89,21 +95,12 @@ function drawCover(ctx: Ctx, image: HTMLImageElement, box: Box, focusX = 0.5, fo
     ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, box.x, box.y, box.width, box.height);
 }
 
-function drawContain(ctx: Ctx, image: HTMLImageElement, box: Box) {
-    const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
-    const renderedWidth = image.naturalWidth * scale;
-    const renderedHeight = image.naturalHeight * scale;
-    ctx.drawImage(
-        image,
-        box.x + (box.width - renderedWidth) / 2,
-        box.y + (box.height - renderedHeight) / 2,
-        renderedWidth,
-        renderedHeight,
-    );
-}
-
 function selectArtwork(format: ReviewShareFormat, artwork: Artwork) {
     if (format === 'landscape') {
+        if (artwork.backdrop && imageRatio(artwork.backdrop) > 1.15) return artwork.backdrop;
+        return artwork.poster || artwork.backdrop;
+    }
+    if (format === 'square') {
         if (artwork.backdrop && imageRatio(artwork.backdrop) > 1.15) return artwork.backdrop;
         return artwork.poster || artwork.backdrop;
     }
@@ -111,7 +108,7 @@ function selectArtwork(format: ReviewShareFormat, artwork: Artwork) {
     return artwork.backdrop || artwork.poster;
 }
 
-function drawArtwork(ctx: Ctx, format: ReviewShareFormat, artwork: Artwork) {
+function drawArtwork(ctx: Ctx, format: ReviewShareFormat, artwork: Artwork, readingTop: number) {
     const { width, height } = ctx.canvas;
     const token = LAYOUT[format];
     ctx.fillStyle = COLOR.night;
@@ -128,43 +125,36 @@ function drawArtwork(ctx: Ctx, format: ReviewShareFormat, artwork: Artwork) {
         return;
     }
 
-    const box: Box = format === 'landscape'
-        ? { x: 0, y: 0, width: width * token.artExtent, height }
-        : { x: 0, y: 0, width, height: height * token.artExtent };
-    const ratioDifference = Math.abs(Math.log(imageRatio(image) / (box.width / box.height)));
-    const preserveWholeImage = (format !== 'landscape' && ratioDifference > 0.48)
-        || (format === 'landscape' && imageRatio(image) < 1.15);
-
-    if (preserveWholeImage) {
-        ctx.save();
-        ctx.filter = 'blur(34px) brightness(0.58) saturate(0.9)';
-        drawCover(ctx, image, { x: box.x - 36, y: box.y - 36, width: box.width + 72, height: box.height + 72 });
-        ctx.restore();
-        ctx.save();
-        ctx.globalAlpha = 0.95;
-        drawContain(ctx, image, box);
-        ctx.restore();
-    } else {
-        drawCover(ctx, image, box, 0.5, format === 'landscape' ? 0.42 : 0.34);
-    }
-
     if (format === 'landscape') {
-        fillGradient(ctx, { x: 0, y: 0, width: width * 0.61, height }, 0, 0, width * 0.61, 0, [
-            [0, 'rgba(12,11,17,0.02)'],
-            [0.54, 'rgba(12,11,17,0.05)'],
-            [0.72, 'rgba(12,11,17,0.62)'],
-            [0.88, 'rgba(12,11,17,0.96)'],
+        const isBackdrop = imageRatio(image) > 1.15;
+        const box = isBackdrop
+            ? { x: 0, y: 0, width, height }
+            : { x: 0, y: 0, width: width * token.artExtent, height };
+        drawCover(ctx, image, box, 0.5, isBackdrop ? 0.5 : 0.3);
+        fillGradient(ctx, { x: 0, y: 0, width, height }, 0, 0, width, 0, [
+            [0, 'rgba(12,11,17,0.04)'],
+            [0.3, 'rgba(12,11,17,0.05)'],
+            [0.44, 'rgba(12,11,17,0.35)'],
+            [0.55, 'rgba(12,11,17,0.78)'],
+            [0.66, 'rgba(12,11,17,0.97)'],
+            [0.74, COLOR.night],
             [1, COLOR.night],
         ]);
     } else {
-        fillGradient(ctx, { x: 0, y: 0, width, height: height * 0.68 }, 0, 0, 0, height * 0.68, [
-            [0, 'rgba(12,11,17,0.28)'],
-            [0.16, 'rgba(12,11,17,0.05)'],
-            [0.64, 'rgba(12,11,17,0.04)'],
-            [0.79, 'rgba(12,11,17,0.55)'],
-            [0.92, 'rgba(12,11,17,0.95)'],
+        const box = { x: 0, y: 0, width, height: height * token.artExtent };
+        drawCover(ctx, image, box, 0.5, imageRatio(image) < 1.15 ? 0.28 : 0.38);
+        const fadeStart = Math.max(0, readingTop - height * 0.24);
+        const fadeEnd = Math.min(height, readingTop + height * 0.025);
+        fillGradient(ctx, { x: 0, y: fadeStart, width, height: fadeEnd - fadeStart }, 0, fadeStart, 0, fadeEnd, [
+            [0, 'rgba(12,11,17,0)'],
+            [0.28, 'rgba(12,11,17,0.12)'],
+            [0.48, 'rgba(12,11,17,0.35)'],
+            [0.67, 'rgba(12,11,17,0.72)'],
+            [0.83, 'rgba(12,11,17,0.93)'],
             [1, COLOR.night],
         ]);
+        ctx.fillStyle = COLOR.night;
+        ctx.fillRect(0, fadeEnd, width, height - fadeEnd);
         fillGradient(ctx, { x: 0, y: 0, width, height: height * 0.2 }, 0, 0, 0, height * 0.2, [
             [0, 'rgba(12,11,17,0.62)'],
             [0.52, 'rgba(12,11,17,0.22)'],
@@ -269,29 +259,65 @@ function drawHandle(ctx: Ctx, username: string, right: number, top: number, maxW
     ctx.textAlign = 'left';
 }
 
-function starPath(ctx: Ctx, centerX: number, centerY: number, outerRadius: number) {
-    const innerRadius = outerRadius * 0.45;
+function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
+    const r = Math.min(radius, width / 2, height / 2);
     ctx.beginPath();
-    for (let point = 0; point < 10; point += 1) {
-        const radius = point % 2 === 0 ? outerRadius : innerRadius;
-        const angle = -Math.PI / 2 + point * Math.PI / 5;
-        const x = centerX + Math.cos(angle) * radius;
-        const y = centerY + Math.sin(angle) * radius;
-        if (point === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    }
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + width, y, x + width, y + height, r);
+    ctx.arcTo(x + width, y + height, x, y + height, r);
+    ctx.arcTo(x, y + height, x, y, r);
+    ctx.arcTo(x, y, x + width, y, r);
     ctx.closePath();
 }
 
-function drawVerdict(ctx: Ctx, label: string, accent: string, x: number, centerY: number, size: number) {
-    const starRadius = size * 0.58;
+function trackedTextWidth(ctx: Ctx, text: string, tracking: number) {
+    const characters = Array.from(text);
+    return characters.reduce((width, character) => width + ctx.measureText(character).width, 0)
+        + Math.max(0, characters.length - 1) * tracking;
+}
+
+function drawTrackedText(ctx: Ctx, text: string, x: number, baseline: number, tracking: number) {
+    let cursor = x;
+    Array.from(text).forEach((character) => {
+        ctx.fillText(character, cursor, baseline);
+        cursor += ctx.measureText(character).width + tracking;
+    });
+}
+
+function measureVerdictBadge(ctx: Ctx, label: string, size: number) {
+    const text = label.toUpperCase();
+    const tracking = size * 0.075;
+    ctx.font = `900 ${size}px ${FONT}`;
+    return { text, tracking, width: trackedTextWidth(ctx, text, tracking) + 36, height: size + 20 };
+}
+
+function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number) {
+    const badge = measureVerdictBadge(ctx, label, size);
+    ctx.save();
+    roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
+    ctx.clip();
+    const background = ctx.createLinearGradient(x, y, x + badge.width, y);
+    background.addColorStop(0, `${accent}1f`);
+    background.addColorStop(0.68, `${accent}0b`);
+    background.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = background;
+    ctx.fillRect(x, y, badge.width, badge.height);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(x + 1, y + 1, badge.width - 2, 1);
     ctx.fillStyle = accent;
-    starPath(ctx, x + starRadius, centerY, starRadius);
+    roundedRectPath(ctx, x + 6, y + 6, 3, badge.height - 12, 2);
     ctx.fill();
-    ctx.font = `500 ${size}px ${FONT}`;
-    ctx.letterSpacing = `${Math.max(3, Math.round(size * 0.18))}px`;
-    ctx.fillText(label.toUpperCase(), x + starRadius * 2 + size * 0.9, centerY + size * 0.36);
-    ctx.letterSpacing = '0px';
+    ctx.restore();
+    roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
+    ctx.strokeStyle = `${accent}4a`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = COLOR.ink;
+    ctx.font = `900 ${size}px ${FONT}`;
+    const metrics = ctx.measureText(badge.text);
+    const baseline = y + (badge.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    drawTrackedText(ctx, badge.text, x + 17, baseline, badge.tracking);
+    return badge;
 }
 
 export function drawReviewShareLayout(
@@ -311,17 +337,11 @@ export function drawReviewShareLayout(
     const brandScale = format === 'landscape' ? 44 : 50;
     const handleSize = format === 'landscape' ? 25 : format === 'story' ? 28 : 25;
 
-    drawArtwork(ctx, format, artwork);
-    drawBrand(ctx, artwork.mark, x, headerCenterY, brandScale);
-    const brandWidth = brandScale * 1.34 + brandScale * 0.52 * 5.9;
-    drawHandle(ctx, review.userUsername, right, headerCenterY - handleSize * 0.8, Math.max(120, contentWidth - brandWidth - 34), handleSize);
-
-    const verdictCenterY = height * token.verdictY;
-    const detailsBottom = verdictCenterY - token.detailVerdictGap;
-    const yearHeight = review.movieYear ? Math.round(token.secondary * 1.25) + 14 : 0;
+    const badge = verdictLabel ? measureVerdictBadge(ctx, verdictLabel, token.badgeSize) : null;
     const titleMaxHeight = format === 'landscape' ? 96 : format === 'story' ? 116 : 104;
     const title = fitText(ctx, review.movieTitle, contentWidth, titleMaxHeight, token.titleMax, token.titleMin, 500, 1.2);
-    const latestTitleTop = detailsBottom - yearHeight - title.height;
+    const metadataRowHeight = badge?.height || token.secondary;
+    const latestTitleTop = height * token.metadataBottomY - metadataRowHeight - token.tagGap - title.height;
 
     let reviewTop = height * token.reviewY;
     let reviewBlock = fitText(
@@ -348,15 +368,28 @@ export function drawReviewShareLayout(
         );
     }
 
+    const desiredTitleTop = Math.max(reviewTop + reviewBlock.height + token.reviewTitleGap, height * token.titleFloorY);
+    const titleTop = Math.min(desiredTitleTop, latestTitleTop);
+
+    drawArtwork(ctx, format, artwork, reviewTop);
+    drawBrand(ctx, artwork.mark, x, headerCenterY, brandScale);
+    const brandWidth = brandScale * 1.34 + brandScale * 0.52 * 5.9;
+    drawHandle(ctx, review.userUsername, right, headerCenterY - handleSize * 0.8, Math.max(120, contentWidth - brandWidth - 34), handleSize);
     drawTextBlock(ctx, reviewBlock, x, reviewTop, 450, COLOR.ink);
-    const titleTop = Math.min(reviewTop + reviewBlock.height + token.reviewTitleGap, latestTitleTop);
     drawTextBlock(ctx, title, x, titleTop, 500, COLOR.ink);
 
+    const metadataTop = titleTop + title.height + token.tagGap;
+    let yearX = x;
+    if (badge) {
+        const paintedBadge = drawVerdictBadge(ctx, verdictLabel, verdictAccent, x, metadataTop, token.badgeSize);
+        yearX += paintedBadge.width + 18;
+    }
     if (review.movieYear) {
         ctx.fillStyle = COLOR.muted;
-        ctx.font = `500 ${token.secondary}px ${FONT}`;
-        ctx.fillText(String(review.movieYear), x, titleTop + title.height + token.secondary + 10);
+        ctx.font = `700 ${token.secondary}px ${FONT}`;
+        const yearMetrics = ctx.measureText(String(review.movieYear));
+        const rowHeight = badge?.height || token.secondary;
+        const yearBaseline = metadataTop + (rowHeight + yearMetrics.actualBoundingBoxAscent - yearMetrics.actualBoundingBoxDescent) / 2;
+        ctx.fillText(String(review.movieYear), yearX, yearBaseline);
     }
-
-    drawVerdict(ctx, verdictLabel, verdictAccent, x, verdictCenterY, token.secondary);
 }
