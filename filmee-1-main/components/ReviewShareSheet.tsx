@@ -8,9 +8,7 @@ import {
     reviewShareFileName,
     type ReviewShareFormat,
 } from '../utils/reviewShareCard';
-import { getReviewVerdictOption } from '../utils/reviewVerdict';
 import { Button, Modal, ModalContent } from './ui';
-import { VerdictTag } from './VerdictTag';
 
 interface ReviewShareSheetProps {
     isOpen: boolean;
@@ -26,18 +24,6 @@ const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: 
     story: Smartphone,
     landscape: Monitor,
 };
-
-const PREVIEW_LINE_LIMITS: Record<ReviewShareFormat, { lines: number; fallbackCharacters: number }> = {
-    portrait: { lines: 5, fallbackCharacters: 180 },
-    story: { lines: 6, fallbackCharacters: 230 },
-    landscape: { lines: 4, fallbackCharacters: 280 },
-};
-
-function isLikelyPreviewTruncated(text: string, format: ReviewShareFormat) {
-    const limits = PREVIEW_LINE_LIMITS[format];
-    return Array.from(text).length > limits.fallbackCharacters
-        || text.replace(/\r/g, '').split('\n').length > limits.lines;
-}
 
 function saveBlob(blob: Blob, fileName: string) {
     const objectUrl = URL.createObjectURL(blob);
@@ -63,13 +49,9 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
     const [format, setFormat] = useState<ReviewShareFormat>('portrait');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
-    const [failedArtwork, setFailedArtwork] = useState<Set<string>>(() => new Set());
-    const [isAvatarFailed, setIsAvatarFailed] = useState(false);
-    const [isMarkFailed, setIsMarkFailed] = useState(false);
-    const [isPreviewTruncated, setIsPreviewTruncated] = useState(false);
-    const previewCopyRef = useRef<HTMLParagraphElement>(null);
+    const [previewUrl, setPreviewUrl] = useState('');
+    const [previewError, setPreviewError] = useState(false);
     const imageActionLockRef = useRef(false);
-    const verdict = getReviewVerdictOption(review.rating);
 
     const canonicalUrl = useMemo(
         () => `${window.location.origin}/review/${getCanonicalReviewId(review)}`,
@@ -92,10 +74,21 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
     }, [isOpen]);
 
     useEffect(() => {
-        setFailedArtwork(new Set());
-        setIsAvatarFailed(false);
-        setIsMarkFailed(false);
-    }, [review.id, review.movieBackdrop, review.moviePoster, review.userAvatar]);
+        if (!isOpen) return undefined;
+        let cancelled = false;
+        let objectUrl = '';
+        setPreviewUrl('');
+        setPreviewError(false);
+        createReviewShareImage({ review: shareableReview, format, url: canonicalUrl }).then((blob) => {
+            if (cancelled) return;
+            objectUrl = URL.createObjectURL(blob);
+            setPreviewUrl(objectUrl);
+        }).catch(() => { if (!cancelled) setPreviewError(true); });
+        return () => {
+            cancelled = true;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [canonicalUrl, format, isOpen, shareableReview]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
         if (imageActionLockRef.current || status === 'working') return;
@@ -156,12 +149,6 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
         : format === 'story'
             ? 'aspect-[9/16] max-w-[12rem]'
             : 'aspect-video max-w-[24rem]';
-    const previewCopyLines = format === 'story' ? 'line-clamp-6' : format === 'landscape' ? 'line-clamp-4' : 'line-clamp-5';
-    const artworkCandidates = format === 'landscape'
-        ? [review.movieBackdrop, review.moviePoster]
-        : [review.moviePoster, review.movieBackdrop];
-    const previewArtwork = artworkCandidates.find((source): source is string => Boolean(source && !failedArtwork.has(source)));
-    const movieInitial = review.movieTitle.trim().charAt(0).toUpperCase() || 'F';
     const successMessage = status === 'shared'
         ? 'Review card shared'
         : status === 'saved'
@@ -169,20 +156,6 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
             : status === 'copied'
                 ? 'Review link copied'
                 : '';
-
-    useEffect(() => {
-        const copy = previewCopyRef.current;
-        const updateTruncation = () => {
-            const measuredTruncation = Boolean(copy && copy.clientHeight > 0 && copy.scrollHeight > copy.clientHeight + 1);
-            setIsPreviewTruncated(measuredTruncation || isLikelyPreviewTruncated(shareableReview.text, format));
-        };
-
-        updateTruncation();
-        if (!copy || typeof ResizeObserver === 'undefined') return undefined;
-        const observer = new ResizeObserver(updateTruncation);
-        observer.observe(copy);
-        return () => observer.disconnect();
-    }, [format, isOpen, shareableReview.text]);
 
     return (
         <Modal
@@ -203,89 +176,8 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5" data-modal-scroll>
-                    <div
-                        className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#090b10] text-white shadow-[0_20px_54px_rgba(0,0,0,0.3)] ${previewAspect}`}
-                        role="region"
-                        aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}
-                    >
-                        <div
-                            data-review-share-artwork-fallback
-                            className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[#090b10]"
-                            style={{
-                                background: `radial-gradient(circle at 78% 14%, ${verdict?.accent || '#8b5cf6'}55, transparent 46%), linear-gradient(145deg, ${verdict?.accent || '#8b5cf6'}42, #111522 46%, #07090e)`,
-                            }}
-                            aria-hidden="true"
-                        >
-                            <span className="select-none text-[10rem] font-black leading-none text-white/[0.055]">{movieInitial}</span>
-                        </div>
-                        {previewArtwork && (
-                            <img
-                                src={previewArtwork}
-                                alt=""
-                                data-review-share-preview-artwork
-                                onError={() => setFailedArtwork((current) => new Set(current).add(previewArtwork))}
-                                className="absolute inset-0 h-full w-full object-cover brightness-[0.76] saturate-[0.84]"
-                            />
-                        )}
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                '--share-accent': verdict?.accent || '#8b5cf6',
-                                background: format === 'landscape'
-                                    ? 'linear-gradient(90deg, rgba(3,5,9,0.72) 0%, rgba(3,5,9,0.48) 48%, rgba(3,5,9,0.7) 100%)'
-                                    : 'radial-gradient(ellipse 84% 48% at 100% 18%, rgba(2,4,8,0.84) 0%, rgba(2,4,8,0.58) 38%, transparent 76%), radial-gradient(ellipse 62% 34% at 0% 100%, rgba(2,4,8,0.78) 0%, rgba(2,4,8,0.5) 42%, transparent 82%), linear-gradient(to bottom, rgba(3,5,9,0.3), rgba(3,5,9,0.18) 42%, rgba(3,5,9,0.72))',
-                            } as React.CSSProperties}
-                        />
-                        <div className="relative h-full">
-                            <div className="absolute left-5 top-5 flex items-center gap-2">
-                                {!isMarkFailed ? (
-                                    <img src="/filmee-mark.svg" alt="" onError={() => setIsMarkFailed(true)} className="h-6 w-6" />
-                                ) : (
-                                    <span className="relative h-6 w-6" aria-hidden="true">
-                                        <span className="absolute right-0 top-0 h-3.5 w-3.5 rounded-[3px] bg-white/95" />
-                                        <span className="absolute bottom-0 left-0 h-3.5 w-3.5 rounded-[3px] bg-[#9d82f1]" />
-                                    </span>
-                                )}
-                                <span className="text-[11px] font-black tracking-[0.17em]">FILMEE</span>
-                            </div>
-
-                            <div className={`absolute bottom-5 left-5 min-w-0 ${format === 'landscape' ? 'w-[38%]' : 'w-[39%]'}`}>
-                                <span className={`${format === 'landscape' ? 'text-[16px]' : 'text-[14px]'} block line-clamp-3 font-extrabold leading-[1.12] tracking-[-0.03em] [overflow-wrap:anywhere]`}>{review.movieTitle}</span>
-                                {review.movieYear && <span className="mt-1.5 block text-[8px] font-semibold text-white/55">{review.movieYear}</span>}
-                                <div className="mt-2 h-6 origin-left scale-[0.82]"><VerdictTag rating={review.rating} variant="feed" /></div>
-                            </div>
-
-                            <div className={`absolute right-5 min-w-0 ${format === 'landscape' ? 'top-[18%] w-[51%]' : 'top-[19%] w-[58%]'}`}>
-                                <div className="flex min-w-0 items-center gap-2 text-[11px] font-bold">
-                                    <span className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10" aria-hidden="true">
-                                        <span>{review.userDisplayName.charAt(0).toUpperCase()}</span>
-                                        {review.userAvatar && !isAvatarFailed && (
-                                            <img src={review.userAvatar} alt="" onError={() => setIsAvatarFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
-                                        )}
-                                    </span>
-                                    <span className="min-w-0 leading-tight">
-                                        <span className="block truncate font-extrabold">{review.userDisplayName}</span>
-                                        <span className="mt-0.5 block truncate text-[8px] font-semibold text-white/50">@{review.userUsername}</span>
-                                    </span>
-                                </div>
-                                <div className="relative mt-3 border-l border-white/16 pl-3">
-                                    <span className="absolute -left-px top-0 h-7 w-px" style={{ backgroundColor: verdict?.accent || '#8b5cf6' }} aria-hidden="true" />
-                                    <p
-                                        ref={previewCopyRef}
-                                        data-review-share-preview-copy
-                                        className={`whitespace-pre-wrap text-[12px] font-semibold leading-[1.45] tracking-[-0.01em] text-white/95 [overflow-wrap:anywhere] ${previewCopyLines}`}
-                                    >
-                                        {shareableReview.text}
-                                    </p>
-                                    {isPreviewTruncated && (
-                                        <span className="mt-2 flex items-center gap-1.5 text-[6px] font-black uppercase tracking-[0.11em] text-white/58">
-                                            <span className="h-1 w-1 rounded-full" style={{ backgroundColor: verdict?.accent || '#8b5cf6' }} aria-hidden="true" />
-                                            Full review on FILMEE
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
+                    <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#090c12] shadow-[0_20px_54px_rgba(0,0,0,0.3)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
+                        {previewUrl ? <img src={previewUrl} alt="Preview of the review image" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-white/65">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
                     </div>
 
                     <fieldset className="mt-5">
