@@ -33,7 +33,7 @@ const LAYOUT = {
         secondary: 23,
         reviewTitleGap: 76,
         titleFloorY: 0.65,
-        badgeSize: 16,
+        badgeSize: 28,
         tagGap: 24,
         metadataBottomY: 0.84,
     },
@@ -51,7 +51,7 @@ const LAYOUT = {
         secondary: 19,
         reviewTitleGap: 44,
         titleFloorY: 0.72,
-        badgeSize: 16,
+        badgeSize: 28,
         tagGap: 18,
         metadataBottomY: 0.91,
     },
@@ -69,7 +69,7 @@ const LAYOUT = {
         secondary: 26,
         reviewTitleGap: 62,
         titleFloorY: 0.7,
-        badgeSize: 18,
+        badgeSize: 30,
         tagGap: 22,
         metadataBottomY: 0.88,
     },
@@ -288,7 +288,7 @@ function measureVerdictBadge(ctx: Ctx, label: string, size: number) {
     const text = label.toUpperCase();
     const tracking = size * 0.075;
     ctx.font = `900 ${size}px ${FONT}`;
-    return { text, tracking, width: trackedTextWidth(ctx, text, tracking) + 36, height: size + 20 };
+    return { text, tracking, width: trackedTextWidth(ctx, text, tracking) + 52, height: size + 28 };
 }
 
 function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number) {
@@ -297,26 +297,26 @@ function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y:
     roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
     ctx.clip();
     const background = ctx.createLinearGradient(x, y, x + badge.width, y);
-    background.addColorStop(0, `${accent}1f`);
-    background.addColorStop(0.68, `${accent}0b`);
+    background.addColorStop(0, `${accent}30`);
+    background.addColorStop(0.68, `${accent}12`);
     background.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = background;
     ctx.fillRect(x, y, badge.width, badge.height);
     ctx.fillStyle = 'rgba(255,255,255,0.04)';
     ctx.fillRect(x + 1, y + 1, badge.width - 2, 1);
     ctx.fillStyle = accent;
-    roundedRectPath(ctx, x + 6, y + 6, 3, badge.height - 12, 2);
+    roundedRectPath(ctx, x + 8, y + 7, 4, badge.height - 14, 2);
     ctx.fill();
     ctx.restore();
     roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
-    ctx.strokeStyle = `${accent}4a`;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `${accent}80`;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.fillStyle = COLOR.ink;
     ctx.font = `900 ${size}px ${FONT}`;
     const metrics = ctx.measureText(badge.text);
     const baseline = y + (badge.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-    drawTrackedText(ctx, badge.text, x + 17, baseline, badge.tracking);
+    drawTrackedText(ctx, badge.text, x + 24, baseline, badge.tracking);
     return badge;
 }
 
