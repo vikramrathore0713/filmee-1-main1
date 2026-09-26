@@ -588,7 +588,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                 size="icon"
                                 onClick={returnToChoice}
                                 disabled={isUploading}
-                                className="h-10 w-10 shrink-0 rounded-full text-foreground"
+                                className="h-10 w-10 shrink-0 rounded-[10px] text-foreground"
                                 aria-label="Back to post type"
                             >
                                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -599,7 +599,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                             variant="ghost"
                             onClick={handleRequestClose}
                             disabled={isUploading}
-                            className="h-10 shrink-0 rounded-full px-3 text-sm font-bold text-foreground"
+                            className="h-10 shrink-0 rounded-[10px] px-3 text-sm font-bold text-foreground"
                         >
                             Cancel
                         </Button>
@@ -614,7 +614,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                 type="submit"
                                 disabled={!canSubmit || isUploading}
                                 aria-label={isUploading ? submittingLabel : dialogToEdit ? 'Update dialog' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post dialog'}
-                                className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-5 font-extrabold"
+                            className="h-10 min-w-[4.75rem] shrink-0 rounded-[10px] px-5 font-extrabold"
                             >
                                 {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : submitLabel}
                             </Button>
@@ -646,7 +646,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                                         transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
-                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-2xl border border-border bg-surface px-3.5 py-3 text-left shadow-sm outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 hover:shadow-md focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/15"
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
                                         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
                                             <MessageCircle className="h-5 w-5" aria-hidden="true" />
@@ -665,7 +665,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                                         transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
-                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-2xl border border-border bg-surface px-3.5 py-3 text-left shadow-sm outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 hover:shadow-md focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/15"
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
                                         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
                                             <Clapperboard className="h-5 w-5" aria-hidden="true" />
@@ -707,7 +707,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                             autoComplete="off"
                                             autoFocus
                                             disabled={isUploading}
-                                            className="h-14 w-full rounded-2xl border border-border bg-surface px-4 text-base font-semibold text-foreground outline-none transition focus:border-primary/50 focus:ring-4 focus:ring-primary/10"
+                                            className="h-14 w-full rounded-[10px] border border-border bg-surface px-4 text-base font-semibold text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
                                         />
                                         <MovieTagAutocomplete
                                             query={reviewMovieQuery.trim()}
@@ -848,7 +848,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         </div>
 
                         {imagePreview && (
-                            <div className="relative mt-4 overflow-hidden rounded-2xl border border-border bg-muted sm:ml-[3.25rem]">
+                            <div className="relative mt-4 overflow-hidden rounded-[14px] border border-border bg-muted sm:ml-[3.25rem]">
                                 <img src={imagePreview} alt="Post preview" className="max-h-[48vh] w-full object-contain" />
                                 <button
                                     type="button"
@@ -864,7 +864,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
 
                         {videoPreview && (
                             <div className="mt-4 sm:ml-[3.25rem]">
-                                <div className="relative overflow-hidden rounded-2xl border border-border bg-black">
+                                <div className="relative overflow-hidden rounded-[14px] border border-border bg-black">
                                     <video
                                         ref={videoRef}
                                         src={videoPreview}
@@ -897,7 +897,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                     )}
                                 </div>
 
-                                <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
+                                <div className="mt-3 rounded-[14px] border border-border bg-surface p-4">
                                     <div className="mb-4 flex items-center justify-between gap-3">
                                         <div>
                                             <p className="text-sm font-extrabold text-foreground">Choose clip</p>

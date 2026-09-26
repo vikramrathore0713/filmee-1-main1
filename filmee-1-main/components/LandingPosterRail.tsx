@@ -38,8 +38,8 @@ function PosterArtwork({
 
   if (hasError) {
     return (
-      <span className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#1b2536] to-[#0e1522] px-3 text-center text-[#aeb8c8]">
-        <Film className="h-7 w-7 text-[#8f83ff]" aria-hidden="true" />
+      <span className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#211e29] to-[#100f14] px-3 text-center text-[#aaa3b5]">
+        <Film className="h-7 w-7 text-[#b8a4ff]" aria-hidden="true" />
         <span className="line-clamp-2 text-[9px] font-bold uppercase tracking-[0.12em]">
           {movie.title}
         </span>
@@ -86,7 +86,7 @@ function FilmSequence({
           tabIndex={duplicate ? -1 : 0}
           onClick={(event) => onPosterClick(event, movie)}
           aria-label={duplicate ? undefined : `Open ${movie.title}`}
-          className="landing-poster-card group relative aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl bg-[#111827] text-left shadow-[0_16px_38px_rgba(0,0,0,0.34)] outline-none ring-1 ring-white/[0.1] transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(0,0,0,0.42)] focus-visible:ring-2 focus-visible:ring-[#9d93ff] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
+          className="landing-poster-card group relative aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-[0.9rem] bg-[#17151c] text-left shadow-[0_12px_28px_rgba(0,0,0,0.3)] outline-none ring-1 ring-white/[0.09] transition-[box-shadow,transform,ring-color] duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(0,0,0,0.4)] hover:ring-[#b8a4ff]/35 focus-visible:ring-2 focus-visible:ring-[#b8a4ff] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-[1.1rem] [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
         >
           <PosterArtwork
             movie={movie}
@@ -341,7 +341,7 @@ export function LandingPosterRail({
         onPointerCancel={finishPointerGesture}
         onWheel={() => startInteractionCooldown()}
         onScroll={normalizeLoopPosition}
-        className="no-scrollbar flex h-full w-full items-center overflow-x-auto overscroll-x-contain px-0.5 py-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-[#8f83ff]/70 lg:px-2 lg:py-4"
+        className="no-scrollbar flex h-full w-full items-center overflow-x-auto overscroll-x-contain px-0.5 py-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-[#b8a4ff]/70 lg:px-2 lg:py-4"
         style={{
           WebkitOverflowScrolling: "touch",
           touchAction: "pan-x pan-y pinch-zoom",
@@ -362,25 +362,25 @@ export function LandingPosterRail({
               <div
                 key={index}
                 aria-hidden="true"
-                className="landing-poster-card aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.045] shadow-[0_14px_34px_rgba(0,0,0,0.26)] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
+                className="landing-poster-card aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-[0.9rem] border border-white/[0.07] bg-white/[0.04] shadow-[0_12px_28px_rgba(0,0,0,0.24)] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-[1.1rem] [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
               >
                 <div className="h-full w-full animate-pulse bg-gradient-to-br from-white/[0.09] via-white/[0.035] to-transparent motion-reduce:animate-none" />
               </div>
             ))}
           </div>
         ) : (
-          <div className="flex h-full w-full items-center justify-center px-8 text-center text-sm font-semibold text-[#9aa6b8]">
+          <div className="flex h-full w-full items-center justify-center px-8 text-center text-sm font-semibold text-[#aaa3b5]">
             The movie showcase is taking a moment to load.
           </div>
         )}
       </div>
 
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-7 bg-gradient-to-r from-[#090f1b] via-[#090f1b]/55 to-transparent sm:w-10 lg:w-14"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-7 bg-gradient-to-r from-[#0b0a0f] via-[#0b0a0f]/55 to-transparent sm:w-10 lg:w-14"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-[#090f1b] via-[#090f1b]/55 to-transparent sm:w-10 lg:w-14"
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-[#0b0a0f] via-[#0b0a0f]/55 to-transparent sm:w-10 lg:w-14"
         aria-hidden="true"
       />
 

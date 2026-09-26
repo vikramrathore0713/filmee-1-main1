@@ -71,6 +71,7 @@ export function ReviewCard({
                 poster: review.moviePoster,
                 backdrop: review.movieBackdrop,
             }}
+            shareReview={review}
             isLiked={Boolean(currentUserId && review.likedBy?.includes(currentUserId))}
             isRetweeted={Boolean(currentUserId && review.repostedBy?.includes(currentUserId))}
             isRetweet={Boolean(review.isRetweet)}

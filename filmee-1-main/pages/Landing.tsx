@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, Clapperboard, Loader2, LogIn } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Logo } from "../components/Logo";
 import { LandingPosterRail } from "../components/LandingPosterRail";
@@ -91,20 +91,20 @@ export default function LandingPage() {
   return (
     <div
       data-landing-shell
-      className="dark relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[linear-gradient(145deg,#080d18_0%,#0b1220_52%,#080d18_100%)] text-[#f5f1e8]"
+      className="dark relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[#0b0a0f] text-[#f4efe5] selection:bg-[#b8a4ff]/30 selection:text-white"
     >
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(130,102,224,0.16)_0%,rgba(90,71,164,0.07)_38%,transparent_72%)] lg:hidden"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(184,164,255,0.14)_0%,rgba(126,102,190,0.05)_38%,transparent_72%)] lg:hidden"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_72%_45%,rgba(139,111,238,0.13)_0%,rgba(82,67,146,0.06)_33%,transparent_68%)] lg:block"
+        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_72%_40%,rgba(184,164,255,0.12)_0%,rgba(126,102,190,0.045)_34%,transparent_68%)] lg:block"
         aria-hidden="true"
       />
 
-      <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] bg-[#080d18]/40 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
+      <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] border-b border-white/[0.06] bg-[#0b0a0f]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
         <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
-          <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f5f1e8] sm:text-base [@media(max-height:540px)]:text-[15px]" />
+          <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f4efe5] sm:text-base [@media(max-height:540px)]:text-[15px]" />
         </div>
       </header>
 
@@ -121,16 +121,16 @@ export default function LandingPage() {
         >
           <div className="mb-3 flex items-center justify-center lg:mb-4 lg:justify-start [@media(max-height:620px)]:hidden">
             <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#b6c0d0] sm:text-[11px]">
-              Your social cinema club
+              A social cinema journal
             </p>
           </div>
 
-          <h1 id="landing-heading" className="landing-heading font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(4.75rem,5.7vw,6.5rem)] lg:leading-[0.9] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
+          <h1 id="landing-heading" className="landing-heading font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f4efe5] lg:text-[clamp(4.75rem,5.7vw,6.5rem)] lg:leading-[0.9] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
             Movies are better <span className="italic text-[#a99fff] lg:block">together.</span>
           </h1>
 
-          <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aeb8c8] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px] [@media(max-height:540px)]:!mt-1.5 [@media(max-height:540px)]:!text-xs [@media(max-height:540px)]:leading-4">
-            Social media meets movie lovers, share what you think, and find your people.
+          <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aaa3b5] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px] [@media(max-height:540px)]:!mt-1.5 [@media(max-height:540px)]:!text-xs [@media(max-height:540px)]:leading-4">
+            Keep a beautiful record of what you watch, share your point of view, and meet people with taste you trust.
           </p>
 
           <div className="mx-auto mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 lg:mx-0 lg:mt-8 lg:max-w-none lg:flex [@media(max-height:700px)]:mt-3 [@media(max-height:540px)]:!mt-2">
@@ -140,7 +140,7 @@ export default function LandingPage() {
               size="lg"
               disabled={checkingAuth}
               aria-busy={checkingAuth}
-              className="h-12 w-full rounded-full border border-[#f5f1e8] !bg-[#f5f1e8] px-3 text-xs font-extrabold !text-[#080d18] shadow-[0_14px_40px_rgba(0,0,0,0.24)] hover:!bg-white sm:h-14 sm:min-w-48 sm:px-6 sm:text-sm lg:w-auto [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
+              className="group h-12 w-full rounded-full border border-[#f4efe5] !bg-[#f4efe5] px-3 text-xs font-extrabold !text-[#0b0a0f] shadow-[0_10px_30px_rgba(0,0,0,0.2)] hover:!bg-white sm:h-14 sm:min-w-48 sm:px-6 sm:text-sm lg:w-auto [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
             >
               {checkingAuth ? (
                 <>
@@ -148,7 +148,7 @@ export default function LandingPage() {
                   Checking account
                 </>
               ) : (
-                "Create account"
+                <><span>Create account</span><ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></>
               )}
             </Button>
 
@@ -157,18 +157,18 @@ export default function LandingPage() {
               onClick={() => navigate("/login")}
               size="lg"
               variant="ghost"
-              className="h-12 w-full rounded-full border border-white/[0.12] bg-white/[0.025] px-3 text-xs font-bold !text-[#f5f1e8] hover:border-white/25 hover:bg-white/[0.07] sm:h-14 sm:w-auto sm:px-6 sm:text-sm [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
+              className="h-12 w-full rounded-full border border-white/[0.12] bg-white/[0.025] px-3 text-xs font-bold !text-[#f4efe5] hover:border-[#b8a4ff]/45 hover:bg-[#b8a4ff]/[0.08] sm:h-14 sm:w-auto sm:px-6 sm:text-sm [@media(max-height:700px)]:h-11 [@media(max-height:540px)]:h-10"
             >
-              Sign in
+              <LogIn className="mr-2 h-4 w-4 text-[#b8a4ff]" aria-hidden="true" /> Sign in
             </Button>
           </div>
 
           <button
             type="button"
             onClick={() => navigate('/search')}
-            className="mx-auto mt-3 hidden min-h-11 rounded-full px-4 text-xs font-bold text-[#c8d0dc] underline decoration-white/25 underline-offset-4 hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a99fff] sm:block lg:mx-0 lg:px-0 [@media(max-height:540px)]:hidden"
+            className="mx-auto mt-3 hidden min-h-11 items-center rounded-full px-4 text-xs font-semibold text-[#aaa3b5] hover:text-[#f4efe5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8a4ff] sm:inline-flex lg:mx-0 lg:px-1 [@media(max-height:540px)]:hidden"
           >
-            Browse films before joining
+            <Clapperboard className="mr-2 h-4 w-4 text-[#b8a4ff]" aria-hidden="true" /> Browse films before joining
           </button>
 
         </motion.section>

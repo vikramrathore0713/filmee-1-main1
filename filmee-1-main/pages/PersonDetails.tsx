@@ -43,8 +43,8 @@ export default function PersonDetails() {
 
     if (loading) {
         return (
-            <div className="flex min-h-dvh items-center justify-center bg-background">
-                <div className="h-12 w-12 animate-spin rounded-full border-2 border-primary/20 border-t-primary"></div>
+            <div className="flex min-h-dvh items-center justify-center bg-background" role="status" aria-label="Loading person details">
+                <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary/20 border-t-primary motion-reduce:animate-none" />
             </div>
         );
     }
@@ -52,16 +52,16 @@ export default function PersonDetails() {
     if (error) {
         return (
             <div className="flex min-h-dvh items-center justify-center bg-background p-4">
-                <div className="cinema-card flex max-w-sm flex-col items-center p-7 text-center">
-                    <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
-                    <h2 className="mb-2 text-xl font-bold text-foreground">Unable to load details</h2>
-                    <p className="mb-6 text-muted-foreground">We couldn't connect to the movie database.</p>
-                    <Button onClick={() => window.location.reload()} className="gap-2 bg-red-600 hover:bg-red-700 text-white">
-                        <RefreshCw className="w-4 h-4" />
+                <div className="flex max-w-sm flex-col items-center border-y border-border px-5 py-10 text-center">
+                    <span className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-destructive/10 text-destructive"><AlertCircle className="h-5 w-5" /></span>
+                    <h2 className="mb-2 text-xl font-extrabold text-foreground">Unable to load details</h2>
+                    <p className="mb-6 text-sm leading-6 text-muted-foreground">We couldn't connect to the movie database.</p>
+                    <Button onClick={() => window.location.reload()} className="min-h-11 gap-2 rounded-xl px-5">
+                        <RefreshCw className="h-4 w-4" />
                         Retry
                     </Button>
-                    <Button variant="ghost" onClick={() => navigateBackOrHome(navigate)} className="mt-2">
-                        Go Back
+                    <Button variant="ghost" onClick={() => navigateBackOrHome(navigate)} className="mt-2 min-h-11 rounded-xl">
+                        Go back
                     </Button>
                 </div>
             </div>
@@ -86,39 +86,39 @@ export default function PersonDetails() {
     return (
         <div className="min-h-dvh bg-background pb-24 text-foreground">
             {/* Header / Cover */}
-            <div className="relative h-64 overflow-hidden bg-black md:h-80">
+            <div className="relative h-60 overflow-hidden bg-[#09090b] sm:h-72 md:h-80">
                 {knownFor[0]?.backdrop_path && (
                     <img
                         src={`${TMDB_BACKDROP_BASE}${knownFor[0].backdrop_path}`}
-                        className="h-full w-full object-cover opacity-45"
-                        alt="Backdrop"
+                        className="h-full w-full object-cover opacity-55"
+                        alt=""
                     />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-background via-black/30 to-black/35" />
-                <div className="absolute top-0 left-0 w-full p-4 z-10">
+                <div className="absolute inset-0 bg-gradient-to-t from-background via-black/25 to-black/45" />
+                <div className="absolute left-0 top-0 z-10 w-full p-3 pt-[calc(.75rem+env(safe-area-inset-top))] sm:p-5">
                     <Button
                         variant="ghost"
                         size="icon"
                         aria-label="Go back"
-                        className="border border-white/10 bg-black/35 text-white hover:bg-black/60"
+                        className="h-11 w-11 rounded-full border border-white/15 bg-black/45 text-white shadow-none backdrop-blur-md hover:bg-black/65"
                         onClick={() => navigateBackOrHome(navigate)}
                     >
-                        <ArrowLeft className="w-6 h-6" />
+                        <ArrowLeft className="h-5 w-5" />
                     </Button>
                 </div>
             </div>
 
-            <div className="relative z-10 mx-auto -mt-32 max-w-5xl px-5 md:px-10">
-                <div className="flex flex-col md:flex-row gap-8 md:gap-12">
+            <div className="relative z-10 mx-auto -mt-24 max-w-5xl px-5 sm:-mt-28 md:-mt-32 md:px-10">
+                <div className="flex flex-col gap-7 md:flex-row md:gap-10">
 
                     {/* Profile Image */}
                     <div className="shrink-0">
-                        <div className="poster-depth h-72 w-48 overflow-hidden rounded-2xl border border-border bg-muted md:h-96 md:w-64">
+                        <div className="aspect-[2/3] w-40 overflow-hidden rounded-xl border border-white/15 bg-muted shadow-[0_16px_40px_rgba(0,0,0,.18)] sm:w-48 md:w-56">
                             {details.profile_path ? (
                                 <img
                                     src={`${TMDB_IMAGE_BASE}${details.profile_path}`}
                                     alt={details.name}
-                                    className="w-full h-full object-cover"
+                                    className="h-full w-full object-cover"
                                 />
                             ) : (
                                 <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground">
@@ -130,18 +130,19 @@ export default function PersonDetails() {
 
                     {/* Info */}
                     <div className="flex-1 pt-4 md:pt-36">
-                        <h1 className="mb-4 text-4xl font-black text-foreground md:text-5xl">{details.name}</h1>
+                        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Person</p>
+                        <h1 className="mb-4 text-4xl font-black tracking-[-0.045em] text-foreground md:text-5xl">{details.name}</h1>
 
-                        <div className="mb-6 flex flex-wrap gap-4 text-sm text-muted-foreground">
+                        <div className="mb-7 flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
                             {details.birthday && (
                                 <div className="flex items-center gap-1.5">
-                                    <Calendar className="w-4 h-4" />
+                                    <Calendar className="h-4 w-4" aria-hidden="true" />
                                     <span>{details.birthday}</span>
                                 </div>
                             )}
                             {details.place_of_birth && (
                                 <div className="flex items-center gap-1.5">
-                                    <MapPin className="w-4 h-4" />
+                                    <MapPin className="h-4 w-4" aria-hidden="true" />
                                     <span>{details.place_of_birth}</span>
                                 </div>
                             )}
@@ -154,8 +155,8 @@ export default function PersonDetails() {
 
                         {details.biography && (
                             <div className="prose prose-slate max-w-none">
-                                <h3 className="mb-2 text-xl font-bold text-foreground">Biography</h3>
-                                <p className="whitespace-pre-line text-base leading-relaxed text-muted-foreground md:text-lg">
+                                <h2 className="mb-2 text-lg font-extrabold tracking-[-0.02em] text-foreground">Biography</h2>
+                                <p className="max-w-3xl whitespace-pre-line text-[15px] leading-7 text-foreground/80 md:text-base">
                                     {details.biography || "No biography available."}
                                 </p>
                             </div>
@@ -163,26 +164,27 @@ export default function PersonDetails() {
                     </div>
                 </div>
 
-                <div className="mt-16 space-y-12">
+                <div className="mt-14 space-y-14">
                     {/* Known For */}
                     {knownFor.length > 0 && (
                         <section>
-                            <h3 className="mb-6 flex items-center gap-2 text-2xl font-bold text-foreground">
-                                <Star className="w-6 h-6 text-yellow-500 fill-yellow-500" /> Known For
-                            </h3>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                            <div className="mb-5 flex items-center justify-between border-b border-border pb-3">
+                                <h2 className="text-2xl font-extrabold tracking-[-0.035em] text-foreground">Known for</h2>
+                                <Star className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                                 {knownFor.map((item: any) => (
                                     <Link
                                         key={item.id}
                                         to={`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
                                         className="pressable group w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                                     >
-                                        <div className="poster-depth mb-3 aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted">
+                                        <div className="mb-3 aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted shadow-[0_8px_24px_rgba(0,0,0,.08)] transition-transform duration-200 group-hover:-translate-y-0.5">
                                             {item.poster_path ? (
                                                 <img
                                                     src={`${TMDB_IMAGE_BASE}${item.poster_path}`}
                                                     alt={item.title || item.name}
-                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                                                 />
                                             ) : (
                                                 <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
@@ -205,8 +207,8 @@ export default function PersonDetails() {
                     {/* Full Filmography */}
                     {filmography.length > 0 && (
                         <section>
-                            <h3 className="mb-6 text-2xl font-bold text-foreground">Full filmography <span className="text-muted-foreground">({filmography.length})</span></h3>
-                            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                            <h2 className="mb-5 text-2xl font-extrabold tracking-[-0.035em] text-foreground">Filmography <span className="text-base font-semibold text-muted-foreground">{filmography.length}</span></h2>
+                            <div className="overflow-hidden border-y border-border">
                                 <div className="divide-y divide-border">
                                     {filmography.map((item: any, index: number) => {
                                         const year = (item.release_date || item.first_air_date || "").split('-')[0];
@@ -214,11 +216,11 @@ export default function PersonDetails() {
                                             <Link
                                                 key={`${item.id}-${index}`}
                                                 to={`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
-                                                className="pressable flex w-full items-center gap-4 p-4 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:gap-6"
+                                                className="pressable flex min-h-16 w-full items-center gap-4 px-1 py-3 text-left hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:gap-6 sm:px-2"
                                             >
-                                                <span className="w-14 text-center font-bold tabular-nums text-muted-foreground sm:w-16">{year || "—"}</span>
+                                                <span className="w-12 text-left text-sm font-bold tabular-nums text-muted-foreground sm:w-14">{year || "—"}</span>
                                                 <div className="flex-1">
-                                                    <p className="text-base font-bold text-foreground sm:text-lg">{item.title || item.name}</p>
+                                                    <p className="text-sm font-bold text-foreground sm:text-base">{item.title || item.name}</p>
                                                     <div className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
                                                         {item.media_type === 'tv' ? <Tv className="w-4 h-4" /> : <Film className="w-4 h-4" />}
                                                         <span>{item.character ? `as ${item.character}` : item.job}</span>

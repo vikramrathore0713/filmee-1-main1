@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
         return (
             <main className="safe-screen relative grid min-h-dvh place-items-center overflow-hidden bg-[#080d18] px-5 text-white">
                 <div className="pointer-events-none absolute -left-28 top-[-8rem] h-72 w-72 rounded-full bg-violet-600/15 blur-3xl" aria-hidden="true" />
-                <div className="pointer-events-none absolute -right-28 bottom-[-9rem] h-80 w-80 rounded-full bg-cyan-500/10 blur-3xl" aria-hidden="true" />
+                <div className="pointer-events-none absolute -right-28 bottom-[-9rem] h-80 w-80 rounded-full bg-primary/10 blur-3xl" aria-hidden="true" />
 
                 <section className="relative w-full max-w-md rounded-[1.5rem] border border-white/10 bg-[#101827]/95 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] sm:p-8" aria-labelledby="recovery-title">
                     <Logo size="h-9" className="text-base text-white" />

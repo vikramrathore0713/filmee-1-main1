@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { LiquidNavigation } from './LiquidNavigation';
-import { TweetButton } from './TweetButton';
 import { mockDb } from '../mockDb';
 import { ReleaseNotificationModal } from './ReleaseNotificationModal';
 import { Movie } from '../types';
@@ -104,20 +103,12 @@ export const Layout = () => {
     const { user } = useAuth();
     const { isOnline, reconnectedAt } = useNetwork();
     const location = useLocation();
-    const navigate = useNavigate();
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
     const [outletVersion, setOutletVersion] = useState(0);
     const isImmersiveReview = /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
     const addDetailNavigationInset = Boolean(
         showNavigation && /^\/(?:movie|tv|person)\/[^/]+$/.test(location.pathname),
-    );
-    const showGlobalCompose = Boolean(
-        showNavigation
-        && location.pathname !== '/home'
-        && location.pathname !== '/compose'
-        && location.pathname !== '/review'
-        && !location.pathname.startsWith('/review/'),
     );
     const isStandalone = isStandaloneDisplayMode();
 
@@ -224,7 +215,6 @@ export const Layout = () => {
                 <Outlet key={outletVersion} />
             </div>
             {showNavigation && <LiquidNavigation />}
-            {showGlobalCompose && <TweetButton onClick={() => navigate('/compose')} />}
 
             {releaseNotificationMovie && (
                 <ReleaseNotificationModal

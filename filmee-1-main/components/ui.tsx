@@ -146,24 +146,24 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "default", ...props }, ref) => {
     const variants = {
-      default: "border border-primary/90 bg-primary text-primary-foreground shadow-[0_6px_18px_color-mix(in_srgb,var(--primary)_18%,transparent)] hover:bg-primary/90",
-      destructive: "border border-red-400/25 bg-red-500 text-white shadow-[0_6px_18px_rgba(239,68,68,0.16)] hover:bg-red-500/90",
+      default: "border border-primary/90 bg-primary text-primary-foreground shadow-none hover:bg-primary/90",
+      destructive: "border border-red-400/25 bg-red-500 text-white shadow-none hover:bg-red-500/90",
       outline: "border border-border/90 bg-surface text-foreground shadow-none hover:border-foreground/15 hover:bg-muted/70",
       secondary: "border border-transparent bg-muted/80 text-foreground shadow-none hover:bg-muted",
       ghost: "border border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-muted/70 hover:text-foreground",
       link: "text-primary underline-offset-4 hover:underline",
-      primary: "border border-primary/90 bg-primary text-primary-foreground shadow-[0_6px_18px_color-mix(in_srgb,var(--primary)_18%,transparent)] hover:bg-primary/90",
+      primary: "border border-primary/90 bg-primary text-primary-foreground shadow-none hover:bg-primary/90",
     };
     const sizes = {
       default: "h-11 px-4 py-2",
-      sm: "h-9 rounded-xl px-3.5",
-      lg: "h-12 rounded-xl px-7",
-      icon: "h-11 w-11 rounded-full",
+      sm: "h-9 rounded-[10px] px-3.5",
+      lg: "h-12 rounded-[10px] px-7",
+      icon: "h-11 w-11 rounded-[10px]",
     };
     return (
       <button
         className={cn(
-          "pressable inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold tracking-[-0.01em] ring-offset-background focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+          "pressable inline-flex items-center justify-center whitespace-nowrap rounded-[10px] text-sm font-semibold tracking-[-0.01em] ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
           variants[variant],
           sizes[size],
           className
@@ -231,7 +231,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
       <input
         type={type}
         className={cn(
-          "flex h-11 w-full rounded-xl border border-border bg-surface px-4 py-2 text-base text-foreground shadow-sm ring-offset-background transition-[border-color,box-shadow,background-color] duration-150 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground/70 focus-visible:border-primary/55 focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full rounded-[10px] border border-border bg-surface px-4 py-2 text-base text-foreground shadow-none ring-offset-background transition-[border-color,box-shadow,background-color] duration-150 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground/70 focus-visible:border-primary/55 focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}
@@ -248,7 +248,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
     return (
       <textarea
         className={cn(
-          "flex min-h-[96px] w-full rounded-xl border border-border bg-surface px-4 py-3 text-base text-foreground shadow-sm ring-offset-background transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted-foreground/70 focus-visible:border-primary/55 focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex min-h-[96px] w-full rounded-[10px] border border-border bg-surface px-4 py-3 text-base text-foreground shadow-none ring-offset-background transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted-foreground/70 focus-visible:border-primary/55 focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}

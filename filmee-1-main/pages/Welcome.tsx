@@ -72,39 +72,39 @@ export default function Welcome() {
             </section>
 
             {/* Right Side - Actions */}
-            <main className="flex min-h-0 flex-1 items-center border-t border-slate-700/70 bg-[#080d18] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[clamp(1.25rem,3vh,3rem)] sm:px-9 md:min-h-dvh md:border-l md:border-t-0 md:px-12 lg:px-16">
+            <main className="flex min-h-0 flex-1 items-center border-t border-white/10 bg-[#0b0a0f] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[clamp(1.25rem,3vh,3rem)] sm:px-9 md:min-h-dvh md:border-l md:border-t-0 md:px-12 lg:px-16">
                 <motion.div
                     initial={{ opacity: 0, x: 10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.45, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
                     className="mx-auto w-full max-w-md"
                 >
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:text-[11px]">Start here</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#aaa3ae] sm:text-[11px]">Start here</p>
                     <h1 className="mt-2 text-[clamp(2.1rem,5vw,3.5rem)] font-bold leading-[1.03] tracking-[-0.045em] text-white sm:mt-3">
                         Make your watching count.
                     </h1>
-                    <p className="mt-3 text-[clamp(0.8rem,1.4vw,1rem)] leading-5 text-slate-400 sm:mt-4 sm:leading-6">
+                    <p className="mt-3 text-[clamp(0.8rem,1.4vw,1rem)] leading-5 text-[#aaa3ae] sm:mt-4 sm:leading-6">
                         Create a record of the films you love, dislike, recommend, and keep thinking about.
                     </p>
 
-                    <ol className="mt-6 border-y border-slate-700/70 text-sm text-slate-300 [@media(max-height:720px)]:hidden md:mt-7">
+                    <ol className="mt-6 border-y border-white/10 text-sm text-white/70 [@media(max-height:720px)]:hidden md:mt-7">
                         {['Log what you watch', 'Write honest reviews', 'Follow people with good taste'].map((item, index) => (
-                            <li key={item} className="flex items-center gap-4 border-b border-slate-700/70 py-2.5 last:border-b-0 md:py-3">
-                                <span className="w-5 text-xs tabular-nums text-slate-500">0{index + 1}</span>
+                            <li key={item} className="flex items-center gap-4 border-b border-white/10 py-2.5 last:border-b-0 md:py-3">
+                                <span className="w-5 text-xs tabular-nums text-white/35">0{index + 1}</span>
                                 {item}
                             </li>
                         ))}
                     </ol>
 
                     <div className="mt-5 space-y-2.5 md:mt-7">
-                        <Button onClick={() => navigate('/signup')} className="group h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold text-white hover:brightness-110 md:h-12">
+                        <Button onClick={() => navigate('/signup')} className="group h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold text-white shadow-none hover:!bg-[#9b7fd0] md:h-12">
                             Create an account
                             <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                         </Button>
                         <button
                             type="button"
                             onClick={() => navigate('/login')}
-                            className="pressable inline-flex h-11 w-full items-center justify-center rounded-xl border border-slate-500/80 bg-[#17243c] text-sm font-bold text-white shadow-[0_10px_30px_rgba(3,8,20,0.32)] transition-colors hover:border-blue-300/70 hover:bg-[#213354] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/25 md:h-12"
+                            className="pressable inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#a78bda]/70 bg-[#8d72c2] text-sm font-bold text-white transition-colors hover:bg-[#9b7fd0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8a4ff]/30 md:h-12"
                         >
                             Sign in
                         </button>

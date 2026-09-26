@@ -9,6 +9,7 @@ import {
 } from "./CustomIcons";
 import { mockDb } from "../mockDb";
 import { homeFeedStore } from "../utils/homeFeedStore";
+import { Plus } from "lucide-react";
 
 interface NavigationItem {
     path: string;
@@ -16,6 +17,8 @@ interface NavigationItem {
     label: string;
     badge?: number;
 }
+
+const CreateIcon = ({ className }: IconProps) => <Plus className={className} strokeWidth={2.5} />;
 
 export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const location = useLocation();
@@ -58,6 +61,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
         { path: "/popular", icon: VideoIcon, label: "Popular" },
+        { path: "/compose", icon: CreateIcon, label: "Create" },
         { path: "/notifications", icon: NotificationIcon, label: "Notifications", badge: unreadCount },
         { path: "/profile", icon: ProfileIcon, label: "Profile" },
     ], [unreadCount]);
@@ -110,7 +114,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                                     aria-hidden="true"
                                 />
                             )}
-                            <span className={`relative grid h-8 w-10 place-items-center rounded-xl transition-colors ${isActive ? 'bg-primary/[0.09]' : 'group-hover:bg-muted/60'} lg:h-9 lg:w-10`}>
+                            <span className={`relative grid h-8 w-10 place-items-center transition-colors ${item.path === '/compose' ? 'text-primary' : ''} lg:h-9 lg:w-10`}>
                                 <Icon className="h-[1.42rem] w-[1.42rem]" active={isActive} />
                                 {!!item.badge && (
                                     <span

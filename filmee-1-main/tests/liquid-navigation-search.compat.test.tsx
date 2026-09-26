@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -35,7 +35,7 @@ describe('primary navigation density', () => {
         navigationMocks.subscribeToUnreadNotificationCount.mockReset();
     });
 
-    it('keeps the persistent bar to the four essential destinations', () => {
+    it('keeps the persistent bar to the five essential destinations', () => {
         render(
             <MemoryRouter initialEntries={['/home']}>
                 <LiquidNavigation />
@@ -51,11 +51,15 @@ describe('primary navigation density', () => {
         expect(labels).toEqual([
             'Home',
             'Popular',
+            'Create',
             'Notifications',
             'Profile',
         ]);
         expect(within(navigation).getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
         expect(within(navigation).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
         expect(screen.getByLabelText('Current path')).toHaveTextContent('/home');
+
+        fireEvent.click(within(navigation).getByRole('button', { name: 'Create' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/compose');
     });
 });

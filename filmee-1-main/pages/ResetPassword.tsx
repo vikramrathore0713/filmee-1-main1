@@ -107,7 +107,7 @@ export default function ResetPassword() {
                             <p className="mt-3 text-sm leading-5 text-slate-400">
                                 You can now sign in with your new password. We’ll redirect you shortly.
                             </p>
-                            <Button onClick={() => navigate('/login')} className="mt-6 h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold text-white hover:brightness-110">Continue to sign in</Button>
+                <Button onClick={() => navigate('/login')} className="mt-6 h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold text-white shadow-none hover:!bg-[#9b7fd0]">Continue to sign in</Button>
                         </div>
                     ) : (
                         <>
@@ -122,11 +122,11 @@ export default function ResetPassword() {
                                         <label htmlFor="new-password" className="text-xs font-semibold text-slate-300">New password</label>
                                         <span className="text-[11px] text-slate-500">6+ characters</span>
                                     </div>
-                                    <Input id="new-password" type="password" autoComplete="new-password" placeholder="Enter a new password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                                    <Input id="new-password" type="password" autoComplete="new-password" placeholder="Enter a new password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] text-base text-white placeholder:text-white/30" required />
                                 </div>
                                 <div className="space-y-2">
                                     <label htmlFor="confirm-password" className="block text-xs font-semibold text-slate-300">Confirm password</label>
-                                    <Input id="confirm-password" type="password" autoComplete="new-password" placeholder="Enter it again" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                                    <Input id="confirm-password" type="password" autoComplete="new-password" placeholder="Enter it again" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] text-base text-white placeholder:text-white/30" required />
                                 </div>
 
                                 {error && (
@@ -136,7 +136,7 @@ export default function ResetPassword() {
                                     </div>
                                 )}
 
-                                <Button type="submit" className="h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold text-white hover:brightness-110" disabled={isLoading || !!error && error.includes("Invalid or missing")} aria-busy={isLoading}>
+                                <Button type="submit" className="h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold text-white shadow-none hover:!bg-[#9b7fd0]" disabled={isLoading || !!error && error.includes("Invalid or missing")} aria-busy={isLoading}>
                                     {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                                     {isLoading ? "Updating" : "Update password"}
                                 </Button>

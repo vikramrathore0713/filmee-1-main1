@@ -67,7 +67,7 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
                 <button
                     key={`mention-${keyIndex++}`}
                     type="button"
-                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-medium text-blue-400 hover:text-blue-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-semibold text-primary hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/profile/${username}`);
@@ -92,7 +92,7 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
                 <button
                     key={`movie-${keyIndex++}`}
                     type="button"
-                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-medium text-cyan-400 hover:text-cyan-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline rounded-sm border-0 bg-transparent p-0 align-baseline font-semibold text-primary hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/${movie.media_type}/${movie.id}`);

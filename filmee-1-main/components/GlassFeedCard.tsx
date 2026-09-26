@@ -1,15 +1,16 @@
 import React from 'react';
-import { Heart, MessageCircle, Repeat2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
+import { Heart, MessageCircle, Repeat2, Share2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
 import { VerificationBadge } from './VerificationBadge';
 import { ImageWithFallback } from './ImageWithFallback';
+import { ReviewShareSheet } from './ReviewShareSheet';
 
 import { ReportModal } from './ReportModal';
 import { ExpandableText } from './ExpandableText';
 import { mockDb } from '../mockDb';
-import { MovieTag } from '../types';
+import type { MovieTag, Review } from '../types';
 import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
@@ -48,6 +49,7 @@ interface GlassFeedCardProps {
     retweetedBy?: string;  // Name of retweeter
     isSpoiler?: boolean;   // Added isSpoiler prop
     movieTags?: MovieTag[]; // Tagged movies in text (for dialogs)
+    shareReview?: Review; // Reviews can export a shareable card directly from the feed
     // Prediction-specific props
     isPrediction?: boolean;
     predictionMovie?: {
@@ -90,6 +92,7 @@ export function GlassFeedCard({
     onClick,
     isSpoiler,
     movieTags,
+    shareReview,
     isPrediction,
     predictionMovie
 }: GlassFeedCardProps) {
@@ -98,6 +101,7 @@ export function GlassFeedCard({
     const [isMuted, setIsMuted] = React.useState(true);
     const [isVideoModalOpen, setIsVideoModalOpen] = React.useState(false);
     const [isReportModalOpen, setIsReportModalOpen] = React.useState(false);
+    const [isShareOpen, setIsShareOpen] = React.useState(false);
     const [isRevealed, setIsRevealed] = React.useState(false);
     const [likeBurstKey, setLikeBurstKey] = React.useState(0);
     const [isLikePending, setIsLikePending] = React.useState(false);
@@ -533,7 +537,7 @@ export function GlassFeedCard({
                     </div>
 
                     {/* Actions */}
-                    <div className="mt-2 grid grid-cols-3 gap-1 pl-14 text-muted-foreground">
+                    <div className={`mt-2.5 grid ${shareReview ? 'grid-cols-4' : 'grid-cols-3'} gap-1 pl-12 text-muted-foreground sm:pl-14`} aria-label="Post actions">
                         <motion.button
                             type="button"
                             aria-label={`Comment. ${stats.comments} comments`}
@@ -541,17 +545,17 @@ export function GlassFeedCard({
                             disabled={!onComment}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                             transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className="group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-cyan-700/[0.06] hover:text-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-700/55 disabled:cursor-default disabled:opacity-50 dark:hover:bg-cinema-cyan/[0.06] dark:hover:text-cinema-cyan dark:focus-visible:ring-cinema-cyan/60"
+                            className="group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45"
                         >
-                            <span className="flex h-9 w-9 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px group-hover/action:bg-cyan-700/[0.1] dark:group-hover/action:bg-cinema-cyan/[0.09]">
-                                <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 group-hover/action:-translate-y-px">
+                                <MessageCircle className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
                             </span>
                             <motion.span
                                 key={`comments-${stats.comments}`}
                                 initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                 animate={{ y: 0, opacity: 1 }}
                                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-semibold tabular-nums"
+                                className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
                             >
                                 {stats.comments}
                             </motion.span>
@@ -572,9 +576,9 @@ export function GlassFeedCard({
                                     disabled={!onRetweet || isRetweetPending}
                                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                                     transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                                    className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-emerald-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-emerald-400/60 ${displayIsRetweeted ? 'bg-emerald-700/[0.06] text-emerald-700 dark:bg-emerald-400/[0.06] dark:text-emerald-400' : 'text-muted-foreground hover:bg-emerald-700/[0.06] hover:text-emerald-700 dark:hover:bg-emerald-400/[0.06] dark:hover:text-emerald-400'}`}
+                                    className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45 ${displayIsRetweeted ? 'text-emerald-700 hover:bg-emerald-700/[0.07] dark:text-emerald-400 dark:hover:bg-emerald-400/[0.07]' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'}`}
                                 >
-                                    <span className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${displayIsRetweeted ? 'bg-emerald-700/[0.12] dark:bg-emerald-400/[0.11]' : 'group-hover/action:bg-emerald-700/[0.1] dark:group-hover/action:bg-emerald-400/[0.09]'}`}>
+                                    <span className={`flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px ${displayIsRetweeted ? 'bg-emerald-700/[0.1] dark:bg-emerald-400/[0.1]' : ''}`}>
                                         <motion.span
                                             initial={false}
                                             animate={shouldReduceMotion || !displayIsRetweeted
@@ -582,7 +586,7 @@ export function GlassFeedCard({
                                                 : { rotate: [0, -7, 8, 0], scale: [1, 1.08, 1] }}
                                             transition={{ duration: 0.24, ease: 'easeOut' }}
                                         >
-                                            <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                                            <Repeat2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
                                         </motion.span>
                                     </span>
                                     <motion.span
@@ -590,7 +594,7 @@ export function GlassFeedCard({
                                         initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                         animate={{ y: 0, opacity: 1 }}
                                         transition={{ duration: 0.16, ease: 'easeOut' }}
-                                        className="min-w-4 text-center text-xs font-semibold tabular-nums"
+                                        className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
                                     >
                                         {displayRetweets}
                                     </motion.span>
@@ -611,9 +615,9 @@ export function GlassFeedCard({
                             disabled={!onLike || isLikePending}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                             transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-rose-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-rose-400/60 ${isLiked ? 'bg-rose-700/[0.06] text-rose-700 dark:bg-rose-400/[0.06] dark:text-rose-400' : 'text-muted-foreground hover:bg-rose-700/[0.06] hover:text-rose-700 dark:hover:bg-rose-400/[0.06] dark:hover:text-rose-400'}`}
+                            className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45 ${isLiked ? 'text-rose-700 hover:bg-rose-700/[0.07] dark:text-rose-400 dark:hover:bg-rose-400/[0.07]' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'}`}
                         >
-                            <span className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${isLiked ? 'bg-rose-700/[0.12] dark:bg-rose-400/[0.11]' : 'group-hover/action:bg-rose-700/[0.1] dark:group-hover/action:bg-rose-400/[0.09]'}`}>
+                            <span className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px ${isLiked ? 'bg-rose-700/[0.1] dark:bg-rose-400/[0.1]' : ''}`}>
                                 {likeBurstKey > 0 && (
                                     <motion.span
                                         key={likeBurstKey}
@@ -632,7 +636,7 @@ export function GlassFeedCard({
                                         : { scale: [1, 1.2, 0.96, 1] }}
                                     transition={{ duration: 0.25, ease: 'easeOut' }}
                                 >
-                                    <Heart className={`h-[18px] w-[18px] transition-[fill] duration-150 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
+                                    <Heart className={`h-[18px] w-[18px] transition-[fill] duration-150 ${isLiked ? 'fill-current' : ''}`} strokeWidth={1.85} aria-hidden="true" />
                                 </motion.span>
                             </span>
                             <motion.span
@@ -640,11 +644,29 @@ export function GlassFeedCard({
                                 initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                 animate={{ y: 0, opacity: 1 }}
                                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-semibold tabular-nums"
+                                className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
                             >
                                 {stats.likes}
                             </motion.span>
                         </motion.button>
+
+                        {shareReview && (
+                            <motion.button
+                                type="button"
+                                aria-label="Share review card"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setIsShareOpen(true);
+                                }}
+                                whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                                transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
+                                className="group/action flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/55"
+                            >
+                                <span className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 group-hover/action:-translate-y-px">
+                                    <Share2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                                </span>
+                            </motion.button>
+                        )}
 
                     </div>
                 </div>
@@ -665,6 +687,14 @@ export function GlassFeedCard({
                 onClose={() => setIsReportModalOpen(false)}
                 onSubmit={handleReport}
             />
+            {shareReview && (
+                <ReviewShareSheet
+                    isOpen={isShareOpen}
+                    onClose={() => setIsShareOpen(false)}
+                    review={shareReview}
+                    isSpoilerRevealed={!shareReview.isSpoiler || isRevealed}
+                />
+            )}
         </>
     );
 }

@@ -125,7 +125,7 @@ export function ConversationComposer({
             backdropClassName="conversation-composer-backdrop"
             fullScreen
         >
-            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-xl sm:rounded-2xl sm:border">
+            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-xl sm:rounded-[18px] sm:border">
                 <header className="conversation-composer-header relative flex shrink-0 items-center gap-2 border-b border-border/80 bg-card/95 backdrop-blur-xl">
                     <Button
                         type="button"
@@ -133,7 +133,7 @@ export function ConversationComposer({
                         size="icon"
                         onClick={closeAndRestoreFocus}
                         aria-label="Close reply composer"
-                        className="z-10 h-11 w-11 shrink-0 rounded-full text-foreground"
+                        className="z-10 h-11 w-11 shrink-0 rounded-[10px] text-foreground"
                     >
                         <X className="h-5 w-5" aria-hidden="true" />
                     </Button>
@@ -143,7 +143,7 @@ export function ConversationComposer({
                         form="conversation-reply-form"
                         disabled={!text.trim() || isPosting}
                         aria-label={isPosting ? 'Posting reply' : 'Reply'}
-                        className="h-10 min-w-[4.75rem] shrink-0 rounded-full px-4 font-extrabold"
+                        className="h-10 min-w-[4.75rem] shrink-0 rounded-[10px] px-4 font-extrabold"
                     >
                         {isPosting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : 'Reply'}
                     </Button>

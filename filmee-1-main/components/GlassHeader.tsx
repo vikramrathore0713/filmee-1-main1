@@ -87,7 +87,7 @@ export function GlassHeader({
                 <button
                     type="button"
                     onClick={() => navigate("/home")}
-                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl p-1 text-foreground transition-[opacity,transform] duration-150 hover:opacity-75 active:scale-[0.96]"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] p-1 text-foreground transition-[opacity,transform] duration-150 hover:opacity-75 active:scale-[0.96]"
                     aria-label="Go to Filmee home"
                 >
                     <span className="md:hidden"><Logo size="h-8" compact /></span>
@@ -112,7 +112,7 @@ export function GlassHeader({
                                 aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
                                 aria-label="Search titles, or type at sign before a person or member"
                                 placeholder="Search titles or @people"
-                                className="h-11 w-full rounded-xl border-border/70 bg-surface/80 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-[border-color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground/80 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-4 focus-visible:ring-primary/[0.08] sm:text-sm"
+                                className="h-11 w-full rounded-[10px] border-border/70 bg-surface/80 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-[border-color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground/80 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-2 focus-visible:ring-primary/[0.14] sm:text-sm"
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
@@ -140,7 +140,7 @@ export function GlassHeader({
                                 <button
                                     type="button"
                                     onClick={clearAllResults}
-                                    className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
+                                    className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
                                     aria-label="Clear search"
                                 >
                                     <CloseIcon className="h-4 w-4" />
@@ -151,7 +151,7 @@ export function GlassHeader({
                         {hasResults && (
                             <div
                                 id="global-search-suggestions"
-                                className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-2xl border border-border bg-popover p-2 shadow-[0_18px_50px_rgba(0,0,0,0.22)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
+                                className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[18px] border border-border bg-popover p-2 shadow-[0_18px_50px_rgba(0,0,0,0.22)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
                                 role="listbox"
                                 aria-label="Search suggestions"
                             >
@@ -166,7 +166,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${index}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === index}
-                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === index ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === index ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(index)}
                                                     onClick={() => handleUserClick(user)}
                                                 >
@@ -198,7 +198,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${optionIndex}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === optionIndex}
-                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleCelebrityClick(celebrity)}
                                                 >
@@ -231,7 +231,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${optionIndex}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === optionIndex}
-                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleMovieClick({
                                                         ...movie,
@@ -261,7 +261,7 @@ export function GlassHeader({
                 )}
 
                 {actionButton && (
-                    <div className={`${performSearch ? "" : "ml-auto"} shrink-0 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-full [&>button]:!border-transparent [&>button]:!bg-transparent [&>button]:!text-muted-foreground [&>button:hover]:!bg-muted [&>button:hover]:!text-foreground`}>
+                    <div className={`${performSearch ? "" : "ml-auto"} shrink-0 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-[10px] [&>button]:!border-transparent [&>button]:!bg-transparent [&>button]:!text-muted-foreground [&>button:hover]:!bg-muted [&>button:hover]:!text-foreground`}>
                         {actionButton}
                     </div>
                 )}

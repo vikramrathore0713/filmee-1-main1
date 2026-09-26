@@ -43,22 +43,22 @@ export function DialogCard({
 
   return (
     <>
-      <div className={`bg-transparent p-0 py-4 px-4 mb-6 border-b pb-4 ${theme === 'light' ? 'border-slate-200' : 'border-slate-800'}`} onClick={onClick}>
+      <div className="mb-6 border-b border-border bg-transparent px-4 py-4 pb-4" onClick={onClick}>
         <div className="flex items-start gap-4">
           <Avatar src={avatarSrc} alt={`${name}'s avatar`} />
           <div className="flex-1">
             <div className="flex items-center justify-between">
               <div className="flex items-baseline gap-2">
-                <span className={`font-bold ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>{name}</span>
+                <span className="font-bold text-foreground">{name}</span>
                 <VerificationBadge reviewCount={reviewCount} size={16} />
-                <span className="text-slate-500">@{handle}</span>
-                <span className="text-slate-500">· {formatRelativeTime(timestamp || time)}</span>
+                <span className="text-muted-foreground">@{handle}</span>
+                <span className="text-muted-foreground">· {formatRelativeTime(timestamp || time)}</span>
               </div>
               <Dropdown onEdit={onEdit} onDelete={onDelete} onReport={() => setIsReportModalOpen(true)} />
             </div>
-            <p className={`mt-1 ${theme === 'light' ? 'text-slate-800' : 'text-slate-200'}`}>{text}</p>
-            <div className="flex items-center gap-6 mt-4 text-slate-500">
-              <div className="flex items-center gap-2 hover:text-blue-400 transition-colors">
+            <p className="mt-1 text-foreground/90">{text}</p>
+            <div className="mt-4 flex items-center gap-6 text-muted-foreground">
+              <div className="flex items-center gap-2 transition-colors hover:text-primary">
                 <MessageSquare size={18} />
                 <span>{comments}</span>
               </div>
@@ -70,7 +70,7 @@ export function DialogCard({
                 <Heart size={18} />
                 <span>{likes}</span>
               </div>
-              <Share size={18} className="hover:text-blue-400 transition-colors" />
+              <Share size={18} className="transition-colors hover:text-primary" />
             </div>
           </div>
         </div>

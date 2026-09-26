@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, Bookmark, Settings, LogOut, Camera, Trash2, Users, RefreshCw, Lock, Instagram, Film } from "lucide-react";
+import { Check, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Film, MoreHorizontal, Pencil, Image as ImageIcon, Link2, ChevronDown } from "lucide-react";
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
-import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, ConversationTarget } from "../types";
+import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, ConversationTarget, ProfileCover } from "../types";
 import { motion } from "framer-motion";
 
 import { TweetDetail } from "../components/TweetDetail";
@@ -31,6 +31,8 @@ import { Logo } from "../components/Logo";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { getUserFacingError } from "../utils/userFacingError";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
+import { ProfileCoverPicker } from "../components/ProfileCoverPicker";
+import { resolveProfileCover } from "../utils/profileCover";
 import {
     countUniqueMovieIds,
     EMPTY_PROFILE_STATS,
@@ -71,6 +73,8 @@ export default function ProfilePage() {
     const [tweetDetailData, setTweetDetailData] = useState<Dialog | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [isCoverPickerOpen, setIsCoverPickerOpen] = useState(false);
+    const [coverImageFailed, setCoverImageFailed] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
     const [dataVersion, setDataVersion] = useState(0);
 
@@ -138,6 +142,10 @@ export default function ProfilePage() {
         setReviewsLoadStatus('loading');
         setFollowersLoadStatus('loading');
     }, [username]);
+
+    useEffect(() => {
+        setCoverImageFailed(false);
+    }, [user?.id, user?.profileCover?.imageUrl]);
 
     const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
         const currentUser = await mockDb.getMe();
@@ -451,6 +459,15 @@ export default function ProfilePage() {
         navigate('/');
     };
 
+    const handleCopyProfileLink = async () => {
+        try {
+            await navigator.clipboard.writeText(`${window.location.origin}/profile/${user?.username || username}`);
+            showAppToast('Profile link copied.', 'success');
+        } catch {
+            showAppToast('We could not copy the profile link.', 'error');
+        }
+    };
+
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [isCropperOpen, setIsCropperOpen] = useState(false);
 
@@ -527,28 +544,6 @@ export default function ProfilePage() {
         }
 
         setDataVersion(v => v + 1);
-    };
-
-    const handleDeleteAccountClick = () => {
-        setIsMenuOpen(false);
-        setConfirmationModal({
-            isOpen: true,
-            title: "Delete Account",
-            message: "Are you sure you want to delete your account? This action cannot be undone and all your data will be lost.",
-            isDestructive: true,
-            action: async () => {
-                try {
-                    await handleDeleteAccount();
-                } catch (e: any) {
-                    if (e.code === 'auth/requires-recent-login') {
-                        showAppToast('For security, sign in again before deleting your account.', 'error');
-                    } else {
-                        console.error('Failed to delete account', e);
-                        showAppToast('We could not delete your account. Please try again.', 'error');
-                    }
-                }
-            }
-        });
     };
 
     const handleDeleteAccount = async () => {
@@ -647,6 +642,14 @@ export default function ProfilePage() {
         }
     };
 
+    const handleProfileCoverSave = async (profileCover: ProfileCover | null) => {
+        if (!user || !isOwnProfile) return;
+        const updated = await mockDb.updateUser(user.id, { profileCover });
+        setUser(updated);
+        setCoverImageFailed(false);
+        showAppToast(profileCover ? 'Profile cover updated.' : 'Profile cover removed.', 'success');
+    };
+
     if (!user) return (
         <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
             <div className="flex flex-col items-center gap-4">
@@ -659,6 +662,7 @@ export default function ProfilePage() {
     const visibleOriginalActivityCount = dialogs.filter(dialog => !dialog.isRetweet).length
         + reviews.filter(review => !review.isRetweet).length;
     const displayPostCount = resolveDisplayPostCount(stats, visibleOriginalActivityCount);
+    const resolvedCover = resolveProfileCover(user.profileCover, reviews);
 
     const sections = [
         { label: 'Activity', icon: Film, key: 'activity' as const, count: undefined },
@@ -738,7 +742,7 @@ export default function ProfilePage() {
                     </nav>
                 </header>
             )}
-            <div className={`mx-auto max-w-[46rem] space-y-5 px-4 sm:px-7 ${isGuest
+            <div className={`mx-auto max-w-[46rem] space-y-2 px-4 sm:px-7 ${isGuest
                 ? 'pt-4 sm:pt-6'
                 : 'pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-[calc(env(safe-area-inset-top)+1.5rem)]'
                 }`}>
@@ -748,12 +752,19 @@ export default function ProfilePage() {
                     animate={{ opacity: 1, y: 0 }}
                     className="relative"
                 >
-                    <div className="relative border-b border-border/80 pb-6 pt-1">
-                        {/* Top row: Avatar and Settings */}
-                        <div className="relative mb-5 flex items-start justify-between">
+                    <div className="relative border-b border-border/80 pb-3">
+                        <div className="relative -mx-4 aspect-[16/7] min-h-44 overflow-hidden bg-[radial-gradient(circle_at_25%_20%,rgba(139,92,246,0.38),transparent_38%),linear-gradient(135deg,#17131f,#09090b_62%,#21152f)] sm:-mx-7 sm:rounded-b-[18px]">
+                            {resolvedCover && !coverImageFailed && (
+                                <img src={resolvedCover.imageUrl} alt={`${resolvedCover.title} profile cover`} onError={() => setCoverImageFailed(true)} className="h-full w-full object-cover" />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/15 to-black/10" />
+                            {resolvedCover && <p className="absolute bottom-3 right-4 max-w-[55%] truncate text-[11px] font-semibold text-white/65">{resolvedCover.title}</p>}
+                        </div>
+                        {/* Top row: Avatar and profile actions */}
+                        <div className="relative -mt-10 mb-5 flex items-end justify-between px-1">
                             {/* Avatar */}
                             <div className="relative">
-                                <div className="relative h-20 w-20 overflow-hidden rounded-full border-2 border-background bg-muted shadow-[0_0_0_1px_hsl(var(--border))] sm:h-24 sm:w-24">
+                                <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-background bg-muted shadow-[0_0_0_1px_var(--border)] sm:h-28 sm:w-28">
                                     <ImageWithFallback
                                         src={user.profileImageUrl}
                                         fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user.username)}`}
@@ -761,86 +772,80 @@ export default function ProfilePage() {
                                         className="h-full w-full object-cover"
                                     />
                                 </div>
-                                {isOwnProfile && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            aria-label="Change profile photo"
-                                            onClick={() => fileInputRef.current?.click()}
-                                            className="pressable absolute -bottom-1 -right-1 grid h-11 w-11 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                                        >
-                                            <Camera className="h-4 w-4" aria-hidden="true" />
-                                        </button>
-                                        <input
-                                            type="file"
-                                            ref={fileInputRef}
-                                            className="hidden"
-                                            accept="image/*"
-                                            onChange={handleFileChange}
-                                        />
-                                    </>
-                                )}
+                                {isOwnProfile && <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileChange} />}
                             </div>
 
-                            {/* Settings button & Follow Button */}
-                            <div className="flex flex-col items-end gap-3">
-                                <div className="flex items-center gap-3">
+                            {/* Primary action and compact overflow */}
+                            <div className="flex items-center gap-2">
+                                {isOwnProfile && (
+                                    <Button variant="outline" onClick={() => setIsSettingsOpen(true)} className="min-h-11 gap-2 rounded-[10px] px-3.5 text-xs font-bold">
+                                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                                        Edit profile
+                                    </Button>
+                                )}
 
+                                {isOwnProfile || mockDb.currentUser?.isAdmin ? (
+                                    <div className="relative" ref={menuRef}>
+                                        <motion.button
+                                            whileTap={{ scale: 0.95 }}
+                                            onClick={() => setIsMenuOpen(!isMenuOpen)}
+                                            aria-label="More profile actions"
+                                            aria-haspopup="menu"
+                                            aria-expanded={isMenuOpen}
+                                            className="icon-button pressable border-border bg-surface"
+                                        >
+                                            <MoreHorizontal className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                                        </motion.button>
 
-                                    {isOwnProfile && (
-                                        <div className="relative" ref={menuRef}>
-                                            <motion.button
-                                                whileHover={{ scale: 1.05 }}
-                                                whileTap={{ scale: 0.95 }}
-                                                onClick={() => setIsMenuOpen(!isMenuOpen)}
-                                                aria-label="Open profile settings menu"
-                                                aria-expanded={isMenuOpen}
-                                                className="icon-button pressable border-border bg-surface"
-                                            >
-                                                <Settings className="w-5 h-5 text-muted-foreground" />
-                                            </motion.button>
-
-                                            {isMenuOpen && (
-                                                <div className="cinema-surface absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-2xl p-1.5 shadow-2xl">
-                                                    <button
-                                                        onClick={() => {
-                                                            setIsMenuOpen(false);
-                                                            setIsSettingsOpen(true);
-                                                        }}
-                                                        className="pressable flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-foreground hover:bg-muted"
-                                                    >
-                                                        <Settings className="w-4 h-4 mr-2" />
-                                                        Edit Profile
+                                        {isMenuOpen && (
+                                            <div role="menu" className="cinema-surface absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-[14px] p-1.5 shadow-2xl">
+                                                {isOwnProfile && (
+                                                    <>
+                                                        <button role="menuitem" onClick={() => { setIsMenuOpen(false); setIsCoverPickerOpen(true); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                            <ImageIcon className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                            Change cover
+                                                        </button>
+                                                        <button role="menuitem" onClick={() => { setIsMenuOpen(false); fileInputRef.current?.click(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                            <Camera className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                            Change photo
+                                                        </button>
+                                                        <button role="menuitem" onClick={() => { setIsMenuOpen(false); void handleCopyProfileLink(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                            <Link2 className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                            Copy profile link
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {mockDb.currentUser?.isAdmin && !isOwnProfile && (
+                                                    <button role="menuitem" onClick={async () => {
+                                                        setIsMenuOpen(false);
+                                                        const accepted = await showAppConfirm({ title: 'Sync user data?', message: 'This updates this user across all of their existing posts.', confirmLabel: 'Sync data' });
+                                                        if (!accepted) return;
+                                                        try {
+                                                            await mockDb.syncUserData(user.id);
+                                                            showAppToast('User data synced.', 'success');
+                                                            setDataVersion(v => v + 1);
+                                                        } catch (error) {
+                                                            console.error('Sync failed', error);
+                                                            showAppToast('User data could not be synced.', 'error');
+                                                        }
+                                                    }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                        <RefreshCw className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                        Sync user data
                                                     </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setIsMenuOpen(false);
-                                                            handleLogout();
-                                                        }}
-                                                        className="pressable flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-foreground hover:bg-muted"
-                                                    >
-                                                        <LogOut className="w-4 h-4 mr-2" />
-                                                        Sign Out
+                                                )}
+                                                {isOwnProfile && (
+                                                    <button role="menuitem" onClick={() => { setIsMenuOpen(false); void handleLogout(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                        <LogOut className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                        Sign out
                                                     </button>
-                                                    <button
-                                                        onClick={handleDeleteAccountClick}
-                                                        className="pressable flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-red-400 hover:bg-red-500/10"
-                                                    >
-                                                        <Trash2 className="w-4 h-4 mr-2" />
-                                                        Delete Account
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-
-
-
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : null}
 
                                 {isOwnProfile || isGuest ? null : (
-                                    <div className="flex flex-col gap-2">
-                                        <div className="flex gap-2 w-full">
+                                    <div className="flex gap-2">
                                             {/* Cine Match Icon */}
                                             {cineMatchData && (
                                                 <button
@@ -863,34 +868,6 @@ export default function ProfilePage() {
                                                     onClick={handleFollow}
                                                 />
                                             </div>
-                                        </div>
-                                        {mockDb.currentUser?.isAdmin && (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="w-full text-xs h-8 border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/10"
-                                                onClick={async () => {
-                                                    const accepted = await showAppConfirm({
-                                                        title: 'Sync user data?',
-                                                        message: 'This updates this user across all of their existing posts.',
-                                                        confirmLabel: 'Sync data',
-                                                    });
-                                                    if (accepted) {
-                                                        try {
-                                                            await mockDb.syncUserData(user.id);
-                                                            showAppToast('User data synced.', 'success');
-                                                            setDataVersion(v => v + 1);
-                                                        } catch (e: any) {
-                                                            console.error('Sync failed', e);
-                                                            showAppToast('User data could not be synced.', 'error');
-                                                        }
-                                                    }
-                                                }}
-                                            >
-                                                <RefreshCw className="w-3 h-3 mr-1" />
-                                                Sync Data
-                                            </Button>
-                                        )}
                                     </div>
                                 )}
                             </div>
@@ -903,71 +880,47 @@ export default function ProfilePage() {
                                     <h1 className="min-w-0 break-words text-xl font-black tracking-[-0.035em] text-foreground [overflow-wrap:anywhere] min-[360px]:text-2xl sm:text-3xl">{user.displayName}</h1>
                                     <VerificationBadge reviewCount={badgeEligibleCount} type={user.verificationBadge} size={20} />
                                 </div>
-
-                                {/* Social Links Icons */}
+                                <div className="flex shrink-0 items-center divide-x divide-border/60">
+                                    {statsList.map((stat) => (
+                                        <button
+                                            key={stat.key}
+                                            type="button"
+                                            onClick={() => {
+                                                if (stat.isClickableOnly) {
+                                                    setIsFollowersModalOpen(true);
+                                                } else {
+                                                    setActiveTab(stat.key as typeof activeTab);
+                                                }
+                                            }}
+                                            aria-busy={stat.isLoading}
+                                            aria-label={`${stat.label}, ${stat.value === null
+                                                ? stat.isLoading ? 'loading' : 'unavailable'
+                                                : `${stat.value}${stat.isLowerBound ? ' or more' : ''}`}`}
+                                            className="pressable group flex min-h-9 items-baseline gap-1 rounded-lg px-2 text-left hover:bg-muted/35"
+                                        >
+                                            <span className={`text-sm font-extrabold tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary ${stat.isLoading ? 'animate-pulse' : ''}`}>
+                                                {stat.value === null ? <span aria-hidden="true">&mdash;</span> : <>{stat.value}{stat.isLowerBound ? '+' : ''}</>}
+                                            </span>
+                                            <span className="text-xs font-medium text-muted-foreground transition-colors duration-150 group-hover:text-foreground">{stat.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="mb-2 flex items-center gap-2">
+                                <p className="text-sm font-semibold text-muted-foreground">@{user.username}</p>
                                 {(user.instagramUrl || user.twitterUrl) && (
-                                    <div className="flex shrink-0 items-center gap-1">
-                                        {user.instagramUrl && (
-                                            <a
-                                                href={user.instagramUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                aria-label="Open Instagram profile"
-                                                className="pressable grid h-11 w-11 place-items-center rounded-xl border border-border bg-surface text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                            >
-                                                <Instagram className="h-4 w-4" aria-hidden="true" />
-                                            </a>
-                                        )}
-                                        {user.twitterUrl && (
-                                            <a
-                                                href={user.twitterUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                aria-label="Open X profile"
-                                                className="pressable grid h-11 w-11 place-items-center rounded-xl border border-border bg-surface text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                            >
-                                                <TwitterXIcon className="h-4 w-4" />
-                                            </a>
-                                        )}
-                                    </div>
+                                    <details className="group relative">
+                                        <summary className="pressable flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted/55 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                                            Links <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                                        </summary>
+                                        <div className="cinema-surface absolute left-0 z-40 mt-1.5 w-40 overflow-hidden rounded-[12px] p-1.5 shadow-xl">
+                                            {user.instagramUrl && <a href={user.instagramUrl} target="_blank" rel="noopener noreferrer" className="pressable flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold text-foreground hover:bg-muted"><Instagram className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />Instagram</a>}
+                                            {user.twitterUrl && <a href={user.twitterUrl} target="_blank" rel="noopener noreferrer" className="pressable flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold text-foreground hover:bg-muted"><TwitterXIcon className="mr-2.5 h-4 w-4 text-muted-foreground" />X</a>}
+                                        </div>
+                                    </details>
                                 )}
                             </div>
-                            <p className="mb-2 text-sm font-semibold text-muted-foreground">@{user.username}</p>
                             <p className="max-w-xl text-[15px] leading-6 text-foreground/80">{user.bio || 'No bio yet.'}</p>
-                        </div>
-
-                        {/* Stats */}
-                        <div className="grid max-w-sm grid-cols-2 gap-1 border-t border-border/70 pt-4">
-                            {statsList.map((stat) => (
-                                <button
-                                    key={stat.key}
-                                    type="button"
-                                    onClick={() => {
-                                        if (stat.isClickableOnly) {
-                                            // Followers stat opens modal instead of switching tab
-                                            setIsFollowersModalOpen(true);
-                                        } else {
-                                            setActiveTab(stat.key as typeof activeTab);
-                                        }
-                                    }}
-                                    aria-busy={stat.isLoading}
-                                    aria-label={`${stat.label}, ${stat.value === null
-                                        ? stat.isLoading ? 'loading' : 'unavailable'
-                                        : `${stat.value}${stat.isLowerBound ? ' or more' : ''}`}`}
-                                    className="pressable group min-h-14 rounded-lg px-2 py-2 text-center hover:bg-muted/35"
-                                >
-                                    <div className={`mb-0.5 text-lg font-bold tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary sm:text-xl ${stat.isLoading ? 'animate-pulse' : ''}`}>
-                                        {stat.value === null ? (
-                                            <span aria-hidden="true">&mdash;</span>
-                                        ) : (
-                                            <>{stat.value}{stat.isLowerBound ? '+' : ''}</>
-                                        )}
-                                    </div>
-                                    <div className="text-xs font-medium text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
-                                        {stat.label}
-                                    </div>
-                                </button>
-                            ))}
                         </div>
                     </div>
                 </motion.div>
@@ -979,7 +932,7 @@ export default function ProfilePage() {
                     transition={{ delay: 0.1 }}
                     className="relative"
                 >
-                    <div className="relative border-b border-border/80">
+                    <div className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-xl">
                         <div className="grid grid-cols-4 gap-0" role="tablist" aria-label="Profile sections">
                             {sections.map((section) => {
                                 const Icon = section.icon;
@@ -998,7 +951,7 @@ export default function ProfilePage() {
                                         onKeyDown={(event) => handleSectionKeyDown(event, section.key)}
                                         whileTap={{ scale: 0.95 }}
                                         aria-label={section.count === undefined ? section.label : `${section.label}, ${section.count}`}
-                                        className="pressable relative min-h-14 rounded-t-xl px-1 py-2.5 hover:bg-muted/25 sm:px-3"
+                                        className="pressable relative min-h-12 rounded-t-[10px] px-1 py-2 hover:bg-muted/25 sm:px-3"
                                     >
                                         {/* Active indicator */}
                                         {isActive && (
@@ -1009,18 +962,10 @@ export default function ProfilePage() {
                                             />
                                         )}
 
-                                        <div className="relative flex flex-col items-center justify-center gap-1.5">
-                                            <span className={`relative grid h-7 w-9 place-items-center rounded-lg transition-colors ${isActive ? 'bg-primary/[0.09]' : ''}`}>
+                                        <div className="relative flex items-center justify-center gap-1.5">
+                                            <span className="relative grid h-7 w-7 place-items-center">
                                                 <Icon className={`h-[18px] w-[18px] transition-colors duration-300 ${isActive ? 'text-primary' : 'text-muted-foreground'
                                                     }`} />
-                                                {section.count !== undefined && (
-                                                    <span
-                                                        className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-primary px-1 text-[8px] font-black leading-none text-primary-foreground shadow-sm tabular-nums"
-                                                        aria-hidden="true"
-                                                    >
-                                                        {section.count > 99 ? '99+' : section.count}
-                                                    </span>
-                                                )}
                                             </span>
                                             <span className={`text-[10px] font-semibold tracking-tight transition-colors duration-150 sm:text-xs ${isActive ? 'text-foreground' : 'text-muted-foreground'
                                                 }`}>
@@ -1153,6 +1098,7 @@ export default function ProfilePage() {
                                             poster: r.moviePoster,
                                             backdrop: r.movieBackdrop,
                                         }}
+                                        shareReview={r}
                                         isLiked={!isGuest && r.likedBy?.includes(mockDb.currentUser?.id || '')}
                                         isRetweeted={!isGuest && r.repostedBy?.includes(mockDb.currentUser?.id || '')}
                                         isRetweet={Boolean(r.isRetweet)}
@@ -1258,30 +1204,11 @@ export default function ProfilePage() {
                                                 key={prediction.id}
                                                 initial={{ opacity: 0, y: 10 }}
                                                 animate={{ opacity: 1, y: 0 }}
-                                                className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card transition-colors duration-200 hover:border-primary/20"
+                                                className="group relative overflow-hidden rounded-[14px] border border-border/80 bg-card transition-colors duration-200 hover:border-primary/20"
                                             >
-                                                <div className="relative p-5">
-                                                    {/* Header: User & Status */}
-                                                    <div className="flex items-center justify-between mb-4 gap-2">
-                                                        <div className="flex items-center gap-3 min-w-0">
-                                                            <div className="relative shrink-0">
-                                                                <ImageWithFallback
-                                                                    src={user?.profileImageUrl}
-                                                                    fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user?.username || user?.displayName || 'filmee')}`}
-                                                                    alt={user?.displayName}
-                                                                    className={`w-10 h-10 rounded-full object-cover border-2 ${isLocked ? 'border-amber-500/50' : 'border-white/10'}`}
-                                                                />
-                                                            </div>
-                                                            <div className="flex flex-col min-w-0">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="font-bold text-foreground text-[15px] truncate">{user?.displayName}</span>
-                                                                    <span className="text-muted-foreground text-sm truncate hidden sm:inline">@{user?.username}</span>
-                                                                </div>
-                                                                <span className="text-muted-foreground text-xs">
-                                                                    {formatRelativeTime(prediction.createdAt)}
-                                                                </span>
-                                                            </div>
-                                                        </div>
+                                                <div className="relative p-4 sm:p-5">
+                                                    <div className="mb-4 flex items-center justify-between gap-2">
+                                                        <span className="text-xs font-medium text-muted-foreground">{formatRelativeTime(prediction.createdAt)}</span>
 
                                                         <div className="flex items-center gap-2 shrink-0">
                                                             {/* Status Badge */}
@@ -1291,7 +1218,7 @@ export default function ProfilePage() {
                                                                     ? 'bg-green-500/10 text-green-500 border-green-500/20'
                                                                     : prediction.outcome === 'incorrect'
                                                                         ? 'bg-red-500/10 text-red-500 border-red-500/20'
-                                                                        : 'bg-blue-500/10 text-blue-500 border-blue-500/20'
+                                                                        : 'bg-primary/10 text-primary border-primary/20'
                                                                 }`}>
                                                                 {isLocked ? <Lock className="w-3 h-3" /> : null}
                                                                 {isLocked ? 'Locked' : prediction.outcome ? (prediction.outcome === 'correct' ? 'Correct' : 'Wrong') : 'Revealed'}
@@ -1309,7 +1236,7 @@ export default function ProfilePage() {
                                                     </div>
 
                                                     {/* Content Area */}
-                                                    <div className="pl-1 relative">
+                                                    <div className="relative">
                                                         {/* Prediction Text */}
                                                         <div className="relative mb-3">
                                                             {/* Quote Bar */}
@@ -1367,7 +1294,7 @@ export default function ProfilePage() {
                                                                 }}
                                                                 variant="ghost"
                                                                 size="sm"
-                                                                className="text-xs h-8 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 hover:text-blue-300 border border-blue-500/20"
+                                                                className="h-8 border border-primary/20 bg-primary/10 text-xs text-primary hover:bg-primary/15"
                                                             >
                                                                 Post to Feed
                                                             </Button>
@@ -1453,6 +1380,16 @@ export default function ProfilePage() {
                     }}
                     imageSrc={selectedImage}
                     onCropComplete={handleCropSave}
+                />
+            )}
+
+            {isOwnProfile && (
+                <ProfileCoverPicker
+                    isOpen={isCoverPickerOpen}
+                    userId={user.id}
+                    currentCover={user.profileCover}
+                    onClose={() => setIsCoverPickerOpen(false)}
+                    onSave={handleProfileCoverSave}
                 />
             )}
 

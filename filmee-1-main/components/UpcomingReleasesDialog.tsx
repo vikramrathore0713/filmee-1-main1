@@ -122,7 +122,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
             fullScreen
             backdropClassName="bg-black/75"
         >
-            <ModalContent className="mx-auto h-[100dvh] max-h-none w-full max-w-none rounded-none border-0 bg-card p-0 text-card-foreground sm:my-auto sm:h-[min(92dvh,var(--visual-viewport-height))] sm:max-h-[min(92dvh,var(--visual-viewport-height))] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-border">
+            <ModalContent className="mx-auto h-[100dvh] max-h-none w-full max-w-none rounded-none border-0 bg-card p-0 text-card-foreground sm:my-auto sm:h-[min(92dvh,var(--visual-viewport-height))] sm:max-h-[min(92dvh,var(--visual-viewport-height))] sm:max-w-5xl sm:rounded-[18px] sm:border sm:border-border">
                 <header className="relative z-30 shrink-0 border-b border-border/80 bg-card/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-6 sm:pb-4 sm:pt-5">
                     <div className="flex items-center justify-between gap-4">
                         <div className="min-w-0">
@@ -140,7 +140,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                             type="button"
                             onClick={onClose}
                             aria-label="Close release calendar"
-                            className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background/80 text-foreground hover:bg-muted"
+                            className="icon-button pressable shrink-0 border-border bg-background/80 text-foreground hover:bg-muted"
                         >
                             <X className="h-5 w-5" aria-hidden="true" />
                         </button>

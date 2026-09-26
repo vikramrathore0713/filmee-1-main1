@@ -246,7 +246,7 @@ export default function Signup() {
                         <span>{step === 1 ? 'Account' : 'Profile'}</span>
                         <span>{step} / 2</span>
                     </div>
-                    <div className="mt-2 h-0.5 shrink-0 bg-slate-700"><div className="h-full bg-gradient-to-r from-purple-500 to-blue-500 transition-all duration-300" style={{ width: step === 1 ? '50%' : '100%' }} /></div>
+                    <div className="mt-2 h-0.5 shrink-0 bg-white/10"><div className="h-full bg-[#a78bda] transition-all duration-300" style={{ width: step === 1 ? '50%' : '100%' }} /></div>
 
                     <h1 id="signup-heading" className="mt-5 shrink-0 text-[clamp(2.15rem,6vw,3.25rem)] font-black leading-none tracking-[-0.05em] text-white sm:mt-6">
                         {step === 1 ? 'Create your account.' : 'Make it yours.'}
@@ -260,16 +260,16 @@ export default function Signup() {
                             <div className="space-y-4">
                                 <div className="space-y-2">
                                     <label htmlFor="signup-display-name" className="block text-xs font-semibold text-slate-300">Full name</label>
-                                    <Input id="signup-display-name" name="displayName" type="text" autoComplete="name" placeholder="Your name" value={formData.displayName} onChange={handleChange} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                                    <Input id="signup-display-name" name="displayName" type="text" autoComplete="name" placeholder="Your name" value={formData.displayName} onChange={handleChange} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] text-base text-white placeholder:text-white/30" required />
                                 </div>
                                 <div className="space-y-2">
                                     <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-300">Email address</label>
-                                    <Input id="signup-email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" placeholder="you@example.com" value={formData.email} onChange={handleChange} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] text-base text-white placeholder:text-slate-600" required />
+                                    <Input id="signup-email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" placeholder="you@example.com" value={formData.email} onChange={handleChange} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] text-base text-white placeholder:text-white/30" required />
                                 </div>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between"><label htmlFor="signup-password" className="text-xs font-semibold text-slate-300">Password</label><span className="text-[11px] text-slate-500">6+ characters</span></div>
                                     <div className="relative">
-                                        <Input id="signup-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a password" value={formData.password} onChange={handleChange} minLength={6} className="h-11 rounded-lg border-slate-700 !bg-[#0d1628] pr-12 text-base text-white placeholder:text-slate-600" required />
+                                        <Input id="signup-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a password" value={formData.password} onChange={handleChange} minLength={6} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] pr-12 text-base text-white placeholder:text-white/30" required />
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword((visible) => !visible)}
@@ -317,13 +317,13 @@ export default function Signup() {
 
                         {error && <div role="alert" className="border-l-2 border-red-400 bg-red-400/8 px-4 py-3 text-sm text-red-200">{error}</div>}
 
-                        <Button type="submit" className="h-11 w-full rounded-xl border border-purple-400/40 !bg-gradient-to-r !from-purple-600 !to-blue-600 text-sm font-bold !text-white shadow-lg shadow-purple-950/30 hover:brightness-110" disabled={isLoading || (step === 2 && (usernameAvailable === false || isCheckingUsername))} aria-busy={isLoading}>
+                        <Button type="submit" className="h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold !text-white shadow-none hover:!bg-[#9b7fd0]" disabled={isLoading || (step === 2 && (usernameAvailable === false || isCheckingUsername))} aria-busy={isLoading}>
                             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                             {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create profile and open Filmee')}
                         </Button>
                     </form>
 
-                    {step === 1 && <p className="mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-t border-slate-700/70 pt-3 text-xs text-slate-300 sm:text-sm">Already have an account? <Link to="/login" className="inline-flex min-h-10 items-center rounded-lg border border-slate-500/80 bg-[#17243c] px-3 font-bold text-white shadow-sm transition-colors hover:border-blue-300/70 hover:bg-[#213354] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/25">Sign in</Link></p>}
+                    {step === 1 && <p className="mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/60 sm:text-sm">Already have an account? <Link to="/login" className="inline-flex min-h-10 items-center rounded-[10px] border border-white/15 bg-white/[0.04] px-3 font-bold text-white transition-colors hover:border-[#b8a4ff]/40 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8a4ff]/30">Sign in</Link></p>}
                 </div>
             </motion.main>
 

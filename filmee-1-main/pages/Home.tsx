@@ -6,7 +6,6 @@ import { Button } from "../components/ui";
 import { GlassHeader } from "../components/GlassHeader";
 import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
 import { GlassFeedCard } from "../components/GlassFeedCard";
-import { TweetButton } from "../components/TweetButton";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
@@ -751,10 +750,10 @@ export default function Home() {
             size="icon"
             aria-label="View upcoming releases"
             title="Upcoming releases"
-            className="border border-purple-400/15 bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 hover:text-purple-300"
+            className="border border-border bg-transparent text-muted-foreground hover:border-primary/25 hover:bg-primary/[0.07] hover:text-primary"
             onClick={() => setIsUpcomingOpen(true)}
           >
-            <CalendarDays className="w-6 h-6" />
+            <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
           </Button>
         }
       />
@@ -908,6 +907,7 @@ export default function Home() {
                       poster: r.moviePoster,
                       backdrop: r.movieBackdrop
                     },
+                    shareReview: r,
                     isLiked: mockDb.currentUser?.id && r.likedBy?.includes(mockDb.currentUser.id),
                     isRetweeted: mockDb.currentUser?.id && r.repostedBy?.includes(mockDb.currentUser.id),
                     isRetweet: !!r.isRetweet,
@@ -950,11 +950,6 @@ export default function Home() {
           )}
         </section>
       </main >
-
-      <TweetButton onClick={() => {
-        setDialogToEdit(null);
-        setIsComposeOpen(true);
-      }} />
 
       {isHomeTourOpen && <HomeTour onFinish={() => setIsHomeTourOpen(false)} />}
 

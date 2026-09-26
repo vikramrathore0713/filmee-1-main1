@@ -29,7 +29,7 @@
           }
           const isLight = root.classList.contains('light') ||
             (!root.classList.contains('dark') && savedTheme === 'light');
-          themeColor?.setAttribute('content', isLight ? '#f6f7fb' : '#080d18');
+          themeColor?.setAttribute('content', isLight ? '#f4f0e8' : '#09090b');
         };
         new MutationObserver(syncThemeColor).observe(root, {
           attributes: true,

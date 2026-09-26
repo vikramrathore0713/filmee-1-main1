@@ -179,6 +179,14 @@ export interface User {
   lastHomeOpenedAt?: string; // Used to offer a refresher after a long absence
   instagramUrl?: string; // Added: Instagram profile URL
   twitterUrl?: string;   // Added: Twitter/X profile URL
+  profileCover?: ProfileCover | null;
+}
+
+export interface ProfileCover {
+  imageUrl: string;
+  movieId: string;
+  mediaType: 'movie' | 'tv';
+  title: string;
 }
 
 export interface UserMovie {

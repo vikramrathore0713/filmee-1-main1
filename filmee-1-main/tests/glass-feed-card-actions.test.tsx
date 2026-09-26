@@ -10,6 +10,15 @@ vi.mock("../mockDb", () => ({
   },
 }));
 
+vi.mock("../components/ReviewShareSheet", () => ({
+  ReviewShareSheet: ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) =>
+    isOpen ? (
+      <div role="dialog" aria-label="Share review">
+        <button type="button" onClick={onClose}>Close share options</button>
+      </div>
+    ) : null,
+}));
+
 type GlassFeedCardProps = React.ComponentProps<typeof GlassFeedCard>;
 
 const baseProps: GlassFeedCardProps = {
@@ -172,6 +181,48 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     expect(repostButton).toHaveTextContent("5");
     expect(repostButton).toHaveAttribute("aria-pressed", "true");
     expect(onLike).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("offers the card exporter only for reviews and opens it without opening the post", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const { rerender } = renderCard({ onClick: onOpen });
+
+    expect(screen.queryByRole("button", { name: "Share review card" })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <GlassFeedCard
+          {...baseProps}
+          onClick={onOpen}
+          shareReview={{
+            id: "review-42",
+            movieId: "movie-42",
+            movieTitle: "The Last Horizon",
+            moviePoster: "poster.jpg",
+            movieBackdrop: "backdrop.jpg",
+            movieYear: 2026,
+            rating: 3,
+            userId: "user-42",
+            userDisplayName: "Avery Stone",
+            userUsername: "avery",
+            userAvatar: "avery.jpg",
+            text: baseProps.content,
+            createdAt: "2026-09-25T12:00:00.000Z",
+            likes: 7,
+            likedBy: [],
+            comments: 2,
+            reposts: 4,
+            repostedBy: [],
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Share review card" }));
+
+    expect(screen.getByRole("dialog", { name: "Share review" })).toBeInTheDocument();
     expect(onOpen).not.toHaveBeenCalled();
   });
 

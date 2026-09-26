@@ -21,13 +21,13 @@ const getNotificationIcon = (type: Notification['type']) => {
         case 'like':
             return <Heart className="h-3.5 w-3.5 fill-pink-400 text-pink-400" />;
         case 'comment':
-            return <MessageCircle className="h-3.5 w-3.5 text-blue-400" />;
+            return <MessageCircle className="h-3.5 w-3.5 text-primary" />;
         case 'repost':
             return <Repeat2 className="h-3.5 w-3.5 text-emerald-400" />;
         case 'follow':
-            return <UserPlus className="h-3.5 w-3.5 text-cyan-400" />;
+            return <UserPlus className="h-3.5 w-3.5 text-primary" />;
         case 'mention':
-            return <AtSign className="h-3.5 w-3.5 text-cyan-400" />;
+            return <AtSign className="h-3.5 w-3.5 text-primary" />;
     }
 };
 
@@ -55,23 +55,23 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(index, 8) * 0.025 }}
-            className={`group flex items-stretch gap-1 px-2 py-2 sm:px-3 ${isNew ? 'bg-primary/[0.045]' : 'bg-card'}`}
+            className={`group relative flex items-stretch gap-1 px-0 py-1.5 sm:px-1 ${isNew ? 'bg-primary/[0.035]' : 'bg-transparent'}`}
         >
             <button
                 type="button"
                 onClick={() => onOpenSender(notification)}
-                className="relative z-10 self-start rounded-lg p-2 transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-muted active:scale-[0.98]"
+                className="relative z-10 self-start rounded-xl p-2 transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-muted active:scale-[0.98]"
                 aria-label={`Open ${notification.senderName}'s profile`}
             >
                 <span className="relative block">
-                    <span className="block h-12 w-12 overflow-hidden rounded-full border-2 border-border bg-muted transition-colors group-hover:border-cinema-cyan/35 sm:h-14 sm:w-14">
+                    <span className="block h-11 w-11 overflow-hidden rounded-full border border-border bg-muted transition-colors group-hover:border-primary/35">
                         <ImageWithFallback
                             src={notification.senderAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(notification.senderName)}`}
                             alt=""
                             className="h-full w-full object-cover"
                         />
                     </span>
-                    <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-popover" aria-hidden="true">
+                    <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card" aria-hidden="true">
                         {getNotificationIcon(notification.type)}
                     </span>
                 </span>
@@ -79,7 +79,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
 
             <button
                 type="button"
-                className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-3 text-left transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-muted/70 active:scale-[0.995] sm:px-3"
+                className="flex min-h-[60px] min-w-0 flex-1 items-start gap-3 rounded-xl px-2 py-2.5 text-left transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-muted/55 active:scale-[0.995] sm:px-3"
                 onClick={() => onOpenNotification(notification)}
                 aria-label={`${notification.senderName} ${presentation.actionText}`}
             >
@@ -91,7 +91,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
                     {preview && <span className="mt-1.5 block line-clamp-2 text-sm leading-5 text-foreground/75">“{preview}”</span>}
                     <span className="mt-2 block text-xs font-medium text-muted-foreground">{formatRelativeTime(notification.createdAt)}</span>
                 </span>
-                {isNew && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-cinema-cyan" aria-label="New" />}
+                {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="New" />}
             </button>
         </motion.article>
     );
@@ -332,12 +332,12 @@ export default function Notifications() {
         const headingId = `notification-group-${title.toLowerCase()}`;
 
         return (
-            <section aria-labelledby={headingId} className="space-y-2.5">
+            <section aria-labelledby={headingId} className="space-y-2">
                 <div className="flex items-center justify-between px-1">
                     <h2 id={headingId} className="text-xs font-extrabold uppercase tracking-[0.14em] text-muted-foreground">{title}</h2>
                     <span className="text-xs font-semibold text-muted-foreground">{items.length}</span>
                 </div>
-                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                <div className="divide-y divide-border/75 border-y border-border/75">
                     {items.map((notification, index) => (
                         <div key={notification.id}>
                             <NotificationRow
@@ -358,9 +358,12 @@ export default function Notifications() {
         <div className="app-content-inset min-h-[100dvh] bg-background text-foreground">
             <GlassHeader />
 
-            <main className="mx-auto max-w-6xl px-5 pb-10 pt-5 sm:px-8 sm:pt-7">
+            <main className="mx-auto max-w-6xl px-5 pb-10 pt-6 sm:px-8 sm:pt-8">
                 <div className="mx-auto max-w-3xl">
-                    <h1 className="sr-only">Notifications</h1>
+                    <div className="mb-6 border-b border-border/75 pb-5">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Activity</p>
+                        <h1 className="mt-1 text-3xl font-black tracking-[-0.04em] text-foreground sm:text-4xl">Notifications</h1>
+                    </div>
 
                     <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
 

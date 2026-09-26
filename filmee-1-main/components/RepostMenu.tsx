@@ -84,21 +84,21 @@ export function RepostMenu({ isReposted, disabled, onSelect, children }: RepostM
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={reduceMotion ? undefined : { opacity: 0, y: 5, scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 520, damping: 34, mass: 0.55 }}
-                        className="absolute bottom-full left-1/2 z-[75] mb-2 w-max min-w-48 -translate-x-1/2 overflow-hidden rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/15"
+                        className="absolute bottom-full left-1/2 z-[75] mb-2 w-max min-w-44 -translate-x-1/2 overflow-hidden rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg shadow-black/10"
                         onClick={event => event.stopPropagation()}
                     >
                         <button
                             ref={itemRef}
                             type="button"
                             role="menuitem"
-                            className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-extrabold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/50 ${isReposted ? 'text-foreground hover:bg-muted' : 'text-emerald-700 hover:bg-emerald-700/[0.09] dark:text-emerald-400 dark:hover:bg-emerald-400/[0.09]'}`}
+                            className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/55 ${isReposted ? 'text-foreground hover:bg-muted' : 'text-emerald-700 hover:bg-emerald-700/[0.07] dark:text-emerald-400 dark:hover:bg-emerald-400/[0.07]'}`}
                             onClick={(event) => {
                                 event.stopPropagation();
                                 setIsOpen(false);
                                 onSelect();
                             }}
                         >
-                            <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                            <Repeat2 className="h-[17px] w-[17px]" strokeWidth={1.9} aria-hidden="true" />
                             <span>{isReposted ? 'Undo repost' : 'Repost'}</span>
                         </button>
                     </motion.div>
