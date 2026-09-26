@@ -151,6 +151,18 @@ describe('dialog safety and accessible feedback', () => {
         );
     });
 
+    it('shows a prediction release date without shifting the calendar day', () => {
+        render(
+            <PredictionVault
+                isOpen
+                onClose={vi.fn()}
+                movie={{ id: 'movie-2', title: 'Tomorrow Story', release_date: '2026-09-29' }}
+            />,
+        );
+
+        expect(screen.getByText('Releases: September 29, 2026')).toBeInTheDocument();
+    });
+
     it('gives the cropper zoom slider a specific accessible name', () => {
         render(
             <ImageCropperModal

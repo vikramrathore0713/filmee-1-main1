@@ -5,6 +5,7 @@ import { Input, Button } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
 import { fetchTMDB } from "../services/tmdbService";
+import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
 import { motion } from "framer-motion";
 import { Movie } from "../types";
 
@@ -35,12 +36,23 @@ export default function SearchPage() {
     setLoading(true);
     setError(false);
     try {
-      // Use multi-search to get movies, TV shows, and people
-      const data = await fetchTMDB("/search/multi", { query: searchTerm, page: String(page) });
+      // Keep TMDB's broad results, then enrich the first page when the query
+      // contains an exact person name plus title words.
+      const [data, contextualResults] = await Promise.all([
+        fetchTMDB("/search/multi", { query: searchTerm, page: String(page) }),
+        page === 1
+          ? searchTitlesWithPersonContext(searchTerm, { limit: 20 }).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      const rawResults = mergeContextualTitleResults(
+        contextualResults,
+        data.results || [],
+        Number.MAX_SAFE_INTEGER,
+      );
 
-      const mappedResults: Movie[] = (data.results || [])
+      const mappedResults: Movie[] = rawResults
         .filter((r: any) => r.media_type === 'movie' || r.media_type === 'tv' || r.media_type === 'person')
-        .map((r: any) => {
+        .map((r: any): Movie | null => {
           try {
             const isMovie = r.media_type === 'movie';
             const isPerson = r.media_type === 'person';
@@ -53,7 +65,7 @@ export default function SearchPage() {
                 title: r.name || "Unknown Person",
                 poster: r.profile_path ? `${TMDB_IMAGE_BASE}${r.profile_path}` : "",
                 synopsis: `Known for: ${r.known_for_department || 'Unknown'}`,
-                media_type: 'person',
+                media_type: 'person' as const,
                 rating: Number(popularity.toFixed(0)),
               };
             }
@@ -71,7 +83,8 @@ export default function SearchPage() {
               backdrop: r.backdrop_path ? `${TMDB_BACKDROP_BASE}${r.backdrop_path}` : "",
               synopsis: r.overview || "No synopsis available.",
               rating: Number((voteAverage / 2).toFixed(1)),
-              media_type: isMovie ? 'movie' : 'tv',
+              media_type: isMovie ? 'movie' as const : 'tv' as const,
+              searchContext: r.search_context_person ? `With ${r.search_context_person}` : undefined,
             };
           } catch (e) {
             console.warn("Error mapping search result item:", r, e);
@@ -232,7 +245,10 @@ export default function SearchPage() {
                     {item.media_type === 'person' ? (
                       <span className="mt-1 line-clamp-1 text-xs text-muted-foreground">{item.synopsis || 'Film personality'}</span>
                     ) : (
-                      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Calendar className="h-3 w-3" /> {item.year || 'TBA'}</span>
+                      <>
+                        {item.searchContext && <span className="mt-1 truncate text-xs font-semibold text-primary">{item.searchContext}</span>}
+                        <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Calendar className="h-3 w-3" /> {item.year || 'TBA'}</span>
+                      </>
                     )}
                   </span>
                 </motion.button>

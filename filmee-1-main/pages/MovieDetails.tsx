@@ -28,6 +28,7 @@ import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
 import type { Movie, Review } from '../types';
 import { getReviewPath } from '../utils/reviewLinks';
+import { isFutureCalendarDate } from '../utils/dateUtils';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
     runtime?: number;
@@ -91,11 +92,11 @@ function ActionButton({ label, icon, onClick, selected, disabled, busy }: Action
             disabled={disabled}
             aria-pressed={selected}
             aria-busy={busy || undefined}
-            className={`pressable flex min-h-[74px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-45 ${
-                selected ? 'bg-primary/12 text-primary' : 'text-foreground hover:bg-muted'
+            className={`pressable flex min-h-[74px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60 ${
+                disabled ? 'text-muted-foreground' : selected ? 'bg-primary/12 text-primary' : 'text-foreground hover:bg-muted'
             }`}
         >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-full ${selected ? 'bg-primary/15' : 'bg-muted/70'}`} aria-hidden="true">
+            <span className={`flex h-9 w-9 items-center justify-center rounded-full ${disabled ? 'bg-muted/50' : selected ? 'bg-primary/15' : 'bg-muted/70'}`} aria-hidden="true">
                 {busy ? <LoaderCircle className="h-[18px] w-[18px] animate-spin motion-reduce:animate-none" /> : icon}
             </span>
             <span className="w-full truncate text-[11px] font-bold leading-none sm:text-xs">{label}</span>
@@ -339,7 +340,7 @@ export default function MovieDetails() {
     }
 
     const releaseDate = details.release_date || details.first_air_date;
-    const isUnreleased = releaseDate ? new Date(releaseDate) > new Date() : false;
+    const isUnreleased = isFutureCalendarDate(releaseDate);
     const certification = isTv
         ? details.content_ratings?.results?.find(result => result.iso_3166_1 === 'US')?.rating || 'NR'
         : details.release_dates?.results
@@ -499,7 +500,7 @@ export default function MovieDetails() {
                         icon={<Eye className="h-[18px] w-[18px]" />}
                         selected={movieStatus === 'watched'}
                         busy={updatingStatus === 'watched'}
-                        disabled={Boolean(updatingStatus) || authLoading}
+                        disabled={isUnreleased || Boolean(updatingStatus) || authLoading}
                         onClick={() => handleToggleStatus('watched')}
                     />
                     <ActionButton
@@ -513,7 +514,7 @@ export default function MovieDetails() {
                     <ActionButton
                         label={existingReview ? 'Edit review' : 'Review'}
                         icon={<MessageSquarePlus className="h-[18px] w-[18px]" />}
-                        disabled={authLoading}
+                        disabled={isUnreleased || authLoading}
                         onClick={handleReviewAction}
                     />
                     {trailer ? (
@@ -531,7 +532,7 @@ export default function MovieDetails() {
                             onClick={handlePredictionAction}
                             disabled={authLoading}
                             aria-busy={authLoading}
-                            className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 text-sm font-bold text-amber-600 outline-none hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-300"
+                            className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.07] px-4 text-sm font-bold text-primary outline-none hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Lock className="h-4 w-4" aria-hidden="true" />
                             Lock in a prediction

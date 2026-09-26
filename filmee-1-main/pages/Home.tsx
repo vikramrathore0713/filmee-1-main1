@@ -20,10 +20,17 @@ import { HomeTour } from "../components/HomeTour";
 import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
+import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import { getBadgeTier } from "../utils/badgeUtils";
-import { applyFeedDiversity, dedupeCanonicalFeedItems } from "../utils/feedDiversityUtils";
+import {
+  anchorViewerRepostCopies,
+  applyFeedDiversity,
+  dedupeCanonicalFeedItems,
+  isViewerOwnedRepost,
+  type FeedViewerIdentity,
+} from "../utils/feedDiversityUtils";
 import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 import { shouldShowHomeTour } from "../utils/homeTour";
 
@@ -48,9 +55,15 @@ const updateVisibleFeedSource = <T extends { id: string; createdAt: string }>(
   return mergeFeedSource(current.map((item) => liveById.get(item.id) || item), paged);
 };
 
-const buildHomeFeed = (dialogs: Dialog[], reviews: Review[]): FeedItem[] => {
-  const dialogItems: FeedItem[] = dialogs.map((payload) => ({ type: 'dialog', id: payload.id, payload }));
-  const reviewItems: FeedItem[] = reviews.map((payload) => ({ type: 'review_real', id: payload.id, payload }));
+const buildHomeFeed = (
+  dialogs: Dialog[],
+  reviews: Review[],
+  viewer: FeedViewerIdentity = {},
+): FeedItem[] => {
+  const anchoredDialogs = anchorViewerRepostCopies(dialogs, viewer);
+  const anchoredReviews = anchorViewerRepostCopies(reviews, viewer);
+  const dialogItems: FeedItem[] = anchoredDialogs.map((payload) => ({ type: 'dialog', id: payload.id, payload }));
+  const reviewItems: FeedItem[] = anchoredReviews.map((payload) => ({ type: 'review_real', id: payload.id, payload }));
   const sorted = [...dialogItems, ...reviewItems].sort((a, b) => (
     String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || ''))
   ));
@@ -117,6 +130,10 @@ const mergeTrendingMovies = (primary: CarouselMovie[], fallback: CarouselMovie[]
 export default function Home() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const feedViewer = useMemo<FeedViewerIdentity>(() => ({
+    userId: user?.id,
+    username: user?.username,
+  }), [user?.id, user?.username]);
 
   // Initialize from cache if available
   const cachedData = homeFeedStore.getFeed();
@@ -258,7 +275,10 @@ export default function Home() {
         if (restored) {
           setRealDialogs(restored.dialogs);
           setRealReviews(restored.reviews);
-          setFeed(buildHomeFeed(restored.dialogs, restored.reviews));
+          setFeed(buildHomeFeed(restored.dialogs, restored.reviews, {
+            userId: user.id,
+            username: user.username,
+          }));
           setCachedSavedAt(restored.savedAt);
           setLoading(false);
         } else {
@@ -463,7 +483,9 @@ export default function Home() {
       if (!active) return;
       const firstNetworkSnapshot = !acceptedDialogsRef.current;
       const previousIds = new Set(liveDialogsRef.current.map((dialog) => dialog.id));
-      const newDialogs = firstNetworkSnapshot ? [] : dialogs.filter((dialog) => !previousIds.has(dialog.id));
+      const newDialogs = firstNetworkSnapshot ? [] : dialogs.filter((dialog) => (
+        !previousIds.has(dialog.id) && !isViewerOwnedRepost(dialog, feedViewer)
+      ));
       liveDialogsRef.current = dialogs;
       acceptedDialogsRef.current = true;
 
@@ -488,7 +510,9 @@ export default function Home() {
       if (!active) return;
       const firstNetworkSnapshot = !acceptedReviewsRef.current;
       const previousIds = new Set(liveReviewsRef.current.map((review) => review.id));
-      const newReviews = firstNetworkSnapshot ? [] : reviews.filter((review) => !previousIds.has(review.id));
+      const newReviews = firstNetworkSnapshot ? [] : reviews.filter((review) => (
+        !previousIds.has(review.id) && !isViewerOwnedRepost(review, feedViewer)
+      ));
       liveReviewsRef.current = reviews;
       acceptedReviewsRef.current = true;
 
@@ -510,7 +534,7 @@ export default function Home() {
     }, () => settleSource('reviews', true));
 
     return () => { active = false; unsub1(); unsub2(); };
-  }, [feedRetryKey, feedUserId]);
+  }, [feedRetryKey, feedUserId, feedViewer]);
 
   useEffect(() => {
     const loadReviewCounts = async () => {
@@ -533,8 +557,8 @@ export default function Home() {
   }, [visibleAuthorKey]);
 
   useEffect(() => {
-    setFeed(buildHomeFeed(realDialogs, realReviews));
-  }, [realDialogs, realReviews]);
+    setFeed(buildHomeFeed(realDialogs, realReviews, feedViewer));
+  }, [feedViewer, realDialogs, realReviews]);
 
   const loadMoreActivity = async () => {
     if (visibleFeedCount < feed.length) {
@@ -556,7 +580,7 @@ export default function Home() {
       pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, result.reviews);
       const nextDialogs = mergeFeedSource(realDialogs, result.dialogs);
       const nextReviews = mergeFeedSource(realReviews, result.reviews);
-      const nextFeed = buildHomeFeed(nextDialogs, nextReviews);
+      const nextFeed = buildHomeFeed(nextDialogs, nextReviews, feedViewer);
       setRealDialogs(nextDialogs);
       setRealReviews(nextReviews);
       setFeed(nextFeed);
@@ -580,9 +604,18 @@ export default function Home() {
 
         // Search movies (always - no @ required)
         if (!isPersonSearch) {
-          fetchTMDB("/search/movie", { query: searchQuery })
-            .then(data => {
-              if (!cancelled) setSearchResults((data.results || []).slice(0, 5));
+          Promise.all([
+            fetchTMDB("/search/movie", { query: searchQuery }),
+            searchTitlesWithPersonContext(searchQuery, { limit: 5 }).catch(() => []),
+          ])
+            .then(([data, contextualResults]) => {
+              if (!cancelled) {
+                setSearchResults(mergeContextualTitleResults(
+                  contextualResults,
+                  data.results || [],
+                  5,
+                ));
+              }
             })
             .catch(() => {
               if (!cancelled) setSearchResults([]);
@@ -735,6 +768,7 @@ export default function Home() {
   return (
     <div className="relative min-h-dvh bg-background pb-36 text-foreground">
       <GlassHeader
+        searchPresentation="collapsible"
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         performSearch={performSearch}

@@ -8,6 +8,57 @@
 
 import { FeedItem, Dialog, Review } from '../types';
 
+export type FeedViewerIdentity = {
+    userId?: string | null;
+    username?: string | null;
+};
+
+type RepostableFeedPost = Dialog | Review;
+
+const normalizeIdentity = (value?: string | null): string => value?.trim().toLowerCase() || '';
+
+/** Return whether a repost wrapper belongs to the current feed viewer. */
+export function isViewerOwnedRepost(
+    post: RepostableFeedPost,
+    viewer: FeedViewerIdentity,
+): boolean {
+    if (!post.isRetweet) return false;
+
+    const viewerId = normalizeIdentity(viewer.userId);
+    const reposterId = normalizeIdentity(post.retweetedByUserId);
+    if (viewerId && reposterId) return viewerId === reposterId;
+
+    const viewerUsername = normalizeIdentity(viewer.username);
+    const reposterUsername = normalizeIdentity(post.retweetedByUsername);
+    return Boolean(viewerUsername && reposterUsername && viewerUsername === reposterUsername);
+}
+
+const canonicalPostId = (post: RepostableFeedPost): string => (
+    post.isRetweet && post.originalId ? post.originalId : post.id
+);
+
+/**
+ * Keep an already available canonical card in place instead of replacing it
+ * with the viewer's freshly-created repost wrapper. A sole wrapper is retained
+ * so bounded feed windows never hide otherwise unavailable content.
+ *
+ * Input order is preserved. Dialogs and reviews should be passed separately so
+ * equal document ids from different collections never share a canonical key.
+ */
+export function anchorViewerRepostCopies<T extends RepostableFeedPost>(
+    posts: T[],
+    viewer: FeedViewerIdentity,
+): T[] {
+    const anchoredCanonicalIds = new Set(posts
+        .filter((post) => !isViewerOwnedRepost(post, viewer))
+        .map(canonicalPostId));
+
+    return posts.filter((post) => (
+        !isViewerOwnedRepost(post, viewer)
+        || !anchoredCanonicalIds.has(canonicalPostId(post))
+    ));
+}
+
 /**
  * Get the userId or username from a feed item for comparison
  */

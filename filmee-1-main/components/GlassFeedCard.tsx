@@ -115,6 +115,11 @@ export function GlassFeedCard({
     const shouldReduceMotion = useReducedMotion();
     const isRegularSpoilerSealed = Boolean(isSpoiler && !isPrediction && !isRevealed);
     const spoilerRevealDuration = shouldReduceMotion ? 0 : 0.2;
+    const repostAttribution = displayIsRetweeted
+        ? 'You reposted'
+        : isRetweet && retweetedBy
+            ? `${retweetedBy} reposted`
+            : null;
 
     React.useEffect(() => {
         if (retweetPendingRef.current) return;
@@ -271,10 +276,10 @@ export function GlassFeedCard({
             >
                 <div className="relative px-2 py-5 sm:px-3 sm:py-6">
                     {/* Retweet Header */}
-                    {isRetweet && (
+                    {repostAttribution && (
                         <div className="mb-3 ml-12 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-green-500/80">
                             <Repeat2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{retweetedBy} reposted</span>
+                            <span>{repostAttribution}</span>
                         </div>
                     )}
 

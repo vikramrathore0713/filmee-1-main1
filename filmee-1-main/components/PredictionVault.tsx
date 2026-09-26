@@ -4,6 +4,7 @@ import { Lock, X, Shield, KeyRound } from 'lucide-react';
 import { Button, Modal, ModalContent } from './ui';
 import { mockDb } from '../mockDb';
 import { getUserFacingError } from '../utils/userFacingError';
+import { formatCalendarDate } from '../utils/dateUtils';
 
 interface PredictionVaultProps {
     isOpen: boolean;
@@ -97,40 +98,34 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
             closeDisabled={isLocking}
             ariaLabel={`Prediction Vault for ${movie.title}`}
             className="max-w-lg"
-            backdropClassName="bg-black/80"
+            backdropClassName="bg-black/70"
         >
-            {/* Vault Container */}
             <div className="relative">
-                            {/* Outer glow effect */}
-                            <div className="absolute -inset-1 bg-gradient-to-br from-amber-500/30 via-orange-600/20 to-red-500/30 rounded-3xl blur-xl" />
+                            <div className="absolute -inset-1 rounded-3xl bg-primary/15 blur-xl" aria-hidden="true" />
 
-                            {/* Main vault card */}
-                            <ModalContent className="relative rounded-2xl border-2 border-amber-500/30 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-0 shadow-2xl">
+                            <ModalContent className="relative rounded-2xl border border-border bg-surface p-0 shadow-2xl">
 
-                                {/* Vault header with metallic effect */}
-                                <div className="relative shrink-0 bg-gradient-to-r from-amber-900/40 via-amber-800/30 to-amber-900/40 p-6 border-b border-amber-500/20">
-                                    {/* Close button */}
+                                <div className="relative shrink-0 border-b border-border bg-muted/35 p-6">
                                     <button
                                         type="button"
                                         onClick={handleClose}
                                         disabled={isLocking}
                                         aria-label="Close Prediction Vault"
-                                        className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/50 hover:bg-slate-700/50 text-slate-400 hover:text-white transition-colors disabled:opacity-50"
+                                        className="pressable absolute right-4 top-4 rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
                                     >
                                         <X className="w-5 h-5" aria-hidden="true" />
                                     </button>
 
-                                    {/* Vault icon */}
                                     <div className="flex items-center gap-4">
                                         <div className="relative">
-                                            <div className="absolute -inset-2 bg-amber-500/20 rounded-full blur-lg" />
-                                            <div className="relative w-14 h-14 rounded-xl bg-gradient-to-br from-amber-600 to-orange-700 flex items-center justify-center shadow-lg shadow-amber-500/20">
-                                                <Shield className="w-7 h-7 text-amber-100" aria-hidden="true" />
+                                            <div className="absolute -inset-2 rounded-full bg-primary/15 blur-lg" />
+                                            <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                                                <Shield className="h-7 w-7" aria-hidden="true" />
                                             </div>
                                         </div>
                                         <div>
-                                            <h2 className="text-xl font-bold text-amber-100">Prediction Vault</h2>
-                                            <p className="text-amber-200/60 text-sm">Save a theory before you watch</p>
+                                            <h2 className="text-xl font-bold text-foreground">Prediction Vault</h2>
+                                            <p className="text-sm text-muted-foreground">Save a theory before you watch</p>
                                         </div>
                                     </div>
                                 </div>
@@ -143,18 +138,14 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                             <img
                                                 src={movie.poster}
                                                 alt={`${movie.title} poster`}
-                                                className="w-16 h-24 rounded-lg object-cover shadow-lg border border-slate-700"
+                                                className="h-24 w-16 rounded-lg border border-border object-cover shadow-lg"
                                             />
                                         )}
                                         <div>
-                                            <h3 className="font-bold text-white text-lg">{movie.title}</h3>
+                                            <h3 className="text-lg font-bold text-foreground">{movie.title}</h3>
                                             {movie.release_date && (
-                                                <p className="text-slate-400 text-sm">
-                                                    Releases: {new Date(movie.release_date).toLocaleDateString('en-US', {
-                                                        month: 'long',
-                                                        day: 'numeric',
-                                                        year: 'numeric'
-                                                    })}
+                                                <p className="text-sm text-muted-foreground">
+                                                    Releases: {formatCalendarDate(movie.release_date)}
                                                 </p>
                                             )}
                                         </div>
@@ -197,7 +188,7 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                     initial={{ opacity: 0 }}
                                                     animate={{ opacity: 1 }}
                                                     transition={{ delay: 0.5 }}
-                                                    className="text-slate-400 text-sm"
+                                                    className="text-sm text-muted-foreground"
                                                 >
                                                     It will be revealed when you mark this title watched or review it.
                                                 </motion.p>
@@ -217,13 +208,13 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                     transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
                                                     className="relative inline-flex items-center justify-center mb-6"
                                                 >
-                                                    <div className="absolute inset-0 bg-amber-500/30 rounded-full blur-xl" />
-                                                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center">
-                                                        <KeyRound className="w-10 h-10 text-white" aria-hidden="true" />
+                                                    <div className="absolute inset-0 rounded-full bg-primary/25 blur-xl" />
+                                                    <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                                        <KeyRound className="h-10 w-10" aria-hidden="true" />
                                                     </div>
                                                 </motion.div>
-                                                <h3 className="text-xl font-bold text-amber-400 mb-2">Saving prediction...</h3>
-                                                <p className="text-slate-400 text-sm">This may take a moment.</p>
+                                                <h3 className="mb-2 text-xl font-bold text-foreground">Saving prediction...</h3>
+                                                <p className="text-sm text-muted-foreground">This may take a moment.</p>
                                             </motion.div>
                                         ) : (
                                             <motion.form
@@ -235,13 +226,9 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                     void handleLockPrediction();
                                                 }}
                                             >
-                                                {/* Envelope-style input */}
                                                 <div className="relative">
-                                                    {/* Envelope flap decoration */}
-                                                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[40px] border-r-[40px] border-b-[20px] border-l-transparent border-r-transparent border-b-slate-700/50" />
-
-                                                    <div className="relative bg-slate-800/80 rounded-xl border border-slate-700 p-4 shadow-inner">
-                                                        <label htmlFor="prediction-text" className="block text-sm font-medium text-slate-300 mb-2">
+                                                    <div className="relative rounded-xl border border-border bg-muted/35 p-4">
+                                                        <label htmlFor="prediction-text" className="mb-2 block text-sm font-medium text-foreground">
                                                             Your prediction
                                                         </label>
                                                         <textarea
@@ -252,12 +239,12 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                                 if (error) setError('');
                                                             }}
                                                             placeholder="I predict that..."
-                                                            className="w-full h-32 bg-slate-900/50 border border-slate-700 rounded-lg px-4 py-3 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500/50 resize-none"
+                                                            className="h-32 w-full resize-none rounded-lg border border-border bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/50"
                                                             maxLength={500}
                                                             aria-describedby={`prediction-character-count prediction-immutability-note${error ? ' prediction-error' : ''}`}
                                                             aria-invalid={Boolean(error)}
                                                         />
-                                                        <div className="flex justify-between items-center mt-2 text-xs text-slate-500">
+                                                        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                                                             <span id="prediction-character-count">{predictionText.length}/500 characters</span>
                                                             <span className="flex items-center gap-1">
                                                                 <Lock className="w-3 h-3" aria-hidden="true" />
@@ -272,8 +259,8 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                 )}
 
                                                 {/* Warning */}
-                                                <div id="prediction-immutability-note" className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
-                                                    <p className="text-amber-200/80 text-xs flex items-start gap-2">
+                                                <div id="prediction-immutability-note" className="mt-4 rounded-lg border border-primary/20 bg-primary/[0.07] p-3">
+                                                    <p className="flex items-start gap-2 text-xs text-muted-foreground">
                                                         <Lock className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
                                                         <span>
                                                             After saving, the prediction text cannot be edited. It stays hidden until you mark this title watched or review it.
@@ -285,7 +272,7 @@ export function PredictionVault({ isOpen, onClose, movie, onSuccess }: Predictio
                                                 <Button
                                                     type="submit"
                                                     disabled={!predictionText.trim()}
-                                                    className="w-full mt-6 h-14 text-lg font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl shadow-lg shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                                                    className="mt-6 h-14 w-full rounded-xl text-lg font-bold"
                                                 >
                                                     <Lock className="w-5 h-5 mr-2" aria-hidden="true" />
                                                     Save Prediction

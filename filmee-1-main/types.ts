@@ -18,6 +18,7 @@ export interface Movie {
   vote_average?: number;
   poster_path?: string | null;
   backdrop_path?: string | null;
+  searchContext?: string;
 }
 
 export interface MovieTag {

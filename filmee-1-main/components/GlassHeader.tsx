@@ -17,6 +17,7 @@ interface GlassHeaderProps {
     celebritySearchResults?: any[];
     setCelebritySearchResults?: (results: any[]) => void;
     actionButton?: React.ReactNode;
+    searchPresentation?: "inline" | "collapsible";
 }
 
 export function GlassHeader({
@@ -30,9 +31,16 @@ export function GlassHeader({
     celebritySearchResults = [],
     setCelebritySearchResults,
     actionButton,
+    searchPresentation = "inline",
 }: GlassHeaderProps) {
     const navigate = useNavigate();
     const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
+    const [isSearchOpen, setIsSearchOpen] = React.useState(searchPresentation === "inline");
+    const searchRegionRef = React.useRef<HTMLDivElement>(null);
+    const searchInputRef = React.useRef<HTMLInputElement>(null);
+    const searchTriggerRef = React.useRef<HTMLButtonElement>(null);
+    const isCollapsibleSearch = searchPresentation === "collapsible";
+    const isSearchVisible = !isCollapsibleSearch || isSearchOpen;
 
     const clearAllResults = () => {
         setActiveSuggestionIndex(-1);
@@ -42,20 +50,50 @@ export function GlassHeader({
         setSearchQuery?.("");
     };
 
+    const closeSearch = (restoreFocus = true) => {
+        clearAllResults();
+        if (!isCollapsibleSearch) return;
+        setIsSearchOpen(false);
+        if (restoreFocus) {
+            window.requestAnimationFrame(() => searchTriggerRef.current?.focus({ preventScroll: true }));
+        }
+    };
+
+    React.useEffect(() => {
+        if (!isCollapsibleSearch || !isSearchOpen) return;
+        searchInputRef.current?.focus({ preventScroll: true });
+    }, [isCollapsibleSearch, isSearchOpen]);
+
+    React.useEffect(() => {
+        if (!isCollapsibleSearch || !isSearchOpen) return;
+
+        const handlePointerDown = (event: PointerEvent) => {
+            if (event.target instanceof Node && !searchRegionRef.current?.contains(event.target)) {
+                closeSearch();
+            }
+        };
+
+        document.addEventListener("pointerdown", handlePointerDown);
+        return () => document.removeEventListener("pointerdown", handlePointerDown);
+    }, [isCollapsibleSearch, isSearchOpen]);
+
     const handleMovieClick = (movie: any) => {
         const isTv = movie.media_type === "tv" || (movie.first_air_date && !movie.release_date);
         navigate(`/${isTv ? "tv" : "movie"}/${movie.id}`);
         clearAllResults();
+        if (isCollapsibleSearch) setIsSearchOpen(false);
     };
 
     const handleUserClick = (user: User) => {
         navigate(`/profile/${user.username}`);
         clearAllResults();
+        if (isCollapsibleSearch) setIsSearchOpen(false);
     };
 
     const handleCelebrityClick = (celebrity: any) => {
         navigate(`/person/${celebrity.id}`);
         clearAllResults();
+        if (isCollapsibleSearch) setIsSearchOpen(false);
     };
 
     const hasResults = searchResults.length > 0 || userSearchResults.length > 0 || celebritySearchResults.length > 0;
@@ -95,13 +133,31 @@ export function GlassHeader({
                 </button>
 
                 {performSearch && setSearchQuery && (
-                    <div className="relative ml-auto min-w-0 flex-1 sm:max-w-lg">
-                        <form onSubmit={performSearch} className="group relative" role="search">
+                    <div
+                        ref={searchRegionRef}
+                        data-home-tour-anchor="search"
+                        className={isSearchVisible ? "relative ml-auto min-w-0 flex-1 sm:max-w-lg" : "relative ml-auto shrink-0"}
+                    >
+                        {!isSearchVisible && (
+                            <button
+                                ref={searchTriggerRef}
+                                type="button"
+                                onClick={() => setIsSearchOpen(true)}
+                                className="grid h-11 w-11 place-items-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground shadow-none transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                aria-label="Search titles or people"
+                                aria-controls="global-search"
+                                aria-expanded={false}
+                            >
+                                <SearchIcon className="h-5 w-5" />
+                            </button>
+                        )}
+
+                        {isSearchVisible && <form onSubmit={performSearch} className="group relative" role="search">
                             <label htmlFor="global-search" className="sr-only">Search titles, or type at sign before a person or member</label>
                             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-foreground" />
                             <Input
+                                ref={searchInputRef}
                                 id="global-search"
-                                data-home-tour-anchor="search"
                                 type="search"
                                 autoComplete="off"
                                 enterKeyHint="search"
@@ -116,7 +172,12 @@ export function GlassHeader({
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
-                                    if (event.key === "Escape") clearAllResults();
+                                    if (event.key === "Escape") {
+                                        event.preventDefault();
+                                        if (isCollapsibleSearch) closeSearch();
+                                        else clearAllResults();
+                                        return;
+                                    }
                                     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestionCount > 0) {
                                         event.preventDefault();
                                         const direction = event.key === "ArrowDown" ? 1 : -1;
@@ -136,19 +197,19 @@ export function GlassHeader({
                                     }
                                 }}
                             />
-                            {!!searchQuery && (
+                            {(isCollapsibleSearch || !!searchQuery) && (
                                 <button
                                     type="button"
-                                    onClick={clearAllResults}
+                                    onClick={() => isCollapsibleSearch ? closeSearch() : clearAllResults()}
                                     className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
-                                    aria-label="Clear search"
+                                    aria-label={isCollapsibleSearch ? "Close search" : "Clear search"}
                                 >
                                     <CloseIcon className="h-4 w-4" />
                                 </button>
                             )}
-                        </form>
+                        </form>}
 
-                        {hasResults && (
+                        {isSearchVisible && hasResults && (
                             <div
                                 id="global-search-suggestions"
                                 className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[18px] border border-border bg-popover p-2 shadow-[0_18px_50px_rgba(0,0,0,0.22)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
@@ -246,7 +307,9 @@ export function GlassHeader({
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block truncate text-sm font-bold text-foreground">{movie.title || movie.name}</span>
                                                         <span className="block text-xs text-muted-foreground">
-                                                            {(movie.release_date || movie.first_air_date)?.split("-")[0] || "TBA"}
+                                                            {movie.search_context_person
+                                                                ? `With ${movie.search_context_person} · ${(movie.release_date || movie.first_air_date)?.split("-")[0] || "TBA"}`
+                                                                : (movie.release_date || movie.first_air_date)?.split("-")[0] || "TBA"}
                                                         </span>
                                                     </span>
                                                 </button>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyFeedDiversity, dedupeCanonicalFeedItems } from '../utils/feedDiversityUtils';
+import {
+  anchorViewerRepostCopies,
+  applyFeedDiversity,
+  dedupeCanonicalFeedItems,
+  isViewerOwnedRepost,
+} from '../utils/feedDiversityUtils';
 import type { Dialog, FeedItem } from '../types';
 
 const dialogItem = (id: string, overrides: Partial<Dialog> = {}): FeedItem => ({
@@ -45,5 +50,87 @@ describe('repost-aware feed diversity', () => {
       authorPost,
       reposterPost,
     ]);
+  });
+
+  it('identifies viewer-owned wrappers by id and legacy username', () => {
+    const byId = dialogItem('viewer-wrapper', {
+      isRetweet: true,
+      originalId: 'original-id',
+      retweetedByUserId: 'viewer-id',
+      retweetedByUsername: 'old-name',
+    }).payload as Dialog;
+    const legacy = dialogItem('legacy-wrapper', {
+      isRetweet: true,
+      originalId: 'original-id',
+      retweetedByUsername: 'Viewer',
+    }).payload as Dialog;
+
+    expect(isViewerOwnedRepost(byId, { userId: 'viewer-id', username: 'viewer' })).toBe(true);
+    expect(isViewerOwnedRepost(byId, { userId: 'someone-else', username: 'old-name' })).toBe(false);
+    expect(isViewerOwnedRepost(legacy, { userId: 'viewer-id', username: ' viewer ' })).toBe(true);
+  });
+
+  it('anchors an available canonical card instead of the viewer repost wrapper', () => {
+    const viewerWrapper = dialogItem('viewer-wrapper', {
+      isRetweet: true,
+      originalId: 'original-id',
+      retweetedByUserId: 'viewer-id',
+    }).payload as Dialog;
+    const original = dialogItem('original-id').payload as Dialog;
+
+    expect(anchorViewerRepostCopies([viewerWrapper, original], { userId: 'viewer-id' })).toEqual([original]);
+  });
+
+  it('retains another reposter as the anchor and preserves input order', () => {
+    const viewerWrapper = dialogItem('viewer-wrapper', {
+      isRetweet: true,
+      originalId: 'original-id',
+      retweetedByUserId: 'viewer-id',
+    }).payload as Dialog;
+    const otherWrapper = dialogItem('other-wrapper', {
+      isRetweet: true,
+      originalId: 'original-id',
+      retweetedByUserId: 'other-id',
+    }).payload as Dialog;
+    const unrelated = dialogItem('unrelated').payload as Dialog;
+
+    expect(anchorViewerRepostCopies(
+      [viewerWrapper, otherWrapper, unrelated],
+      { userId: 'viewer-id' },
+    )).toEqual([otherWrapper, unrelated]);
+  });
+
+  it("retains a sole viewer wrapper and never removes another viewer's wrapper", () => {
+    const viewerWrapper = dialogItem('viewer-wrapper', {
+      isRetweet: true,
+      originalId: 'missing-original',
+      retweetedByUserId: 'viewer-id',
+    }).payload as Dialog;
+    const otherWrapper = dialogItem('other-wrapper', {
+      isRetweet: true,
+      originalId: 'other-original',
+      retweetedByUserId: 'other-id',
+    }).payload as Dialog;
+
+    expect(anchorViewerRepostCopies([viewerWrapper], { userId: 'viewer-id' })).toEqual([viewerWrapper]);
+    expect(anchorViewerRepostCopies([otherWrapper], { userId: 'viewer-id' })).toEqual([otherWrapper]);
+  });
+
+  it('leaves legacy duplicate viewer wrappers for canonical dedupe when no anchor is available', () => {
+    const firstWrapper = dialogItem('viewer-wrapper-1', {
+      isRetweet: true,
+      originalId: 'missing-original',
+      retweetedByUserId: 'viewer-id',
+    }).payload as Dialog;
+    const secondWrapper = dialogItem('viewer-wrapper-2', {
+      isRetweet: true,
+      originalId: 'missing-original',
+      retweetedByUserId: 'viewer-id',
+    }).payload as Dialog;
+
+    expect(anchorViewerRepostCopies(
+      [firstWrapper, secondWrapper],
+      { userId: 'viewer-id' },
+    )).toEqual([firstWrapper, secondWrapper]);
   });
 });

@@ -180,6 +180,7 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     await waitFor(() => expect(onRetweet).toHaveBeenCalledWith(true));
     expect(repostButton).toHaveTextContent("5");
     expect(repostButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("You reposted")).toBeInTheDocument();
     expect(onLike).toHaveBeenCalledOnce();
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -239,7 +240,30 @@ describe("GlassFeedCard spoiler and action behavior", () => {
       expect(repostButton).toHaveTextContent("4");
       expect(repostButton).toHaveAttribute("aria-pressed", "false");
       expect(screen.getByRole("alert")).toHaveTextContent("Couldn't update repost");
+      expect(screen.queryByText("You reposted")).not.toBeInTheDocument();
     });
+  });
+
+  it("shows viewer attribution for an existing repost and restores wrapper attribution on undo", async () => {
+    const user = userEvent.setup();
+    const onRetweet = vi.fn();
+    renderCard({
+      isRetweet: true,
+      retweetedBy: "Tess",
+      isRetweeted: true,
+      onRetweet,
+    });
+
+    expect(screen.getByText("You reposted")).toBeInTheDocument();
+    expect(screen.queryByText("Tess reposted")).not.toBeInTheDocument();
+
+    const repostButton = screen.getByRole("button", { name: "Remove repost. 4 reposts" });
+    await user.click(repostButton);
+    await user.click(screen.getByRole("menuitem", { name: "Undo repost" }));
+
+    await waitFor(() => expect(onRetweet).toHaveBeenCalledWith(false));
+    expect(screen.getByText("Tess reposted")).toBeInTheDocument();
+    expect(screen.queryByText("You reposted")).not.toBeInTheDocument();
   });
 
   it("offers undo for an existing repost and sends an explicit desired state", async () => {
