@@ -143,21 +143,21 @@ export default function SearchPage() {
             <span className="hidden sm:block"><Logo size="h-9" /></span>
           </button>
 
-          <form onSubmit={handleSearchSubmit} className="relative ml-auto w-full max-w-xl" role="search">
+          <form onSubmit={handleSearchSubmit} className="group relative ml-auto w-full max-w-xl" role="search">
             <label htmlFor="search-page-input" className="sr-only">Search films, series, and people</label>
-            <SearchIcon className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute left-4 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-[color,transform] duration-200 group-focus-within:scale-105 group-focus-within:text-foreground" strokeWidth={1.95} />
             <Input
               id="search-page-input"
               type="search"
               autoComplete="off"
               enterKeyHint="search"
               placeholder="Search films, series, people"
-              className="h-11 w-full rounded-xl border-border/70 bg-surface/80 pl-11 pr-12 text-sm text-foreground shadow-none placeholder:text-muted-foreground/80 focus:border-primary/35 focus:bg-surface-raised focus:ring-primary/[0.08] sm:text-base"
+              className="h-12 w-full rounded-full border-border/80 bg-muted/45 pl-11 pr-14 text-sm font-medium text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-muted-foreground/75 hover:border-foreground/15 hover:bg-muted/60 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-[3px] focus-visible:ring-primary/[0.08] sm:text-base"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button type="submit" className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-primary/90 active:scale-[0.96]" aria-label="Submit search">
-              <SearchIcon className="h-4 w-4" />
+            <button type="submit" className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-foreground/80 bg-foreground text-background shadow-sm transition-[transform,background-color,box-shadow] duration-150 hover:bg-foreground/85 hover:shadow-md active:scale-[0.93] focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background" aria-label="Submit search">
+              <SearchIcon className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
             </button>
           </form>
         </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Film, MoreHorizontal, Pencil, Image as ImageIcon, Link2, ChevronDown } from "lucide-react";
+import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Image as ImageIcon, Link2, ChevronDown } from "lucide-react";
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
 import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, ConversationTarget, ProfileCover } from "../types";
@@ -665,8 +665,8 @@ export default function ProfilePage() {
     const resolvedCover = resolveProfileCover(user.profileCover, reviews);
 
     const sections = [
-        { label: 'Activity', icon: Film, key: 'activity' as const, count: undefined },
-        { label: 'Watched', icon: Check, key: 'watched' as const, count: stats.watchedCount ?? undefined },
+        { label: 'Activity', icon: Rows3, key: 'activity' as const, count: undefined },
+        { label: 'Watched', icon: CircleCheckBig, key: 'watched' as const, count: stats.watchedCount ?? undefined },
         { label: 'Watchlist', icon: Bookmark, key: 'watchlist' as const, count: stats.watchlistCount ?? undefined },
         { label: 'Predictions', icon: Lock, key: 'predictions' as const, count: undefined },
     ];
@@ -951,21 +951,20 @@ export default function ProfilePage() {
                                         onKeyDown={(event) => handleSectionKeyDown(event, section.key)}
                                         whileTap={{ scale: 0.95 }}
                                         aria-label={section.count === undefined ? section.label : `${section.label}, ${section.count}`}
-                                        className="pressable relative min-h-12 rounded-t-[10px] px-1 py-2 hover:bg-muted/25 sm:px-3"
+                                        className={`pressable group relative min-h-12 px-1 py-2 transition-colors hover:bg-muted/25 sm:px-3 ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
                                     >
                                         {/* Active indicator */}
                                         {isActive && (
                                             <motion.div
                                                 layoutId="activeSection"
-                                                className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-primary"
+                                                className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-foreground"
                                                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                                             />
                                         )}
 
                                         <div className="relative flex items-center justify-center gap-1.5">
-                                            <span className="relative grid h-7 w-7 place-items-center">
-                                                <Icon className={`h-[18px] w-[18px] transition-colors duration-300 ${isActive ? 'text-primary' : 'text-muted-foreground'
-                                                    }`} />
+                                            <span className="relative grid h-7 w-7 place-items-center transition-transform duration-150 group-hover:scale-105">
+                                                <Icon className={`h-[18px] w-[18px] ${section.key === 'watchlist' && isActive ? 'fill-current text-foreground' : ''}`} strokeWidth={isActive ? 2.35 : 1.75} />
                                             </span>
                                             <span className={`text-[10px] font-semibold tracking-tight transition-colors duration-150 sm:text-xs ${isActive ? 'text-foreground' : 'text-muted-foreground'
                                                 }`}>

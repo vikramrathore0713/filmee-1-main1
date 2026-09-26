@@ -1,24 +1,25 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-    HomeIcon,
-    IconProps,
-    NotificationIcon,
-    ProfileIcon,
-    VideoIcon,
-} from "./CustomIcons";
 import { mockDb } from "../mockDb";
 import { homeFeedStore } from "../utils/homeFeedStore";
-import { Plus } from "lucide-react";
+import { Bell, CircleUserRound, Clapperboard, House, SquarePlus, type LucideProps } from "lucide-react";
+
+interface NavIconProps extends LucideProps {
+    active?: boolean;
+}
+
+const HomeIcon = ({ active, ...props }: NavIconProps) => <House {...props} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 2.15 : 1.8} />;
+const PopularIcon = ({ active, ...props }: NavIconProps) => <Clapperboard {...props} strokeWidth={active ? 2.35 : 1.8} />;
+const CreateIcon = ({ active, ...props }: NavIconProps) => <SquarePlus {...props} strokeWidth={active ? 2.35 : 1.8} />;
+const NotificationIcon = ({ active, ...props }: NavIconProps) => <Bell {...props} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 2.1 : 1.8} />;
+const ProfileIcon = ({ active, ...props }: NavIconProps) => <CircleUserRound {...props} strokeWidth={active ? 2.35 : 1.8} />;
 
 interface NavigationItem {
     path: string;
-    icon: React.ComponentType<IconProps>;
+    icon: React.ComponentType<NavIconProps>;
     label: string;
     badge?: number;
 }
-
-const CreateIcon = ({ className }: IconProps) => <Plus className={className} strokeWidth={2.5} />;
 
 export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const location = useLocation();
@@ -60,7 +61,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
 
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
-        { path: "/popular", icon: VideoIcon, label: "Popular" },
+        { path: "/popular", icon: PopularIcon, label: "Popular" },
         { path: "/compose", icon: CreateIcon, label: "Create" },
         { path: "/notifications", icon: NotificationIcon, label: "Notifications", badge: unreadCount },
         { path: "/profile", icon: ProfileIcon, label: "Profile" },
@@ -102,30 +103,24 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                             key={item.path}
                             type="button"
                             data-home-tour-anchor={item.path === '/popular' ? 'popular' : item.path === '/home' ? 'home' : undefined}
-                            className={`group relative flex h-16 min-h-11 min-w-11 flex-1 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isActive ? "text-primary" : "text-muted-foreground/80 hover:text-foreground"}`}
+                            className={`group relative flex h-16 min-h-11 min-w-11 flex-1 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.92] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isActive ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground"}`}
                             aria-label={accessibleLabel}
                             title={item.label}
                             aria-current={isActive ? "page" : undefined}
                             onClick={() => handleNavigation(item)}
                         >
-                            {isActive && (
-                                <span
-                                    className="absolute top-0 h-0.5 w-8 rounded-b-full bg-primary lg:left-0 lg:top-1/2 lg:h-8 lg:w-0.5 lg:-translate-y-1/2 lg:rounded-r-full"
-                                    aria-hidden="true"
-                                />
-                            )}
-                            <span className={`relative grid h-8 w-10 place-items-center transition-colors ${item.path === '/compose' ? 'text-primary' : ''} lg:h-9 lg:w-10`}>
-                                <Icon className="h-[1.42rem] w-[1.42rem]" active={isActive} />
+                            <span className={`relative grid h-8 w-10 place-items-center transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
+                                <Icon className="h-[1.5rem] w-[1.5rem]" active={isActive} aria-hidden="true" />
                                 {!!item.badge && (
                                     <span
-                                        className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white"
+                                        className="absolute -right-1.5 -top-1 flex h-[1.05rem] min-w-[1.05rem] items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[9px] font-black leading-none text-white"
                                         aria-hidden="true"
                                     >
                                         {item.badge > 99 ? "99+" : item.badge}
                                     </span>
                                 )}
                             </span>
-                            <span className="max-w-full truncate px-0.5 text-[10px] font-semibold leading-none tracking-[-0.01em] sm:text-[11px] lg:sr-only">
+                            <span className={`relative max-w-full truncate px-0.5 text-[10px] leading-none tracking-[-0.01em] transition-colors sm:text-[11px] lg:sr-only ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'}`}>
                                 {item.label}
                             </span>
                         </button>

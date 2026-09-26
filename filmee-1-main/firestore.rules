@@ -166,5 +166,55 @@ service cloud.firestore {
       
       allow delete: if false;
     }
+
+    // Theatrical Experience data is ingested and normalized by trusted backend
+    // jobs. Clients may read verified records but can never write source facts.
+    match /movie_presentations/{presentationId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /theaters/{theaterId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /auditoriums/{auditoriumId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /screenings/{screeningId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /format_definitions/{formatId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /sources/{sourceId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /source_records/{recordId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /scrape_runs/{runId} {
+      allow read, write: if false;
+    }
+
+    match /experience_recommendations/{recommendationId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /community_corrections/{correctionId} {
+      allow read, write: if false;
+    }
   }
 }

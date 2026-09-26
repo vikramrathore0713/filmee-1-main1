@@ -31,6 +31,9 @@ const Reply = lazy(() => import('./pages/Reply'));
 const ThemeSelection = lazy(() => import('./pages/ThemeSelection'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const Experience = lazy(() => import('./pages/Experience'));
+const MovieExperience = lazy(() => import('./pages/MovieExperience'));
+const CinephileLibrary = lazy(() => import('./pages/CinephileLibrary'));
 
 function RouteFallback({ withinShell = false }: { withinShell?: boolean }) {
   if (withinShell) {
@@ -111,12 +114,15 @@ function App() {
                     <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
                     <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
                     <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
+                    <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />
                     <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />, true)} />
                     <Route path="/person/:id" element={lazyPage('person', <PersonDetails />, true)} />
                     <Route path="/search" element={lazyPage('search', <Search />, true)} />
 
                     <Route element={<AuthenticatedRoute />}>
                       <Route path="/home" element={lazyPage('home', <Home />, true)} />
+                      <Route path="/experience" element={lazyPage('experience', <Experience />, true)} />
+                      <Route path="/experience/library" element={lazyPage('cinephile-library', <CinephileLibrary />, true)} />
                       <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />
                       <Route path="/profile" element={lazyPage('profile', <Profile />, true)} />
                       <Route path="/popular" element={lazyPage('popular', <Popular />, true)} />

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, MessageCircle, Repeat2, Share2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
+import { Heart, MessageCircle, Repeat2, Send, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
@@ -668,7 +668,7 @@ export function GlassFeedCard({
                                 className="group/action flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/55"
                             >
                                 <span className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 group-hover/action:-translate-y-px">
-                                    <Share2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                                    <Send className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
                                 </span>
                             </motion.button>
                         )}

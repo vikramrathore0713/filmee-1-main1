@@ -1,0 +1,157 @@
+{
+  "generatedAt": "2026-09-26T12:00:00.000Z",
+  "presentations": [
+    {
+      "id": "movie_1423191",
+      "movieId": "1423191",
+      "movieTitle": "Resident Evil",
+      "releaseDate": "2026-09-16",
+      "imaxRelease": true,
+      "filmedForImax": true,
+      "imaxDmr": true,
+      "imaxExpandedPresentation": true,
+      "technicalNotes": [
+        "Official IMAX material says nearly one third of the movie uses an exclusive expanded aspect ratio.",
+        "The exact expanded ratio is intentionally left unspecified because the official source does not state it."
+      ],
+      "listingStatus": "now_playing",
+      "confidence": "official",
+      "lastVerifiedAt": "2026-09-26T12:00:00.000Z"
+    },
+    {
+      "id": "movie_1368337",
+      "movieId": "1368337",
+      "movieTitle": "The Odyssey",
+      "releaseDate": "2026-07-15",
+      "imaxRelease": true,
+      "filmedForImax": true,
+      "imax70mmRelease": true,
+      "dolbyCinemaRelease": true,
+      "cameraSystems": ["IMAX film cameras"],
+      "technicalNotes": [
+        "Official IMAX material identifies the film as the first theatrical feature shot entirely with IMAX 70mm film cameras.",
+        "The IMAX 70mm engagement was officially extended at participating locations through September 30, 2026."
+      ],
+      "listingStatus": "now_playing",
+      "confidence": "official",
+      "lastVerifiedAt": "2026-09-26T12:00:00.000Z"
+    },
+    {
+      "id": "movie_299534",
+      "movieId": "299534",
+      "movieTitle": "Avengers: Endgame",
+      "releaseDate": "2019-04-24",
+      "imaxRelease": true,
+      "filmedForImax": true,
+      "imaxExpandedPresentation": true,
+      "dolbyCinemaRelease": true,
+      "technicalNotes": [
+        "The current encore is officially listed as back in IMAX and available in Dolby Cinema.",
+        "Official IMAX production material says the movie was filmed entirely with IMAX cameras and can show up to 26% more picture."
+      ],
+      "listingStatus": "now_playing",
+      "confidence": "official",
+      "lastVerifiedAt": "2026-09-26T12:00:00.000Z"
+    },
+    {
+      "id": "movie_1248832",
+      "movieId": "1248832",
+      "movieTitle": "Digger",
+      "releaseDate": "2026-09-30",
+      "imaxRelease": true,
+      "announcedFormats": ["IMAX"],
+      "technicalNotes": [
+        "Official IMAX programming lists Digger as an upcoming IMAX release. No expanded aspect ratio is claimed."
+      ],
+      "listingStatus": "coming_soon",
+      "confidence": "official",
+      "lastVerifiedAt": "2026-09-26T12:00:00.000Z"
+    }
+  ],
+  "sourceRecords": [
+    {
+      "id": "resident-evil-imax-release",
+      "entityType": "movie_presentation",
+      "entityId": "movie_1423191",
+      "fieldName": "imaxRelease,filmedForImax,imaxDmr,imaxExpandedPresentation",
+      "sourceUrl": "https://www.imax.com/movie/resident-evil",
+      "sourceName": "IMAX",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "odyssey-imax-70mm",
+      "entityType": "movie_presentation",
+      "entityId": "movie_1368337",
+      "fieldName": "filmedForImax,imax70mmRelease,cameraSystems",
+      "sourceUrl": "https://investors.imax.com/news-releases/news-release-details/christopher-nolans-odyssey-delivers-record-breaking-52-million",
+      "sourceName": "IMAX",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "odyssey-imax-extension",
+      "entityType": "movie_presentation",
+      "entityId": "movie_1368337",
+      "fieldName": "listingStatus",
+      "sourceUrl": "https://investors.imax.com/news-releases/news-release-details/imax-soars-highest-grossing-summer-ever-728-million-worldwide-73",
+      "sourceName": "IMAX",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "odyssey-dolby-cinema",
+      "entityType": "movie_presentation",
+      "entityId": "movie_1368337",
+      "fieldName": "dolbyCinemaRelease",
+      "sourceUrl": "https://www.dolby.com/experience/the-odyssey/",
+      "sourceName": "Dolby",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "endgame-imax-encore",
+      "entityType": "movie_presentation",
+      "entityId": "movie_299534",
+      "fieldName": "imaxRelease,filmedForImax,imaxExpandedPresentation",
+      "sourceUrl": "https://www.imax.com/news/avengers-endgame-was-filmed-with-imax-cameras",
+      "sourceName": "IMAX",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "endgame-dolby-encore",
+      "entityType": "movie_presentation",
+      "entityId": "movie_299534",
+      "fieldName": "dolbyCinemaRelease",
+      "sourceUrl": "https://www.dolby.com/en-gb/experience/avengers-endgame-encore/",
+      "sourceName": "Dolby",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    },
+    {
+      "id": "digger-imax-listing",
+      "entityType": "movie_presentation",
+      "entityId": "movie_1248832",
+      "fieldName": "imaxRelease,announcedFormats,listingStatus",
+      "sourceUrl": "https://www.imax.com/films?activation=dynamic_movies",
+      "sourceName": "IMAX",
+      "sourceType": "format_owner",
+      "verifiedAt": "2026-09-26T12:00:00.000Z",
+      "scrapedAt": "2026-09-26T12:00:00.000Z",
+      "confidence": "official"
+    }
+  ]
+}

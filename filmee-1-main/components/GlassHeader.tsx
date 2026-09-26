@@ -143,18 +143,18 @@ export function GlassHeader({
                                 ref={searchTriggerRef}
                                 type="button"
                                 onClick={() => setIsSearchOpen(true)}
-                                className="grid h-11 w-11 place-items-center rounded-[10px] border border-transparent bg-transparent text-muted-foreground shadow-none transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="grid h-11 w-11 place-items-center rounded-full border border-border/80 bg-surface/75 text-muted-foreground shadow-sm transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/15 hover:bg-muted/75 hover:text-foreground active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                                 aria-label="Search titles or people"
                                 aria-controls="global-search"
                                 aria-expanded={false}
                             >
-                                <SearchIcon className="h-5 w-5" />
+                                <SearchIcon className="h-[1.15rem] w-[1.15rem]" />
                             </button>
                         )}
 
                         {isSearchVisible && <form onSubmit={performSearch} className="group relative" role="search">
                             <label htmlFor="global-search" className="sr-only">Search titles, or type at sign before a person or member</label>
-                            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-foreground" />
+                            <SearchIcon className="pointer-events-none absolute left-4 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-[color,transform] duration-200 group-focus-within:scale-105 group-focus-within:text-foreground" />
                             <Input
                                 ref={searchInputRef}
                                 id="global-search"
@@ -168,7 +168,7 @@ export function GlassHeader({
                                 aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
                                 aria-label="Search titles, or type at sign before a person or member"
                                 placeholder="Search titles or @people"
-                                className="h-11 w-full rounded-[10px] border-border/70 bg-surface/80 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-[border-color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground/80 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-2 focus-visible:ring-primary/[0.14] sm:text-sm"
+                                className="h-11 w-full rounded-full border-border/80 bg-muted/45 pl-11 pr-11 text-[13px] font-medium text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-muted-foreground/75 hover:border-foreground/15 hover:bg-muted/60 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-[3px] focus-visible:ring-primary/[0.08] sm:text-sm"
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
@@ -201,7 +201,7 @@ export function GlassHeader({
                                 <button
                                     type="button"
                                     onClick={() => isCollapsibleSearch ? closeSearch() : clearAllResults()}
-                                    className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
+                                    className="absolute right-0.5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.92]"
                                     aria-label={isCollapsibleSearch ? "Close search" : "Clear search"}
                                 >
                                     <CloseIcon className="h-4 w-4" />
@@ -212,7 +212,7 @@ export function GlassHeader({
                         {isSearchVisible && hasResults && (
                             <div
                                 id="global-search-suggestions"
-                                className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[18px] border border-border bg-popover p-2 shadow-[0_18px_50px_rgba(0,0,0,0.22)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
+                                className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[18px] border border-border bg-popover/98 p-2 shadow-[0_20px_56px_rgba(0,0,0,0.22)] backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
                                 role="listbox"
                                 aria-label="Search suggestions"
                             >
@@ -227,7 +227,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${index}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === index}
-                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === index ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === index ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(index)}
                                                     onClick={() => handleUserClick(user)}
                                                 >
@@ -259,7 +259,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${optionIndex}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === optionIndex}
-                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleCelebrityClick(celebrity)}
                                                 >
@@ -292,7 +292,7 @@ export function GlassHeader({
                                                     id={`global-search-option-${optionIndex}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === optionIndex}
-                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-[10px] p-2.5 text-left transition-[background-color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
                                                     onClick={() => handleMovieClick({
                                                         ...movie,
@@ -324,7 +324,7 @@ export function GlassHeader({
                 )}
 
                 {actionButton && (
-                    <div className={`${performSearch ? "" : "ml-auto"} shrink-0 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-[10px] [&>button]:!border-transparent [&>button]:!bg-transparent [&>button]:!text-muted-foreground [&>button:hover]:!bg-muted [&>button:hover]:!text-foreground`}>
+                    <div className={`${performSearch ? "" : "ml-auto"} flex shrink-0 items-center gap-2 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-full [&>button]:!border-border/80 [&>button]:!bg-surface/75 [&>button]:!text-muted-foreground [&>button]:!shadow-sm [&>button:hover]:!border-foreground/15 [&>button:hover]:!bg-muted/75 [&>button:hover]:!text-foreground [&>button:focus-visible]:!ring-primary/30`}>
                         {actionButton}
                     </div>
                 )}

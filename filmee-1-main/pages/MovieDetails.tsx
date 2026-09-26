@@ -3,14 +3,16 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
     Bookmark,
+    CircleCheckBig,
     ChevronDown,
     ChevronRight,
     Eye,
     Globe2,
     LoaderCircle,
     Lock,
-    MessageSquarePlus,
+    MessageSquareText,
     Play,
+    Projector,
     Share2,
     Sparkles,
 } from 'lucide-react';
@@ -92,14 +94,14 @@ function ActionButton({ label, icon, onClick, selected, disabled, busy }: Action
             disabled={disabled}
             aria-pressed={selected}
             aria-busy={busy || undefined}
-            className={`pressable flex min-h-[74px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60 ${
-                disabled ? 'text-muted-foreground' : selected ? 'bg-primary/12 text-primary' : 'text-foreground hover:bg-muted'
+            className={`pressable group relative flex min-h-[74px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60 ${
+                disabled ? 'text-muted-foreground' : selected ? 'text-foreground' : 'text-muted-foreground hover:bg-muted/45 hover:text-foreground'
             }`}
         >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-full ${disabled ? 'bg-muted/50' : selected ? 'bg-primary/15' : 'bg-muted/70'}`} aria-hidden="true">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 group-hover:scale-110" aria-hidden="true">
                 {busy ? <LoaderCircle className="h-[18px] w-[18px] animate-spin motion-reduce:animate-none" /> : icon}
             </span>
-            <span className="w-full truncate text-[11px] font-bold leading-none sm:text-xs">{label}</span>
+            <span className={`w-full truncate text-[11px] leading-none sm:text-xs ${selected ? 'font-extrabold' : 'font-bold'}`}>{label}</span>
         </button>
     );
 }
@@ -494,10 +496,12 @@ export default function MovieDetails() {
             </section>
 
             <section className="border-b border-border bg-background" aria-label="Movie actions">
-                <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? (isTv ? 'grid-cols-4' : 'grid-cols-5') : (isTv ? 'grid-cols-3' : 'grid-cols-4')}`}>
                     <ActionButton
                         label="Watched"
-                        icon={<Eye className="h-[18px] w-[18px]" />}
+                        icon={movieStatus === 'watched'
+                            ? <CircleCheckBig className="h-[19px] w-[19px]" strokeWidth={2.2} />
+                            : <Eye className="h-[19px] w-[19px]" strokeWidth={1.8} />}
                         selected={movieStatus === 'watched'}
                         busy={updatingStatus === 'watched'}
                         disabled={isUnreleased || Boolean(updatingStatus) || authLoading}
@@ -505,15 +509,22 @@ export default function MovieDetails() {
                     />
                     <ActionButton
                         label="Watchlist"
-                        icon={<Bookmark className="h-[18px] w-[18px]" />}
+                        icon={<Bookmark className={`h-[19px] w-[19px] ${movieStatus === 'watchlist' ? 'fill-current' : ''}`} strokeWidth={1.8} />}
                         selected={movieStatus === 'watchlist'}
                         busy={updatingStatus === 'watchlist'}
                         disabled={Boolean(updatingStatus) || authLoading}
                         onClick={() => handleToggleStatus('watchlist')}
                     />
+                    {!isTv ? (
+                        <ActionButton
+                            label="Experience"
+                            icon={<Projector className="h-[18px] w-[18px]" />}
+                            onClick={() => navigate(`/movie/${id}/experience`)}
+                        />
+                    ) : null}
                     <ActionButton
                         label={existingReview ? 'Edit review' : 'Review'}
-                        icon={<MessageSquarePlus className="h-[18px] w-[18px]" />}
+                        icon={<MessageSquareText className="h-[19px] w-[19px]" strokeWidth={1.8} />}
                         disabled={isUnreleased || authLoading}
                         onClick={handleReviewAction}
                     />

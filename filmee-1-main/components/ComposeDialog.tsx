@@ -5,11 +5,12 @@ import {
     ArrowLeft,
     ChevronRight,
     Clapperboard,
-    MessageCircle,
+    MessageSquareText,
     Image as ImageIcon,
     Loader2,
     Pause,
     Play,
+    Send,
     Video as VideoIcon,
     X,
 } from 'lucide-react';
@@ -614,9 +615,11 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                 type="submit"
                                 disabled={!canSubmit || isUploading}
                                 aria-label={isUploading ? submittingLabel : dialogToEdit ? 'Update dialog' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post dialog'}
-                            className="h-10 min-w-[4.75rem] shrink-0 rounded-[10px] px-5 font-extrabold"
+                            className="h-10 min-w-[4.75rem] shrink-0 gap-2 rounded-[10px] px-5 font-extrabold"
                             >
-                                {isUploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : submitLabel}
+                                {isUploading
+                                    ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                    : <><Send className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />{submitLabel}</>}
                             </Button>
                         )}
                     </header>
@@ -646,10 +649,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                                         transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
-                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-foreground/25 hover:bg-muted/35 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
-                                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-                                            <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                                        <span className="grid h-11 w-11 shrink-0 place-items-center text-foreground transition-transform group-hover:scale-105">
+                                            <MessageSquareText className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span id="compose-dialog-option-title" className="block text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">Dialog</span>
@@ -665,10 +668,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                                         transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
-                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-primary/35 hover:bg-muted/55 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                                        className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-foreground/25 hover:bg-muted/35 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
-                                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-                                            <Clapperboard className="h-5 w-5" aria-hidden="true" />
+                                        <span className="grid h-11 w-11 shrink-0 place-items-center text-foreground transition-transform group-hover:scale-105">
+                                            <Clapperboard className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span id="compose-review-option-title" className="block text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">Review</span>

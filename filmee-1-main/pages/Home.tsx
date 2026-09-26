@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
 import { Button } from "../components/ui";
 import { GlassHeader } from "../components/GlassHeader";
 import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
@@ -779,16 +779,26 @@ export default function Home() {
         celebritySearchResults={celebritySearchResults}
         setCelebritySearchResults={setCelebritySearchResults}
         actionButton={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="View upcoming releases"
-            title="Upcoming releases"
-            className="border border-border bg-transparent text-muted-foreground hover:border-primary/25 hover:bg-primary/[0.07] hover:text-primary"
-            onClick={() => setIsUpcomingOpen(true)}
-          >
-            <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open Theatrical Experience"
+              title="Theatrical Experience"
+              onClick={() => navigate('/experience')}
+            >
+              <Projector className="h-5 w-5" strokeWidth={1.8} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="View upcoming releases"
+              title="Upcoming releases"
+              onClick={() => setIsUpcomingOpen(true)}
+            >
+              <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
+            </Button>
+          </>
         }
       />
 

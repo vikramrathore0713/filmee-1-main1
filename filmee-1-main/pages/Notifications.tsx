@@ -19,15 +19,15 @@ const mergeNotificationPages = (current: Notification[], incoming: Notification[
 const getNotificationIcon = (type: Notification['type']) => {
     switch (type) {
         case 'like':
-            return <Heart className="h-3.5 w-3.5 fill-pink-400 text-pink-400" />;
+            return <Heart className="h-3.5 w-3.5 fill-current" />;
         case 'comment':
-            return <MessageCircle className="h-3.5 w-3.5 text-primary" />;
+            return <MessageCircle className="h-3.5 w-3.5" />;
         case 'repost':
-            return <Repeat2 className="h-3.5 w-3.5 text-emerald-400" />;
+            return <Repeat2 className="h-3.5 w-3.5" />;
         case 'follow':
-            return <UserPlus className="h-3.5 w-3.5 text-primary" />;
+            return <UserPlus className="h-3.5 w-3.5" />;
         case 'mention':
-            return <AtSign className="h-3.5 w-3.5 text-primary" />;
+            return <AtSign className="h-3.5 w-3.5" />;
     }
 };
 
@@ -55,7 +55,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(index, 8) * 0.025 }}
-            className={`group relative flex items-stretch gap-1 px-0 py-1.5 sm:px-1 ${isNew ? 'bg-primary/[0.035]' : 'bg-transparent'}`}
+            className={`group relative flex items-stretch gap-1 border-b border-border/60 px-0 py-1.5 sm:px-1 ${isNew ? 'bg-foreground/[0.025]' : 'bg-transparent'}`}
         >
             <button
                 type="button"
@@ -71,7 +71,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
                             className="h-full w-full object-cover"
                         />
                     </span>
-                    <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card" aria-hidden="true">
+                    <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background bg-foreground text-background" aria-hidden="true">
                         {getNotificationIcon(notification.type)}
                     </span>
                 </span>
@@ -91,7 +91,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
                     {preview && <span className="mt-1.5 block line-clamp-2 text-sm leading-5 text-foreground/75">“{preview}”</span>}
                     <span className="mt-2 block text-xs font-medium text-muted-foreground">{formatRelativeTime(notification.createdAt)}</span>
                 </span>
-                {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="New" />}
+                {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-foreground" aria-label="New" />}
             </button>
         </motion.article>
     );

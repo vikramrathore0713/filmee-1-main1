@@ -60,6 +60,8 @@ function RouteScrollRestoration() {
 function getRouteLabel(pathname: string) {
     if (pathname === '/home') return 'Home';
     if (pathname === '/search') return 'Search';
+    if (pathname === '/experience') return 'Experience';
+    if (pathname === '/experience/library') return 'Cinephile Library';
     if (pathname === '/news') return 'News';
     if (pathname === '/popular' || pathname === '/videos') return 'Popular';
     if (pathname === '/notifications') return 'Notifications';
@@ -67,6 +69,7 @@ function getRouteLabel(pathname: string) {
     if (pathname === '/compose') return 'Create a post';
     if (pathname === '/review') return 'Write a review';
     if (pathname.startsWith('/review/')) return 'Review';
+    if (/^\/movie\/[^/]+\/experience$/.test(pathname)) return 'Theatrical experience';
     if (pathname.startsWith('/movie/')) return 'Movie details';
     if (pathname.startsWith('/tv/')) return 'Series details';
     if (pathname.startsWith('/person/')) return 'Person details';
@@ -108,7 +111,7 @@ export const Layout = () => {
     const isImmersiveReview = /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
     const addDetailNavigationInset = Boolean(
-        showNavigation && /^\/(?:movie|tv|person)\/[^/]+$/.test(location.pathname),
+        showNavigation && /^(?:\/(?:movie|tv|person)\/[^/]+|\/movie\/[^/]+\/experience)$/.test(location.pathname),
     );
     const isStandalone = isStandaloneDisplayMode();
 
