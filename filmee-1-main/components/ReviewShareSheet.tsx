@@ -4,8 +4,10 @@ import type { Review } from '../types';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import {
     createReviewShareImage,
+    getReviewShareArtworkSources,
     REVIEW_SHARE_FORMATS,
     reviewShareFileName,
+    type ReviewShareArtworkByFormat,
     type ReviewShareFormat,
 } from '../utils/reviewShareCard';
 import { Button, Modal, ModalContent } from './ui';
@@ -51,6 +53,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewError, setPreviewError] = useState(false);
+    const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
     const imageActionLockRef = useRef(false);
 
     const canonicalUrl = useMemo(
@@ -70,16 +73,36 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
         if (!isOpen) {
             setStatus('idle');
             setErrorMessage('');
+            setArtworkByFormat(null);
         }
     }, [isOpen]);
 
     useEffect(() => {
         if (!isOpen) return undefined;
         let cancelled = false;
+        setArtworkByFormat(null);
+        void getReviewShareArtworkSources(shareableReview).then((artwork) => {
+            if (!cancelled) setArtworkByFormat(artwork);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, shareableReview]);
+
+    useEffect(() => {
+        if (!isOpen || !artworkByFormat) return undefined;
+        let cancelled = false;
         let objectUrl = '';
         setPreviewUrl('');
         setPreviewError(false);
-        createReviewShareImage({ review: shareableReview, format, url: canonicalUrl }).then((blob) => {
+        createReviewShareImage({
+            review: shareableReview,
+            format,
+            url: canonicalUrl,
+            // Preserve the original, proven Wide-card artwork path. Alternate
+            // TMDB art is applied only to Square and Story exports.
+            artwork: format === 'landscape' ? undefined : artworkByFormat[format],
+        }).then((blob) => {
             if (cancelled) return;
             objectUrl = URL.createObjectURL(blob);
             setPreviewUrl(objectUrl);
@@ -88,7 +111,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [canonicalUrl, format, isOpen, shareableReview]);
+    }, [artworkByFormat, canonicalUrl, format, isOpen, shareableReview]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
         if (imageActionLockRef.current || status === 'working') return;
@@ -97,7 +120,13 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
         setErrorMessage('');
 
         try {
-            const blob = await createReviewShareImage({ review: shareableReview, format, url: canonicalUrl });
+            const artwork = artworkByFormat || await getReviewShareArtworkSources(shareableReview);
+            const blob = await createReviewShareImage({
+                review: shareableReview,
+                format,
+                url: canonicalUrl,
+                artwork: format === 'landscape' ? undefined : artwork[format],
+            });
             const fileName = reviewShareFileName(review, format);
             const file = new File([blob], fileName, { type: 'image/png' });
             const canShareFile = typeof navigator.share === 'function'
@@ -208,11 +237,11 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
 
                 <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-[calc(0.85rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-4">
                     <div className="grid grid-cols-[1fr_auto] gap-2">
-                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working'} className="min-h-12 gap-2 rounded-xl">
-                            {status === 'working' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-                            {status === 'working' ? 'Creating card' : 'Share image'}
+                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat} className="min-h-12 gap-2 rounded-xl">
+                            {status === 'working' || !artworkByFormat ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+                            {status === 'working' || !artworkByFormat ? 'Preparing artwork' : 'Share image'}
                         </Button>
-                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working'} aria-label="Save review image" className="h-12 w-12 rounded-xl">
+                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat} aria-label="Save review image" className="h-12 w-12 rounded-xl">
                             <Download className="h-4 w-4" aria-hidden="true" />
                         </Button>
                     </div>

@@ -1,4 +1,5 @@
 import type { Review } from '../types';
+import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { drawReviewShareLayout } from './reviewShareLayout';
 
@@ -17,9 +18,96 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
 
 type LoadedImage = { image: HTMLImageElement; release: () => void };
 type ImageLoadOptions = { tmdbArtwork?: boolean };
+export type ReviewShareArtworkSource = { backdrop?: string; poster?: string };
+export type ReviewShareArtworkByFormat = Record<ReviewShareFormat, ReviewShareArtworkSource>;
+
+type TmdbImage = {
+    file_path?: string;
+    width?: number;
+    height?: number;
+    vote_average?: number;
+    iso_639_1?: string | null;
+};
+
+type TmdbImagesResponse = {
+    backdrops?: TmdbImage[];
+    posters?: TmdbImage[];
+};
 
 const IMAGE_LOAD_TIMEOUT_MS = 7_000;
 const MAX_SHARE_IMAGE_BYTES = 8 * 1024 * 1024;
+const artworkRequestCache = new Map<string, Promise<ReviewShareArtworkByFormat>>();
+
+function tmdbFilePath(source?: string) {
+    if (!source) return '';
+    const match = source.match(/(?:image\.tmdb\.org\/t\/p\/(?:[^/]+))?(\/[a-zA-Z0-9_-]+\.(?:avif|jpe?g|png|webp))(?:\?.*)?$/i);
+    return match?.[1] || '';
+}
+
+function rankImages(images: TmdbImage[], orientation: 'backdrop' | 'poster') {
+    return images
+        .filter((image): image is TmdbImage & { file_path: string } => Boolean(image.file_path))
+        .filter((image) => {
+            if (!image.width || !image.height) return true;
+            const ratio = image.width / image.height;
+            return orientation === 'backdrop' ? ratio > 1.15 : ratio < 1.15;
+        })
+        .sort((a, b) => {
+            const languageScore = (image: TmdbImage) => image.iso_639_1 == null ? 2 : image.iso_639_1 === 'en' ? 1 : 0;
+            const resolution = (image: TmdbImage) => (image.width || 0) * (image.height || 0);
+            return languageScore(b) - languageScore(a)
+                || (b.vote_average || 0) - (a.vote_average || 0)
+                || resolution(b) - resolution(a);
+        });
+}
+
+function uniqueSources(primary: string | undefined, images: TmdbImage[], size: 'w1280' | 'w780') {
+    const sources: string[] = [];
+    const seen = new Set<string>();
+    const add = (source?: string) => {
+        if (!source) return;
+        const key = tmdbFilePath(source) || source;
+        if (seen.has(key)) return;
+        seen.add(key);
+        sources.push(source);
+    };
+    add(primary);
+    images.forEach((image) => add(image.file_path ? `https://image.tmdb.org/t/p/${size}${image.file_path}` : undefined));
+    return sources;
+}
+
+export function chooseReviewShareArtworkSources(
+    review: Review,
+    images: TmdbImagesResponse = {},
+): ReviewShareArtworkByFormat {
+    const backdrops = uniqueSources(review.movieBackdrop, rankImages(images.backdrops || [], 'backdrop'), 'w1280');
+    const posters = uniqueSources(review.moviePoster, rankImages(images.posters || [], 'poster'), 'w780');
+    const wideBackdrop = backdrops[0];
+    const squareBackdrop = backdrops.find((source) => (tmdbFilePath(source) || source) !== (tmdbFilePath(wideBackdrop) || wideBackdrop)) || wideBackdrop;
+    const storyPoster = posters[0];
+
+    return {
+        landscape: { backdrop: wideBackdrop, poster: posters[0] },
+        square: { backdrop: squareBackdrop, poster: posters[1] || posters[0] },
+        story: { backdrop: backdrops[2] || squareBackdrop, poster: storyPoster },
+    };
+}
+
+export function getReviewShareArtworkSources(review: Review): Promise<ReviewShareArtworkByFormat> {
+    const fallback = chooseReviewShareArtworkSources(review);
+    if (!/^\d+$/.test(review.movieId)) return Promise.resolve(fallback);
+
+    const mediaType = review.mediaType === 'tv' ? 'tv' : 'movie';
+    const cacheKey = `${mediaType}:${review.movieId}:${review.movieBackdrop || ''}:${review.moviePoster || ''}`;
+    const cached = artworkRequestCache.get(cacheKey);
+    if (cached) return cached;
+
+    const request = fetchTMDB(`/${mediaType}/${review.movieId}/images`, { include_image_language: 'en,null' })
+        .then((response: TmdbImagesResponse) => chooseReviewShareArtworkSources(review, response))
+        .catch(() => fallback);
+    artworkRequestCache.set(cacheKey, request);
+    return request;
+}
 
 function resolveImageSource(source: string, options: ImageLoadOptions) {
     // Older reviews may contain only the TMDB file path. Browser previews can
@@ -87,14 +175,27 @@ async function loadImage(source?: string, options: ImageLoadOptions = {}): Promi
     }
 }
 
+async function loadFirstImage(sources: Array<string | undefined>, options: ImageLoadOptions = {}) {
+    const attempted = new Set<string>();
+    for (const source of sources) {
+        if (!source || attempted.has(source)) continue;
+        attempted.add(source);
+        const loaded = await loadImage(source, options);
+        if (loaded) return loaded;
+    }
+    return null;
+}
+
 export async function createReviewShareImage({
     review,
     format,
     url,
+    artwork,
 }: {
     review: Review;
     format: ReviewShareFormat;
     url: string;
+    artwork?: ReviewShareArtworkSource;
 }): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
@@ -115,8 +216,8 @@ export async function createReviewShareImage({
     const accent = verdict?.accent || '#8b5cf6';
     const verdictLabel = verdict?.label || '';
     const [backdropAsset, posterAsset, markAsset] = await Promise.all([
-        loadImage(review.movieBackdrop, { tmdbArtwork: true }),
-        loadImage(review.moviePoster, { tmdbArtwork: true }),
+        loadFirstImage([artwork?.backdrop, review.movieBackdrop], { tmdbArtwork: true }),
+        loadFirstImage([artwork?.poster, review.moviePoster], { tmdbArtwork: true }),
         loadImage('/filmee-mark.svg'),
     ]);
 

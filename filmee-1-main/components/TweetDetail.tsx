@@ -1,13 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Play, Volume2, VolumeX, Maximize2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Play, Volume2, VolumeX, Maximize2, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { Dialog, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
 import { VideoModal } from './VideoModal';
 import { RepostMenu } from './RepostMenu';
 
-import { Dropdown } from './Dropdown';
-import { formatRelativeTime } from '../utils/dateUtils';
 import { VerificationBadge } from './VerificationBadge';
 import { MentionText } from './MentionText';
 import {
@@ -17,6 +15,7 @@ import {
     conversationTargetFromComment,
     conversationTargetFromDialog,
 } from './ConversationComposer';
+import { ConversationThreadList, findConversationRootId } from './ConversationThreadList';
 
 interface TweetDetailProps {
     isOpen: boolean;
@@ -25,39 +24,10 @@ interface TweetDetailProps {
     onCommentCountChange?: (contentId: string, delta: number) => void;
 }
 
-// Helper to build tree from flat list
-const buildCommentTree = (comments: Comment[]) => {
-    const commentMap: Record<string, Comment & { children: any[] }> = {};
-    const roots: any[] = [];
-
-    // First pass: create map nodes
-    comments.forEach(c => {
-        commentMap[c.id] = { ...c, children: [] };
-    });
-
-    // Second pass: link children to parents
-    comments.forEach(c => {
-        if (c.parentId && commentMap[c.parentId]) {
-            commentMap[c.parentId].children.push(commentMap[c.id]);
-        } else {
-            roots.push(commentMap[c.id]);
-        }
-    });
-
-    // Sort by date (newest first for roots? or oldest first? usually oldest first for convos)
-    // Let's do oldest first for chronological conversation flow
-    const sortComments = (nodes: any[]) => {
-        nodes.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-        nodes.forEach(n => sortComments(n.children));
-    };
-
-    sortComments(roots);
-    return roots;
-};
-
 export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
     const [comments, setComments] = useState<Comment[]>([]);
     const [loading, setLoading] = useState(false);
+    const [commentsError, setCommentsError] = useState(false);
     const [localTweet, setLocalTweet] = useState<Dialog | null>(null);
     const [tweetAuthorReviewCount, setTweetAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
@@ -68,6 +38,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const repostPendingRef = React.useRef(false);
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
+    const [expandedThreadIds, setExpandedThreadIds] = useState<Set<string>>(() => new Set());
 
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(true);
@@ -125,6 +96,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
 
             // Only load data if it's a new tweet
             if (localTweet?.id !== tweet.id) {
+                setCommentsError(false);
+                setExpandedThreadIds(new Set());
                 loadComments(tweet.id);
                 loadAuthorReviewCount(tweet.username || '');
 
@@ -149,6 +122,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setIsRepostPending(false);
             setConversationTarget(null);
             setCommentAction(null);
+            setCommentsError(false);
+            setExpandedThreadIds(new Set());
             setLocalTweet(null);
         }
     }, [isOpen, tweet?.id]);
@@ -165,10 +140,9 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
 
     const loadComments = async (id: string) => {
         setLoading(true);
-        console.log(`[TweetDetail] Loading comments for ${id}`);
+        setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
-            console.log(`[TweetDetail] Loaded ${c.length} comments`);
             setComments(c);
 
             // Show comments immediately, then load badges in background
@@ -195,6 +169,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setCommentUserBadges(badges);
         } catch (e) {
             console.error("Failed to load comments", e);
+            setCommentsError(true);
             setLoading(false);
         }
     };
@@ -347,89 +322,12 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         onCommentCountChange?.(localTweet.id, delta);
     };
 
-    const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
-
-    const CommentNode = ({ node, depth = 0 }: { node: Comment & { children: Array<Comment & { children: any[] }> }, depth?: number, key?: any }) => {
-        const currentUser = mockDb.currentUser;
-        const ownsComment = !!currentUser && (
-            node.userId ? node.userId === currentUser.id : node.username === currentUser.username
-        );
-
-        return (
-            <div className={`relative ${depth > 0 && depth <= 2 ? 'ml-4 sm:ml-8' : depth > 2 ? 'sm:ml-8' : ''}`}>
-                {/* Connector Line for nested comments */}
-                {depth > 0 && (
-                    <div className="absolute -left-3 bottom-0 top-0 w-px bg-border sm:-left-4"
-                        style={{ height: '100%', top: '-20px' }} // Extend up to connect with parent
-                    />
-                )}
-
-                <div className="border-b border-cinema-blue/10 px-4 py-4 transition-colors hover:bg-surface-raised/55 sm:px-5">
-                    <div className="flex gap-3">
-                        <div className="flex flex-col items-center">
-                            <img
-                                src={node.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${node.user}`}
-                                alt={node.user}
-                                className="z-10 h-10 w-10 rounded-full border border-border bg-surface-raised object-cover"
-                            />
-                            {/* Vertical line if there are children */}
-                            {node.children.length > 0 && (
-                                <div className="mt-2 w-px flex-1 bg-border" />
-                            )}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                                <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                                    <span className="font-extrabold text-foreground">{node.user}</span>
-                                    <VerificationBadge reviewCount={commentReviewCounts[node.username] || 0} type={commentUserBadges[node.username] || undefined} size={16} />
-                                    <span className="text-xs font-medium text-muted-foreground">@{node.username}</span>
-                                    <span className="text-xs font-medium text-cinema-blue/65">· {formatRelativeTime(node.createdAt)}</span>
-                                </div>
-                                {ownsComment && (
-                                    <Dropdown
-                                        onEdit={() => setCommentAction({ mode: 'edit', comment: node })}
-                                        onDelete={() => setCommentAction({ mode: 'delete', comment: node })}
-                                    />
-                                )}
-                            </div>
-                            <p className="whitespace-pre-wrap text-[15px] leading-6 text-foreground/90"><MentionText text={node.text} /></p>
-
-                            {/* Comment Actions */}
-                            <div className="mt-2 flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    aria-label={`Reply to ${node.user}`}
-                                    className="pressable flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan"
-                                    onClick={() => handleCommentReply(node)}
-                                >
-                                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label={`${node.likedBy?.includes(mockDb.currentUser?.id || '') ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`}
-                                    aria-pressed={node.likedBy?.includes(mockDb.currentUser?.id || '') || false}
-                                    className={`pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 ${node.likedBy?.includes(mockDb.currentUser?.id || '') ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                                    onClick={() => handleCommentLike(node)}
-                                >
-                                    <Heart className={`h-4 w-4 ${node.likedBy?.includes(mockDb.currentUser?.id || '') ? 'fill-current' : ''}`} aria-hidden="true" />
-                                    <span className="text-xs font-extrabold tabular-nums">{node.likes || 0}</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Render Children */}
-                {node.children.length > 0 && (
-                    <div className="comment-children">
-                        {node.children.map((child: any) => (
-                            <CommentNode key={child.id} node={child} depth={depth + 1} />
-                        ))}
-                    </div>
-                )}
-            </div>
-        );
+    const handleReplyPosted = (comment: Comment, target: ConversationTarget) => {
+        setComments((items) => items.some((item) => item.id === comment.id) ? items : [...items, comment]);
+        if (target.parentCommentId) {
+            const rootId = findConversationRootId(target.parentCommentId, comments);
+            setExpandedThreadIds((current) => new Set(current).add(rootId));
+        }
     };
 
     if (!isOpen || !localTweet) return null;
@@ -437,7 +335,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     return (
         <>
         <Modal isOpen={isOpen} onClose={onClose} className="flex h-full w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
-            <ModalContent className="flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-[92vh] sm:max-h-[92vh] sm:max-w-2xl sm:rounded-xl sm:border">
+            <ModalContent className="tweet-detail-surface flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-[92vh] sm:max-h-[92vh] sm:max-w-2xl sm:rounded-xl sm:border">
                 {/* Header */}
                 <div className="z-20 flex shrink-0 items-center gap-3 border-b border-cinema-blue/15 bg-surface-raised px-4 py-3 sm:px-5">
                     <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close post details" className="pressable h-11 w-11 rounded-full text-foreground">
@@ -536,7 +434,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-3 sm:justify-start sm:gap-8">
-                            <button type="button" aria-label={`Reply. ${localTweet.comments || 0} comments`} className="pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan" onClick={handleReplyToTweet}>
+                            <button type="button" aria-label={`Reply. ${localTweet.comments || 0} comments`} className="pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60" onClick={handleReplyToTweet}>
                                 <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
                                 <span className="text-xs font-extrabold tabular-nums">{localTweet.comments || 0}</span>
                             </button>
@@ -553,7 +451,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                         aria-pressed={isRetweeted}
                                         aria-busy={isRepostPending}
                                         disabled={isRepostPending}
-                                        className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 disabled:cursor-wait disabled:opacity-70 ${isRetweeted ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'}`}
+                                        className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-wait disabled:opacity-70 ${isRetweeted ? 'text-primary' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                     >
                                         <Repeat2 className="h-[18px] w-[18px]" aria-hidden="true" />
                                         <span className="text-xs font-extrabold tabular-nums">{localTweet.reposts || 0}</span>
@@ -564,7 +462,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                 type="button"
                                 aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localTweet.likes || 0} likes`}
                                 aria-pressed={isLiked}
-                                className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 ${isLiked ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                                className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                 onClick={handleLike}
                             >
                                 <Heart className={`h-[18px] w-[18px] ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -581,12 +479,31 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         </div>
                         {loading ? (
                             <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Loading replies" /></div>
+                        ) : commentsError ? (
+                            <div className="px-6 py-10 text-center" role="alert">
+                                <p className="font-extrabold text-foreground">Replies could not be loaded</p>
+                                <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
+                                <Button variant="ghost" onClick={() => loadComments(localTweet.id)} className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary">
+                                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                                    Try again
+                                </Button>
+                            </div>
                         ) : comments.length === 0 ? (
                             <div className="px-6 py-12 text-center"><p className="font-extrabold text-foreground">Start the conversation</p><p className="mt-1 text-sm text-muted-foreground">Be the first to share a thoughtful reply.</p></div>
                         ) : (
-                            commentTree.map(node => (
-                                <CommentNode key={node.id} node={node} />
-                            ))
+                            <ConversationThreadList
+                                comments={comments}
+                                commentReviewCounts={commentReviewCounts}
+                                commentUserBadges={commentUserBadges}
+                                currentUserId={mockDb.currentUser?.id}
+                                currentUsername={mockDb.currentUser?.username}
+                                expandedThreadIds={expandedThreadIds}
+                                onExpandedThreadIdsChange={setExpandedThreadIds}
+                                onReply={handleCommentReply}
+                                onLike={handleCommentLike}
+                                onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
+                                onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
+                            />
                         )}
                     </section>
                 </div>
@@ -619,7 +536,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             target={conversationTarget}
             onClose={() => setConversationTarget(null)}
             onOptimisticCountChange={handleOptimisticCommentCount}
-            onReplyPosted={(comment) => setComments((items) => items.some((item) => item.id === comment.id) ? items : [...items, comment])}
+            onReplyPosted={handleReplyPosted}
         />
         <CommentActionDialog
             action={commentAction}

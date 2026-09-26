@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewDetail } from "../components/ReviewDetail";
-import type { Review } from "../types";
+import type { Comment, Review } from "../types";
 
 const { dbMocks, navigateMock } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -126,7 +126,7 @@ describe("ReviewDetail", () => {
     expect(authorControl).toHaveTextContent("@avery");
     expect(filmSummary).not.toContainElement(authorControl);
     expect(filmSummary).not.toContainElement(within(readingSurface).getByText(review.text));
-    expect(within(dialog).getByRole("heading", { name: "Conversation" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "Replies" })).toBeInTheDocument();
     expect(readingSurface).not.toContainElement(within(dialog).getByRole("button", { name: "Like. 1 likes" }));
   });
 
@@ -141,6 +141,70 @@ describe("ReviewDetail", () => {
     });
     expect(within(readingSurface).getByText(longReview)).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Read full review" })).not.toBeInTheDocument();
+  });
+
+  it("keeps deep reply chains in one reading column and expands long branches", async () => {
+    const comments: Comment[] = [
+      { id: "root-1", dialogId: review.id, user: "Root User", username: "root", text: "Top-level thought", createdAt: "2026-07-12T23:00:00.000Z", likes: 0 },
+      { id: "child-1", dialogId: review.id, parentId: "root-1", user: "Second User", username: "second", text: "A direct response", createdAt: "2026-07-12T23:01:00.000Z", likes: 0 },
+      { id: "child-2", dialogId: review.id, parentId: "child-1", user: "Third User With A Very Long Display Name", username: "third_user_with_a_long_handle", text: "This response is long enough to wrap naturally without losing most of the reading width on a narrow phone.", createdAt: "2026-07-12T23:02:00.000Z", likes: 0 },
+      { id: "child-3", dialogId: review.id, parentId: "child-2", user: "Fourth User", username: "fourth", text: "Fourth level", createdAt: "2026-07-12T23:03:00.000Z", likes: 0 },
+      { id: "root-2", dialogId: review.id, user: "Separate User", username: "separate", text: "Unrelated top-level reply", createdAt: "2026-07-12T23:04:00.000Z", likes: 0 },
+    ];
+    dbMocks.getComments.mockResolvedValue(comments);
+
+    const user = userEvent.setup();
+    renderDetail({ comments: comments.length });
+
+    expect(await screen.findByText("Top-level thought")).toBeInTheDocument();
+    expect(screen.getByText("A direct response")).toBeInTheDocument();
+    expect(screen.getByText(/This response is long enough/)).toBeInTheDocument();
+    expect(screen.queryByText("Fourth level")).not.toBeInTheDocument();
+    expect(screen.getByText("Unrelated top-level reply")).toBeInTheDocument();
+
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".review-comment"));
+    expect(rows.map((row) => row.className)).not.toEqual(expect.arrayContaining([expect.stringMatching(/ml-/)]));
+    expect(document.querySelector('[data-connects-to-next="true"]')).not.toBeNull();
+    expect(document.querySelectorAll(".review-thread-group")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Show 1 more reply" }));
+    expect(screen.getByText("Fourth level")).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Reply by Fourth User" })).toHaveTextContent("Replying to @third_user_with_a_long_handle");
+    expect(screen.getByRole("button", { name: "Hide replies" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("targets the actual nested parent when replying", async () => {
+    const nested: Comment = {
+      id: "nested-7",
+      dialogId: review.id,
+      parentId: "parent-2",
+      user: "Nested Author",
+      username: "nested",
+      text: "Reply to this one",
+      createdAt: "2026-07-12T23:03:00.000Z",
+      likes: 0,
+    };
+    dbMocks.getComments.mockResolvedValue([
+      { ...nested, id: "parent-2", parentId: undefined, user: "Parent Author", username: "parent", text: "Parent" },
+      nested,
+    ]);
+
+    const user = userEvent.setup();
+    renderDetail({ comments: 2 });
+    await user.click(await screen.findByRole("button", { name: "Reply to Nested Author" }));
+
+    const composer = await screen.findByRole("dialog", { name: "Reply to Nested Author" });
+    expect(within(composer).getByText(/Replying to/)).toHaveTextContent("Replying to @nested");
+    await user.type(within(composer).getByRole("textbox", { name: "Reply text" }), "Nested response");
+    dbMocks.addComment.mockResolvedValue({
+      ...nested,
+      id: "posted-child",
+      parentId: nested.id,
+      text: "Nested response",
+    });
+    await user.click(within(composer).getByRole("button", { name: "Reply" }));
+
+    expect(dbMocks.addComment).toHaveBeenCalledWith(review.id, "Nested response", nested.id);
   });
 
   it("falls back from a broken portrait poster to the backdrop and then a missing-art treatment", async () => {

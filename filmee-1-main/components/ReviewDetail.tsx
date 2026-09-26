@@ -1,12 +1,10 @@
-import React, { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn } from 'lucide-react';
+import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { Review, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
-import { Dropdown } from './Dropdown';
-import { formatRelativeTime } from '../utils/dateUtils';
 import { VerificationBadge } from './VerificationBadge';
 import { MentionText } from './MentionText';
 import { VerdictTag } from './VerdictTag';
@@ -23,6 +21,7 @@ import {
     conversationTargetFromComment,
     conversationTargetFromReview,
 } from './ConversationComposer';
+import { ConversationThreadList, findConversationRootId } from './ConversationThreadList';
 
 interface ReviewDetailProps {
     isOpen: boolean;
@@ -31,8 +30,6 @@ interface ReviewDetailProps {
     onCommentCountChange?: (contentId: string, delta: number) => void;
     presentation?: 'modal' | 'page';
 }
-
-type CommentTreeNode = Comment & { children: CommentTreeNode[] };
 
 function ActionCount({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
     return (
@@ -52,29 +49,12 @@ function ActionCount({ value, reduceMotion }: { value: number; reduceMotion: boo
     );
 }
 
-const buildCommentTree = (comments: Comment[]): CommentTreeNode[] => {
-    const byId = new Map<string, CommentTreeNode>();
-    const roots: CommentTreeNode[] = [];
-    comments.forEach((comment) => byId.set(comment.id, { ...comment, children: [] }));
-    comments.forEach((comment) => {
-        const node = byId.get(comment.id)!;
-        const parent = comment.parentId ? byId.get(comment.parentId) : undefined;
-        if (parent) parent.children.push(node);
-        else roots.push(node);
-    });
-    const sortChronologically = (nodes: CommentTreeNode[]) => {
-        nodes.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-        nodes.forEach((node) => sortChronologically(node.children));
-    };
-    sortChronologically(roots);
-    return roots;
-};
-
 export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, presentation = 'modal' }: ReviewDetailProps) {
     const navigate = useNavigate();
     const prefersReducedMotion = useReducedMotion();
     const [comments, setComments] = useState<Comment[]>([]);
     const [loading, setLoading] = useState(false);
+    const [commentsError, setCommentsError] = useState(false);
     const [localReview, setLocalReview] = useState<Review | null>(null);
     const [reviewAuthorReviewCount, setReviewAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
@@ -90,6 +70,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
     const [isShareOpen, setIsShareOpen] = useState(false);
+    const [expandedThreadIds, setExpandedThreadIds] = useState<Set<string>>(() => new Set());
 
     useEffect(() => {
         if (isOpen && review) {
@@ -102,6 +83,8 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setBackdropFailed(false);
             setPosterFailed(false);
             setIsShareOpen(false);
+            setCommentsError(false);
+            setExpandedThreadIds(new Set());
             loadComments(getCanonicalReviewId(review));
             loadAuthorReviewCount(review.userUsername || '');
 
@@ -126,6 +109,8 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setConversationTarget(null);
             setCommentAction(null);
             setIsShareOpen(false);
+            setCommentsError(false);
+            setExpandedThreadIds(new Set());
         }
     }, [isOpen, review]);
 
@@ -141,6 +126,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
 
     const loadComments = async (id: string) => {
         setLoading(true);
+        setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
             setComments(c);
@@ -172,6 +158,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setCommentUserBadges(badges);
         } catch (e) {
             console.error("Failed to load comments", e);
+            setCommentsError(true);
             setLoading(false);
         }
     };
@@ -348,51 +335,12 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         onCommentCountChange?.(getCanonicalReviewId(localReview), delta);
     };
 
-    const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
-
-    const CommentNode = ({ node, depth = 0 }: { node: CommentTreeNode; depth?: number; key?: React.Key }) => {
-        const currentUser = mockDb.currentUser;
-        const ownsComment = !!currentUser && (
-            node.userId ? node.userId === currentUser.id : node.username === currentUser.username
-        );
-
-        return (
-            <div className={`review-comment relative ${depth > 0 && depth <= 2 ? 'ml-5 sm:ml-8' : depth > 2 ? 'sm:ml-8' : ''}`}>
-                {depth > 0 && <div className="absolute -left-3 top-0 h-7 w-px bg-[color-mix(in_srgb,var(--review-accent)_25%,var(--border))] sm:-left-4" aria-hidden="true" />}
-                <article className="group/comment px-[var(--review-gutter)] py-4 transition-colors hover:bg-muted/[0.16] sm:rounded-2xl">
-                    <div className="flex gap-3">
-                        <ImageWithFallback
-                            key={`${node.id}-${node.userAvatar || 'avatar'}`}
-                            src={node.userAvatar}
-                            fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(node.username || node.user)}`}
-                            alt={node.user}
-                            className="h-10 w-10 shrink-0 rounded-full border border-border/80 bg-muted object-cover shadow-sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="mb-1.5 min-w-0">
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                        <span className="truncate text-sm font-extrabold tracking-[-0.015em] text-foreground">{node.user}</span>
-                                        <VerificationBadge reviewCount={commentReviewCounts[node.username] || 0} type={commentUserBadges[node.username] || undefined} size={16} />
-                                    </span>
-                                    <span className="block truncate text-[11px] font-semibold text-muted-foreground">@{node.username} · {formatRelativeTime(node.createdAt)}</span>
-                                </div>
-                                {ownsComment && <Dropdown onEdit={() => setCommentAction({ mode: 'edit', comment: node })} onDelete={() => setCommentAction({ mode: 'delete', comment: node })} />}
-                            </div>
-                            <p className="whitespace-pre-wrap text-[15px] leading-[1.65] text-foreground/90"><MentionText text={node.text} /></p>
-                            <div className="mt-2.5 flex items-center gap-1">
-                                <button type="button" aria-label={`Reply to ${node.user}`} className="pressable flex h-10 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold text-muted-foreground hover:bg-cinema-cyan/10 hover:text-cinema-cyan" onClick={() => handleCommentReply(node)}><MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>Reply</span></button>
-                                <button type="button" aria-label={`${node.likedBy?.includes(currentUser?.id || '') ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`} aria-pressed={node.likedBy?.includes(currentUser?.id || '') || false} className={`pressable flex h-10 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold ${node.likedBy?.includes(currentUser?.id || '') ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={() => handleCommentLike(node)}>
-                                    <Heart className={`h-4 w-4 ${node.likedBy?.includes(currentUser?.id || '') ? 'fill-current' : ''}`} aria-hidden="true" />
-                                    <span className="tabular-nums">{node.likes || 0}</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </article>
-                {node.children.map((child) => <CommentNode key={child.id} node={child} depth={depth + 1} />)}
-            </div>
-        );
+    const handleReplyPosted = (comment: Comment, target: ConversationTarget) => {
+        setComments((items) => items.some((item) => item.id === comment.id) ? items : [...items, comment]);
+        if (target.parentCommentId) {
+            const rootId = findConversationRootId(target.parentCommentId, comments);
+            setExpandedThreadIds((current) => new Set(current).add(rootId));
+        }
     };
 
     if (!isOpen || !localReview) return null;
@@ -625,7 +573,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                         aria-pressed={isRetweeted}
                                         aria-busy={isRepostPending}
                                         disabled={isRepostPending}
-                                        className={`group/action flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/50 disabled:cursor-wait disabled:opacity-70 ${isRetweeted ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground hover:bg-emerald-500/[0.08] hover:text-emerald-700 dark:hover:text-emerald-400'}`}
+                                        className={`group/action flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-wait disabled:opacity-70 ${isRetweeted ? 'text-primary' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                                     >
                                         <motion.span className="inline-flex" animate={prefersReducedMotion ? undefined : { rotate: isRetweeted ? -8 : 0 }}>
@@ -643,7 +591,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                 aria-pressed={isLiked}
                                 aria-busy={isLikePending}
                                 disabled={isLikePending}
-                                className={`group/action flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700/50 disabled:cursor-wait disabled:opacity-70 ${isLiked ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400' : 'text-muted-foreground hover:bg-rose-500/[0.08] hover:text-rose-700 dark:hover:text-rose-400'}`}
+                                className={`group/action flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-wait disabled:opacity-70 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                 whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                                 onClick={handleLike}
                             >
@@ -656,12 +604,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                         </div>
 
                         <section className={`review-conversation bg-card ${presentation === 'page' ? '' : 'pb-2'}`} aria-label="Conversation">
-                            <div className="flex items-end justify-between gap-4 px-[var(--review-gutter)] pb-3 pt-6">
-                                <div>
-                                    <span className="section-eyebrow">Discussion</span>
-                                    <h2 className="mt-1.5 text-xl font-extrabold tracking-[-0.035em] text-foreground">Conversation</h2>
-                                </div>
-                                <span className="pb-0.5 text-xs font-bold tabular-nums text-muted-foreground">{comments.length} {comments.length === 1 ? 'reply' : 'replies'}</span>
+                            <div className="flex items-center justify-between gap-4 px-[var(--review-gutter)] pb-3 pt-5">
+                                <h2 className="text-xl font-extrabold tracking-[-0.035em] text-foreground">Replies</h2>
+                                <span className="text-xs font-bold tabular-nums text-muted-foreground">{comments.length} {comments.length === 1 ? 'reply' : 'replies'}</span>
                             </div>
 
                             <div className="px-[var(--review-gutter)] pb-3">
@@ -687,15 +632,38 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
 
                             {loading ? (
                                 <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Loading conversation" /></div>
+                            ) : commentsError ? (
+                                <div className="review-conversation-empty px-6 py-9 text-center" role="alert">
+                                    <p className="text-sm font-extrabold text-foreground">Replies could not be loaded</p>
+                                    <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => loadComments(canonicalReviewId)}
+                                        className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary"
+                                    >
+                                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                                        Try again
+                                    </Button>
+                                </div>
                             ) : comments.length === 0 ? (
                                 <div className="review-conversation-empty px-6 py-9 text-center">
                                     <p className="text-sm font-extrabold text-foreground">No replies yet</p>
                                     <p className="mt-1 text-sm text-muted-foreground">Add the first thoughtful response.</p>
                                 </div>
                             ) : (
-                                <div className="divide-y divide-border/55">
-                                    {commentTree.map((comment) => <CommentNode key={comment.id} node={comment} />)}
-                                </div>
+                                <ConversationThreadList
+                                    comments={comments}
+                                    commentReviewCounts={commentReviewCounts}
+                                    commentUserBadges={commentUserBadges}
+                                    currentUserId={mockDb.currentUser?.id}
+                                    currentUsername={mockDb.currentUser?.username}
+                                    expandedThreadIds={expandedThreadIds}
+                                    onExpandedThreadIdsChange={setExpandedThreadIds}
+                                    onReply={handleCommentReply}
+                                    onLike={handleCommentLike}
+                                    onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
+                                    onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
+                                />
                             )}
                         </section>
                     </motion.article>
@@ -730,7 +698,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             target={conversationTarget}
             onClose={() => setConversationTarget(null)}
             onOptimisticCountChange={handleOptimisticCommentCount}
-            onReplyPosted={(comment) => setComments((items) => items.some((item) => item.id === comment.id) ? items : [...items, comment])}
+            onReplyPosted={handleReplyPosted}
         />
         <CommentActionDialog
             action={commentAction}
