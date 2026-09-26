@@ -258,6 +258,55 @@
     }
   }
 
+  @media (min-width: 64rem) {
+    html.landing-document,
+    body.landing-document,
+    body.landing-document #root {
+      min-height: var(--visual-viewport-height, 100dvh);
+      background: #080d18;
+    }
+
+    body.landing-document #root {
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.landing-document [data-landing-shell] {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      min-height: calc(var(--visual-viewport-height, 100dvh) - 1.5rem);
+    }
+
+    body.landing-document [data-landing-main] {
+      flex: 1 1 auto;
+      width: 100%;
+    }
+
+    body.landing-document .tmdb-attribution,
+    body.landing-document footer[aria-labelledby="data-credits-heading"] {
+      flex: 0 0 auto;
+      padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    }
+  }
+
+  @media (min-width: 64rem) and (max-height: 43.75rem) {
+    /* Short desktop viewports and browser zoom must stay desktop-sized. The
+     * generic height utilities below this breakpoint are intended for phones. */
+    .landing-heading {
+      font-size: clamp(3.75rem, 5.4vw, 5rem) !important;
+      line-height: 0.9 !important;
+    }
+
+    .landing-poster-rail {
+      height: min(54vh, 25rem) !important;
+    }
+
+    .landing-poster-card {
+      width: clamp(9rem, 11vw, 10.75rem) !important;
+    }
+  }
+
   @media (max-width: 63.999rem) {
     /* Public auth routes and the data credit share one viewport column. Let
      * the auth surface absorb spare canvas so no empty strip follows the credit. */

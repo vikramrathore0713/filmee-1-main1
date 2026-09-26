@@ -97,6 +97,10 @@ export default function LandingPage() {
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(130,102,224,0.16)_0%,rgba(90,71,164,0.07)_38%,transparent_72%)] lg:hidden"
         aria-hidden="true"
       />
+      <div
+        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_72%_45%,rgba(139,111,238,0.13)_0%,rgba(82,67,146,0.06)_33%,transparent_68%)] lg:block"
+        aria-hidden="true"
+      />
 
       <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] bg-[#080d18]/40 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
         <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
@@ -106,7 +110,8 @@ export default function LandingPage() {
 
       <main
         aria-labelledby="landing-heading"
-        className="relative z-10 mx-auto grid max-w-[1440px] content-start items-center gap-3 px-4 pb-2 pt-3 sm:content-center sm:gap-6 sm:px-8 sm:pb-4 sm:pt-6 lg:grid-cols-[minmax(0,0.88fr)_minmax(30rem,1.12fr)] lg:gap-10 lg:px-12 lg:pb-5 lg:pt-8 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1"
+        data-landing-main
+        className="relative z-10 mx-auto grid max-w-[1440px] content-start items-center gap-3 px-4 pb-2 pt-3 sm:content-center sm:gap-6 sm:px-8 sm:pb-4 sm:pt-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(30rem,1.08fr)] lg:gap-12 lg:px-12 lg:pb-12 lg:pt-8 xl:gap-16 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1"
       >
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
@@ -120,8 +125,8 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <h1 id="landing-heading" className="font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(5rem,6.7vw,7.25rem)] lg:leading-[0.88] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
-            Movies are better <span className="italic text-[#a99fff]">together.</span>
+          <h1 id="landing-heading" className="landing-heading font-['Iowan_Old_Style','Palatino_Linotype','Book_Antiqua',Georgia,serif] text-[clamp(2.9rem,14vw,4rem)] font-normal leading-[0.9] tracking-[-0.055em] text-[#f5f1e8] lg:text-[clamp(4.75rem,5.7vw,6.5rem)] lg:leading-[0.9] [@media(max-height:700px)]:text-[2.45rem] [@media(max-height:540px)]:!text-[2.1rem]">
+            Movies are better <span className="italic text-[#a99fff] lg:block">together.</span>
           </h1>
 
           <p className="mx-auto mt-3 max-w-md text-sm font-medium leading-5 text-[#aeb8c8] sm:mt-5 sm:text-base sm:leading-7 lg:mx-0 lg:mt-7 lg:max-w-lg lg:text-[17px] [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[13px] [@media(max-height:540px)]:!mt-1.5 [@media(max-height:540px)]:!text-xs [@media(max-height:540px)]:leading-4">
@@ -161,7 +166,7 @@ export default function LandingPage() {
           <button
             type="button"
             onClick={() => navigate('/search')}
-            className="mx-auto mt-3 hidden min-h-11 rounded-full px-4 text-xs font-bold text-[#c8d0dc] underline decoration-white/25 underline-offset-4 hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a99fff] sm:block lg:mx-0 [@media(max-height:540px)]:hidden"
+            className="mx-auto mt-3 hidden min-h-11 rounded-full px-4 text-xs font-bold text-[#c8d0dc] underline decoration-white/25 underline-offset-4 hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a99fff] sm:block lg:mx-0 lg:px-0 [@media(max-height:540px)]:hidden"
           >
             Browse films before joining
           </button>

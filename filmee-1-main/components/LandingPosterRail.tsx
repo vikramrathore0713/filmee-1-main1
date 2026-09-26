@@ -86,7 +86,7 @@ function FilmSequence({
           tabIndex={duplicate ? -1 : 0}
           onClick={(event) => onPosterClick(event, movie)}
           aria-label={duplicate ? undefined : `Open ${movie.title}`}
-          className="group relative aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl bg-[#111827] text-left shadow-[0_16px_38px_rgba(0,0,0,0.34)] outline-none ring-1 ring-white/[0.1] transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(0,0,0,0.42)] focus-visible:ring-2 focus-visible:ring-[#9d93ff] lg:w-[clamp(10.5rem,13vw,12.75rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
+          className="landing-poster-card group relative aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl bg-[#111827] text-left shadow-[0_16px_38px_rgba(0,0,0,0.34)] outline-none ring-1 ring-white/[0.1] transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_rgba(0,0,0,0.42)] focus-visible:ring-2 focus-visible:ring-[#9d93ff] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
         >
           <PosterArtwork
             movie={movie}
@@ -315,7 +315,7 @@ export function LandingPosterRail({
 
   return (
     <section
-      className="order-1 relative mx-auto h-[14.25rem] w-full min-w-0 lg:order-2 lg:h-[min(58vh,35rem)] lg:max-w-[48rem] [@media(max-height:700px)]:h-[10.75rem] [@media(max-height:540px)]:!h-[8.75rem]"
+      className="landing-poster-rail order-1 relative mx-auto h-[14.25rem] w-full min-w-0 lg:order-2 lg:h-[min(55vh,32rem)] lg:max-w-[48rem] [@media(max-height:700px)]:h-[10.75rem] [@media(max-height:540px)]:!h-[8.75rem]"
       aria-label={
         isCuratedFallback
           ? "A selection of films on Filmee"
@@ -362,7 +362,7 @@ export function LandingPosterRail({
               <div
                 key={index}
                 aria-hidden="true"
-                className="aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.045] shadow-[0_14px_34px_rgba(0,0,0,0.26)] lg:w-[clamp(10.5rem,13vw,12.75rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
+                className="landing-poster-card aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.045] shadow-[0_14px_34px_rgba(0,0,0,0.26)] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-2xl [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"
               >
                 <div className="h-full w-full animate-pulse bg-gradient-to-br from-white/[0.09] via-white/[0.035] to-transparent motion-reduce:animate-none" />
               </div>
