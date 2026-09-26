@@ -38,9 +38,9 @@ export function FollowButton({ isFollowing = false, onClick }: FollowButtonProps
             aria-busy={isPending}
             aria-pressed={isFollowing}
             aria-label={isPending ? 'Updating follow status' : (isFollowing ? 'Unfollow this member' : 'Follow this member')}
-            className={`pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-extrabold shadow-sm backdrop-blur-xl ${isFollowing
-                ? 'border-primary/25 bg-primary/12 text-primary hover:bg-primary/18'
-                : 'border-border bg-surface/70 text-foreground hover:border-primary/25 hover:bg-muted'
+            className={`pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold ${isFollowing
+                ? 'border-primary/25 bg-primary/[0.1] text-primary hover:bg-primary/[0.15]'
+                : 'border-border/90 bg-surface text-foreground hover:border-foreground/15 hover:bg-muted/70'
                 } disabled:cursor-not-allowed disabled:opacity-70`}
         >
             {isPending

@@ -954,16 +954,16 @@ export default function ProfilePage() {
                                     aria-label={`${stat.label}, ${stat.value === null
                                         ? stat.isLoading ? 'loading' : 'unavailable'
                                         : `${stat.value}${stat.isLowerBound ? ' or more' : ''}`}`}
-                                    className="pressable group min-h-14 rounded-xl px-1 py-2 text-center hover:bg-muted/50"
+                                    className="pressable group min-h-14 rounded-lg px-2 py-2 text-center hover:bg-muted/35"
                                 >
-                                    <div className={`mb-0.5 text-lg font-black tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary sm:text-xl ${stat.isLoading ? 'animate-pulse' : ''}`}>
+                                    <div className={`mb-0.5 text-lg font-bold tracking-tight text-foreground transition-colors duration-150 group-hover:text-primary sm:text-xl ${stat.isLoading ? 'animate-pulse' : ''}`}>
                                         {stat.value === null ? (
                                             <span aria-hidden="true">&mdash;</span>
                                         ) : (
                                             <>{stat.value}{stat.isLowerBound ? '+' : ''}</>
                                         )}
                                     </div>
-                                    <div className="text-muted-foreground text-xs group-hover:text-foreground transition-colors duration-300">
+                                    <div className="text-xs font-medium text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
                                         {stat.label}
                                     </div>
                                 </button>
@@ -998,19 +998,19 @@ export default function ProfilePage() {
                                         onKeyDown={(event) => handleSectionKeyDown(event, section.key)}
                                         whileTap={{ scale: 0.95 }}
                                         aria-label={section.count === undefined ? section.label : `${section.label}, ${section.count}`}
-                                        className="pressable relative min-h-14 px-1 py-2.5 sm:px-3"
+                                        className="pressable relative min-h-14 rounded-t-xl px-1 py-2.5 hover:bg-muted/25 sm:px-3"
                                     >
                                         {/* Active indicator */}
                                         {isActive && (
                                             <motion.div
                                                 layoutId="activeSection"
-                                                className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary"
+                                                className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-primary"
                                                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                                             />
                                         )}
 
                                         <div className="relative flex flex-col items-center justify-center gap-1.5">
-                                            <span className="relative grid h-6 w-7 place-items-center">
+                                            <span className={`relative grid h-7 w-9 place-items-center rounded-lg transition-colors ${isActive ? 'bg-primary/[0.09]' : ''}`}>
                                                 <Icon className={`h-[18px] w-[18px] transition-colors duration-300 ${isActive ? 'text-primary' : 'text-muted-foreground'
                                                     }`} />
                                                 {section.count !== undefined && (
@@ -1022,7 +1022,7 @@ export default function ProfilePage() {
                                                     </span>
                                                 )}
                                             </span>
-                                            <span className={`text-[10px] font-extrabold tracking-tight transition-colors duration-300 sm:text-xs ${isActive ? 'text-foreground' : 'text-muted-foreground'
+                                            <span className={`text-[10px] font-semibold tracking-tight transition-colors duration-150 sm:text-xs ${isActive ? 'text-foreground' : 'text-muted-foreground'
                                                 }`}>
                                                 {section.label}
                                             </span>
@@ -1202,7 +1202,7 @@ export default function ProfilePage() {
                     )}
 
                     {(activeTab === 'watched' || activeTab === 'watchlist') && (
-                        <div className="grid grid-cols-3 md:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-5 md:grid-cols-4">
                             {(isGuest ? movies.slice(0, GUEST_CONTENT_LIMIT) : movies).map(m => (
                                 <motion.button
                                     type="button"
@@ -1210,13 +1210,13 @@ export default function ProfilePage() {
                                     aria-label={`Open ${m.movie.title}`}
                                     initial={{ opacity: 0, scale: 0.9 }}
                                     animate={{ opacity: 1, scale: 1 }}
-                                    className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-2xl border border-border bg-card"
+                                    className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card"
                                     onClick={() => {
                                         const isTv = m.movie.media_type === 'tv' || (m.movie.first_air_date && !m.movie.release_date);
                                         navigate(`/${isTv ? 'tv' : 'movie'}/${m.movie.id}`);
                                     }}
                                 >
-                                    <img src={m.movie.poster} alt={m.movie.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                                    <img src={m.movie.poster} alt={m.movie.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                                     {activeTab === 'watched' && m.rating && (
                                         <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold border border-white/10">
                                             {m.rating}
@@ -1239,7 +1239,7 @@ export default function ProfilePage() {
                     {activeTab === 'predictions' && (
                         <div className="space-y-4">
                             {isGuest ? (
-                                <div className="bg-card rounded-3xl border border-border">
+                                <div className="rounded-xl border border-border bg-card">
                                     <SignupCTA variant="locked" message="Sign up to see predictions" />
                                 </div>
                             ) : predictions.length === 0 ? (
@@ -1258,11 +1258,8 @@ export default function ProfilePage() {
                                                 key={prediction.id}
                                                 initial={{ opacity: 0, y: 10 }}
                                                 animate={{ opacity: 1, y: 0 }}
-                                                className="relative group"
+                                                className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card transition-colors duration-200 hover:border-primary/20"
                                             >
-                                                {/* Glass Card Background */}
-                                                <div className="absolute inset-0 bg-card/40 backdrop-blur-xl border border-white/10 rounded-3xl transition-colors duration-300 group-hover:bg-card/60" />
-
                                                 <div className="relative p-5">
                                                     {/* Header: User & Status */}
                                                     <div className="flex items-center justify-between mb-4 gap-2">

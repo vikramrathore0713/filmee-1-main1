@@ -82,7 +82,7 @@ export function GlassHeader({
     };
 
     return (
-        <header className="sticky top-0 z-50 border-b border-border/80 bg-background pt-[env(safe-area-inset-top)] text-foreground">
+        <header className="sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl">
             <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:min-h-16 lg:px-8">
                 <button
                     type="button"
@@ -112,7 +112,7 @@ export function GlassHeader({
                                 aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
                                 aria-label="Search titles, or type at sign before a person or member"
                                 placeholder="Search titles or @people"
-                                className="h-11 w-full rounded-full border-transparent bg-muted/70 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-border focus-visible:bg-muted focus-visible:ring-0 sm:text-sm"
+                                className="h-11 w-full rounded-xl border-border/70 bg-surface/80 pl-10 pr-11 text-[13px] font-medium text-foreground shadow-none transition-[border-color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground/80 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-4 focus-visible:ring-primary/[0.08] sm:text-sm"
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
@@ -140,7 +140,7 @@ export function GlassHeader({
                                 <button
                                     type="button"
                                     onClick={clearAllResults}
-                                    className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
+                                    className="absolute right-0 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground active:scale-[0.94]"
                                     aria-label="Clear search"
                                 >
                                     <CloseIcon className="h-4 w-4" />

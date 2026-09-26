@@ -147,7 +147,7 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -4 }}
             transition={{ type: 'spring', stiffness: 480, damping: 32 }}
-            className="absolute right-0 z-[70] mt-2 w-44 origin-top-right overflow-hidden rounded-lg border border-primary/20 bg-popover p-1 text-popover-foreground"
+            className="absolute right-0 z-[70] mt-2 w-44 origin-top-right overflow-hidden rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-[0_18px_48px_rgba(0,0,0,0.2)]"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleMenuKeyDown}
             onBlur={(event) => {
@@ -161,7 +161,7 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
               {onEdit && (
                 <button
                   type="button"
-                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-foreground hover:bg-primary/[0.06]"
+                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-foreground hover:bg-muted/70"
                   role="menuitem"
                   tabIndex={-1}
                   onClick={(e) => {
@@ -176,7 +176,7 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
               {onDelete && (
                 <button
                   type="button"
-                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-red-500 hover:bg-muted"
+                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-red-500 hover:bg-red-500/[0.08]"
                   role="menuitem"
                   tabIndex={-1}
                   onClick={(e) => {
@@ -191,7 +191,7 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
               {onReport && (
                 <button
                   type="button"
-                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-amber-500 hover:bg-muted"
+                  className="pressable flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-amber-500 hover:bg-amber-500/[0.08]"
                   role="menuitem"
                   tabIndex={-1}
                   onClick={(e) => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Heart, MessageCircle, Repeat2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
+import { Heart, MessageCircle, Repeat2, Play, Volume2, VolumeX, Maximize2, Lock, ShieldAlert } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
@@ -261,11 +261,11 @@ export function GlassFeedCard({
         <>
             <article
                 data-feed-card
-                className={`relative border-b border-border/70 transition-colors duration-200 hover:bg-muted/[0.12] ${onClick ? 'cursor-pointer' : ''}`}
+                className={`relative border-b border-border/60 transition-colors duration-200 hover:bg-muted/[0.1] ${onClick ? 'cursor-pointer' : ''}`}
                 onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
             >
-                <div className="relative px-1 py-5 sm:px-2 sm:py-6">
+                <div className="relative px-2 py-5 sm:px-3 sm:py-6">
                     {/* Retweet Header */}
                     {isRetweet && (
                         <div className="mb-3 ml-12 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-green-500/80">
@@ -310,20 +310,21 @@ export function GlassFeedCard({
                                 <div className="flex min-w-0 items-center gap-1.5">
                                     <button
                                         type="button"
-                                        className="pressable flex min-h-11 min-w-0 items-center truncate rounded-md text-left text-[14px] font-extrabold tracking-[-0.015em] text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-[15px]"
+                                        className="pressable flex min-h-6 min-w-0 items-center truncate rounded-md text-left text-[14px] font-bold tracking-[-0.015em] text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-[15px]"
                                         onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
                                     >
                                         {user.name}
                                     </button>
                                     <VerificationBadge type={user.verificationBadge} size={14} />
-                                    <span className="truncate text-xs font-medium text-muted-foreground">@{user.username}</span>
                                 </div>
-                                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground/70">
-                                    <span className={isPrediction ? 'text-amber-500/85' : movie ? 'text-primary/85' : 'text-cinema-cyan/85'}>
+                                <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground/75">
+                                    <span className="truncate">@{user.username}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className={`shrink-0 font-semibold ${isPrediction ? 'text-amber-500/85' : movie ? 'text-primary/85' : 'text-cinema-cyan/85'}`}>
                                         {isPrediction ? 'Prediction' : movie ? 'Review' : 'Dialog'}
                                     </span>
                                     <span aria-hidden="true">·</span>
-                                    <span className="normal-case tracking-normal">{timestamp}</span>
+                                    <span className="shrink-0">{timestamp}</span>
                                 </div>
                             </div>
                         </div>
@@ -339,7 +340,7 @@ export function GlassFeedCard({
                     </div>
 
                     {/* Content Body */}
-                    <div className="relative pl-12">
+                    <div className="relative pl-14">
                         {/* Prediction Spoiler Overlay - Cleaner */}
                         {isPrediction && !isRevealed && (
                             <button
@@ -532,7 +533,7 @@ export function GlassFeedCard({
                     </div>
 
                     {/* Actions */}
-                    <div className="mt-3 flex max-w-[24rem] items-center justify-between gap-1 pl-12 text-muted-foreground">
+                    <div className="mt-2 grid grid-cols-3 gap-1 pl-14 text-muted-foreground">
                         <motion.button
                             type="button"
                             aria-label={`Comment. ${stats.comments} comments`}
@@ -540,7 +541,7 @@ export function GlassFeedCard({
                             disabled={!onComment}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                             transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className="group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 text-muted-foreground outline-none transition-colors duration-150 hover:text-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-700/55 disabled:cursor-default disabled:opacity-50 dark:hover:text-cinema-cyan dark:focus-visible:ring-cinema-cyan/60"
+                            className="group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-cyan-700/[0.06] hover:text-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-700/55 disabled:cursor-default disabled:opacity-50 dark:hover:bg-cinema-cyan/[0.06] dark:hover:text-cinema-cyan dark:focus-visible:ring-cinema-cyan/60"
                         >
                             <span className="flex h-9 w-9 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px group-hover/action:bg-cyan-700/[0.1] dark:group-hover/action:bg-cinema-cyan/[0.09]">
                                 <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -550,7 +551,7 @@ export function GlassFeedCard({
                                 initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                 animate={{ y: 0, opacity: 1 }}
                                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-extrabold tabular-nums"
+                                className="min-w-4 text-center text-xs font-semibold tabular-nums"
                             >
                                 {stats.comments}
                             </motion.span>
@@ -571,7 +572,7 @@ export function GlassFeedCard({
                                     disabled={!onRetweet || isRetweetPending}
                                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                                     transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                                    className={`group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-emerald-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-emerald-400/60 ${displayIsRetweeted ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground hover:text-emerald-700 dark:hover:text-emerald-400'}`}
+                                    className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-emerald-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-emerald-400/60 ${displayIsRetweeted ? 'bg-emerald-700/[0.06] text-emerald-700 dark:bg-emerald-400/[0.06] dark:text-emerald-400' : 'text-muted-foreground hover:bg-emerald-700/[0.06] hover:text-emerald-700 dark:hover:bg-emerald-400/[0.06] dark:hover:text-emerald-400'}`}
                                 >
                                     <span className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${displayIsRetweeted ? 'bg-emerald-700/[0.12] dark:bg-emerald-400/[0.11]' : 'group-hover/action:bg-emerald-700/[0.1] dark:group-hover/action:bg-emerald-400/[0.09]'}`}>
                                         <motion.span
@@ -589,7 +590,7 @@ export function GlassFeedCard({
                                         initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                         animate={{ y: 0, opacity: 1 }}
                                         transition={{ duration: 0.16, ease: 'easeOut' }}
-                                        className="min-w-4 text-center text-xs font-extrabold tabular-nums"
+                                        className="min-w-4 text-center text-xs font-semibold tabular-nums"
                                     >
                                         {displayRetweets}
                                     </motion.span>
@@ -610,7 +611,7 @@ export function GlassFeedCard({
                             disabled={!onLike || isLikePending}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                             transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className={`group/action flex min-h-11 min-w-[3.75rem] items-center justify-center gap-0.5 rounded-full px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-rose-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-rose-400/60 ${isLiked ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground hover:text-rose-700 dark:hover:text-rose-400'}`}
+                            className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-rose-700/55 disabled:cursor-default disabled:opacity-50 dark:focus-visible:ring-rose-400/60 ${isLiked ? 'bg-rose-700/[0.06] text-rose-700 dark:bg-rose-400/[0.06] dark:text-rose-400' : 'text-muted-foreground hover:bg-rose-700/[0.06] hover:text-rose-700 dark:hover:bg-rose-400/[0.06] dark:hover:text-rose-400'}`}
                         >
                             <span className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${isLiked ? 'bg-rose-700/[0.12] dark:bg-rose-400/[0.11]' : 'group-hover/action:bg-rose-700/[0.1] dark:group-hover/action:bg-rose-400/[0.09]'}`}>
                                 {likeBurstKey > 0 && (
@@ -639,28 +640,12 @@ export function GlassFeedCard({
                                 initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
                                 animate={{ y: 0, opacity: 1 }}
                                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-extrabold tabular-nums"
+                                className="min-w-4 text-center text-xs font-semibold tabular-nums"
                             >
                                 {stats.likes}
                             </motion.span>
                         </motion.button>
 
-                        {onClick && !isRegularSpoilerSealed && (
-                            <motion.button
-                                type="button"
-                                aria-label={`Open ${movie ? 'review' : isPrediction ? 'prediction' : 'Dialog'} details`}
-                                title="Open details"
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    onClick();
-                                }}
-                                whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                                transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60"
-                            >
-                                <ChevronRight className="h-[18px] w-[18px]" aria-hidden="true" />
-                            </motion.button>
-                        )}
                     </div>
                 </div>
             </article>

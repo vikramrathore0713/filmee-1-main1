@@ -139,11 +139,11 @@ export default function SearchPage() {
               autoComplete="off"
               enterKeyHint="search"
               placeholder="Search films, series, people"
-              className="h-11 w-full rounded-xl border-border bg-muted/50 pl-11 pr-12 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus:border-cinema-cyan/50 focus:bg-background focus:ring-cinema-cyan/15 sm:text-base"
+              className="h-11 w-full rounded-xl border-border/70 bg-surface/80 pl-11 pr-12 text-sm text-foreground shadow-none placeholder:text-muted-foreground/80 focus:border-primary/35 focus:bg-surface-raised focus:ring-primary/[0.08] sm:text-base"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button type="submit" className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform ease-out [transition-duration:120ms] hover:bg-primary/90 active:scale-[0.96]" aria-label="Submit search">
+            <button type="submit" className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-[transform,background-color] ease-out [transition-duration:120ms] hover:bg-primary/90 active:scale-[0.96]" aria-label="Submit search">
               <SearchIcon className="h-4 w-4" />
             </button>
           </form>
@@ -207,10 +207,10 @@ export default function SearchPage() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(i, 12) * 0.035 }}
                   onClick={() => handleItemClick(item)}
-                  className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-[transform,border-color,background-color] ease-out [transition-duration:120ms] hover:border-cinema-cyan/25 hover:bg-muted/20 active:scale-[0.985]"
+                  className="group flex h-full min-w-0 flex-col text-left transition-transform ease-out [transition-duration:120ms] active:scale-[0.985]"
                   aria-label={`Open ${item.title}${item.media_type === 'person' ? ' profile' : ' details'}`}
                 >
-                  <span className="relative block aspect-[2/3] w-full overflow-hidden bg-muted">
+                  <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl border border-border/70 bg-muted shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-[transform,border-color,box-shadow] duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/20 group-hover:shadow-[0_12px_30px_rgba(0,0,0,0.14)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background">
                     {item.poster ? (
                       <img src={item.poster} alt="" className={`h-full w-full object-cover ${item.media_type === 'person' ? 'object-top' : ''}`} loading="lazy" />
                     ) : (
@@ -227,7 +227,7 @@ export default function SearchPage() {
                       </span>
                     )}
                   </span>
-                  <span className="relative z-10 flex min-h-24 w-full flex-col p-3.5">
+                  <span className="relative z-10 flex min-h-20 w-full flex-col px-0.5 pb-1 pt-2.5">
                     <span className="line-clamp-2 text-sm font-bold leading-5 text-foreground sm:text-base">{item.title}</span>
                     {item.media_type === 'person' ? (
                       <span className="mt-1 line-clamp-1 text-xs text-muted-foreground">{item.synopsis || 'Film personality'}</span>

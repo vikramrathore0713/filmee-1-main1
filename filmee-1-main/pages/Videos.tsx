@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Film, RefreshCw } from "lucide-react";
 import { GlassHeader } from "../components/GlassHeader";
+import { SegmentedControl } from "../components/ui";
 import { TMDB_IMAGE_BASE } from "../mockDb";
 import {
   fetchPopularWeek,
@@ -125,22 +126,12 @@ export default function VideosPage() {
           <div className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-40 border-b border-border/60 bg-background/95 backdrop-blur-xl lg:top-[calc(env(safe-area-inset-top)+4rem)]">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-8">
               <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">This week</span>
-              <div className="grid grid-cols-3 rounded-lg bg-muted/70 p-0.5" role="group" aria-label="Filter popular titles">
-                {filters.map((option) => {
-                  const selected = filter === option.value;
-                  return (
-                    <button
-                      type="button"
-                      key={option.value}
-                      onClick={() => setFilter(option.value)}
-                      aria-pressed={selected}
-                      className={`min-h-9 rounded-[0.4rem] px-3 text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97] sm:px-4 ${selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl<PopularFilter>
+                value={filter}
+                options={filters}
+                onChange={setFilter}
+                ariaLabel="Filter popular titles"
+              />
             </div>
           </div>
 

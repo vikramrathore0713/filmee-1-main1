@@ -146,24 +146,24 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "default", ...props }, ref) => {
     const variants = {
-      default: "border border-primary bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
-      destructive: "border border-red-400/30 bg-red-500 text-white shadow-lg shadow-red-500/15 hover:bg-red-500/90",
-      outline: "border border-border bg-surface text-foreground shadow-sm hover:border-primary/25 hover:bg-muted",
-      secondary: "border border-border/80 bg-muted text-foreground hover:bg-muted/80",
-      ghost: "border border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
+      default: "border border-primary/90 bg-primary text-primary-foreground shadow-[0_6px_18px_color-mix(in_srgb,var(--primary)_18%,transparent)] hover:bg-primary/90",
+      destructive: "border border-red-400/25 bg-red-500 text-white shadow-[0_6px_18px_rgba(239,68,68,0.16)] hover:bg-red-500/90",
+      outline: "border border-border/90 bg-surface text-foreground shadow-none hover:border-foreground/15 hover:bg-muted/70",
+      secondary: "border border-transparent bg-muted/80 text-foreground shadow-none hover:bg-muted",
+      ghost: "border border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-muted/70 hover:text-foreground",
       link: "text-primary underline-offset-4 hover:underline",
-      primary: "border border-blue-600 bg-blue-600 text-white shadow-sm hover:bg-blue-500",
+      primary: "border border-primary/90 bg-primary text-primary-foreground shadow-[0_6px_18px_color-mix(in_srgb,var(--primary)_18%,transparent)] hover:bg-primary/90",
     };
     const sizes = {
       default: "h-11 px-4 py-2",
       sm: "h-9 rounded-xl px-3.5",
-      lg: "h-12 rounded-2xl px-8",
+      lg: "h-12 rounded-xl px-7",
       icon: "h-11 w-11 rounded-full",
     };
     return (
       <button
         className={cn(
-          "pressable inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-bold tracking-[-0.01em] ring-offset-background focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+          "pressable inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold tracking-[-0.01em] ring-offset-background focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
           variants[variant],
           sizes[size],
           className
@@ -175,6 +175,54 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   }
 );
 Button.displayName = "Button";
+
+// --- SEGMENTED CONTROL ---
+export interface SegmentedControlOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export function SegmentedControl<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  value: T;
+  options: ReadonlyArray<SegmentedControlOption<T>>;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn("inline-grid grid-flow-col rounded-xl border border-border/70 bg-muted/65 p-1", className)}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            type="button"
+            key={option.value}
+            onClick={() => onChange(option.value)}
+            aria-pressed={selected}
+            className={cn(
+              "pressable min-h-9 rounded-lg px-3 text-xs font-semibold transition-[background-color,color,box-shadow] sm:px-4",
+              selected
+                ? "bg-surface-raised text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 // --- INPUT ---
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
