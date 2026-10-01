@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Download, MoreVertical, RefreshCw, Share2, ShieldAlert, Smartphone, ToggleRight, Trash2, X } from 'lucide-react';
+import { Compass, Download, MoreVertical, RefreshCw, Share2, ShieldAlert, Smartphone, ToggleRight, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from './AuthProvider';
@@ -229,12 +229,12 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                         <Logo compact size="h-11" />
                         <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-primary">Filmee on your phone</p>
                         <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
-                            {installIssue ? 'Fix this Home Screen shortcut.' : 'Open it like an app.'}
+                            {installIssue ? 'Add Filmee again.' : 'Add Filmee to your phone.'}
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-muted-foreground">
                             {installIssue
-                                ? 'This address cannot install the complete full-screen Filmee app.'
-                                : 'Filmee launches full-screen from your Home Screen with no browser toolbar.'}
+                                ? 'Open the Filmee website, then follow these steps.'
+                                : 'Add it to your home screen. Tap the Filmee icon to open it.'}
                         </p>
 
                         {installIssue && (
@@ -243,12 +243,12 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                                     <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
                                     <div>
                                         <p className="font-extrabold">
-                                            {installIssue === 'insecure-origin' ? 'A secure HTTPS address is required.' : 'PWA installation is off in development builds.'}
+                                            {installIssue === 'insecure-origin' ? 'Open the secure Filmee link.' : 'You are on a test page.'}
                                         </p>
                                         <p className="mt-1 text-xs leading-5 text-amber-100/80">
                                             {installIssue === 'insecure-origin'
-                                                ? `${window.location.host} can only create a browser shortcut. Open Filmee's deployed HTTPS address before installing.`
-                                                : 'Use a production build on an HTTPS address to test the manifest, offline support, and standalone launch.'}
+                                                ? 'Use the Filmee link that starts with https:// to add the app.'
+                                                : 'Open the Filmee website to add the app to your phone.'}
                                         </p>
                                     </div>
                                 </div>
@@ -256,22 +256,41 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                         )}
 
                         {isAppleMobileBrowser() ? (
-                            <ol className="mt-5 space-y-3 text-sm font-semibold text-foreground">
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Trash2 className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>1. Delete the old icon if it opens with browser buttons</span>
-                                </li>
+                            <ol aria-label="iPhone and iPad steps" className="mt-5 space-y-3 text-sm font-semibold text-foreground">
                                 <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
                                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Compass className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>2. Tap the compass button to open Safari, then use Filmee's deployed HTTPS address</span>
+                                    <span>1. Open Filmee in <strong>Safari</strong>.</span>
                                 </li>
                                 <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
                                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Share2 className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>3. Tap Share, then Add to Home Screen</span>
+                                    <span>2. Tap <strong>Share</strong> — the square with an up arrow.</span>
+                                </li>
+                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Smartphone className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span>3. Tap <strong>Add to Home Screen</strong>.</span>
                                 </li>
                                 <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
                                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><ToggleRight className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>4. Keep <strong>Open as Web App</strong> turned on, then tap Add</span>
+                                    <span>4. If you see <strong>Open as Web App</strong>, keep it on. Tap <strong>Add</strong>.</span>
+                                </li>
+                            </ol>
+                        ) : /Android/.test(navigator.userAgent) ? (
+                            <ol aria-label="Android steps" className="mt-5 space-y-3 text-sm font-semibold text-foreground">
+                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Compass className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span>1. Open Filmee in <strong>Chrome</strong>.</span>
+                                </li>
+                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><MoreVertical className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span>2. Tap the <strong>three dots</strong> at the top right.</span>
+                                </li>
+                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Smartphone className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span>3. Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span>
+                                </li>
+                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
+                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Download className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span>4. Tap <strong>Install</strong> or <strong>Add</strong> to finish.</span>
                                 </li>
                             </ol>
                         ) : (
@@ -279,8 +298,13 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
                                     <MoreVertical className="h-5 w-5" aria-hidden="true" />
                                 </span>
-                                Open your browser menu, then choose <span className="font-extrabold">Install app</span> or <span className="font-extrabold">Add to Home screen</span>.
+                                <span>Open the browser menu. Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span>
                             </div>
+                        )}
+                        {isAppleMobileBrowser() && (
+                            <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                                If an old Filmee icon opens in your browser, remove it and follow these steps again.
+                            </p>
                         )}
                     </div>
                     <button
@@ -440,8 +464,8 @@ export function PwaInstallPromotion() {
                 </p>
                 <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                     {installIssue
-                        ? 'Use Filmee on HTTPS, then reinstall with Open as Web App turned on.'
-                        : 'Full-screen, faster to open, with saved Home activity available when your signal drops.'}
+                        ? 'Open the Filmee website, then add it to your home screen.'
+                        : 'Tap the Filmee icon to open it. Your saved Home activity is available offline.'}
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                     <button type="button" onClick={() => void requestInstall()} className="h-11 rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground hover:bg-primary/90">

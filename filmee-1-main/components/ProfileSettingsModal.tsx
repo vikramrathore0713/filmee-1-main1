@@ -212,7 +212,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
         try {
             await requestInstall();
         } catch {
-            setError('Filmee could not open the install prompt. Use your browser menu and choose Add to Home Screen.');
+            setError('Could not open the install menu. Open your browser menu and tap Add to Home Screen or Install app.');
         }
     };
 
@@ -461,8 +461,8 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                         </Button>
                         <p className="text-xs text-slate-500">
                             {installIssue
-                                ? 'The full-screen app requires the production HTTPS address. Local HTTP links only create browser shortcuts.'
-                                : 'Launch Filmee full-screen from your phone, without the browser toolbar.'}
+                                ? 'Open the Filmee website to add the app to your phone.'
+                                : 'Add Filmee to your home screen. Tap its icon to open it.'}
                         </p>
                     </div>
 
