@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { User } from 'lucide-react';
+import { Clapperboard, User } from 'lucide-react';
 
 interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElement> {
     src?: string;
     alt?: string;
     className?: string;
     fallbackSrc?: string;
+    fallbackIcon?: 'user' | 'film';
 }
 
 const TMDB_IMAGE_PATTERN = /https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)(\/[^?#]+)/;
@@ -22,7 +23,7 @@ const getTmdbResponsiveAttributes = (src?: string) => {
     };
 };
 
-export function ImageWithFallback({ src, alt, fallbackSrc, className, ...props }: ImageWithFallbackProps) {
+export function ImageWithFallback({ src, alt, fallbackSrc, fallbackIcon = 'user', className, ...props }: ImageWithFallbackProps) {
     const [error, setError] = useState(false);
     const responsive = getTmdbResponsiveAttributes(src);
 
@@ -39,7 +40,9 @@ export function ImageWithFallback({ src, alt, fallbackSrc, className, ...props }
         }
         return (
             <div className={`flex items-center justify-center bg-muted text-muted-foreground ${className}`}>
-                <User className="w-1/2 h-1/2" />
+                {fallbackIcon === 'film'
+                    ? <Clapperboard className="h-7 w-7" strokeWidth={1.5} />
+                    : <User className="h-1/2 w-1/2" />}
             </div>
         );
     }

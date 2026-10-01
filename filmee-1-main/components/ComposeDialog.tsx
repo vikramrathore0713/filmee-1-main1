@@ -41,6 +41,7 @@ interface ComposeDialogProps {
     onReviewPosted?: () => void | Promise<void>;
     dialogToEdit?: Dialog | null;
     manageModalHistory?: boolean;
+    initialKind?: ComposeKind;
 }
 
 type ComposeKind = 'dialog' | 'review';
@@ -58,7 +59,7 @@ interface ComposeDraft {
 
 const COMPOSE_DRAFT_KEY = 'compose:new';
 
-export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit, manageModalHistory = true }: ComposeDialogProps) {
+export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit, manageModalHistory = true, initialKind }: ComposeDialogProps) {
     const prefersReducedMotion = useReducedMotion();
     const [composeKind, setComposeKind] = useState<ComposeKind | null>(dialogToEdit ? 'dialog' : null);
     const [text, setText] = useState('');
@@ -114,7 +115,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         setShowMovieAutocomplete(false);
         setMovieSearchQuery('');
         setTagStartPosition(null);
-        setComposeKind(dialogToEdit ? 'dialog' : recoveredDraft?.composeKind || null);
+        setComposeKind(dialogToEdit ? 'dialog' : initialKind || recoveredDraft?.composeKind || null);
         setReviewMovieQuery(recoveredDraft?.reviewMovieQuery || '');
         setReviewMovie(recoveredDraft?.reviewMovie || null);
         setReviewRating(recoveredDraft?.reviewRating || 0);
@@ -155,7 +156,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             isActive = false;
             cancelAnimationFrame(focusFrame);
         };
-    }, [dialogToEdit, isOpen]);
+    }, [dialogToEdit, initialKind, isOpen]);
 
     useEffect(() => {
         if (!isOpen || dialogToEdit || isUploading) return;

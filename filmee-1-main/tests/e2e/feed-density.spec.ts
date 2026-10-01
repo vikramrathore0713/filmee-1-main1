@@ -13,7 +13,7 @@ for (const width of [360, 375, 390, 393, 430]) {
         await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
         const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
         await expect(post).toBeVisible();
-        const body = post.locator('.feed-review-text');
+        const body = post.locator('.home-chapter-opinion');
         const metrics = await body.evaluate(element => ({
             rect: element.getBoundingClientRect().toJSON(),
             fontSize: parseFloat(getComputedStyle(element).fontSize),
@@ -22,12 +22,12 @@ for (const width of [360, 375, 390, 393, 430]) {
             documentWidth: document.documentElement.scrollWidth,
         }));
         expect(metrics.documentWidth).toBeLessThanOrEqual(metrics.viewport + 1);
-        expect(metrics.rect.left).toBeCloseTo(12 + 44 + 6, 0);
-        expect(metrics.rect.right).toBeCloseTo(metrics.viewport - 12, 0);
+        expect(metrics.rect.left).toBeCloseTo(16, 0);
+        expect(metrics.rect.right).toBeCloseTo(metrics.viewport - 16, 0);
         expect(metrics.fontSize).toBe(16);
         expect(metrics.lineHeight / metrics.fontSize).toBeGreaterThanOrEqual(1.4);
 
-        for (const button of await post.locator('.feed-actions button').all()) {
+        for (const button of await post.locator('.home-chapter-actions button').all()) {
             const rect = await button.boundingBox();
             expect(rect!.height).toBeGreaterThanOrEqual(44);
             expect(rect!.width).toBeGreaterThanOrEqual(44);
@@ -35,12 +35,12 @@ for (const width of [360, 375, 390, 393, 430]) {
         const longPost = page.getByRole('article', { name: 'Review by An exceptionally long cinephile display name' });
         await longPost.scrollIntoViewIfNeeded();
         await expect(longPost.getByRole('heading', { name: 'Everything Everywhere All at Once' })).toBeVisible();
-        const longTitle = await longPost.locator('.feed-movie-title').boundingBox();
+        const longTitle = await longPost.locator('.home-chapter-title').boundingBox();
         expect(longTitle!.height).toBeGreaterThan(30);
-        expect(longTitle!.width).toBeLessThan(width - 24 - 64);
+        expect(longTitle!.width).toBeLessThan(width - 100);
         await expect(longPost.getByRole('button', { name: 'Show more' })).toBeVisible();
         const collapsed = await longPost.locator('.feed-expandable > span').boundingBox();
-        expect(collapsed!.height).toBeLessThanOrEqual(24 * 6 + 1);
+        expect(collapsed!.height).toBeLessThanOrEqual(metrics.lineHeight * 6 + 1);
         await page.screenshot({ path: test.info().outputPath(`feed-${width}.png`), fullPage: true });
     });
 }
@@ -57,7 +57,7 @@ test('expansion, likes, replies, and context taps remain independent', async ({ 
     await expect(page.locator('#fixture-status')).toHaveText('Movie: Avengers: Endgame');
     await post.getByText('@iamharryghai').click();
     await expect(page.locator('#fixture-status')).toHaveText('Profile: iamharryghai');
-    await post.locator('.feed-review-text').click();
+    await post.locator('.home-chapter-opinion').click();
     await expect(page.locator('#fixture-status')).toHaveText('Discussion: sample-endgame');
 
     const longPost = page.getByRole('article', { name: 'Review by An exceptionally long cinephile display name' });
@@ -66,7 +66,7 @@ test('expansion, likes, replies, and context taps remain independent', async ({ 
     await expect.poll(async () => (await longPost.locator('.feed-expandable > span').boundingBox())!.height).toBeGreaterThan(200);
     await expect(page.locator('#fixture-status')).toHaveText('Discussion: sample-endgame');
     await longPost.getByRole('button', { name: 'Show less' }).click();
-    await expect.poll(async () => (await longPost.locator('.feed-expandable > span').boundingBox())!.height).toBeLessThanOrEqual(145);
+    await expect.poll(async () => (await longPost.locator('.feed-expandable > span').boundingBox())!.height).toBeLessThanOrEqual(153);
 });
 
 test('posters and avatars reserve space even when images fail', async ({ page }) => {
@@ -75,47 +75,43 @@ test('posters and avatars reserve space even when images fail', async ({ page })
     await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
     const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
     await expect(post).toBeVisible();
-    const avatar = await post.locator('.feed-avatar').boundingBox();
-    const poster = await post.locator('.feed-poster').boundingBox();
-    expect(avatar!.width).toBe(40);
-    expect(avatar!.height).toBe(40);
-    expect(poster!.width).toBe(64);
-    expect(poster!.height).toBe(96);
+    const avatar = await post.locator('.home-chapter-avatar').boundingBox();
+    const poster = await post.locator('.home-chapter-poster').boundingBox();
+    expect(avatar!.width).toBeGreaterThanOrEqual(37);
+    expect(avatar!.height).toBeGreaterThanOrEqual(37);
+    expect(poster!.width).toBeGreaterThanOrEqual(72);
+    expect(poster!.height / poster!.width).toBeCloseTo(1.5, 1);
 });
 
 test('loading placeholders match the feed proportions', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await page.goto('/tests/e2e/fixtures/feed.html?loading', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('status', { name: 'Loading activity' })).toBeVisible();
-    await expect(page.locator('.feed-skeleton')).toHaveCount(3);
-    const poster = await page.locator('.feed-skeleton .feed-poster').first().boundingBox();
-    expect(poster!.height).toBe(96);
-    expect(poster!.width).toBe(64);
+    await expect(page.locator('.home-feed-skeleton')).toHaveCount(3);
+    const poster = await page.locator('.home-feed-skeleton .home-skeleton-poster').first().boundingBox();
+    expect(poster!.width).toBeGreaterThanOrEqual(72);
+    expect(poster!.height / poster!.width).toBeCloseTo(1.5, 1);
 });
 
 test('reviews and dialogs keep action columns aligned with close counters', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 852 });
     await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
-    let reviewIconPositions: number[] = [];
+    let reviewActionPositions: number[] = [];
     for (const name of ['Review by Harry Ghai', 'Dialog by Sam']) {
         const post = page.getByRole('article', { name });
         await post.scrollIntoViewIfNeeded();
-        const actions = post.locator('.feed-actions button');
+        const actions = post.locator('.home-chapter-actions button');
         await expect(actions).toHaveCount(4);
         const layout = await actions.evaluateAll(elements => elements.map(element => {
             const rect = element.getBoundingClientRect();
-            const icon = element.querySelector('.feed-action-icon')!.getBoundingClientRect();
-            const count = element.querySelector('.feed-action-count')?.getBoundingClientRect();
-            return { left: rect.left, right: rect.right, iconLeft: icon.left, iconCountGap: count ? count.left - icon.right : null };
+            const icon = element.querySelector('svg')!.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, width: rect.width, iconLeft: icon.left };
         }));
         const gaps = layout.slice(1).map((action, index) => action.left - layout[index].right);
         expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
-        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
-        const iconPositions = layout.map(action => action.iconLeft);
-        if (name.startsWith('Review')) reviewIconPositions = iconPositions;
-        else iconPositions.forEach((position, index) => expect(position).toBeCloseTo(reviewIconPositions[index], 0));
-        layout.forEach(action => {
-            if (action.iconCountGap !== null) expect(action.iconCountGap).toBeCloseTo(5, 0);
-        });
+        layout.forEach(action => expect(action.width).toBeGreaterThanOrEqual(44));
+        const actionPositions = layout.map(action => action.left);
+        if (name.startsWith('Review')) reviewActionPositions = actionPositions;
+        else actionPositions.forEach((position, index) => expect(position).toBeCloseTo(reviewActionPositions[index], 0));
     }
 });

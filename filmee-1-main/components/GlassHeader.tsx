@@ -122,16 +122,27 @@ export function GlassHeader({
     };
 
     return (
-        <header className={`${compact ? 'home-feed-header ' : ''}sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl`}>
-            <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:min-h-16 ${compact ? 'max-w-[46rem] lg:px-7' : 'max-w-6xl lg:px-8'}`}>
+        <header className={compact
+            ? 'home-feed-header sticky top-0 z-50 border-b border-white/[0.08] bg-[#08080a] pt-[env(safe-area-inset-top)] text-[#f4efe7]'
+            : 'sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl'}>
+            <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-6 lg:min-h-16 ${compact ? 'max-w-[74rem] lg:px-8' : 'max-w-6xl lg:px-8'}`}>
                 <button
                     type="button"
                     onClick={() => navigate("/home")}
-                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] p-1 text-foreground transition-[opacity,transform] duration-150 hover:opacity-75 active:scale-[0.96]"
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[8px] px-1 text-inherit transition-[opacity,transform] duration-150 hover:opacity-75 active:scale-[0.96]"
                     aria-label="Go to Filmee home"
                 >
-                    <span className="md:hidden"><Logo size="h-8" compact /></span>
-                    <span className="hidden md:block"><Logo size="h-8" /></span>
+                    {compact ? (
+                        <span className="flex items-center gap-2">
+                            <Logo size="h-7" compact />
+                            <span className="text-[0.78rem] font-extrabold tracking-[0.18em] text-[#f4efe7]">FILMEE</span>
+                        </span>
+                    ) : (
+                        <>
+                            <span className="md:hidden"><Logo size="h-8" compact /></span>
+                            <span className="hidden md:block"><Logo size="h-8" /></span>
+                        </>
+                    )}
                 </button>
 
                 {performSearch && setSearchQuery && (
@@ -145,7 +156,9 @@ export function GlassHeader({
                                 ref={searchTriggerRef}
                                 type="button"
                                 onClick={() => setIsSearchOpen(true)}
-                                className="grid h-11 w-11 place-items-center rounded-full border border-border/80 bg-surface/75 text-muted-foreground shadow-sm transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/15 hover:bg-muted/75 hover:text-foreground active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className={compact
+                                    ? 'grid h-11 w-11 place-items-center rounded-[8px] text-[#aaa3ae] transition-[background-color,color,transform] duration-150 hover:bg-white/[0.05] hover:text-[#f4efe7] active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda]'
+                                    : 'grid h-11 w-11 place-items-center rounded-full border border-border/80 bg-surface/75 text-muted-foreground shadow-sm transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/15 hover:bg-muted/75 hover:text-foreground active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background'}
                                 aria-label="Search titles or people"
                                 aria-controls="global-search"
                                 aria-expanded={false}
@@ -170,7 +183,9 @@ export function GlassHeader({
                                 aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
                                 aria-label="Search titles, or type at sign before a person or member"
                                 placeholder="Search titles or @people"
-                                className="h-11 w-full rounded-full border-border/80 bg-muted/45 pl-11 pr-11 text-[13px] font-medium text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-muted-foreground/75 hover:border-foreground/15 hover:bg-muted/60 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-[3px] focus-visible:ring-primary/[0.08] sm:text-sm"
+                                className={compact
+                                    ? 'h-11 w-full rounded-[8px] border-white/10 bg-white/[0.045] pl-11 pr-11 text-[13px] font-medium text-[#f4efe7] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-[#77717d] hover:border-white/15 hover:bg-white/[0.06] focus-visible:border-[#a78bda]/50 focus-visible:bg-[#141216] focus-visible:ring-[3px] focus-visible:ring-[#a78bda]/10 sm:text-sm'
+                                    : 'h-11 w-full rounded-full border-border/80 bg-muted/45 pl-11 pr-11 text-[13px] font-medium text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-muted-foreground/75 hover:border-foreground/15 hover:bg-muted/60 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-[3px] focus-visible:ring-primary/[0.08] sm:text-sm'}
                                 value={searchQuery || ""}
                                 onChange={event => setSearchQuery(event.target.value)}
                                 onKeyDown={event => {
@@ -214,7 +229,7 @@ export function GlassHeader({
                         {isSearchVisible && hasResults && (
                             <div
                                 id="global-search-suggestions"
-                                className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[18px] border border-border bg-popover/98 p-2 shadow-[0_20px_56px_rgba(0,0,0,0.22)] backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))]"
+                                className={`fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 max-h-[calc(100dvh-env(safe-area-inset-top)-8rem)] overflow-y-auto rounded-[14px] border p-2 shadow-[0_20px_56px_rgba(0,0,0,0.3)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70vh,32rem)] sm:w-[min(28rem,calc(100vw-2rem))] ${compact ? 'border-white/10 bg-[#151419] text-[#f4efe7]' : 'border-border bg-popover/98 text-popover-foreground backdrop-blur-xl'}`}
                                 role="listbox"
                                 aria-label="Search suggestions"
                             >

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
 import { Button } from "../components/ui";
 import { AppHeader } from "../components/AppHeader";
-import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
+import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
+import { HomeNowStage } from "../components/HomeNowStage";
+import { HomeWatchComposer } from "../components/HomeWatchComposer";
 import { FeedSkeleton } from "../components/FeedSkeleton";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
@@ -106,6 +108,7 @@ export default function Home() {
 
   // Composer and post detail state
   const [isComposeOpen, setIsComposeOpen] = useState(false);
+  const [composeKind, setComposeKind] = useState<'review' | 'dialog' | undefined>();
   const [dialogToEdit, setDialogToEdit] = useState<Dialog | null>(null);
 
   // New state for TweetDetail
@@ -649,6 +652,11 @@ export default function Home() {
     setDialogToEdit(null);
   };
 
+  const openHomeComposer = (kind: 'review' | 'dialog') => {
+    setComposeKind(kind);
+    setIsComposeOpen(true);
+  };
+
   const handleFeedAction = useCallback((action: HomeFeedAction) => {
     switch (action.type) {
       case 'openDialog':
@@ -710,7 +718,7 @@ export default function Home() {
   };
 
   return (
-    <div className="relative min-h-dvh bg-background pb-36 text-foreground">
+    <div className="filmee-home relative min-h-dvh pb-36">
       <AppHeader
         compact
         searchPresentation="collapsible"
@@ -724,28 +732,16 @@ export default function Home() {
         celebritySearchResults={celebritySearchResults}
         setCelebritySearchResults={setCelebritySearchResults}
         actionButton={
-          <>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="home-header-action rounded-full"
-              aria-label="Open Theatrical Experience"
-              title="Theatrical Experience"
-              onClick={() => navigate('/experience')}
-            >
-              <Projector className="h-5 w-5" strokeWidth={1.8} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="home-header-action rounded-full"
-              aria-label="View upcoming releases"
-              title="Upcoming releases"
-              onClick={() => setIsUpcomingOpen(true)}
-            >
-              <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
-            </Button>
-          </>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="home-header-action rounded-md"
+            aria-label="View upcoming releases"
+            title="Upcoming releases"
+            onClick={() => setIsUpcomingOpen(true)}
+          >
+            <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
+          </Button>
         }
       />
 
@@ -753,41 +749,44 @@ export default function Home() {
         <button
           type="button"
           onClick={() => revealLatestPosts(true)}
-          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-40 min-h-11 -translate-x-1/2 rounded-full border border-primary/25 bg-background/95 px-4 text-sm font-bold text-primary shadow-lg backdrop-blur-xl transition-transform active:scale-[0.98]"
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-40 min-h-11 -translate-x-1/2 rounded-full border border-[#a78bda]/35 bg-[#17151b] px-4 text-sm font-bold text-[#c8b7ed] shadow-lg transition-transform active:scale-[0.98]"
           aria-live="polite"
         >
           {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
         </button>
       )}
 
-      <main className="relative z-10 mx-auto max-w-[46rem] px-4 pb-5 pt-4 sm:px-7 sm:pb-8 sm:pt-6">
+      <main className="home-layout relative z-10 mx-auto max-w-[74rem] pb-5 sm:pb-8">
         <h1 className="sr-only">Home</h1>
 
-        {/* Trending Section */}
-        <section aria-label="Trending films" className="mb-4 sm:mb-5">
-          <LiquidCarousel
-            movies={trendingWithReviews}
-            showTrendingLabel
-            isLoading={trendingLoading}
-            error={trendingError}
-            onRetry={loadData}
-          />
-        </section>
+        <HomeNowStage
+          movies={trendingWithReviews}
+          isLoading={trendingLoading}
+          error={trendingError}
+          onRetry={loadData}
+          onExperienceClick={() => navigate('/experience')}
+        />
 
-        <section aria-labelledby="latest-activity-heading" className="-mx-4 border-t border-border/60 sm:mx-0">
-          <div className="feed-section-heading flex min-h-11 items-center justify-between border-b border-border/60">
-            <h2 id="latest-activity-heading" className="text-sm font-bold tracking-[-0.015em] text-foreground">Latest activity</h2>
-            <span className="text-xs font-medium text-muted-foreground">Reviews and Dialogs</span>
+        <HomeWatchComposer
+          avatar={user?.profileImageUrl}
+          username={user?.username}
+          onCompose={openHomeComposer}
+        />
+
+        <section aria-labelledby="home-stream-heading" className="home-stream mx-auto max-w-[46rem]">
+          <div className="home-stream-heading">
+            <h2 id="home-stream-heading">From your circle</h2>
+            <span>Following</span>
           </div>
           {!isOnline && cachedSavedAt && feed.length > 0 && (
-            <div className="border-b border-border/70 bg-muted/30 px-5 py-2 text-center text-xs font-semibold text-muted-foreground" role="status">
+            <div className="border-b border-white/10 bg-white/[0.025] px-5 py-2 text-center text-xs font-semibold text-[#aaa3ae]" role="status">
               Showing saved activity · updated {formatRelativeTime(new Date(cachedSavedAt).toISOString())}
             </div>
           )}
           {loading ? (
             <FeedSkeleton />
           ) : error ? (
-            <div className="cinema-card border-red-500/20 bg-red-500/8 p-10 text-center">
+            <div className="border-b border-red-500/20 bg-red-500/[0.06] p-10 text-center">
               <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
               <p className="font-semibold text-red-400">We couldn't load your cinema feed.</p>
               <p className="mt-1 text-sm text-muted-foreground">Your posts are safe. Try connecting again.</p>
@@ -796,12 +795,12 @@ export default function Home() {
           ) : (
             <div>
               {feed.length === 0 && (
-                <div className="border-b border-border/70 px-6 py-16 text-center">
-                  <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <div className="border-b border-white/10 px-6 py-16 text-center">
+                  <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#a78bda]/10 text-[#bba8e6]">
                     <RefreshCw className="h-5 w-5" />
                   </div>
                   <h2 className="text-lg font-bold">The reel is quiet—for now.</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                  <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#aaa3ae]">
                     Start a conversation or come back soon for fresh reviews and Dialogs from the community.
                   </p>
                 </div>
@@ -822,7 +821,7 @@ export default function Home() {
                 );
               })}
               {(visibleFeedCount < feed.length || hasMoreDialogs || hasMoreReviews) && (
-                <div className="flex justify-center border-b border-border/70 py-5">
+                <div className="flex justify-center border-b border-white/10 py-5">
                   <Button
                     variant="outline"
                     className="min-h-11 rounded-xl px-5"
@@ -845,10 +844,12 @@ export default function Home() {
         onClose={() => {
           setIsComposeOpen(false);
           setDialogToEdit(null);
+          setComposeKind(undefined);
         }}
         onSubmit={handleComposeSubmit}
         onReviewPosted={loadData}
         dialogToEdit={dialogToEdit}
+        initialKind={composeKind}
       />
 
       <TweetDetail

@@ -68,8 +68,11 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
     if (item.type === 'dialog') {
         const dialog = post as Dialog;
         const username = dialog.username || dialog.user.toLowerCase().replace(/\s+/g, '');
+        const linkedMovie = dialog.predictionMovie || dialog.movieTags?.[0];
+        const linkedMediaType = dialog.predictionMovie?.mediaType || dialog.movieTags?.[0]?.media_type || 'movie';
         return (
             <FeedPost
+                variant="home"
                 id={dialog.id}
                 user={{ name: dialog.user, username, avatar: dialog.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(username)}`, verificationBadge: badge }}
                 content={dialog.text}
@@ -90,6 +93,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onRetweet={shouldRepost => mockDb.toggleDialogRepost(dialog.id, shouldRepost)}
                 onComment={() => onAction({ type: 'replyDialog', post: dialog })}
                 onUserClick={() => navigate(`/profile/${username}`)}
+                onMovieClick={linkedMovie ? () => navigate(`/${linkedMediaType}/${linkedMovie.id}`) : undefined}
                 onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: dialog }) : undefined}
                 onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: dialog }) : undefined}
                 onClick={() => onAction({ type: 'openDialog', post: dialog })}
@@ -101,6 +105,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
     const review = post as Review;
     return (
         <FeedPost
+            variant="home"
             id={review.id}
             user={{ name: review.userDisplayName, username: review.userUsername, avatar: review.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(review.userUsername)}`, verificationBadge: badge }}
             content={review.text}

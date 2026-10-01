@@ -72,6 +72,7 @@ interface GlassFeedCardProps {
     onEdit?: () => void;
     onDelete?: () => void;
     onClick?: () => void;
+    variant?: 'default' | 'home';
 }
 
 export function GlassFeedCard({
@@ -101,7 +102,8 @@ export function GlassFeedCard({
     movieTags,
     shareReview,
     isPrediction,
-    predictionMovie
+    predictionMovie,
+    variant = 'default',
 }: GlassFeedCardProps) {
     const [isPlaying, setIsPlaying] = React.useState(false);
     const [isMuted, setIsMuted] = React.useState(true);
@@ -292,6 +294,260 @@ export function GlassFeedCard({
             showAppToast("Couldn't share this post. Please try again.", 'error');
         }
     };
+
+    if (variant === 'home') {
+        const taggedMovie = !movie ? movieTags?.[0] : undefined;
+        const chapterTitle = movie?.title || predictionMovie?.title || taggedMovie?.title;
+        const chapterPoster = movie?.poster || predictionMovie?.poster || taggedMovie?.poster;
+        const chapterArtwork = movie?.backdrop || chapterPoster;
+        const hasMovieContext = Boolean(chapterTitle);
+
+        const actions = (
+            <div className="home-chapter-actions" aria-label="Post actions">
+                <motion.button
+                    type="button"
+                    aria-label={`Reply. ${stats.comments} replies`}
+                    onClick={event => { event.stopPropagation(); onComment?.(); }}
+                    disabled={!onComment}
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                >
+                    <MessageCircle strokeWidth={1.8} aria-hidden="true" />
+                    <span>{stats.comments > 0 ? formatCount(stats.comments) : 'Reply'}</span>
+                </motion.button>
+
+                <RepostMenu
+                    isReposted={displayIsRetweeted}
+                    disabled={!onRetweet || isRetweetPending}
+                    onSelect={handleRetweet}
+                >
+                    {triggerProps => (
+                        <motion.button
+                            {...triggerProps}
+                            type="button"
+                            aria-label={`${displayIsRetweeted ? 'Remove repost' : 'Repost'}. ${displayRetweets} reposts`}
+                            aria-pressed={displayIsRetweeted}
+                            aria-busy={isRetweetPending}
+                            disabled={!onRetweet || isRetweetPending}
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                            className={displayIsRetweeted ? 'is-reposted' : ''}
+                        >
+                            <Repeat2 strokeWidth={displayIsRetweeted ? 2.35 : 1.8} aria-hidden="true" />
+                            <span>{displayRetweets > 0 ? formatCount(displayRetweets) : 'Repost'}</span>
+                        </motion.button>
+                    )}
+                </RepostMenu>
+
+                <motion.button
+                    type="button"
+                    aria-label={`${displayIsLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
+                    aria-pressed={displayIsLiked}
+                    aria-busy={isLikePending}
+                    onClick={handleLike}
+                    disabled={!onLike || isLikePending}
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                    className={displayIsLiked ? 'is-liked' : ''}
+                >
+                    <Heart className={displayIsLiked ? 'fill-current' : ''} strokeWidth={1.8} aria-hidden="true" />
+                    <span>{displayLikes > 0 ? formatCount(displayLikes) : 'Like'}</span>
+                </motion.button>
+
+                <motion.button
+                    type="button"
+                    aria-label={shareReview ? 'Share review card' : 'Share post'}
+                    onClick={handleShare}
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                >
+                    <Send strokeWidth={1.8} aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">Share</span>
+                </motion.button>
+            </div>
+        );
+
+        return (
+            <>
+                <article
+                    data-feed-card
+                    data-home-chapter
+                    className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
+                    onClick={handleCardClick}
+                    aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
+                >
+                    {repostAttribution && (
+                        <div className="home-chapter-repost">
+                            <Repeat2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{repostAttribution}</span>
+                        </div>
+                    )}
+
+                    {hasMovieContext && (
+                        <button
+                            type="button"
+                            className="home-chapter-art group"
+                            aria-label={`Open ${chapterTitle}`}
+                            onClick={event => { event.stopPropagation(); onMovieClick?.(); }}
+                            disabled={!onMovieClick}
+                        >
+                            <ImageWithFallback
+                                src={chapterArtwork}
+                                alt=""
+                                fallbackIcon="film"
+                                sizes="(max-width: 767px) 100vw, 736px"
+                                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
+                            />
+                            <span className="home-chapter-art-scrim" aria-hidden="true" />
+                            <span className="home-chapter-format">{movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}</span>
+                            <FilmPoster
+                                src={chapterPoster}
+                                title={chapterTitle || 'Film'}
+                                decorative
+                                className="home-chapter-poster"
+                                sizes="88px"
+                            />
+                            <span className="home-chapter-film">
+                                <span role="heading" aria-level={3} className="home-chapter-title">{chapterTitle}</span>
+                                <span className="home-chapter-film-meta">
+                                    {movie?.year && <span>{movie.year}</span>}
+                                    {movie?.rating ? <VerdictTag rating={movie.rating} /> : null}
+                                    {isPrediction && <span className="text-amber-300">Locked prediction</span>}
+                                </span>
+                            </span>
+                        </button>
+                    )}
+
+                    <div className="home-chapter-body">
+                        <div className="home-chapter-identity">
+                            <button
+                                type="button"
+                                className="home-chapter-avatar"
+                                aria-label={`View ${user.name}'s profile`}
+                                onClick={event => { event.stopPropagation(); onUserClick?.(); }}
+                            >
+                                <ImageWithFallback
+                                    src={user.avatar}
+                                    fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user.username || user.name)}`}
+                                    alt=""
+                                    width={40}
+                                    height={40}
+                                    sizes="40px"
+                                    className="h-full w-full object-cover"
+                                />
+                            </button>
+                            <button
+                                type="button"
+                                className="min-w-0 flex-1 text-left"
+                                onClick={event => { event.stopPropagation(); onUserClick?.(); }}
+                            >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                    <span className="truncate text-[0.92rem] font-bold text-[#f4efe7]">{user.name}</span>
+                                    <VerificationBadge type={user.verificationBadge} size={15} />
+                                    {hasMovieContext && <span className="truncate text-[0.8rem] font-medium text-[#aaa3ae]">watched this</span>}
+                                </span>
+                                <span className="mt-0.5 block truncate text-xs font-medium text-[#8f8994]">@{user.username} · {timestamp}</span>
+                            </button>
+                            <div onClick={event => event.stopPropagation()}>
+                                <Dropdown onEdit={onEdit} onDelete={onDelete} onReport={() => setIsReportModalOpen(true)} />
+                            </div>
+                        </div>
+
+                        {!hasMovieContext && (
+                            <div className="home-dialog-label">
+                                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                                <span>{isPrediction ? 'Prediction' : 'Dialog'}</span>
+                            </div>
+                        )}
+
+                        <div className="home-chapter-opinion">
+                            {isRegularSpoilerSealed ? (
+                                <button
+                                    type="button"
+                                    className="home-chapter-spoiler"
+                                    aria-label={`Reveal spoiler in this ${movie ? 'review' : 'dialog'}`}
+                                    onClick={event => { event.stopPropagation(); revealRegularSpoiler(); }}
+                                >
+                                    <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                                    <span><strong>{movie ? 'Review contains spoilers' : 'Dialog contains spoilers'}</strong><small>Tap to reveal</small></span>
+                                </button>
+                            ) : isPrediction && !isRevealed ? (
+                                <button
+                                    type="button"
+                                    className="home-chapter-spoiler home-chapter-spoiler--prediction"
+                                    aria-label="Reveal prediction"
+                                    onClick={event => { event.stopPropagation(); setIsRevealed(true); }}
+                                >
+                                    <Lock className="h-5 w-5" aria-hidden="true" />
+                                    <span><strong>Prediction sealed</strong><small>Tap to reveal</small></span>
+                                </button>
+                            ) : (
+                                <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
+                            )}
+                        </div>
+
+                        {image && (
+                            <div className="home-chapter-media">
+                                <img src={image} alt="Post content" className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                            </div>
+                        )}
+                        {videoUrl && (
+                            <div className="group/video home-chapter-media relative bg-black">
+                                <video
+                                    ref={videoRef}
+                                    src={videoUrl}
+                                    className="h-full w-full object-contain"
+                                    muted={isMuted}
+                                    loop={!videoEndTime}
+                                    onTimeUpdate={handleTimeUpdate}
+                                    onLoadedMetadata={handleVideoLoaded}
+                                    onPlay={() => setIsPlaying(true)}
+                                    onPause={() => setIsPlaying(false)}
+                                    onEnded={() => setIsPlaying(false)}
+                                    onVolumeChange={event => setIsMuted(event.currentTarget.muted)}
+                                    aria-label="Attached video"
+                                    playsInline
+                                />
+                                <button type="button" aria-label={isPlaying ? 'Pause video' : 'Play video'} className="absolute inset-0 grid place-items-center" onClick={togglePlay}>
+                                    {!isPlaying && <span className="grid h-14 w-14 place-items-center rounded-full bg-black/65 text-white"><Play className="h-6 w-6 fill-current" /></span>}
+                                </button>
+                                <button type="button" aria-label="Open video fullscreen" className="absolute bottom-3 right-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-black/65 text-white" onClick={openFullscreen}>
+                                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            </div>
+                        )}
+
+                        {actions}
+                        <span className="sr-only" role={repostError || likeError ? 'alert' : 'status'} aria-live="polite">
+                            {likeError || repostError || (displayIsRetweeted ? 'Reposted' : '')}
+                        </span>
+                    </div>
+                </article>
+
+                {videoUrl && isVideoModalOpen && (
+                    <VideoModal
+                        isOpen={isVideoModalOpen}
+                        onClose={() => setIsVideoModalOpen(false)}
+                        videoUrl={videoUrl}
+                        startTime={videoStartTime}
+                        endTime={videoEndTime}
+                        initialTime={videoRef.current?.currentTime || 0}
+                    />
+                )}
+                {isReportModalOpen && (
+                    <ReportModal
+                        isOpen={isReportModalOpen}
+                        onClose={() => setIsReportModalOpen(false)}
+                        onSubmit={handleReport}
+                    />
+                )}
+                {shareReview && isShareOpen && (
+                    <ReviewShareSheet
+                        isOpen={isShareOpen}
+                        onClose={() => setIsShareOpen(false)}
+                        review={shareReview}
+                        isSpoilerRevealed={!shareReview.isSpoiler || isRevealed}
+                    />
+                )}
+            </>
+        );
+    }
 
     return (
         <>

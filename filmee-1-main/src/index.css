@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/feed.css";
+@import "./styles/home-now.css";
 
 @theme {
   --animate-film-left-slow: film-left 40s linear infinite;
@@ -969,20 +970,21 @@
 }
 
 .home-header-action {
-  border-color: var(--border) !important;
-  background: color-mix(in srgb, var(--surface) 76%, transparent) !important;
+  color: #aaa3ae !important;
+  border-color: transparent !important;
+  background: transparent !important;
 }
 
 .home-header-action:hover {
-  border-color: color-mix(in srgb, var(--foreground) 16%, var(--border)) !important;
-  background: var(--muted) !important;
-  color: var(--foreground) !important;
+  border-color: transparent !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #f4efe7 !important;
 }
 
-/* Integrated matte dock: the active line carries hierarchy without icon bubbles. */
+/* Solid cinema dock: the active line carries hierarchy without floating controls. */
 .app-shell nav[aria-label="Primary navigation"] > div {
-  background: color-mix(in srgb, var(--background) 96%, var(--card));
-  box-shadow: 0 -1px 0 var(--border);
+  background: #0a090c;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 
 [data-feed-card] {

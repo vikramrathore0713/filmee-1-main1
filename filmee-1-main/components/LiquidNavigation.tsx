@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mockDb } from "../mockDb";
 import { homeFeedStore } from "../utils/homeFeedStore";
-import { Bell, CircleUserRound, Clapperboard, House, SquarePlus, type LucideProps } from "lucide-react";
+import { Bell, CirclePlus, CircleUserRound, Clapperboard, House, type LucideProps } from "lucide-react";
 
 interface NavIconProps extends LucideProps {
     active?: boolean;
@@ -10,7 +10,7 @@ interface NavIconProps extends LucideProps {
 
 const HomeIcon = ({ active, ...props }: NavIconProps) => <House {...props} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 2.15 : 1.8} />;
 const PopularIcon = ({ active, ...props }: NavIconProps) => <Clapperboard {...props} strokeWidth={active ? 2.35 : 1.8} />;
-const CreateIcon = ({ active, ...props }: NavIconProps) => <SquarePlus {...props} strokeWidth={active ? 2.35 : 1.8} />;
+const CreateIcon = ({ active, ...props }: NavIconProps) => <CirclePlus {...props} strokeWidth={active ? 2.35 : 1.9} />;
 const NotificationIcon = ({ active, ...props }: NavIconProps) => <Bell {...props} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 2.1 : 1.8} />;
 const ProfileIcon = ({ active, ...props }: NavIconProps) => <CircleUserRound {...props} strokeWidth={active ? 2.35 : 1.8} />;
 
@@ -81,9 +81,9 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     return (
         <nav
             aria-label="Primary navigation"
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-navigation)] text-foreground lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[var(--app-navigation-width)]"
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-navigation)] text-[#f4efe7] lg:inset-y-0 lg:left-0 lg:right-auto lg:w-[var(--app-navigation-width)]"
         >
-            <div className="pointer-events-auto flex min-h-[var(--app-navigation-inset)] w-full items-center border-t border-border/80 bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:h-full lg:min-h-0 lg:flex-col lg:justify-center lg:gap-1 lg:border-r lg:border-t-0 lg:bg-background lg:px-2 lg:pb-0 lg:backdrop-blur-none">
+            <div className="pointer-events-auto flex min-h-[var(--app-navigation-inset)] w-full items-center border-t border-white/10 bg-[#0a090c] px-1 pb-[env(safe-area-inset-bottom)] lg:h-full lg:min-h-0 lg:flex-col lg:justify-center lg:gap-1 lg:border-r lg:border-t-0 lg:px-2 lg:pb-0">
                 <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
                     {unreadCount > 0
                         ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
@@ -104,16 +104,16 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                             key={item.path}
                             type="button"
                             data-home-tour-anchor={item.path === '/popular' ? 'popular' : item.path === '/home' ? 'home' : undefined}
-                            className={`group relative flex h-16 min-h-11 min-w-11 flex-1 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.92] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isActive ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground"}`}
+                            className={`group relative flex h-16 min-h-11 min-w-11 select-none flex-col items-center justify-center gap-1 leading-none outline-none transition-[color,transform,background-color] duration-150 ease-out active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a78bda] lg:h-14 lg:w-14 lg:flex-none lg:gap-0 ${isCreate ? 'flex-[1.12] text-[#bba8e6]' : 'flex-1'} ${isActive ? "text-[#f4efe7]" : "text-[#77717d] hover:text-[#d8d1da]"}`}
                             aria-label={accessibleLabel}
                             title={item.label}
                             aria-current={isActive ? "page" : undefined}
                             onClick={() => handleNavigation(item)}
                         >
-                            {isActive && !isCreate && (
-                                <span className="absolute inset-x-[28%] top-0 h-0.5 rounded-full bg-primary lg:inset-y-[22%] lg:left-0 lg:right-auto lg:h-auto lg:w-0.5" aria-hidden="true" />
+                            {isActive && (
+                                <span className="absolute inset-x-[30%] top-0 h-px bg-[#a78bda] lg:inset-y-[24%] lg:left-0 lg:right-auto lg:h-auto lg:w-px" aria-hidden="true" />
                             )}
-                            <span className={`relative grid h-8 w-10 place-items-center rounded-[10px] transition-[transform,background-color,color,box-shadow] duration-150 ${isCreate ? 'bg-primary text-primary-foreground shadow-[0_7px_18px_color-mix(in_srgb,var(--primary)_22%,transparent)] group-hover:bg-primary/90' : ''} ${isCreate && isActive ? 'ring-2 ring-primary/55 ring-offset-2 ring-offset-background' : ''} ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
+                            <span className={`relative grid h-8 w-10 place-items-center transition-[transform,color] duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
                                 <Icon className="h-[1.5rem] w-[1.5rem]" active={isActive} aria-hidden="true" />
                                 {!!item.badge && (
                                     <span
@@ -124,7 +124,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                                     </span>
                                 )}
                             </span>
-                            <span className={`relative px-0.5 text-[10px] leading-none tracking-[-0.025em] transition-colors sm:text-[11px] lg:sr-only ${item.path === '/notifications' ? 'max-w-none scale-x-90 tracking-[-0.055em]' : 'max-w-full truncate'} ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'}`}>
+                            <span className={`relative px-0.5 text-[10px] leading-none tracking-[-0.025em] transition-colors sm:text-[11px] lg:sr-only ${item.path === '/notifications' ? 'max-w-none scale-x-90 tracking-[-0.055em]' : 'max-w-full truncate'} ${isActive ? 'font-extrabold text-[#f4efe7]' : isCreate ? 'font-bold text-[#bba8e6]' : 'font-semibold'}`}>
                                 {item.label}
                             </span>
                         </button>
