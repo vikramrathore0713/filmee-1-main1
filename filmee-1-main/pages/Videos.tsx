@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, Film, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, Film, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
 import { TMDB_IMAGE_BASE } from "../mockDb";
@@ -13,12 +13,12 @@ import {
 import { fetchUpcomingPopularMovies } from "../services/upcomingPopularService";
 
 type PopularFilter = "all" | PopularMediaType | "upcoming";
+type WeeklyFilter = Exclude<PopularFilter, "upcoming">;
 
-const filters: Array<{ value: PopularFilter; label: string }> = [
+const filters: Array<{ value: WeeklyFilter; label: string }> = [
   { value: "all", label: "All" },
   { value: "movie", label: "Movies" },
   { value: "tv", label: "Series" },
-  { value: "upcoming", label: "Upcoming" },
 ];
 
 const releaseFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -61,16 +61,18 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
             eager={item.rank <= 6}
             className="popular-poster"
             imageClassName="popular-poster-image"
-            sizes="(min-width: 1200px) 160px, (min-width: 900px) 18vw, (min-width: 640px) 23vw, 31vw"
+            sizes="(min-width: 1200px) 195px, (min-width: 900px) 23vw, (min-width: 640px) 30vw, 46vw"
           />
-          <span className="popular-rank" data-leading={item.rank <= 3} aria-label={`Rank ${item.rank}`}>
-            {String(item.rank).padStart(2, '0')}
-          </span>
         </span>
 
         <span className="popular-poster-copy">
-          <span className="popular-film-name">
-            {item.title}
+          <span className="popular-film-heading">
+            {!showReleaseDate && (
+              <span className="popular-rank" data-leading={item.rank <= 3} aria-label={`Rank ${item.rank}`}>
+                {String(item.rank).padStart(2, '0')}
+              </span>
+            )}
+            <span className="popular-film-name">{item.title}</span>
           </span>
           <span className="popular-film-meta">
             <span className="popular-film-context">
@@ -92,16 +94,23 @@ export default function VideosPage() {
   const navigate = useNavigate();
   const [titles, setTitles] = useState<PopularWeekTitle[]>([]);
   const [filter, setFilter] = useState<PopularFilter>("all");
+  const [weeklyFilter, setWeeklyFilter] = useState<WeeklyFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(null);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const chartHeadingRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus({ preventScroll: true });
+  }, [searchOpen]);
 
   const loadTitles = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -167,16 +176,29 @@ export default function VideosPage() {
     if (searchQuery.trim()) navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
   };
 
-  const selectFilter = (nextFilter: PopularFilter) => {
-    setFilter(nextFilter);
+  const returnToChartStart = (animate = true) => {
     const heading = chartHeadingRef.current;
     const controls = controlsRef.current;
     if (!heading || !controls) return;
     const safeTop = parseFloat(getComputedStyle(controls).top) || 0;
     const chartTop = heading.getBoundingClientRect().top + window.scrollY - controls.offsetHeight - safeTop;
     if (window.scrollY > chartTop) {
-      window.scrollTo({ top: Math.max(0, chartTop), behavior: reduceMotion ? 'instant' : 'smooth' });
+      window.scrollTo({ top: Math.max(0, chartTop), behavior: reduceMotion || !animate ? 'instant' : 'smooth' });
     }
+  };
+
+  const selectFilter = (nextFilter: PopularFilter) => {
+    setFilter(nextFilter);
+    if (nextFilter !== "upcoming") setWeeklyFilter(nextFilter);
+    returnToChartStart();
+  };
+
+  const toggleSearch = () => {
+    if (searchOpen) {
+      setSearchQuery('');
+      searchTriggerRef.current?.focus({ preventScroll: true });
+    }
+    setSearchOpen(!searchOpen);
   };
 
   return (
@@ -186,18 +208,27 @@ export default function VideosPage() {
           <Logo size="h-6" compact />
           <span>FILMEE</span>
         </button>
-        <span className="popular-edition">Discover</span>
+        <div className="popular-header-actions">
+          <h1 id="popular-week-title">{filter === 'upcoming' ? 'Coming soon' : 'Popular'}</h1>
+          <motion.button
+            ref={searchTriggerRef}
+            type="button"
+            className="popular-search-trigger"
+            aria-label={searchOpen ? 'Close popular search' : 'Search popular titles'}
+            aria-expanded={searchOpen}
+            aria-controls={searchOpen ? "popular-search" : undefined}
+            onClick={toggleSearch}
+            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+          >
+            {searchOpen ? <X aria-hidden="true" strokeWidth={1.7} /> : <Search aria-hidden="true" strokeWidth={1.7} />}
+          </motion.button>
+        </div>
       </header>
 
       <main className="popular-layout">
         <section aria-labelledby="popular-week-title" aria-busy={activeLoading}>
-          <div className="popular-intro">
-            <h1 id="popular-week-title">{filter === 'upcoming' ? 'Coming soon' : 'Popular'}</h1>
-            <p>{filter === 'upcoming' ? 'The next films to look forward to.' : 'What’s having a moment in cinema.'}</p>
-          </div>
-
           <div ref={controlsRef} className="popular-controls">
-            <form onSubmit={performSearch} role="search" className="popular-search">
+            {searchOpen && <form id="popular-search" onSubmit={performSearch} role="search" className="popular-search">
               <Search className="popular-search-icon" strokeWidth={1.7} aria-hidden="true" />
               <input
                 ref={searchInputRef}
@@ -205,7 +236,10 @@ export default function VideosPage() {
                 aria-label="Search popular titles"
                 placeholder="Find a film or series"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  returnToChartStart(false);
+                }}
                 onKeyDown={(event) => { if (event.key === 'Escape') setSearchQuery(''); }}
                 autoComplete="off"
                 enterKeyHint="search"
@@ -218,21 +252,41 @@ export default function VideosPage() {
                   <X className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
                 </button>
               )}
-            </form>
-            <div className="popular-filters" role="group" aria-label="Filter popular titles">
-              {filters.map((option) => (
-                <motion.button
-                  type="button"
-                  key={option.value}
-                  className="popular-filter"
-                  aria-pressed={filter === option.value}
-                  onClick={() => selectFilter(option.value)}
-                  whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-                >
-                  {option.label}
-                  {filter === option.value && <span className="popular-filter-marker" aria-hidden="true" />}
-                </motion.button>
-              ))}
+            </form>}
+            <div role="group" aria-label="Filter popular titles">
+              <div className="popular-modes" role="group" aria-label="Browse popular">
+                {[
+                  { value: weeklyFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' },
+                  { value: 'upcoming' as const, label: 'Upcoming', Icon: CalendarDays, selected: filter === 'upcoming' },
+                ].map(({ value, label, Icon, selected }) => (
+                  <motion.button
+                    type="button"
+                    key={label}
+                    className="popular-mode"
+                    aria-pressed={selected}
+                    onClick={() => selectFilter(value)}
+                    whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                  >
+                    <Icon aria-hidden="true" strokeWidth={1.7} />
+                    {label}
+                    {selected && <span className="popular-mode-marker" aria-hidden="true" />}
+                  </motion.button>
+                ))}
+              </div>
+              {filter !== 'upcoming' && <div className="popular-filters" role="group" aria-label="Media type">
+                {filters.map((option) => (
+                  <motion.button
+                    type="button"
+                    key={option.value}
+                    className="popular-filter"
+                    aria-pressed={filter === option.value}
+                    onClick={() => selectFilter(option.value)}
+                    whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                  >
+                    <span>{option.label}</span>
+                  </motion.button>
+                ))}
+              </div>}
             </div>
           </div>
 

@@ -146,7 +146,7 @@ describe("Popular week page", () => {
     expect(screen.queryByText("Popular Film")).not.toBeInTheDocument();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.click(screen.getByRole("button", { name: "Trending" }));
     expect(screen.getByText("Popular Film")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
     expect(screen.getByText("Upcoming Film")).toBeInTheDocument();
@@ -176,6 +176,7 @@ describe("Popular week page", () => {
     await screen.findByText("Popular Film");
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
     expect(await screen.findByText("No upcoming movies to show")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trending" }));
     await user.click(screen.getByRole("button", { name: "Movies" }));
     expect(screen.getByText("Popular Film")).toBeInTheDocument();
   });
@@ -189,7 +190,7 @@ describe("Popular week page", () => {
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
     const signal = fetchUpcomingPopularMoviesMock.mock.calls[0][0] as AbortSignal;
     expect(screen.getByRole("region")).toHaveAttribute("aria-busy", "true");
-    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.click(screen.getByRole("button", { name: "Trending" }));
     expect(signal.aborted).toBe(true);
     finishRequest(upcomingTitles);
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
@@ -197,10 +198,42 @@ describe("Popular week page", () => {
     expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(2);
   });
 
+  it('restores the weekly media selection after browsing Upcoming', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Series', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Upcoming' }));
+    await screen.findByText('Upcoming Film');
+    expect(screen.queryByRole('button', { name: 'Series', exact: true })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trending' }));
+    expect(screen.getByRole('button', { name: 'Series', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Popular Series')).toBeVisible();
+    expect(screen.queryByText('Popular Film')).not.toBeInTheDocument();
+  });
+
+  it('opens focused search and restores the chart and trigger focus when closed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
+    const search = screen.getByRole('searchbox');
+    expect(search).toHaveFocus();
+    await user.type(search, 'film');
+    expect(screen.queryByText('Popular Series')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close popular search' }));
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByText('Popular Series')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Search popular titles' })).toHaveFocus();
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+  });
+
   it('searches the loaded chart instantly and clears without refetching', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
     const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
     await user.type(search, 'fILm');
     expect(screen.getByText('Popular Film')).toBeVisible();
@@ -217,6 +250,7 @@ describe("Popular week page", () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
     const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
     await user.type(search, 'series');
     await user.click(screen.getByRole('button', { name: 'Movies', exact: true }));
@@ -230,6 +264,7 @@ describe("Popular week page", () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
     const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
     await user.type(search, '  Dune & films  {Enter}');
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/search?q=Dune%20%26%20films');

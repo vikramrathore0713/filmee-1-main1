@@ -63,7 +63,10 @@ for (const width of [360, 393, 430]) {
   test(`Popular has compact touch targets and an intact navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 852 });
     await openChart(page);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Search popular titles', exact: true }).click();
     const search = page.getByRole('searchbox', { name: 'Search popular titles' });
+    await expect(search).toBeFocused();
     expect(await search.evaluate(element => getComputedStyle(element).fontSize)).toBe('16px');
     const filters = page.getByRole('group', { name: 'Filter popular titles' });
     for (const button of await filters.getByRole('button').all()) {
@@ -91,7 +94,8 @@ for (const width of [360, 393, 430]) {
     await page.getByRole('article').last().scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     const sticky = await search.boundingBox();
-    expect(sticky!.y).toBeLessThan(20);
+    expect(sticky!.y).toBeGreaterThanOrEqual(56);
+    expect(sticky!.y).toBeLessThan(65);
     expect(await nav.evaluate(element => element.innerHTML)).toBe(navBefore);
     const lastPoster = await page.getByRole('article').last().boundingBox();
     const navBounds = await nav.boundingBox();
@@ -101,12 +105,23 @@ for (const width of [360, 393, 430]) {
     await filters.getByRole('button', { name: 'Movies', exact: true }).click();
     await expect(page.getByRole('article').first()).toBeInViewport({ ratio: 1 });
     await filters.getByRole('button', { name: 'All', exact: true }).click();
+    await page.getByRole('article').last().scrollIntoViewIfNeeded();
+    await search.fill('the');
+    await expect(page.getByRole('article').first()).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    await search.blur();
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     if (reviewArtwork) {
       await expect.poll(() => page.locator('.popular-poster img').evaluateAll(images => images.slice(0, 4).every(image => (
         (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0
       )))).toBe(true);
     }
+    await page.screenshot({ path: test.info().outputPath(`popular-search-${width}.png`) });
+    await page.getByRole('button', { name: 'Close popular search' }).click();
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    const columns = await page.locator('.popular-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(2);
+    expect(await nav.evaluate(element => element.innerHTML)).toBe(navBefore);
     await page.screenshot({ path: test.info().outputPath(`popular-${width}.png`) });
   });
 }

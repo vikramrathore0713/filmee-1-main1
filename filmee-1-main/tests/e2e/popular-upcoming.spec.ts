@@ -47,6 +47,7 @@ for (const width of [360, 393, 1440]) {
     const size = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(size.content).toBeLessThanOrEqual(size.viewport + 1);
     await page.screenshot({ path: test.info().outputPath(`upcoming-${width}.png`), fullPage: true });
+    await filters.getByRole("button", { name: "Trending", exact: true }).click();
     await filters.getByRole("button", { name: "Series", exact: true }).click();
     await expect(page.getByText("Popular Series", { exact: true })).toBeVisible();
     await expect(page.getByText("Indian Premiere", { exact: true })).toHaveCount(0);
