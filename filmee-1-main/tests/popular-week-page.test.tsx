@@ -23,10 +23,6 @@ vi.mock("../services/popularWeekService", async (importOriginal) => {
   };
 });
 
-vi.mock("../components/GlassHeader", () => ({
-  GlassHeader: () => <header aria-label="Filmee header" />,
-}));
-
 const popularTitles: PopularWeekTitle[] = [
   {
     id: 101,
@@ -54,7 +50,8 @@ const upcomingTitles: PopularWeekTitle[] = [{
 }];
 
 function LocationProbe() {
-  return <output aria-label="Current route">{useLocation().pathname}</output>;
+  const location = useLocation();
+  return <output aria-label="Current route">{location.pathname}{location.search}</output>;
 }
 
 function renderPage() {
@@ -74,12 +71,14 @@ describe("Popular week page", () => {
     fetchUpcomingPopularMoviesMock.mockResolvedValue(upcomingTitles);
   });
 
-  it("renders a compact mixed-media grid with percentage scores and no visible page title", async () => {
+  it("renders the Popular chart with a visible title, numbered posters, and audience scores", async () => {
     renderPage();
 
     expect(await screen.findByText("Popular Film")).toBeInTheDocument();
     expect(screen.getByText("Popular Series")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Popular movies and series this week" })).toHaveClass("sr-only");
+    expect(screen.getByRole("heading", { name: "Popular", level: 1 })).toBeVisible();
+    expect(screen.getByLabelText("Rank 1")).toHaveTextContent('01');
+    expect(screen.getByLabelText("Rank 2")).toHaveTextContent('02');
     expect(screen.getByText("87%")).toBeInTheDocument();
     expect(screen.getByText("72%")).toBeInTheDocument();
     expect(screen.queryByText(/tmdb/i)).not.toBeInTheDocument();
@@ -142,8 +141,8 @@ describe("Popular week page", () => {
     expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upcoming" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Next 3 months")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Popular upcoming movies in the next three months" })).toBeInTheDocument();
-    expect(document.querySelector('time[datetime="2026-11-20"]')).toHaveTextContent(/Nov.*20.*2026/);
+    expect(screen.getByRole("heading", { name: "Coming soon", level: 1 })).toBeVisible();
+    expect(document.querySelector('time[datetime="2026-11-20"]')).toHaveTextContent('20 Nov 2026');
     expect(screen.queryByText("Popular Film")).not.toBeInTheDocument();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
 
@@ -196,5 +195,46 @@ describe("Popular week page", () => {
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
     expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
     expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches the loaded chart instantly and clears without refetching', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
+    await user.type(search, 'fILm');
+    expect(screen.getByText('Popular Film')).toBeVisible();
+    expect(screen.queryByText('Popular Series')).not.toBeInTheDocument();
+    expect(screen.getByText('1 title')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(screen.getByText('Popular Series')).toBeVisible();
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps search applied across filters and offers global search when no title matches', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
+    await user.type(search, 'series');
+    await user.click(screen.getByRole('button', { name: 'Movies', exact: true }));
+    expect(screen.getByText('No matches in this chart')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Search all FILMEE' }));
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/search?q=series');
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits broader search on Enter and clears local search with Escape', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    const search = screen.getByRole('searchbox', { name: 'Search popular titles' });
+    await user.type(search, '  Dune & films  {Enter}');
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/search?q=Dune%20%26%20films');
+    await user.keyboard('{Escape}');
+    expect(search).toHaveValue('');
+    expect(screen.getByText('Popular Film')).toBeVisible();
   });
 });
