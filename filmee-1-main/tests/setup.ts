@@ -7,9 +7,17 @@ Object.defineProperty(window, "scrollTo", {
   value: vi.fn(),
 });
 
+const testWindow = window;
 Object.defineProperty(window, "requestAnimationFrame", {
   configurable: true,
-  value: (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0),
+  writable: true,
+  value: (callback: FrameRequestCallback) => testWindow.setTimeout(() => callback(0), 0),
+});
+
+Object.defineProperty(window, "cancelAnimationFrame", {
+  configurable: true,
+  writable: true,
+  value: (handle: number) => testWindow.clearTimeout(handle),
 });
 
 afterEach(() => {
