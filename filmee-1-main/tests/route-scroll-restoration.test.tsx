@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouteScrollRestoration } from '../components/RouteScrollRestoration';
 import { Modal, ModalContent } from '../components/ui';
 
@@ -9,6 +9,7 @@ let position = 0;
 let maximum = 4000;
 let scopeSequence = 0;
 let resizeCallback: (() => void) | undefined;
+const disposeRouters: Array<() => void> = [];
 
 function Shell({ scope }: { scope: string }) {
     const [open, setOpen] = useState(false);
@@ -31,11 +32,20 @@ function setup() {
             { path: '/profile', element: <p>Profile</p> },
         ],
     }], { initialEntries: ['/home'] });
+    // MemoryRouter does not update the browser entry. Mirror BrowserRouter so
+    // deferred modal restoration can detect real navigation away from a page.
+    const syncHistory = (state: typeof router.state) => window.history.replaceState(
+        { key: state.location.key }, '', `${state.location.pathname}${state.location.search}${state.location.hash}`,
+    );
+    syncHistory(router.state);
+    const unsubscribe = router.subscribe(syncHistory);
+    disposeRouters.push(() => { unsubscribe(); router.dispose(); });
     render(<RouterProvider router={router} />);
     return router;
 }
 
 function userScroll(top: number) {
+    fireEvent.wheel(window);
     position = top;
     fireEvent.scroll(window);
 }
@@ -54,6 +64,8 @@ beforeEach(() => {
         disconnect() {}
     });
 });
+
+afterEach(() => { disposeRouters.splice(0).forEach(dispose => dispose()); });
 
 describe('navigation scroll memory', () => {
     it('keeps the tenth-post position when a fixed-body share dialog closes', async () => {

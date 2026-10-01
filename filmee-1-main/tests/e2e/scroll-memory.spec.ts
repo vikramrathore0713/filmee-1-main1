@@ -58,3 +58,24 @@ test('primary tabs and browser history restore their own positions after delayed
     await expect(page.locator('[data-feed-ready]')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(2600);
 });
+
+test('iPhone save-image then X preserves the fifteenth review after dialog cleanup', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'platform', { configurable: true, value: 'iPhone' });
+        Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
+        Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    });
+    await page.goto('/tests/e2e/fixtures/scroll-memory.html');
+    const share = page.getByRole('button', { name: 'Share review 15', exact: true });
+    await share.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before).toBeGreaterThan(2500);
+    await share.click();
+    await page.getByRole('button', { name: 'Save review image', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-native-share-completed', 'true');
+    await page.getByRole('button', { name: 'Close share options' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(before, 0);
+});
