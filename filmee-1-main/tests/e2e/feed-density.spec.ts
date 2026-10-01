@@ -22,9 +22,9 @@ for (const width of [360, 375, 390, 393, 430]) {
             documentWidth: document.documentElement.scrollWidth,
         }));
         expect(metrics.documentWidth).toBeLessThanOrEqual(metrics.viewport + 1);
-        expect(metrics.rect.left).toBeCloseTo(16, 0);
-        expect(metrics.rect.right).toBeCloseTo(metrics.viewport - 16, 0);
-        expect(metrics.fontSize).toBe(16);
+        expect(metrics.rect.left).toBeCloseTo(24, 0);
+        expect(metrics.rect.right).toBeCloseTo(metrics.viewport - 24, 0);
+        expect(metrics.fontSize).toBeCloseTo(15, 1);
         expect(metrics.lineHeight / metrics.fontSize).toBeGreaterThanOrEqual(1.4);
 
         for (const button of await post.locator('.home-chapter-actions button').all()) {
@@ -146,7 +146,7 @@ test('posters and avatars reserve space even when images fail', async ({ page })
     const poster = await post.locator('.home-chapter-poster').boundingBox();
     expect(avatar!.width).toBeGreaterThanOrEqual(37);
     expect(avatar!.height).toBeGreaterThanOrEqual(37);
-    expect(poster!.width).toBeGreaterThanOrEqual(72);
+    expect(poster!.width).toBeGreaterThanOrEqual(68);
     expect(poster!.height / poster!.width).toBeCloseTo(1.5, 1);
 });
 
@@ -156,7 +156,7 @@ test('loading placeholders match the feed proportions', async ({ page }) => {
     await expect(page.getByRole('status', { name: 'Loading activity' })).toBeVisible();
     await expect(page.locator('.home-feed-skeleton')).toHaveCount(3);
     const poster = await page.locator('.home-feed-skeleton .home-skeleton-poster').first().boundingBox();
-    expect(poster!.width).toBeGreaterThanOrEqual(72);
+    expect(poster!.width).toBeGreaterThanOrEqual(68);
     expect(poster!.height / poster!.width).toBeCloseTo(1.5, 1);
 });
 

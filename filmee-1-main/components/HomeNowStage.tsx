@@ -47,7 +47,7 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
                 alt=""
                 fallbackIcon="film"
                 loading={rank === 1 ? 'eager' : 'lazy'}
-                sizes="(max-width: 767px) 90vw, 640px"
+                sizes="(max-width: 767px) 80vw, 560px"
                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
             />
             <span className="home-now-spotlight-scrim" aria-hidden="true" />
@@ -58,7 +58,7 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
                 eager={rank === 1}
                 decorative
                 className="home-now-spotlight-poster"
-                sizes="92px"
+                sizes="80px"
             />
             <span className="home-now-spotlight-copy">
                 <span className="home-now-meta-row">
@@ -171,7 +171,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                                 decorative
                                 className="home-now-ranked-poster"
                                 imageClassName="transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none"
-                                sizes="132px"
+                                sizes="122px"
                             />
                             <span className="home-now-ranked-number" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
                             <span className="home-now-ranked-title">{movie.title}</span>

@@ -429,7 +429,7 @@ export function GlassFeedCard({
                                 src={chapterArtwork}
                                 alt=""
                                 fallbackIcon="film"
-                                sizes="(max-width: 767px) 100vw, 736px"
+                                sizes="(max-width: 767px) calc(100vw - 48px), 688px"
                                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
                             />
                             <span className="home-chapter-art-scrim" aria-hidden="true" />
@@ -439,7 +439,7 @@ export function GlassFeedCard({
                                 title={chapterTitle || 'Film'}
                                 decorative
                                 className="home-chapter-poster"
-                                sizes="88px"
+                                sizes="76px"
                             />
                             <span className="home-chapter-film">
                                 <span role="heading" aria-level={3} className="home-chapter-title">{chapterTitle}</span>
@@ -476,11 +476,11 @@ export function GlassFeedCard({
                                 onClick={event => { event.stopPropagation(); onUserClick?.(); }}
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
-                                    <span className="truncate text-[0.92rem] font-bold text-[#f4efe7]">{user.name}</span>
+                                    <span className="truncate text-[0.86rem] font-bold text-[#f4efe7]">{user.name}</span>
                                     <VerificationBadge type={user.verificationBadge} size={15} />
-                                    {hasMovieContext && <span className="truncate text-[0.8rem] font-medium text-[#aaa3ae]">watched this</span>}
+                                    {hasMovieContext && <span className="truncate text-[0.74rem] font-medium text-[#aaa3ae]">watched this</span>}
                                 </span>
-                                <span className="mt-0.5 block truncate text-xs font-medium text-[#8f8994]">@{user.username} · {timestamp}</span>
+                                <span className="mt-0.5 block truncate text-[0.7rem] font-medium text-[#8f8994]">@{user.username} · {timestamp}</span>
                             </button>
                             <div onClick={event => event.stopPropagation()}>
                                 <Dropdown onEdit={onEdit} onDelete={onDelete} onReport={() => setIsReportModalOpen(true)} />

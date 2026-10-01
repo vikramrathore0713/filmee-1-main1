@@ -6,7 +6,7 @@
   }
 
   .home-now-stage {
-    padding: 1.15rem 0 0;
+    padding: 0.9rem 0 0;
   }
 
   .home-now-heading {
@@ -15,12 +15,12 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
-    padding-inline: 1rem;
+    padding-inline: 1.25rem;
   }
 
   .home-now-kicker {
     color: #a78bda;
-    font-size: 0.66rem;
+    font-size: 0.62rem;
     font-weight: 800;
     letter-spacing: 0.18em;
     line-height: 1;
@@ -29,7 +29,7 @@
   .home-now-heading h2 {
     margin-top: 0.38rem;
     color: #f4efe7;
-    font-size: 1.12rem;
+    font-size: 1.03rem;
     font-weight: 750;
     letter-spacing: -0.03em;
     line-height: 1.2;
@@ -42,7 +42,7 @@
     align-items: center;
     gap: 0.45rem;
     color: #c8c0ca;
-    font-size: 0.73rem;
+    font-size: 0.69rem;
     font-weight: 700;
     transition: color var(--filmee-motion-fast) ease;
   }
@@ -53,12 +53,12 @@
 
   .home-now-track {
     display: flex;
-    gap: 0.72rem;
-    margin-top: 0.85rem;
+    gap: 0.65rem;
+    margin-top: 0.7rem;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-    padding: 0 1rem 1rem;
-    scroll-padding-inline: 1rem;
+    padding: 0 1.25rem 0.8rem;
+    scroll-padding-inline: 1.25rem;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
   }
@@ -70,8 +70,8 @@
   .home-now-spotlight,
   .home-now-loading {
     position: relative;
-    width: min(84vw, 34rem);
-    height: clamp(13.5rem, 58vw, 18rem);
+    width: min(78vw, 31rem);
+    height: clamp(12.25rem, 50vw, 16rem);
     flex: 0 0 auto;
     overflow: hidden;
     border-radius: 0.72rem;
@@ -105,18 +105,18 @@
 
   .home-now-spotlight-poster {
     position: absolute !important;
-    bottom: 1rem;
-    left: 1rem;
-    width: clamp(4.8rem, 21vw, 6.2rem);
+    bottom: 0.85rem;
+    left: 0.85rem;
+    width: clamp(4.4rem, 18.5vw, 5.6rem);
     border-color: rgba(255, 255, 255, 0.18) !important;
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
   }
 
   .home-now-spotlight-copy {
     position: absolute;
-    right: 1rem;
-    bottom: 1.15rem;
-    left: clamp(6.8rem, 29vw, 8.4rem);
+    right: 0.85rem;
+    bottom: 0.95rem;
+    left: clamp(6.15rem, 25.5vw, 7.65rem);
     display: block;
   }
 
@@ -125,7 +125,7 @@
     align-items: center;
     gap: 0.6rem;
     color: #c7b7ee;
-    font-size: 0.65rem;
+    font-size: 0.61rem;
     font-weight: 800;
     letter-spacing: 0.13em;
     text-transform: uppercase;
@@ -145,7 +145,7 @@
     overflow: hidden;
     color: #fffaf1;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(1.55rem, 6.2vw, 2.45rem);
+    font-size: clamp(1.38rem, 5.4vw, 2.1rem);
     font-weight: 700;
     line-height: 0.98;
     letter-spacing: -0.045em;
@@ -155,10 +155,10 @@
 
   .home-now-supporting {
     display: block;
-    margin-top: 0.55rem;
+    margin-top: 0.42rem;
     overflow: hidden;
     color: #c8c0ca;
-    font-size: 0.73rem;
+    font-size: 0.68rem;
     font-weight: 550;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -181,7 +181,7 @@
 
   .home-now-ranked {
     position: relative;
-    width: 8.25rem;
+    width: 7.65rem;
     flex: 0 0 auto;
     padding-bottom: 0.2rem;
     scroll-snap-align: start;
@@ -200,7 +200,7 @@
     z-index: 2;
     color: #f4efe7;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 2.8rem;
+    font-size: 2.5rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.08em;
@@ -209,10 +209,10 @@
 
   .home-now-ranked-title {
     display: -webkit-box;
-    margin-top: 0.62rem;
+    margin-top: 0.5rem;
     overflow: hidden;
     color: #f4efe7;
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 750;
     line-height: 1.18;
     letter-spacing: -0.02em;
@@ -223,9 +223,9 @@
   .home-now-ranked-meta {
     display: flex;
     gap: 0.35rem;
-    margin-top: 0.34rem;
+    margin-top: 0.25rem;
     color: #938d98;
-    font-size: 0.69rem;
+    font-size: 0.64rem;
     font-weight: 600;
   }
 
@@ -316,17 +316,17 @@
 
   .home-stream-heading {
     display: flex;
-    min-height: 4rem;
+    min-height: 3.5rem;
     align-items: end;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1rem 1rem 0.78rem;
+    padding: 0.75rem 1.25rem 0.65rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   }
 
   .home-stream-heading h2 {
     color: #f4efe7;
-    font-size: 1.22rem;
+    font-size: 1.08rem;
     font-weight: 760;
   }
 
@@ -338,7 +338,7 @@
 
   .home-film-chapter {
     position: relative;
-    padding: 1.35rem 1rem 1.15rem;
+    padding: 1.05rem 1.5rem 0.9rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.25);
     background: #08080a;
   }
@@ -347,9 +347,9 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    margin-bottom: 0.65rem;
+    margin-bottom: 0.5rem;
     color: #9fc7ad;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 700;
   }
 
@@ -357,7 +357,7 @@
     position: relative;
     display: block;
     width: 100%;
-    height: clamp(11.5rem, 52vw, 17rem);
+    height: clamp(10.75rem, 47vw, 15.5rem);
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 0.65rem;
@@ -379,8 +379,8 @@
 
   .home-chapter-format {
     position: absolute;
-    top: 0.85rem;
-    left: 0.9rem;
+    top: 0.72rem;
+    left: 0.78rem;
     color: #ded3f5;
     font-size: 0.62rem;
     font-weight: 800;
@@ -390,18 +390,18 @@
 
   .home-chapter-poster {
     position: absolute !important;
-    bottom: 0.85rem;
-    left: 0.85rem;
-    width: clamp(4.5rem, 21vw, 5.6rem);
+    bottom: 0.72rem;
+    left: 0.72rem;
+    width: clamp(4.4rem, 19vw, 5.2rem);
     border-color: rgba(255, 255, 255, 0.2) !important;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
 
   .home-chapter-film {
     position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    left: clamp(6.25rem, 29vw, 7.45rem);
+    right: 0.85rem;
+    bottom: 0.82rem;
+    left: clamp(6rem, 27vw, 7rem);
   }
 
   .home-chapter-title {
@@ -409,7 +409,7 @@
     overflow: hidden;
     color: #fffaf1;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(1.45rem, 6vw, 2.15rem);
+    font-size: clamp(1.3rem, 5.3vw, 1.9rem);
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.042em;
@@ -422,9 +422,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.55rem;
-    margin-top: 0.62rem;
+    margin-top: 0.5rem;
     color: #c3bdc7;
-    font-size: 0.73rem;
+    font-size: 0.68rem;
     font-weight: 650;
   }
 
@@ -438,14 +438,14 @@
   }
 
   .home-chapter-body {
-    padding-top: 0.8rem;
+    padding-top: 0.62rem;
   }
 
   .home-chapter-identity {
     display: flex;
     min-height: 2.75rem;
     align-items: center;
-    gap: 0.62rem;
+    gap: 0.55rem;
   }
 
   .home-chapter-avatar {
@@ -468,20 +468,20 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    margin-top: 0.8rem;
+    margin-top: 0.6rem;
     color: #bba8e6;
-    font-size: 0.68rem;
+    font-size: 0.64rem;
     font-weight: 800;
     letter-spacing: 0.13em;
     text-transform: uppercase;
   }
 
   .home-chapter-opinion {
-    margin-top: 0.9rem;
+    margin-top: 0.68rem;
     color: #e9e3dc;
-    font-size: 1rem;
+    font-size: 0.94rem;
     font-weight: 450;
-    line-height: 1.58;
+    line-height: 1.5;
     letter-spacing: -0.014em;
     overflow-wrap: anywhere;
     touch-action: manipulation;
@@ -491,7 +491,7 @@
     display: block;
     width: 2.1rem;
     height: 1px;
-    margin-bottom: 0.72rem;
+    margin-bottom: 0.58rem;
     background: #a78bda;
     content: "";
   }
@@ -528,7 +528,7 @@
   .home-chapter-media {
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    margin-top: 1rem;
+    margin-top: 0.78rem;
     border-radius: 0.55rem;
     background: #111;
   }
@@ -537,8 +537,8 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
-    margin-top: 0.75rem;
-    padding-top: 0.55rem;
+    margin-top: 0.55rem;
+    padding-top: 0.35rem;
     border-top: 1px solid rgba(255, 255, 255, 0.075);
     color: #8f8994;
   }
@@ -595,7 +595,7 @@
 
   .home-skeleton-art {
     position: relative;
-    height: clamp(11.5rem, 52vw, 17rem);
+    height: clamp(10.75rem, 47vw, 15.5rem);
     overflow: hidden;
     border-radius: 0.65rem;
     background: rgba(255, 255, 255, 0.035);
@@ -603,9 +603,9 @@
 
   .home-skeleton-poster {
     position: absolute;
-    bottom: 0.85rem;
-    left: 0.85rem;
-    width: clamp(4.5rem, 21vw, 5.6rem);
+    bottom: 0.72rem;
+    left: 0.72rem;
+    width: clamp(4.4rem, 19vw, 5.2rem);
     aspect-ratio: 2 / 3;
     background: rgba(255, 255, 255, 0.08);
   }
@@ -613,8 +613,8 @@
   .home-skeleton-title {
     position: absolute;
     right: 1rem;
-    bottom: 1.2rem;
-    left: clamp(6.25rem, 29vw, 7.45rem);
+    bottom: 1rem;
+    left: clamp(6rem, 27vw, 7rem);
   }
 
   @media (min-width: 640px) {
@@ -632,19 +632,19 @@
 
     .home-now-spotlight,
     .home-now-loading {
-      height: 18rem;
+      height: 17rem;
     }
 
     .home-now-ranked {
-      width: 9.3rem;
+      width: 8.7rem;
     }
 
     .home-film-chapter {
-      padding: 1.7rem 1.5rem 1.35rem;
+      padding: 1.35rem 1.5rem 1.1rem;
     }
 
     .home-chapter-opinion {
-      font-size: 1.06rem;
+      font-size: 1rem;
     }
   }
 
