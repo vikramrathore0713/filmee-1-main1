@@ -8,6 +8,7 @@ import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
 import { HomeNowStage } from "../components/HomeNowStage";
 import { FeedSkeleton } from "../components/FeedSkeleton";
+import { InfiniteFeedFooter } from "../components/InfiniteFeedFooter";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
@@ -94,6 +95,10 @@ export default function Home() {
   const [hasMoreDialogs, setHasMoreDialogs] = useState(false);
   const [hasMoreReviews, setHasMoreReviews] = useState(false);
   const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
+  const [olderFeedError, setOlderFeedError] = useState(false);
+  const olderFeedRequestRef = React.useRef(false);
+  const paginatedDialogsRef = React.useRef(false);
+  const paginatedReviewsRef = React.useRef(false);
   const [newPostCount, setNewPostCount] = useState(0);
   const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(cachedData.savedAt);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -211,6 +216,8 @@ export default function Home() {
         pendingReviewsRef.current = [];
         pagedDialogsRef.current = [];
         pagedReviewsRef.current = [];
+        paginatedDialogsRef.current = false;
+        paginatedReviewsRef.current = false;
         setNewPostCount(0);
         const restored = await homeFeedStore.hydrate(user.id);
         homeFeedStore.setActiveUser(user.id);
@@ -329,7 +336,10 @@ export default function Home() {
   }, [location]);
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      setOlderFeedError(false);
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -444,7 +454,7 @@ export default function Home() {
         setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
         setRealDialogs((current) => updateVisibleFeedSource(current, dialogs, pagedDialogsRef.current));
       }
-      setHasMoreDialogs(dialogs.length === 30);
+      if (!paginatedDialogsRef.current) setHasMoreDialogs(dialogs.length === 30);
       hasReceivedDialogs = true;
       settleSource('dialogs');
     }, () => settleSource('dialogs', true));
@@ -471,7 +481,7 @@ export default function Home() {
         setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
         setRealReviews((current) => updateVisibleFeedSource(current, reviews, pagedReviewsRef.current));
       }
-      setHasMoreReviews(reviews.length === 30);
+      if (!paginatedReviewsRef.current) setHasMoreReviews(reviews.length === 30);
       hasReceivedReviews = true;
       settleSource('reviews');
     }, () => settleSource('reviews', true));
@@ -503,14 +513,13 @@ export default function Home() {
     setFeed(buildHomeFeed(realDialogs, realReviews, feedViewer));
   }, [feedViewer, realDialogs, realReviews]);
 
-  const loadMoreActivity = async () => {
-    if (visibleFeedCount < feed.length) {
-      setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, feed.length));
-      return;
-    }
-    if (loadingMoreFeed || (!hasMoreDialogs && !hasMoreReviews)) return;
+  const loadOlderActivity = useCallback(async () => {
+    // A ref also blocks duplicate requests before React commits the loading state.
+    if (olderFeedRequestRef.current || !isOnline || loading || (!hasMoreDialogs && !hasMoreReviews)) return;
 
+    olderFeedRequestRef.current = true;
     setLoadingMoreFeed(true);
+    setOlderFeedError(false);
     try {
       const oldestDialog = hasMoreDialogs ? realDialogs.at(-1) : undefined;
       const oldestReview = hasMoreReviews ? realReviews.at(-1) : undefined;
@@ -521,21 +530,36 @@ export default function Home() {
 
       pagedDialogsRef.current = mergeFeedSource(pagedDialogsRef.current, result.dialogs);
       pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, result.reviews);
-      const nextDialogs = mergeFeedSource(realDialogs, result.dialogs);
-      const nextReviews = mergeFeedSource(realReviews, result.reviews);
-      const nextFeed = buildHomeFeed(nextDialogs, nextReviews, feedViewer);
-      setRealDialogs(nextDialogs);
-      setRealReviews(nextReviews);
-      setFeed(nextFeed);
-      setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, nextFeed.length));
+      if (oldestDialog) paginatedDialogsRef.current = true;
+      if (oldestReview) paginatedReviewsRef.current = true;
+      // Preserve live changes that arrived while the older page was in flight.
+      setRealDialogs((current) => mergeFeedSource(current, result.dialogs));
+      setRealReviews((current) => mergeFeedSource(current, result.reviews));
       setHasMoreDialogs(result.hasMoreDialogs);
       setHasMoreReviews(result.hasMoreReviews);
     } catch (loadError) {
       console.error('Failed to load older activity', loadError);
+      setOlderFeedError(true);
     } finally {
+      olderFeedRequestRef.current = false;
       setLoadingMoreFeed(false);
     }
-  };
+  }, [hasMoreDialogs, hasMoreReviews, isOnline, loading, realDialogs, realReviews]);
+
+  // Keep one ready batch ahead without downloading the entire archive up front.
+  useEffect(() => {
+    if (visibleFeedCount > FEED_BATCH_SIZE && !error && !olderFeedError && feed.length - visibleFeedCount <= FEED_BATCH_SIZE) {
+      void loadOlderActivity();
+    }
+  }, [error, olderFeedError, feed.length, visibleFeedCount, loadOlderActivity]);
+
+  const loadMoreActivity = useCallback(() => {
+    if (visibleFeedCount < feed.length) {
+      setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, feed.length));
+    } else {
+      void loadOlderActivity();
+    }
+  }, [visibleFeedCount, feed.length, loadOlderActivity]);
 
   useEffect(() => {
     let cancelled = false;
@@ -806,18 +830,13 @@ export default function Home() {
                   />
                 );
               })}
-              {(visibleFeedCount < feed.length || hasMoreDialogs || hasMoreReviews) && (
-                <div className="flex justify-center border-b border-white/10 py-5">
-                  <Button
-                    variant="outline"
-                    className="min-h-11 rounded-xl px-5"
-                    onClick={loadMoreActivity}
-                    disabled={loadingMoreFeed}
-                  >
-                    {loadingMoreFeed ? 'Loading activity...' : 'Load more activity'}
-                  </Button>
-                </div>
-              )}
+              <InfiniteFeedFooter
+                hasMore={visibleFeedCount < feed.length || hasMoreDialogs || hasMoreReviews}
+                loading={loadingMoreFeed && visibleFeedCount >= feed.length}
+                error={visibleFeedCount >= feed.length && (olderFeedError || (!isOnline && (hasMoreDialogs || hasMoreReviews)))}
+                itemCount={Math.min(visibleFeedCount, feed.length)}
+                onLoad={loadMoreActivity}
+              />
             </div>
           )}
         </section>
