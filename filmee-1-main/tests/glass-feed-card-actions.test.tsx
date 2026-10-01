@@ -102,6 +102,41 @@ describe('Home double-tap liking', () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
     expect(onOpen).not.toHaveBeenCalled();
   });
+
+  it('treats a relaxed double tap on the profile as a like without opening the profile', async () => {
+    const onLike = vi.fn();
+    const onUserClick = vi.fn();
+    renderCard({ variant: 'home', onLike, onUserClick });
+    const profile = screen.getByRole('button', { name: `View ${baseProps.user.name}'s profile` });
+    fireEvent.click(profile, { detail: 1, clientX: 40, clientY: 80 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 320)); });
+    fireEvent.click(profile, { detail: 2, clientX: 46, clientY: 84 });
+    expect(onLike).toHaveBeenCalledTimes(1);
+    expect(onUserClick).not.toHaveBeenCalled();
+  });
+
+  it('still opens the profile once after an intentional single tap', async () => {
+    const onUserClick = vi.fn();
+    renderCard({ variant: 'home', onUserClick });
+    const profileDetails = screen.getAllByRole('button').find(button => button.textContent?.includes('@avery'))!;
+    fireEvent.click(profileDetails, { detail: 1 });
+    expect(onUserClick).not.toHaveBeenCalled();
+    await waitFor(() => expect(onUserClick).toHaveBeenCalledTimes(1));
+  });
+
+  it('holds navigation when the second finger lands near the timing boundary', async () => {
+    const onLike = vi.fn();
+    const onOpen = vi.fn();
+    renderCard({ variant: 'home', onLike, onClick: onOpen });
+    const opinion = screen.getByText(baseProps.content);
+    fireEvent.click(opinion, { detail: 1, clientX: 120, clientY: 160 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 390)); });
+    fireEvent.pointerDown(opinion, { clientX: 124, clientY: 164 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+    fireEvent.click(opinion, { detail: 1, clientX: 124, clientY: 164 });
+    expect(onLike).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
 });
 
 describe("GlassFeedCard spoiler and action behavior", () => {
