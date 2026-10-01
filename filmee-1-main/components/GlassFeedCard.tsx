@@ -5,6 +5,7 @@ import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
 import { VerificationBadge } from './VerificationBadge';
 import { ImageWithFallback } from './ImageWithFallback';
+import { FilmPoster } from './FilmPoster';
 import { ReviewShareSheet } from './ReviewShareSheet';
 
 import { ReportModal } from './ReportModal';
@@ -16,7 +17,7 @@ import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 import { showAppToast } from './NetworkProvider';
 
-interface GlassFeedCardProps {
+export interface GlassFeedCardProps {
     key?: any;
     id?: string; // Added id for reporting
     user: {
@@ -424,39 +425,30 @@ export function GlassFeedCard({
                             ) : movie ? (
                                 <div className="w-full">
                                     {/* Movie identity leads the review on every viewport. */}
-                                    <div className="group/movie mb-4 w-full rounded-xl">
-                                        <div className="flex min-h-[5rem] items-center gap-3 sm:mb-3 sm:min-h-0">
-                                            <button
-                                                type="button"
-                                                aria-label={`Open ${movie.title}`}
-                                                className="pressable poster-depth aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
-                                                onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
-                                            >
-                                                <ImageWithFallback
-                                                    src={movie.poster}
-                                                    alt={`${movie.title} poster`}
-                                                    className="h-full w-full object-cover"
-                                                />
-                                            </button>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="min-w-0">
-                                                    <h4 className="text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-xl">{movie.title}</h4>
-                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                        <VerdictTag rating={movie.rating} />
-                                                        {movie.year && <span className="text-[11px] font-bold text-muted-foreground">{movie.year}</span>}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="relative hidden aspect-[16/9] overflow-hidden rounded-xl bg-muted sm:block">
-                                            <ImageWithFallback
-                                                src={movie.backdrop || movie.poster}
-                                                alt=""
-                                                className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/movie:scale-[1.025]"
-                                            />
-                                        </div>
-                                    </div>
+                                    <button
+                                        type="button"
+                                        aria-label={`Open ${movie.title}`}
+                                        className="group/movie mb-4 flex w-full items-center gap-3 rounded-xl text-left outline-none transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary/55 sm:gap-4"
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            onMovieClick?.();
+                                        }}
+                                    >
+                                        <FilmPoster
+                                            src={movie.poster}
+                                            title={movie.title}
+                                            className="w-16 shrink-0 border border-border transition-transform duration-200 group-hover/movie:-translate-y-0.5 sm:w-[4.5rem]"
+                                        />
+                                        <span className="min-w-0 flex-1 py-1">
+                                            <h4 className="block text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-lg">
+                                                {movie.title}
+                                            </h4>
+                                            <span className="mt-2 flex flex-wrap items-center gap-2">
+                                                <VerdictTag rating={movie.rating} />
+                                                {movie.year && <span className="text-[11px] font-bold text-muted-foreground">{movie.year}</span>}
+                                            </span>
+                                        </span>
+                                    </button>
 
                                     <p className="mb-4 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90 sm:text-base sm:leading-7">
                                         <ExpandableText text={content} movieTags={movieTags} wordLimit={55} />

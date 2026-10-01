@@ -3,9 +3,9 @@ import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
 import { Button } from "../components/ui";
-import { GlassHeader } from "../components/GlassHeader";
+import { AppHeader } from "../components/AppHeader";
 import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
-import { GlassFeedCard } from "../components/GlassFeedCard";
+import { FeedPost } from "../components/FeedPost";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
@@ -767,7 +767,7 @@ export default function Home() {
 
   return (
     <div className="relative min-h-dvh bg-background pb-36 text-foreground">
-      <GlassHeader
+      <AppHeader
         searchPresentation="collapsible"
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -783,6 +783,7 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon"
+              className="home-header-action rounded-full"
               aria-label="Open Theatrical Experience"
               title="Theatrical Experience"
               onClick={() => navigate('/experience')}
@@ -792,6 +793,7 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon"
+              className="home-header-action rounded-full"
               aria-label="View upcoming releases"
               title="Upcoming releases"
               onClick={() => setIsUpcomingOpen(true)}
@@ -813,7 +815,7 @@ export default function Home() {
         </button>
       )}
 
-      <main className="relative z-10 mx-auto max-w-[46rem] px-4 pb-5 pt-4 sm:px-7 sm:pb-8 sm:pt-6">
+      <main className="home-feed-page relative z-10 mx-auto max-w-[46rem] px-4 pb-5 pt-4 sm:px-7 sm:pb-8 sm:pt-6">
         <h1 className="sr-only">Home</h1>
 
         {/* Trending Section */}
@@ -828,7 +830,7 @@ export default function Home() {
         </section>
 
         <section aria-labelledby="latest-activity-heading" className="border-t border-border/60">
-          <div className="flex min-h-12 items-center justify-between border-b border-border/60 px-2">
+          <div className="feed-section-heading flex min-h-12 items-center justify-between border-b border-border/60 px-2">
             <h2 id="latest-activity-heading" className="text-sm font-bold tracking-[-0.015em] text-foreground">Latest activity</h2>
             <span className="text-[11px] font-medium text-muted-foreground">Reviews and Dialogs</span>
           </div>
@@ -972,7 +974,7 @@ export default function Home() {
                 }
 
                 return (
-                  <GlassFeedCard
+                  <FeedPost
                     key={item.id}
                     {...props}
                   />

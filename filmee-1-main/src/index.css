@@ -975,6 +975,33 @@
   border-radius: 0;
 }
 
+.home-header-action {
+  border: 1px solid transparent;
+  color: var(--muted-foreground);
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.home-header-action:hover {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--muted) 72%, transparent);
+  color: var(--foreground);
+}
+
+.feed-section-heading {
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 64rem) {
+  .home-feed-page {
+    max-width: 48rem;
+  }
+
+  .home-feed-page [data-feed-card] > div {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+}
+
 @media (min-width: 64rem) {
   .app-shell nav[aria-label="Primary navigation"] > div {
     box-shadow: 1px 0 0 var(--border);

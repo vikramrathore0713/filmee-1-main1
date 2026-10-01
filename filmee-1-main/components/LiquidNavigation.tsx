@@ -91,6 +91,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                 </span>
                 {navItems.map((item) => {
                     const Icon = item.icon;
+                    const isCreate = item.path === '/compose';
                     const isActive = item.path === '/profile'
                         ? location.pathname === '/profile' || location.pathname.startsWith('/profile/')
                         : location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
@@ -109,7 +110,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                             aria-current={isActive ? "page" : undefined}
                             onClick={() => handleNavigation(item)}
                         >
-                            <span className={`relative grid h-8 w-10 place-items-center transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
+                            <span className={`relative grid place-items-center transition-[background-color,color,transform,box-shadow] duration-150 ${isCreate ? 'h-10 w-11 rounded-xl bg-primary text-primary-foreground shadow-[0_8px_20px_color-mix(in_srgb,var(--primary)_22%,transparent)] group-hover:-translate-y-0.5' : 'h-8 w-10'} ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10 ${isCreate ? 'lg:rounded-xl' : ''}`}>
                                 <Icon className="h-[1.5rem] w-[1.5rem]" active={isActive} aria-hidden="true" />
                                 {!!item.badge && (
                                     <span
@@ -120,7 +121,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                                     </span>
                                 )}
                             </span>
-                            <span className={`relative max-w-full truncate px-0.5 text-[10px] leading-none tracking-[-0.01em] transition-colors sm:text-[11px] lg:sr-only ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'}`}>
+                            <span className={`relative max-w-full truncate px-0.5 text-[10px] leading-none tracking-[-0.01em] transition-colors sm:text-[11px] lg:sr-only ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'} ${isCreate ? 'font-extrabold text-primary' : ''}`}>
                                 {item.label}
                             </span>
                         </button>

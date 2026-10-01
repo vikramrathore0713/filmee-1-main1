@@ -85,7 +85,7 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("opens the movie only from the poster and opens the review from the rest of the movie presentation", async () => {
+  it("opens the movie from its compact identity and opens the review from its copy", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const onMovieClick = vi.fn();
@@ -100,11 +100,11 @@ describe("GlassFeedCard spoiler and action behavior", () => {
 
     await user.click(screen.getByRole("heading", { name: baseProps.movie?.title }));
     await user.click(screen.getByText("Recommended"));
-    await user.click(document.querySelector('img[src="backdrop.jpg"]')!);
+    await user.click(document.querySelector('img[src="poster.jpg"]')!);
     await user.click(screen.getByText(baseProps.content));
 
-    expect(onOpen).toHaveBeenCalledTimes(4);
-    expect(onMovieClick).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onMovieClick).toHaveBeenCalledTimes(4);
   });
 
   it("keeps prediction reveal language distinct from a regular spoiler", async () => {
