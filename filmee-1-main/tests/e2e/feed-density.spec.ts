@@ -69,6 +69,73 @@ test('expansion, likes, replies, and context taps remain independent', async ({ 
     await expect.poll(async () => (await longPost.locator('.feed-expandable > span').boundingBox())!.height).toBeLessThanOrEqual(153);
 });
 
+test('Home has the community heading without the removed composer or Following label', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/feed.html');
+    await expect(page.getByRole('heading', { name: 'From your community' })).toBeVisible();
+    await expect(page.locator('.home-watch-composer')).toHaveCount(0);
+    await expect(page.locator('.home-stream-heading')).not.toContainText('Following');
+});
+
+test('double-tapping artwork likes once, animates, and never opens the movie or unlikes', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/tests/e2e/fixtures/feed.html');
+    const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
+    const artwork = post.getByRole('button', { name: 'Open Avengers: Endgame' });
+    await artwork.dblclick({ delay: 80 });
+    await expect(post.locator('[data-like-burst]')).toBeVisible();
+    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-busy', 'false');
+    await artwork.dblclick({ delay: 80 });
+    await expect(post.locator('[data-like-burst]')).toBeVisible();
+    await expect(post.locator('[data-like-burst]')).toHaveCount(0);
+    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#fixture-status')).toBeEmpty();
+});
+
+test('double-tapping opinion likes while keyboard movie activation stays immediate', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/feed.html');
+    const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
+    await post.locator('.home-chapter-opinion').dblclick({ delay: 80 });
+    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#fixture-status')).toBeEmpty();
+    await post.getByRole('button', { name: 'Open Avengers: Endgame' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#fixture-status')).toHaveText('Movie: Avengers: Endgame');
+});
+
+test('real touchscreen taps like a post and honour reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/tests/e2e/fixtures/feed.html');
+    const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
+    const art = post.getByRole('button', { name: 'Open Avengers: Endgame' });
+    await art.scrollIntoViewIfNeeded();
+    const box = (await art.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(post.locator('[data-like-burst]')).toHaveCount(0);
+    await expect(page.locator('#fixture-status')).toBeEmpty();
+});
+
+test('all four verdicts retain distinct colour and readable surfaces on bright artwork', async ({ page }) => {
+    await page.route('https://**/*', route => route.request().resourceType() === 'image'
+        ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96"><rect width="64" height="96" fill="white"/></svg>' })
+        : route.abort());
+    await page.goto('/tests/e2e/fixtures/feed.html?verdicts');
+    const verdicts = page.locator('[data-verdict-variant="feed"]');
+    await expect(verdicts).toHaveText(['Terrible', 'One-time watch', 'Recommended', 'This is cinema']);
+    const styles = await verdicts.evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        return { colour: style.color, background: style.backgroundColor, border: style.borderColor };
+    }));
+    expect(new Set(styles.map(style => style.colour)).size).toBe(4);
+    styles.forEach(style => {
+        expect(style.background).not.toBe('rgba(0, 0, 0, 0)');
+        expect(style.border).not.toBe('rgba(0, 0, 0, 0)');
+    });
+    await page.screenshot({ path: test.info().outputPath('all-verdicts-bright-art.png'), fullPage: true });
+});
+
 test('posters and avatars reserve space even when images fail', async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     await page.setViewportSize({ width: 375, height: 852 });

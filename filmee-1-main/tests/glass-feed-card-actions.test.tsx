@@ -51,6 +51,59 @@ const renderCard = (props: Partial<GlassFeedCardProps> = {}) =>
     </MemoryRouter>,
   );
 
+describe('Home double-tap liking', () => {
+  it('likes once without opening the film, even during a pending request', async () => {
+    let finishLike!: () => void;
+    const onLike = vi.fn(() => new Promise<void>(resolve => { finishLike = resolve; }));
+    const onMovieClick = vi.fn();
+    renderCard({ variant: 'home', onLike, onMovieClick });
+    const art = screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` });
+    const doubleTap = () => {
+      fireEvent.click(art, { detail: 1, clientX: 100, clientY: 100 });
+      fireEvent.click(art, { detail: 2, clientX: 100, clientY: 100 });
+    };
+    doubleTap();
+    expect(screen.getByRole('button', { name: 'Unlike. 8 likes' })).toHaveAttribute('aria-pressed', 'true');
+    doubleTap();
+    expect(onLike).toHaveBeenCalledTimes(1);
+    await act(async () => finishLike());
+    doubleTap();
+    expect(onLike).toHaveBeenCalledTimes(1);
+    expect(onMovieClick).not.toHaveBeenCalled();
+  });
+
+  it('rolls back a failed double-tap like', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onLike = vi.fn().mockRejectedValue(new Error('offline'));
+    renderCard({ variant: 'home', onLike });
+    const art = screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` });
+    fireEvent.click(art, { detail: 1 });
+    fireEvent.click(art, { detail: 2 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Like. 7 likes' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't update like");
+  });
+
+  it('cancels queued post navigation when an explicit action is tapped', async () => {
+    const onOpen = vi.fn();
+    const onComment = vi.fn();
+    renderCard({ variant: 'home', onClick: onOpen, onComment });
+    fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Reply. 2 replies' }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
+    expect(onComment).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('clears queued navigation when the post unmounts', async () => {
+    const onOpen = vi.fn();
+    const { unmount } = renderCard({ variant: 'home', onClick: onOpen });
+    fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
+    unmount();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
 describe("GlassFeedCard spoiler and action behavior", () => {
   beforeEach(() => {
     sessionStorage.clear();

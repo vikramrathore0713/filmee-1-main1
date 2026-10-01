@@ -8,7 +8,6 @@ import { FeedPost } from '../../../components/FeedPost';
 import { AppHeader } from '../../../components/AppHeader';
 import { BottomNavigation } from '../../../components/BottomNavigation';
 import { HomeNowStage } from '../../../components/HomeNowStage';
-import { HomeWatchComposer } from '../../../components/HomeWatchComposer';
 import { FeedSkeleton } from '../../../components/FeedSkeleton';
 import '../../../src/index.css';
 
@@ -93,6 +92,12 @@ function SamplePost({ sample }: { sample: typeof samples[number] }) {
 function Preview() {
     const [query, setQuery] = useState('');
     const skeleton = new URLSearchParams(window.location.search).has('loading');
+    const showVerdicts = new URLSearchParams(window.location.search).has('verdicts');
+    const previewSamples = showVerdicts ? [1, 2, 3, 4].map(rating => ({
+        ...samples[0],
+        id: `verdict-${rating}`,
+        movie: { ...samples[0].movie!, rating },
+    })) : samples;
     return <MemoryRouter initialEntries={['/home']}>
         <div className="app-shell filmee-home">
             <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} actionButton={<>
@@ -100,13 +105,11 @@ function Preview() {
             </>} />
             <main className="home-layout mx-auto max-w-[74rem] pb-[var(--app-content-bottom)]">
                 <HomeNowStage movies={trending} onExperienceClick={() => undefined} />
-                <HomeWatchComposer avatar={avatar('Viewer')} username="viewer" onCompose={kind => document.getElementById('fixture-status')!.textContent = `Compose: ${kind}`} />
-                <section aria-label="From your circle" className="home-stream mx-auto max-w-[46rem]">
+                <section aria-label="From your community" className="home-stream mx-auto max-w-[46rem]">
                     <div className="home-stream-heading">
-                        <h2>From your circle</h2>
-                        <span>Following</span>
+                        <h2>From your community</h2>
                     </div>
-                    {skeleton ? <FeedSkeleton /> : samples.map(sample => <SamplePost key={sample.id} sample={sample} />)}
+                    {skeleton ? <FeedSkeleton /> : previewSamples.map(sample => <SamplePost key={sample.id} sample={sample} />)}
                 </section>
             </main>
             <BottomNavigation />

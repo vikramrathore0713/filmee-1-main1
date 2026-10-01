@@ -7,7 +7,6 @@ import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
 import { HomeNowStage } from "../components/HomeNowStage";
-import { HomeWatchComposer } from "../components/HomeWatchComposer";
 import { FeedSkeleton } from "../components/FeedSkeleton";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
@@ -108,7 +107,6 @@ export default function Home() {
 
   // Composer and post detail state
   const [isComposeOpen, setIsComposeOpen] = useState(false);
-  const [composeKind, setComposeKind] = useState<'review' | 'dialog' | undefined>();
   const [dialogToEdit, setDialogToEdit] = useState<Dialog | null>(null);
 
   // New state for TweetDetail
@@ -652,11 +650,6 @@ export default function Home() {
     setDialogToEdit(null);
   };
 
-  const openHomeComposer = (kind: 'review' | 'dialog') => {
-    setComposeKind(kind);
-    setIsComposeOpen(true);
-  };
-
   const handleFeedAction = useCallback((action: HomeFeedAction) => {
     switch (action.type) {
       case 'openDialog':
@@ -767,16 +760,9 @@ export default function Home() {
           onExperienceClick={() => navigate('/experience')}
         />
 
-        <HomeWatchComposer
-          avatar={user?.profileImageUrl}
-          username={user?.username}
-          onCompose={openHomeComposer}
-        />
-
         <section aria-labelledby="home-stream-heading" className="home-stream mx-auto max-w-[46rem]">
           <div className="home-stream-heading">
-            <h2 id="home-stream-heading">From your circle</h2>
-            <span>Following</span>
+            <h2 id="home-stream-heading">From your community</h2>
           </div>
           {!isOnline && cachedSavedAt && feed.length > 0 && (
             <div className="border-b border-white/10 bg-white/[0.025] px-5 py-2 text-center text-xs font-semibold text-[#aaa3ae]" role="status">
@@ -844,12 +830,10 @@ export default function Home() {
         onClose={() => {
           setIsComposeOpen(false);
           setDialogToEdit(null);
-          setComposeKind(undefined);
         }}
         onSubmit={handleComposeSubmit}
         onReviewPosted={loadData}
         dialogToEdit={dialogToEdit}
-        initialKind={composeKind}
       />
 
       <TweetDetail

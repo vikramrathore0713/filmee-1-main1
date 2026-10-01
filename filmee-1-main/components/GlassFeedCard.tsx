@@ -16,6 +16,8 @@ import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 import { showAppToast } from './NetworkProvider';
+import { usePostDoubleTap } from './usePostDoubleTap';
+import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const largeCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 });
@@ -122,6 +124,10 @@ export function GlassFeedCard({
     const likePendingRef = React.useRef(false);
     const retweetPendingRef = React.useRef(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
+    const homePostRef = React.useRef<HTMLElement>(null);
+    const homeLikeRef = React.useRef<HTMLButtonElement>(null);
+    const burstSequence = React.useRef(0);
+    const [likeBurst, setLikeBurst] = React.useState<PostLikeBurst | null>(null);
     const shouldReduceMotion = useReducedMotion();
     const isRegularSpoilerSealed = Boolean(isSpoiler && !isPrediction && !isRevealed);
     const spoilerRevealDuration = shouldReduceMotion ? 0 : 0.2;
@@ -248,8 +254,7 @@ export function GlassFeedCard({
         }
     };
 
-    const handleLike = async (event: React.MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
+    const toggleLike = async () => {
         if (!onLike || likePendingRef.current) return;
         const previousIsLiked = displayIsLiked;
         const previousLikes = displayLikes;
@@ -271,6 +276,28 @@ export function GlassFeedCard({
             setIsLikePending(false);
         }
     };
+
+    const handleLike = (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+        void toggleLike();
+    };
+
+    const { handleTap: handleHomeTap, cancelPendingTap } = usePostDoubleTap(event => {
+        if (!onLike) return;
+        const post = homePostRef.current?.getBoundingClientRect();
+        const button = homeLikeRef.current?.getBoundingClientRect();
+        if (post && button) {
+            setLikeBurst({
+                id: ++burstSequence.current,
+                x: Math.max(36, Math.min(post.width - 36, event.clientX - post.left)),
+                y: Math.max(36, event.clientY - post.top),
+                destinationX: button.left + button.width / 2 - post.left,
+                destinationY: button.top + button.height / 2 - post.top,
+            });
+        }
+        // Repeated double taps acknowledge the like without ever unliking it.
+        if (!displayIsLiked) void toggleLike();
+    });
 
     const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
@@ -340,6 +367,7 @@ export function GlassFeedCard({
                 <motion.button
                     type="button"
                     aria-label={`${displayIsLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
+                    ref={homeLikeRef}
                     aria-pressed={displayIsLiked}
                     aria-busy={isLikePending}
                     onClick={handleLike}
@@ -347,7 +375,13 @@ export function GlassFeedCard({
                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                     className={displayIsLiked ? 'is-liked' : ''}
                 >
-                    <Heart className={displayIsLiked ? 'fill-current' : ''} strokeWidth={1.8} aria-hidden="true" />
+                    <motion.span
+                        className="inline-flex"
+                        animate={shouldReduceMotion ? undefined : { scale: displayIsLiked ? [1, 1.25, 1] : 1 }}
+                        transition={{ duration: 0.28, ease: 'easeOut' }}
+                    >
+                        <Heart className={displayIsLiked ? 'fill-current' : ''} strokeWidth={1.8} aria-hidden="true" />
+                    </motion.span>
                     <span>{displayLikes > 0 ? formatCount(displayLikes) : 'Like'}</span>
                 </motion.button>
 
@@ -366,10 +400,14 @@ export function GlassFeedCard({
         return (
             <>
                 <article
+                    ref={homePostRef}
                     data-feed-card
                     data-home-chapter
                     className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
-                    onClick={handleCardClick}
+                    onClick={event => handleHomeTap(event, () => handleCardClick(event))}
+                    onClickCapture={event => {
+                        if ((event.target as Element).closest('button:not(.home-chapter-art), a, video, [role="menu"]')) cancelPendingTap();
+                    }}
                     aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
                 >
                     {repostAttribution && (
@@ -384,8 +422,8 @@ export function GlassFeedCard({
                             type="button"
                             className="home-chapter-art group"
                             aria-label={`Open ${chapterTitle}`}
-                            onClick={event => { event.stopPropagation(); onMovieClick?.(); }}
-                            disabled={!onMovieClick}
+                            onClick={event => { event.stopPropagation(); handleHomeTap(event, () => onMovieClick?.()); }}
+                            disabled={!onMovieClick && !onLike}
                         >
                             <ImageWithFallback
                                 src={chapterArtwork}
@@ -518,6 +556,12 @@ export function GlassFeedCard({
                             {likeError || repostError || (displayIsRetweeted ? 'Reposted' : '')}
                         </span>
                     </div>
+                    {likeBurst && (
+                        <PostLikeHeart
+                            burst={likeBurst}
+                            onComplete={() => setLikeBurst(current => current?.id === likeBurst.id ? null : current)}
+                        />
+                    )}
                 </article>
 
                 {videoUrl && isVideoModalOpen && (

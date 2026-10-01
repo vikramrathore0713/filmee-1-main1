@@ -25,6 +25,7 @@ export function VerdictTag({ rating, variant = 'feed' }: VerdictTagProps) {
                 '--verdict-accent': verdict.accent,
                 background: `var(--feed-verdict-background, linear-gradient(90deg, ${verdict.accent}1f 0%, ${verdict.accent}0b 68%, transparent 100%))`,
                 borderColor: `var(--feed-verdict-border, ${verdict.accent}4a)`,
+                color: 'var(--feed-verdict-color, var(--foreground))',
             } as React.CSSProperties}
         >
             <span
