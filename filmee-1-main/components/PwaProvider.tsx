@@ -24,10 +24,12 @@ interface PwaContextValue {
     isStandalone: boolean;
     requestInstall: () => Promise<void>;
     showInstallHelp: () => void;
+    showHomeInstallHelp: (userId: string) => void;
+    hideHomeInstallHelp: () => void;
 }
 
 const PwaContext = createContext<PwaContextValue | null>(null);
-const INSTALL_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+const installHelpAcknowledgementKey = (userId: string) => `filmee:pwa-install-help-acknowledged:${userId}`;
 
 function isAppleMobileBrowser() {
     if (typeof navigator === 'undefined') return false;
@@ -50,10 +52,12 @@ function emitPwaEvent(name: string, detail: Record<string, unknown> = {}) {
 }
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
+    const { user } = useAuth();
     const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+    const acknowledgedHelpUsersRef = useRef(new Set<string>());
     const [installState, setInstallState] = useState<InstallState>(initialInstallState);
     const [isStandalone, setIsStandalone] = useState(isStandaloneDisplayMode);
-    const [helpOpen, setHelpOpen] = useState(false);
+    const [help, setHelp] = useState<{ source: 'manual' | 'home'; userId?: string } | null>(null);
     const [reloadBlocked, setReloadBlocked] = useState(false);
     const [serviceWorkerRegistration, setServiceWorkerRegistration] = useState<ServiceWorkerRegistration | null>(null);
     const installIssue = useMemo(getInstallIssue, []);
@@ -125,7 +129,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             deferredPromptRef.current = null;
             setIsStandalone(true);
             setInstallState('installed');
-            setHelpOpen(false);
+            setHelp(null);
             emitPwaEvent('installed');
         };
 
@@ -139,27 +143,52 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         };
     }, []);
 
-    useEffect(() => {
-        if (!installIssue || !isAppleMobileBrowser() || isStandalone) return;
-
-        const noticeKey = 'filmee:pwa-invalid-install-notice';
-        try {
-            if (sessionStorage.getItem(noticeKey)) return;
-            sessionStorage.setItem(noticeKey, 'shown');
-        } catch {
-            // Still explain the invalid install environment when storage is restricted.
-        }
-
-        setHelpOpen(true);
-        emitPwaEvent('install_environment_blocked', { reason: installIssue });
-    }, [installIssue, isStandalone]);
-
     const showInstallHelp = useCallback(() => {
         if (installState !== 'installed') {
-            setHelpOpen(true);
+            setHelp((current) => current?.source === 'home' ? current : { source: 'manual' });
             emitPwaEvent('install_prompt', { source: 'settings', installState });
         }
     }, [installState]);
+
+    const showHomeInstallHelp = useCallback((userId: string) => {
+        if (isStandalone || installState === 'installed' || acknowledgedHelpUsersRef.current.has(userId)) {
+            setHelp((current) => current?.source === 'home' ? null : current);
+            return;
+        }
+        try {
+            if (localStorage.getItem(installHelpAcknowledgementKey(userId)) === 'true') {
+                setHelp((current) => current?.source === 'home' ? null : current);
+                return;
+            }
+        } catch {
+            // The in-memory acknowledgement still works when storage is unavailable.
+        }
+        setHelp((current) => current?.source === 'home' && current.userId === userId
+            ? current
+            : { source: 'home', userId });
+    }, [installState, isStandalone]);
+
+    const hideHomeInstallHelp = useCallback(() => {
+        setHelp((current) => current?.source === 'home' ? null : current);
+    }, []);
+
+    const closeInstallHelp = () => {
+        setHelp((current) => current?.source === 'home' ? current : null);
+    };
+
+    const acknowledgeInstallHelp = () => {
+        const userId = help?.userId || user?.id;
+        if (userId) {
+            acknowledgedHelpUsersRef.current.add(userId);
+            try {
+                localStorage.setItem(installHelpAcknowledgementKey(userId), 'true');
+            } catch {
+                // Do not prevent dismissal when the browser blocks local storage.
+            }
+        }
+        setHelp(null);
+        emitPwaEvent('install_help_acknowledged', { source: help?.source });
+    };
 
     const requestInstall = useCallback(async () => {
         if (installState === 'installed') return;
@@ -200,7 +229,9 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         isStandalone,
         requestInstall,
         showInstallHelp,
-    }), [installIssue, installState, isStandalone, requestInstall, showInstallHelp]);
+        showHomeInstallHelp,
+        hideHomeInstallHelp,
+    }), [installIssue, installState, isStandalone, requestInstall, showInstallHelp, showHomeInstallHelp, hideHomeInstallHelp]);
 
     useEffect(() => {
         if (needRefresh) emitPwaEvent('update_ready');
@@ -219,13 +250,14 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             {children}
 
             <Modal
-                isOpen={helpOpen}
-                onClose={() => setHelpOpen(false)}
+                isOpen={help !== null}
+                onClose={closeInstallHelp}
+                closeDisabled={help?.source === 'home'}
                 className="w-full max-w-sm"
                 ariaLabel="Install Filmee"
             >
-                <ModalContent className="border-border bg-card p-0" onClose={() => setHelpOpen(false)}>
-                    <div className="p-6 pb-5">
+                <ModalContent className="border-border bg-card p-0" onClose={help?.source === 'home' ? undefined : closeInstallHelp}>
+                    <div className="min-h-0 overflow-y-auto p-6 pb-5">
                         <Logo compact size="h-11" />
                         <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-primary">Filmee on your phone</p>
                         <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
@@ -309,8 +341,8 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                     </div>
                     <button
                         type="button"
-                        onClick={() => setHelpOpen(false)}
-                        className="mx-6 mb-6 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground hover:bg-primary/90"
+                        onClick={acknowledgeInstallHelp}
+                        className="mx-6 mb-6 inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground hover:bg-primary/90"
                     >
                         Got it
                     </button>
@@ -385,98 +417,19 @@ export function StandaloneHistoryFallback() {
 }
 
 export function PwaInstallPromotion() {
-    const { user } = useAuth();
+    const { user, loading } = useAuth();
     const location = useLocation();
-    const { installIssue, installState, isStandalone, requestInstall } = usePwa();
-    const [homeReady, setHomeReady] = useState(false);
-    const [visible, setVisible] = useState(false);
+    const { installState, isStandalone, showHomeInstallHelp, hideHomeInstallHelp } = usePwa();
+    const mobileBrowser = isAppleMobileBrowser() || /Android/.test(navigator.userAgent);
+    const userId = user?.id;
 
     useEffect(() => {
-        const handlePageReady = (event: Event) => {
-            const customEvent = event as CustomEvent<{ page?: string }>;
-            if (customEvent.detail?.page === 'home') setHomeReady(true);
-        };
-        window.addEventListener('filmee:page-ready', handlePageReady);
-        return () => window.removeEventListener('filmee:page-ready', handlePageReady);
-    }, []);
-
-    useEffect(() => {
-        if (location.pathname !== '/home') {
-            setVisible(false);
-            setHomeReady(false);
-        }
-    }, [location.pathname]);
-
-    useEffect(() => {
-        if (!user || isStandalone || installState === 'installed' || (installState === 'unsupported' && !installIssue)) {
-            setVisible(false);
+        if (loading || !userId || location.pathname !== '/home' || !mobileBrowser || isStandalone || installState === 'installed') {
+            hideHomeInstallHelp();
             return;
         }
+        showHomeInstallHelp(userId);
+    }, [loading, userId, location.pathname, mobileBrowser, isStandalone, installState, showHomeInstallHelp, hideHomeInstallHelp]);
 
-        let sessionCount = 0;
-        try {
-            const sessionKey = `filmee:pwa-session-counted:${user.id}`;
-            const countKey = `filmee:pwa-session-count:${user.id}`;
-            if (!sessionStorage.getItem(sessionKey)) {
-                sessionCount = Number.parseInt(localStorage.getItem(countKey) || '0', 10) + 1;
-                localStorage.setItem(countKey, String(sessionCount));
-                sessionStorage.setItem(sessionKey, 'true');
-            } else {
-                sessionCount = Number.parseInt(localStorage.getItem(countKey) || '0', 10);
-            }
-
-            const snoozedUntil = Number.parseInt(localStorage.getItem(`filmee:pwa-snoozed-until:${user.id}`) || '0', 10);
-            if (location.pathname === '/home' && homeReady && sessionCount >= 2 && Date.now() >= snoozedUntil) {
-                setVisible((current) => {
-                    if (!current) emitPwaEvent('install_prompt', { source: 'home' });
-                    return true;
-                });
-            }
-        } catch {
-            // Storage-restricted browsers still expose installation through Profile settings.
-        }
-    }, [homeReady, installIssue, installState, isStandalone, location.pathname, user]);
-
-    const dismiss = () => {
-        if (user) {
-            try {
-                localStorage.setItem(`filmee:pwa-snoozed-until:${user.id}`, String(Date.now() + INSTALL_SNOOZE_MS));
-            } catch {
-                // Dismiss for this render when storage is unavailable.
-            }
-        }
-        setVisible(false);
-        emitPwaEvent('install_dismissed', { snoozeDays: 14 });
-    };
-
-    if (!visible) return null;
-
-    return (
-        <aside className="pwa-install-promotion" aria-labelledby="pwa-install-title">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#0d1628] text-violet-300 shadow-inner ring-1 ring-white/10">
-                {installIssue
-                    ? <ShieldAlert className="h-6 w-6 text-amber-300" aria-hidden="true" />
-                    : <Smartphone className="h-6 w-6" aria-hidden="true" />}
-            </span>
-            <div className="min-w-0 flex-1">
-                <p id="pwa-install-title" className="text-sm font-extrabold text-foreground">
-                    {installIssue ? 'This address creates a browser shortcut' : 'Put Filmee on your Home Screen'}
-                </p>
-                <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                    {installIssue
-                        ? 'Open the Filmee website, then add it to your home screen.'
-                        : 'Tap the Filmee icon to open it. Your saved Home activity is available offline.'}
-                </p>
-                <div className="mt-3 flex items-center gap-2">
-                    <button type="button" onClick={() => void requestInstall()} className="h-11 rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground hover:bg-primary/90">
-                        {installIssue ? 'See correct setup' : installState === 'ios-instructions' ? 'Show me how' : 'Install Filmee'}
-                    </button>
-                    <button type="button" onClick={dismiss} className="h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground">Not now</button>
-                </div>
-            </div>
-            <button type="button" onClick={dismiss} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Dismiss install suggestion">
-                <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-        </aside>
-    );
+    return null;
 }

@@ -4,6 +4,9 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   test: {
+    alias: {
+      'virtual:pwa-register/react': new URL('./tests/helpers/pwaRegister.ts', import.meta.url).pathname,
+    },
     environment: "jsdom",
     globals: true,
     setupFiles: ["./tests/setup.ts"],
