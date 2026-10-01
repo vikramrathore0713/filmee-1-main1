@@ -92,10 +92,22 @@ test('double-tapping artwork likes once, animates, and never opens the movie or 
     await expect(page.locator('#fixture-status')).toBeEmpty();
 });
 
-test('double-tapping opinion likes while keyboard movie activation stays immediate', async ({ page }) => {
+test('double-tapping opinion likes while keyboard movie activation stays immediate', async ({ page, isMobile }) => {
     await page.goto('/tests/e2e/fixtures/feed.html');
     const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
-    await post.locator('.home-chapter-opinion').dblclick({ delay: 80 });
+    const opinion = post.locator('.home-chapter-opinion');
+    await opinion.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight / 2 + rect.height / 2, behavior: 'instant' });
+    });
+    if (isMobile) {
+        const opinionBox = (await opinion.boundingBox())!;
+        await page.touchscreen.tap(opinionBox.x + opinionBox.width / 2, opinionBox.y + opinionBox.height / 2);
+        await page.waitForTimeout(320);
+        await page.touchscreen.tap(opinionBox.x + opinionBox.width / 2, opinionBox.y + opinionBox.height / 2);
+    } else {
+        await opinion.dblclick();
+    }
     await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#fixture-status')).toBeEmpty();
     await post.getByRole('button', { name: 'Open Avengers: Endgame' }).focus();
@@ -103,7 +115,8 @@ test('double-tapping opinion likes while keyboard movie activation stays immedia
     await expect(page.locator('#fixture-status')).toHaveText('Movie: Avengers: Endgame');
 });
 
-test('real touchscreen taps like a post and honour reduced motion', async ({ page }) => {
+test('comfortable touchscreen double taps like without opening movie or profile', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'A touchscreen is required for this check.');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/tests/e2e/fixtures/feed.html');
     const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
@@ -111,9 +124,20 @@ test('real touchscreen taps like a post and honour reduced motion', async ({ pag
     await art.scrollIntoViewIfNeeded();
     const box = (await art.boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(320);
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(post.locator('[data-like-burst]')).toHaveCount(0);
+    await expect(page.locator('#fixture-status')).toBeEmpty();
+
+    const secondPost = page.getByRole('article', { name: 'Review by Avery Stone' });
+    const profile = secondPost.getByRole('button', { name: "View Avery Stone's profile" });
+    await profile.scrollIntoViewIfNeeded();
+    const profileBox = (await profile.boundingBox())!;
+    await page.touchscreen.tap(profileBox.x + profileBox.width / 2, profileBox.y + profileBox.height / 2);
+    await page.waitForTimeout(320);
+    await page.touchscreen.tap(profileBox.x + profileBox.width / 2, profileBox.y + profileBox.height / 2);
+    await expect(secondPost.getByRole('button', { name: 'Unlike. 19 likes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#fixture-status')).toBeEmpty();
 });
 

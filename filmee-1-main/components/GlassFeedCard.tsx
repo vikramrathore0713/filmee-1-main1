@@ -282,7 +282,7 @@ export function GlassFeedCard({
         void toggleLike();
     };
 
-    const { handleTap: handleHomeTap, cancelPendingTap } = usePostDoubleTap(event => {
+    const { handleTap: handleHomeTap, cancelPendingTap, holdPendingTap } = usePostDoubleTap(event => {
         if (!onLike) return;
         const post = homePostRef.current?.getBoundingClientRect();
         const button = homeLikeRef.current?.getBoundingClientRect();
@@ -405,8 +405,9 @@ export function GlassFeedCard({
                     data-home-chapter
                     className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
                     onClick={event => handleHomeTap(event, () => handleCardClick(event))}
+                    onPointerDownCapture={holdPendingTap}
                     onClickCapture={event => {
-                        if ((event.target as Element).closest('button:not(.home-chapter-art), a, video, [role="menu"]')) cancelPendingTap();
+                        if ((event.target as Element).closest('button:not(.home-chapter-art):not(.home-double-tap-target), a, video, [role="menu"]')) cancelPendingTap();
                     }}
                     aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
                 >
@@ -456,9 +457,12 @@ export function GlassFeedCard({
                         <div className="home-chapter-identity">
                             <button
                                 type="button"
-                                className="home-chapter-avatar"
+                                className="home-chapter-avatar home-double-tap-target"
                                 aria-label={`View ${user.name}'s profile`}
-                                onClick={event => { event.stopPropagation(); onUserClick?.(); }}
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    handleHomeTap(event, () => onUserClick?.());
+                                }}
                             >
                                 <ImageWithFallback
                                     src={user.avatar}
@@ -472,8 +476,11 @@ export function GlassFeedCard({
                             </button>
                             <button
                                 type="button"
-                                className="min-w-0 flex-1 text-left"
-                                onClick={event => { event.stopPropagation(); onUserClick?.(); }}
+                                className="home-double-tap-target min-w-0 flex-1 text-left"
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    handleHomeTap(event, () => onUserClick?.());
+                                }}
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate text-[0.86rem] font-bold text-[#f4efe7]">{user.name}</span>
