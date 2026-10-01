@@ -71,7 +71,7 @@
   .home-now-loading {
     position: relative;
     width: min(84vw, 34rem);
-    height: clamp(13.5rem, 58vw, 18rem);
+    height: 9.75rem;
     flex: 0 0 auto;
     overflow: hidden;
     border-radius: 0.72rem;
@@ -93,11 +93,11 @@
 
   .home-now-rank {
     position: absolute;
-    top: -0.75rem;
+    top: -0.4rem;
     right: 0.55rem;
     color: rgba(255, 255, 255, 0.1);
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(4.7rem, 22vw, 7.5rem);
+    font-size: 4.5rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.08em;
@@ -105,29 +105,29 @@
 
   .home-now-spotlight-poster {
     position: absolute !important;
-    bottom: 1rem;
-    left: 1rem;
-    width: clamp(4.8rem, 21vw, 6.2rem);
+    bottom: 0.875rem;
+    left: 0.75rem;
+    width: 4.35rem;
     border-color: rgba(255, 255, 255, 0.18) !important;
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
   }
 
   .home-now-spotlight-copy {
     position: absolute;
-    right: 1rem;
-    bottom: 1.15rem;
-    left: clamp(6.8rem, 29vw, 8.4rem);
+    right: 0.75rem;
+    bottom: 1rem;
+    left: 5.85rem;
     display: block;
   }
 
   .home-now-meta-row {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.4rem;
     color: #c7b7ee;
     font-size: 0.65rem;
     font-weight: 800;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
@@ -141,13 +141,13 @@
 
   .home-now-title {
     display: -webkit-box;
-    margin-top: 0.48rem;
+    margin-top: 0.38rem;
     overflow: hidden;
     color: #fffaf1;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(1.55rem, 6.2vw, 2.45rem);
+    font-size: clamp(1.2rem, 5vw, 1.45rem);
     font-weight: 700;
-    line-height: 0.98;
+    line-height: 1.05;
     letter-spacing: -0.045em;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -155,7 +155,7 @@
 
   .home-now-supporting {
     display: block;
-    margin-top: 0.55rem;
+    margin-top: 0.4rem;
     overflow: hidden;
     color: #c8c0ca;
     font-size: 0.73rem;
@@ -167,11 +167,11 @@
 
   .home-now-open {
     position: absolute;
-    top: 0.85rem;
-    left: 0.85rem;
+    top: 0.5rem;
+    left: 0.75rem;
     display: grid;
-    width: 2.35rem;
-    height: 2.35rem;
+    width: 1.5rem;
+    height: 1.5rem;
     place-items: center;
     color: #f4efe7;
     border: 1px solid rgba(255, 255, 255, 0.18);
@@ -181,7 +181,7 @@
 
   .home-now-ranked {
     position: relative;
-    width: 8.25rem;
+    width: 6.25rem;
     flex: 0 0 auto;
     padding-bottom: 0.2rem;
     scroll-snap-align: start;
@@ -189,18 +189,19 @@
   }
 
   .home-now-ranked-poster {
-    width: 100%;
+    width: 4.25rem;
+    margin-left: 1.25rem;
     border-color: rgba(255, 255, 255, 0.1) !important;
   }
 
   .home-now-ranked-number {
     position: absolute;
-    top: -0.35rem;
-    left: -0.2rem;
+    top: 0;
+    left: -0.1rem;
     z-index: 2;
     color: #f4efe7;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 2.8rem;
+    font-size: 2.1rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.08em;
@@ -209,10 +210,10 @@
 
   .home-now-ranked-title {
     display: -webkit-box;
-    margin-top: 0.62rem;
+    margin-top: 0.4rem;
     overflow: hidden;
     color: #f4efe7;
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 750;
     line-height: 1.18;
     letter-spacing: -0.02em;
@@ -223,7 +224,7 @@
   .home-now-ranked-meta {
     display: flex;
     gap: 0.35rem;
-    margin-top: 0.34rem;
+    margin-top: 0.25rem;
     color: #938d98;
     font-size: 0.69rem;
     font-weight: 600;
@@ -632,11 +633,11 @@
 
     .home-now-spotlight,
     .home-now-loading {
-      height: 18rem;
+      height: 10.5rem;
     }
 
     .home-now-ranked {
-      width: 9.3rem;
+      width: 6.25rem;
     }
 
     .home-film-chapter {
@@ -694,11 +695,11 @@
     .home-layout .home-now-spotlight,
     .home-layout .home-now-loading {
       width: 100%;
-      height: 15.5rem;
+      height: 10.5rem;
     }
 
     .home-layout .home-now-ranked {
-      width: 7.8rem;
+      width: 6.25rem;
     }
 
     .home-layout .home-watch-composer {

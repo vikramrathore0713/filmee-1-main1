@@ -98,8 +98,8 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                 </div>
                 <div className="home-now-loading animate-pulse">
                     <div className="absolute inset-0 bg-white/[0.035]" />
-                    <div className="absolute bottom-5 left-5 h-28 w-[4.7rem] bg-white/10" />
-                    <div className="absolute bottom-8 left-28 right-6 space-y-3">
+                    <div className="absolute bottom-3.5 left-3 h-[6.525rem] w-[4.35rem] bg-white/10" />
+                    <div className="absolute bottom-4 left-[5.85rem] right-3 space-y-2">
                         <div className="h-3 w-20 bg-white/10" />
                         <div className="h-7 w-4/5 bg-white/10" />
                         <div className="h-3 w-32 bg-white/10" />
