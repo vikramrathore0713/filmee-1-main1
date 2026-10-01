@@ -93,6 +93,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onRetweet={shouldRepost => mockDb.toggleDialogRepost(dialog.id, shouldRepost)}
                 onComment={() => onAction({ type: 'replyDialog', post: dialog })}
                 onUserClick={() => navigate(`/profile/${username}`)}
+                movieDetailPath={linkedMovie ? `/${linkedMediaType}/${linkedMovie.id}` : undefined}
                 onMovieClick={linkedMovie ? () => navigate(`/${linkedMediaType}/${linkedMovie.id}`) : undefined}
                 onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: dialog }) : undefined}
                 onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: dialog }) : undefined}
@@ -122,6 +123,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             onRetweet={shouldRepost => mockDb.toggleReviewRepost(getCanonicalReviewId(review), shouldRepost)}
             onComment={() => onAction({ type: 'replyReview', post: review })}
             onUserClick={() => navigate(`/profile/${review.userUsername}`)}
+            movieDetailPath={`/${review.mediaType || 'movie'}/${review.movieId}`}
             onMovieClick={() => navigate(`/${review.mediaType || 'movie'}/${review.movieId}`)}
             onEdit={isOwner ? () => onAction({ type: 'editReview', post: review }) : undefined}
             onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: review }) : undefined}

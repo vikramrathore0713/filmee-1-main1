@@ -59,6 +59,57 @@ export const mergeProfileStats = (current: ProfileStats, incoming: Partial<Profi
     ])) as ProfileStats
 );
 
+export interface ProfileCountSnapshot {
+    docs: ReadonlyArray<{ id: string; data(): Record<string, unknown> }>;
+    metadata: { fromCache: boolean; hasPendingWrites: boolean };
+}
+
+export interface ProfileCountSources {
+    dialogsById?: ProfileCountSnapshot | null;
+    dialogsByUsername?: ProfileCountSnapshot | null;
+    watched?: ProfileCountSnapshot | null;
+    reviews?: ProfileCountSnapshot | null;
+    watchlist?: ProfileCountSnapshot | null;
+}
+
+/** Resolve independent snapshots without letting a slow list delay another total. */
+export function resolveProfileCountSources(
+    sources: ProfileCountSources,
+    userId: string,
+    username: string,
+    cached: ProfileStats,
+) {
+    const confirmed = (snapshot?: ProfileCountSnapshot | null) => Boolean(snapshot
+        && !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites);
+    const dialogs = new Set<string>();
+    [...(sources.dialogsById?.docs ?? []), ...(sources.dialogsByUsername?.docs ?? [])].forEach(item => {
+        const data = item.data();
+        if (!data.isRetweet && (data.userId === userId || (!data.userId && data.username === username))) {
+            dialogs.add(item.id);
+        }
+    });
+    const reviews = sources.reviews?.docs.filter(item => !item.data().isRetweet) ?? [];
+    const watched = new Set(sources.watched?.docs.map(item => item.data().movieId).filter(Boolean));
+    reviews.forEach(item => { if (item.data().movieId) watched.add(item.data().movieId); });
+    const watchlist = new Set(sources.watchlist?.docs.map(item => item.data().movieId).filter(Boolean));
+    const partialByField: Record<ProfileStatKey, boolean> = {
+        dialogsCount: !confirmed(sources.dialogsById) || !confirmed(sources.dialogsByUsername),
+        reviewsCount: !confirmed(sources.reviews),
+        watchedCount: !confirmed(sources.watched) || !confirmed(sources.reviews),
+        watchlistCount: !confirmed(sources.watchlist),
+        followersCount: true,
+    };
+    const counts = { dialogsCount: dialogs.size, reviewsCount: reviews.length,
+        watchedCount: watched.size, watchlistCount: watchlist.size };
+    const stats = { ...cached };
+    for (const key of Object.keys(counts) as Array<keyof typeof counts>) {
+        stats[key] = partialByField[key]
+            ? counts[key] > 0 || cached[key] !== null ? Math.max(counts[key], cached[key] ?? 0) : null
+            : counts[key];
+    }
+    return { stats, partialByField };
+}
+
 /** Count distinct, usable movie IDs without treating missing legacy fields as an item. */
 export const countUniqueMovieIds = (
     items: ReadonlyArray<{ movieId?: unknown }>,

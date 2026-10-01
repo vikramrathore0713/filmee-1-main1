@@ -13,6 +13,7 @@ const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock } = vi.hoisted(() =
 
 vi.mock("../services/upcomingPopularService", () => ({
   fetchUpcomingPopularMovies: fetchUpcomingPopularMoviesMock,
+  readUpcomingPopularCache: () => undefined,
 }));
 
 vi.mock("../services/popularWeekService", async (importOriginal) => {

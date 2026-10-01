@@ -220,6 +220,7 @@ export default function SearchPage() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(i, 12) * 0.035 }}
                   onClick={() => handleItemClick(item)}
+                  data-detail-path={`/${item.media_type === 'person' ? 'person' : item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
                   className="group flex h-full min-w-0 flex-col text-left transition-transform ease-out [transition-duration:120ms] active:scale-[0.985]"
                   aria-label={`Open ${item.title}${item.media_type === 'person' ? ' profile' : ' details'}`}
                 >

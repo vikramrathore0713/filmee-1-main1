@@ -8,6 +8,13 @@ const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280";
 const INDIAN_LANGUAGES = new Set(["hi", "ta", "te", "ml", "kn", "mr", "bn", "pa", "gu", "or", "as"]);
 
+let cachedTrends: { movies: CarouselMovie[]; savedAt: number; day: string } | null = null;
+export function readTrendingMoviesCache() {
+  const age = cachedTrends ? Date.now() - cachedTrends.savedAt : Infinity;
+  return age >= 0 && age < 5 * 60_000 && cachedTrends?.day === new Date().toISOString().slice(0, 10)
+    ? cachedTrends.movies : undefined;
+}
+
 function releaseWindow(now: Date) {
   const today = now.toISOString().slice(0, 10);
   const year = now.getUTCFullYear();
@@ -154,7 +161,7 @@ export async function fetchTrendingMovies(signal?: AbortSignal, now = new Date()
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const indianUpcoming = normalizeTrendingMovies(indianUpcomingPages.flatMap(feedResults), now);
   const allIndianIds = new Set([...indian, ...indianUpcoming].map((movie) => String(movie.id)));
-  return mixRegionalTitles(
+  const movies = mixRegionalTitles(
     includeWeeklyRelease(
       worldwide.filter((movie) => !movie.isUpcoming || !allIndianIds.has(String(movie.id))),
       normalizeTrendingMovies(feedResults(hollywoodUpcoming), now).filter((movie) => !allIndianIds.has(String(movie.id))),
@@ -162,4 +169,6 @@ export async function fetchTrendingMovies(signal?: AbortSignal, now = new Date()
     includeWeeklyRelease(indian, indianUpcoming),
     (movie) => String(movie.id), TARGET_COUNT,
   );
+  cachedTrends = { movies, savedAt: Date.now(), day: now.toISOString().slice(0, 10) };
+  return movies;
 }

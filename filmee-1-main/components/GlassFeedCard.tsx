@@ -71,6 +71,7 @@ interface GlassFeedCardProps {
     onComment?: () => void;
     onUserClick?: () => void;
     onMovieClick?: () => void;
+    movieDetailPath?: string;
     onEdit?: () => void;
     onDelete?: () => void;
     onClick?: () => void;
@@ -97,6 +98,7 @@ export function GlassFeedCard({
     onComment,
     onUserClick,
     onMovieClick,
+    movieDetailPath,
     onEdit,
     onDelete,
     onClick,
@@ -424,6 +426,7 @@ export function GlassFeedCard({
                             className="home-chapter-art group"
                             aria-label={`Open ${chapterTitle}`}
                             onClick={event => { event.stopPropagation(); handleHomeTap(event, () => onMovieClick?.()); }}
+                            data-detail-path={movieDetailPath}
                             disabled={!onMovieClick && !onLike}
                         >
                             <ImageWithFallback
@@ -768,6 +771,7 @@ export function GlassFeedCard({
                                             aria-label={`Open ${movie.title}`}
                                             className="feed-movie-link pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                             onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
+                                            data-detail-path={movieDetailPath}
                                         >
                                             <FilmPoster
                                                 src={movie.poster}

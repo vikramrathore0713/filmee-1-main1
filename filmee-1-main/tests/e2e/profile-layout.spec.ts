@@ -25,8 +25,18 @@ export const mockDb = {
   currentUser: viewer,
   getMe: async () => viewer,
   getUserByUsername: async () => subject,
-  getUserDialogs: async () => [],
+  getUserDialogs: async () => { window.__profileLoads = (window.__profileLoads || 0) + 1; return []; },
   getUserStats: async () => ({ dialogsCount: 0, reviewsCount: 1, watchedCount: 12, watchlistCount: 4, followersCount: 18, isPartial: false }),
+  subscribeToUserStats: (_username, _id, callback) => {
+    const delayed = new URLSearchParams(location.search).has('delayed');
+    if (!delayed) {
+      callback({ dialogsCount: 0, reviewsCount: 1, watchedCount: 12, watchlistCount: 4, followersCount: 18, isPartial: false });
+      return () => {};
+    }
+    callback({ dialogsCount: null, reviewsCount: 8, watchedCount: null, watchlistCount: null, followersCount: 18, isPartial: true });
+    const timer = setTimeout(() => callback({ dialogsCount: 0, reviewsCount: 40, watchedCount: 40, watchlistCount: 4, followersCount: 18, isPartial: false }), 1200);
+    return () => clearTimeout(timer);
+  },
   getBadgeEligibleReviewCount: async () => 1,
   subscribeToUserReviews: (_id, callback) => { callback([review]); return () => {}; },
   subscribeToFollowers: (_id, callback) => {
@@ -44,7 +54,7 @@ export const mockDb = {
 }
 
 test.beforeEach(async ({ page }) => {
-    await page.route('**/mockDb.ts', (route) => {
+    await page.route('**/mockDb.ts*', (route) => {
         const params = new URL(page.url()).searchParams;
         return route.fulfill({ contentType: 'application/javascript', body: profileData(params.get('view') || 'own', params.has('long')) });
     });
@@ -120,3 +130,29 @@ test('a guest sees the public profile without editing controls', async ({ page }
     await expect(page.getByRole('button', { name: 'Follow this member' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 });
+
+
+for (const standalone of [false, true]) {
+    test(`profile totals recover without navigation in ${standalone ? 'standalone PWA' : 'mobile web'}`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        if (standalone) {
+            await page.addInitScript(() => {
+                const matchMedia = window.matchMedia.bind(window);
+                window.matchMedia = query => {
+                    const result = matchMedia(query);
+                    if (query === '(display-mode: standalone)') Object.defineProperty(result, 'matches', { value: true });
+                    return result;
+                };
+            });
+        }
+        await page.goto('/tests/e2e/fixtures/profile.html?delayed=1');
+        await expect(page.getByRole('heading', { name: 'Avery Stone', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Posts, 40', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Watched, 40', exact: true })).toBeVisible();
+        const loadsBefore = await page.evaluate(() => (window as Window & { __profileLoads?: number }).__profileLoads);
+        await page.getByRole('button', { name: 'Watched, 40', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Open Interstellar' })).toBeVisible();
+        await page.getByRole('tab', { name: 'Watchlist, 4' }).click();
+        expect(await page.evaluate(() => (window as Window & { __profileLoads?: number }).__profileLoads)).toBe(loadsBefore);
+    });
+}

@@ -27,7 +27,7 @@ import { useAuth } from '../components/AuthProvider';
 import { showAppConfirm } from '../components/NetworkProvider';
 import { Button, Modal, ModalContent } from '../components/ui';
 import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
-import { fetchTMDB } from '../services/tmdbService';
+import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdbService';
 import type { Movie, Review } from '../types';
 import { getReviewPath } from '../utils/reviewLinks';
 import { isFutureCalendarDate } from '../utils/dateUtils';
@@ -122,6 +122,25 @@ function formatMoney(value?: number) {
     }).format(value);
 }
 
+function normalizeMovieDetails(data: any, isTv: boolean): FullMovieDetails {
+    const normalizedRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : 0;
+    const normalizedTitle = isTv ? data.name : data.title;
+    return {
+        ...data,
+        id: String(data.id),
+        title: normalizedTitle,
+        year: isTv
+            ? (data.first_air_date ? parseInt(data.first_air_date.split('-')[0], 10) : undefined)
+            : (data.release_date ? parseInt(data.release_date.split('-')[0], 10) : undefined),
+        poster: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : '',
+        backdrop: data.backdrop_path ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}` : '',
+        synopsis: data.overview,
+        rating: normalizedTitle === 'Tere Ishk Mein' && normalizedRating === 0 ? 5.3 : normalizedRating,
+        media_type: isTv ? 'tv' : 'movie',
+        runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
+    };
+}
+
 export default function MovieDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -129,8 +148,11 @@ export default function MovieDetails() {
     const { user, loading: authLoading } = useAuth();
     const isTv = location.pathname.startsWith('/tv');
 
-    const [details, setDetails] = useState<FullMovieDetails | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [details, setDetails] = useState<FullMovieDetails | null>(() => {
+        const cached = readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS);
+        return cached ? normalizeMovieDetails(cached, isTv) : null;
+    });
+    const [loading, setLoading] = useState(() => !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS));
     const [error, setError] = useState(false);
     const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
@@ -157,9 +179,10 @@ export default function MovieDetails() {
         const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
 
         window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        setLoading(true);
+        const cached = readTMDBCache(endpoint, MOVIE_DETAILS_PARAMS);
+        setLoading(!cached);
         setError(false);
-        setDetails(null);
+        setDetails(cached ? normalizeMovieDetails(cached, isTv) : null);
         setMovieStatus(null);
         setExistingReview(null);
         setMovieReviews([]);
@@ -167,27 +190,10 @@ export default function MovieDetails() {
         setSelectedPhoto(null);
         setOverviewExpanded(false);
 
-        fetchTMDB(endpoint, {
-            append_to_response: 'credits,videos,images,release_dates,content_ratings,external_ids,keywords,recommendations',
-        }, controller.signal)
+        fetchTMDB(endpoint, MOVIE_DETAILS_PARAMS, controller.signal)
             .then(data => {
                 if (!active) return;
-                const normalizedRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : 0;
-                const normalizedTitle = isTv ? data.name : data.title;
-                setDetails({
-                    ...data,
-                    id: String(data.id),
-                    title: normalizedTitle,
-                    year: isTv
-                        ? (data.first_air_date ? parseInt(data.first_air_date.split('-')[0], 10) : undefined)
-                        : (data.release_date ? parseInt(data.release_date.split('-')[0], 10) : undefined),
-                    poster: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : '',
-                    backdrop: data.backdrop_path ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}` : '',
-                    synopsis: data.overview,
-                    rating: normalizedTitle === 'Tere Ishk Mein' && normalizedRating === 0 ? 5.3 : normalizedRating,
-                    media_type: isTv ? 'tv' : 'movie',
-                    runtime: isTv ? (data.episode_run_time?.[0] || 0) : data.runtime,
-                });
+                setDetails(normalizeMovieDetails(data, isTv));
             })
             .catch(async tmdbError => {
                 if (!active || controller.signal.aborted) return;

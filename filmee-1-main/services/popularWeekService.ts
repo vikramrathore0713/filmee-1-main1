@@ -19,6 +19,12 @@ export interface PopularWeekTitle {
   rank: number;
 }
 
+let cachedChart: { titles: PopularWeekTitle[]; savedAt: number } | null = null;
+export function readPopularWeekCache() {
+  const age = cachedChart ? Date.now() - cachedChart.savedAt : Infinity;
+  return age >= 0 && age < 5 * 60_000 ? cachedChart!.titles : undefined;
+}
+
 export function normalizePopularWeekPages(pages: TMDBFeedPage[]): PopularWeekTitle[] {
   const seen = new Set<string>();
   const titles: PopularWeekTitle[] = [];
@@ -110,5 +116,6 @@ export async function fetchPopularWeek(signal?: AbortSignal): Promise<PopularWee
     indianMovies.length === 0 && indianSeries.length === 0) {
     throw new Error("Popular titles are temporarily unavailable");
   }
+  cachedChart = { titles, savedAt: Date.now() };
   return titles;
 }
