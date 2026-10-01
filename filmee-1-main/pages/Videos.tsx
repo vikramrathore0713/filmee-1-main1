@@ -61,7 +61,7 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
             eager={item.rank <= 6}
             className="popular-poster"
             imageClassName="popular-poster-image"
-            sizes="(min-width: 1200px) 195px, (min-width: 900px) 23vw, (min-width: 640px) 30vw, 43vw"
+            sizes="(min-width: 1200px) 195px, (min-width: 900px) 23vw, (min-width: 640px) 30vw, 46vw"
           />
         </span>
 
