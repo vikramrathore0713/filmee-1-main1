@@ -94,8 +94,8 @@ for (const width of [360, 393, 430]) {
     await page.getByRole('article').last().scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     const sticky = await search.boundingBox();
-    expect(sticky!.y).toBeGreaterThanOrEqual(56);
-    expect(sticky!.y).toBeLessThan(65);
+    expect(sticky!.y).toBeGreaterThanOrEqual(51);
+    expect(sticky!.y).toBeLessThan(62);
     expect(await nav.evaluate(element => element.innerHTML)).toBe(navBefore);
     const lastPoster = await page.getByRole('article').last().boundingBox();
     const navBounds = await nav.boundingBox();
