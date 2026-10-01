@@ -26,11 +26,64 @@ const releaseLabel = (movie: CarouselMovie) => movie.releaseDate
 const movieLabel = (movie: CarouselMovie, rank: number) =>
     `Open ${movie.title}, ranked number ${rank}${movie.isUpcoming ? `, upcoming, releases ${releaseLabel(movie)}` : ''}`;
 
+function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
+    movie: CarouselMovie;
+    rank: number;
+    onOpen: (movie: CarouselMovie) => void;
+    reduceMotion: boolean | null;
+}) {
+    const score = movie.isUpcoming ? null : movieScore(movie.rating);
+    return (
+        <motion.button
+            type="button"
+            role="listitem"
+            className="home-now-spotlight group"
+            onClick={() => onOpen(movie)}
+            whileTap={reduceMotion ? undefined : { scale: 0.988 }}
+            aria-label={movieLabel(movie, rank)}
+        >
+            <ImageWithFallback
+                src={movie.backdrop || movie.poster}
+                alt=""
+                fallbackIcon="film"
+                loading={rank === 1 ? 'eager' : 'lazy'}
+                sizes="(max-width: 767px) 90vw, 640px"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
+            />
+            <span className="home-now-spotlight-scrim" aria-hidden="true" />
+            <span className="home-now-rank" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
+            <FilmPoster
+                src={movie.poster}
+                title={movie.title}
+                eager={rank === 1}
+                decorative
+                className="home-now-spotlight-poster"
+                sizes="92px"
+            />
+            <span className="home-now-spotlight-copy">
+                <span className="home-now-meta-row">
+                    <span>{movie.isUpcoming ? 'Upcoming' : 'Trending now'}</span>
+                    {score !== null && <span className="home-now-score"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{score}%</span>}
+                </span>
+                <span className="home-now-title">{movie.title}</span>
+                <span className="home-now-supporting">
+                    {movie.isUpcoming ? <>
+                        Releases <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
+                    </> : <>
+                        {movie.year || 'New'}
+                        {movie.filmeeReviewCount ? ` · ${movie.filmeeReviewCount} FILMEE ${movie.filmeeReviewCount === 1 ? 'review' : 'reviews'}` : ' · People are talking'}
+                    </>}
+                </span>
+            </span>
+            <span className="home-now-open" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
+        </motion.button>
+    );
+}
+
 export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceClick }: HomeNowStageProps) {
     const navigate = useNavigate();
     const reduceMotion = useReducedMotion();
     const spotlight = movies[0];
-    const ranked = movies.slice(1, 6);
 
     const openMovie = (movie: CarouselMovie) => {
         navigate(`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`);
@@ -82,8 +135,6 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
         );
     }
 
-    const score = spotlight.isUpcoming ? null : movieScore(spotlight.rating);
-
     return (
         <section className="home-now-stage" aria-labelledby="filmee-now-heading">
             <div className="home-now-heading">
@@ -98,53 +149,12 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
             </div>
 
             <div className="home-now-track" role="list" aria-label="Ranked films happening now">
-                <motion.button
-                    type="button"
-                    role="listitem"
-                    className="home-now-spotlight group"
-                    onClick={() => openMovie(spotlight)}
-                    whileTap={reduceMotion ? undefined : { scale: 0.988 }}
-                    aria-label={movieLabel(spotlight, 1)}
-                >
-                    <ImageWithFallback
-                        src={spotlight.backdrop || spotlight.poster}
-                        alt=""
-                        fallbackIcon="film"
-                        loading="eager"
-                        sizes="(max-width: 767px) 90vw, 640px"
-                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
-                    />
-                    <span className="home-now-spotlight-scrim" aria-hidden="true" />
-                    <span className="home-now-rank" aria-hidden="true">01</span>
-                    <FilmPoster
-                        src={spotlight.poster}
-                        title={spotlight.title}
-                        eager
-                        decorative
-                        className="home-now-spotlight-poster"
-                        sizes="92px"
-                    />
-                    <span className="home-now-spotlight-copy">
-                        <span className="home-now-meta-row">
-                            <span>{spotlight.isUpcoming ? 'Upcoming' : 'Trending now'}</span>
-                            {score !== null && <span className="home-now-score"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{score}%</span>}
-                        </span>
-                        <span className="home-now-title">{spotlight.title}</span>
-                        <span className="home-now-supporting">
-                            {spotlight.isUpcoming ? <>
-                                Releases <time dateTime={spotlight.releaseDate}>{releaseLabel(spotlight)}</time>
-                            </> : <>
-                                {spotlight.year || 'New'}
-                                {spotlight.filmeeReviewCount ? ` · ${spotlight.filmeeReviewCount} FILMEE ${spotlight.filmeeReviewCount === 1 ? 'review' : 'reviews'}` : ' · People are talking'}
-                            </>}
-                        </span>
-                    </span>
-                    <span className="home-now-open" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
-                </motion.button>
-
-                {ranked.map((movie, index) => {
-                    const rank = index + 2;
-                    const rankedScore = movie.isUpcoming ? null : movieScore(movie.rating);
+                {movies.slice(0, 6).map((movie, index) => {
+                    const rank = index + 1;
+                    if (rank === 1 || movie.isUpcoming) {
+                        return <HomeNowSpotlight key={movie.id} movie={movie} rank={rank} onOpen={openMovie} reduceMotion={reduceMotion} />;
+                    }
+                    const rankedScore = movieScore(movie.rating);
                     return (
                         <motion.button
                             key={movie.id}
@@ -165,14 +175,9 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                             />
                             <span className="home-now-ranked-number" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
                             <span className="home-now-ranked-title">{movie.title}</span>
-                            <span className={`home-now-ranked-meta ${movie.isUpcoming ? 'home-now-ranked-meta--upcoming' : ''}`}>
-                                {movie.isUpcoming ? <>
-                                    <span className="home-now-upcoming-label">Upcoming</span>
-                                    <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
-                                </> : <>
-                                    {movie.year || 'New'}
-                                    {rankedScore !== null ? <><span aria-hidden="true">·</span><span>{rankedScore}%</span></> : null}
-                                </>}
+                            <span className="home-now-ranked-meta">
+                                {movie.year || 'New'}
+                                {rankedScore !== null ? <><span aria-hidden="true">·</span><span>{rankedScore}%</span></> : null}
                             </span>
                         </motion.button>
                     );
