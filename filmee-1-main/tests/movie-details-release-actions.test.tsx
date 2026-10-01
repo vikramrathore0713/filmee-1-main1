@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     toggleUserMovie: vi.fn(),
 }));
 
-vi.mock('../services/tmdbService', () => ({ fetchTMDB: mocks.fetchTMDB }));
+vi.mock('../services/tmdbService', () => ({ fetchTMDB: mocks.fetchTMDB, readTMDBCache: () => undefined, MOVIE_DETAILS_PARAMS: {} }));
 
 vi.mock('../components/AuthProvider', () => ({
     useAuth: () => ({

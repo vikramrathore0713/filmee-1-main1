@@ -112,3 +112,58 @@ describe('follower count subscription', () => {
         expect(firebaseMocks.getDocs).toHaveBeenCalledTimes(5);
     });
 });
+
+
+describe('live profile totals', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        mockDb.currentUser = null;
+        firebaseMocks.onSnapshot.mockClear();
+    });
+
+    const snapshot = (count: number, fromCache = false) => ({
+        docs: Array.from({ length: count }, (_, index) => ({
+            id: String(index), data: () => ({ userId: 'user-1', username: 'avery', movieId: String(index) }),
+        })),
+        metadata: { fromCache, hasPendingWrites: false },
+    });
+    const deliver = (index: number, value: unknown) => {
+        const next = firebaseMocks.onSnapshot.mock.calls[index][2] as (value: unknown) => void;
+        next(value);
+    };
+
+    it('shows cached totals immediately, publishes independent fields, and recovers in place', () => {
+        writeProfileStatsCache(localStorage, 'user-1', { reviewsCount: 40, dialogsCount: 0, watchedCount: 40 });
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserStats('avery', 'user-1', publish);
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ reviewsCount: 40, watchedCount: 40 }));
+        expect(firebaseMocks.onSnapshot).toHaveBeenCalledTimes(5);
+        deliver(3, snapshot(8, true));
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ reviewsCount: 40, watchedCount: 40, isPartial: true }));
+        deliver(4, snapshot(12));
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ watchlistCount: 12 }));
+        deliver(0, snapshot(0));
+        deliver(1, snapshot(0));
+        deliver(2, snapshot(0));
+        deliver(3, snapshot(40));
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ reviewsCount: 40, watchedCount: 40, isPartial: false }));
+        // A server-confirmed deletion can lower the count; an offline subset cannot.
+        deliver(3, snapshot(39));
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ reviewsCount: 39, watchedCount: 39 }));
+        stop();
+        const calls = publish.mock.calls.length;
+        deliver(3, snapshot(0));
+        expect(publish).toHaveBeenCalledTimes(calls);
+    });
+
+    it('keeps follower totals owned by their live listener when other snapshots arrive', () => {
+        writeProfileStatsCache(localStorage, 'user-1', { followersCount: 18 });
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserStats('avery', 'user-1', publish);
+        writeProfileStatsCache(localStorage, 'user-1', { followersCount: 19 });
+        deliver(4, snapshot(4));
+        expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ followersCount: null }));
+        expect(readProfileStatsCache(localStorage, 'user-1').followersCount).toBe(19);
+        stop();
+    });
+});

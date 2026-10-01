@@ -39,6 +39,7 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
             role="listitem"
             className="home-now-spotlight group"
             onClick={() => onOpen(movie)}
+            data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
             whileTap={reduceMotion ? undefined : { scale: 0.988 }}
             aria-label={movieLabel(movie, rank)}
         >
@@ -162,6 +163,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                             role="listitem"
                             className="home-now-ranked group"
                             onClick={() => openMovie(movie)}
+                            data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
                             whileTap={reduceMotion ? undefined : { scale: 0.975 }}
                             aria-label={movieLabel(movie, rank)}
                         >

@@ -32,19 +32,24 @@ import { getBadgeTier } from "../utils/badgeUtils";
 import { getUserFacingError } from "../utils/userFacingError";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
 import {
-    countUniqueMovieIds,
     EMPTY_PROFILE_STATS,
     mergeProfileStats,
     ProfileStats,
     resolveDisplayPostCount,
+    readProfileStatsCache,
 } from "../utils/profileStats";
 
 // Guest mode content limit
 const GUEST_CONTENT_LIMIT = 5;
 const ACTIVITY_BATCH_SIZE = 20;
-const PROFILE_STATS_RETRY_DELAYS_MS = [2_000, 5_000, 15_000] as const;
 type ProfileLoadStatus = 'loading' | 'ready' | 'partial' | 'unavailable';
 type IsCurrentProfileRequest = () => boolean;
+
+function cachedStats(userId?: string): ProfileStats {
+    if (!userId) return { ...EMPTY_PROFILE_STATS };
+    try { return readProfileStatsCache(window.localStorage, userId); }
+    catch { return { ...EMPTY_PROFILE_STATS }; }
+}
 
 
 
@@ -121,8 +126,10 @@ export default function ProfilePage() {
         // subscription callback before clearing state for the next profile identity.
         profileRouteGenerationRef.current += 1;
         profileLoadGenerationRef.current += 1;
-        setUser(null);
-        setStats({ ...EMPTY_PROFILE_STATS });
+        const me = mockDb.currentUser;
+        const initialUser = me && (!username || me.username.toLowerCase() === username.toLowerCase()) ? me : null;
+        setUser(initialUser);
+        setStats(cachedStats(initialUser?.id));
         setDialogs([]);
         setReviews([]);
         setFollowers([]);
@@ -157,18 +164,6 @@ export default function ProfilePage() {
                     setDialogsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
                 },
             );
-            const statsRequest = mockDb.getUserStats(profileUser.username, profileUser.id).then(
-                (value) => {
-                    setStats(previous => isCurrent() ? mergeProfileStats(previous, value) : previous);
-                    setStatsLoadStatus(previous => isCurrent()
-                        ? value.isPartial ? 'partial' : 'ready'
-                        : previous);
-                },
-                (reason) => {
-                    console.warn('Profile statistics are unavailable:', reason);
-                    setStatsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
-                },
-            );
             const badgeRequest = mockDb.getBadgeEligibleReviewCount(profileUser.username).then(
                 (value) => {
                     setBadgeEligibleCount(previous => isCurrent() ? value : previous);
@@ -178,7 +173,7 @@ export default function ProfilePage() {
                 },
             );
 
-            await Promise.all([dialogsRequest, statsRequest, badgeRequest]);
+            await Promise.all([dialogsRequest, badgeRequest]);
         };
 
         // Guest mode: allow viewing public profiles without login
@@ -193,27 +188,13 @@ export default function ProfilePage() {
                 }
                 setIsGuest(previous => isCurrent() ? true : previous);
                 setUser(previous => isCurrent() ? profileUser : previous);
+                setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
                 setIsOwnProfile(previous => isCurrent() ? false : previous);
 
                 // Fetch public data without making the whole profile depend on one request.
                 await loadProfileData(profileUser);
                 if (!isCurrent()) return;
 
-                if (activeTab === 'watched' || activeTab === 'watchlist') {
-                    try {
-                        const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
-                        setMovies(previous => isCurrent() ? m : previous);
-                        const visibleMovieCount = countUniqueMovieIds(m);
-                        if (visibleMovieCount > 0) {
-                            const countKey = activeTab === 'watched' ? 'watchedCount' : 'watchlistCount';
-                            setStats(previous => isCurrent()
-                                ? { ...previous, [countKey]: Math.max(previous[countKey] ?? 0, visibleMovieCount) }
-                                : previous);
-                        }
-                    } catch (error) {
-                        console.warn(`Profile ${activeTab} is unavailable:`, error);
-                    }
-                }
                 return;
             } else {
                 // Guest trying to access /profile without username - redirect to landing
@@ -242,26 +223,11 @@ export default function ProfilePage() {
         }
 
         setUser(previous => isCurrent() ? profileUser : previous);
+        setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
         setIsOwnProfile(previous => isCurrent() ? isOwn : previous);
 
         await loadProfileData(profileUser);
         if (!isCurrent()) return;
-
-        if (activeTab === 'watched' || activeTab === 'watchlist') {
-            try {
-                const m = await mockDb.getUserMoviesByUserId(profileUser.id, activeTab);
-                setMovies(previous => isCurrent() ? m : previous);
-                const visibleMovieCount = countUniqueMovieIds(m);
-                if (visibleMovieCount > 0) {
-                    const countKey = activeTab === 'watched' ? 'watchedCount' : 'watchlistCount';
-                    setStats(previous => isCurrent()
-                        ? { ...previous, [countKey]: Math.max(previous[countKey] ?? 0, visibleMovieCount) }
-                        : previous);
-                }
-            } catch (error) {
-                console.warn(`Profile ${activeTab} is unavailable:`, error);
-            }
-        }
 
         if (!isOwn) {
             // New Cine Match Logic
@@ -280,7 +246,7 @@ export default function ProfilePage() {
             setIsFollowing(previous => isCurrent() ? following : previous);
         }
 
-    }, [activeTab, navigate, username]);
+    }, [navigate, username]);
 
     useEffect(() => {
         const routeGeneration = profileRouteGenerationRef.current;
@@ -301,64 +267,27 @@ export default function ProfilePage() {
     }, [user?.id]);
 
     useEffect(() => {
-        if (!user || statsLoadStatus === 'loading' || statsLoadStatus === 'ready') return;
-
+        if (!user) return;
         const routeGeneration = profileRouteGenerationRef.current;
         let active = true;
-        let refreshInFlight = false;
-        let retryIndex = 0;
-        let retryTimer: number | null = null;
-        const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+        const unsubscribe = mockDb.subscribeToUserStats(user.username, user.id, refreshed => {
+            if (!active || routeGeneration !== profileRouteGenerationRef.current) return;
+            setStats(previous => mergeProfileStats(previous, refreshed));
+            setStatsLoadStatus(refreshed.isLoading ? 'loading' : refreshed.isPartial ? 'partial' : 'ready');
+        });
+        return () => { active = false; unsubscribe(); };
+    }, [user, dataVersion]);
 
-        const scheduleRetry = () => {
-            if (!isCurrent() || retryTimer !== null || retryIndex >= PROFILE_STATS_RETRY_DELAYS_MS.length) return;
-            const delay = PROFILE_STATS_RETRY_DELAYS_MS[retryIndex++];
-            retryTimer = window.setTimeout(() => {
-                retryTimer = null;
-                void refreshStats();
-            }, delay);
-        };
-
-        const refreshStats = async () => {
-            if (!isCurrent() || refreshInFlight) return;
-            refreshInFlight = true;
-            let shouldRetry = true;
-
-            try {
-                const refreshed = await mockDb.getUserStats(user.username, user.id);
-                if (!isCurrent()) return;
-                setStats(previous => isCurrent() ? mergeProfileStats(previous, refreshed) : previous);
-                setStatsLoadStatus(previous => isCurrent()
-                    ? refreshed.isPartial ? 'partial' : 'ready'
-                    : previous);
-                shouldRetry = refreshed.isPartial;
-            } catch (error) {
-                if (isCurrent()) console.warn('Profile statistics retry is unavailable:', error);
-            } finally {
-                refreshInFlight = false;
-                if (shouldRetry && isCurrent()) scheduleRetry();
-            }
-        };
-
-        const handleOnline = () => {
-            if (!isCurrent()) return;
-            if (retryTimer !== null) {
-                window.clearTimeout(retryTimer);
-                retryTimer = null;
-            }
-            retryIndex = 0;
-            void refreshStats();
-        };
-
-        window.addEventListener('online', handleOnline);
-        scheduleRetry();
-
-        return () => {
-            active = false;
-            if (retryTimer !== null) window.clearTimeout(retryTimer);
-            window.removeEventListener('online', handleOnline);
-        };
-    }, [statsLoadStatus, user]);
+    useEffect(() => {
+        if (!user || (activeTab !== 'watched' && activeTab !== 'watchlist')) return;
+        let active = true;
+        setMovies([]);
+        void mockDb.getUserMoviesByUserId(user.id, activeTab).then(m => {
+            if (!active) return;
+            setMovies(m);
+        }).catch(error => console.warn(`Profile ${activeTab} is unavailable:`, error));
+        return () => { active = false; };
+    }, [user, activeTab, dataVersion]);
 
     useEffect(() => {
         if (activeTab === 'activity' && user) {
@@ -369,18 +298,6 @@ export default function ProfilePage() {
             const unsub = mockDb.subscribeToUserReviews(user.id, (r) => {
                 if (!isCurrent()) return;
                 setReviews(previous => isCurrent() ? r : previous);
-                const originalReviews = r.filter(review => !review.isRetweet);
-                const visibleOriginalReviewCount = originalReviews.length;
-                const visibleReviewedMovieCount = countUniqueMovieIds(originalReviews);
-                if (visibleOriginalReviewCount > 0 || visibleReviewedMovieCount > 0) {
-                    setStats(previous => isCurrent()
-                        ? {
-                            ...previous,
-                            reviewsCount: Math.max(previous.reviewsCount ?? 0, visibleOriginalReviewCount),
-                            watchedCount: Math.max(previous.watchedCount ?? 0, visibleReviewedMovieCount),
-                        }
-                        : previous);
-                }
                 setReviewsLoadStatus(previous => isCurrent() ? 'ready' : previous);
             }, () => {
                 setReviewsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
@@ -1079,6 +996,7 @@ export default function ProfilePage() {
                                         onRetweet={isGuest ? undefined : async (shouldRepost) => await mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost)}
                                         onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) }))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
+                                        movieDetailPath={`/${r.mediaType || 'movie'}/${r.movieId}`}
                                         onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
                                         onClick={() => navigate(getReviewPath(r))}
                                         onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
@@ -1125,6 +1043,7 @@ export default function ProfilePage() {
                                     type="button"
                                     key={m.id}
                                     aria-label={`Open ${m.movie.title}`}
+                                    data-detail-path={`/${m.movie.media_type === 'tv' ? 'tv' : 'movie'}/${m.movie.id}`}
                                     initial={{ opacity: 0, scale: 0.9 }}
                                     animate={{ opacity: 1, scale: 1 }}
                                     className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card"

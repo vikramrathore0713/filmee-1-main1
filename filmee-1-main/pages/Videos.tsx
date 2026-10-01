@@ -7,10 +7,11 @@ import { Logo } from "../components/Logo";
 import { TMDB_IMAGE_BASE } from "../mockDb";
 import {
   fetchPopularWeek,
+  readPopularWeekCache,
   PopularMediaType,
   PopularWeekTitle,
 } from "../services/popularWeekService";
-import { fetchUpcomingPopularMovies } from "../services/upcomingPopularService";
+import { fetchUpcomingPopularMovies, readUpcomingPopularCache } from "../services/upcomingPopularService";
 
 type PopularFilter = "all" | PopularMediaType | "upcoming";
 type WeeklyFilter = Exclude<PopularFilter, "upcoming">;
@@ -48,6 +49,7 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
       <motion.button
         type="button"
         onClick={onOpen}
+        data-detail-path={`/${item.mediaType}/${item.id}`}
         className="popular-poster-button"
         whileTap={reduceMotion ? undefined : { scale: 0.985 }}
         transition={{ duration: 0.12 }}
@@ -92,12 +94,12 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
 
 export default function VideosPage() {
   const navigate = useNavigate();
-  const [titles, setTitles] = useState<PopularWeekTitle[]>([]);
+  const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
   const [filter, setFilter] = useState<PopularFilter>("all");
   const [weeklyFilter, setWeeklyFilter] = useState<WeeklyFilter>("all");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !readPopularWeekCache());
   const [error, setError] = useState<string | null>(null);
-  const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(null);
+  const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -113,7 +115,7 @@ export default function VideosPage() {
   }, [searchOpen]);
 
   const loadTitles = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
+    setLoading(!readPopularWeekCache());
     setError(null);
 
     try {

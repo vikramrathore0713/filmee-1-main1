@@ -29,6 +29,7 @@ import {
     increment,
     runTransaction
 } from "firebase/firestore";
+import type { Query } from 'firebase/firestore';
 import { auth, db, firebaseApp } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
 import { User, Dialog, Movie, UserMovie, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
@@ -39,6 +40,8 @@ import {
     ProfileStatsStorage,
     publishFollowerSnapshot,
     readProfileStatsCache,
+    resolveProfileCountSources,
+    type ProfileCountSources,
     writeProfileStatsCache,
 } from "./utils/profileStats";
 
@@ -78,7 +81,7 @@ export interface PaginatedNotificationsResult {
     hasMore: boolean;
 }
 
-export type UserStatsResult = ProfileStats & { isPartial: boolean };
+export type UserStatsResult = ProfileStats & { isPartial: boolean; isLoading?: boolean };
 
 const getProfileStatsStorage = (): ProfileStatsStorage | null => {
     try {
@@ -2169,6 +2172,7 @@ class FirebaseStorage {
     }
 
     async getUserByUsername(username: string): Promise<User | null> {
+        if (this.currentUser?.username.toLowerCase() === username.toLowerCase()) return this.currentUser;
         // 1. Try exact match (Fast)
         const q = query(collection(db, "users"), where("username", "==", username));
         const snap = await getDocs(q);
@@ -2336,7 +2340,7 @@ class FirebaseStorage {
         const watchlistQ = query(collection(db, "user_movies"), where("userId", "==", targetUserId), where("status", "==", "watchlist"));
         const followersQ = query(collection(db, "follows"), where("followingId", "==", targetUserId));
 
-        const safeGetDocs = async (targetQuery: Parameters<typeof getDocs>[0]) => {
+        const safeGetDocs = async (targetQuery: Query) => {
             try {
                 return await getDocs(targetQuery);
             } catch {
@@ -2376,102 +2380,74 @@ class FirebaseStorage {
             followersCountPromise,
         ]);
 
-        const resolveCount = (
-            snapshot: Awaited<ReturnType<typeof safeGetDocs>>,
-            fallback: number | null,
-            count: number,
-        ): { value: number | null; partial: boolean } => {
-            if (!snapshot) return { value: fallback, partial: true };
-            const isPartial = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
-            if (!isPartial) return { value: count, partial: false };
-            return {
-                value: count > 0 || fallback !== null ? Math.max(count, fallback ?? 0) : null,
-                partial: true,
+        const { stats, partialByField } = resolveProfileCountSources({
+            dialogsById: dialogsByUserIdSnapshot,
+            dialogsByUsername: dialogsByUsernameSnapshot,
+            watched: watchedSnapshot,
+            reviews: reviewsSnapshot,
+            watchlist: watchlistSnapshot,
+        }, targetUserId, username, cached);
+        stats.followersCount = followersResult.value;
+        partialByField.followersCount = followersResult.partial;
+        writeProfileStatsCache(storage, targetUserId, pickConfirmedProfileStats(stats, partialByField));
+        return { ...stats, isPartial: Object.values(partialByField).some(Boolean) };
+    }
+
+    /** Cache first, then live server acknowledgements; no page switch is needed to recover. */
+    subscribeToUserStats(
+        username: string,
+        userId: string,
+        callback: (stats: UserStatsResult) => void,
+    ): Unsubscribe {
+        const storage = getProfileStatsStorage();
+        let cached = readProfileStatsCache(storage, userId);
+        let active = true;
+        const unsubscribers: Unsubscribe[] = [];
+        const sources: ProfileCountSources = {};
+        callback({ ...cached, isPartial: true, isLoading: true });
+
+        const publish = () => {
+            if (!active) return;
+            cached = readProfileStatsCache(storage, userId);
+            const { stats, partialByField } = resolveProfileCountSources(sources, userId, username, cached);
+            // Follower counts have their own live listener and must not hold up post/movie totals.
+            stats.followersCount = null;
+            cached = writeProfileStatsCache(storage, userId, pickConfirmedProfileStats(stats, partialByField));
+            callback({ ...stats, isPartial: Object.entries(partialByField)
+                .some(([key, partial]) => key !== 'followersCount' && partial),
+                isLoading: Object.keys(sources).length < 5 });
+        };
+        const start = async () => {
+            if (this.currentUser?.id === userId) {
+                if (!await authSessionService.waitForAuthenticatedUser(userId) || !active) return;
+            }
+            if (!active) return;
+            const queries = {
+                dialogsById: query(collection(db, 'dialogs'), where('userId', '==', userId)),
+                dialogsByUsername: query(collection(db, 'dialogs'), where('username', '==', username)),
+                watched: query(collection(db, 'user_movies'), where('userId', '==', userId), where('status', '==', 'watched')),
+                reviews: query(collection(db, 'reviews'), where('userId', '==', userId)),
+                watchlist: query(collection(db, 'user_movies'), where('userId', '==', userId), where('status', '==', 'watchlist')),
             };
-        };
-
-        // Prefer immutable user IDs while retaining legacy dialogs that only
-        // stored a username. Dedupe the overlap so current posts are not counted
-        // twice by the compatibility query.
-        const dialogDocumentIds = new Set<string>();
-        [...(dialogsByUserIdSnapshot?.docs ?? []), ...(dialogsByUsernameSnapshot?.docs ?? [])]
-            .forEach((dialogDocument) => {
-                const dialog = dialogDocument.data() as Partial<Dialog>;
-                const belongsToProfile = dialog.userId === targetUserId
-                    || (!dialog.userId && dialog.username === username);
-                if (belongsToProfile && !dialog.isRetweet) {
-                    dialogDocumentIds.add(dialogDocument.id);
-                }
-            });
-        const dialogSourcesArePartial = !dialogsByUserIdSnapshot
-            || !dialogsByUsernameSnapshot
-            || dialogsByUserIdSnapshot.metadata.fromCache
-            || dialogsByUserIdSnapshot.metadata.hasPendingWrites
-            || dialogsByUsernameSnapshot.metadata.fromCache
-            || dialogsByUsernameSnapshot.metadata.hasPendingWrites;
-        const dialogResult = dialogSourcesArePartial
-            ? {
-                value: dialogDocumentIds.size > 0 || cached.dialogsCount !== null
-                    ? Math.max(dialogDocumentIds.size, cached.dialogsCount ?? 0)
-                    : null,
-                partial: true,
+            for (const key of Object.keys(queries) as Array<keyof typeof queries>) {
+                unsubscribers.push(onSnapshot(queries[key], { includeMetadataChanges: true }, snapshot => {
+                    if (!active) return;
+                    sources[key] = snapshot;
+                    publish();
+                }, error => {
+                    if (!active) return;
+                    console.warn('Profile count subscription is unavailable:', error);
+                    sources[key] = null;
+                    publish();
+                }));
             }
-            : { value: dialogDocumentIds.size, partial: false };
-        const reviewResult = resolveCount(
-            reviewsSnapshot,
-            cached.reviewsCount,
-            reviewsSnapshot?.docs.filter(review => !(review.data() as Partial<Review>).isRetweet).length ?? 0,
-        );
-        const watchlistIds = new Set(
-            watchlistSnapshot?.docs.map(item => (item.data() as Partial<UserMovie>).movieId).filter(Boolean) ?? [],
-        );
-        const watchlistResult = resolveCount(watchlistSnapshot, cached.watchlistCount, watchlistIds.size);
-
-        const watchedIds = new Set(
-            watchedSnapshot?.docs.map(item => (item.data() as Partial<UserMovie>).movieId).filter(Boolean) ?? [],
-        );
-        reviewsSnapshot?.docs.forEach((item) => {
-            const review = item.data() as Partial<Review>;
-            if (!review.isRetweet && review.movieId) watchedIds.add(review.movieId);
-        });
-        const watchedSourcesArePartial = !watchedSnapshot
-            || !reviewsSnapshot
-            || watchedSnapshot.metadata.fromCache
-            || watchedSnapshot.metadata.hasPendingWrites
-            || reviewsSnapshot.metadata.fromCache
-            || reviewsSnapshot.metadata.hasPendingWrites;
-        const watchedResult = watchedSourcesArePartial
-            ? {
-                value: watchedIds.size > 0 || cached.watchedCount !== null
-                    ? Math.max(watchedIds.size, cached.watchedCount ?? 0)
-                    : null,
-                partial: true,
-            }
-            : { value: watchedIds.size, partial: false };
-
-        const resolvedStats: ProfileStats = {
-            dialogsCount: dialogResult.value,
-            watchedCount: watchedResult.value,
-            watchlistCount: watchlistResult.value,
-            reviewsCount: reviewResult.value,
-            followersCount: followersResult.value,
         };
-        const confirmedStats = pickConfirmedProfileStats(resolvedStats, {
-            dialogsCount: dialogResult.partial,
-            watchedCount: watchedResult.partial,
-            watchlistCount: watchlistResult.partial,
-            reviewsCount: reviewResult.partial,
-            followersCount: followersResult.partial,
+        void start().catch(error => {
+            if (active) console.warn('Profile count subscription could not start:', error);
         });
-        writeProfileStatsCache(storage, targetUserId, confirmedStats);
-
-        return {
-            ...resolvedStats,
-            isPartial: dialogResult.partial
-                || watchedResult.partial
-                || watchlistResult.partial
-                || reviewResult.partial
-                || followersResult.partial,
+        return () => {
+            active = false;
+            unsubscribers.forEach(unsubscribe => unsubscribe());
         };
     }
 

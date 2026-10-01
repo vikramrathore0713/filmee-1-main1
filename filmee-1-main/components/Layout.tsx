@@ -7,6 +7,7 @@ import { Movie } from '../types';
 import { useAuth } from './AuthProvider';
 import { useNetwork } from './NetworkProvider';
 import { isStandaloneDisplayMode } from './PwaProvider';
+import { prefetchMovieDetails } from '../services/tmdbService';
 
 const routeScrollPositions = new Map<string, number>();
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
@@ -16,11 +17,16 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Popular: () => import('../pages/Videos'),
     Notifications: () => import('../pages/Notifications'),
     Profile: () => import('../pages/Profile'),
+    Create: () => import('../pages/Compose'),
+    Movie: () => import('../pages/MovieDetails'),
+    Person: () => import('../pages/PersonDetails'),
+    Review: () => import('../pages/ReviewDetailPage'),
+    Experience: () => import('../pages/Experience'),
 };
 
 function prefetchRoute(label: string | null) {
     if (!label) return;
-    void routePrefetchers[label]?.();
+    void routePrefetchers[label]?.().catch(() => undefined);
 }
 
 function RouteScrollRestoration() {
@@ -119,7 +125,7 @@ export const Layout = () => {
         const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
         const prefetchPrimaryRoutes = () => {
             if (connection?.saveData) return;
-            Object.values(routePrefetchers).forEach((prefetch) => void prefetch());
+            Object.keys(routePrefetchers).forEach(prefetchRoute);
         };
         const idleWindow = window as Window & {
             requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
@@ -127,13 +133,23 @@ export const Layout = () => {
         };
         const idleHandle = idleWindow.requestIdleCallback
             ? idleWindow.requestIdleCallback(prefetchPrimaryRoutes, { timeout: 2500 })
-            : window.setTimeout(prefetchPrimaryRoutes, 1400);
+            : window.setTimeout(prefetchPrimaryRoutes, 200);
 
         const prefetchFromIntent = (event: Event) => {
             const target = event.target;
             if (!(target instanceof Element)) return;
             const navButton = target.closest<HTMLElement>('nav[aria-label="Primary navigation"] button[title]');
             prefetchRoute(navButton?.getAttribute('title') ?? null);
+            if (connection?.saveData) return;
+            const detail = target.closest<HTMLElement>('[data-detail-path], a[href]');
+            const path = detail?.getAttribute('data-detail-path') ?? detail?.getAttribute('href');
+            const movie = path?.match(/^\/(movie|tv)\/(\d+)$/);
+            if (movie) {
+                prefetchRoute('Movie');
+                prefetchMovieDetails(movie[2], movie[1] as 'movie' | 'tv');
+            } else if (path?.startsWith('/review/')) prefetchRoute('Review');
+            else if (path?.startsWith('/profile/')) prefetchRoute('Profile');
+            else if (path?.startsWith('/person/')) prefetchRoute('Person');
         };
         document.addEventListener('pointerover', prefetchFromIntent, { passive: true });
         document.addEventListener('pointerdown', prefetchFromIntent, { passive: true });

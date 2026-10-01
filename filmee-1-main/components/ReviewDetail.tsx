@@ -444,6 +444,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                             type="button"
                                             aria-label={`Open ${localReview.movieTitle} from poster`}
                                             className="pressable relative z-10 aspect-[2/3] w-full self-start overflow-hidden rounded-lg border border-border/80 bg-muted shadow-[0_16px_34px_rgba(0,0,0,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+                                            data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
                                             onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
                                         >
                                             {heroArtwork ? (
@@ -474,6 +475,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     type="button"
                                                     aria-label={`View ${localReview.movieTitle} details`}
                                                     className="pressable line-clamp-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+                                                    data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
                                                     onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
                                                 >
                                                     {localReview.movieTitle}

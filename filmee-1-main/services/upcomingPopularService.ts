@@ -19,6 +19,12 @@ const isValidDate = (value: string) => {
   return formatDate(new Date(year, month - 1, day)) === value;
 };
 
+let cachedUpcoming: { titles: PopularWeekTitle[]; savedAt: number } | null = null;
+export function readUpcomingPopularCache() {
+  const age = cachedUpcoming ? Date.now() - cachedUpcoming.savedAt : Infinity;
+  return age >= 0 && age < 5 * 60_000 ? cachedUpcoming!.titles : undefined;
+}
+
 /** Select popular upcoming movies from each region, then display earliest releases first. */
 export async function fetchUpcomingPopularMovies(signal?: AbortSignal): Promise<PopularWeekTitle[]> {
   const { earliest, latest } = upcomingWindow(new Date());
@@ -52,7 +58,9 @@ export async function fetchUpcomingPopularMovies(signal?: AbortSignal): Promise<
     { results: pages.flatMap(feedResults).filter((item) => item.origin_country?.includes("IN")) },
     ...indianPages,
   ]);
-  return mixRegionalTitles(worldwide, indian, (item) => String(item.id), 40)
+  const titles = mixRegionalTitles(worldwide, indian, (item) => String(item.id), 40)
     .sort((a, b) => (a.releaseDate ?? "").localeCompare(b.releaseDate ?? ""))
     .map((item, index) => ({ ...item, rank: index + 1 }));
+  cachedUpcoming = { titles, savedAt: Date.now() };
+  return titles;
 }

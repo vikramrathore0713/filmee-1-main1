@@ -22,7 +22,7 @@ import { HomeTour } from "../components/HomeTour";
 import { mockDb } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
-import { fetchTrendingMovies } from "../services/trendingMovieService";
+import { fetchTrendingMovies, readTrendingMoviesCache } from "../services/trendingMovieService";
 import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
@@ -84,8 +84,8 @@ export default function Home() {
 
   const [feed, setFeed] = useState<FeedItem[]>(cachedData.feed);
   const [visibleFeedCount, setVisibleFeedCount] = useState(FEED_BATCH_SIZE);
-  const [trending, setTrending] = useState<CarouselMovie[]>([]);
-  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [trending, setTrending] = useState<CarouselMovie[]>(() => readTrendingMoviesCache() ?? []);
+  const [trendingLoading, setTrendingLoading] = useState(() => !readTrendingMoviesCache());
   const [trendingError, setTrendingError] = useState(false);
   const [loading, setLoading] = useState(!hasCachedData);
   const [error, setError] = useState(false);
@@ -606,7 +606,7 @@ export default function Home() {
   }, [searchQuery]);
 
   const loadData = useCallback(async () => {
-    setTrendingLoading(true);
+    setTrendingLoading(!readTrendingMoviesCache());
     setTrendingError(false);
 
     try {
