@@ -5,6 +5,7 @@ import { Dropdown } from './Dropdown';
 import { VideoModal } from './VideoModal';
 import { VerificationBadge } from './VerificationBadge';
 import { ImageWithFallback } from './ImageWithFallback';
+import { FilmPoster } from './FilmPoster';
 import { ReviewShareSheet } from './ReviewShareSheet';
 
 import { ReportModal } from './ReportModal';
@@ -461,16 +462,12 @@ export function GlassFeedCard({
                                             className="feed-movie-link pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                             onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
                                         >
-                                            <span className="feed-poster aspect-[2/3] shrink-0 overflow-hidden rounded-lg bg-muted sm:hidden">
-                                                <ImageWithFallback
-                                                    src={movie.poster}
-                                                    alt={`${movie.title} poster`}
-                                                    className="h-full w-full object-cover"
-                                                    width={64}
-                                                    height={96}
-                                                    sizes="64px"
-                                                />
-                                            </span>
+                                            <FilmPoster
+                                                src={movie.poster}
+                                                title={movie.title}
+                                                className="feed-poster shrink-0"
+                                                imageClassName="transition-transform duration-300 group-hover/movie:scale-[1.025] motion-reduce:transition-none"
+                                            />
                                             <span className="min-w-0 flex-1">
                                                 <span role="heading" aria-level={4} className="feed-movie-title block">{movie.title}</span>
                                                 <span className="mt-2 flex flex-wrap items-center gap-2">
@@ -480,13 +477,6 @@ export function GlassFeedCard({
                                             </span>
                                         </button>
 
-                                        <div className="relative hidden aspect-[16/9] overflow-hidden rounded-xl bg-muted sm:block">
-                                            <ImageWithFallback
-                                                src={movie.backdrop || movie.poster}
-                                                alt=""
-                                                className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/movie:scale-[1.025]"
-                                            />
-                                        </div>
                                     </div>
 
                                     <div className="feed-review-text">

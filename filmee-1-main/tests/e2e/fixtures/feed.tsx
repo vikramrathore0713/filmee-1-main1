@@ -4,14 +4,35 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { CalendarDays, Projector } from 'lucide-react';
-import { GlassFeedCard } from '../../../components/GlassFeedCard';
-import { GlassHeader } from '../../../components/GlassHeader';
-import { LiquidNavigation } from '../../../components/LiquidNavigation';
+import { FeedPost } from '../../../components/FeedPost';
+import { AppHeader } from '../../../components/AppHeader';
+import { BottomNavigation } from '../../../components/BottomNavigation';
+import { LiquidCarousel } from '../../../components/LiquidCarousel';
 import { FeedSkeleton } from '../../../components/FeedSkeleton';
 import { Button } from '../../../components/ui';
 import '../../../src/index.css';
 
 const avatar = (seed: string) => `https://api.dicebear.com/7.x/thumbs/svg?seed=${seed}`;
+const trending = [
+    {
+        id: '27205',
+        title: 'Inception',
+        year: 2010,
+        rating: 8.4,
+        poster: 'https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
+        media_type: 'movie',
+        filmeeReviewCount: 28,
+    },
+    {
+        id: '157336',
+        title: 'Interstellar',
+        year: 2014,
+        rating: 8.7,
+        poster: 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
+        media_type: 'movie',
+        filmeeReviewCount: 41,
+    },
+];
 const samples = [
     {
         id: 'sample-endgame',
@@ -52,7 +73,7 @@ function SamplePost({ sample }: { sample: typeof samples[number] }) {
     const [isLiked, setIsLiked] = useState(false);
     const [isReposted, setIsReposted] = useState(false);
     const notify = (message: string) => document.getElementById('fixture-status')!.textContent = message;
-    return <GlassFeedCard
+    return <FeedPost
         {...sample}
         isLiked={isLiked}
         isRetweeted={isReposted}
@@ -71,20 +92,23 @@ function Preview() {
     const skeleton = new URLSearchParams(window.location.search).has('loading');
     return <MemoryRouter initialEntries={['/home']}>
         <div className="app-shell">
-            <GlassHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} actionButton={<>
-                <Button size="icon" variant="ghost" aria-label="Open Theatrical Experience"><Projector className="h-5 w-5" /></Button>
-                <Button size="icon" variant="ghost" aria-label="View upcoming releases"><CalendarDays className="h-5 w-5" /></Button>
+            <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} actionButton={<>
+                <Button size="icon" variant="ghost" className="home-header-action rounded-full" aria-label="Open Theatrical Experience"><Projector className="h-5 w-5" /></Button>
+                <Button size="icon" variant="ghost" className="home-header-action rounded-full" aria-label="View upcoming releases"><CalendarDays className="h-5 w-5" /></Button>
             </>} />
-            <main className="mx-auto max-w-[46rem] px-4 pb-[var(--app-content-bottom)] pt-4 sm:px-7">
+            <main className="mx-auto max-w-[46rem] px-4 pb-[var(--app-content-bottom)] pt-4 sm:px-7 sm:pt-6">
+                <section aria-label="Trending films" className="mb-4 sm:mb-5">
+                    <LiquidCarousel movies={trending} showTrendingLabel />
+                </section>
                 <section aria-label="Latest activity" className="-mx-4 border-t border-border/60 sm:mx-0">
                     <div className="feed-section-heading flex min-h-11 items-center justify-between border-b border-border/60">
-                        <h1 className="text-sm font-bold">Latest activity</h1>
+                        <h2 className="text-sm font-bold">Latest activity</h2>
                         <span className="text-xs text-muted-foreground">Reviews and Dialogs</span>
                     </div>
                     {skeleton ? <FeedSkeleton /> : samples.map(sample => <SamplePost key={sample.id} sample={sample} />)}
                 </section>
             </main>
-            <LiquidNavigation />
+            <BottomNavigation />
             <output id="fixture-status" role="status" aria-live="polite" className="sr-only" />
         </div>
     </MemoryRouter>;

@@ -64,6 +64,9 @@
     --z-modal-backdrop: 900;
     --z-modal: 910;
     --z-toast: 1100;
+    --filmee-poster-radius: 0.7rem;
+    --filmee-motion-fast: 140ms;
+    --filmee-motion-medium: 220ms;
     --background: #f4f0e8;
     --foreground: #1d1a20;
     --card: #fffaf0;
@@ -621,7 +624,7 @@
   }
 
   .pressable {
-    transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 140ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    transition: transform var(--filmee-motion-fast) cubic-bezier(0.2, 0.8, 0.2, 1), filter var(--filmee-motion-fast) ease, background-color var(--filmee-motion-fast) ease, color var(--filmee-motion-fast) ease, border-color var(--filmee-motion-fast) ease, box-shadow var(--filmee-motion-fast) ease;
   }
 
   .pressable:active {
@@ -963,6 +966,17 @@
 .app-shell nav[aria-label="Primary navigation"] > div {
   padding-right: max(0.25rem, var(--safe-area-right));
   padding-left: max(0.25rem, var(--safe-area-left));
+}
+
+.home-header-action {
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--surface) 76%, transparent) !important;
+}
+
+.home-header-action:hover {
+  border-color: color-mix(in srgb, var(--foreground) 16%, var(--border)) !important;
+  background: var(--muted) !important;
+  color: var(--foreground) !important;
 }
 
 /* Integrated matte dock: the active line carries hierarchy without icon bubbles. */

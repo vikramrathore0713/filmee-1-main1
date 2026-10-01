@@ -123,7 +123,7 @@ export function GlassHeader({
 
     return (
         <header className={`${compact ? 'home-feed-header ' : ''}sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl`}>
-            <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:min-h-16 lg:px-8">
+            <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:min-h-16 ${compact ? 'max-w-[46rem] lg:px-7' : 'max-w-6xl lg:px-8'}`}>
                 <button
                     type="button"
                     onClick={() => navigate("/home")}

@@ -91,6 +91,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                 </span>
                 {navItems.map((item) => {
                     const Icon = item.icon;
+                    const isCreate = item.path === '/compose';
                     const isActive = item.path === '/profile'
                         ? location.pathname === '/profile' || location.pathname.startsWith('/profile/')
                         : location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
@@ -109,7 +110,10 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                             aria-current={isActive ? "page" : undefined}
                             onClick={() => handleNavigation(item)}
                         >
-                            <span className={`relative grid h-8 w-10 place-items-center transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
+                            {isActive && !isCreate && (
+                                <span className="absolute inset-x-[28%] top-0 h-0.5 rounded-full bg-primary lg:inset-y-[22%] lg:left-0 lg:right-auto lg:h-auto lg:w-0.5" aria-hidden="true" />
+                            )}
+                            <span className={`relative grid h-8 w-10 place-items-center rounded-[10px] transition-[transform,background-color,color,box-shadow] duration-150 ${isCreate ? 'bg-primary text-primary-foreground shadow-[0_7px_18px_color-mix(in_srgb,var(--primary)_22%,transparent)] group-hover:bg-primary/90' : ''} ${isCreate && isActive ? 'ring-2 ring-primary/55 ring-offset-2 ring-offset-background' : ''} ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
                                 <Icon className="h-[1.5rem] w-[1.5rem]" active={isActive} aria-hidden="true" />
                                 {!!item.badge && (
                                     <span
@@ -120,7 +124,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                                     </span>
                                 )}
                             </span>
-                            <span className={`relative max-w-full truncate px-0.5 text-[10px] leading-none tracking-[-0.01em] transition-colors sm:text-[11px] lg:sr-only ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'}`}>
+                            <span className={`relative px-0.5 text-[10px] leading-none tracking-[-0.025em] transition-colors sm:text-[11px] lg:sr-only ${item.path === '/notifications' ? 'max-w-none scale-x-90 tracking-[-0.055em]' : 'max-w-full truncate'} ${isActive ? 'font-extrabold text-foreground' : 'font-semibold'}`}>
                                 {item.label}
                             </span>
                         </button>

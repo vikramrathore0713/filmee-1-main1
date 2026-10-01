@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
-import { LiquidNavigation } from './LiquidNavigation';
+import { BottomNavigation } from './BottomNavigation';
 import { mockDb } from '../mockDb';
 import { ReleaseNotificationModal } from './ReleaseNotificationModal';
 import { Movie } from '../types';
@@ -217,7 +217,7 @@ export const Layout = () => {
             >
                 <Outlet key={outletVersion} />
             </div>
-            {showNavigation && <LiquidNavigation />}
+            {showNavigation && <BottomNavigation />}
 
             {releaseNotificationMovie && (
                 <ReleaseNotificationModal

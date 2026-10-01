@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GlassFeedCard } from './GlassFeedCard';
+import { FeedPost } from './FeedPost';
 import { mockDb } from '../mockDb';
 import type { Dialog, FeedItem, Review } from '../types';
 import { getBadgeTier } from '../utils/badgeUtils';
@@ -69,7 +69,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
         const dialog = post as Dialog;
         const username = dialog.username || dialog.user.toLowerCase().replace(/\s+/g, '');
         return (
-            <GlassFeedCard
+            <FeedPost
                 id={dialog.id}
                 user={{ name: dialog.user, username, avatar: dialog.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(username)}`, verificationBadge: badge }}
                 content={dialog.text}
@@ -100,7 +100,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
     if (item.type !== 'review_real') return null;
     const review = post as Review;
     return (
-        <GlassFeedCard
+        <FeedPost
             id={review.id}
             user={{ name: review.userDisplayName, username: review.userUsername, avatar: review.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(review.userUsername)}`, verificationBadge: badge }}
             content={review.text}

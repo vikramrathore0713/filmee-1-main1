@@ -89,6 +89,10 @@
     margin-bottom: var(--feed-space-md);
   }
 
+  .feed-movie-link {
+    min-height: calc(var(--feed-poster-width) * 1.5);
+  }
+
   .feed-movie-title {
     color: var(--foreground);
     font-size: var(--feed-title-size);
@@ -194,6 +198,7 @@
       --feed-title-size: 20px;
       --feed-body-size: 17px;
       --feed-identity-gap: 12px;
+      --feed-poster-width: 72px;
     }
 
     .feed-post-inner {
@@ -203,10 +208,6 @@
     .feed-post-body,
     .feed-actions {
       margin-left: calc(var(--feed-avatar-target-size) + var(--feed-identity-gap));
-    }
-
-    .feed-movie-link {
-      margin-bottom: var(--feed-space-md);
     }
 
     .feed-section-heading {

@@ -3,7 +3,7 @@ import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
 import { Button } from "../components/ui";
-import { GlassHeader } from "../components/GlassHeader";
+import { AppHeader } from "../components/AppHeader";
 import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
 import { FeedSkeleton } from "../components/FeedSkeleton";
@@ -711,7 +711,7 @@ export default function Home() {
 
   return (
     <div className="relative min-h-dvh bg-background pb-36 text-foreground">
-      <GlassHeader
+      <AppHeader
         compact
         searchPresentation="collapsible"
         searchQuery={searchQuery}
@@ -728,6 +728,7 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon"
+              className="home-header-action rounded-full"
               aria-label="Open Theatrical Experience"
               title="Theatrical Experience"
               onClick={() => navigate('/experience')}
@@ -737,6 +738,7 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon"
+              className="home-header-action rounded-full"
               aria-label="View upcoming releases"
               title="Upcoming releases"
               onClick={() => setIsUpcomingOpen(true)}

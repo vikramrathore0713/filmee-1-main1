@@ -100,12 +100,12 @@ describe("GlassFeedCard spoiler and action behavior", () => {
 
     await user.click(screen.getByRole("heading", { name: baseProps.movie?.title }));
     await user.click(screen.getByText("Recommended"));
-    await user.click(document.querySelector('img[src="backdrop.jpg"]')!);
+    await user.click(document.querySelector('img[src="poster.jpg"]')!);
     await user.click(screen.getByText(baseProps.content));
     fireEvent.click(screen.getByRole('article'));
 
-    expect(onOpen).toHaveBeenCalledTimes(3);
-    expect(onMovieClick).toHaveBeenCalledTimes(3);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(onMovieClick).toHaveBeenCalledTimes(4);
   });
 
   it("keeps prediction reveal language distinct from a regular spoiler", async () => {
