@@ -1,6 +1,6 @@
 // Isolated component fixture: sample data and local callbacks, no social writes.
 // This HTML is a Vite test entry, not a production route or build entry.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { CalendarDays } from 'lucide-react';
@@ -8,6 +8,8 @@ import { FeedPost } from '../../../components/FeedPost';
 import { AppHeader } from '../../../components/AppHeader';
 import { BottomNavigation } from '../../../components/BottomNavigation';
 import { HomeNowStage } from '../../../components/HomeNowStage';
+import type { CarouselMovie } from '../../../components/LiquidCarousel';
+import { fetchTrendingMovies } from '../../../services/trendingMovieService';
 import { FeedSkeleton } from '../../../components/FeedSkeleton';
 import '../../../src/index.css';
 
@@ -91,6 +93,17 @@ function SamplePost({ sample }: { sample: typeof samples[number] }) {
 
 function Preview() {
     const [query, setQuery] = useState('');
+    const liveTrending = new URLSearchParams(window.location.search).has('live-trending');
+    const [stageMovies, setStageMovies] = useState<CarouselMovie[]>(liveTrending ? [] : trending);
+    const [stageLoading, setStageLoading] = useState(liveTrending);
+    useEffect(() => {
+        if (!liveTrending) return;
+        const controller = new AbortController();
+        fetchTrendingMovies(controller.signal).then(setStageMovies).catch(() => undefined).finally(() => {
+            if (!controller.signal.aborted) setStageLoading(false);
+        });
+        return () => controller.abort();
+    }, [liveTrending]);
     const skeleton = new URLSearchParams(window.location.search).has('loading');
     const showVerdicts = new URLSearchParams(window.location.search).has('verdicts');
     const previewSamples = showVerdicts ? [1, 2, 3, 4].map(rating => ({
@@ -104,7 +117,7 @@ function Preview() {
                 <button type="button" className="home-header-action grid h-11 w-11 place-items-center rounded-md" aria-label="View upcoming releases"><CalendarDays className="h-5 w-5" /></button>
             </>} />
             <main className="home-layout mx-auto max-w-[74rem] pb-[var(--app-content-bottom)]">
-                <HomeNowStage movies={trending} onExperienceClick={() => undefined} />
+                <HomeNowStage movies={stageMovies} isLoading={stageLoading} onExperienceClick={() => undefined} />
                 <section aria-label="From your community" className="home-stream mx-auto max-w-[46rem]">
                     <div className="home-stream-heading">
                         <h2>From your community</h2>

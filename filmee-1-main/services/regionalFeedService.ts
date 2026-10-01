@@ -15,6 +15,7 @@ export interface TMDBFeedResult {
   vote_average?: number | null;
   adult?: boolean;
   origin_country?: string[];
+  original_language?: string;
 }
 
 export interface TMDBFeedPage {

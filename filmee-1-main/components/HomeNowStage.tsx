@@ -15,9 +15,16 @@ interface HomeNowStageProps {
 }
 
 const movieScore = (rating?: number) => {
-    if (!rating || rating <= 0) return null;
-    return Math.round(rating <= 10 ? rating * 10 : rating);
+    if (!rating || !Number.isFinite(rating) || rating <= 0) return null;
+    return Math.min(100, Math.round(rating <= 10 ? rating * 10 : rating));
 };
+
+const releaseFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const releaseLabel = (movie: CarouselMovie) => movie.releaseDate
+    ? releaseFormatter.format(new Date(`${movie.releaseDate}T00:00:00Z`))
+    : null;
+const movieLabel = (movie: CarouselMovie, rank: number) =>
+    `Open ${movie.title}, ranked number ${rank}${movie.isUpcoming ? `, upcoming, releases ${releaseLabel(movie)}` : ''}`;
 
 export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceClick }: HomeNowStageProps) {
     const navigate = useNavigate();
@@ -75,7 +82,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
         );
     }
 
-    const score = movieScore(spotlight.rating);
+    const score = spotlight.isUpcoming ? null : movieScore(spotlight.rating);
 
     return (
         <section className="home-now-stage" aria-labelledby="filmee-now-heading">
@@ -97,7 +104,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                     className="home-now-spotlight group"
                     onClick={() => openMovie(spotlight)}
                     whileTap={reduceMotion ? undefined : { scale: 0.988 }}
-                    aria-label={`Open ${spotlight.title}, ranked number 1`}
+                    aria-label={movieLabel(spotlight, 1)}
                 >
                     <ImageWithFallback
                         src={spotlight.backdrop || spotlight.poster}
@@ -119,13 +126,17 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                     />
                     <span className="home-now-spotlight-copy">
                         <span className="home-now-meta-row">
-                            <span>Trending now</span>
-                            {score && <span className="home-now-score"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{score}</span>}
+                            <span>{spotlight.isUpcoming ? 'Upcoming' : 'Trending now'}</span>
+                            {score !== null && <span className="home-now-score"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{score}%</span>}
                         </span>
                         <span className="home-now-title">{spotlight.title}</span>
                         <span className="home-now-supporting">
-                            {spotlight.year || 'New'}
-                            {spotlight.filmeeReviewCount ? ` · ${spotlight.filmeeReviewCount} FILMEE ${spotlight.filmeeReviewCount === 1 ? 'review' : 'reviews'}` : ' · People are talking'}
+                            {spotlight.isUpcoming ? <>
+                                Releases <time dateTime={spotlight.releaseDate}>{releaseLabel(spotlight)}</time>
+                            </> : <>
+                                {spotlight.year || 'New'}
+                                {spotlight.filmeeReviewCount ? ` · ${spotlight.filmeeReviewCount} FILMEE ${spotlight.filmeeReviewCount === 1 ? 'review' : 'reviews'}` : ' · People are talking'}
+                            </>}
                         </span>
                     </span>
                     <span className="home-now-open" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
@@ -133,7 +144,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
 
                 {ranked.map((movie, index) => {
                     const rank = index + 2;
-                    const rankedScore = movieScore(movie.rating);
+                    const rankedScore = movie.isUpcoming ? null : movieScore(movie.rating);
                     return (
                         <motion.button
                             key={movie.id}
@@ -142,7 +153,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                             className="home-now-ranked group"
                             onClick={() => openMovie(movie)}
                             whileTap={reduceMotion ? undefined : { scale: 0.975 }}
-                            aria-label={`Open ${movie.title}, ranked number ${rank}`}
+                            aria-label={movieLabel(movie, rank)}
                         >
                             <FilmPoster
                                 src={movie.poster}
@@ -154,9 +165,14 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                             />
                             <span className="home-now-ranked-number" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
                             <span className="home-now-ranked-title">{movie.title}</span>
-                            <span className="home-now-ranked-meta">
-                                {movie.year || 'New'}
-                                {rankedScore ? <><span aria-hidden="true">·</span><span>{rankedScore}</span></> : null}
+                            <span className={`home-now-ranked-meta ${movie.isUpcoming ? 'home-now-ranked-meta--upcoming' : ''}`}>
+                                {movie.isUpcoming ? <>
+                                    <span className="home-now-upcoming-label">Upcoming</span>
+                                    <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
+                                </> : <>
+                                    {movie.year || 'New'}
+                                    {rankedScore !== null ? <><span aria-hidden="true">·</span><span>{rankedScore}%</span></> : null}
+                                </>}
                             </span>
                         </motion.button>
                     );

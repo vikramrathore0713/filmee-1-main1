@@ -13,6 +13,7 @@ export interface CarouselMovie {
     poster?: string;
     backdrop?: string;
     releaseDate?: string;
+    isUpcoming?: boolean;
     media_type?: string;
     filmeeReviewCount?: number;
     filmeeReviewerAvatars?: string[];

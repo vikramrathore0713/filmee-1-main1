@@ -229,6 +229,15 @@
     font-weight: 600;
   }
 
+  .home-now-ranked-meta--upcoming {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .home-now-upcoming-label {
+    color: #c8b7ed;
+  }
+
   .home-now-unavailable {
     display: flex;
     min-height: 9rem;

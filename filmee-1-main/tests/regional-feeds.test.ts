@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchTMDBMock = vi.hoisted(() => vi.fn());
 vi.mock("../services/tmdbService", () => ({ fetchTMDB: fetchTMDBMock }));
@@ -11,6 +11,7 @@ function titles(start: number, count: number, mediaType: "movie" | "tv" = "movie
   return Array.from({ length: count }, (_, index) => ({
     id: start + index,
     media_type: mediaType,
+    original_language: "en",
     ...(mediaType === "movie" ? { title: `Film ${start + index}` } : { name: `Series ${start + index}` }),
     poster_path: `/${start + index}.jpg`,
     backdrop_path: `/${start + index}-backdrop.jpg`,
@@ -21,7 +22,11 @@ function titles(start: number, count: number, mediaType: "movie" | "tv" = "movie
 
 beforeEach(() => {
   fetchTMDBMock.mockReset();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-01T12:00:00Z'));
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("regional feed blending", () => {
   it("alternates sources, counts overlaps as Indian, and preserves trending priority", () => {
@@ -101,6 +106,82 @@ describe("home trending feed", () => {
   it("returns an empty feed when all sources are unavailable", async () => {
     fetchTMDBMock.mockRejectedValue(new Error("offline"));
     expect(await fetchTrendingMovies()).toEqual([]);
+  });
+
+  it("excludes older years, invalid dates, undated films and releases more than seven days away", () => {
+    const now = new Date('2026-10-01T12:00:00Z');
+    const dated = (id: number, release_date: string, vote_average = 8) => ({ ...titles(id, 1)[0], release_date, vote_average });
+    const movies = normalizeTrendingMovies([
+      dated(1, '2026-09-30'), dated(2, '2021-10-01'), dated(3, '2025-12-31'),
+      dated(4, '2027-01-01'), dated(5, '2026-10-02', 0), dated(6, '2026-10-08', 0),
+      dated(7, '2026-10-09'), dated(8, ''), dated(9, '2026-02-30'),
+      dated(10, '2026-10-01', 0), dated(11, '2026-10-01', 7.1),
+    ], now);
+    expect(movies.map(movie => movie.id)).toEqual(['1', '5', '6', '11']);
+    expect(movies[1]).toMatchObject({ isUpcoming: true, releaseDate: '2026-10-02', year: 2026 });
+    expect(movies[1].rating).toBeUndefined();
+    expect(movies[3]).toMatchObject({ isUpcoming: false, rating: 7.1 });
+  });
+
+  it("never shows early premiere ratings as scores for an upcoming film", () => {
+    const [movie] = normalizeTrendingMovies([{ ...titles(1, 1)[0], release_date: '2026-10-02', vote_average: 9.6 }], new Date('2026-10-01'));
+    expect(movie.isUpcoming).toBe(true);
+    expect(movie.rating).toBeUndefined();
+  });
+
+  it("keeps the current year strict at New Year and rolls it forward automatically", () => {
+    const results = [{ ...titles(1, 1)[0], release_date: '2026-12-31' }, { ...titles(2, 1)[0], release_date: '2027-01-01' }];
+    expect(normalizeTrendingMovies(results, new Date('2026-12-31')).map(movie => movie.id)).toEqual(['1']);
+    expect(normalizeTrendingMovies(results, new Date('2027-01-01')).map(movie => movie.id)).toEqual(['2']);
+  });
+
+  it("keeps India/Hollywood balanced and includes one popular weekly release per region in the visible six", async () => {
+    fetchTMDBMock.mockImplementation(async (endpoint: string, params: Record<string, string>) => {
+      if (endpoint.startsWith('/trending')) return { results: [
+        ...titles(1, 20),
+        { ...titles(999, 1)[0], original_language: 'ja', origin_country: ['JP'] },
+      ] };
+      const indian = params.with_origin_country === 'IN';
+      if (params['primary_release_date.gte'] === '2026-10-02') return { results: [{
+        ...titles(indian ? 500 : 600, 1)[0],
+        release_date: indian ? '2026-10-03' : '2026-10-04', vote_average: 0,
+      }] };
+      return { results: titles(indian ? 100 : 1, 20) };
+    });
+    const movies = await fetchTrendingMovies(undefined, new Date('2026-10-01'));
+    expect(movies.slice(0, 6).map(movie => movie.id)).toEqual(['100', '1', '101', '2', '500', '600']);
+    expect(movies.filter(movie => movie.isUpcoming)).toHaveLength(2);
+    expect(movies.filter(movie => Number(movie.id) >= 100 && Number(movie.id) < 600)).toHaveLength(5);
+    expect(movies).toHaveLength(10);
+    expect(movies.map(movie => movie.id)).not.toContain('999');
+    expect(fetchTMDBMock).toHaveBeenCalledWith('/discover/movie', expect.objectContaining({
+      with_origin_country: 'IN', 'primary_release_date.gte': '2026-01-01', 'primary_release_date.lte': '2026-10-01',
+    }), undefined);
+    expect(fetchTMDBMock).toHaveBeenCalledWith('/discover/movie', expect.objectContaining({
+      with_origin_country: 'US', with_original_language: 'en', sort_by: 'popularity.desc',
+      'primary_release_date.gte': '2026-10-02', 'primary_release_date.lte': '2026-10-08',
+    }), undefined);
+  });
+
+  it("filters old films even from weekly and discovery fallbacks", async () => {
+    fetchTMDBMock.mockImplementation(async (endpoint: string, params: Record<string, string>) => ({ results: [
+      { ...titles(999, 1)[0], release_date: '2021-09-01' },
+      ...(endpoint === '/discover/movie' && params.with_origin_country === 'US' && params['primary_release_date.gte'] === '2026-01-01'
+        ? titles(1, 20) : []),
+    ] }));
+    const movies = await fetchTrendingMovies(undefined, new Date('2026-10-01'));
+    expect(movies).toHaveLength(10);
+    expect(movies.every(movie => movie.year === 2026 && !movie.isUpcoming)).toBe(true);
+    expect(movies.map(movie => movie.id)).not.toContain('999');
+  });
+
+  it("does not publish partially loaded trends after cancellation", async () => {
+    fetchTMDBMock.mockResolvedValue({ results: titles(1, 20) });
+    const controller = new AbortController();
+    const request = fetchTrendingMovies(controller.signal);
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchTMDBMock.mock.calls.every(call => call[2] === controller.signal)).toBe(true);
   });
 });
 
