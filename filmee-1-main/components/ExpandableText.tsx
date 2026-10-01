@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useLayoutEffect, useRef, useId } from 'react';
 import { MentionText } from './MentionText';
 import { MovieTag } from '../types';
 
@@ -7,6 +7,66 @@ interface ExpandableTextProps {
     movieTags?: MovieTag[];
     wordLimit?: number;
     className?: string;
+    lineLimit?: number;
+}
+
+function LineClampedText({ text, movieTags, lineLimit = 6, className = '' }: ExpandableTextProps) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [measurements, setMeasurements] = useState({ full: 0, collapsed: 0, overflows: false });
+    const contentRef = useRef<HTMLSpanElement>(null);
+    const contentId = useId();
+
+    useLayoutEffect(() => {
+        const content = contentRef.current;
+        if (!content) return;
+        const measure = () => {
+            const lineHeight = Number.parseFloat(window.getComputedStyle(content).lineHeight) || 28;
+            const collapsed = lineHeight * lineLimit;
+            const full = content.scrollHeight;
+            setMeasurements(previous => previous.full === full && previous.collapsed === collapsed
+                ? previous
+                : { full, collapsed, overflows: full > collapsed + 1 });
+        };
+        setIsExpanded(false);
+        measure();
+        // Only observe the text area, not the feed or scroll position.
+        const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined;
+        observer?.observe(content);
+        window.addEventListener('resize', measure);
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener('resize', measure);
+        };
+    }, [text, lineLimit]);
+
+    return (
+        <span className={`feed-expandable block ${className}`}>
+            <span
+                id={contentId}
+                ref={contentRef}
+                className="block overflow-hidden motion-safe:transition-[max-height] motion-safe:duration-150 motion-safe:ease-out"
+                style={{ maxHeight: isExpanded
+                    ? measurements.full
+                    : measurements.collapsed || `${lineLimit}lh` }}
+            >
+                <MentionText text={text} movieTags={movieTags} />
+            </span>
+            {measurements.overflows && (
+                <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-controls={contentId}
+                    onClick={event => {
+                        event.stopPropagation();
+                        setIsExpanded(expanded => !expanded);
+                    }}
+                    className="pressable -my-1 inline-flex min-h-11 items-center rounded-md pr-2 text-[15px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    {isExpanded ? 'Show less' : 'Show more'}
+                </button>
+            )}
+        </span>
+    );
 }
 
 /**
@@ -14,6 +74,15 @@ interface ExpandableTextProps {
  * The toggle is styled inline with the text - same font, same size, just blue color.
  */
 export function ExpandableText({
+    lineLimit,
+    ...props
+}: ExpandableTextProps) {
+    return lineLimit
+        ? <LineClampedText {...props} lineLimit={lineLimit} />
+        : <WordClampedText {...props} />;
+}
+
+function WordClampedText({
     text,
     movieTags = [],
     wordLimit = 100,

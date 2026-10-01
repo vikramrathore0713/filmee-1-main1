@@ -22,9 +22,10 @@ export function VerdictTag({ rating, variant = 'feed' }: VerdictTagProps) {
                     : 'h-7 pl-3 pr-2.5 text-[10px] tracking-[0.075em] text-foreground'
             }`}
             style={{
-                background: `linear-gradient(90deg, ${verdict.accent}1f 0%, ${verdict.accent}0b 68%, transparent 100%)`,
-                borderColor: `${verdict.accent}4a`,
-            }}
+                '--verdict-accent': verdict.accent,
+                background: `var(--feed-verdict-background, linear-gradient(90deg, ${verdict.accent}1f 0%, ${verdict.accent}0b 68%, transparent 100%))`,
+                borderColor: `var(--feed-verdict-border, ${verdict.accent}4a)`,
+            } as React.CSSProperties}
         >
             <span
                 className="absolute inset-y-1 left-1 w-0.5 rounded-full"

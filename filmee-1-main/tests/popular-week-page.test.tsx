@@ -6,8 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import VideosPage from "../pages/Videos";
 import type { PopularWeekTitle } from "../services/popularWeekService";
 
-const { fetchPopularWeekMock } = vi.hoisted(() => ({
+const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock } = vi.hoisted(() => ({
   fetchPopularWeekMock: vi.fn(),
+  fetchUpcomingPopularMoviesMock: vi.fn(),
+}));
+
+vi.mock("../services/upcomingPopularService", () => ({
+  fetchUpcomingPopularMovies: fetchUpcomingPopularMoviesMock,
 }));
 
 vi.mock("../services/popularWeekService", async (importOriginal) => {
@@ -43,6 +48,11 @@ const popularTitles: PopularWeekTitle[] = [
   },
 ];
 
+const upcomingTitles: PopularWeekTitle[] = [{
+  id: 303, mediaType: "movie", title: "Upcoming Film", posterPath: "/upcoming.jpg",
+  year: "2026", releaseDate: "2026-11-20", score: null, rank: 1,
+}];
+
 function LocationProbe() {
   return <output aria-label="Current route">{useLocation().pathname}</output>;
 }
@@ -60,6 +70,8 @@ describe("Popular week page", () => {
   beforeEach(() => {
     fetchPopularWeekMock.mockReset();
     fetchPopularWeekMock.mockResolvedValue(popularTitles);
+    fetchUpcomingPopularMoviesMock.mockReset();
+    fetchUpcomingPopularMoviesMock.mockResolvedValue(upcomingTitles);
   });
 
   it("renders a compact mixed-media grid with percentage scores and no visible page title", async () => {
@@ -118,5 +130,71 @@ describe("Popular week page", () => {
 
     await waitFor(() => expect(fetchPopularWeekMock).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Popular Film")).toBeInTheDocument();
+  });
+
+  it("loads Upcoming on demand, shows release dates, and keeps the existing filters cached", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Popular Film");
+    expect(fetchUpcomingPopularMoviesMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upcoming" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Next 3 months")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Popular upcoming movies in the next three months" })).toBeInTheDocument();
+    expect(document.querySelector('time[datetime="2026-11-20"]')).toHaveTextContent(/Nov.*20.*2026/);
+    expect(screen.queryByText("Popular Film")).not.toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Popular Film")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(screen.getByText("Upcoming Film")).toBeInTheDocument();
+    expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(1);
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Open Upcoming Film, movie details" }));
+    expect(screen.getByLabelText("Current route")).toHaveTextContent("/movie/303");
+  });
+
+  it("retries Upcoming independently of the weekly feed", async () => {
+    const user = userEvent.setup();
+    fetchUpcomingPopularMoviesMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(upcomingTitles);
+    renderPage();
+    await screen.findByText("Popular Film");
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(await screen.findByText("Upcoming movies could not be loaded right now.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
+    expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(2);
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the upcoming empty state without hiding the existing weekly feed", async () => {
+    const user = userEvent.setup();
+    fetchUpcomingPopularMoviesMock.mockResolvedValue([]);
+    renderPage();
+    await screen.findByText("Popular Film");
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(await screen.findByText("No upcoming movies to show")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Movies" }));
+    expect(screen.getByText("Popular Film")).toBeInTheDocument();
+  });
+
+  it("cancels an unfinished Upcoming request when switching filters and reloads on return", async () => {
+    const user = userEvent.setup();
+    let finishRequest!: (titles: PopularWeekTitle[]) => void;
+    fetchUpcomingPopularMoviesMock.mockImplementationOnce(() => new Promise((resolve) => { finishRequest = resolve; }));
+    renderPage();
+    await screen.findByText("Popular Film");
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    const signal = fetchUpcomingPopularMoviesMock.mock.calls[0][0] as AbortSignal;
+    expect(screen.getByRole("region")).toHaveAttribute("aria-busy", "true");
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(signal.aborted).toBe(true);
+    finishRequest(upcomingTitles);
+    await user.click(screen.getByRole("button", { name: "Upcoming" }));
+    expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
+    expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
 import { Button } from "../components/ui";
 import { GlassHeader } from "../components/GlassHeader";
 import { LiquidCarousel, type CarouselMovie } from "../components/LiquidCarousel";
-import { GlassFeedCard } from "../components/GlassFeedCard";
+import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
+import { FeedSkeleton } from "../components/FeedSkeleton";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { ReviewDialog } from "../components/ReviewDialog";
 import { TweetDetail } from "../components/TweetDetail";
@@ -17,13 +18,13 @@ import {
 import { UpcomingReleasesDialog } from "../components/UpcomingReleasesDialog";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { HomeTour } from "../components/HomeTour";
-import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
+import { mockDb } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
+import { fetchTrendingMovies } from "../services/trendingMovieService";
 import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
-import { getBadgeTier } from "../utils/badgeUtils";
 import {
   anchorViewerRepostCopies,
   applyFeedDiversity,
@@ -34,8 +35,6 @@ import {
 import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 import { shouldShowHomeTour } from "../utils/homeTour";
 
-const TRENDING_TARGET_COUNT = 10;
-const TRENDING_MINIMUM_COUNT = 5;
 const FEED_BATCH_SIZE = 20;
 
 const mergeFeedSource = <T extends { id: string; createdAt: string }>(current: T[], incoming: T[]): T[] => {
@@ -68,63 +67,6 @@ const buildHomeFeed = (
     String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || ''))
   ));
   return applyFeedDiversity(dedupeCanonicalFeedItems(sorted), 2);
-};
-
-const normalizeTrendingMovies = (results: unknown): CarouselMovie[] => {
-  if (!Array.isArray(results)) return [];
-
-  const seenIds = new Set<string>();
-  const movies: CarouselMovie[] = [];
-
-  for (const result of results) {
-    if (!result || typeof result !== "object") continue;
-
-    const movie = result as Record<string, unknown>;
-    const id = typeof movie.id === "number" || typeof movie.id === "string"
-      ? String(movie.id)
-      : "";
-    const title = typeof movie.title === "string" ? movie.title.trim() : "";
-    const posterPath = typeof movie.poster_path === "string" ? movie.poster_path : "";
-    const voteAverage = Number(movie.vote_average);
-
-    if (!id || !title || !posterPath || !Number.isFinite(voteAverage) || voteAverage <= 0 || seenIds.has(id)) {
-      continue;
-    }
-
-    const releaseDate = typeof movie.release_date === "string" ? movie.release_date : undefined;
-    const releaseYear = releaseDate ? Number.parseInt(releaseDate.slice(0, 4), 10) : undefined;
-    const backdropPath = typeof movie.backdrop_path === "string" ? movie.backdrop_path : "";
-
-    seenIds.add(id);
-    movies.push({
-      id,
-      title,
-      media_type: "movie",
-      rating: Number(voteAverage.toFixed(1)),
-      poster: `${TMDB_IMAGE_BASE}${posterPath}`,
-      backdrop: backdropPath ? `${TMDB_BACKDROP_BASE}${backdropPath}` : undefined,
-      year: releaseYear && Number.isFinite(releaseYear) ? releaseYear : undefined,
-      description: typeof movie.overview === "string" ? movie.overview : undefined,
-      releaseDate,
-    });
-
-    if (movies.length === TRENDING_TARGET_COUNT) break;
-  }
-
-  return movies;
-};
-
-const mergeTrendingMovies = (primary: CarouselMovie[], fallback: CarouselMovie[]): CarouselMovie[] => {
-  const seenIds = new Set<string>();
-
-  return [...primary, ...fallback]
-    .filter((movie) => {
-      const id = String(movie.id);
-      if (seenIds.has(id)) return false;
-      seenIds.add(id);
-      return true;
-    })
-    .slice(0, TRENDING_TARGET_COUNT);
 };
 
 export default function Home() {
@@ -662,34 +604,22 @@ export default function Home() {
     };
   }, [searchQuery]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setTrendingLoading(true);
     setTrendingError(false);
 
-    let dailyMovies: CarouselMovie[] = [];
-
     try {
-      const dailyData = await fetchTMDB("/trending/movie/day");
-      dailyMovies = normalizeTrendingMovies(dailyData?.results);
+      const currentTrends = await fetchTrendingMovies();
+      setTrending(currentTrends);
+      setTrendingError(currentTrends.length === 0);
     } catch (error) {
-      console.warn("Daily movie trends were unavailable; trying weekly trends.", error);
+      console.warn("Movie trends were unavailable.", error);
+      setTrending([]);
+      setTrendingError(true);
+    } finally {
+      setTrendingLoading(false);
     }
-
-    let weeklyMovies: CarouselMovie[] = [];
-    if (dailyMovies.length < TRENDING_MINIMUM_COUNT) {
-      try {
-        const weeklyData = await fetchTMDB("/trending/movie/week");
-        weeklyMovies = normalizeTrendingMovies(weeklyData?.results);
-      } catch (error) {
-        console.warn("Weekly movie trends were unavailable.", error);
-      }
-    }
-
-    const currentTrends = mergeTrendingMovies(dailyMovies, weeklyMovies);
-    setTrending(currentTrends);
-    setTrendingError(currentTrends.length === 0);
-    setTrendingLoading(false);
-  };
+  }, []);
 
   const retryFeed = () => {
     setError(false);
@@ -719,29 +649,43 @@ export default function Home() {
     setDialogToEdit(null);
   };
 
-  const handleDeleteDialog = async (id: string) => {
-    setDeleteConfirmation({
-      isOpen: true,
-      title: 'Delete post?',
-      message: 'This post and its conversation will be permanently removed.',
-      action: async () => {
-        await mockDb.deleteDialog(id);
-        loadData();
-      },
-    });
-  };
-
-  const handleDeleteReview = async (id: string) => {
-    setDeleteConfirmation({
-      isOpen: true,
-      title: 'Delete review?',
-      message: 'This review and its conversation will be permanently removed.',
-      action: async () => {
-        await mockDb.deleteReview(id);
-        loadData();
-      },
-    });
-  };
+  const handleFeedAction = useCallback((action: HomeFeedAction) => {
+    switch (action.type) {
+      case 'openDialog':
+        setSelectedTweet(action.post);
+        setIsTweetDetailOpen(true);
+        break;
+      case 'replyDialog':
+        setConversationTarget(conversationTargetFromDialog(action.post));
+        break;
+      case 'replyReview':
+        setConversationTarget(conversationTargetFromReview({ ...action.post, id: getCanonicalReviewId(action.post) }));
+        break;
+      case 'editDialog':
+        setDialogToEdit(action.post);
+        setIsComposeOpen(true);
+        break;
+      case 'editReview':
+        setReviewToEdit(action.post);
+        setIsReviewEditOpen(true);
+        break;
+      case 'deleteDialog':
+      case 'deleteReview': {
+        const isReview = action.type === 'deleteReview';
+        setDeleteConfirmation({
+          isOpen: true,
+          title: isReview ? 'Delete review?' : 'Delete post?',
+          message: `This ${isReview ? 'review' : 'post'} and its conversation will be permanently removed.`,
+          action: async () => {
+            if (isReview) await mockDb.deleteReview(action.post.id);
+            else await mockDb.deleteDialog(action.post.id);
+            loadData();
+          },
+        });
+        break;
+      }
+    }
+  }, [loadData]);
 
   const updateCommentCount = (contentType: ConversationContentType, contentId: string, delta: number) => {
     const updateCount = <T extends { id: string; comments?: number }>(item: T): T => (
@@ -768,6 +712,7 @@ export default function Home() {
   return (
     <div className="relative min-h-dvh bg-background pb-36 text-foreground">
       <GlassHeader
+        compact
         searchPresentation="collapsible"
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -827,10 +772,10 @@ export default function Home() {
           />
         </section>
 
-        <section aria-labelledby="latest-activity-heading" className="border-t border-border/60">
-          <div className="flex min-h-12 items-center justify-between border-b border-border/60 px-2">
+        <section aria-labelledby="latest-activity-heading" className="-mx-4 border-t border-border/60 sm:mx-0">
+          <div className="feed-section-heading flex min-h-11 items-center justify-between border-b border-border/60">
             <h2 id="latest-activity-heading" className="text-sm font-bold tracking-[-0.015em] text-foreground">Latest activity</h2>
-            <span className="text-[11px] font-medium text-muted-foreground">Reviews and Dialogs</span>
+            <span className="text-xs font-medium text-muted-foreground">Reviews and Dialogs</span>
           </div>
           {!isOnline && cachedSavedAt && feed.length > 0 && (
             <div className="border-b border-border/70 bg-muted/30 px-5 py-2 text-center text-xs font-semibold text-muted-foreground" role="status">
@@ -838,9 +783,7 @@ export default function Home() {
             </div>
           )}
           {loading ? (
-            <div className="divide-y divide-border/70">
-              {[1, 2, 3].map(i => <div key={i} className="h-52 animate-pulse bg-muted/20" />)}
-            </div>
+            <FeedSkeleton />
           ) : error ? (
             <div className="cinema-card border-red-500/20 bg-red-500/8 p-10 text-center">
               <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
@@ -861,120 +804,18 @@ export default function Home() {
                   </p>
                 </div>
               )}
-              {feed.slice(0, visibleFeedCount).map((item) => {
-                // Map FeedItem to GlassFeedCard props
-                let props: any = {};
-
-                if (item.type === 'dialog') {
-                  const d = item.payload as Dialog;
-                  // Calculate automatic badge based on review count
-                  const dialogUsername = d.username || d.user.toLowerCase().replace(/\s+/g, '');
-                  const dialogReviewCount = userReviewCounts[dialogUsername] || 0;
-                  const autoTier = getBadgeTier(dialogReviewCount);
-                  // Map tier to badge type
-                  const autoBadge = autoTier === 'beginner' ? 'bronze' : autoTier === 'movie-buff' ? 'silver' : autoTier === 'seasoned' ? 'gold' : null;
-                  // Blue tick is always manual and takes priority. Otherwise use auto OR stored (whichever exists)
-                  const storedBadge = d.userVerificationBadge;
-                  const finalBadge = storedBadge === 'blue' ? 'blue' : (autoBadge || storedBadge);
-
-                  props = {
-                    id: d.id,
-                    user: {
-                      name: d.user,
-                      username: dialogUsername,
-                      avatar: d.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${d.user.toLowerCase()}`,
-                      verificationBadge: finalBadge
-                    },
-                    content: d.text,
-                    timestamp: formatRelativeTime(d.createdAt),
-                    stats: {
-                      likes: d.likes || 0,
-                      retweets: d.reposts || 0,
-                      comments: d.comments || 0
-                    },
-                    image: d.imageUrl,
-                    videoUrl: d.videoUrl,
-                    videoStartTime: d.videoStartTime,
-                    videoEndTime: d.videoEndTime,
-                    movieTags: d.movieTags,
-                    isLiked: mockDb.currentUser?.id && d.likedBy?.includes(mockDb.currentUser.id),
-                    isRetweeted: mockDb.currentUser?.id && d.repostedBy?.includes(mockDb.currentUser.id),
-                    isRetweet: !!d.isRetweet,
-                    retweetedBy: d.isRetweet ? (d.retweetedByUsername && mockDb.currentUser?.username && d.retweetedByUsername === mockDb.currentUser.username ? "You" : d.retweetedBy) : undefined,
-                    // Prediction-specific props
-                    isPrediction: d.isPrediction,
-                    predictionMovie: d.predictionMovie,
-                    onLike: async () => await mockDb.toggleDialogLike(d.id),
-                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleDialogRepost(d.id, shouldRepost),
-                    onComment: () => setConversationTarget(conversationTargetFromDialog(d)),
-                    onUserClick: () => navigate(`/profile/${d.username || d.user.toLowerCase().replace(/\s+/g, '')}`),
-                    onEdit: !d.isRetweet && (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) && !d.isPrediction ? () => {
-                      setDialogToEdit(d);
-                      setIsComposeOpen(true);
-                    } : undefined,
-                    onDelete: !d.isRetweet && (mockDb.currentUser?.id === d.userId || (!d.userId && mockDb.currentUser?.username === d.username)) ? () => handleDeleteDialog(d.id) : undefined,
-                    onClick: () => {
-                      setSelectedTweet(d);
-                      setIsTweetDetailOpen(true);
-                    }
-                  };
-                } else if (item.type === 'review_real') {
-                  const r = item.payload as Review;
-                  // Calculate automatic badge based on review count
-                  const reviewCount = userReviewCounts[r.userUsername] || 0;
-                  const autoTier = getBadgeTier(reviewCount);
-                  // Map tier to badge type
-                  const autoBadge = autoTier === 'beginner' ? 'bronze' : autoTier === 'movie-buff' ? 'silver' : autoTier === 'seasoned' ? 'gold' : null;
-                  // Blue tick is always manual and takes priority. Otherwise use auto OR stored (whichever exists)
-                  const storedBadge = r.userVerificationBadge;
-                  const finalBadge = storedBadge === 'blue' ? 'blue' : (autoBadge || storedBadge);
-
-                  props = {
-                    id: r.id,
-                    user: {
-                      name: r.userDisplayName,
-                      username: r.userUsername,
-                      avatar: r.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${r.userUsername}`,
-                      verificationBadge: finalBadge
-                    },
-                    content: r.text,
-                    timestamp: formatRelativeTime(r.createdAt),
-                    stats: {
-                      likes: r.likes || 0,
-                      retweets: r.reposts || 0,
-                      comments: r.comments || 0
-                    },
-                    movie: {
-                      title: r.movieTitle,
-                      year: r.movieYear,
-                      rating: r.rating,
-                      poster: r.moviePoster,
-                      backdrop: r.movieBackdrop
-                    },
-                    shareReview: r,
-                    isLiked: mockDb.currentUser?.id && r.likedBy?.includes(mockDb.currentUser.id),
-                    isRetweeted: mockDb.currentUser?.id && r.repostedBy?.includes(mockDb.currentUser.id),
-                    isRetweet: !!r.isRetweet,
-                    isSpoiler: r.isSpoiler,
-                    retweetedBy: r.isRetweet ? (r.retweetedByUsername && mockDb.currentUser?.username && r.retweetedByUsername === mockDb.currentUser.username ? "You" : r.retweetedBy) : undefined,
-                    onLike: async () => await mockDb.toggleReviewLike(getCanonicalReviewId(r)),
-                    onRetweet: async (shouldRepost: boolean) => await mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost),
-                    onComment: () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) })),
-                    onUserClick: () => navigate(`/profile/${r.userUsername}`),
-                    onMovieClick: () => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`),
-                    onEdit: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => {
-                      setReviewToEdit(r);
-                      setIsReviewEditOpen(true);
-                    } : undefined,
-                    onDelete: !r.isRetweet && (mockDb.currentUser?.id === r.userId || (!r.userId && mockDb.currentUser?.username === r.userUsername)) ? () => handleDeleteReview(r.id) : undefined,
-                    onClick: () => navigate(getReviewPath(r))
-                  };
-                }
-
+              {feed.slice(0, visibleFeedCount).map(item => {
+                const username = item.type === 'dialog'
+                  ? (item.payload.username || item.payload.user.toLowerCase().replace(/\s+/g, ''))
+                  : item.payload.userUsername;
                 return (
-                  <GlassFeedCard
-                    key={item.id}
-                    {...props}
+                  <HomeFeedPost
+                    key={`${item.type}:${item.id}`}
+                    item={item}
+                    reviewCount={userReviewCounts[username] || 0}
+                    viewerId={user?.id}
+                    viewerUsername={user?.username}
+                    onAction={handleFeedAction}
                   />
                 );
               })}

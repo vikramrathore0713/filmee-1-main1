@@ -16,6 +16,12 @@ import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 import { showAppToast } from './NetworkProvider';
 
+const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const largeCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 });
+const formatCount = (count: number) => count >= 10_000
+    ? largeCount.format(count)
+    : count >= 1_000 ? compactCount.format(count) : count;
+
 interface GlassFeedCardProps {
     key?: any;
     id?: string; // Added id for reporting
@@ -96,15 +102,16 @@ export function GlassFeedCard({
     isPrediction,
     predictionMovie
 }: GlassFeedCardProps) {
-    const [isTall, setIsTall] = React.useState(false);
     const [isPlaying, setIsPlaying] = React.useState(false);
     const [isMuted, setIsMuted] = React.useState(true);
     const [isVideoModalOpen, setIsVideoModalOpen] = React.useState(false);
     const [isReportModalOpen, setIsReportModalOpen] = React.useState(false);
     const [isShareOpen, setIsShareOpen] = React.useState(false);
     const [isRevealed, setIsRevealed] = React.useState(false);
-    const [likeBurstKey, setLikeBurstKey] = React.useState(0);
     const [isLikePending, setIsLikePending] = React.useState(false);
+    const [displayIsLiked, setDisplayIsLiked] = React.useState(Boolean(isLiked));
+    const [displayLikes, setDisplayLikes] = React.useState(stats.likes);
+    const [likeError, setLikeError] = React.useState<string | null>(null);
     const [isRetweetPending, setIsRetweetPending] = React.useState(false);
     const [displayIsRetweeted, setDisplayIsRetweeted] = React.useState(Boolean(isRetweeted));
     const [displayRetweets, setDisplayRetweets] = React.useState(stats.retweets);
@@ -120,6 +127,12 @@ export function GlassFeedCard({
         : isRetweet && retweetedBy
             ? `${retweetedBy} reposted`
             : null;
+
+    React.useEffect(() => {
+        if (likePendingRef.current) return;
+        setDisplayIsLiked(Boolean(isLiked));
+        setDisplayLikes(stats.likes);
+    }, [isLiked, stats.likes]);
 
     React.useEffect(() => {
         if (retweetPendingRef.current) return;
@@ -206,31 +219,6 @@ export function GlassFeedCard({
         }
     };
 
-    const runPendingAction = (
-        action: (() => void | Promise<void>) | undefined,
-        pendingRef: React.MutableRefObject<boolean>,
-        setPending: React.Dispatch<React.SetStateAction<boolean>>,
-        actionName: 'like' | 'repost'
-    ) => {
-        if (!action || pendingRef.current) return false;
-
-        // The ref closes the same-tick gap before React applies the pending state.
-        pendingRef.current = true;
-        setPending(true);
-
-        void Promise.resolve()
-            .then(action)
-            .catch((error) => {
-                console.error(`Unable to update ${actionName}`, error);
-            })
-            .finally(() => {
-                pendingRef.current = false;
-                setPending(false);
-            });
-
-        return true;
-    };
-
     const handleRetweet = async () => {
         if (!onRetweet || retweetPendingRef.current) return;
 
@@ -257,12 +245,50 @@ export function GlassFeedCard({
         }
     };
 
-    const handleLike = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const handleLike = async (event: React.MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
-        const actionStarted = runPendingAction(onLike, likePendingRef, setIsLikePending, 'like');
+        if (!onLike || likePendingRef.current) return;
+        const previousIsLiked = displayIsLiked;
+        const previousLikes = displayLikes;
+        likePendingRef.current = true;
+        setIsLikePending(true);
+        setLikeError(null);
+        setDisplayIsLiked(!previousIsLiked);
+        setDisplayLikes(Math.max(0, previousLikes + (previousIsLiked ? -1 : 1)));
 
-        if (actionStarted && !isLiked && !shouldReduceMotion) {
-            setLikeBurstKey((current) => current + 1);
+        try {
+            await onLike();
+        } catch (error) {
+            console.error('Unable to update like', error);
+            setDisplayIsLiked(previousIsLiked);
+            setDisplayLikes(previousLikes);
+            setLikeError("Couldn't update like. Please try again.");
+        } finally {
+            likePendingRef.current = false;
+            setIsLikePending(false);
+        }
+    };
+
+    const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+        if (shareReview) {
+            setIsShareOpen(true);
+            return;
+        }
+        // Dialogs have no public detail route. Share the opinion without inventing one.
+        const text = isRegularSpoilerSealed || (isPrediction && !isRevealed)
+            ? `@${user.username} posted ${isPrediction ? 'a prediction' : 'a spoiler'} on Filmee.`
+            : `${content}\n\n— @${user.username} on Filmee`;
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: 'Filmee', text });
+            } else {
+                await navigator.clipboard.writeText(text);
+                showAppToast('Post copied to clipboard.', 'success');
+            }
+        } catch (error) {
+            if (error instanceof Error && error.name === 'AbortError') return;
+            showAppToast("Couldn't share this post. Please try again.", 'error');
         }
     };
 
@@ -270,14 +296,14 @@ export function GlassFeedCard({
         <>
             <article
                 data-feed-card
-                className={`relative border-b border-border/60 transition-colors duration-200 hover:bg-muted/[0.1] ${onClick ? 'cursor-pointer' : ''}`}
+                className={`feed-post relative border-b border-border/60 ${onClick ? 'cursor-pointer' : ''}`}
                 onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
             >
-                <div className="relative px-2 py-5 sm:px-3 sm:py-6">
+                <div className="feed-post-inner relative">
                     {/* Retweet Header */}
                     {repostAttribution && (
-                        <div className="mb-3 ml-12 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-green-500/80">
+                        <div className="feed-social-context flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
                             <Repeat2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{repostAttribution}</span>
                         </div>
@@ -285,7 +311,7 @@ export function GlassFeedCard({
 
                     {/* Prediction Context - Always visible */}
                     {isPrediction && predictionMovie && (
-                        <div className="mb-3 ml-12 flex flex-wrap items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-amber-500/90">
+                        <div className="feed-social-context flex flex-wrap items-center gap-2 text-amber-600 dark:text-amber-400">
                             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Prediction for <span className="text-amber-500">{predictionMovie.title}</span></span>
                             {isRevealed && (
@@ -297,45 +323,49 @@ export function GlassFeedCard({
                     )}
 
                     {/* Header Row - Never blurred */}
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3 overflow-hidden">
+                    <div className="feed-post-header flex items-start justify-between gap-2">
+                        <div className="feed-identity-rail flex min-w-0 flex-1 items-center">
                             {/* Avatar */}
                             <button
                                 type="button"
                                 aria-label={`View ${user.name}'s profile`}
-                                className={`pressable relative h-11 w-11 shrink-0 overflow-hidden rounded-full border bg-muted ${isPrediction ? 'border-amber-500/50' : 'border-border'}`}
+                                className="feed-avatar-target pressable relative shrink-0 rounded-full"
                                 onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
                             >
-                                <ImageWithFallback
-                                    src={user.avatar}
-                                    fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user.username || user.name)}`}
-                                    alt=""
-                                    className="h-full w-full object-cover"
-                                />
+                                <span className={`feed-avatar block overflow-hidden rounded-full border bg-muted ${isPrediction ? 'border-amber-500/50' : 'border-border'}`}>
+                                    <ImageWithFallback
+                                        src={user.avatar}
+                                        fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user.username || user.name)}`}
+                                        alt=""
+                                        width={40}
+                                        height={40}
+                                        sizes="40px"
+                                        className="h-full w-full object-cover"
+                                    />
+                                </span>
                             </button>
 
                             {/* User Info */}
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        className="pressable flex min-h-6 min-w-0 items-center truncate rounded-md text-left text-[14px] font-bold tracking-[-0.015em] text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-[15px]"
-                                        onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
-                                    >
-                                        {user.name}
-                                    </button>
-                                    <VerificationBadge type={user.verificationBadge} size={14} />
-                                </div>
-                                <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground/75">
-                                    <span className="truncate">@{user.username}</span>
+                            <button
+                                type="button"
+                                aria-label={`View @${user.username}'s profile`}
+                                className="feed-identity pressable flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
+                            >
+                                <span className="flex w-full min-w-0 items-center gap-1.5">
+                                    <span className="feed-username truncate">{user.name}</span>
+                                    <VerificationBadge type={user.verificationBadge} size={16} />
+                                </span>
+                                <span className="feed-metadata flex w-full min-w-0 items-center gap-1">
+                                    <span className="min-w-0 truncate">@{user.username}</span>
                                     <span aria-hidden="true">·</span>
-                                    <span className={`shrink-0 font-semibold ${isPrediction ? 'text-amber-500/85' : movie ? 'text-primary/85' : 'text-cinema-cyan/85'}`}>
+                                    <span className="shrink-0">
                                         {isPrediction ? 'Prediction' : movie ? 'Review' : 'Dialog'}
                                     </span>
                                     <span aria-hidden="true">·</span>
                                     <span className="shrink-0">{timestamp}</span>
-                                </div>
-                            </div>
+                                </span>
+                            </button>
                         </div>
 
                         {/* Dropdown Menu */}
@@ -349,7 +379,7 @@ export function GlassFeedCard({
                     </div>
 
                     {/* Content Body */}
-                    <div className="relative pl-14">
+                    <div className="feed-post-body relative">
                         {/* Prediction Spoiler Overlay - Cleaner */}
                         {isPrediction && !isRevealed && (
                             <button
@@ -416,38 +446,39 @@ export function GlassFeedCard({
                                 <div className="relative border-l-2 border-amber-500/45 py-1 pl-4">
                                     {/* Quote indicator line */}
                                     <div className="flex items-start gap-2">
-                                        <p className="whitespace-pre-wrap text-[15px] italic leading-6 text-foreground/90 sm:text-base sm:leading-7">
-                                            <ExpandableText text={content} movieTags={movieTags} wordLimit={55} />
-                                        </p>
+                                        <div className="feed-review-text italic">
+                                            <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
+                                        </div>
                                     </div>
                                 </div>
                             ) : movie ? (
                                 <div className="w-full">
                                     {/* Movie identity leads the review on every viewport. */}
-                                    <div className="group/movie mb-4 w-full rounded-xl">
-                                        <div className="flex min-h-[5rem] items-center gap-3 sm:mb-3 sm:min-h-0">
-                                            <button
-                                                type="button"
-                                                aria-label={`Open ${movie.title}`}
-                                                className="pressable poster-depth aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
-                                                onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
-                                            >
+                                    <div className="group/movie feed-movie-context">
+                                        <button
+                                            type="button"
+                                            aria-label={`Open ${movie.title}`}
+                                            className="feed-movie-link pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                            onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
+                                        >
+                                            <span className="feed-poster aspect-[2/3] shrink-0 overflow-hidden rounded-lg bg-muted sm:hidden">
                                                 <ImageWithFallback
                                                     src={movie.poster}
                                                     alt={`${movie.title} poster`}
                                                     className="h-full w-full object-cover"
+                                                    width={64}
+                                                    height={96}
+                                                    sizes="64px"
                                                 />
-                                            </button>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="min-w-0">
-                                                    <h4 className="text-base font-black leading-tight tracking-[-0.03em] text-foreground sm:text-xl">{movie.title}</h4>
-                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                        <VerdictTag rating={movie.rating} />
-                                                        {movie.year && <span className="text-[11px] font-bold text-muted-foreground">{movie.year}</span>}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span role="heading" aria-level={4} className="feed-movie-title block">{movie.title}</span>
+                                                <span className="mt-2 flex flex-wrap items-center gap-2">
+                                                    <VerdictTag rating={movie.rating} />
+                                                    {movie.year && <span className="feed-metadata">{movie.year}</span>}
+                                                </span>
+                                            </span>
+                                        </button>
 
                                         <div className="relative hidden aspect-[16/9] overflow-hidden rounded-xl bg-muted sm:block">
                                             <ImageWithFallback
@@ -458,33 +489,28 @@ export function GlassFeedCard({
                                         </div>
                                     </div>
 
-                                    <p className="mb-4 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90 sm:text-base sm:leading-7">
-                                        <ExpandableText text={content} movieTags={movieTags} wordLimit={55} />
-                                    </p>
+                                    <div className="feed-review-text">
+                                        <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
+                                    </div>
                                 </div>
                             ) : (
                                 <>
-                                    <p className="mb-4 whitespace-pre-wrap text-[15px] leading-6 text-foreground/90 sm:text-base sm:leading-7">
-                                        <ExpandableText text={content} movieTags={movieTags} wordLimit={55} />
-                                    </p>
+                                    <div className="feed-review-text">
+                                        <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
+                                    </div>
                                     {image && (
-                                        <div className={`relative mb-4 overflow-hidden rounded-xl bg-muted ${isTall ? 'aspect-[4/5]' : ''}`}>
+                                        <div className="relative mt-3 aspect-[4/3] overflow-hidden rounded-xl bg-muted">
                                             <img
                                                 src={image}
                                                 alt="Post content"
-                                                className={`w-full ${isTall ? 'h-full object-cover object-top' : 'h-auto'}`}
+                                                className="h-full w-full object-contain"
                                                 loading="lazy"
-                                                onLoad={(e) => {
-                                                    const img = e.currentTarget;
-                                                    if (img.naturalHeight / img.naturalWidth > 1.1) {
-                                                        setIsTall(true);
-                                                    }
-                                                }}
+                                                decoding="async"
                                             />
                                         </div>
                                     )}
                                     {videoUrl && (
-                                        <div className="group/video relative mb-4 aspect-video overflow-hidden rounded-xl bg-black">
+                                        <div className="group/video relative mt-3 aspect-video overflow-hidden rounded-xl bg-black">
                                             <video
                                                 ref={videoRef}
                                                 src={videoUrl}
@@ -541,29 +567,18 @@ export function GlassFeedCard({
                         </motion.div>
                     </div>
 
-                    {/* Actions */}
-                    <div className={`mt-2.5 grid ${shareReview ? 'grid-cols-4' : 'grid-cols-3'} gap-1 pl-12 text-muted-foreground sm:pl-14`} aria-label="Post actions">
+                    {/* Each icon and its count form one 44px tap target. */}
+                    <div className="feed-actions" aria-label="Post actions">
                         <motion.button
                             type="button"
-                            aria-label={`Comment. ${stats.comments} comments`}
-                            onClick={(e) => { e.stopPropagation(); onComment?.(); }}
+                            aria-label={`Reply. ${stats.comments} replies`}
+                            onClick={event => { event.stopPropagation(); onComment?.(); }}
                             disabled={!onComment}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                            transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className="group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45"
+                            className="feed-action hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
                         >
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 group-hover/action:-translate-y-px">
-                                <MessageCircle className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
-                            </span>
-                            <motion.span
-                                key={`comments-${stats.comments}`}
-                                initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
-                                animate={{ y: 0, opacity: 1 }}
-                                transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
-                            >
-                                {stats.comments}
-                            </motion.span>
+                            <span className="feed-action-icon"><MessageCircle strokeWidth={1.8} aria-hidden="true" /></span>
+                            {stats.comments > 0 && <span className="feed-action-count">{formatCount(stats.comments)}</span>}
                         </motion.button>
 
                         <RepostMenu
@@ -571,7 +586,7 @@ export function GlassFeedCard({
                             disabled={!onRetweet || isRetweetPending}
                             onSelect={handleRetweet}
                         >
-                            {(triggerProps) => (
+                            {triggerProps => (
                                 <motion.button
                                     {...triggerProps}
                                     type="button"
@@ -580,104 +595,52 @@ export function GlassFeedCard({
                                     aria-busy={isRetweetPending}
                                     disabled={!onRetweet || isRetweetPending}
                                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                                    transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                                    className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45 ${displayIsRetweeted ? 'text-emerald-700 hover:bg-emerald-700/[0.07] dark:text-emerald-400 dark:hover:bg-emerald-400/[0.07]' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'}`}
+                                    className={`feed-action hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary ${displayIsRetweeted ? 'text-emerald-700 dark:text-emerald-400' : 'hover:text-foreground'}`}
                                 >
-                                    <span className={`flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px ${displayIsRetweeted ? 'bg-emerald-700/[0.1] dark:bg-emerald-400/[0.1]' : ''}`}>
-                                        <motion.span
-                                            initial={false}
-                                            animate={shouldReduceMotion || !displayIsRetweeted
-                                                ? { rotate: 0, scale: 1 }
-                                                : { rotate: [0, -7, 8, 0], scale: [1, 1.08, 1] }}
-                                            transition={{ duration: 0.24, ease: 'easeOut' }}
-                                        >
-                                            <Repeat2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
-                                        </motion.span>
-                                    </span>
-                                    <motion.span
-                                        key={`reposts-${displayRetweets}`}
-                                        initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
-                                        animate={{ y: 0, opacity: 1 }}
-                                        transition={{ duration: 0.16, ease: 'easeOut' }}
-                                        className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
-                                    >
-                                        {displayRetweets}
-                                    </motion.span>
+                                    <span className="feed-action-icon"><Repeat2 strokeWidth={displayIsRetweeted ? 2.4 : 1.8} aria-hidden="true" /></span>
+                                    {displayRetweets > 0 && <span className="feed-action-count">{formatCount(displayRetweets)}</span>}
                                 </motion.button>
                             )}
                         </RepostMenu>
 
-                        <span className="sr-only" role={repostError ? 'alert' : 'status'} aria-live="polite">
-                            {repostError || (displayIsRetweeted ? 'Reposted' : 'Repost removed')}
-                        </span>
-
                         <motion.button
                             type="button"
-                            aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${stats.likes} likes`}
-                            aria-pressed={!!isLiked}
+                            aria-label={`${displayIsLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
+                            aria-pressed={displayIsLiked}
                             aria-busy={isLikePending}
                             onClick={handleLike}
                             disabled={!onLike || isLikePending}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                            transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                            className={`group/action flex min-h-11 min-w-0 items-center justify-center gap-0.5 rounded-[10px] px-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/55 disabled:cursor-default disabled:opacity-45 ${isLiked ? 'text-rose-700 hover:bg-rose-700/[0.07] dark:text-rose-400 dark:hover:bg-rose-400/[0.07]' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'}`}
+                            className={`feed-action hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary ${displayIsLiked ? 'text-rose-700 dark:text-rose-400' : 'hover:text-foreground'}`}
                         >
-                            <span className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform] duration-150 group-hover/action:-translate-y-px ${isLiked ? 'bg-rose-700/[0.1] dark:bg-rose-400/[0.1]' : ''}`}>
-                                {likeBurstKey > 0 && (
-                                    <motion.span
-                                        key={likeBurstKey}
-                                        className="pointer-events-none absolute inset-[7px] rounded-full border border-rose-700/75 dark:border-rose-400/75"
-                                        initial={{ opacity: 0.8, scale: 0.35 }}
-                                        animate={{ opacity: 0, scale: 1.7 }}
-                                        transition={{ duration: 0.32, ease: 'easeOut' }}
-                                        onAnimationComplete={() => setLikeBurstKey(0)}
-                                        aria-hidden="true"
-                                    />
-                                )}
-                                <motion.span
-                                    initial={false}
-                                    animate={shouldReduceMotion || !isLiked
-                                        ? { scale: 1 }
-                                        : { scale: [1, 1.2, 0.96, 1] }}
-                                    transition={{ duration: 0.25, ease: 'easeOut' }}
-                                >
-                                    <Heart className={`h-[18px] w-[18px] transition-[fill] duration-150 ${isLiked ? 'fill-current' : ''}`} strokeWidth={1.85} aria-hidden="true" />
-                                </motion.span>
-                            </span>
                             <motion.span
-                                key={`likes-${stats.likes}`}
-                                initial={shouldReduceMotion ? false : { y: 3, opacity: 0.55 }}
-                                animate={{ y: 0, opacity: 1 }}
-                                transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="min-w-4 text-center text-xs font-medium tracking-[-0.01em] tabular-nums"
+                                className="feed-action-icon"
+                                initial={false}
+                                animate={{ scale: shouldReduceMotion || !displayIsLiked ? 1 : [1, 1.12, 1] }}
+                                transition={{ duration: 0.15, ease: 'easeOut' }}
                             >
-                                {stats.likes}
+                                <Heart className={displayIsLiked ? 'fill-current' : ''} strokeWidth={1.8} aria-hidden="true" />
                             </motion.span>
+                            {displayLikes > 0 && <span className="feed-action-count">{formatCount(displayLikes)}</span>}
                         </motion.button>
 
-                        {shareReview && (
-                            <motion.button
-                                type="button"
-                                aria-label="Share review card"
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    setIsShareOpen(true);
-                                }}
-                                whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                                transition={{ type: 'spring', stiffness: 650, damping: 38, mass: 0.35 }}
-                                className="group/action flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/55"
-                            >
-                                <span className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 group-hover/action:-translate-y-px">
-                                    <Send className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
-                                </span>
-                            </motion.button>
-                        )}
-
+                        <motion.button
+                            type="button"
+                            aria-label={shareReview ? 'Share review card' : 'Share post'}
+                            onClick={handleShare}
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                            className="feed-action feed-action--share hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            <span className="feed-action-icon"><Send strokeWidth={1.8} aria-hidden="true" /></span>
+                        </motion.button>
                     </div>
+                    <span className="sr-only" role={repostError || likeError ? 'alert' : 'status'} aria-live="polite">
+                        {likeError || repostError || (displayIsRetweeted ? 'Reposted' : '')}
+                    </span>
                 </div>
             </article>
 
-            {videoUrl && (
+            {videoUrl && isVideoModalOpen && (
                 <VideoModal
                     isOpen={isVideoModalOpen}
                     onClose={() => setIsVideoModalOpen(false)}
@@ -687,12 +650,12 @@ export function GlassFeedCard({
                     initialTime={videoRef.current?.currentTime || 0}
                 />
             )}
-            <ReportModal
+            {isReportModalOpen && <ReportModal
                 isOpen={isReportModalOpen}
                 onClose={() => setIsReportModalOpen(false)}
                 onSubmit={handleReport}
-            />
-            {shareReview && (
+            />}
+            {shareReview && isShareOpen && (
                 <ReviewShareSheet
                     isOpen={isShareOpen}
                     onClose={() => setIsShareOpen(false)}

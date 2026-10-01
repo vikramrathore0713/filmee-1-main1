@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,7 +85,7 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("opens the movie only from the poster and opens the review from the rest of the movie presentation", async () => {
+  it("opens the movie from the entire context and the discussion from the opinion or empty post area", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const onMovieClick = vi.fn();
@@ -102,9 +102,10 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     await user.click(screen.getByText("Recommended"));
     await user.click(document.querySelector('img[src="backdrop.jpg"]')!);
     await user.click(screen.getByText(baseProps.content));
+    fireEvent.click(screen.getByRole('article'));
 
-    expect(onOpen).toHaveBeenCalledTimes(4);
-    expect(onMovieClick).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledTimes(3);
+    expect(onMovieClick).toHaveBeenCalledTimes(3);
   });
 
   it("keeps prediction reveal language distinct from a regular spoiler", async () => {
@@ -152,7 +153,7 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     });
 
     const replyButton = screen.getByRole("button", {
-      name: "Comment. 2 comments",
+      name: "Reply. 2 replies",
     });
     const repostButton = screen.getByRole("button", {
       name: "Repost. 4 reposts",
@@ -288,7 +289,7 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: "Comment. 0 comments" }),
+      screen.getByRole("button", { name: "Reply. 0 replies" }),
     ).toBeDisabled();
 
     const repostButton = screen.getByRole("button", {
@@ -300,5 +301,47 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     const likeButton = screen.getByRole("button", { name: "Like. 0 likes" });
     expect(likeButton).toBeDisabled();
     expect(likeButton).toHaveAttribute("aria-pressed", "false");
+    expect(likeButton).not.toHaveTextContent('0');
+    expect(repostButton).not.toHaveTextContent('0');
+  });
+
+  it("updates likes immediately, locks repeated taps, and accepts the server acknowledgement", async () => {
+    let finishLike!: () => void;
+    const onLike = vi.fn(() => new Promise<void>(resolve => { finishLike = resolve; }));
+    const { rerender } = renderCard({ isLiked: false, onLike });
+
+    const button = screen.getByRole('button', { name: 'Like. 7 likes' });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button).toHaveAttribute('aria-label', 'Unlike. 8 likes');
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onLike).toHaveBeenCalledOnce();
+
+    await act(async () => finishLike());
+    rerender(<MemoryRouter><GlassFeedCard {...baseProps} isLiked onLike={onLike} stats={{ ...baseProps.stats, likes: 8 }} /></MemoryRouter>);
+    expect(button).toHaveTextContent('8');
+    expect(button).toBeEnabled();
+  });
+
+  it("rolls back a failed like and announces the error", async () => {
+    renderCard({ isLiked: false, onLike: vi.fn().mockRejectedValue(new Error('offline')) });
+    const button = screen.getByRole('button', { name: 'Like. 7 likes' });
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('8');
+    await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'));
+    expect(button).toHaveTextContent('7');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't update like");
+  });
+
+  it("makes the metadata and avatar part of the profile tap area", async () => {
+    const user = userEvent.setup();
+    const onUserClick = vi.fn();
+    const onClick = vi.fn();
+    renderCard({ onUserClick, onClick });
+    await user.click(screen.getByText('@avery'));
+    await user.click(screen.getByRole('button', { name: "View Avery Stone's profile" }));
+    expect(onUserClick).toHaveBeenCalledTimes(2);
+    expect(onClick).not.toHaveBeenCalled();
   });
 });
