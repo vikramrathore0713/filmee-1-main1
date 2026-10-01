@@ -178,7 +178,6 @@ export default function MovieDetails() {
         let active = true;
         const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
 
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         const cached = readTMDBCache(endpoint, MOVIE_DETAILS_PARAMS);
         setLoading(!cached);
         setError(false);

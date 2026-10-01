@@ -213,6 +213,26 @@ describe("Popular week page", () => {
     expect(screen.queryByText('Popular Film')).not.toBeInTheDocument();
   });
 
+  it('restores Upcoming, search, and the remembered weekly selection after leaving and remounting', async () => {
+    const user = userEvent.setup();
+    const view = renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Series', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Upcoming' }));
+    await screen.findByText('Upcoming Film');
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
+    await user.type(screen.getByRole('searchbox'), 'Film');
+    view.unmount();
+    renderPage();
+    expect(screen.getByRole('button', { name: 'Upcoming' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('Film');
+    await screen.findByText('Upcoming Film');
+    await user.click(screen.getByRole('button', { name: 'Close popular search' }));
+    await user.click(screen.getByRole('button', { name: 'Trending' }));
+    expect(screen.getByRole('button', { name: 'Series', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('Popular Series')).toBeVisible();
+  });
+
   it('opens focused search and restores the chart and trigger focus when closed', async () => {
     const user = userEvent.setup();
     renderPage();

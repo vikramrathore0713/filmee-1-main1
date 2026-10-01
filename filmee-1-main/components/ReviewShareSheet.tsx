@@ -11,6 +11,7 @@ import {
     type ReviewShareFormat,
 } from '../utils/reviewShareCard';
 import { Button, Modal, ModalContent } from './ui';
+import '../src/styles/review-share.css';
 
 interface ReviewShareSheetProps {
     isOpen: boolean;
@@ -191,9 +192,9 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
             isOpen={isOpen}
             onClose={onClose}
             ariaLabel="Share review"
-            className="flex h-full w-full items-end justify-center sm:items-center sm:p-5"
+            className="review-share-dialog w-full max-w-xl"
         >
-            <ModalContent className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[1.75rem] border border-border/70 bg-card shadow-[0_-24px_80px_rgba(0,0,0,0.22)] sm:rounded-[1.75rem]">
+            <ModalContent className="review-share-sheet flex w-full flex-col overflow-hidden rounded-[1.75rem] border border-border/70 bg-card shadow-[0_24px_80px_rgba(0,0,0,0.3)]">
                 <header className="flex shrink-0 items-center justify-between border-b border-border/65 px-4 pb-3 pt-4 sm:px-5">
                     <div>
                         <span className="section-eyebrow">FILMEE studio</span>
@@ -235,7 +236,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                     </fieldset>
                 </div>
 
-                <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-[calc(0.85rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-4">
+                <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-3 pt-3 sm:px-5 sm:pb-4">
                     <div className="grid grid-cols-[1fr_auto] gap-2">
                         <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat} className="min-h-12 gap-2 rounded-xl">
                             {status === 'working' || !artworkByFormat ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}

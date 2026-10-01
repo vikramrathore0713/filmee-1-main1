@@ -1,0 +1,27 @@
+/* The shared modal centers the panel. Keep the panel's height intrinsic so its
+ * full-height animation wrapper does not pin this compact card to the top. */
+.review-share-dialog {
+  margin-top: calc(max(1rem, var(--safe-area-top)) - 1rem);
+  margin-bottom: calc(max(1rem, var(--safe-area-bottom)) - 1rem);
+  margin-left: calc(max(1rem, var(--safe-area-left)) - 1rem);
+  margin-right: calc(max(1rem, var(--safe-area-right)) - 1rem);
+  max-width: min(36rem, calc(100% - max(0px, var(--safe-area-left) - 1rem) - max(0px, var(--safe-area-right) - 1rem)));
+}
+
+.review-share-sheet {
+  max-height: calc(var(--visual-viewport-height, 100dvh) - max(1rem, var(--safe-area-top)) - max(1rem, var(--safe-area-bottom)));
+}
+
+/* Leave space for both fixed controls when rotating a phone or when the
+ * visible viewport contracts. Only the preview/form area needs to scroll. */
+@media (max-height: 30rem) {
+  .review-share-sheet header {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .review-share-sheet footer {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}

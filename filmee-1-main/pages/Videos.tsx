@@ -4,7 +4,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, ArrowUpRight, CalendarDays, Film, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
-import { TMDB_IMAGE_BASE } from "../mockDb";
+import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
+import { useSessionViewState } from "../utils/useSessionViewState";
 import {
   fetchPopularWeek,
   readPopularWeekCache,
@@ -15,6 +16,10 @@ import { fetchUpcomingPopularMovies, readUpcomingPopularCache } from "../service
 
 type PopularFilter = "all" | PopularMediaType | "upcoming";
 type WeeklyFilter = Exclude<PopularFilter, "upcoming">;
+const isPopularFilter = (value: unknown): value is PopularFilter => ['all', 'movie', 'tv', 'upcoming'].includes(value as string);
+const isWeeklyFilter = (value: unknown): value is WeeklyFilter => ['all', 'movie', 'tv'].includes(value as string);
+const isSearchQuery = (value: unknown): value is string => typeof value === 'string';
+const isSearchOpen = (value: unknown): value is boolean => typeof value === 'boolean';
 
 const filters: Array<{ value: WeeklyFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -94,16 +99,17 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
 
 export default function VideosPage() {
   const navigate = useNavigate();
+  const viewKey = `popular:${mockDb.currentUser?.id ?? 'guest'}`;
   const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
-  const [filter, setFilter] = useState<PopularFilter>("all");
-  const [weeklyFilter, setWeeklyFilter] = useState<WeeklyFilter>("all");
+  const [filter, setFilter] = useSessionViewState<PopularFilter>(`${viewKey}:filter`, "all", isPopularFilter);
+  const [weeklyFilter, setWeeklyFilter] = useSessionViewState<WeeklyFilter>(`${viewKey}:weekly-filter`, "all", isWeeklyFilter);
   const [loading, setLoading] = useState(() => !readPopularWeekCache());
   const [error, setError] = useState<string | null>(null);
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useSessionViewState(`${viewKey}:search-query`, "", isSearchQuery);
+  const [searchOpen, setSearchOpen] = useSessionViewState(`${viewKey}:search-open`, false, isSearchOpen);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);

@@ -17,12 +17,30 @@ let modalLockDepth = 0;
 let modalSequence = 0;
 const modalHistoryStack: number[] = [];
 const pendingProgrammaticModalPops = new Set<number>();
+const pendingModalPopRestores = new Map<number, () => void>();
 let modalPopSequence = 0;
 let currentPopIsProgrammatic = false;
 let scrollLockSnapshot: ScrollLockSnapshot | null = null;
 let removeViewportListeners: (() => void) | null = null;
+let scrollLockGeneration = 0;
+let scrollIntentVersion = 0;
+
+// A fixed body reports window.scrollY = 0 on mobile browsers. Consumers must
+// use the pre-lock position instead of treating that temporary value as a move.
+export function getDocumentScrollPosition() {
+  return scrollLockSnapshot?.scrollY ?? window.scrollY;
+}
+
+export function isDocumentScrollLocked() {
+  return modalLockDepth > 0;
+}
 
 if (typeof window !== 'undefined') {
+  const recordScrollIntent = () => { scrollIntentVersion += 1; };
+  window.addEventListener('pointerdown', recordScrollIntent, { passive: true });
+  window.addEventListener('touchmove', recordScrollIntent, { passive: true });
+  window.addEventListener('wheel', recordScrollIntent, { passive: true });
+  window.addEventListener('keydown', recordScrollIntent);
   // Mark programmatic sentinel removal before per-modal popstate listeners run.
   // This prevents a newly opened or underlying modal from treating the delayed
   // history.back() event as the user's Android Back gesture.
@@ -30,6 +48,9 @@ if (typeof window !== 'undefined') {
     const token = pendingProgrammaticModalPops.values().next().value as number | undefined;
     if (token === undefined) return;
     pendingProgrammaticModalPops.delete(token);
+    const restore = pendingModalPopRestores.get(token);
+    pendingModalPopRestores.delete(token);
+    if (restore) window.requestAnimationFrame(restore);
     currentPopIsProgrammatic = true;
     window.setTimeout(() => {
       currentPopIsProgrammatic = false;
@@ -37,11 +58,15 @@ if (typeof window !== 'undefined') {
   }, true);
 }
 
-function removeModalHistoryEntry() {
+function removeModalHistoryEntry(restore?: () => void) {
   modalPopSequence += 1;
   const token = modalPopSequence;
   pendingProgrammaticModalPops.add(token);
-  window.setTimeout(() => pendingProgrammaticModalPops.delete(token), 1000);
+  if (restore) pendingModalPopRestores.set(token, restore);
+  window.setTimeout(() => {
+    pendingProgrammaticModalPops.delete(token);
+    pendingModalPopRestores.delete(token);
+  }, 1000);
   window.history.back();
 }
 
@@ -54,6 +79,7 @@ function preventBackgroundTouchMove(event: TouchEvent) {
 function lockDocumentScroll() {
   modalLockDepth += 1;
   if (modalLockDepth > 1) return;
+  scrollLockGeneration += 1;
 
   const body = document.body;
   const root = document.documentElement;
@@ -102,6 +128,10 @@ function unlockDocumentScroll() {
   if (modalLockDepth > 0 || !scrollLockSnapshot) return;
 
   const snapshot = scrollLockSnapshot;
+  const generation = scrollLockGeneration;
+  const intent = scrollIntentVersion;
+  const page = window.location.href;
+  const entry = window.history.state?.key;
   scrollLockSnapshot = null;
   removeViewportListeners?.();
   removeViewportListeners = null;
@@ -126,10 +156,23 @@ function unlockDocumentScroll() {
   // leave the app with the stale pre-lock measurement after restoring styles.
   syncVisualViewportCssVariables();
 
-  const previousScrollBehavior = root.style.scrollBehavior;
-  root.style.scrollBehavior = 'auto';
-  window.scrollTo({ top: snapshot.scrollY, left: 0, behavior: 'auto' });
-  root.style.scrollBehavior = previousScrollBehavior;
+  const restore = () => {
+    // Safari's dialog/focus cleanup and the asynchronous modal history POP can
+    // run after the first unlock. Give the saved page position the final say,
+    // unless the member has since scrolled, navigated, or opened another layer.
+    if (modalLockDepth || generation !== scrollLockGeneration || intent !== scrollIntentVersion
+      || page !== window.location.href || entry !== window.history.state?.key) return;
+    const previousScrollBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo({ top: snapshot.scrollY, left: 0, behavior: 'auto' });
+    root.style.scrollBehavior = previousScrollBehavior;
+  };
+  restore();
+  return restore;
+}
+
+function restoreAfterDialogCleanup(restore?: () => void) {
+  if (restore) window.requestAnimationFrame(() => window.requestAnimationFrame(restore));
 }
 
 // --- UTILS ---
@@ -330,6 +373,7 @@ export function Modal({
   closeDisabled = false,
 }: ModalProps) {
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
+  const finalScrollRestoreRef = React.useRef<(() => void) | undefined>(undefined);
   const layerRef = React.useRef(0);
   const wasOpenRef = React.useRef(false);
   const onCloseRef = React.useRef(onClose);
@@ -381,12 +425,16 @@ export function Modal({
       window.removeEventListener('popstate', handlePopState);
       const stackIndex = modalHistoryStack.lastIndexOf(layer);
       if (stackIndex >= 0) modalHistoryStack.splice(stackIndex, 1);
+      const restore = unlockDocumentScroll();
+      finalScrollRestoreRef.current = restore;
       if (ownsHistoryEntry && window.history.state?.__filmeeModalLayer === layer) {
         // Internal close buttons do not know about the sentinel entry. Remove it
         // without adding another route so Android Back still targets app history.
-        removeModalHistoryEntry();
+        removeModalHistoryEntry(restore);
       }
-      unlockDocumentScroll();
+      // A feed card unmounts its share sheet immediately, so it has no exit
+      // animation callback. Wait through layout/passive cleanup and focus.
+      restoreAfterDialogCleanup(restore);
       const returnFocusTarget = returnFocusRef.current;
       window.requestAnimationFrame(() => {
         if (returnFocusTarget?.isConnected) returnFocusTarget.focus({ preventScroll: true });
@@ -397,7 +445,7 @@ export function Modal({
   const modalZIndex = 910 + layerRef.current * 2;
 
   return (
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={() => restoreAfterDialogCleanup(finalScrollRestoreRef.current)}>
       {isOpen && (
         <HeadlessDialog
           static

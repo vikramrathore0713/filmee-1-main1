@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
-import { Button } from "../components/ui";
+import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
@@ -79,11 +79,12 @@ export default function Home() {
   }), [user?.id, user?.username]);
 
   // Initialize from cache if available
-  const cachedData = homeFeedStore.getFeed();
+  const cachedNavigation = homeFeedStore.getNavigationSnapshot(user?.id);
+  const cachedData = cachedNavigation ?? homeFeedStore.getFeed();
   const hasCachedData = homeFeedStore.hasCachedData();
 
   const [feed, setFeed] = useState<FeedItem[]>(cachedData.feed);
-  const [visibleFeedCount, setVisibleFeedCount] = useState(FEED_BATCH_SIZE);
+  const [visibleFeedCount, setVisibleFeedCount] = useState(cachedNavigation?.visibleFeedCount ?? FEED_BATCH_SIZE);
   const [trending, setTrending] = useState<CarouselMovie[]>(() => readTrendingMoviesCache() ?? []);
   const [trendingLoading, setTrendingLoading] = useState(() => !readTrendingMoviesCache());
   const [trendingError, setTrendingError] = useState(false);
@@ -91,8 +92,8 @@ export default function Home() {
   const [error, setError] = useState(false);
   const [feedRetryKey, setFeedRetryKey] = useState(0);
   const [feedUserId, setFeedUserId] = useState<string | null>(null);
-  const [hasMoreDialogs, setHasMoreDialogs] = useState(false);
-  const [hasMoreReviews, setHasMoreReviews] = useState(false);
+  const [hasMoreDialogs, setHasMoreDialogs] = useState(cachedNavigation?.hasMoreDialogs ?? false);
+  const [hasMoreReviews, setHasMoreReviews] = useState(cachedNavigation?.hasMoreReviews ?? false);
   const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
   const [newPostCount, setNewPostCount] = useState(0);
   const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(cachedData.savedAt);
@@ -144,8 +145,8 @@ export default function Home() {
   // Feed Management - initialize from cache if available
   const [realDialogs, setRealDialogs] = useState<Dialog[]>(cachedData.dialogs);
   const [realReviews, setRealReviews] = useState<Review[]>(cachedData.reviews);
-  const pagedDialogsRef = React.useRef<Dialog[]>([]);
-  const pagedReviewsRef = React.useRef<Review[]>([]);
+  const pagedDialogsRef = React.useRef<Dialog[]>(cachedNavigation?.pagedDialogs ?? []);
+  const pagedReviewsRef = React.useRef<Review[]>(cachedNavigation?.pagedReviews ?? []);
   const liveDialogsRef = React.useRef<Dialog[]>([]);
   const liveReviewsRef = React.useRef<Review[]>([]);
   const pendingDialogsRef = React.useRef<Dialog[]>([]);
@@ -214,6 +215,14 @@ export default function Home() {
         setNewPostCount(0);
         const restored = await homeFeedStore.hydrate(user.id);
         homeFeedStore.setActiveUser(user.id);
+        const navigation = homeFeedStore.getNavigationSnapshot(user.id);
+        if (navigation) {
+          pagedDialogsRef.current = navigation.pagedDialogs;
+          pagedReviewsRef.current = navigation.pagedReviews;
+          setVisibleFeedCount(navigation.visibleFeedCount);
+          setHasMoreDialogs(navigation.hasMoreDialogs);
+          setHasMoreReviews(navigation.hasMoreReviews);
+        }
         hydratedCacheRef.current = Boolean(restored);
         if (restored) {
           setRealDialogs(restored.dialogs);
@@ -249,7 +258,8 @@ export default function Home() {
     let hasScrolledInSession = false;
 
     const handleScroll = () => {
-      lastScrollY = window.scrollY;
+      if (isDocumentScrollLocked()) return;
+      lastScrollY = getDocumentScrollPosition();
       isNearTopRef.current = lastScrollY <= 240;
       hasScrolledInSession = true;
       // Save immediately on each scroll
@@ -277,6 +287,22 @@ export default function Home() {
       setCachedSavedAt(Date.now());
     }
   }, [canPersistFeed, feed, feedUserId, loading, realDialogs, realReviews]);
+
+  useEffect(() => {
+    if (!feedUserId || loading || !canPersistFeed) return;
+    homeFeedStore.saveNavigationSnapshot({
+      userId: feedUserId,
+      feed,
+      dialogs: realDialogs,
+      reviews: realReviews,
+      savedAt: Date.now(),
+      visibleFeedCount,
+      pagedDialogs: pagedDialogsRef.current,
+      pagedReviews: pagedReviewsRef.current,
+      hasMoreDialogs,
+      hasMoreReviews,
+    });
+  }, [canPersistFeed, feed, feedUserId, hasMoreDialogs, hasMoreReviews, loading, realDialogs, realReviews, visibleFeedCount]);
 
   useEffect(() => {
     setVisibleFeedCount((count) => Math.max(FEED_BATCH_SIZE, Math.min(count, Math.max(feed.length, FEED_BATCH_SIZE))));

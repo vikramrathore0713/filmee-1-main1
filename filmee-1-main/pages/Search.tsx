@@ -3,11 +3,26 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { Search as SearchIcon, Star, Calendar, Film, User, AlertCircle, RefreshCw } from "lucide-react";
 import { Input, Button } from "../components/ui";
 import { Logo } from "../components/Logo";
-import { TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
+import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
 import { fetchTMDB } from "../services/tmdbService";
 import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
 import { motion } from "framer-motion";
 import { Movie } from "../types";
+import { useSessionViewState } from "../utils/useSessionViewState";
+
+interface SearchViewState {
+  results: Movie[];
+  currentPage: number;
+  totalPages: number;
+}
+
+function isSearchViewState(value: unknown): value is SearchViewState {
+  if (!value || typeof value !== 'object') return false;
+  const view = value as SearchViewState;
+  return Array.isArray(view.results) && view.results.every(item => item && typeof item.id === 'string' && typeof item.title === 'string')
+    && Number.isInteger(view.currentPage) && view.currentPage > 0
+    && Number.isInteger(view.totalPages) && view.totalPages >= 0;
+}
 
 export default function SearchPage() {
   const [searchParams] = useSearchParams();
@@ -15,18 +30,23 @@ export default function SearchPage() {
   const initialQuery = searchParams.get("q") || "";
 
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<Movie[]>([]);
+  const [searchView, setSearchView] = useSessionViewState<SearchViewState>(
+    `search:${mockDb.currentUser?.id ?? 'guest'}:${initialQuery}`,
+    { results: [], currentPage: 1, totalPages: 0 },
+    isSearchViewState,
+  );
+  const { results, currentPage, totalPages } = searchView;
   const [loading, setLoading] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
   const [error, setError] = useState(false);
   const searchRequestRef = useRef(0);
 
   useEffect(() => {
-    if (initialQuery) {
-      setQuery(initialQuery);
-      performSearch(initialQuery, 1);
-    }
+    searchRequestRef.current += 1;
+    setQuery(initialQuery);
+    setLoading(false);
+    setError(false);
+    if (initialQuery && !results.length) performSearch(initialQuery, 1);
+    return () => { searchRequestRef.current += 1; };
   }, [initialQuery]);
 
   const performSearch = async (searchTerm: string, page: number) => {
@@ -95,14 +115,11 @@ export default function SearchPage() {
 
       if (requestId !== searchRequestRef.current) return;
 
-      if (page === 1) {
-        setResults(mappedResults);
-      } else {
-        setResults(prev => [...prev, ...mappedResults]);
-      }
-
-      setTotalPages(data.total_pages || 0);
-      setCurrentPage(page);
+      setSearchView(previous => ({
+        results: page === 1 ? mappedResults : [...previous.results, ...mappedResults],
+        totalPages: data.total_pages || 0,
+        currentPage: page,
+      }));
     } catch (error) {
       if (requestId !== searchRequestRef.current) return;
       console.error("Search failed", error);

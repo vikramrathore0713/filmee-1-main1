@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Modal, ModalContent } from "../components/ui";
@@ -16,6 +16,16 @@ function ModalHarness() {
       </Modal>
     </>
   );
+}
+
+function FeedShareHarness() {
+  const [open, setOpen] = useState(true);
+  // Feed cards unmount the entire sheet, unlike a permanently mounted dialog.
+  return open ? (
+    <Modal isOpen onClose={() => setOpen(false)} manageHistory={false} ariaLabel="Share review">
+      <ModalContent onClose={() => setOpen(false)}>Review image</ModalContent>
+    </Modal>
+  ) : <p>Fifteenth post</p>;
 }
 
 describe("shared modal scroll behavior", () => {
@@ -40,5 +50,38 @@ describe("shared modal scroll behavior", () => {
     expect(document.body.style.top).toBe("");
     expect(scrollTo).toHaveBeenCalledWith({ top: 240, left: 0, behavior: "auto" });
     await vi.waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("restores the feed position after late native dialog cleanup resets it", async () => {
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 6200 });
+    const scrollTo = vi.mocked(window.scrollTo);
+    render(<FeedShareHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    expect(document.body.style.position).toBe("");
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 6200, left: 0, behavior: "auto" });
+
+    // Safari/dialog teardown can run after the synchronous body unlock.
+    queueMicrotask(() => window.scrollTo({ top: 0, left: 0, behavior: "auto" }));
+    await act(async () => { await Promise.resolve(); });
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 6200, left: 0, behavior: "auto" }));
+  });
+
+  it.each(["scroll", "navigation"])("does not undo new user %s after closing", async (action) => {
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 6200 });
+    const scrollTo = vi.mocked(window.scrollTo);
+    const originalUrl = window.location.href;
+    const originalState = window.history.state;
+    render(<FeedShareHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+
+    if (action === "scroll") fireEvent.wheel(window);
+    else window.history.replaceState({ key: "another-page" }, "", "/profile");
+    scrollTo.mockClear();
+    try {
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 30)); });
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(originalState, "", originalUrl);
+    }
   });
 });

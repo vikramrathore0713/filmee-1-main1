@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -70,10 +70,6 @@ export default function Review() {
             || rating !== (reviewToEdit.rating || 0)
             || isSpoiler !== Boolean(reviewToEdit.isSpoiler)
         : Boolean(text || rating || isSpoiler);
-
-    useLayoutEffect(() => {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    }, []);
 
     useEffect(() => {
         if (!movie && !reviewToEdit) {
