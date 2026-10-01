@@ -22,6 +22,16 @@ let currentPopIsProgrammatic = false;
 let scrollLockSnapshot: ScrollLockSnapshot | null = null;
 let removeViewportListeners: (() => void) | null = null;
 
+// A fixed body reports window.scrollY = 0 on mobile browsers. Consumers must
+// use the pre-lock position instead of treating that temporary value as a move.
+export function getDocumentScrollPosition() {
+  return scrollLockSnapshot?.scrollY ?? window.scrollY;
+}
+
+export function isDocumentScrollLocked() {
+  return modalLockDepth > 0;
+}
+
 if (typeof window !== 'undefined') {
   // Mark programmatic sentinel removal before per-modal popstate listeners run.
   // This prevents a newly opened or underlying modal from treating the delayed

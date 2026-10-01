@@ -14,6 +14,8 @@ import {
 import { detectUserRegion } from "../services/locationService";
 import { NewsArticle } from "../types";
 import { NewsDetailsModal } from "../components/NewsDetailsModal";
+import { mockDb } from "../mockDb";
+import { useSessionViewState } from "../utils/useSessionViewState";
 
 const ARTICLES_PER_PAGE = 15;
 
@@ -150,8 +152,16 @@ export default function NewsPage() {
     hollywood: createInitialFeed(),
     bollywood: createInitialFeed(),
   });
-  const [activeTab, setActiveTab] = useState<NewsRegion>('hollywood');
-  const [pages, setPages] = useState<Record<NewsRegion, number>>({ hollywood: 1, bollywood: 1 });
+  const viewScope = `news:${mockDb.currentUser?.id ?? 'guest'}`;
+  const [preferredRegion, setActiveTab] = useSessionViewState<NewsRegion | null>(`${viewScope}:region`, null,
+    (value): value is NewsRegion | null => value === null || value === 'hollywood' || value === 'bollywood');
+  const activeTab = preferredRegion ?? 'hollywood';
+  const [pages, setPages] = useSessionViewState<Record<NewsRegion, number>>(`${viewScope}:pages`, { hollywood: 1, bollywood: 1 },
+    (value): value is Record<NewsRegion, number> => Boolean(value && typeof value === 'object'
+      && ['hollywood', 'bollywood'].every(region => {
+        const count = (value as Record<string, unknown>)[region];
+        return typeof count === 'number' && Number.isInteger(count) && count > 0;
+      })));
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const observer = useRef<IntersectionObserver | null>(null);
   const activeTabRef = useRef<NewsRegion>('hollywood');
@@ -240,8 +250,8 @@ export default function NewsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    detectUserRegion().then((region) => {
-      if (!cancelled) setActiveTab(region);
+    if (preferredRegion === null) detectUserRegion().then((region) => {
+      if (!cancelled) setActiveTab(current => current ?? region);
     });
 
     const intervalId = window.setInterval(() => {

@@ -24,6 +24,15 @@ export interface HomeFeedSnapshot {
     savedAt: number | null;
 }
 
+export interface HomeNavigationSnapshot extends HomeFeedSnapshot {
+    userId: string;
+    visibleFeedCount: number;
+    pagedDialogs: Dialog[];
+    pagedReviews: Review[];
+    hasMoreDialogs: boolean;
+    hasMoreReviews: boolean;
+}
+
 const DB_NAME = 'filmee-offline';
 const DB_VERSION = 1;
 const STORE_NAME = 'feed-v1';
@@ -44,6 +53,9 @@ let cachedSavedAt: number | null = null;
 let cachedDialogsScrollPosition = 0;
 let cachedReviewsScrollPosition = 0;
 let cachedFeedTab: 'dialogs' | 'reviews' = 'reviews';
+// Keep loaded pages only in this session. The offline record remains small and
+// sanitized, while returning from a detail page can render the same feed height.
+let navigationSnapshot: HomeNavigationSnapshot | null = null;
 
 // Old cache entries were not keyed by account. Remove them once rather than
 // risk assigning another user's timeline to the currently signed-in account.
@@ -119,6 +131,7 @@ const buildFeed = (dialogs: Dialog[], reviews: Review[]): FeedItem[] => [
 ].sort((a, b) => String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || '')));
 
 const resetMemory = () => {
+    navigationSnapshot = null;
     cachedRealDialogs = [];
     cachedRealReviews = [];
     cachedSavedAt = null;
@@ -130,6 +143,8 @@ const resetMemory = () => {
 export const homeFeedStore = {
     /** Load one account's last safe timeline before opening network listeners. */
     hydrate: async (userId: string): Promise<HomeFeedSnapshot | null> => {
+        const navigation = homeFeedStore.getNavigationSnapshot(userId);
+        if (navigation) return navigation;
         activeUserId = userId;
         resetMemory();
 
@@ -151,6 +166,17 @@ export const homeFeedStore = {
     setActiveUser: (userId: string | null) => {
         if (activeUserId !== userId) resetMemory();
         activeUserId = userId;
+    },
+
+    getNavigationSnapshot: (userId?: string): HomeNavigationSnapshot | null => {
+        if (!navigationSnapshot || !userId || activeUserId !== userId
+            || navigationSnapshot.userId !== userId
+            || (navigationSnapshot.savedAt ?? 0) + CACHE_TTL_MS <= Date.now()) return null;
+        return navigationSnapshot;
+    },
+
+    saveNavigationSnapshot: (snapshot: HomeNavigationSnapshot) => {
+        if (activeUserId === snapshot.userId) navigationSnapshot = snapshot;
     },
 
     saveFeed: (_feed: FeedItem[], dialogs: Dialog[], reviews: Review[]) => {

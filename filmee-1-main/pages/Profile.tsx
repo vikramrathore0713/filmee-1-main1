@@ -31,6 +31,7 @@ import { Logo } from "../components/Logo";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { getUserFacingError } from "../utils/userFacingError";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
+import { useSessionViewState } from "../utils/useSessionViewState";
 import {
     EMPTY_PROFILE_STATS,
     mergeProfileStats,
@@ -42,6 +43,9 @@ import {
 // Guest mode content limit
 const GUEST_CONTENT_LIMIT = 5;
 const ACTIVITY_BATCH_SIZE = 20;
+type ProfileTab = "activity" | "watched" | "watchlist" | "predictions";
+const isProfileTab = (value: unknown): value is ProfileTab => ['activity', 'watched', 'watchlist', 'predictions'].includes(value as string);
+const isActivityCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= ACTIVITY_BATCH_SIZE;
 type ProfileLoadStatus = 'loading' | 'ready' | 'partial' | 'unavailable';
 type IsCurrentProfileRequest = () => boolean;
 
@@ -54,13 +58,16 @@ function cachedStats(userId?: string): ProfileStats {
 
 
 export default function ProfilePage() {
+    const { username } = useParams<{ username: string }>();
+    const viewer = mockDb.currentUser;
+    const viewKey = `profile:${viewer?.id ?? 'guest'}:${(username ?? viewer?.username ?? 'own').toLowerCase()}`;
     const [user, setUser] = useState<User | null>(null);
     const [isOwnProfile, setIsOwnProfile] = useState(true);
     const [isGuest, setIsGuest] = useState(false);
-    const [activeTab, setActiveTab] = useState<"activity" | "watched" | "watchlist" | "predictions">("activity");
+    const [activeTab, setActiveTab] = useSessionViewState<ProfileTab>(`${viewKey}:tab`, "activity", isProfileTab);
     const [dialogs, setDialogs] = useState<Dialog[]>([]);
     const [reviews, setReviews] = useState<Review[]>([]);
-    const [visibleActivityCount, setVisibleActivityCount] = useState(ACTIVITY_BATCH_SIZE);
+    const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [movies, setMovies] = useState<UserMovie[]>([]);
     const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
     const [badgeEligibleCount, setBadgeEligibleCount] = useState(0);
@@ -116,7 +123,6 @@ export default function ProfilePage() {
     const [isCineMatchModalOpen, setIsCineMatchModalOpen] = useState(false);
 
     const navigate = useNavigate();
-    const { username } = useParams<{ username: string }>();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const profileRouteGenerationRef = useRef(0);
     const profileLoadGenerationRef = useRef(0);
@@ -261,10 +267,6 @@ export default function ProfilePage() {
             active = false;
         };
     }, [loadProfile, dataVersion]);
-
-    useEffect(() => {
-        setVisibleActivityCount(ACTIVITY_BATCH_SIZE);
-    }, [user?.id]);
 
     useEffect(() => {
         if (!user) return;

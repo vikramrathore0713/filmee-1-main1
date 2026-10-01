@@ -103,6 +103,29 @@ describe("homeFeedStore account-scoped retention", () => {
     });
   });
 
+  it("retains loaded feed pages for return navigation without expanding the offline cache or crossing accounts", async () => {
+    const { homeFeedStore } = await import("../utils/homeFeedStore");
+    const dialogs = content("alice-dialog", 60, Date.now()) as never;
+    homeFeedStore.setActiveUser("alice");
+    homeFeedStore.saveFeed([], dialogs, []);
+    homeFeedStore.saveNavigationSnapshot({
+      userId: "alice", feed: [], dialogs, reviews: [], savedAt: Date.now(),
+      visibleFeedCount: 60, pagedDialogs: dialogs, pagedReviews: [],
+      hasMoreDialogs: true, hasMoreReviews: false,
+    });
+    await flushIndexedDb();
+
+    expect(homeFeedStore.getNavigationSnapshot("alice")?.visibleFeedCount).toBe(60);
+    expect((await homeFeedStore.hydrate("alice"))?.dialogs).toHaveLength(60);
+    expect(homeFeedStore.getFeed().dialogs).toHaveLength(30);
+    expect(homeFeedStore.getNavigationSnapshot("bob")).toBeNull();
+    await homeFeedStore.hydrate("bob");
+    expect(homeFeedStore.getNavigationSnapshot("alice")).toBeNull();
+    expect((await homeFeedStore.hydrate("alice"))?.dialogs).toHaveLength(30);
+    await homeFeedStore.clearCache("alice");
+    expect(homeFeedStore.getNavigationSnapshot("alice")).toBeNull();
+  });
+
   it("clears only the selected account record", async () => {
     const { homeFeedStore } = await import("../utils/homeFeedStore");
 

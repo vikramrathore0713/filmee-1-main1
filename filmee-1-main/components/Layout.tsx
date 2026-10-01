@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { BottomNavigation } from './BottomNavigation';
 import { mockDb } from '../mockDb';
 import { ReleaseNotificationModal } from './ReleaseNotificationModal';
@@ -8,8 +8,8 @@ import { useAuth } from './AuthProvider';
 import { useNetwork } from './NetworkProvider';
 import { isStandaloneDisplayMode } from './PwaProvider';
 import { prefetchMovieDetails } from '../services/tmdbService';
+import { RouteScrollRestoration } from './RouteScrollRestoration';
 
-const routeScrollPositions = new Map<string, number>();
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Home: () => import('../pages/Home'),
     News: () => import('../pages/News'),
@@ -27,40 +27,6 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
 function prefetchRoute(label: string | null) {
     if (!label) return;
     void routePrefetchers[label]?.().catch(() => undefined);
-}
-
-function RouteScrollRestoration() {
-    const location = useLocation();
-    const navigationType = useNavigationType();
-    const locationKey = location.key;
-
-    useEffect(() => {
-        const previousRestoration = window.history.scrollRestoration;
-        window.history.scrollRestoration = 'manual';
-        return () => {
-            window.history.scrollRestoration = previousRestoration;
-        };
-    }, []);
-
-    useEffect(() => {
-        const capturePosition = () => routeScrollPositions.set(locationKey, window.scrollY);
-        window.addEventListener('scroll', capturePosition, { passive: true });
-        capturePosition();
-        return () => window.removeEventListener('scroll', capturePosition);
-    }, [locationKey]);
-
-    useLayoutEffect(() => {
-        const nextPosition = navigationType === 'POP'
-            ? routeScrollPositions.get(locationKey) ?? 0
-            : 0;
-        const root = document.documentElement;
-        const previousScrollBehavior = root.style.scrollBehavior;
-        root.style.scrollBehavior = 'auto';
-        window.scrollTo({ top: nextPosition, left: 0, behavior: 'auto' });
-        root.style.scrollBehavior = previousScrollBehavior;
-    }, [locationKey, navigationType]);
-
-    return null;
 }
 
 function getRouteLabel(pathname: string) {
@@ -224,7 +190,7 @@ export const Layout = () => {
             >
                 Skip to content
             </a>
-            <RouteScrollRestoration />
+            <RouteScrollRestoration scope={user?.id ?? 'guest'} />
             <RouteAccessibility />
             <div
                 id="main-content"
