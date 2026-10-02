@@ -21,8 +21,14 @@ describe('Home trending presentation', () => {
         render(<MemoryRouter><HomeNowStage movies={[film]} onExperienceClick={() => undefined} /></MemoryRouter>);
         const experience = screen.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
         expect(experience).toHaveClass('home-now-experience');
+        expect(experience).toHaveAttribute('data-home-tour-anchor', 'experience');
         expect(screen.getByText('Experience')).toBeVisible();
         expect(screen.getByText('This week')).toBeVisible();
+    });
+
+    it.each(['loading', 'error', 'empty'])('keeps the Experience guide available while the marquee is %s', (condition) => {
+        render(<MemoryRouter><HomeNowStage movies={[]} isLoading={condition === 'loading'} error={condition === 'error'} /></MemoryRouter>);
+        expect(screen.getByRole('button', { name: 'Open this week’s theatrical Experience guide' })).toHaveAttribute('data-home-tour-anchor', 'experience');
     });
 
     it('uses the same cinematic carousel card for every ranked title', () => {

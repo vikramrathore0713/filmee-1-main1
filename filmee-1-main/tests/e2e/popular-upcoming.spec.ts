@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
     : route.abort());
   await page.route("**/api/tmdb?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
-    const upcoming = params.has("primary_release_date.gte");
+    const upcoming = params.has("primary_release_date.gte") && params.get("primary_release_date.gte") !== params.get("primary_release_date.lte");
     const indian = params.get("with_origin_country") === "IN";
     const results = upcoming ? [{
       id: indian ? 303 : 304,
@@ -26,6 +26,7 @@ for (const width of [360, 393, 1440]) {
   test(`Upcoming filters and release dates fit ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 852 });
     await page.goto("/tests/e2e/fixtures/popular.html", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Trending", exact: true }).click();
     await expect(page.getByText("Popular Film", { exact: true })).toBeVisible();
     const filters = page.getByRole("group", { name: "Filter popular titles" });
     for (const label of ["All", "Movies", "Series", "Upcoming"]) {

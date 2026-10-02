@@ -20,6 +20,7 @@ import {
 import { UpcomingReleasesDialog } from "../components/UpcomingReleasesDialog";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { HomeTour } from "../components/HomeTour";
+import { PwaInstallPromotion } from "../components/PwaProvider";
 import { mockDb } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
@@ -103,7 +104,14 @@ export default function Home() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [userSearchResults, setUserSearchResults] = useState<User[]>([]);
   const [celebritySearchResults, setCelebritySearchResults] = useState<any[]>([]);
-  const [isHomeTourOpen, setIsHomeTourOpen] = useState(false);
+  const [homeTourState, setHomeTourState] = useState<{ userId: string; eligible: boolean; open: boolean } | null>(null);
+  // Decide during rendering as well as the visit effect so a newly signed-in
+  // account never receives an install overlay before its introduction.
+  const currentHomeTour = homeTourState?.userId === user?.id ? homeTourState : user ? {
+    userId: user.id,
+    eligible: shouldShowHomeTour(user.lastHomeOpenedAt),
+    open: shouldShowHomeTour(user.lastHomeOpenedAt),
+  } : null;
   const homeTourDecisionRef = React.useRef<string | null>(null);
 
   // Composer and post detail state
@@ -134,7 +142,8 @@ export default function Home() {
     if (!user || homeTourDecisionRef.current === user.id) return;
 
     homeTourDecisionRef.current = user.id;
-    if (shouldShowHomeTour(user.lastHomeOpenedAt)) setIsHomeTourOpen(true);
+    const eligible = shouldShowHomeTour(user.lastHomeOpenedAt);
+    setHomeTourState({ userId: user.id, eligible, open: eligible });
 
     // Check eligibility first so a member returning after six months receives
     // the refresher once, then record this home visit for future returns.
@@ -850,7 +859,8 @@ export default function Home() {
         </section>
       </main >
 
-      {isHomeTourOpen && <HomeTour onFinish={() => setIsHomeTourOpen(false)} />}
+      {currentHomeTour?.open && <HomeTour key={currentHomeTour.userId} onFinish={() => setHomeTourState({ ...currentHomeTour, open: false })} />}
+      <PwaInstallPromotion paused={Boolean(currentHomeTour?.eligible)} />
 
       <ComposeDialog
         isOpen={isComposeOpen}

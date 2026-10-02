@@ -10,7 +10,6 @@ export function TweetButton({ onClick }: TweetButtonProps) {
     return (
         <motion.button
             type="button"
-            data-home-tour-anchor="compose"
             aria-label="Create a new post"
             title="Create a new post"
             whileHover={{ scale: 1.025, y: -1 }}

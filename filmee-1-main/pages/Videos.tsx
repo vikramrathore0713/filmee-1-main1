@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, CalendarDays, Film, RefreshCw, Search, TrendingUp, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, Film, RefreshCw, Search, Sparkles, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
@@ -13,10 +13,11 @@ import {
   PopularWeekTitle,
 } from "../services/popularWeekService";
 import { fetchUpcomingPopularMovies, readUpcomingPopularCache } from "../services/upcomingPopularService";
+import { fetchNewReleases, newReleasesWindow, readNewReleasesCache } from "../services/newReleasesService";
 
-type PopularFilter = "all" | PopularMediaType | "upcoming";
-type WeeklyFilter = Exclude<PopularFilter, "upcoming">;
-const isPopularFilter = (value: unknown): value is PopularFilter => ['all', 'movie', 'tv', 'upcoming'].includes(value as string);
+type PopularFilter = "all" | PopularMediaType | "upcoming" | "new";
+type WeeklyFilter = Exclude<PopularFilter, "upcoming" | "new">;
+const isPopularFilter = (value: unknown): value is PopularFilter => ['all', 'movie', 'tv', 'upcoming', 'new'].includes(value as string);
 const isWeeklyFilter = (value: unknown): value is WeeklyFilter => ['all', 'movie', 'tv'].includes(value as string);
 const isSearchQuery = (value: unknown): value is string => typeof value === 'string';
 const isSearchOpen = (value: unknown): value is boolean => typeof value === 'boolean';
@@ -101,13 +102,17 @@ export default function VideosPage() {
   const navigate = useNavigate();
   const viewKey = `popular:${mockDb.currentUser?.id ?? 'guest'}`;
   const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
-  const [filter, setFilter] = useSessionViewState<PopularFilter>(`${viewKey}:filter`, "all", isPopularFilter);
+  const [filter, setFilter] = useSessionViewState<PopularFilter>(`${viewKey}:filter`, "new", isPopularFilter);
   const [weeklyFilter, setWeeklyFilter] = useSessionViewState<WeeklyFilter>(`${viewKey}:weekly-filter`, "all", isWeeklyFilter);
   const [loading, setLoading] = useState(() => !readPopularWeekCache());
+  const [hasLoadedTrending, setHasLoadedTrending] = useState(() => readPopularWeekCache() !== undefined);
   const [error, setError] = useState<string | null>(null);
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
+  const [newTitles, setNewTitles] = useState<PopularWeekTitle[]>(() => readNewReleasesCache() ?? []);
+  const [newLoading, setNewLoading] = useState(() => !readNewReleasesCache());
+  const [newError, setNewError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useSessionViewState(`${viewKey}:search-query`, "", isSearchQuery);
   const [searchOpen, setSearchOpen] = useSessionViewState(`${viewKey}:search-open`, false, isSearchOpen);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
@@ -126,22 +131,27 @@ export default function VideosPage() {
 
     try {
       const nextTitles = await fetchPopularWeek(signal);
-      if (!signal?.aborted) setTitles(nextTitles);
+      if (!signal?.aborted) {
+        setTitles(nextTitles);
+        setHasLoadedTrending(true);
+      }
     } catch (loadError) {
       if (signal?.aborted) return;
       console.error("Failed to load this week's popular titles", loadError);
       setTitles([]);
       setError("Popular titles could not be loaded right now.");
+      setHasLoadedTrending(true);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (filter === "new" || filter === "upcoming" || hasLoadedTrending) return;
     const controller = new AbortController();
     void loadTitles(controller.signal);
     return () => controller.abort();
-  }, [loadTitles]);
+  }, [filter, hasLoadedTrending, loadTitles]);
 
   const loadUpcomingTitles = useCallback(async (signal?: AbortSignal) => {
     setUpcomingLoading(true);
@@ -167,17 +177,62 @@ export default function VideosPage() {
     return () => controller.abort();
   }, [filter, hasLoadedUpcoming, loadUpcomingTitles]);
 
+  const loadNewTitles = useCallback(async (signal?: AbortSignal) => {
+    const cached = readNewReleasesCache();
+    setNewLoading(!cached);
+    setNewTitles(cached ?? []);
+    setNewError(null);
+    try {
+      const nextTitles = await fetchNewReleases(signal);
+      if (!signal?.aborted) setNewTitles(nextTitles);
+    } catch (loadError) {
+      if (signal?.aborted) return;
+      console.error("Failed to load new releases", loadError);
+      setNewTitles([]);
+      setNewError("New releases could not be loaded right now.");
+    } finally {
+      if (!signal?.aborted) setNewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (filter !== "new") return;
+    const controller = new AbortController();
+    void loadNewTitles(controller.signal);
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      midnightTimer = setTimeout(() => {
+        void loadNewTitles(controller.signal);
+        scheduleMidnightRefresh();
+      }, midnight.getTime() - now.getTime() + 100);
+    };
+    const refreshOnReturn = () => {
+      if (!readNewReleasesCache()) void loadNewTitles(controller.signal);
+    };
+    scheduleMidnightRefresh();
+    window.addEventListener("focus", refreshOnReturn);
+    return () => {
+      controller.abort();
+      clearTimeout(midnightTimer);
+      window.removeEventListener("focus", refreshOnReturn);
+    };
+  }, [filter, loadNewTitles]);
+
+  const { earliest, latest } = newReleasesWindow();
   const filteredTitles = useMemo(
-    () => filter === "upcoming" ? upcomingTitles ?? []
+    () => filter === "new" ? newTitles.filter((item) => item.releaseDate && item.releaseDate >= earliest && item.releaseDate <= latest)
+      : filter === "upcoming" ? upcomingTitles ?? []
       : filter === "all" ? titles : titles.filter((item) => item.mediaType === filter),
-    [filter, titles, upcomingTitles],
+    [filter, titles, upcomingTitles, newTitles, earliest, latest],
   );
   const query = searchQuery.trim().toLocaleLowerCase();
   const visibleTitles = useMemo(() => filteredTitles.filter((item) => (
     !query || item.title.toLocaleLowerCase().includes(query)
   )), [filteredTitles, query]);
-  const activeLoading = filter === "upcoming" ? upcomingLoading : loading;
-  const activeError = filter === "upcoming" ? upcomingError : error;
+  const activeLoading = filter === "new" ? newLoading : filter === "upcoming" ? upcomingLoading : loading;
+  const activeError = filter === "new" ? newError : filter === "upcoming" ? upcomingError : error;
 
   const performSearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -197,7 +252,7 @@ export default function VideosPage() {
 
   const selectFilter = (nextFilter: PopularFilter) => {
     setFilter(nextFilter);
-    if (nextFilter !== "upcoming") setWeeklyFilter(nextFilter);
+    if (nextFilter !== "upcoming" && nextFilter !== "new") setWeeklyFilter(nextFilter);
     returnToChartStart();
   };
 
@@ -264,7 +319,8 @@ export default function VideosPage() {
             <div role="group" aria-label="Filter popular titles">
               <div className="popular-modes" role="group" aria-label="Browse popular">
                 {[
-                  { value: weeklyFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' },
+                  { value: 'new' as const, label: 'New releases', Icon: Sparkles, selected: filter === 'new' },
+                  { value: weeklyFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' && filter !== 'new' },
                   { value: 'upcoming' as const, label: 'Upcoming', Icon: CalendarDays, selected: filter === 'upcoming' },
                 ].map(({ value, label, Icon, selected }) => (
                   <motion.button
@@ -281,7 +337,7 @@ export default function VideosPage() {
                   </motion.button>
                 ))}
               </div>
-              {filter !== 'upcoming' && <div className="popular-filters" role="group" aria-label="Media type">
+              {filter !== 'upcoming' && filter !== 'new' && <div className="popular-filters" role="group" aria-label="Media type">
                 {filters.map((option) => (
                   <motion.button
                     type="button"
@@ -299,9 +355,9 @@ export default function VideosPage() {
           </div>
 
           <div ref={chartHeadingRef} className="popular-chart-heading">
-            <span>{filter === 'upcoming' ? 'Next 3 months' : 'This week'}</span>
+            <span>{filter === 'new' ? 'Last 2 weeks' : filter === 'upcoming' ? 'Next 3 months' : 'This week'}</span>
             <span className="popular-result-count" aria-live="polite" aria-atomic="true">
-              {activeLoading ? 'Updating chart…' : `${visibleTitles.length} ${visibleTitles.length === 1 ? 'title' : 'titles'}`}
+              {activeLoading ? 'Loading titles…' : `${visibleTitles.length} ${visibleTitles.length === 1 ? 'title' : 'titles'}`}
             </span>
           </div>
 
@@ -313,7 +369,7 @@ export default function VideosPage() {
                 <p>Check your connection and try again.</p>
                 <button
                   type="button"
-                  onClick={() => void (filter === "upcoming" ? loadUpcomingTitles() : loadTitles())}
+                  onClick={() => void (filter === "new" ? loadNewTitles() : filter === "upcoming" ? loadUpcomingTitles() : loadTitles())}
                   className="popular-state-action"
                 >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" /> Retry
@@ -329,7 +385,7 @@ export default function VideosPage() {
                       <PopularPoster
                         key={`${item.mediaType}-${item.id}`}
                         item={item}
-                        showReleaseDate={filter === "upcoming"}
+                        showReleaseDate={filter === "upcoming" || filter === "new"}
                         onOpen={() => navigate(`/${item.mediaType}/${item.id}`)}
                       />
                     ))}
@@ -339,9 +395,9 @@ export default function VideosPage() {
             {!activeLoading && !activeError && visibleTitles.length === 0 && (
               <div className="popular-state">
                 {query ? <Search className="h-6 w-6" aria-hidden="true" /> : <Film className="h-6 w-6" aria-hidden="true" />}
-                <h2 className="popular-state-title">{query ? 'No matches in this chart' : filter === "upcoming" ? "No upcoming movies to show" : "Nothing popular to show"}</h2>
+                <h2 className="popular-state-title">{query ? 'No matches in this chart' : filter === "new" ? "No new releases to show" : filter === "upcoming" ? "No upcoming movies to show" : "Nothing popular to show"}</h2>
                 <p>
-                  {query ? 'Try another title or explore all of FILMEE.' : filter === "upcoming" ? "No movies with confirmed release dates in the next three months were found. Check back later." : "Try another filter or check back later."}
+                  {query ? 'Try another title or explore all of FILMEE.' : filter === "new" ? "No Indian or Hollywood movies with confirmed releases in the last two weeks were found. Check back later." : filter === "upcoming" ? "No movies with confirmed release dates in the next three months were found. Check back later." : "Try another filter or check back later."}
                 </p>
                 {query && <button type="button" className="popular-state-action" onClick={() => navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`)}>
                   Search all FILMEE <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -349,7 +405,7 @@ export default function VideosPage() {
               </div>
             )}
             {!activeLoading && !activeError && !query && visibleTitles.length > 0 && filter !== 'upcoming' && (
-              <p className="popular-chart-footnote">Rankings refresh weekly.</p>
+              <p className="popular-chart-footnote">{filter === 'new' ? 'Indian cinema and Hollywood · Newest releases first.' : 'Rankings refresh weekly.'}</p>
             )}
           </div>
         </section>

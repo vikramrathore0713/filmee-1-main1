@@ -6,9 +6,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import VideosPage from "../pages/Videos";
 import type { PopularWeekTitle } from "../services/popularWeekService";
 
-const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock } = vi.hoisted(() => ({
+const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock, fetchNewReleasesMock } = vi.hoisted(() => ({
   fetchPopularWeekMock: vi.fn(),
   fetchUpcomingPopularMoviesMock: vi.fn(),
+  fetchNewReleasesMock: vi.fn(),
+}));
+
+vi.mock("../services/newReleasesService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../services/newReleasesService")>(),
+  fetchNewReleases: fetchNewReleasesMock,
+  readNewReleasesCache: () => undefined,
 }));
 
 vi.mock("../services/upcomingPopularService", () => ({
@@ -50,6 +57,16 @@ const upcomingTitles: PopularWeekTitle[] = [{
   year: "2026", releaseDate: "2026-11-20", score: null, rank: 1,
 }];
 
+const recentDate = new Date();
+const recentDay = [recentDate.getFullYear(), String(recentDate.getMonth() + 1).padStart(2, "0"), String(recentDate.getDate()).padStart(2, "0")].join("-");
+const newTitles: PopularWeekTitle[] = [{
+  id: 404, mediaType: "movie", title: "New Indian Film", posterPath: "/new.jpg",
+  year: String(recentDate.getFullYear()), releaseDate: recentDay, score: null, rank: 1,
+}, {
+  id: 405, mediaType: "movie", title: "New Hollywood Film", posterPath: "/new-us.jpg",
+  year: String(recentDate.getFullYear()), releaseDate: recentDay, score: null, rank: 2,
+}];
+
 function LocationProbe() {
   const location = useLocation();
   return <output aria-label="Current route">{location.pathname}{location.search}</output>;
@@ -70,6 +87,61 @@ describe("Popular week page", () => {
     fetchPopularWeekMock.mockResolvedValue(popularTitles);
     fetchUpcomingPopularMoviesMock.mockReset();
     fetchUpcomingPopularMoviesMock.mockResolvedValue(upcomingTitles);
+    fetchNewReleasesMock.mockReset();
+    fetchNewReleasesMock.mockResolvedValue(newTitles);
+    // Existing chart checks exercise a remembered Trending view.
+    sessionStorage.setItem("filmee:view:popular:guest:filter", JSON.stringify("all"));
+  });
+
+  it("defaults a fresh visit to New releases before Trending and Upcoming, with dated movies and lazy chart loading", async () => {
+    sessionStorage.clear();
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("New Indian Film")).toBeVisible();
+    expect(screen.getByText("New Hollywood Film")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Browse popular" }).textContent).toBe("New releasesTrendingUpcoming");
+    expect(screen.getByRole("button", { name: "New releases" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Last 2 weeks")).toBeVisible();
+    expect(document.querySelectorAll(`time[datetime="${recentDay}"]`)).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Series", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+    expect(fetchPopularWeekMock).not.toHaveBeenCalled();
+    expect(fetchUpcomingPopularMoviesMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Trending" }));
+    expect(await screen.findByText("Popular Film")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Series", exact: true }));
+    await user.click(screen.getByRole("button", { name: "New releases" }));
+    expect(await screen.findByText("New Indian Film")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Trending" }));
+    expect(screen.getByText("Popular Series")).toBeVisible();
+    expect(screen.queryByText("Popular Film")).not.toBeInTheDocument();
+  });
+
+  it("retries New releases independently, restores its tab, and opens the exact movie detail", async () => {
+    sessionStorage.clear();
+    const user = userEvent.setup();
+    fetchNewReleasesMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(newTitles);
+    const view = renderPage();
+    expect(await screen.findByText("New releases could not be loaded right now.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("New Indian Film")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Trending" }));
+    await screen.findByText("Popular Film");
+    await user.click(screen.getByRole("button", { name: "New releases" }));
+    await screen.findByText("New Indian Film");
+    view.unmount();
+    renderPage();
+    expect(screen.getByRole("button", { name: "New releases" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(await screen.findByRole("button", { name: "Open New Indian Film, movie details" }));
+    expect(screen.getByLabelText("Current route")).toHaveTextContent("/movie/404");
+  });
+
+  it("shows a useful empty state for a quiet release week", async () => {
+    sessionStorage.clear();
+    fetchNewReleasesMock.mockResolvedValue([]);
+    renderPage();
+    expect(await screen.findByText("No new releases to show")).toBeVisible();
+    expect(screen.getByText(/No Indian or Hollywood movies with confirmed releases/)).toBeVisible();
   });
 
   it("renders the Popular chart with a visible title, numbered posters, and audience scores", async () => {
