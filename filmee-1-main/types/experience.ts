@@ -175,3 +175,53 @@ export interface ExperienceCatalogMovie {
     presentation: MoviePresentation;
     recommendation: FormatRecommendation;
 }
+
+export interface VerifiedWeeklyPresentation {
+    resolution?: string;
+    aspectRatio?: string;
+    audioFormats: string[];
+    language?: string;
+    subtitles?: string;
+    runtime?: string;
+    imaxPresentation?: string;
+    filmPresentation?: string;
+    otherVerifiedFormats?: string[];
+    source: {
+        name: string;
+        verifiedAt: string;
+        sourceUrl?: string;
+    };
+}
+
+export interface WeeklyExperienceMovieRecord {
+    id: string;
+    title: string;
+    posterPath?: string;
+    backdropPath?: string;
+    releaseDate?: string;
+    theatricalWeekStart: string;
+    presentationData: VerifiedWeeklyPresentation;
+}
+
+export interface WeeklyExperienceSnapshot {
+    generatedAt: string;
+    movies: WeeklyExperienceMovieRecord[];
+}
+
+export interface BookingRecommendation {
+    label: string;
+    instruction: string;
+}
+
+export interface WeeklyExperienceMovie extends WeeklyExperienceMovieRecord {
+    poster?: string;
+    backdrop?: string;
+    recommendation: BookingRecommendation;
+    dcpSummary: string;
+}
+
+export interface WeeklyExperienceCatalog {
+    weekStart: string;
+    weekEnd: string;
+    movies: WeeklyExperienceMovie[];
+}

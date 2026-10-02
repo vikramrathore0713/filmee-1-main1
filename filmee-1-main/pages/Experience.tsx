@@ -1,72 +1,143 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, CalendarDays, ChevronRight, Database, Projector, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AlertCircle, ArrowLeft, Projector, RefreshCw, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { FilmPoster } from '../components/FilmPoster';
 import { Button } from '../components/ui';
-import { getExperienceCatalog } from '../services/experienceService';
-import type { CinemaFormat, ExperienceCatalogMovie } from '../types/experience';
-import { formatCalendarDate } from '../utils/dateUtils';
-import { getCinemaFormatLabel } from '../utils/experienceRecommendations';
+import { formatTheatricalWeekRange, getTheatricalWeek, getWeeklyExperienceCatalog } from '../services/experienceService';
+import type { WeeklyExperienceCatalog, WeeklyExperienceMovie } from '../types/experience';
 
-type Catalog = { nowPlaying: ExperienceCatalogMovie[]; comingSoon: ExperienceCatalogMovie[] };
+const initialWeek = getTheatricalWeek();
 
-function ExperienceMovieCard({ movie, comingSoon = false }: { movie: ExperienceCatalogMovie; comingSoon?: boolean }) {
-    const navigate = useNavigate();
+function ExperienceSkeleton() {
     return (
-        <button
-            type="button"
-            onClick={() => navigate(`/movie/${movie.id}/experience`)}
-            className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            aria-label={`Open theatrical experience for ${movie.title}`}
-        >
-            <span className="relative block aspect-[2/3] w-full overflow-hidden bg-muted">
-                {movie.poster ? (
-                    <img src={movie.poster} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" loading="lazy" />
-                ) : (
-                    <span className="grid h-full place-items-center text-muted-foreground"><Projector className="h-9 w-9" /></span>
-                )}
-                <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-white backdrop-blur-md">
-                    {movie.recommendation.tier}
-                </span>
-            </span>
-            <span className="flex min-h-32 w-full flex-col p-3.5">
-                <span className="line-clamp-2 text-sm font-extrabold leading-5 text-foreground sm:text-base">{movie.title}</span>
-                <span className="mt-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best experience</span>
-                <span className="mt-0.5 text-sm font-extrabold text-primary">{movie.recommendation.label}</span>
-                <span className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{movie.recommendation.summary}</span>
-                {comingSoon && movie.releaseDate ? (
-                    <span className="mt-auto flex items-center gap-1.5 pt-3 text-xs font-semibold text-muted-foreground">
-                        <CalendarDays className="h-3.5 w-3.5" /> {formatCalendarDate(movie.releaseDate, 'en-US', { month: 'short', day: 'numeric' })}
-                    </span>
-                ) : null}
-            </span>
-        </button>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4" aria-label="Loading this week's presentation guide">
+            {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="min-w-0" aria-hidden="true">
+                    <div className="aspect-[2/3] animate-pulse rounded-[14px] border border-white/[0.06] bg-white/[0.055]" />
+                    <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-white/[0.055]" />
+                    <div className="mt-4 h-2.5 w-16 animate-pulse rounded bg-white/[0.045]" />
+                    <div className="mt-2 h-4 w-24 animate-pulse rounded bg-white/[0.055]" />
+                    <div className="mt-2 h-3 w-full animate-pulse rounded bg-white/[0.04]" />
+                </div>
+            ))}
+        </div>
     );
 }
 
-function EmptySection({ comingSoon = false }: { comingSoon?: boolean }) {
+function ExperienceMovieCard({ movie, onOpen }: { movie: WeeklyExperienceMovie; onOpen: () => void }) {
+    const reducedMotion = useReducedMotion();
     return (
-        <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
-            <Projector className="mx-auto h-7 w-7 text-muted-foreground" />
-            <h3 className="mt-3 text-sm font-bold text-foreground">No verified {comingSoon ? 'coming-soon' : 'current'} presentations yet</h3>
-            <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
-                Filmee only lists a format after its theatrical presentation has a traceable source. New verified records will appear here automatically.
-            </p>
+        <motion.button
+            type="button"
+            onClick={onOpen}
+            whileTap={reducedMotion ? undefined : { scale: 0.985, opacity: 0.92 }}
+            transition={{ duration: 0.12 }}
+            className="group min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda] focus-visible:ring-offset-4 focus-visible:ring-offset-[#08080a]"
+            aria-label={`View presentation details for ${movie.title}`}
+        >
+            <FilmPoster
+                src={movie.poster}
+                title={movie.title}
+                sizes="(max-width: 639px) calc(50vw - 1.5rem), (max-width: 1023px) 30vw, 240px"
+                className="w-full rounded-[14px] border-white/[0.09] bg-[#151419] transition-[border-color,opacity] duration-150 group-hover:border-white/[0.16]"
+                imageClassName="transition-opacity duration-150 group-active:opacity-90"
+            />
+            <span className="block px-0.5 pb-0.5 pt-3">
+                <span className="line-clamp-2 min-h-10 text-[15px] font-bold leading-5 tracking-[-0.015em] text-[#f4efe7] sm:text-base">{movie.title}</span>
+                <span className="mt-2.5 block text-[9px] font-bold uppercase tracking-[0.15em] text-[#85818d]">Best format</span>
+                <span className="mt-0.5 block truncate text-sm font-bold leading-5 text-[#b8a2e3]">{movie.recommendation.label}</span>
+                <span className="mt-1 block truncate text-[11px] leading-4 text-[#77737e]">{movie.dcpSummary}</span>
+            </span>
+        </motion.button>
+    );
+}
+
+function DetailRow({ label, value }: { label: string; value?: string }) {
+    if (!value) return null;
+    return (
+        <div className="grid grid-cols-[minmax(6.25rem,0.8fr)_minmax(0,1.2fr)] gap-4 border-b border-white/[0.06] py-3 last:border-b-0">
+            <dt className="text-xs text-[#85818d]">{label}</dt>
+            <dd className="min-w-0 text-right text-xs font-semibold leading-5 text-[#e7e1da]">{value}</dd>
         </div>
+    );
+}
+
+function PresentationSheet({ movie, onClose }: { movie: WeeklyExperienceMovie | null; onClose: () => void }) {
+    const reducedMotion = useReducedMotion();
+    return (
+        <AnimatePresence>
+            {movie ? (
+                <Dialog static open onClose={onClose} className="fixed inset-0 z-[950]">
+                    <motion.div
+                        className="fixed inset-0 bg-black/72"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: reducedMotion ? 0 : 0.18 }}
+                        aria-hidden="true"
+                    />
+                    <div className="fixed inset-0 flex items-end justify-center overflow-y-auto">
+                        <DialogPanel className="w-full max-w-xl" data-testid="presentation-sheet">
+                            <motion.div
+                                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 56 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 56 }}
+                                transition={reducedMotion ? { duration: 0.12 } : { type: 'spring', stiffness: 390, damping: 36 }}
+                                className="relative w-full overflow-hidden rounded-t-[24px] border-x border-t border-white/[0.1] bg-[#121115] text-[#f4efe7] shadow-[0_-20px_70px_rgba(0,0,0,0.48)]"
+                            >
+                            <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/20" aria-hidden="true" />
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                aria-label="Close presentation details"
+                                className="pressable absolute right-2.5 top-3 grid h-11 w-11 place-items-center rounded-full text-[#aaa5af] hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda]"
+                            >
+                                <X className="h-[18px] w-[18px]" />
+                            </button>
+
+                            <div className="max-h-[min(78dvh,42rem)] overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-6">
+                                <DialogTitle className="max-w-[calc(100%-3rem)] text-xl font-extrabold leading-7 tracking-[-0.025em]">{movie.title}</DialogTitle>
+                                <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#85818d]">Best format to book</p>
+                                <p className="mt-1 text-xl font-extrabold text-[#b8a2e3]">{movie.recommendation.label}</p>
+                                <p className="mt-2 max-w-md text-sm leading-6 text-[#aaa5af]">{movie.recommendation.instruction}</p>
+
+                                <div className="my-6 h-px bg-white/[0.08]" />
+                                <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#85818d]">Theatrical presentation</h3>
+                                <dl className="mt-2">
+                                    <DetailRow label="Resolution" value={movie.presentationData.resolution} />
+                                    <DetailRow label="Aspect ratio" value={movie.presentationData.aspectRatio} />
+                                    <DetailRow label="Audio" value={movie.presentationData.audioFormats.join(' / ')} />
+                                    <DetailRow label="Language" value={movie.presentationData.language} />
+                                    <DetailRow label="Subtitles" value={movie.presentationData.subtitles} />
+                                    <DetailRow label="Runtime" value={movie.presentationData.runtime} />
+                                    <DetailRow label="IMAX" value={movie.presentationData.imaxPresentation} />
+                                    <DetailRow label="Film presentation" value={movie.presentationData.filmPresentation} />
+                                </dl>
+                                <p className="mt-5 text-[10px] leading-4 text-[#696570]">Verified {movie.presentationData.source.verifiedAt} · {movie.presentationData.source.name}</p>
+                            </div>
+                            </motion.div>
+                        </DialogPanel>
+                    </div>
+                </Dialog>
+            ) : null}
+        </AnimatePresence>
     );
 }
 
 export default function Experience() {
     const navigate = useNavigate();
-    const [catalog, setCatalog] = useState<Catalog>({ nowPlaying: [], comingSoon: [] });
+    const [catalog, setCatalog] = useState<WeeklyExperienceCatalog>({ ...initialWeek, movies: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
-    const [activeFormat, setActiveFormat] = useState<'ALL' | CinemaFormat>('ALL');
+    const [selectedMovie, setSelectedMovie] = useState<WeeklyExperienceMovie | null>(null);
 
     const load = () => {
         const controller = new AbortController();
         setLoading(true);
         setError(false);
-        void getExperienceCatalog(controller.signal)
+        void getWeeklyExperienceCatalog(controller.signal)
             .then(setCatalog)
             .catch((loadError) => {
                 if (loadError?.name !== 'AbortError') setError(true);
@@ -77,85 +148,61 @@ export default function Experience() {
 
     useEffect(load, []);
 
-    const formats = useMemo(() => Array.from(new Set(catalog.nowPlaying.map((movie) => movie.recommendation.format))), [catalog.nowPlaying]);
-    const filteredNowPlaying = activeFormat === 'ALL'
-        ? catalog.nowPlaying
-        : catalog.nowPlaying.filter((movie) => movie.recommendation.format === activeFormat);
-    const bestExperiences = catalog.nowPlaying.slice(0, 4);
-
     return (
-        <div className="min-h-dvh bg-background pb-32 text-foreground">
-            <header className="sticky top-0 z-40 border-b border-border/70 bg-background/92 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-                <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-3 px-3 py-2 sm:px-6">
-                    <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="pressable grid h-11 w-11 place-items-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <div className="min-h-dvh bg-[#08080a] text-[#f4efe7]">
+            <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08080a]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+                <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-3 py-2 sm:px-6">
+                    <button
+                        type="button"
+                        onClick={() => navigate(-1)}
+                        aria-label="Go back"
+                        className="pressable grid h-11 w-11 place-items-center rounded-[10px] text-[#aaa5af] hover:bg-white/[0.06] hover:text-[#f4efe7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda]"
+                    >
                         <ArrowLeft className="h-5 w-5" />
                     </button>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2"><Projector className="h-5 w-5 text-primary" /><span className="text-sm font-extrabold">Experience</span></div>
-                        <p className="truncate text-[11px] text-muted-foreground">The best way to watch it in theaters</p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] border border-[#b8a2e3]/20 bg-[#a78bda]/10 text-[#c7adef]" aria-hidden="true">
+                            <Projector className="h-5 w-5" strokeWidth={1.9} />
+                        </span>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2"><span className="text-base font-extrabold tracking-[-0.015em]">Experience</span></div>
+                            <p className="truncate text-[11px] text-[#85818d]">The best way to watch it in theaters</p>
+                        </div>
                     </div>
                 </div>
             </header>
 
-            <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 pb-10 pt-7 outline-none sm:px-7 sm:pt-10">
-                <section className="max-w-3xl">
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-primary">Theatrical presentation guide</p>
-                    <h1 className="mt-2 text-3xl font-black tracking-[-0.04em] sm:text-5xl">See movies the way they were meant to be seen.</h1>
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">Movie-specific recommendations built from verified presentation formats—not a generic ranking of cinema brands.</p>
+            <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 pb-[var(--app-content-bottom)] pt-5 outline-none sm:px-7 sm:pt-7">
+                <section className="mb-5" aria-labelledby="weekly-experience-heading">
+                    <h1 id="weekly-experience-heading" className="text-[11px] font-extrabold uppercase tracking-[0.17em] text-[#d9d2ca]">This week in theaters</h1>
+                    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <p className="text-[13px] text-[#918c97]">Know what to look for when you book.</p>
+                        <p className="text-[10px] font-bold tracking-[0.11em] text-[#706c76]">{formatTheatricalWeekRange(catalog.weekStart, catalog.weekEnd)}</p>
+                    </div>
                 </section>
 
                 {error ? (
-                    <section className="mt-8 rounded-2xl border border-red-500/20 bg-red-500/[0.06] p-8 text-center" role="alert">
-                        <AlertCircle className="mx-auto h-8 w-8 text-red-500" />
-                        <h2 className="mt-3 text-lg font-bold">Experience data is temporarily unavailable</h2>
-                        <Button onClick={load} variant="outline" className="mt-5 gap-2"><RefreshCw className="h-4 w-4" />Retry</Button>
+                    <section className="rounded-[16px] border border-red-400/15 bg-red-400/[0.04] px-6 py-10 text-center" role="alert">
+                        <AlertCircle className="mx-auto h-7 w-7 text-red-300" />
+                        <h2 className="mt-3 text-sm font-bold">Presentation details are temporarily unavailable</h2>
+                        <Button onClick={load} variant="outline" className="mt-5 gap-2 border-white/10 bg-transparent text-[#f4efe7]"><RefreshCw className="h-4 w-4" /> Retry</Button>
                     </section>
                 ) : loading ? (
-                    <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label="Loading theatrical experiences">
-                        {Array.from({ length: 4 }, (_, index) => <div key={index} className="aspect-[2/3] animate-pulse rounded-2xl bg-muted" />)}
-                    </div>
+                    <ExperienceSkeleton />
+                ) : catalog.movies.length ? (
+                    <section className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 lg:grid-cols-4" aria-label="Verified movies this week">
+                        {catalog.movies.map((movie) => <ExperienceMovieCard key={movie.id} movie={movie} onOpen={() => setSelectedMovie(movie)} />)}
+                    </section>
                 ) : (
-                    <>
-                        <section className="mt-9 overflow-hidden rounded-2xl border border-primary/20 bg-primary/[0.045] p-5 sm:p-7" aria-labelledby="cinephile-library-heading">
-                            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="max-w-2xl">
-                                    <div className="flex items-center gap-2 text-primary"><Database className="h-4 w-4" /><span className="text-[10px] font-black uppercase tracking-[0.18em]">Cinephile Library</span></div>
-                                    <h2 id="cinephile-library-heading" className="mt-2 text-xl font-black tracking-tight sm:text-2xl">Go beyond the format badge.</h2>
-                                    <p className="mt-2 text-sm leading-6 text-muted-foreground">Search IMAX filming and formatting programs, every published aspect-ratio variant, Indian IMAX DMR, Dolby Cinema and HDR releases, projector types, flat auditoriums, and measured screen sizes.</p>
-                                    <div className="mt-4 flex flex-wrap gap-2">
-                                        {['Movie ratios', 'Projection systems', 'Screen geometry'].map((label) => <span key={label} className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] font-bold text-muted-foreground">{label}</span>)}
-                                    </div>
-                                </div>
-                                <button type="button" onClick={() => navigate('/experience/library')} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-4 text-xs font-extrabold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-                                    Explore technical data <ChevronRight className="h-4 w-4" />
-                                </button>
-                            </div>
-                        </section>
-
-                        <section className="mt-10" aria-labelledby="best-experiences-heading">
-                            <div className="mb-4 flex items-end justify-between gap-4">
-                                <div><h2 id="best-experiences-heading" className="text-xl font-black tracking-tight">Best Experiences Right Now</h2><p className="mt-1 text-xs text-muted-foreground">Premium presentation makes a meaningful difference for these releases.</p></div>
-                            </div>
-                            {bestExperiences.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{bestExperiences.map((movie) => <ExperienceMovieCard key={movie.id} movie={movie} />)}</div> : <EmptySection />}
-                        </section>
-
-                        <section className="mt-12" aria-labelledby="now-playing-heading">
-                            <h2 id="now-playing-heading" className="text-xl font-black tracking-tight">Now Playing</h2>
-                            <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-                                <button type="button" onClick={() => setActiveFormat('ALL')} aria-pressed={activeFormat === 'ALL'} className={`min-h-10 shrink-0 rounded-full border px-4 text-xs font-bold ${activeFormat === 'ALL' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground'}`}>All</button>
-                                {formats.map((format) => <button key={format} type="button" onClick={() => setActiveFormat(format)} aria-pressed={activeFormat === format} className={`min-h-10 shrink-0 rounded-full border px-4 text-xs font-bold ${activeFormat === format ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground'}`}>{getCinemaFormatLabel(format)}</button>)}
-                            </div>
-                            {filteredNowPlaying.length ? <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{filteredNowPlaying.map((movie) => <ExperienceMovieCard key={movie.id} movie={movie} />)}</div> : <div className="mt-3"><EmptySection /></div>}
-                        </section>
-
-                        <section className="mt-12" aria-labelledby="coming-soon-heading">
-                            <h2 id="coming-soon-heading" className="text-xl font-black tracking-tight">Coming Soon</h2>
-                            <p className="mt-1 text-xs text-muted-foreground">Announced premium presentations with verified sources.</p>
-                            {catalog.comingSoon.length ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{catalog.comingSoon.map((movie) => <ExperienceMovieCard key={movie.id} movie={movie} comingSoon />)}</div> : <div className="mt-4"><EmptySection comingSoon /></div>}
-                        </section>
-                    </>
+                    <section className="rounded-[16px] border border-white/[0.07] bg-white/[0.025] px-6 py-12 text-center">
+                        <Projector className="mx-auto h-7 w-7 text-[#77737e]" />
+                        <h2 className="mt-3 text-sm font-bold">Presentation details coming soon</h2>
+                        <p className="mx-auto mt-1.5 max-w-sm text-xs leading-5 text-[#85818d]">Verified booking guidance will appear here as soon as this week’s DCP information is confirmed.</p>
+                    </section>
                 )}
             </main>
+
+            <PresentationSheet movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
         </div>
     );
 }

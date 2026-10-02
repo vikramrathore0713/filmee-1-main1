@@ -188,7 +188,23 @@ const samples = [
         user: { name: 'Sam', username: 'samwatches', avatar: avatar('Sam') },
         timestamp: 'now',
         content: 'Which film made you fall in love with going to the cinema? Mine was Jurassic Park. Nothing has quite matched that first watch.',
+        movieTags: [{
+            id: '329',
+            title: 'Jurassic Park',
+            tagName: 'jurassicpark',
+            displayTitle: 'Jurassic Park (1993)',
+            media_type: 'movie' as const,
+            poster: 'https://image.tmdb.org/t/p/w500/b1xCNnyrPebIc7EWNZIa6jhb1Ww.jpg',
+            year: '1993',
+        }],
         stats: { comments: 8, retweets: 2, likes: 14 },
+    },
+    {
+        id: 'sample-plain-dialog',
+        user: { name: 'Nina', username: 'ninatalksfilm', avatar: avatar('Nina') },
+        timestamp: 'now',
+        content: 'What is the best opening scene you have ever seen?',
+        stats: { comments: 5, retweets: 1, likes: 11 },
     },
 ];
 

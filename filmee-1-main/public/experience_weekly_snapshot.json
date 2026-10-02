@@ -1,0 +1,102 @@
+{
+  "generatedAt": "2026-10-02T00:00:00.000Z",
+  "movies": [
+    {
+      "id": "1283515",
+      "title": "Verity",
+      "posterPath": "/dGSsPovyUW5XVekXcy7F2GyhTEh.jpg",
+      "backdropPath": "/9qxyrJfjk577ym5WD6HCDmunoyO.jpg",
+      "releaseDate": "2026-10-02",
+      "theatricalWeekStart": "2026-10-02",
+      "presentationData": {
+        "resolution": "4K",
+        "aspectRatio": "Scope",
+        "audioFormats": ["Dolby 5.1"],
+        "language": "English",
+        "subtitles": "Yes",
+        "runtime": "1h 56m 12s",
+        "source": {
+          "name": "Cinema Tech Perspective / Parth Chaturvedi",
+          "verifiedAt": "2026-10-02"
+        }
+      }
+    },
+    {
+      "id": "1269325",
+      "title": "Drishyam 3",
+      "posterPath": "/67FsF2kpgEZ1T5Qos4adgqm9dLf.jpg",
+      "backdropPath": "/nq73eRdEooripf3k0XHLtX14zyC.jpg",
+      "releaseDate": "2026-10-02",
+      "theatricalWeekStart": "2026-10-02",
+      "presentationData": {
+        "resolution": "2K",
+        "aspectRatio": "Scope",
+        "audioFormats": ["Dolby 5.1", "Dolby 7.1", "Dolby 5.1 Atmos"],
+        "runtime": "P1 1h 20m 10s • P2 1h 19m 27s",
+        "source": {
+          "name": "Cinema Tech Perspective / Parth Chaturvedi",
+          "verifiedAt": "2026-10-02"
+        }
+      }
+    },
+    {
+      "id": "1395215",
+      "title": "Sigma",
+      "posterPath": "/18Lhkc3nf92bY1cacQomXIqihhN.jpg",
+      "backdropPath": "/usAlt5OOT54Zw6lLS2zLhKUuc2Q.jpg",
+      "releaseDate": "2026-10-02",
+      "theatricalWeekStart": "2026-10-02",
+      "presentationData": {
+        "resolution": "4K",
+        "aspectRatio": "Scope",
+        "audioFormats": ["Dolby 5.1", "Dolby 7.1", "Dolby 7.1 Atmos"],
+        "language": "Tamil",
+        "subtitles": "English",
+        "runtime": "P1 1h 09m 04s • P2 1h 17m 53s",
+        "source": {
+          "name": "Cinema Tech Perspective / Parth Chaturvedi",
+          "verifiedAt": "2026-10-02"
+        }
+      }
+    },
+    {
+      "id": "1542261",
+      "title": "Doraemon",
+      "posterPath": "/gdllrWFb9ffvGkCDQAflrdnTaAg.jpg",
+      "backdropPath": "/pxd9rc03EMMln3tVFdfd427Fpsi.jpg",
+      "releaseDate": "2026-10-02",
+      "theatricalWeekStart": "2026-10-02",
+      "presentationData": {
+        "resolution": "2K",
+        "aspectRatio": "Flat",
+        "audioFormats": ["Dolby 5.1"],
+        "language": "Hindi",
+        "runtime": "1h 41m 26s",
+        "source": {
+          "name": "Cinema Tech Perspective / Parth Chaturvedi",
+          "verifiedAt": "2026-10-02"
+        }
+      }
+    },
+    {
+      "id": "1261763",
+      "title": "Don't Trouble the Trouble",
+      "posterPath": "/A0uqqpeLhGfOsW6muky7xvLd8Qf.jpg",
+      "backdropPath": "/iWVgNbAB4fCqzOPJXNLOZP4zfbK.jpg",
+      "releaseDate": "2026-10-02",
+      "theatricalWeekStart": "2026-10-02",
+      "presentationData": {
+        "resolution": "4K",
+        "aspectRatio": "Scope",
+        "audioFormats": ["Dolby 5.1", "Dolby 5.1 Atmos"],
+        "language": "Malayalam",
+        "subtitles": "English",
+        "runtime": "P1 1h 18m 41s • P2 1h 20m 04s",
+        "source": {
+          "name": "Cinema Tech Perspective / Parth Chaturvedi",
+          "verifiedAt": "2026-10-02"
+        }
+      }
+    }
+  ]
+}
