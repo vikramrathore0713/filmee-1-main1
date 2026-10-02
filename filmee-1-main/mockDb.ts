@@ -60,6 +60,11 @@ export interface FeedPageCursor {
     createdAt: string;
 }
 
+export interface LiveFeedWindow {
+    cursor: FeedPageCursor | null;
+    hasMore: boolean;
+}
+
 export interface PaginatedFeedResult {
     dialogs: Dialog[];
     reviews: Review[];
@@ -125,7 +130,8 @@ function hydrateRepostCopies<T extends RepostablePost>(posts: T[]): T[] {
             createdAt: post.createdAt,
             isRetweet: true,
             originalId: post.originalId,
-            originalAuthorId: post.originalAuthorId || original.userId,
+            userId: original.userId,
+            originalAuthorId: original.userId,
             retweetedBy: post.retweetedBy,
             retweetedByUsername: post.retweetedByUsername,
             retweetedByUserId: post.retweetedByUserId,
@@ -138,14 +144,23 @@ async function hydrateMissingRepostCopies<T extends RepostablePost>(
     posts: T[]
 ): Promise<T[]> {
     const hydrated = hydrateRepostCopies(posts);
+    const originals = new Map(posts.filter(post => !post.isRetweet).map(post => [post.id, post]));
+    const missingOriginals = new Map<string, Promise<T | null>>();
 
-    return Promise.all(hydrated.map(async (post) => {
+    const resolved = await Promise.all(hydrated.map(async (post): Promise<T | null> => {
         if (!post.isRetweet || !post.originalId) return post;
-        if (post.originalAuthorId && post.userId === post.originalAuthorId) return post;
-
-        const originalSnap = await getDoc(doc(db, collectionName, post.originalId));
-        if (!originalSnap.exists()) return post;
-        const original = { id: originalSnap.id, ...originalSnap.data() } as T;
+        if (originals.has(post.originalId)) return post;
+        // Even a fully populated copy can outlive its original. Resolve missing
+        // originals once per snapshot so deleted posts cannot return as reposts.
+        let lookup = missingOriginals.get(post.originalId);
+        if (!lookup) {
+            lookup = getDoc(doc(db, collectionName, post.originalId)).then(snapshot => (
+                snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } as T : null
+            ));
+            missingOriginals.set(post.originalId, lookup);
+        }
+        const original = await lookup;
+        if (!original) return null;
 
         return {
             ...post,
@@ -154,12 +169,47 @@ async function hydrateMissingRepostCopies<T extends RepostablePost>(
             createdAt: post.createdAt,
             isRetweet: true,
             originalId: post.originalId,
-            originalAuthorId: post.originalAuthorId || original.userId,
+            userId: original.userId,
+            originalAuthorId: original.userId,
             retweetedBy: post.retweetedBy,
             retweetedByUsername: post.retweetedByUsername,
             retweetedByUserId: post.retweetedByUserId,
         } as T;
     }));
+    return resolved.filter(post => post !== null) as T[];
+}
+
+function subscribeToHydratedFeed<T extends RepostablePost>(
+    collectionName: 'dialogs' | 'reviews',
+    feedQuery: Query,
+    callback: (posts: T[], window?: LiveFeedWindow) => void,
+    onError?: (error: Error) => void,
+): Unsubscribe {
+    let active = true;
+    let sequence = 0;
+    const unsubscribe = onSnapshot(feedQuery, snapshot => {
+        const currentSequence = ++sequence;
+        const posts = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
+        void hydrateMissingRepostCopies(collectionName, posts).then(hydrated => {
+            if (active && currentSequence === sequence) callback(hydrated, {
+                cursor: cursorFromPost(posts.at(-1)),
+                hasMore: posts.length === HOME_REALTIME_LIMIT,
+            });
+        }).catch(error => {
+            if (!active || currentSequence !== sequence) return;
+            console.error(`Failed to resolve ${collectionName} feed:`, error);
+            onError?.(error);
+        });
+    }, error => {
+        if (!active) return;
+        sequence += 1;
+        onError?.(error);
+    });
+    return () => {
+        active = false;
+        sequence += 1;
+        unsubscribe();
+    };
 }
 
 type UserCallback = (user: User | null) => void;
@@ -817,20 +867,14 @@ class FirebaseStorage {
         return hydrateRepostCopies(mergeUniquePosts(posts).slice(0, safeLimit));
     }
 
-    subscribeToDialogs(callback: (dialogs: Dialog[]) => void, onError?: (error: Error) => void): Unsubscribe {
+    subscribeToDialogs(callback: (dialogs: Dialog[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {
         const q = query(
             collection(db, "dialogs"),
             orderBy("createdAt", "desc"),
             orderBy(documentId(), "desc"),
             firestoreLimit(HOME_REALTIME_LIMIT),
         );
-        return onSnapshot(q, (snapshot) => {
-            const dialogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Dialog));
-            callback(hydrateRepostCopies(dialogs));
-        }, (error) => {
-            console.error("Dialog subscription failed:", error);
-            onError?.(error);
-        });
+        return subscribeToHydratedFeed('dialogs', q, callback, onError);
     }
 
     /**
@@ -984,7 +1028,11 @@ class FirebaseStorage {
     }
 
     async deleteDialog(id: string): Promise<void> {
-        await deleteDoc(doc(db, "dialogs", id));
+        if (!this.currentUser) throw new Error("Not logged in");
+        const ref = doc(db, "dialogs", id);
+        const snapshot = await getDoc(ref);
+        if (!snapshot.exists()) return;
+        await deleteDoc(ref);
     }
 
     async updateDialog(id: string, text: string, imageUrl?: string | null, videoData?: any, movieTags?: any[]): Promise<Dialog> {
@@ -1818,20 +1866,14 @@ class FirebaseStorage {
         return null;
     }
 
-    subscribeToReviews(callback: (reviews: Review[]) => void, onError?: (error: Error) => void): Unsubscribe {
+    subscribeToReviews(callback: (reviews: Review[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {
         const q = query(
             collection(db, "reviews"),
             orderBy("createdAt", "desc"),
             orderBy(documentId(), "desc"),
             firestoreLimit(HOME_REALTIME_LIMIT),
         );
-        return onSnapshot(q, (snapshot) => {
-            const reviews = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review));
-            callback(hydrateRepostCopies(reviews));
-        }, (error) => {
-            console.error("Review subscription failed:", error);
-            onError?.(error);
-        });
+        return subscribeToHydratedFeed('reviews', q, callback, onError);
     }
 
     /**
@@ -1848,8 +1890,8 @@ class FirebaseStorage {
         const fetchPage = async <T extends Dialog | Review>(
             collectionName: 'dialogs' | 'reviews',
             cursor: FeedPageCursor | null,
-        ): Promise<T[]> => {
-            if (!cursor) return [];
+        ): Promise<{ posts: T[]; cursor: FeedPageCursor | null; hasMore: boolean }> => {
+            if (!cursor) return { posts: [], cursor: null, hasMore: false };
             const pageQuery = query(
                 collection(db, collectionName),
                 orderBy("createdAt", "desc"),
@@ -1858,24 +1900,26 @@ class FirebaseStorage {
                 firestoreLimit(safePageSize),
             );
             const snapshot = await getDocs(pageQuery);
-            return hydrateRepostCopies(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as T)));
+            const rawPosts = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
+            return {
+                posts: await hydrateMissingRepostCopies(collectionName, rawPosts),
+                cursor: cursorFromPost(rawPosts.at(-1)),
+                hasMore: rawPosts.length === safePageSize,
+            };
         };
 
-        const [dialogs, reviews] = await Promise.all([
+        const [dialogPage, reviewPage] = await Promise.all([
             fetchPage<Dialog>('dialogs', dialogCursor),
             fetchPage<Review>('reviews', reviewCursor),
         ]);
-        const hasMoreDialogs = Boolean(dialogCursor) && dialogs.length === safePageSize;
-        const hasMoreReviews = Boolean(reviewCursor) && reviews.length === safePageSize;
-
         return {
-            dialogs,
-            reviews,
-            dialogCursor: cursorFromPost(dialogs.at(-1)),
-            reviewCursor: cursorFromPost(reviews.at(-1)),
-            hasMoreDialogs,
-            hasMoreReviews,
-            hasMore: hasMoreDialogs || hasMoreReviews,
+            dialogs: dialogPage.posts,
+            reviews: reviewPage.posts,
+            dialogCursor: dialogPage.cursor,
+            reviewCursor: reviewPage.cursor,
+            hasMoreDialogs: dialogPage.hasMore,
+            hasMoreReviews: reviewPage.hasMore,
+            hasMore: dialogPage.hasMore || reviewPage.hasMore,
         };
     }
 
@@ -2119,7 +2163,8 @@ class FirebaseStorage {
         const reviewSnap = await getDoc(reviewRef);
 
         if (!reviewSnap.exists()) {
-            throw new Error("Review not found");
+            // A retry after an acknowledged deletion is already successful.
+            return;
         }
 
         // Check if the current user owns this review
@@ -2477,7 +2522,7 @@ class FirebaseStorage {
             firestoreLimit(safePageSize),
         ];
         const snapshot = await getDocs(query(collection(db, "notifications"), ...constraints));
-        const notifications = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Notification));
+        const notifications = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Notification));
         const lastNotification = notifications.at(-1);
         return {
             notifications,
@@ -2497,7 +2542,7 @@ class FirebaseStorage {
             firestoreLimit(30),
         );
         return onSnapshot(q, (snapshot) => {
-            const notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+            const notifications = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Notification));
             callback(notifications);
         });
     }
@@ -2507,7 +2552,6 @@ class FirebaseStorage {
             collection(db, "notifications"),
             where("recipientId", "==", userId),
             where("read", "==", false),
-            orderBy("createdAt", "desc"),
             firestoreLimit(30),
         );
         return onSnapshot(unreadQuery, (snapshot) => callback(snapshot.size), (error) => {
@@ -2515,17 +2559,23 @@ class FirebaseStorage {
         });
     }
 
-    async markNotificationsAsRead(userId: string): Promise<void> {
-        const q = query(
-            collection(db, "notifications"),
-            where("recipientId", "==", userId),
-            where("read", "==", false),
-            orderBy("createdAt", "desc"),
-            firestoreLimit(30),
-        );
-        const snapshot = await getDocs(q);
-        const batchPromises = snapshot.docs.map(doc => updateDoc(doc.ref, { read: true }));
-        await Promise.all(batchPromises);
+    async markNotificationsAsRead(userId: string, notifications: readonly Notification[]): Promise<void> {
+        if (this.currentUser?.id !== userId) throw new Error("Not authorized to update notifications");
+        // The recipient-scoped feed has already supplied these document IDs.
+        // A second ordered unread query adds an unnecessary index dependency
+        // and can select notifications the member has not actually loaded.
+        const ids = new Set(notifications
+            .filter(notification => notification.recipientId === userId && !notification.read)
+            .map(notification => notification.id));
+        await Promise.all([...ids].map(async id => {
+            try {
+                await updateDoc(doc(db, "notifications", id), { read: true });
+            } catch (error) {
+                // A notification removed between its snapshot and this update
+                // is already gone; never recreate it or fail the entire receipt.
+                if ((error as { code?: string }).code !== 'not-found') throw error;
+            }
+        }));
     }
     // --- Admin Methods ---
 

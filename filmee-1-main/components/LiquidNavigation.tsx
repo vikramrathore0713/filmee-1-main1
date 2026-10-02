@@ -53,12 +53,6 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
         };
     }, []);
 
-    useEffect(() => {
-        const handleNotificationsRead = () => setUnreadCount(0);
-        window.addEventListener('filmee:notifications-read', handleNotificationsRead);
-        return () => window.removeEventListener('filmee:notifications-read', handleNotificationsRead);
-    }, []);
-
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },
         { path: "/popular", icon: PopularIcon, label: "Popular" },

@@ -53,3 +53,102 @@ describe('HomeFeedPost rendering', () => {
         expect(props.onDelete).toBeUndefined();
     });
 });
+
+describe('HomeFeedPost author actions', () => {
+    beforeEach(() => { renderPost.mockClear(); reviewLike.mockClear(); });
+
+    const dialogItem: FeedItem = {
+        type: 'dialog', id: 'dialog-1', payload: {
+            id: 'dialog-1', userId: 'author', user: 'Avery', username: 'avery',
+            text: 'What a film.', createdAt: '2026-09-25T12:00:00.000Z',
+        },
+    };
+
+    function renderActions(post: FeedItem, viewerId: string, viewerUsername: string) {
+        const onAction = vi.fn();
+        render(<MemoryRouter><HomeFeedPost item={post} reviewCount={0} viewerId={viewerId} viewerUsername={viewerUsername} onAction={onAction} /></MemoryRouter>);
+        return { onAction, props: renderPost.mock.calls.at(-1)![0] };
+    }
+
+    for (const [kind, original] of [['review', item], ['dialog', dialogItem]] as const) {
+        it(`lets the ${kind} author edit and delete the original through another person's repost`, () => {
+            const repost: FeedItem = { ...original, id: 'repost-1', payload: {
+                ...original.payload, id: 'repost-1', isRetweet: true, originalId: original.id,
+                userId: 'reposter', originalAuthorId: 'author', retweetedByUserId: 'reposter',
+                retweetedBy: 'Taylor', retweetedByUsername: 'taylor',
+            } };
+            const { onAction, props } = renderActions(repost, 'author', 'avery');
+            expect(props.retweetedBy).toBe('Taylor');
+            props.onEdit();
+            props.onDelete();
+            const post = expect.objectContaining({ id: original.id, userId: 'author', originalId: original.id });
+            expect(onAction).toHaveBeenNthCalledWith(1, { type: kind === 'review' ? 'editReview' : 'editDialog', post });
+            expect(onAction).toHaveBeenNthCalledWith(2, { type: kind === 'review' ? 'deleteReview' : 'deleteDialog', post });
+        });
+
+        it(`does not give the reposter author actions on someone else's ${kind}`, () => {
+            const repost: FeedItem = { ...original, id: 'repost-1', payload: {
+                ...original.payload, id: 'repost-1', isRetweet: true, originalId: original.id,
+                userId: 'reposter', originalAuthorId: 'author', retweetedByUserId: 'reposter',
+                retweetedBy: 'Taylor', retweetedByUsername: 'taylor',
+            } };
+            const { props } = renderActions(repost, 'reposter', 'taylor');
+            expect(props.retweetedBy).toBe('You');
+            expect(props.onEdit).toBeUndefined();
+            expect(props.onDelete).toBeUndefined();
+        });
+
+        it(`supports direct ${kind} author actions and rejects a matching username with a different user ID`, () => {
+            const { onAction, props } = renderActions(original, 'author', 'avery');
+            props.onDelete();
+            expect(onAction).toHaveBeenCalledWith({ type: kind === 'review' ? 'deleteReview' : 'deleteDialog', post: original.payload });
+            const stranger = renderActions(original, 'someone-else', 'avery').props;
+            expect(stranger.onEdit).toBeUndefined();
+            expect(stranger.onDelete).toBeUndefined();
+        });
+
+        it(`supports legacy ${kind} authors without user IDs, including hydrated reposts`, () => {
+            const legacy: FeedItem = { ...original, payload: { ...original.payload, userId: undefined } };
+            const { props: direct } = renderActions(legacy, 'author', 'avery');
+            expect(direct.onDelete).toEqual(expect.any(Function));
+            const repost: FeedItem = { ...legacy, id: 'legacy-repost', payload: {
+                ...legacy.payload, id: 'legacy-repost', isRetweet: true, originalId: original.id,
+                retweetedByUserId: 'reposter', retweetedByUsername: 'taylor',
+            } };
+            const { onAction, props } = renderActions(repost, 'author', 'avery');
+            props.onDelete();
+            expect(onAction).toHaveBeenCalledWith({ type: kind === 'review' ? 'deleteReview' : 'deleteDialog', post: expect.objectContaining({ id: original.id }) });
+            expect(renderActions(repost, 'reposter', 'taylor').props.onDelete).toBeUndefined();
+        });
+    }
+
+    it('does not mistake an ambiguous old repost document owner for the original author', () => {
+        const ambiguous: FeedItem = { ...item, id: 'old-repost', payload: {
+            ...item.payload, id: 'old-repost', userId: 'reposter', isRetweet: true,
+            originalId: item.id, retweetedByUsername: 'taylor',
+        } };
+        const { props } = renderActions(ambiguous, 'reposter', 'taylor');
+        expect(props.onEdit).toBeUndefined();
+        expect(props.onDelete).toBeUndefined();
+    });
+
+    it('keeps prediction reposts deleteable by their author without offering edit', () => {
+        const prediction: FeedItem = { ...dialogItem, id: 'prediction-repost', payload: {
+            ...dialogItem.payload, id: 'prediction-repost', isRetweet: true, originalId: dialogItem.id,
+            originalAuthorId: 'author', retweetedByUserId: 'reposter', isPrediction: true,
+        } };
+        const { onAction, props } = renderActions(prediction, 'author', 'avery');
+        expect(props.onEdit).toBeUndefined();
+        props.onDelete();
+        expect(onAction).toHaveBeenCalledWith({ type: 'deleteDialog', post: expect.objectContaining({ id: dialogItem.id }) });
+    });
+
+    it('offers no author actions to guests or for a repost missing its original target', () => {
+        const { props: guest } = renderActions(item, '', 'avery');
+        expect(guest.onDelete).toBeUndefined();
+        const orphan = { ...item, payload: { ...item.payload, isRetweet: true, originalAuthorId: 'author' } };
+        const { props } = renderActions(orphan, 'author', 'avery');
+        expect(props.onEdit).toBeUndefined();
+        expect(props.onDelete).toBeUndefined();
+    });
+});

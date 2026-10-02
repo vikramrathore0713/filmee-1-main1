@@ -21,7 +21,7 @@ import { UpcomingReleasesDialog } from "../components/UpcomingReleasesDialog";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { HomeTour } from "../components/HomeTour";
 import { PwaInstallPromotion } from "../components/PwaProvider";
-import { mockDb } from "../mockDb";
+import { mockDb, type FeedPageCursor } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
 import { fetchTrendingMovies, readTrendingMoviesCache } from "../services/trendingMovieService";
@@ -37,6 +37,7 @@ import {
 } from "../utils/feedDiversityUtils";
 import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 import { shouldShowHomeTour } from "../utils/homeTour";
+import { getHomePostId, getNewHomePosts, withoutDeletedHomePosts } from "../utils/homeFeedReconciliation";
 
 const FEED_BATCH_SIZE = 20;
 
@@ -97,6 +98,7 @@ export default function Home() {
   const [hasMoreDialogs, setHasMoreDialogs] = useState(cachedNavigation?.hasMoreDialogs ?? false);
   const [hasMoreReviews, setHasMoreReviews] = useState(cachedNavigation?.hasMoreReviews ?? false);
   const [newPostCount, setNewPostCount] = useState(0);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(cachedData.savedAt);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
   const [canPersistFeed, setCanPersistFeed] = useState(false);
@@ -154,12 +156,29 @@ export default function Home() {
   // Feed Management - initialize from cache if available
   const [realDialogs, setRealDialogs] = useState<Dialog[]>(cachedData.dialogs);
   const [realReviews, setRealReviews] = useState<Review[]>(cachedData.reviews);
+  const visibleDialogsRef = React.useRef(realDialogs);
+  const visibleReviewsRef = React.useRef(realReviews);
+  visibleDialogsRef.current = realDialogs;
+  visibleReviewsRef.current = realReviews;
+  // Retain the live high-water mark when optimistic deletion empties a source.
+  const newestDialogCreatedAtRef = React.useRef('');
+  const newestReviewCreatedAtRef = React.useRef('');
   const pagedDialogsRef = React.useRef<Dialog[]>(cachedNavigation?.pagedDialogs ?? []);
   const pagedReviewsRef = React.useRef<Review[]>(cachedNavigation?.pagedReviews ?? []);
+  // Query cursors follow raw Firestore rows, including reposts whose originals
+  // have disappeared. Visible/hydrated rows cannot reliably mark page boundaries.
+  const dialogCursorRef = React.useRef<FeedPageCursor | null>(cachedNavigation?.dialogCursor ?? null);
+  const reviewCursorRef = React.useRef<FeedPageCursor | null>(cachedNavigation?.reviewCursor ?? null);
+  const dialogsPagedRef = React.useRef(cachedNavigation?.dialogsPaged ?? false);
+  const reviewsPagedRef = React.useRef(cachedNavigation?.reviewsPaged ?? false);
   const liveDialogsRef = React.useRef<Dialog[]>([]);
   const liveReviewsRef = React.useRef<Review[]>([]);
   const pendingDialogsRef = React.useRef<Dialog[]>([]);
   const pendingReviewsRef = React.useRef<Review[]>([]);
+  const initialDeletedPosts = homeFeedStore.getDeletedPostIds(user?.id);
+  const deletedDialogsRef = React.useRef(initialDeletedPosts.dialogs);
+  const deletedReviewsRef = React.useRef(initialDeletedPosts.reviews);
+  const deletionPromisesRef = React.useRef(new Map<string, Promise<void>>());
   const acceptedDialogsRef = React.useRef(false);
   const acceptedReviewsRef = React.useRef(false);
   const isNearTopRef = React.useRef(true);
@@ -222,17 +241,30 @@ export default function Home() {
         acceptedReviewsRef.current = false;
         liveDialogsRef.current = [];
         liveReviewsRef.current = [];
+        newestDialogCreatedAtRef.current = '';
+        newestReviewCreatedAtRef.current = '';
         pendingDialogsRef.current = [];
         pendingReviewsRef.current = [];
         pagedDialogsRef.current = [];
         pagedReviewsRef.current = [];
+        dialogCursorRef.current = null;
+        reviewCursorRef.current = null;
+        dialogsPagedRef.current = false;
+        reviewsPagedRef.current = false;
         setNewPostCount(0);
         const restored = await homeFeedStore.hydrate(user.id);
         homeFeedStore.setActiveUser(user.id);
+        const deletedPosts = homeFeedStore.getDeletedPostIds(user.id);
+        deletedDialogsRef.current = deletedPosts.dialogs;
+        deletedReviewsRef.current = deletedPosts.reviews;
         const navigation = homeFeedStore.getNavigationSnapshot(user.id);
         if (navigation) {
           pagedDialogsRef.current = navigation.pagedDialogs;
           pagedReviewsRef.current = navigation.pagedReviews;
+          dialogCursorRef.current = navigation.dialogCursor ?? null;
+          reviewCursorRef.current = navigation.reviewCursor ?? null;
+          dialogsPagedRef.current = navigation.dialogsPaged ?? false;
+          reviewsPagedRef.current = navigation.reviewsPaged ?? false;
           setVisibleFeedCount(navigation.visibleFeedCount);
           setHasMoreDialogs(navigation.hasMoreDialogs);
           setHasMoreReviews(navigation.hasMoreReviews);
@@ -315,8 +347,41 @@ export default function Home() {
       pagedReviews: pagedReviewsRef.current,
       hasMoreDialogs,
       hasMoreReviews,
+      dialogCursor: dialogCursorRef.current,
+      reviewCursor: reviewCursorRef.current,
+      dialogsPaged: dialogsPagedRef.current,
+      reviewsPaged: reviewsPagedRef.current,
     });
   }, [canPersistFeed, feed, feedUserId, hasMoreDialogs, hasMoreReviews, loading, realDialogs, realReviews, visibleFeedCount]);
+
+  // A deletion can settle after this page has unmounted. The account-scoped
+  // store broadcasts rollback to whichever Home instance is now visible.
+  useEffect(() => {
+    if (!feedUserId) return;
+    return homeFeedStore.onPostChange((change) => {
+      if (change.userId !== feedUserId) return;
+      const deleted = homeFeedStore.getDeletedPostIds(feedUserId);
+      deletedDialogsRef.current = deleted.dialogs;
+      deletedReviewsRef.current = deleted.reviews;
+      const reconcile = <T extends Dialog | Review>(current: T[], restored: T[], ids: ReadonlySet<string>) => (
+        withoutDeletedHomePosts(change.deleted ? current : mergeFeedSource(current, restored), ids)
+      );
+      liveDialogsRef.current = reconcile(liveDialogsRef.current, change.dialogs, deleted.dialogs);
+      liveReviewsRef.current = reconcile(liveReviewsRef.current, change.reviews, deleted.reviews);
+      pagedDialogsRef.current = reconcile(pagedDialogsRef.current, change.pagedDialogs, deleted.dialogs);
+      pagedReviewsRef.current = reconcile(pagedReviewsRef.current, change.pagedReviews, deleted.reviews);
+      pendingDialogsRef.current = withoutDeletedHomePosts(pendingDialogsRef.current, deleted.dialogs);
+      pendingReviewsRef.current = withoutDeletedHomePosts(pendingReviewsRef.current, deleted.reviews);
+      setRealDialogs(current => reconcile(current, change.dialogs, deleted.dialogs));
+      setRealReviews(current => reconcile(current, change.reviews, deleted.reviews));
+      setFeed(current => current.filter(item => !(
+        (change.type === 'dialog' ? item.type === 'dialog' : item.type === 'review_real')
+        && getHomePostId(item.payload) === change.postId && change.deleted
+      )));
+      setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
+      if (!change.deleted) setDeleteError(`Couldn’t delete this ${change.type === 'review' ? 'review' : 'post'}. Please try again.`);
+    });
+  }, [feedUserId]);
 
   useEffect(() => {
     setVisibleFeedCount((count) => Math.max(FEED_BATCH_SIZE, Math.min(count, Math.max(feed.length, FEED_BATCH_SIZE))));
@@ -462,13 +527,15 @@ export default function Home() {
       }
     };
 
-    const unsub1 = mockDb.subscribeToDialogs((dialogs) => {
+    const unsub1 = mockDb.subscribeToDialogs((snapshot, window) => {
       if (!active) return;
+      const dialogs = withoutDeletedHomePosts(snapshot, deletedDialogsRef.current);
       const firstNetworkSnapshot = !acceptedDialogsRef.current;
-      const previousIds = new Set(liveDialogsRef.current.map((dialog) => dialog.id));
-      const newDialogs = firstNetworkSnapshot ? [] : dialogs.filter((dialog) => (
-        !previousIds.has(dialog.id) && !isViewerOwnedRepost(dialog, feedViewer)
+      const newDialogs = firstNetworkSnapshot ? [] : getNewHomePosts(liveDialogsRef.current, dialogs, newestDialogCreatedAtRef.current).filter((dialog) => (
+        !isViewerOwnedRepost(dialog, feedViewer)
       ));
+      pendingDialogsRef.current = withoutDeletedHomePosts(pendingDialogsRef.current, deletedDialogsRef.current);
+      newestDialogCreatedAtRef.current = snapshot.reduce((newest, post) => post.createdAt > newest ? post.createdAt : newest, newestDialogCreatedAtRef.current);
       liveDialogsRef.current = dialogs;
       acceptedDialogsRef.current = true;
 
@@ -484,18 +551,25 @@ export default function Home() {
         setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
         setRealDialogs((current) => updateVisibleFeedSource(current, dialogs, pagedDialogsRef.current));
       }
-      setHasMoreDialogs(dialogs.length === 30);
+      if (!dialogsPagedRef.current) {
+        dialogCursorRef.current = window?.cursor ?? (snapshot.at(-1) ? {
+          id: snapshot.at(-1)!.id, createdAt: snapshot.at(-1)!.createdAt,
+        } : null);
+        setHasMoreDialogs(window?.hasMore ?? snapshot.length === 30);
+      }
       hasReceivedDialogs = true;
       settleSource('dialogs');
     }, () => settleSource('dialogs', true));
 
-    const unsub2 = mockDb.subscribeToReviews((reviews) => {
+    const unsub2 = mockDb.subscribeToReviews((snapshot, window) => {
       if (!active) return;
+      const reviews = withoutDeletedHomePosts(snapshot, deletedReviewsRef.current);
       const firstNetworkSnapshot = !acceptedReviewsRef.current;
-      const previousIds = new Set(liveReviewsRef.current.map((review) => review.id));
-      const newReviews = firstNetworkSnapshot ? [] : reviews.filter((review) => (
-        !previousIds.has(review.id) && !isViewerOwnedRepost(review, feedViewer)
+      const newReviews = firstNetworkSnapshot ? [] : getNewHomePosts(liveReviewsRef.current, reviews, newestReviewCreatedAtRef.current).filter((review) => (
+        !isViewerOwnedRepost(review, feedViewer)
       ));
+      pendingReviewsRef.current = withoutDeletedHomePosts(pendingReviewsRef.current, deletedReviewsRef.current);
+      newestReviewCreatedAtRef.current = snapshot.reduce((newest, post) => post.createdAt > newest ? post.createdAt : newest, newestReviewCreatedAtRef.current);
       liveReviewsRef.current = reviews;
       acceptedReviewsRef.current = true;
 
@@ -511,7 +585,12 @@ export default function Home() {
         setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
         setRealReviews((current) => updateVisibleFeedSource(current, reviews, pagedReviewsRef.current));
       }
-      setHasMoreReviews(reviews.length === 30);
+      if (!reviewsPagedRef.current) {
+        reviewCursorRef.current = window?.cursor ?? (snapshot.at(-1) ? {
+          id: snapshot.at(-1)!.id, createdAt: snapshot.at(-1)!.createdAt,
+        } : null);
+        setHasMoreReviews(window?.hasMore ?? snapshot.length === 30);
+      }
       hasReceivedReviews = true;
       settleSource('reviews');
     }, () => settleSource('reviews', true));
@@ -521,8 +600,9 @@ export default function Home() {
 
   useEffect(() => {
     const loadReviewCounts = async () => {
-      // Keep initial Home within the 75-document budget: the two live feed
-      // windows use 60 reads, leaving room for auth and at most 12 authors.
+      // The two live windows read at most 60 rows; resolving missing repost
+      // originals adds at most one lookup per distinct original in each window.
+      // Keep the initial badge lookup bounded to 12 authors as well.
       const missingUsernames = visibleAuthorUsernames
         .filter((username) => !(username in userReviewCounts))
         .slice(0, 12);
@@ -552,18 +632,27 @@ export default function Home() {
 
     const generation = feedRequestGenerationRef.current;
     try {
-      const oldestDialog = hasMoreDialogs ? realDialogs.at(-1) : undefined;
-      const oldestReview = hasMoreReviews ? realReviews.at(-1) : undefined;
       const result = await mockDb.getOlderFeedPage(
-        oldestDialog ? { id: oldestDialog.id, createdAt: oldestDialog.createdAt } : null,
-        oldestReview ? { id: oldestReview.id, createdAt: oldestReview.createdAt } : null,
+        hasMoreDialogs ? dialogCursorRef.current : null,
+        hasMoreReviews ? reviewCursorRef.current : null,
       );
       if (generation !== feedRequestGenerationRef.current) return;
 
-      pagedDialogsRef.current = mergeFeedSource(pagedDialogsRef.current, result.dialogs);
-      pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, result.reviews);
-      const nextDialogs = mergeFeedSource(realDialogs, result.dialogs);
-      const nextReviews = mergeFeedSource(realReviews, result.reviews);
+      if (hasMoreDialogs) {
+        dialogsPagedRef.current = true;
+        dialogCursorRef.current = result.dialogCursor;
+      }
+      if (hasMoreReviews) {
+        reviewsPagedRef.current = true;
+        reviewCursorRef.current = result.reviewCursor;
+      }
+      const dialogs = withoutDeletedHomePosts(result.dialogs, deletedDialogsRef.current);
+      const reviews = withoutDeletedHomePosts(result.reviews, deletedReviewsRef.current);
+      pagedDialogsRef.current = mergeFeedSource(pagedDialogsRef.current, dialogs);
+      pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, reviews);
+      // The page request may have started before a local deletion.
+      const nextDialogs = withoutDeletedHomePosts(mergeFeedSource(realDialogs, dialogs), deletedDialogsRef.current);
+      const nextReviews = withoutDeletedHomePosts(mergeFeedSource(realReviews, reviews), deletedReviewsRef.current);
       const nextFeed = buildHomeFeed(nextDialogs, nextReviews, feedViewer);
       setRealDialogs(nextDialogs);
       setRealReviews(nextReviews);
@@ -713,20 +802,80 @@ export default function Home() {
       case 'deleteDialog':
       case 'deleteReview': {
         const isReview = action.type === 'deleteReview';
+        const postId = getHomePostId(action.post);
         setDeleteConfirmation({
           isOpen: true,
           title: isReview ? 'Delete review?' : 'Delete post?',
           message: `This ${isReview ? 'review' : 'post'} and its conversation will be permanently removed.`,
           action: async () => {
-            if (isReview) await mockDb.deleteReview(action.post.id);
-            else await mockDb.deleteDialog(action.post.id);
-            loadData();
+            if (!feedUserId) return;
+            const type = isReview ? 'review' : 'dialog';
+            const deletionKey = `${type}:${postId}`;
+            const pendingOperation = deletionPromisesRef.current.get(deletionKey);
+            if (pendingOperation) return pendingOperation;
+
+            const operation = Promise.resolve().then(async () => {
+              setDeleteError(null);
+              const deletedIds = isReview ? deletedReviewsRef.current : deletedDialogsRef.current;
+              deletedIds.add(postId);
+              homeFeedStore.removePost(feedUserId, type, postId);
+
+              const removeRows = <T extends Dialog | Review>(
+                visible: T[],
+                setVisible: React.Dispatch<React.SetStateAction<T[]>>,
+                live: React.MutableRefObject<T[]>,
+                paged: React.MutableRefObject<T[]>,
+                pending: React.MutableRefObject<T[]>,
+              ) => {
+                const matches = (post: T) => getHomePostId(post) === postId;
+                const removed = {
+                  visible: visible.filter(matches), live: live.current.filter(matches),
+                  paged: paged.current.filter(matches), pending: pending.current.filter(matches),
+                };
+                const filter = (posts: T[]) => withoutDeletedHomePosts(posts, deletedIds);
+                live.current = filter(live.current);
+                paged.current = filter(paged.current);
+                pending.current = filter(pending.current);
+                setVisible(filter);
+                return () => {
+                  live.current = filter(mergeFeedSource(live.current, removed.live));
+                  paged.current = filter(mergeFeedSource(paged.current, removed.paged));
+                  pending.current = filter(mergeFeedSource(pending.current, removed.pending));
+                  setVisible((current) => filter(mergeFeedSource(current, removed.visible)));
+                };
+              };
+              const restoreRows = isReview
+                ? removeRows(visibleReviewsRef.current, setRealReviews, liveReviewsRef, pagedReviewsRef, pendingReviewsRef)
+                : removeRows(visibleDialogsRef.current, setRealDialogs, liveDialogsRef, pagedDialogsRef, pendingDialogsRef);
+              setFeed((current) => current.filter((item) => (
+                (isReview ? item.type !== 'review_real' : item.type !== 'dialog')
+                || getHomePostId(item.payload) !== postId
+              )));
+              setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
+
+              try {
+                if (isReview) await mockDb.deleteReview(postId);
+                else await mockDb.deleteDialog(postId);
+                homeFeedStore.confirmPostDeletion(feedUserId, type, postId);
+              } catch {
+                // Never revive an old account's post after the viewer switches.
+                if (homeFeedStore.getCacheMetadata().userId !== feedUserId) return;
+                homeFeedStore.restorePost(feedUserId, type, postId);
+                restoreRows();
+                setNewPostCount(pendingDialogsRef.current.length + pendingReviewsRef.current.length);
+                setDeleteError(`Couldn’t delete this ${isReview ? 'review' : 'post'}. Please try again.`);
+              } finally {
+                deletionPromisesRef.current.delete(deletionKey);
+              }
+            });
+            deletionPromisesRef.current.set(deletionKey, operation);
+            return operation;
           },
         });
         break;
       }
     }
-  }, [loadData]);
+  }, [feedUserId]);
 
   const updateCommentCount = (contentType: ConversationContentType, contentId: string, delta: number) => {
     const updateCount = <T extends { id: string; comments?: number }>(item: T): T => (
@@ -801,6 +950,13 @@ export default function Home() {
         </button>
       )}
 
+      {deleteError && (
+        <div role="alert" className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-red-400/30 bg-[#24191d] px-4 py-3 text-sm text-red-100 shadow-xl">
+          <span className="flex-1">{deleteError}</span>
+          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setDeleteError(null)}>Dismiss</button>
+        </div>
+      )}
+
       <main className="home-layout relative z-10 mx-auto max-w-[74rem] pb-5 sm:pb-8">
         <h1 className="sr-only">Home</h1>
 
@@ -861,7 +1017,7 @@ export default function Home() {
                 <ActivityFeedLoader
                   key={feedUserId}
                   onLoadMore={loadMoreActivity}
-                  progressKey={`${visibleFeedCount}:${feed.length}:${realDialogs.at(-1)?.id}:${realReviews.at(-1)?.id}`}
+                  progressKey={`${visibleFeedCount}:${feed.length}:${dialogCursorRef.current?.id}:${reviewCursorRef.current?.id}`}
                   paused={!isOnline && visibleFeedCount >= feed.length}
                 />
               )}

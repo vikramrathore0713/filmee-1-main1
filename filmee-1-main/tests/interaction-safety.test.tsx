@@ -154,7 +154,7 @@ describe('Notifications feedback and new-state retention', () => {
 
         expect(await screen.findByRole('heading', { name: 'New' })).toBeInTheDocument();
         expect(screen.getByLabelText('New', { selector: 'span' })).toBeInTheDocument();
-        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledWith('viewer-1'));
+        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledWith('viewer-1', [makeNotification()]));
 
         act(() => {
             notificationMocks.callback?.([makeNotification({ read: true })]);
@@ -182,6 +182,64 @@ describe('Notifications feedback and new-state retention', () => {
         await waitFor(() => expect(readEvent).toHaveBeenCalledOnce());
         expect(screen.queryByText('We could not update your unread status.')).not.toBeInTheDocument();
         window.removeEventListener('filmee:notifications-read', readEvent);
+    });
+
+    it('queues a notification arriving while the first read receipt is pending', async () => {
+        let resolveFirst!: () => void;
+        notificationMocks.markRead.mockImplementationOnce(() => new Promise<void>(resolve => { resolveFirst = resolve; }));
+        render(<MemoryRouter><Notifications /></MemoryRouter>);
+        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledTimes(1));
+        const incoming = makeNotification({ id: 'incoming-notice', senderName: 'Rohan' });
+        act(() => notificationMocks.callback?.([incoming, makeNotification()]));
+        expect(notificationMocks.markRead).toHaveBeenCalledTimes(1);
+        await act(async () => resolveFirst());
+        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledTimes(2));
+        expect(notificationMocks.markRead).toHaveBeenLastCalledWith('viewer-1', [incoming]);
+        act(() => notificationMocks.callback?.([incoming, makeNotification()]));
+        expect(notificationMocks.markRead).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('retries a brief network interruption without flashing a read-status error', async () => {
+        vi.useFakeTimers();
+        try {
+            notificationMocks.markRead.mockRejectedValueOnce({ code: 'unavailable' }).mockResolvedValueOnce(undefined);
+            render(<MemoryRouter><Notifications /></MemoryRouter>);
+            await act(async () => { await Promise.resolve(); });
+            expect(notificationMocks.markRead).toHaveBeenCalledTimes(1);
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+            expect(notificationMocks.markRead).toHaveBeenCalledTimes(2);
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('marks loaded notifications after the connection returns', async () => {
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        render(<MemoryRouter><Notifications /></MemoryRouter>);
+        expect(await screen.findByRole('heading', { name: 'New' })).toBeInTheDocument();
+        expect(notificationMocks.markRead).not.toHaveBeenCalled();
+        online.mockReturnValue(true);
+        act(() => window.dispatchEvent(new Event('online')));
+        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledWith('viewer-1', [makeNotification()]));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        online.mockRestore();
+    });
+
+    it('marks the actual unread notifications loaded from an older page', async () => {
+        const user = userEvent.setup();
+        const firstPage = Array.from({ length: 30 }, (_, index) => makeNotification({
+            id: `read-${index}`, createdAt: `2026-07-14T11:${String(59 - index).padStart(2, '0')}:00.000Z`, read: true,
+        }));
+        notificationMocks.subscribe.mockImplementation((_id, callback) => { callback(firstPage); return notificationMocks.unsubscribe; });
+        const older = makeNotification({ id: 'older-unread', createdAt: '2026-07-13T10:00:00.000Z' });
+        notificationMocks.getPage.mockResolvedValue({ notifications: [older], hasMore: false });
+        render(<MemoryRouter><Notifications /></MemoryRouter>);
+        await user.click(await screen.findByRole('button', { name: 'Show 30 more' }));
+        await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledWith('viewer-1', [older]));
+        expect(screen.getByRole('heading', { name: 'New' })).toBeInTheDocument();
     });
 
     it('shows a retry when the initial subscription cannot start', async () => {
