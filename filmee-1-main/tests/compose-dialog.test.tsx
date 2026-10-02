@@ -255,6 +255,35 @@ describe("ComposeDialog", () => {
     expect(screen.getByLabelText("Tagged titles")).toHaveTextContent("The Matrix (1999)");
   });
 
+  it("finds a lower-ranked upcoming title instead of stopping at the first result page", async () => {
+    fetchTMDBMock.mockImplementation(async (path: string, params: Record<string, string> = {}) => {
+      if (path !== "/search/multi") return {};
+      return {
+        total_pages: 3,
+        results: params.page === '1'
+          ? [{ id: 153312, name: 'Tulsa King', media_type: 'tv', first_air_date: '2022-11-13' }]
+          : params.page === '2'
+            ? [{ id: 3499, title: 'King', media_type: 'movie', release_date: '2003-09-15' }]
+            : [{ id: 1145110, title: 'King', media_type: 'movie', poster_path: '/king.jpg', release_date: '2026-12-24' }],
+      };
+    });
+    const user = userEvent.setup();
+    render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseDialog(user);
+
+    const textbox = screen.getByRole("textbox", { name: "Post text" });
+    await user.type(textbox, "@King");
+    const upcomingKing = await screen.findByRole('button', { name: /King Movie · 2026/ });
+    const resultButtons = screen.getAllByRole('button', { name: /King/ });
+    expect(resultButtons[0]).toBe(upcomingKing);
+    await user.click(upcomingKing);
+
+    expect(textbox).toHaveValue('King (2026) ');
+    expect(screen.getByLabelText('Tagged titles')).toHaveTextContent('King (2026)');
+    expect(fetchTMDBMock.mock.calls.filter(call => call[0] === '/search/multi').map(call => call[1].page))
+      .toEqual(['1', '2', '3']);
+  });
+
   it("requires a title, verdict, and written take before a quick Review can post", async () => {
     const user = userEvent.setup();
     render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
