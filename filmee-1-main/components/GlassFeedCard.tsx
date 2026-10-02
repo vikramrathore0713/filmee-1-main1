@@ -439,7 +439,12 @@ export function GlassFeedCard({
                                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
                             />
                             <span className="home-chapter-art-scrim" aria-hidden="true" />
-                            <span className="home-chapter-format">{movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}</span>
+                            <span
+                                className="home-chapter-format"
+                                data-home-post-kind={movie ? 'review' : isPrediction ? 'prediction' : 'dialog'}
+                            >
+                                {movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}
+                            </span>
                             <FilmPoster
                                 src={chapterPoster}
                                 title={chapterTitle || 'Film'}

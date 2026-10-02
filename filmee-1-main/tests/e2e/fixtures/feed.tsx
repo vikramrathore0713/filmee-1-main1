@@ -188,6 +188,15 @@ const samples = [
         user: { name: 'Sam', username: 'samwatches', avatar: avatar('Sam') },
         timestamp: 'now',
         content: 'Which film made you fall in love with going to the cinema? Mine was Jurassic Park. Nothing has quite matched that first watch.',
+        movieTags: [{
+            id: '329',
+            title: 'Jurassic Park',
+            tagName: 'jurassicpark',
+            displayTitle: 'Jurassic Park (1993)',
+            media_type: 'movie' as const,
+            poster: 'https://image.tmdb.org/t/p/w500/b1xCNnyrPebIc7EWNZIa6jhb1Ww.jpg',
+            year: '1993',
+        }],
         stats: { comments: 8, retweets: 2, likes: 14 },
     },
 ];
