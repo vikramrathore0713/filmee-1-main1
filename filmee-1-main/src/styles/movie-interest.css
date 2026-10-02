@@ -87,10 +87,8 @@
     letter-spacing: -0.015em;
   }
 
-  .movie-interest-icon,
-  .movie-interest-loader { width: 15px; height: 15px; flex-shrink: 0; stroke-width: 1.8; }
+  .movie-interest-icon { width: 15px; height: 15px; flex-shrink: 0; stroke-width: 1.8; }
   .movie-interest-icon { filter: drop-shadow(0 0 4px rgba(225, 205, 255, 0.4)); }
-  .movie-interest-loader { animation: movie-interest-spin 0.8s linear infinite; }
   .movie-interest-subtitle {
     display: block;
     margin-top: 1px;
@@ -136,13 +134,11 @@
     60% { opacity: 1; }
     85%, 100% { transform: skewX(-20deg) translateX(700%); opacity: 0; }
   }
-  @keyframes movie-interest-spin { to { transform: rotate(360deg); } }
 
   @media (prefers-reduced-motion: reduce) {
     .movie-interest-button,
     .movie-interest-button::before,
     .movie-interest-button::after,
-    .movie-interest-loader,
     .profile-interest-card { animation: none; transition: none; }
     .movie-interest-button:active:not(:disabled) { transform: none; }
   }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
@@ -159,7 +159,12 @@ export default function MovieDetails() {
     const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
     const [interestState, setInterestState] = useState({ interested: false, count: 0 });
-    const [updatingInterest, setUpdatingInterest] = useState(false);
+    const interestSession = useRef({
+        state: { interested: false, count: 0 },
+        revision: 0,
+        confirmedRevision: 0,
+        confirmedInterested: false,
+    });
     const [existingReview, setExistingReview] = useState<Review | null>(null);
     const [movieReviews, setMovieReviews] = useState<Review[]>([]);
     const [playingVideo, setPlayingVideo] = useState<string | null>(null);
@@ -190,6 +195,33 @@ export default function MovieDetails() {
     }, [feedbackMessage]);
 
     useEffect(() => {
+        const session = {
+            state: { interested: false, count: 0 },
+            revision: 0,
+            confirmedRevision: 0,
+            confirmedInterested: false,
+        };
+        interestSession.current = session;
+        setInterestState(session.state);
+        let active = true;
+        if (id && !isTv && !authLoading) {
+            void mockDb.getMovieInterestState(id).then(state => {
+                if (!active || session.revision !== 0) return;
+                session.state = state;
+                session.confirmedInterested = state.interested;
+                setInterestState(state);
+            }).catch(() => undefined);
+        }
+        return () => {
+            active = false;
+            // Pending acknowledgements belong to this title and viewer only.
+            if (interestSession.current === session) {
+                interestSession.current = { ...session };
+            }
+        };
+    }, [id, isTv, user?.id, authLoading]);
+
+    useEffect(() => {
         if (!id) return;
 
         const controller = new AbortController();
@@ -201,8 +233,6 @@ export default function MovieDetails() {
         setError(false);
         setDetails(cached ? normalizeMovieDetails(cached, isTv) : null);
         setMovieStatus(null);
-        setInterestState({ interested: false, count: 0 });
-        setUpdatingInterest(false);
         setExistingReview(null);
         setMovieReviews([]);
         setPlayingVideo(null);
@@ -235,14 +265,6 @@ export default function MovieDetails() {
                 if (active) setMovieStatus(status);
             })
             .catch(() => undefined);
-
-        if (!isTv) {
-            mockDb.getMovieInterestState(id)
-                .then(state => {
-                    if (active) setInterestState(state);
-                })
-                .catch(() => undefined);
-        }
 
         mockDb.getMovieReviews(id)
             .then(reviews => {
@@ -332,38 +354,46 @@ export default function MovieDetails() {
     };
 
     const handleInterestAction = async () => {
-        if (!details || updatingInterest || isTv) return;
+        if (!details || authLoading || isTv) return;
         if (!user) {
             await promptForSignIn('follow upcoming movies');
             return;
         }
 
-        const previous = interestState;
+        const session = interestSession.current;
+        const previous = session.state;
         const nextInterested = !previous.interested;
-        setInterestState({
+        const revision = ++session.revision;
+        session.state = {
             interested: nextInterested,
             count: Math.max(0, previous.count + (nextInterested ? 1 : -1)),
-        });
-        setUpdatingInterest(true);
+        };
+        setInterestState(session.state);
+        setFeedbackMessage('');
 
         try {
-            const savedInterested = await mockDb.toggleMovieInterest({
+            await mockDb.setMovieInterest({
                 ...details,
                 genres: details.genres?.map(genre => genre.name),
-            });
-            setInterestState(current => savedInterested === nextInterested
-                ? current
-                : {
-                    interested: savedInterested,
-                    count: Math.max(0, previous.count + (savedInterested ? 1 : -1)),
-                });
-            setFeedbackMessage(savedInterested ? 'Added to your interests' : 'Removed from your interests');
+            }, nextInterested);
+            if (interestSession.current !== session) return;
+            if (revision > session.confirmedRevision) {
+                session.confirmedRevision = revision;
+                session.confirmedInterested = nextInterested;
+            }
+            if (session.revision === revision) {
+                setFeedbackMessage(nextInterested ? 'Added to your interests' : 'Removed from your interests');
+            }
         } catch (interestError) {
             console.error('Failed to update movie interest', interestError);
-            setInterestState(previous);
+            if (interestSession.current !== session || session.revision !== revision) return;
+            session.state = {
+                interested: session.confirmedInterested,
+                count: Math.max(0, session.state.count + (session.state.interested === session.confirmedInterested
+                    ? 0 : session.confirmedInterested ? 1 : -1)),
+            };
+            setInterestState(session.state);
             setFeedbackMessage('That interest could not be saved. Please try again.');
-        } finally {
-            setUpdatingInterest(false);
         }
     };
 
@@ -611,7 +641,6 @@ export default function MovieDetails() {
                             <MovieInterestButton
                                 count={interestState.count}
                                 interested={interestState.interested}
-                                busy={updatingInterest}
                                 disabled={authLoading}
                                 onClick={handleInterestAction}
                             />

@@ -38,10 +38,11 @@ describe('movie interests', () => {
     it('stores a separate interest without replacing watched or watchlist state', async () => {
         firebase.getDoc.mockResolvedValue(document('viewer_42_interest', null));
 
-        await expect(mockDb.toggleMovieInterest({
+        await expect(mockDb.setMovieInterest({
             id: '42', title: 'Future Film', year: 2027, poster: '/poster.jpg', backdrop: '/backdrop.jpg',
             release_date: '2027-03-19', media_type: 'movie',
-        })).resolves.toBe(true);
+        }, true)).resolves.toBeUndefined();
+        expect(firebase.getDoc).not.toHaveBeenCalled();
 
         expect(firebase.setDoc).toHaveBeenCalledWith(
             expect.objectContaining({ parts: [{}, 'user_movies', 'viewer_42_interest'] }),
@@ -50,6 +51,32 @@ describe('movie interests', () => {
                 movie: expect.objectContaining({ title: 'Future Film', backdrop: '/backdrop.jpg', release_date: '2027-03-19' }),
             }),
         );
+    });
+
+    it('queues add and remove writes immediately while server confirmation is pending', async () => {
+        const movie = { id: '42', title: 'Future Film', year: 2027, poster: '/poster.jpg' };
+        firebase.setDoc.mockReturnValue(new Promise(() => undefined));
+        firebase.deleteDoc.mockReturnValue(new Promise(() => undefined));
+
+        void mockDb.setMovieInterest(movie, true);
+        void mockDb.setMovieInterest(movie, false);
+
+        expect(firebase.setDoc).toHaveBeenCalledTimes(1);
+        expect(firebase.deleteDoc).toHaveBeenCalledWith(expect.objectContaining({
+            parts: [{}, 'user_movies', 'viewer_42_interest'],
+        }));
+        expect(firebase.getDoc).not.toHaveBeenCalled();
+    });
+
+    it('uses the requested state even if the same action is repeated', async () => {
+        const movie = { id: '42', title: 'Future Film', year: 2027, poster: '/poster.jpg' };
+        await mockDb.setMovieInterest(movie, true);
+        await mockDb.setMovieInterest(movie, true);
+        await mockDb.setMovieInterest(movie, false);
+        await mockDb.setMovieInterest(movie, false);
+        expect(firebase.setDoc).toHaveBeenCalledTimes(2);
+        expect(firebase.deleteDoc).toHaveBeenCalledTimes(2);
+        expect(firebase.getDoc).not.toHaveBeenCalled();
     });
 
     it('counts each interested user once and ignores library entries', async () => {

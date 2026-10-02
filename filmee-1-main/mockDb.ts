@@ -1695,15 +1695,16 @@ class FirebaseStorage {
         };
     }
 
-    async toggleMovieInterest(movie: Movie): Promise<boolean> {
+    async setMovieInterest(movie: Movie, interested: boolean): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
 
         const movieId = String(movie.id);
         const interestRef = doc(db, "user_movies", `${this.currentUser.id}_${movieId}_interest`);
-        const interestSnap = await getDoc(interestRef);
-        if (interestSnap.exists() && interestSnap.data().status === 'interested') {
+        // Queue the requested state directly. Firestore applies writes locally
+        // before server acknowledgement and preserves their order, including offline.
+        if (!interested) {
             await deleteDoc(interestRef);
-            return false;
+            return;
         }
 
         await setDoc(interestRef, {
@@ -1721,7 +1722,6 @@ class FirebaseStorage {
                 release_date: movie.release_date || "",
             },
         });
-        return true;
     }
 
     async getMovieInterestCounts(movieIds: Array<string | number>): Promise<Record<string, number>> {

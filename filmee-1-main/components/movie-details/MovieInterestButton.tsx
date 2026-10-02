@@ -1,10 +1,9 @@
 import React from 'react';
-import { Flame, LoaderCircle } from 'lucide-react';
+import { Flame } from 'lucide-react';
 
 interface MovieInterestButtonProps {
     count: number;
     interested: boolean;
-    busy?: boolean;
     disabled?: boolean;
     onClick: () => void;
 }
@@ -12,7 +11,6 @@ interface MovieInterestButtonProps {
 export function MovieInterestButton({
     count,
     interested,
-    busy = false,
     disabled = false,
     onClick,
 }: MovieInterestButtonProps) {
@@ -23,18 +21,15 @@ export function MovieInterestButton({
         <button
             type="button"
             onClick={onClick}
-            disabled={disabled || busy}
+            disabled={disabled}
             aria-pressed={interested}
-            aria-busy={busy || undefined}
             aria-label={`${interested ? 'Remove interest' : 'Mark as interested'}. ${countLabel}`}
             className="movie-interest-button"
             data-interested={interested ? 'true' : 'false'}
         >
             <span className="movie-interest-copy">
                 <span className="movie-interest-title">
-                    {busy
-                        ? <LoaderCircle className="movie-interest-loader" aria-hidden="true" />
-                        : <Flame className="movie-interest-icon" aria-hidden="true" />}
+                    <Flame className="movie-interest-icon" aria-hidden="true" />
                     {interested ? 'You’re interested' : 'Mark as interested'}
                 </span>
                 <span className="movie-interest-subtitle" aria-live="polite">
