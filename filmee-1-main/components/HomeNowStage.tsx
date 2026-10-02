@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Clapperboard, Projector, RefreshCw, Star } from 'lucide-react';
+import { ArrowUpRight, Clapperboard, RefreshCw, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { CarouselMovie } from './LiquidCarousel';
 import { FilmPoster } from './FilmPoster';
@@ -12,7 +12,6 @@ interface HomeNowStageProps {
     isLoading?: boolean;
     error?: boolean;
     onRetry?: () => void;
-    onExperienceClick?: () => void;
 }
 
 const movieScore = (rating?: number) => {
@@ -82,11 +81,10 @@ function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
     );
 }
 
-export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceClick }: HomeNowStageProps) {
+export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStageProps) {
     const navigate = useNavigate();
     const reduceMotion = useReducedMotion();
     const spotlight = movies[0];
-
     const openMovie = (movie: CarouselMovie) => {
         navigate(`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`);
     };
@@ -96,7 +94,6 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
             <section className="home-now-stage" aria-label="Loading films happening now" role="status">
                 <div className="home-now-heading">
                     <div className="h-3 w-24 animate-pulse bg-white/10" />
-                    <div className="h-3 w-16 animate-pulse bg-white/10" />
                 </div>
                 <div className="home-now-loading animate-pulse">
                     <div className="absolute inset-0 bg-white/[0.035]" />
@@ -144,20 +141,6 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                     <p className="home-now-kicker">FILMEE NOW</p>
                     <h2 id="filmee-now-heading">What the community is watching</h2>
                 </div>
-                <button
-                    type="button"
-                    className="home-now-experience"
-                    onClick={onExperienceClick}
-                    aria-label="Open this week’s theatrical Experience guide"
-                >
-                    <span className="home-now-experience-mark" aria-hidden="true">
-                        <Projector />
-                    </span>
-                    <span className="home-now-experience-copy">
-                        <span>Experience</span>
-                        <small>This week</small>
-                    </span>
-                </button>
             </div>
 
             <div className="home-now-track" role="list" aria-label="Ranked films happening now">

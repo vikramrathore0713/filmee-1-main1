@@ -51,6 +51,7 @@ async function openChart(page: Page) {
     return route.fulfill({ json: { results } });
   });
   await page.goto('/tests/e2e/fixtures/popular.html', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Trending', exact: true }).click();
   await expect(page.getByRole('article')).toHaveCount(titles.length);
   if (reviewArtwork) {
     await expect.poll(() => page.locator('.popular-poster img').evaluateAll(images => images.slice(0, 4).every(image => (

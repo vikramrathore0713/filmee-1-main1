@@ -4,7 +4,6 @@ import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NetworkProvider, NetworkStatus } from './components/NetworkProvider';
 import {
-  PwaInstallPromotion,
   PwaProvider,
   StandaloneHistoryFallback,
 } from './components/PwaProvider';
@@ -138,7 +137,6 @@ function App() {
                   <Route path="*" element={<Navigate to="/" />} />
                 </Routes>
                 <NetworkStatus />
-                <PwaInstallPromotion />
                 <TmdbAttribution />
               </Router>
             </PwaProvider>

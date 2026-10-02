@@ -1,14 +1,16 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     fetchTMDB: vi.fn(),
     toggleUserMovie: vi.fn(),
+    getWeeklyExperienceMovie: vi.fn(),
 }));
 
 vi.mock('../services/tmdbService', () => ({ fetchTMDB: mocks.fetchTMDB, readTMDBCache: () => undefined, MOVIE_DETAILS_PARAMS: {} }));
+vi.mock('../services/experienceService', () => ({ getWeeklyExperienceMovie: mocks.getWeeklyExperienceMovie }));
 
 vi.mock('../components/AuthProvider', () => ({
     useAuth: () => ({
@@ -36,6 +38,7 @@ import MovieDetails from '../pages/MovieDetails';
 function renderMovieDetails(path = '/movie/42') {
     return render(
         <MemoryRouter initialEntries={[path]}>
+            <Link to="/movie/99">Another movie</Link>
             <Routes>
                 <Route path="/movie/:id" element={<MovieDetails />} />
                 <Route path="/tv/:id" element={<MovieDetails />} />
@@ -65,6 +68,7 @@ describe('MovieDetails release action availability', () => {
     beforeEach(() => {
         mocks.fetchTMDB.mockReset();
         mocks.toggleUserMovie.mockReset();
+        mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
     });
 
     it('disables Watched and Review, but not Watchlist, for a future movie', async () => {
@@ -93,5 +97,57 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
         expect(screen.queryByRole('button', { name: 'Lock in a prediction' })).not.toBeInTheDocument();
+    });
+
+    it('shows Experience only for a movie found in the current weekly guide', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.getWeeklyExperienceMovie.mockResolvedValue({ id: '42' });
+        renderMovieDetails();
+
+        expect(await screen.findByRole('button', { name: 'Experience' })).toBeEnabled();
+        expect(mocks.getWeeklyExperienceMovie).toHaveBeenCalledWith('42', expect.any(AbortSignal));
+    });
+
+    it('hides Experience and leaves three evenly sized actions for an unlisted movie', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        renderMovieDetails();
+
+        const watchlist = await screen.findByRole('button', { name: 'Watchlist' });
+        expect(screen.queryByRole('button', { name: 'Experience' })).not.toBeInTheDocument();
+        expect(watchlist.parentElement).toHaveClass('grid-cols-3');
+    });
+
+    it('never shows movie Experience on a series with the same numeric ID', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01', 'tv'));
+        mocks.getWeeklyExperienceMovie.mockResolvedValue({ id: '42' });
+        renderMovieDetails('/tv/42');
+
+        await screen.findByRole('button', { name: 'Watchlist' });
+        expect(mocks.getWeeklyExperienceMovie).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Experience' })).not.toBeInTheDocument();
+    });
+
+    it('does not carry a listed movie action across navigation while the next lookup is pending', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.getWeeklyExperienceMovie.mockResolvedValueOnce({ id: '42' }).mockReturnValueOnce(new Promise(() => undefined));
+        renderMovieDetails();
+
+        await screen.findByRole('button', { name: 'Experience' });
+        fireEvent.click(screen.getByRole('link', { name: 'Another movie' }));
+        await waitFor(() => expect(mocks.getWeeklyExperienceMovie).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole('button', { name: 'Experience' })).not.toBeInTheDocument();
+    });
+
+    it('ignores a late listed-movie response after navigating to an unlisted movie', async () => {
+        let resolvePrevious!: (movie: { id: string }) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.getWeeklyExperienceMovie.mockReturnValueOnce(new Promise((resolve) => { resolvePrevious = resolve; })).mockResolvedValueOnce(null);
+        renderMovieDetails();
+
+        await screen.findByRole('button', { name: 'Watchlist' });
+        fireEvent.click(screen.getByRole('link', { name: 'Another movie' }));
+        await waitFor(() => expect(mocks.getWeeklyExperienceMovie).toHaveBeenCalledTimes(2));
+        await act(async () => resolvePrevious({ id: '42' }));
+        expect(screen.queryByRole('button', { name: 'Experience' })).not.toBeInTheDocument();
     });
 });

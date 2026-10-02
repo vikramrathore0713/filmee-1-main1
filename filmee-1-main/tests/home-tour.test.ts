@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_TOUR_INACTIVITY_MS, shouldShowHomeTour } from '../utils/homeTour';
+import { HOME_TOUR_INACTIVITY_MS, positionHomeTourCard, shouldShowHomeTour } from '../utils/homeTour';
 
 describe('home tour eligibility', () => {
     const now = Date.UTC(2026, 8, 1);
@@ -12,5 +12,42 @@ describe('home tour eligibility', () => {
     it('does not repeat for active members but returns after six months away', () => {
         expect(shouldShowHomeTour(new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString(), now)).toBe(false);
         expect(shouldShowHomeTour(new Date(now - HOME_TOUR_INACTIVITY_MS).toISOString(), now)).toBe(true);
+    });
+});
+
+describe('home tour positioning', () => {
+    const mobile = { top: 0, left: 0, width: 390, height: 844 };
+
+    it('keeps the Create card immediately above bottom navigation instead of at the screen top', () => {
+        const create = { top: 746, left: 152, width: 85, height: 64 };
+        const position = positionHomeTourCard(create, 270, mobile, 'above');
+        expect(position.placement).toBe('above');
+        expect(position.top + 270).toBe(create.top - 18);
+        expect(position.left).toBe(12);
+        expect(position.width).toBe(366);
+    });
+
+    it('puts a desktop navigation explanation to the right of the actual button', () => {
+        const create = { top: 420, left: 8, width: 56, height: 56 };
+        const position = positionHomeTourCard(create, 270, { top: 0, left: 0, width: 1440, height: 900 }, 'above');
+        expect(position.placement).toBe('right');
+        expect(position.left).toBe(create.left + create.width + 18);
+        expect(position.top + 135).toBe(create.top + 28);
+    });
+
+    it('keeps a top search card below its target and within a narrow screen', () => {
+        const search = { top: 28, left: 315, width: 44, height: 44 };
+        const position = positionHomeTourCard(search, 290, { ...mobile, width: 360, height: 640 }, 'below');
+        expect(position.placement).toBe('below');
+        expect(position.top).toBe(search.top + search.height + 18);
+        expect(position.left + position.width).toBeLessThanOrEqual(348);
+    });
+
+    it('allows the card content to scroll without covering its target on a short phone', () => {
+        const create = { top: 330, left: 138, width: 85, height: 64 };
+        const position = positionHomeTourCard(create, 450, { ...mobile, height: 430 }, 'above');
+        expect(position.maxHeight).toBe(300);
+        expect(position.top).toBe(12);
+        expect(position.top + position.maxHeight).toBe(create.top - 18);
     });
 });

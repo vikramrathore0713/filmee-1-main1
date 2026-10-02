@@ -44,7 +44,7 @@ test('card tap opens accurate details in a bottom sheet', async ({ page }) => {
   await page.mouse.up();
 
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Sigma', exact: true })).toBeVisible();
   await expect(sheet.getByText('Dolby 5.1 / Dolby 7.1 / Dolby 7.1 Atmos')).toBeVisible();
   await expect(sheet.getByText('P1 1h 09m 04s • P2 1h 17m 53s')).toBeVisible();
   await expect(sheet.getByText('Tamil')).toBeVisible();

@@ -17,12 +17,9 @@ describe('Home trending presentation', () => {
         expect(screen.getByText('78%')).toBeVisible();
     });
 
-    it('presents Experience as a clearly labeled weekly guide with a generous touch target', () => {
-        render(<MemoryRouter><HomeNowStage movies={[film]} onExperienceClick={() => undefined} /></MemoryRouter>);
-        const experience = screen.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
-        expect(experience).toHaveClass('home-now-experience');
-        expect(screen.getByText('Experience')).toBeVisible();
-        expect(screen.getByText('This week')).toBeVisible();
+    it.each(['ready', 'loading', 'error', 'empty'])('does not duplicate the header Experience control while the marquee is %s', (condition) => {
+        render(<MemoryRouter><HomeNowStage movies={condition === 'ready' ? [film] : []} isLoading={condition === 'loading'} error={condition === 'error'} /></MemoryRouter>);
+        expect(screen.queryByRole('button', { name: /Experience guide/ })).not.toBeInTheDocument();
     });
 
     it('uses the same cinematic carousel card for every ranked title', () => {

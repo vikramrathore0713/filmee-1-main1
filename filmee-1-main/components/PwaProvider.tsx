@@ -416,7 +416,7 @@ export function StandaloneHistoryFallback() {
     return null;
 }
 
-export function PwaInstallPromotion() {
+export function PwaInstallPromotion({ paused = false }: { paused?: boolean }) {
     const { user, loading } = useAuth();
     const location = useLocation();
     const { installState, isStandalone, showHomeInstallHelp, hideHomeInstallHelp } = usePwa();
@@ -424,12 +424,14 @@ export function PwaInstallPromotion() {
     const userId = user?.id;
 
     useEffect(() => {
-        if (loading || !userId || location.pathname !== '/home' || !mobileBrowser || isStandalone || installState === 'installed') {
+        if (paused || loading || !userId || location.pathname !== '/home' || !mobileBrowser || isStandalone || installState === 'installed') {
             hideHomeInstallHelp();
             return;
         }
         showHomeInstallHelp(userId);
-    }, [loading, userId, location.pathname, mobileBrowser, isStandalone, installState, showHomeInstallHelp, hideHomeInstallHelp]);
+    }, [paused, loading, userId, location.pathname, mobileBrowser, isStandalone, installState, showHomeInstallHelp, hideHomeInstallHelp]);
+
+    useEffect(() => hideHomeInstallHelp, [hideHomeInstallHelp]);
 
     return null;
 }

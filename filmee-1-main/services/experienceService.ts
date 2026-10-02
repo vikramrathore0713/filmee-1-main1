@@ -41,11 +41,6 @@ const EMPTY_SNAPSHOT: ExperienceSnapshot = {
     sourceRecords: [],
 };
 
-const EMPTY_WEEKLY_SNAPSHOT: WeeklyExperienceSnapshot = {
-    generatedAt: '',
-    movies: [],
-};
-
 let snapshotPromise: Promise<ExperienceSnapshot> | null = null;
 let weeklySnapshotPromise: Promise<WeeklyExperienceSnapshot> | null = null;
 
@@ -138,7 +133,12 @@ const getWeeklySnapshot = (): Promise<WeeklyExperienceSnapshot> => {
                 generatedAt: snapshot.generatedAt || '',
                 movies: Array.isArray(snapshot.movies) ? snapshot.movies : [],
             }))
-            .catch(() => EMPTY_WEEKLY_SNAPSHOT);
+            .catch((error) => {
+                // A temporary outage must not hide eligible movies for the rest
+                // of the session or turn a failed request into an empty catalog.
+                weeklySnapshotPromise = null;
+                throw error;
+            });
     }
     return weeklySnapshotPromise;
 };
@@ -163,6 +163,16 @@ export async function getWeeklyExperienceCatalog(
         }));
 
     return { weekStart, weekEnd, movies };
+}
+
+/** Use the same current, verified catalog as the Home Experience guide. */
+export async function getWeeklyExperienceMovie(
+    movieId: string,
+    signal?: AbortSignal,
+    referenceDate = new Date(),
+): Promise<WeeklyExperienceMovie | null> {
+    const catalog = await getWeeklyExperienceCatalog(signal, referenceDate);
+    return catalog.movies.find((movie) => String(movie.id) === String(movieId)) || null;
 }
 
 const getStaticSnapshot = (): Promise<ExperienceSnapshot> => {

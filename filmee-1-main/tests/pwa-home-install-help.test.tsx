@@ -20,20 +20,20 @@ import { PwaInstallPromotion, PwaProvider, usePwa } from '../components/PwaProvi
 
 const acknowledgementKey = (id: string) => `filmee:pwa-install-help-acknowledged:${id}`;
 
-function Controls() {
+function Controls({ paused = false }: { paused?: boolean }) {
     const navigate = useNavigate();
     const { showInstallHelp } = usePwa();
     return <>
         <button onClick={() => navigate('/home')}>Go home</button>
         <button onClick={() => navigate('/profile')}>Go to profile</button>
         <button onClick={showInstallHelp}>Open install help</button>
-        <PwaInstallPromotion />
+        <PwaInstallPromotion paused={paused} />
     </>;
 }
 
-function app(path = '/home') {
+function app(path = '/home', paused = false) {
     return <PwaProvider>
-        <MemoryRouter initialEntries={[path]}><Controls /></MemoryRouter>
+        <MemoryRouter initialEntries={[path]}><Controls paused={paused} /></MemoryRouter>
     </PwaProvider>;
 }
 
@@ -73,6 +73,22 @@ describe('homepage phone install instructions', () => {
         state.loading = false;
         view.rerender(app());
         expect(await screen.findByRole('list', { name: 'iPhone and iPad steps' })).toBeInTheDocument();
+    });
+
+    it('defers automatic installation guidance during an introductory home visit', async () => {
+        const view = render(app('/home', true));
+        expect(screen.queryByRole('dialog', { name: 'Install Filmee' })).not.toBeInTheDocument();
+        view.rerender(app('/home', false));
+        expect(await screen.findByRole('dialog', { name: 'Install Filmee' })).toBeInTheDocument();
+        view.rerender(app('/home', true));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Install Filmee' })).not.toBeInTheDocument());
+    });
+
+    it('allows the tutorial to open installation help manually while automatic promotion is paused', async () => {
+        render(app('/home', true));
+        await userEvent.click(screen.getByRole('button', { name: 'Open install help' }));
+        expect(await screen.findByRole('dialog', { name: 'Install Filmee' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
     });
 
     it('requires Got it and shows the help again after an unacknowledged home visit', async () => {

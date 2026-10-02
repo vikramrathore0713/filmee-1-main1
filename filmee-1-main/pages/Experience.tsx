@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, Projector, RefreshCw, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { FilmPoster } from '../components/FilmPoster';
 import { Button } from '../components/ui';
+import { WeeklyPresentationDetails } from '../components/WeeklyPresentationDetails';
 import { formatTheatricalWeekRange, getTheatricalWeek, getWeeklyExperienceCatalog } from '../services/experienceService';
 import type { WeeklyExperienceCatalog, WeeklyExperienceMovie } from '../types/experience';
 
@@ -54,16 +55,6 @@ function ExperienceMovieCard({ movie, onOpen }: { movie: WeeklyExperienceMovie; 
     );
 }
 
-function DetailRow({ label, value }: { label: string; value?: string }) {
-    if (!value) return null;
-    return (
-        <div className="grid grid-cols-[minmax(6.25rem,0.8fr)_minmax(0,1.2fr)] gap-4 border-b border-white/[0.06] py-3 last:border-b-0">
-            <dt className="text-xs text-[#85818d]">{label}</dt>
-            <dd className="min-w-0 text-right text-xs font-semibold leading-5 text-[#e7e1da]">{value}</dd>
-        </div>
-    );
-}
-
 function PresentationSheet({ movie, onClose }: { movie: WeeklyExperienceMovie | null; onClose: () => void }) {
     const reducedMotion = useReducedMotion();
     return (
@@ -99,23 +90,7 @@ function PresentationSheet({ movie, onClose }: { movie: WeeklyExperienceMovie | 
 
                             <div className="max-h-[min(78dvh,42rem)] overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-6">
                                 <DialogTitle className="max-w-[calc(100%-3rem)] text-xl font-extrabold leading-7 tracking-[-0.025em]">{movie.title}</DialogTitle>
-                                <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#85818d]">Best format to book</p>
-                                <p className="mt-1 text-xl font-extrabold text-[#b8a2e3]">{movie.recommendation.label}</p>
-                                <p className="mt-2 max-w-md text-sm leading-6 text-[#aaa5af]">{movie.recommendation.instruction}</p>
-
-                                <div className="my-6 h-px bg-white/[0.08]" />
-                                <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#85818d]">Theatrical presentation</h3>
-                                <dl className="mt-2">
-                                    <DetailRow label="Resolution" value={movie.presentationData.resolution} />
-                                    <DetailRow label="Aspect ratio" value={movie.presentationData.aspectRatio} />
-                                    <DetailRow label="Audio" value={movie.presentationData.audioFormats.join(' / ')} />
-                                    <DetailRow label="Language" value={movie.presentationData.language} />
-                                    <DetailRow label="Subtitles" value={movie.presentationData.subtitles} />
-                                    <DetailRow label="Runtime" value={movie.presentationData.runtime} />
-                                    <DetailRow label="IMAX" value={movie.presentationData.imaxPresentation} />
-                                    <DetailRow label="Film presentation" value={movie.presentationData.filmPresentation} />
-                                </dl>
-                                <p className="mt-5 text-[10px] leading-4 text-[#696570]">Verified {movie.presentationData.source.verifiedAt} · {movie.presentationData.source.name}</p>
+                                <WeeklyPresentationDetails movie={movie} />
                             </div>
                             </motion.div>
                         </DialogPanel>
