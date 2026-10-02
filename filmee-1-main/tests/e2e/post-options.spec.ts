@@ -23,6 +23,46 @@ test('short card exposes all actions and pressing dots again closes without scro
     await expect(page.getByRole('status')).toHaveText('Selected 0; navigated 0');
 });
 
+test('repeated touch and mouse presses alternate open and closed on different post sizes', async ({ page }, info) => {
+    for (const card of ['short-post', 'tall-post']) {
+        const trigger = page.getByTestId(card).getByRole('button', { name: 'More options' });
+        for (let cycle = 0; cycle < 3; cycle += 1) {
+            if (info.project.use.hasTouch) await trigger.tap();
+            else await trigger.click();
+            await expect(page.getByRole('menu')).toBeVisible();
+            if (info.project.use.hasTouch) await trigger.tap();
+            else await trigger.click();
+            await expect(page.getByRole('menu')).toHaveCount(0);
+            await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        }
+    }
+    await expect(page.getByRole('status')).toHaveText('Selected 0; navigated 0');
+});
+
+test('second press closes even when touch-style focus loss happens before click', async ({ page }, info) => {
+    const trigger = page.getByTestId('short-post').getByRole('button', { name: 'More options' });
+    // Reproduce Safari's real null-relatedTarget blur using the browser's focus
+    // API, after pointerdown and before click; Chromium normally focuses buttons.
+    await trigger.evaluate(element => element.addEventListener('mousedown', event => {
+        const menu = document.querySelector('[role="menu"]');
+        if (!menu?.contains(document.activeElement)) return;
+        event.preventDefault();
+        (document.activeElement as HTMLElement).blur();
+        element.setAttribute('data-blurred-on-press', 'true');
+    }));
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+        if (info.project.use.hasTouch) await trigger.tap();
+        else await trigger.click();
+        await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+        if (info.project.use.hasTouch) await trigger.tap();
+        else await trigger.click();
+        await expect(trigger).toHaveAttribute('data-blurred-on-press', 'true');
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+    await expect(page.getByRole('status')).toHaveText('Selected 0; navigated 0');
+});
+
 test('near bottom bar menu opens above, stays reachable and action selects once', async ({ page }) => {
     const viewport = page.viewportSize()!;
     const trigger = page.getByTestId('tall-post').getByRole('button', { name: 'More options' });

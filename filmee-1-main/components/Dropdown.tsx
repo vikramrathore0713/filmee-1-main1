@@ -16,6 +16,7 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const initialFocusRef = useRef<'first' | 'last'>('first');
+  const triggerPressWasOpenRef = useRef<boolean | null>(null);
   const menuId = React.useId();
 
   const getMenuItems = () => Array.from(
@@ -191,9 +192,17 @@ export function Dropdown({ onEdit, onDelete, onReport }: DropdownProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
+        onPointerDown={() => {
+          // A touch browser can blur the menu without focusing this button
+          // before click. Preserve the tap's intent across that dismissal.
+          triggerPressWasOpenRef.current = isOpen;
+        }}
+        onPointerCancel={() => { triggerPressWasOpenRef.current = null; }}
         onClick={(e) => {
           e.stopPropagation();
-          if (isOpen) {
+          const wasOpen = e.detail === 0 ? isOpen : (triggerPressWasOpenRef.current ?? isOpen);
+          triggerPressWasOpenRef.current = null;
+          if (wasOpen) {
             closeMenu();
           } else {
             openMenu('first');
