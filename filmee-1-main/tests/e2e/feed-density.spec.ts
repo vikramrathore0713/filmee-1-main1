@@ -193,6 +193,52 @@ test('all four verdicts retain distinct colour and readable surfaces on bright a
     await page.screenshot({ path: test.info().outputPath('all-verdicts-bright-art.png'), fullPage: true });
 });
 
+test('review and tagged Dialog artwork labels stay legible at the right edge', async ({ page }) => {
+    await page.route('https://**/*', route => route.request().resourceType() === 'image'
+        ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="white"/></svg>' })
+        : route.abort());
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
+
+    for (const name of ['Review by Harry Ghai', 'Dialog by Sam']) {
+        const post = page.getByRole('article', { name });
+        await post.scrollIntoViewIfNeeded();
+        const artwork = (await post.locator('.home-chapter-art').boundingBox())!;
+        const label = post.locator('.home-chapter-format');
+        const labelBox = (await label.boundingBox())!;
+        const style = await label.evaluate(element => {
+            const computed = getComputedStyle(element);
+            return {
+                background: computed.backgroundColor,
+                border: computed.borderColor,
+                shadow: computed.boxShadow,
+                textShadow: computed.textShadow,
+            };
+        });
+        const rightInset = (artwork.x + artwork.width) - (labelBox.x + labelBox.width);
+        expect(rightInset).toBeLessThan(14);
+        expect(rightInset).toBeGreaterThan(4);
+        expect(style.background).not.toBe('rgba(0, 0, 0, 0)');
+        expect(style.border).not.toBe('rgba(0, 0, 0, 0)');
+        expect(style.shadow).not.toBe('none');
+        expect(style.textShadow).not.toBe('none');
+    }
+
+    await expect(page.getByRole('article', { name: 'Review by Harry Ghai' }).locator('.home-chapter-format')).toHaveText('Review');
+    await expect(page.getByRole('article', { name: 'Dialog by Sam' }).locator('.home-chapter-format')).toHaveText('Dialog');
+    await expect(page.getByRole('article', { name: 'Dialog by Nina' }).locator('.home-chapter-art')).toHaveCount(0);
+    await expect(page.getByRole('article', { name: 'Dialog by Nina' }).locator('.home-dialog-label')).toHaveText('Dialog');
+});
+
+test('poster-label highlight respects reduced-motion preferences', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
+    const label = page.getByRole('article', { name: 'Review by Harry Ghai' }).locator('.home-chapter-format');
+    await expect(label).toHaveCSS('animation-name', 'none');
+    const pseudoAnimation = await label.evaluate(element => getComputedStyle(element, '::after').animationName);
+    expect(pseudoAnimation).toBe('none');
+});
+
 test('posters and avatars reserve space even when images fail', async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     await page.setViewportSize({ width: 375, height: 852 });

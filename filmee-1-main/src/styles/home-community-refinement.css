@@ -48,6 +48,89 @@
   letter-spacing: 0.15em;
 }
 
+/* Review and tagged-Dialog artwork can be very bright. Keep their format cue
+   anchored opposite the poster and give it a restrained, self-contained
+   contrast surface. Plain Dialog posts do not render this artwork label. */
+.home-film-chapter .home-chapter-format:is(
+  [data-home-post-kind="review"],
+  [data-home-post-kind="dialog"]
+) {
+  right: 0.62rem;
+  left: auto;
+  display: inline-flex;
+  min-height: 1.55rem;
+  align-items: center;
+  overflow: hidden;
+  padding: 0.18rem 0.52rem 0.16rem;
+  color: #fffdf8;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 999px;
+  background: rgba(7, 7, 10, 0.82);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 0 12px rgba(255, 255, 255, 0.16),
+    0 5px 14px rgba(0, 0, 0, 0.34);
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.42);
+  isolation: isolate;
+  animation: home-chapter-format-glow 5.8s ease-in-out infinite;
+}
+
+.home-film-chapter .home-chapter-format:is(
+  [data-home-post-kind="review"],
+  [data-home-post-kind="dialog"]
+) > span {
+  position: relative;
+  z-index: 1;
+}
+
+.home-film-chapter .home-chapter-format:is(
+  [data-home-post-kind="review"],
+  [data-home-post-kind="dialog"]
+)::after {
+  position: absolute;
+  inset-block: -45%;
+  left: -58%;
+  z-index: 0;
+  width: 42%;
+  transform: skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  content: "";
+  animation: home-chapter-format-highlight 5.8s ease-in-out infinite;
+}
+
+@keyframes home-chapter-format-highlight {
+  0%, 72% {
+    left: -58%;
+    opacity: 0;
+  }
+
+  76% {
+    opacity: 0.78;
+  }
+
+  91%, 100% {
+    left: 118%;
+    opacity: 0;
+  }
+}
+
+@keyframes home-chapter-format-glow {
+  0%, 72%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.06),
+      0 0 12px rgba(255, 255, 255, 0.16),
+      0 5px 14px rgba(0, 0, 0, 0.34);
+  }
+
+  84% {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12),
+      0 0 18px rgba(255, 255, 255, 0.27),
+      0 5px 14px rgba(0, 0, 0, 0.34);
+  }
+}
+
 .home-film-chapter .home-chapter-poster {
   bottom: 0.62rem;
   left: 0.62rem;
@@ -166,5 +249,16 @@
 @media (prefers-reduced-motion: reduce) {
   .home-film-chapter .home-chapter-art > img {
     transition: none;
+  }
+
+  .home-film-chapter .home-chapter-format:is(
+    [data-home-post-kind="review"],
+    [data-home-post-kind="dialog"]
+  ),
+  .home-film-chapter .home-chapter-format:is(
+    [data-home-post-kind="review"],
+    [data-home-post-kind="dialog"]
+  )::after {
+    animation: none;
   }
 }
