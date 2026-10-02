@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -50,12 +50,19 @@ describe('profile navigation memory', () => {
     });
 
     it('keeps the loaded activity depth after profile data resolves on return', async () => {
-        const user = userEvent.setup();
+        let loadNext!: () => void;
+        vi.stubGlobal('IntersectionObserver', class {
+            constructor(callback: IntersectionObserverCallback) {
+                loadNext = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+            }
+            observe() {}
+            disconnect() {}
+        });
         const profile = renderProfile();
         await screen.findByText('Review 0');
         expect(screen.getAllByRole('article')).toHaveLength(20);
-        await user.click(screen.getByRole('button', { name: 'Load more activity' }));
-        await user.click(screen.getByRole('button', { name: 'Load more activity' }));
+        await act(async () => loadNext());
+        await act(async () => loadNext());
         expect(screen.getAllByRole('article')).toHaveLength(43);
         profile.unmount();
         renderProfile();

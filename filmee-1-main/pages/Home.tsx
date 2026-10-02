@@ -6,6 +6,7 @@ import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../co
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
+import { ActivityFeedLoader } from "../components/ActivityFeedLoader";
 import { HomeNowStage } from "../components/HomeNowStage";
 import { FeedSkeleton } from "../components/FeedSkeleton";
 import { ComposeDialog } from "../components/ComposeDialog";
@@ -94,7 +95,6 @@ export default function Home() {
   const [feedUserId, setFeedUserId] = useState<string | null>(null);
   const [hasMoreDialogs, setHasMoreDialogs] = useState(cachedNavigation?.hasMoreDialogs ?? false);
   const [hasMoreReviews, setHasMoreReviews] = useState(cachedNavigation?.hasMoreReviews ?? false);
-  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false);
   const [newPostCount, setNewPostCount] = useState(0);
   const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(cachedData.savedAt);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -156,6 +156,11 @@ export default function Home() {
   const isNearTopRef = React.useRef(true);
   const hydratedCacheRef = React.useRef(false);
   const lastRevalidationAtRef = React.useRef(0);
+  const feedRequestGenerationRef = React.useRef(0);
+  useEffect(() => {
+    feedRequestGenerationRef.current += 1;
+    return () => { feedRequestGenerationRef.current += 1; };
+  }, [feedUserId]);
   const visibleAuthorUsernames = useMemo(() => Array.from(new Set(feed
     .slice(0, visibleFeedCount)
     .map((item) => item.type === 'dialog'
@@ -534,9 +539,9 @@ export default function Home() {
       setVisibleFeedCount((count) => Math.min(count + FEED_BATCH_SIZE, feed.length));
       return;
     }
-    if (loadingMoreFeed || (!hasMoreDialogs && !hasMoreReviews)) return;
+    if (!hasMoreDialogs && !hasMoreReviews) return;
 
-    setLoadingMoreFeed(true);
+    const generation = feedRequestGenerationRef.current;
     try {
       const oldestDialog = hasMoreDialogs ? realDialogs.at(-1) : undefined;
       const oldestReview = hasMoreReviews ? realReviews.at(-1) : undefined;
@@ -544,6 +549,7 @@ export default function Home() {
         oldestDialog ? { id: oldestDialog.id, createdAt: oldestDialog.createdAt } : null,
         oldestReview ? { id: oldestReview.id, createdAt: oldestReview.createdAt } : null,
       );
+      if (generation !== feedRequestGenerationRef.current) return;
 
       pagedDialogsRef.current = mergeFeedSource(pagedDialogsRef.current, result.dialogs);
       pagedReviewsRef.current = mergeFeedSource(pagedReviewsRef.current, result.reviews);
@@ -558,8 +564,7 @@ export default function Home() {
       setHasMoreReviews(result.hasMoreReviews);
     } catch (loadError) {
       console.error('Failed to load older activity', loadError);
-    } finally {
-      setLoadingMoreFeed(false);
+      throw loadError;
     }
   };
 
@@ -833,16 +838,12 @@ export default function Home() {
                 );
               })}
               {(visibleFeedCount < feed.length || hasMoreDialogs || hasMoreReviews) && (
-                <div className="flex justify-center border-b border-white/10 py-5">
-                  <Button
-                    variant="outline"
-                    className="min-h-11 rounded-xl px-5"
-                    onClick={loadMoreActivity}
-                    disabled={loadingMoreFeed}
-                  >
-                    {loadingMoreFeed ? 'Loading activity...' : 'Load more activity'}
-                  </Button>
-                </div>
+                <ActivityFeedLoader
+                  key={feedUserId}
+                  onLoadMore={loadMoreActivity}
+                  progressKey={`${visibleFeedCount}:${feed.length}:${realDialogs.at(-1)?.id}:${realReviews.at(-1)?.id}`}
+                  paused={!isOnline && visibleFeedCount >= feed.length}
+                />
               )}
             </div>
           )}

@@ -24,6 +24,7 @@ import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
 import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
 import { GlassFeedCard } from "../components/GlassFeedCard";
+import { ActivityFeedLoader } from "../components/ActivityFeedLoader";
 import { TwitterXIcon } from "../components/SocialLinksModal";
 import { SignupCTA } from "../components/SignupCTA";
 import { ImageWithFallback } from "../components/ImageWithFallback";
@@ -1023,15 +1024,11 @@ export default function ProfilePage() {
                                 );
                                 })}
                                 {!isGuest && visibleActivityCount < activityItems.length && (
-                                    <div className="flex justify-center border-b border-border/70 py-5">
-                                        <Button
-                                            variant="outline"
-                                            className="min-h-11 rounded-xl px-5"
-                                            onClick={() => setVisibleActivityCount((count) => Math.min(count + ACTIVITY_BATCH_SIZE, activityItems.length))}
-                                        >
-                                            Load more activity
-                                        </Button>
-                                    </div>
+                                    <ActivityFeedLoader
+                                        key={viewKey}
+                                        progressKey={`${visibleActivityCount}:${activityItems.length}`}
+                                        onLoadMore={() => setVisibleActivityCount((count) => Math.min(count + ACTIVITY_BATCH_SIZE, activityItems.length))}
+                                    />
                                 )}
                                 </>
                             )}
