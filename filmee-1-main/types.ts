@@ -202,6 +202,15 @@ export interface UserMovie {
   tmdbRefreshedAt?: string;
 }
 
+export interface MovieInterest {
+  id: string;
+  userId: string;
+  movieId: string;
+  status: 'interested';
+  dateAdded: string;
+  movie: Movie;
+}
+
 export interface Trailer {
   id: string;
   movieId: string;

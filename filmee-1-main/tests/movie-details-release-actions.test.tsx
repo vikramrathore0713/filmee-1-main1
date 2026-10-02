@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     fetchTMDB: vi.fn(),
     toggleUserMovie: vi.fn(),
+    getMovieInterestState: vi.fn(),
+    setMovieInterest: vi.fn(),
     getWeeklyExperienceMovie: vi.fn(),
 }));
 
@@ -28,6 +30,8 @@ vi.mock('../mockDb', () => ({
         getMe: vi.fn().mockResolvedValue({ id: 'viewer-1', username: 'viewer' }),
         getUserReviewForMovie: vi.fn().mockResolvedValue(null),
         toggleUserMovie: mocks.toggleUserMovie,
+        getMovieInterestState: mocks.getMovieInterestState,
+        setMovieInterest: mocks.setMovieInterest,
     },
 }));
 
@@ -68,6 +72,8 @@ describe('MovieDetails release action availability', () => {
     beforeEach(() => {
         mocks.fetchTMDB.mockReset();
         mocks.toggleUserMovie.mockReset();
+        mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
+        mocks.setMovieInterest.mockReset().mockResolvedValue(undefined);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
     });
 
@@ -79,6 +85,7 @@ describe('MovieDetails release action availability', () => {
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Lock in a prediction' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /Mark as interested.*45 people are interested/i })).toBeEnabled();
     });
 
     it('uses first_air_date for future TV titles', async () => {
@@ -88,6 +95,7 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
     });
 
     it('keeps Watched and Review enabled for released titles', async () => {
@@ -97,6 +105,105 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
         expect(screen.queryByRole('button', { name: 'Lock in a prediction' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
+    });
+
+    it('optimistically marks a future movie as interested and saves the movie metadata', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        renderMovieDetails();
+
+        const button = await screen.findByRole('button', { name: /Mark as interested.*45 people are interested/i });
+        fireEvent.click(button);
+
+        await waitFor(() => expect(mocks.setMovieInterest).toHaveBeenCalledWith(expect.objectContaining({
+            id: '42', title: 'Future Film', release_date: '2999-09-29', media_type: 'movie',
+        }), true));
+        expect(screen.getByRole('button', { name: /Remove interest.*46 people are interested/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('allows immediate add and remove while both server acknowledgements are pending', async () => {
+        let resolveAdd!: () => void;
+        let resolveRemove!: () => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest
+            .mockReturnValueOnce(new Promise<void>(resolve => { resolveAdd = resolve; }))
+            .mockReturnValueOnce(new Promise<void>(resolve => { resolveRemove = resolve; }));
+        renderMovieDetails();
+
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        const remove = screen.getByRole('button', { name: /Remove interest.*46 people/i });
+        expect(remove).toBeEnabled();
+        expect(remove).not.toHaveAttribute('aria-busy');
+        expect(remove.querySelector('.lucide-loader-circle')).toBeNull();
+        fireEvent.click(remove);
+        expect(mocks.setMovieInterest.mock.calls.map(call => call[1])).toEqual([true, false]);
+        const add = screen.getByRole('button', { name: /Mark as interested.*45 people/i });
+        expect(add).toBeEnabled();
+        expect(add.querySelector('.lucide-loader-circle')).toBeNull();
+
+        await act(async () => resolveAdd());
+        expect(add).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.queryByText('Added to your interests')).not.toBeInTheDocument();
+        await act(async () => resolveRemove());
+        expect(add).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByText('Removed from your interests')).toBeInTheDocument();
+    });
+
+    it('does not replace a click with a late initial interest lookup', async () => {
+        let resolveLookup!: (state: { interested: boolean; count: number }) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.getMovieInterestState.mockReturnValue(new Promise(resolve => { resolveLookup = resolve; }));
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested/i }));
+        await act(async () => resolveLookup({ interested: false, count: 0 }));
+        expect(screen.getByRole('button', { name: /Remove interest.*1 person/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('restores the confirmed state and allows retry when a write is rejected', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest.mockRejectedValueOnce(new Error('permission denied'));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        await screen.findByText('That interest could not be saved. Please try again.');
+        const button = screen.getByRole('button', { name: /Mark as interested.*45 people/i });
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+        await screen.findByText('Added to your interests');
+        expect(screen.getByRole('button', { name: /Remove interest.*46 people/i })).toBeEnabled();
+        errorLog.mockRestore();
+    });
+
+    it('restores an acknowledged add if a following remove is rejected', async () => {
+        let resolveAdd!: () => void;
+        let rejectRemove!: (error: Error) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest
+            .mockReturnValueOnce(new Promise<void>(resolve => { resolveAdd = resolve; }))
+            .mockReturnValueOnce(new Promise<void>((_resolve, reject) => { rejectRemove = reject; }));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        await act(async () => resolveAdd());
+        await act(async () => rejectRemove(new Error('permission denied')));
+        expect(screen.getByRole('button', { name: /Remove interest.*46 people/i })).toBeEnabled();
+        errorLog.mockRestore();
+    });
+
+    it('ignores old write results after navigating to another movie', async () => {
+        let rejectPrevious!: (error: Error) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { rejectPrevious = reject; }));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        fireEvent.click(screen.getByRole('link', { name: 'Another movie' }));
+        await waitFor(() => expect(mocks.getMovieInterestState).toHaveBeenCalledWith('99'));
+        await act(async () => rejectPrevious(new Error('old movie write failed')));
+        expect(screen.getByRole('button', { name: /Mark as interested.*45 people/i })).toBeEnabled();
+        expect(screen.queryByText('That interest could not be saved. Please try again.')).not.toBeInTheDocument();
+        errorLog.mockRestore();
     });
 
     it('shows Experience only for a movie found in the current weekly guide', async () => {

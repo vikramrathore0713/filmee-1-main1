@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { MovieCastRail } from '../components/movie-details/MovieCastRail';
+import { MovieInterestButton } from '../components/movie-details/MovieInterestButton';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
@@ -157,6 +158,13 @@ export default function MovieDetails() {
     const [error, setError] = useState(false);
     const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
+    const [interestState, setInterestState] = useState({ interested: false, count: 0 });
+    const interestSession = useRef({
+        state: { interested: false, count: 0 },
+        revision: 0,
+        confirmedRevision: 0,
+        confirmedInterested: false,
+    });
     const [existingReview, setExistingReview] = useState<Review | null>(null);
     const [movieReviews, setMovieReviews] = useState<Review[]>([]);
     const [playingVideo, setPlayingVideo] = useState<string | null>(null);
@@ -185,6 +193,33 @@ export default function MovieDetails() {
         const timer = window.setTimeout(() => setFeedbackMessage(''), 2600);
         return () => window.clearTimeout(timer);
     }, [feedbackMessage]);
+
+    useEffect(() => {
+        const session = {
+            state: { interested: false, count: 0 },
+            revision: 0,
+            confirmedRevision: 0,
+            confirmedInterested: false,
+        };
+        interestSession.current = session;
+        setInterestState(session.state);
+        let active = true;
+        if (id && !isTv && !authLoading) {
+            void mockDb.getMovieInterestState(id).then(state => {
+                if (!active || session.revision !== 0) return;
+                session.state = state;
+                session.confirmedInterested = state.interested;
+                setInterestState(state);
+            }).catch(() => undefined);
+        }
+        return () => {
+            active = false;
+            // Pending acknowledgements belong to this title and viewer only.
+            if (interestSession.current === session) {
+                interestSession.current = { ...session };
+            }
+        };
+    }, [id, isTv, user?.id, authLoading]);
 
     useEffect(() => {
         if (!id) return;
@@ -316,6 +351,50 @@ export default function MovieDetails() {
             return;
         }
         setIsPredictionVaultOpen(true);
+    };
+
+    const handleInterestAction = async () => {
+        if (!details || authLoading || isTv) return;
+        if (!user) {
+            await promptForSignIn('follow upcoming movies');
+            return;
+        }
+
+        const session = interestSession.current;
+        const previous = session.state;
+        const nextInterested = !previous.interested;
+        const revision = ++session.revision;
+        session.state = {
+            interested: nextInterested,
+            count: Math.max(0, previous.count + (nextInterested ? 1 : -1)),
+        };
+        setInterestState(session.state);
+        setFeedbackMessage('');
+
+        try {
+            await mockDb.setMovieInterest({
+                ...details,
+                genres: details.genres?.map(genre => genre.name),
+            }, nextInterested);
+            if (interestSession.current !== session) return;
+            if (revision > session.confirmedRevision) {
+                session.confirmedRevision = revision;
+                session.confirmedInterested = nextInterested;
+            }
+            if (session.revision === revision) {
+                setFeedbackMessage(nextInterested ? 'Added to your interests' : 'Removed from your interests');
+            }
+        } catch (interestError) {
+            console.error('Failed to update movie interest', interestError);
+            if (interestSession.current !== session || session.revision !== revision) return;
+            session.state = {
+                interested: session.confirmedInterested,
+                count: Math.max(0, session.state.count + (session.state.interested === session.confirmedInterested
+                    ? 0 : session.confirmedInterested ? 1 : -1)),
+            };
+            setInterestState(session.state);
+            setFeedbackMessage('That interest could not be saved. Please try again.');
+        }
     };
 
     const handleShare = async () => {
@@ -557,7 +636,15 @@ export default function MovieDetails() {
                     ) : null}
                 </div>
                 {isUnreleased ? (
-                    <div className="mx-auto max-w-2xl px-4 pb-3">
+                    <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
+                        {!isTv ? (
+                            <MovieInterestButton
+                                count={interestState.count}
+                                interested={interestState.interested}
+                                disabled={authLoading}
+                                onClick={handleInterestAction}
+                            />
+                        ) : null}
                         <button
                             type="button"
                             onClick={handlePredictionAction}

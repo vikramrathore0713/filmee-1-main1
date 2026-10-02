@@ -1,0 +1,145 @@
+@layer components {
+  .movie-interest-button {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    width: 100%;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 6px 16px;
+    color: #fff;
+    border: 1px solid rgba(218, 198, 255, 0.38);
+    border-radius: 999px;
+    background:
+      radial-gradient(ellipse at 0% 50%, rgba(190, 151, 243, 0.3), transparent 31%),
+      radial-gradient(ellipse at 100% 50%, rgba(190, 151, 243, 0.24), transparent 31%),
+      linear-gradient(120deg, rgba(42, 39, 49, 0.82), rgba(17, 19, 24, 0.78) 50%, rgba(36, 32, 43, 0.82));
+    box-shadow:
+      -5px 0 16px rgba(190, 151, 243, 0.12),
+      5px 0 16px rgba(190, 151, 243, 0.12),
+      0 4px 12px rgba(0, 0, 0, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.13),
+      inset 0 -1px 0 rgba(218, 198, 255, 0.08);
+    -webkit-backdrop-filter: blur(16px) saturate(125%);
+    backdrop-filter: blur(16px) saturate(125%);
+    text-align: center;
+    transition: transform 150ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .movie-interest-button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    content: '';
+    border-radius: inherit;
+    background:
+      radial-gradient(ellipse at 2% 75%, rgba(218, 191, 255, 0.18), transparent 24%),
+      radial-gradient(ellipse at 98% 25%, rgba(218, 191, 255, 0.16), transparent 24%);
+    animation: movie-interest-glow 5s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  .movie-interest-button::after {
+    position: absolute;
+    z-index: -1;
+    top: -50%;
+    left: -40%;
+    width: 25%;
+    height: 200%;
+    content: '';
+    background: linear-gradient(90deg, transparent, rgba(238, 229, 255, 0.09), transparent);
+    transform: skewX(-20deg) translateX(-100%);
+    animation: movie-interest-sweep 6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .movie-interest-button:hover:not(:disabled) {
+    border-color: rgba(224, 206, 255, 0.58);
+    box-shadow:
+      -5px 0 20px rgba(190, 151, 243, 0.19),
+      5px 0 20px rgba(190, 151, 243, 0.19),
+      0 4px 12px rgba(0, 0, 0, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .movie-interest-button:active:not(:disabled) { transform: scale(0.985); }
+  .movie-interest-button:focus-visible { outline: 2px solid #d8c4ff; outline-offset: 3px; }
+  .movie-interest-button:disabled { cursor: wait; opacity: 0.72; }
+  .movie-interest-button[data-interested='true'] {
+    border-color: rgba(220, 195, 255, 0.64);
+    background:
+      radial-gradient(ellipse at 0% 50%, rgba(198, 161, 248, 0.4), transparent 34%),
+      radial-gradient(ellipse at 100% 50%, rgba(198, 161, 248, 0.34), transparent 34%),
+      linear-gradient(120deg, rgba(46, 39, 57, 0.86), rgba(22, 21, 30, 0.8) 50%, rgba(42, 35, 53, 0.86));
+  }
+
+  .movie-interest-copy { position: relative; min-width: 0; }
+  .movie-interest-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 17px;
+    letter-spacing: -0.015em;
+  }
+
+  .movie-interest-icon { width: 15px; height: 15px; flex-shrink: 0; stroke-width: 1.8; }
+  .movie-interest-icon { filter: drop-shadow(0 0 4px rgba(225, 205, 255, 0.4)); }
+  .movie-interest-subtitle {
+    display: block;
+    margin-top: 1px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 9px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 12px;
+    letter-spacing: 0.01em;
+  }
+
+  .profile-interest-card {
+    display: flex;
+    width: 216px;
+    min-height: 76px;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    text-align: left;
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+
+  .profile-interest-card:hover { border-color: var(--primary); }
+  .profile-interest-poster {
+    width: 40px;
+    height: 60px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    object-fit: cover;
+    background: var(--muted);
+  }
+
+  @keyframes movie-interest-glow {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+  @keyframes movie-interest-sweep {
+    0%, 55% { transform: skewX(-20deg) translateX(-100%); opacity: 0; }
+    60% { opacity: 1; }
+    85%, 100% { transform: skewX(-20deg) translateX(700%); opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .movie-interest-button,
+    .movie-interest-button::before,
+    .movie-interest-button::after,
+    .profile-interest-card { animation: none; transition: none; }
+    .movie-interest-button:active:not(:disabled) { transform: none; }
+  }
+}

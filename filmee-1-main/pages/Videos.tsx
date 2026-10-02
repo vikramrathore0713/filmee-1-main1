@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, RefreshCw, Search, TrendingUp, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, Flame, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
@@ -42,10 +42,11 @@ function PosterSkeleton() {
   );
 }
 
-function PopularPoster({ item, onOpen, showReleaseDate }: {
+function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
   item: PopularWeekTitle;
   onOpen: () => void;
   showReleaseDate?: boolean;
+  interestCount?: number;
 }) {
   const mediaLabel = item.mediaType === "tv" ? "Series" : "Movie";
   const reduceMotion = useReducedMotion();
@@ -91,6 +92,12 @@ function PopularPoster({ item, onOpen, showReleaseDate }: {
             {!showReleaseDate && item.score !== null && (
               <span className="popular-score" aria-label={`Audience score ${item.score}%`}>{item.score}%</span>
             )}
+            {showReleaseDate && interestCount > 0 && (
+              <span className="popular-interest" aria-label={`${interestCount} interested`}>
+                <Flame aria-hidden="true" />
+                {interestCount.toLocaleString()} Interested
+              </span>
+            )}
           </span>
         </span>
       </motion.button>
@@ -110,6 +117,7 @@ export default function VideosPage() {
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
+  const [upcomingInterestCounts, setUpcomingInterestCounts] = useState<Record<string, number>>({});
   const [newTitles, setNewTitles] = useState<PopularWeekTitle[]>(() => readNewReleasesCache() ?? []);
   const [newLoading, setNewLoading] = useState(() => !readNewReleasesCache());
   const [newError, setNewError] = useState<string | null>(null);
@@ -176,6 +184,19 @@ export default function VideosPage() {
     void loadUpcomingTitles(controller.signal);
     return () => controller.abort();
   }, [filter, hasLoadedUpcoming, loadUpcomingTitles]);
+
+  useEffect(() => {
+    if (!upcomingTitles?.length) {
+      setUpcomingInterestCounts({});
+      return;
+    }
+    let active = true;
+    if (typeof mockDb.getMovieInterestCounts !== 'function') return () => { active = false; };
+    void mockDb.getMovieInterestCounts(upcomingTitles.map(item => String(item.id)))
+      .then(counts => { if (active) setUpcomingInterestCounts(counts); })
+      .catch(() => { if (active) setUpcomingInterestCounts({}); });
+    return () => { active = false; };
+  }, [upcomingTitles]);
 
   const loadNewTitles = useCallback(async (signal?: AbortSignal) => {
     const cached = readNewReleasesCache();
@@ -386,6 +407,7 @@ export default function VideosPage() {
                         key={`${item.mediaType}-${item.id}`}
                         item={item}
                         showReleaseDate={filter === "upcoming" || filter === "new"}
+                        interestCount={filter === "upcoming" ? upcomingInterestCounts[String(item.id)] || 0 : 0}
                         onOpen={() => navigate(`/${item.mediaType}/${item.id}`)}
                       />
                     ))}

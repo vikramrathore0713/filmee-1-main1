@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown } from "lucide-react";
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
-import { User, Dialog, UserMovie, Review, Prediction, ConversationContentType, ConversationTarget } from "../types";
+import { User, Dialog, UserMovie, MovieInterest, Review, Prediction, ConversationContentType, ConversationTarget } from "../types";
 import { motion } from "framer-motion";
 
 import { TweetDetail } from "../components/TweetDetail";
@@ -29,6 +29,7 @@ import { TwitterXIcon } from "../components/SocialLinksModal";
 import { SignupCTA } from "../components/SignupCTA";
 import { ImageWithFallback } from "../components/ImageWithFallback";
 import { Logo } from "../components/Logo";
+import { ProfileInterestRail } from "../components/ProfileInterestRail";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { getUserFacingError } from "../utils/userFacingError";
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
@@ -70,6 +71,7 @@ export default function ProfilePage() {
     const [reviews, setReviews] = useState<Review[]>([]);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [movies, setMovies] = useState<UserMovie[]>([]);
+    const [movieInterests, setMovieInterests] = useState<MovieInterest[]>([]);
     const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
     const [badgeEligibleCount, setBadgeEligibleCount] = useState(0);
     const [isFollowing, setIsFollowing] = useState(false);
@@ -141,6 +143,7 @@ export default function ProfilePage() {
         setReviews([]);
         setFollowers([]);
         setMovies([]);
+        setMovieInterests([]);
         setPredictions([]);
         setBadgeEligibleCount(0);
         setIsFollowing(false);
@@ -291,6 +294,16 @@ export default function ProfilePage() {
         }).catch(error => console.warn(`Profile ${activeTab} is unavailable:`, error));
         return () => { active = false; };
     }, [user, activeTab, dataVersion]);
+
+    useEffect(() => {
+        if (!user || typeof mockDb.getUserMovieInterests !== 'function') return;
+        let active = true;
+        setMovieInterests([]);
+        void mockDb.getUserMovieInterests(user.id)
+            .then(interests => { if (active) setMovieInterests(interests); })
+            .catch(error => console.warn('Profile interests are unavailable:', error));
+        return () => { active = false; };
+    }, [user, dataVersion]);
 
     useEffect(() => {
         if (activeTab === 'activity' && user) {
@@ -814,6 +827,10 @@ export default function ProfilePage() {
                                 </div>
                             )}
                         </div>
+                        <ProfileInterestRail
+                            interests={movieInterests}
+                            onOpenMovie={(movieId) => navigate(`/movie/${movieId}`)}
+                        />
                     </section>
                 </motion.div>
 

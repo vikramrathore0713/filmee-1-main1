@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Film, ImageOff, RotateCw, Tv, X } from 'lucide-react';
+import { CalendarDays, Film, Flame, ImageOff, RotateCw, Tv, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
 import { Modal, ModalContent } from './ui';
+import { mockDb } from '../mockDb';
 
 interface UpcomingReleasesDialogProps {
     isOpen: boolean;
@@ -62,6 +63,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loadAttempt, setLoadAttempt] = useState(0);
+    const [interestCounts, setInterestCounts] = useState<Record<string, number>>({});
 
     useEffect(() => {
         if (!isOpen) return;
@@ -85,6 +87,20 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
 
         return () => controller.abort();
     }, [isOpen, loadAttempt]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const movieIds = releases.filter(release => release.mediaType === 'movie').map(release => release.id);
+        let active = true;
+        if (movieIds.length === 0) {
+            setInterestCounts({});
+            return () => { active = false; };
+        }
+        void mockDb.getMovieInterestCounts(movieIds)
+            .then(counts => { if (active) setInterestCounts(counts); })
+            .catch(() => { if (active) setInterestCounts({}); });
+        return () => { active = false; };
+    }, [isOpen, releases]);
 
     const filteredReleases = useMemo(() => {
         const matching = filter === 'all'
@@ -211,7 +227,12 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
 
                                     <div className="mx-auto grid max-w-4xl grid-cols-1 gap-2 px-3 py-3 sm:px-6 md:grid-cols-2 md:gap-3 md:py-4">
                                         {items.map((release) => (
-                                            <ReleaseRow key={`${release.mediaType}-${release.id}-${release.releaseDate}`} release={release} onOpen={openRelease} />
+                                            <ReleaseRow
+                                                key={`${release.mediaType}-${release.id}-${release.releaseDate}`}
+                                                release={release}
+                                                interestCount={release.mediaType === 'movie' ? interestCounts[release.id] || 0 : 0}
+                                                onOpen={openRelease}
+                                            />
                                         ))}
                                     </div>
                                 </section>
@@ -224,7 +245,11 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     );
 }
 
-function ReleaseRow({ release, onOpen }: { release: ReleaseCalendarItem; onOpen: (release: ReleaseCalendarItem) => void }) {
+function ReleaseRow({ release, interestCount, onOpen }: {
+    release: ReleaseCalendarItem;
+    interestCount: number;
+    onOpen: (release: ReleaseCalendarItem) => void;
+}) {
     const date = formatDay(release.releaseDate);
     const score = scoreAsPercent(release.rating);
 
@@ -274,6 +299,12 @@ function ReleaseRow({ release, onOpen }: { release: ReleaseCalendarItem; onOpen:
                     {score !== null && (
                         <span className="tabular-nums text-primary" aria-label={`${score} percent score`}>
                             {score}%
+                        </span>
+                    )}
+                    {interestCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-primary" aria-label={`${interestCount} interested`}>
+                            <Flame className="h-3 w-3" aria-hidden="true" />
+                            <span className="tabular-nums">{interestCount.toLocaleString()} Interested</span>
                         </span>
                     )}
                 </div>

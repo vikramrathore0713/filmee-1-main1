@@ -2,6 +2,7 @@
 @import "./styles/feed.css";
 @import "./styles/home-now.css";
 @import "./styles/popular.css";
+@import "./styles/movie-interest.css";
 
 @theme {
   --animate-film-left-slow: film-left 40s linear infinite;

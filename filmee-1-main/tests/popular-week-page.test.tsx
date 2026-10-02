@@ -6,10 +6,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import VideosPage from "../pages/Videos";
 import type { PopularWeekTitle } from "../services/popularWeekService";
 
-const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock, fetchNewReleasesMock } = vi.hoisted(() => ({
+const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock, fetchNewReleasesMock, getMovieInterestCountsMock } = vi.hoisted(() => ({
   fetchPopularWeekMock: vi.fn(),
   fetchUpcomingPopularMoviesMock: vi.fn(),
   fetchNewReleasesMock: vi.fn(),
+  getMovieInterestCountsMock: vi.fn(),
+}));
+
+vi.mock("../mockDb", () => ({
+  TMDB_IMAGE_BASE: "https://image.tmdb.org/t/p/w500",
+  mockDb: { currentUser: null, getMovieInterestCounts: getMovieInterestCountsMock },
 }));
 
 vi.mock("../services/newReleasesService", async (importOriginal) => ({
@@ -87,6 +93,7 @@ describe("Popular week page", () => {
     fetchPopularWeekMock.mockResolvedValue(popularTitles);
     fetchUpcomingPopularMoviesMock.mockReset();
     fetchUpcomingPopularMoviesMock.mockResolvedValue(upcomingTitles);
+    getMovieInterestCountsMock.mockReset().mockResolvedValue({ '303': 45 });
     fetchNewReleasesMock.mockReset();
     fetchNewReleasesMock.mockResolvedValue(newTitles);
     // Existing chart checks exercise a remembered Trending view.
@@ -212,6 +219,7 @@ describe("Popular week page", () => {
 
     await user.click(screen.getByRole("button", { name: "Upcoming" }));
     expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
+    expect(await screen.findByText("45 Interested")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upcoming" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Next 3 months")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Coming soon", level: 1 })).toBeVisible();

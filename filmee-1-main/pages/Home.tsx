@@ -89,6 +89,7 @@ export default function Home() {
   const [feed, setFeed] = useState<FeedItem[]>(cachedData.feed);
   const [visibleFeedCount, setVisibleFeedCount] = useState(cachedNavigation?.visibleFeedCount ?? FEED_BATCH_SIZE);
   const [trending, setTrending] = useState<CarouselMovie[]>(() => readTrendingMoviesCache() ?? []);
+  const [trendingInterestCounts, setTrendingInterestCounts] = useState<Record<string, number>>({});
   const [trendingLoading, setTrendingLoading] = useState(() => !readTrendingMoviesCache());
   const [trendingError, setTrendingError] = useState(false);
   const [loading, setLoading] = useState(!hasCachedData);
@@ -211,7 +212,8 @@ export default function Home() {
 
     return trending.map((movie) => {
       const movieReviews = reviewsByMovie.get(String(movie.id));
-      if (!movieReviews?.length) return movie;
+      const interestCount = movie.isUpcoming ? trendingInterestCounts[String(movie.id)] || 0 : undefined;
+      if (!movieReviews?.length) return interestCount === undefined ? movie : { ...movie, interestCount };
 
       const reviewerAvatars = Array.from(new Set(
         movieReviews.map((review) => (
@@ -224,9 +226,26 @@ export default function Home() {
         ...movie,
         filmeeReviewCount: movieReviews.length,
         filmeeReviewerAvatars: reviewerAvatars,
+        interestCount,
       };
     });
-  }, [realReviews, trending]);
+  }, [realReviews, trending, trendingInterestCounts]);
+
+  useEffect(() => {
+    const upcomingMovieIds = trending
+      .filter(movie => movie.isUpcoming && movie.media_type !== 'tv')
+      .map(movie => String(movie.id));
+    let active = true;
+    if (upcomingMovieIds.length === 0) {
+      setTrendingInterestCounts({});
+      return () => { active = false; };
+    }
+    if (typeof mockDb.getMovieInterestCounts !== 'function') return () => { active = false; };
+    void mockDb.getMovieInterestCounts(upcomingMovieIds)
+      .then(counts => { if (active) setTrendingInterestCounts(counts); })
+      .catch(() => { if (active) setTrendingInterestCounts({}); });
+    return () => { active = false; };
+  }, [trending]);
 
 
   const location = useLocation();
