@@ -2522,7 +2522,7 @@ class FirebaseStorage {
             firestoreLimit(safePageSize),
         ];
         const snapshot = await getDocs(query(collection(db, "notifications"), ...constraints));
-        const notifications = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Notification));
+        const notifications = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Notification));
         const lastNotification = notifications.at(-1);
         return {
             notifications,
@@ -2542,7 +2542,7 @@ class FirebaseStorage {
             firestoreLimit(30),
         );
         return onSnapshot(q, (snapshot) => {
-            const notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+            const notifications = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Notification));
             callback(notifications);
         });
     }
@@ -2552,7 +2552,6 @@ class FirebaseStorage {
             collection(db, "notifications"),
             where("recipientId", "==", userId),
             where("read", "==", false),
-            orderBy("createdAt", "desc"),
             firestoreLimit(30),
         );
         return onSnapshot(unreadQuery, (snapshot) => callback(snapshot.size), (error) => {
@@ -2560,17 +2559,23 @@ class FirebaseStorage {
         });
     }
 
-    async markNotificationsAsRead(userId: string): Promise<void> {
-        const q = query(
-            collection(db, "notifications"),
-            where("recipientId", "==", userId),
-            where("read", "==", false),
-            orderBy("createdAt", "desc"),
-            firestoreLimit(30),
-        );
-        const snapshot = await getDocs(q);
-        const batchPromises = snapshot.docs.map(doc => updateDoc(doc.ref, { read: true }));
-        await Promise.all(batchPromises);
+    async markNotificationsAsRead(userId: string, notifications: readonly Notification[]): Promise<void> {
+        if (this.currentUser?.id !== userId) throw new Error("Not authorized to update notifications");
+        // The recipient-scoped feed has already supplied these document IDs.
+        // A second ordered unread query adds an unnecessary index dependency
+        // and can select notifications the member has not actually loaded.
+        const ids = new Set(notifications
+            .filter(notification => notification.recipientId === userId && !notification.read)
+            .map(notification => notification.id));
+        await Promise.all([...ids].map(async id => {
+            try {
+                await updateDoc(doc(db, "notifications", id), { read: true });
+            } catch (error) {
+                // A notification removed between its snapshot and this update
+                // is already gone; never recreate it or fail the entire receipt.
+                if ((error as { code?: string }).code !== 'not-found') throw error;
+            }
+        }));
     }
     // --- Admin Methods ---
 

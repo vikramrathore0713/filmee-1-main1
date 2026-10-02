@@ -117,17 +117,43 @@ export default function Notifications() {
     const pagedNotificationsRef = useRef<Notification[]>([]);
     const markReadAttemptRef = useRef(0);
     const markReadPendingRef = useRef(false);
+    const unreadQueueRef = useRef(new Map<string, Notification>());
+    const acknowledgedReadIdsRef = useRef(new Set<string>());
+    const notificationsRef = useRef(notifications);
+    notificationsRef.current = notifications;
 
-    const markNotificationsRead = async (userId: string) => {
-        if (markReadPendingRef.current) return;
+    const markNotificationsRead = async (userId: string, items: readonly Notification[]) => {
+        items.forEach(notification => {
+            if (notification.recipientId === userId && !notification.read && !acknowledgedReadIdsRef.current.has(notification.id)) {
+                unreadQueueRef.current.set(notification.id, notification);
+            }
+        });
+        if (markReadPendingRef.current || unreadQueueRef.current.size === 0 || !navigator.onLine) return;
         const attempt = ++markReadAttemptRef.current;
         markReadPendingRef.current = true;
         setMarkingRead(true);
         setMarkReadError(null);
 
         try {
-            await mockDb.markNotificationsAsRead(userId);
-            if (attempt !== markReadAttemptRef.current) return;
+            while (unreadQueueRef.current.size > 0) {
+                const pending = [...unreadQueueRef.current.values()].slice(0, NOTIFICATION_BATCH_SIZE);
+                try {
+                    await mockDb.markNotificationsAsRead(userId, pending);
+                } catch (error) {
+                    const code = (error as { code?: string }).code;
+                    if (!['unavailable', 'deadline-exceeded', 'aborted'].includes(code ?? '') || !navigator.onLine) throw error;
+                    // Brief network interruptions recover without flashing an
+                    // error banner or requiring the member to press Retry.
+                    await new Promise(resolve => window.setTimeout(resolve, 1000));
+                    if (attempt !== markReadAttemptRef.current) return;
+                    await mockDb.markNotificationsAsRead(userId, pending);
+                }
+                if (attempt !== markReadAttemptRef.current) return;
+                pending.forEach(notification => {
+                    acknowledgedReadIdsRef.current.add(notification.id);
+                    unreadQueueRef.current.delete(notification.id);
+                });
+            }
             window.dispatchEvent(new Event('filmee:notifications-read'));
         } catch (error) {
             if (attempt !== markReadAttemptRef.current) return;
@@ -147,11 +173,21 @@ export default function Notifications() {
     }, []);
 
     useEffect(() => {
+        const retryOnReconnect = () => {
+            if (user) void markNotificationsRead(user.id, notificationsRef.current);
+        };
+        window.addEventListener('online', retryOnReconnect);
+        return () => window.removeEventListener('online', retryOnReconnect);
+    }, [user?.id]);
+
+    useEffect(() => {
         let unsubscribe: (() => void) | undefined;
         let active = true;
         let receivedInitialSnapshot = false;
         let initialSnapshotTimeout: number | undefined;
         markedInitialSnapshotRef.current = false;
+        unreadQueueRef.current.clear();
+        acknowledgedReadIdsRef.current.clear();
         pagedNotificationsRef.current = [];
         previousNewCount.current = null;
         setVisibleCount(NOTIFICATION_BATCH_SIZE);
@@ -161,6 +197,7 @@ export default function Notifications() {
         setInitialLoadError(null);
         setLoadMoreError(null);
         setMarkReadError(null);
+        setMarkingRead(false);
         setLoading(true);
 
         const subscribe = () => {
@@ -196,20 +233,15 @@ export default function Notifications() {
                     const isInitialSnapshot = !markedInitialSnapshotRef.current;
                     if (isInitialSnapshot) {
                         markedInitialSnapshotRef.current = true;
-                        const hasUnread = nextNotifications.some(notification => !notification.read);
-                        const canMarkRead = hasUnread && navigator.onLine;
                         setNotifications(nextNotifications);
                         setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
-
-                        if (canMarkRead) {
-                            void markNotificationsRead(user.id);
-                        }
                     } else {
                         setNotifications(mergeNotificationPages(nextNotifications, pagedNotificationsRef.current));
                         if (pagedNotificationsRef.current.length === 0) {
                             setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
                         }
                     }
+                    void markNotificationsRead(user.id, nextNotifications);
                     setLoading(false);
                 });
             } catch (error) {
@@ -297,7 +329,6 @@ export default function Notifications() {
                 id: oldest.id,
                 createdAt: oldest.createdAt,
             });
-            const canMarkRead = navigator.onLine && page.notifications.some(notification => !notification.read);
             const loadedNotifications = page.notifications;
             const loadedNewIds = loadedNotifications
                 .filter(notification => !notification.read)
@@ -311,9 +342,7 @@ export default function Notifications() {
             setVisibleCount(merged.length);
             setHasMore(page.hasMore);
 
-            if (canMarkRead) {
-                void markNotificationsRead(user.id);
-            }
+            void markNotificationsRead(user.id, loadedNotifications);
         } catch (error) {
             console.error('[Notifications] Unable to load older notifications', error);
             setLoadMoreError('Older notifications could not be loaded.');
@@ -403,7 +432,7 @@ export default function Notifications() {
                                     <p className="text-sm font-semibold text-foreground">{markReadError}</p>
                                     <button
                                         type="button"
-                                        onClick={() => user && void markNotificationsRead(user.id)}
+                                        onClick={() => user && void markNotificationsRead(user.id, notifications)}
                                         disabled={markingRead}
                                         aria-busy={markingRead}
                                         className="min-h-11 shrink-0 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
