@@ -9,25 +9,32 @@ const BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280";
 const INDIAN_LANGUAGES = new Set(["hi", "ta", "te", "ml", "kn", "mr", "bn", "pa", "gu", "or", "as"]);
 
 let cachedTrends: { movies: CarouselMovie[]; savedAt: number; day: string } | null = null;
+
+const calendarDate = (date: Date) => [
+  date.getFullYear(),
+  String(date.getMonth() + 1).padStart(2, "0"),
+  String(date.getDate()).padStart(2, "0"),
+].join("-");
+
 export function readTrendingMoviesCache() {
   const age = cachedTrends ? Date.now() - cachedTrends.savedAt : Infinity;
-  return age >= 0 && age < 5 * 60_000 && cachedTrends?.day === new Date().toISOString().slice(0, 10)
+  return age >= 0 && age < 5 * 60_000 && cachedTrends?.day === calendarDate(new Date())
     ? cachedTrends.movies : undefined;
 }
 
 function releaseWindow(now: Date) {
-  const today = now.toISOString().slice(0, 10);
-  const year = now.getUTCFullYear();
-  const tomorrow = new Date(`${today}T00:00:00Z`);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  const nextWeek = new Date(`${today}T00:00:00Z`);
-  nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
+  // Release dates are calendar dates. Use the member's local day so a title
+  // does not disappear from Upcoming merely because UTC crossed midnight.
+  const today = calendarDate(now);
+  const year = now.getFullYear();
+  const tomorrow = new Date(year, now.getMonth(), now.getDate() + 1);
+  const nextWeek = new Date(year, now.getMonth(), now.getDate() + 7);
   return {
     today,
     year,
     yearStart: `${year}-01-01`,
-    tomorrow: tomorrow.toISOString().slice(0, 10),
-    through: [nextWeek.toISOString().slice(0, 10), `${year}-12-31`].sort()[0],
+    tomorrow: calendarDate(tomorrow),
+    through: [calendarDate(nextWeek), `${year}-12-31`].sort()[0],
   };
 }
 
@@ -105,9 +112,20 @@ function includeWeeklyRelease(pool: CarouselMovie[], upcoming: CarouselMovie[]):
     seen.add(id);
     return true;
   });
-  const release = [...pool, ...upcoming].find((movie) => movie.isUpcoming);
+  const release = [...pool, ...upcoming]
+    .filter((movie) => movie.isUpcoming && movie.releaseDate)
+    .sort((left, right) => left.releaseDate!.localeCompare(right.releaseDate!))[0];
   if (release) released.splice(Math.min(2, released.length), 0, release);
   return released;
+}
+
+/** Preserve each visible slot while making upcoming releases chronological. */
+function orderUpcomingReleases(movies: CarouselMovie[]): CarouselMovie[] {
+  const upcoming = movies
+    .filter((movie) => movie.isUpcoming && movie.releaseDate)
+    .sort((left, right) => left.releaseDate!.localeCompare(right.releaseDate!));
+  let upcomingIndex = 0;
+  return movies.map((movie) => movie.isUpcoming ? upcoming[upcomingIndex++] || movie : movie);
 }
 
 async function fetchTrends(window: "day" | "week", signal?: AbortSignal): Promise<TMDBFeedPage> {
@@ -161,14 +179,14 @@ export async function fetchTrendingMovies(signal?: AbortSignal, now = new Date()
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const indianUpcoming = normalizeTrendingMovies(indianUpcomingPages.flatMap(feedResults), now);
   const allIndianIds = new Set([...indian, ...indianUpcoming].map((movie) => String(movie.id)));
-  const movies = mixRegionalTitles(
+  const movies = orderUpcomingReleases(mixRegionalTitles(
     includeWeeklyRelease(
       worldwide.filter((movie) => !movie.isUpcoming || !allIndianIds.has(String(movie.id))),
       normalizeTrendingMovies(feedResults(hollywoodUpcoming), now).filter((movie) => !allIndianIds.has(String(movie.id))),
     ),
     includeWeeklyRelease(indian, indianUpcoming),
     (movie) => String(movie.id), TARGET_COUNT,
-  );
-  cachedTrends = { movies, savedAt: Date.now(), day: now.toISOString().slice(0, 10) };
+  ));
+  cachedTrends = { movies, savedAt: Date.now(), day: calendarDate(now) };
   return movies;
 }
