@@ -20,10 +20,12 @@ function HeaderHarness({
     searchPresentation,
     initialResults = [],
     onCalendar = vi.fn(),
+    searchLeadingAction,
 }: {
     searchPresentation?: 'inline' | 'collapsible';
     initialResults?: any[];
     onCalendar?: () => void;
+    searchLeadingAction?: React.ReactNode;
 }) {
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<any[]>(initialResults);
@@ -43,6 +45,7 @@ function HeaderHarness({
                 setUserSearchResults={setUsers}
                 celebritySearchResults={people}
                 setCelebritySearchResults={setPeople}
+                searchLeadingAction={searchLeadingAction}
                 actionButton={<button type="button" aria-label="Release calendar" onClick={onCalendar}>Calendar</button>}
             />
             <LocationProbe />
@@ -59,6 +62,26 @@ function renderHeader(props: React.ComponentProps<typeof HeaderHarness> = {}) {
 }
 
 describe('GlassHeader collapsible search', () => {
+    it('places the leading Experience action before search and retains the calendar after it', async () => {
+        const onExperience = vi.fn();
+        const user = userEvent.setup();
+        renderHeader({
+            searchPresentation: 'collapsible',
+            searchLeadingAction: <button type="button" aria-label="Experience" onClick={onExperience}><svg aria-hidden="true" /></button>,
+        });
+        const experience = screen.getByRole('button', { name: 'Experience' });
+        const search = screen.getByRole('button', { name: 'Search titles or people' });
+        const calendar = screen.getByRole('button', { name: 'Release calendar' });
+        expect(experience.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(search.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(experience).toHaveTextContent('');
+        await user.click(experience);
+        expect(onExperience).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+        await user.click(search);
+        expect(screen.getByRole('combobox')).toHaveFocus();
+    });
+
     it('starts as an icon beside the supplied action, then expands and focuses the search field', async () => {
         const user = userEvent.setup();
         const { container } = renderHeader({ searchPresentation: 'collapsible' });

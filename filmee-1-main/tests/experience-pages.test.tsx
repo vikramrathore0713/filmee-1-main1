@@ -5,24 +5,46 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Experience from '../pages/Experience';
 import MovieExperience from '../pages/MovieExperience';
 
-const { getWeeklyCatalogMock, getMovieExperienceMock, fetchTMDBMock } = vi.hoisted(() => ({
+const { getWeeklyCatalogMock, getWeeklyMovieMock } = vi.hoisted(() => ({
     getWeeklyCatalogMock: vi.fn(),
-    getMovieExperienceMock: vi.fn(),
-    fetchTMDBMock: vi.fn(),
+    getWeeklyMovieMock: vi.fn(),
 }));
 
 vi.mock('../services/experienceService', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../services/experienceService')>()),
     getWeeklyExperienceCatalog: getWeeklyCatalogMock,
-    getMovieExperience: getMovieExperienceMock,
+    getWeeklyExperienceMovie: getWeeklyMovieMock,
 }));
-vi.mock('../services/tmdbService', () => ({ fetchTMDB: fetchTMDBMock }));
+
+const weeklyMovie = {
+    id: '1395215',
+    title: 'Sigma',
+    theatricalWeekStart: '2026-10-02',
+    presentationData: {
+        resolution: '4K',
+        aspectRatio: 'Scope',
+        audioFormats: ['Dolby 5.1', 'Dolby 7.1', 'Dolby 7.1 Atmos'],
+        language: 'Tamil',
+        subtitles: 'English',
+        runtime: 'P1 1h 09m 04s • P2 1h 17m 53s',
+        source: { name: 'Verified source', verifiedAt: '2026-10-02' },
+    },
+    recommendation: { label: 'Dolby Atmos', instruction: 'Look for “Dolby Atmos” when choosing a showing.' },
+    dcpSummary: '4K • Scope • Dolby 7.1 Atmos',
+};
+
+function renderMovieExperience(id = '1395215') {
+    return render(
+        <MemoryRouter initialEntries={[`/movie/${id}/experience`]}>
+            <Routes><Route path="/movie/:id/experience" element={<MovieExperience />} /></Routes>
+        </MemoryRouter>,
+    );
+}
 
 describe('Experience pages', () => {
     beforeEach(() => {
         getWeeklyCatalogMock.mockReset();
-        getMovieExperienceMock.mockReset();
-        fetchTMDBMock.mockReset();
+        getWeeklyMovieMock.mockReset();
     });
 
     it('shows an honest weekly pending state without inventing recommendations', async () => {
@@ -38,22 +60,7 @@ describe('Experience pages', () => {
         getWeeklyCatalogMock.mockResolvedValue({
             weekStart: '2026-10-02',
             weekEnd: '2026-10-08',
-            movies: [{
-                id: '99',
-                title: 'Sigma',
-                theatricalWeekStart: '2026-10-02',
-                presentationData: {
-                    resolution: '4K',
-                    aspectRatio: 'Scope',
-                    audioFormats: ['Dolby 5.1', 'Dolby 7.1', 'Dolby 7.1 Atmos'],
-                    language: 'Tamil',
-                    subtitles: 'English',
-                    runtime: 'P1 1h 09m 04s • P2 1h 17m 53s',
-                    source: { name: 'Verified source', verifiedAt: '2026-10-02' },
-                },
-                recommendation: { label: 'Dolby Atmos', instruction: 'Look for “Dolby Atmos” when choosing a showing.' },
-                dcpSummary: '4K • Scope • Dolby 7.1 Atmos',
-            }],
+            movies: [weeklyMovie],
         });
         render(<MemoryRouter><Experience /></MemoryRouter>);
 
@@ -67,15 +74,46 @@ describe('Experience pages', () => {
     });
 
     it('shows an honest unavailable state on a movie without verified presentation data', async () => {
-        fetchTMDBMock.mockResolvedValue({ id: 7, title: 'Unverified Film', release_date: '2026-10-01' });
-        getMovieExperienceMock.mockResolvedValue(null);
-        render(
-            <MemoryRouter initialEntries={['/movie/7/experience']}>
-                <Routes><Route path="/movie/:id/experience" element={<MovieExperience />} /></Routes>
-            </MemoryRouter>,
-        );
+        getWeeklyMovieMock.mockResolvedValue(null);
+        renderMovieExperience('7');
 
         expect(await screen.findByRole('heading', { name: 'Presentation details unavailable' })).toBeInTheDocument();
         expect(screen.getByText(/will not guess/i)).toBeInTheDocument();
+    });
+
+    it('renders the same full weekly technical record on the movie Experience route', async () => {
+        getWeeklyMovieMock.mockResolvedValue(weeklyMovie);
+        renderMovieExperience();
+
+        expect(await screen.findByRole('heading', { name: 'Sigma' })).toBeInTheDocument();
+        expect(getWeeklyMovieMock).toHaveBeenCalledWith('1395215', expect.any(AbortSignal));
+        for (const value of ['4K', 'Scope', 'Dolby 5.1 / Dolby 7.1 / Dolby 7.1 Atmos', 'Tamil', 'English', 'P1 1h 09m 04s • P2 1h 17m 53s']) {
+            expect(screen.getByText(value)).toBeInTheDocument();
+        }
+        expect(screen.getByText('Verified 2026-10-02 · Verified source')).toBeInTheDocument();
+        expect(screen.getByText('Dolby Atmos')).toBeInTheDocument();
+        expect(screen.queryByText('Presentation details unavailable')).not.toBeInTheDocument();
+    });
+
+    it('retries a failed movie Experience load without reloading the app', async () => {
+        getWeeklyMovieMock.mockRejectedValueOnce(new Error('Network unavailable')).mockResolvedValueOnce(weeklyMovie);
+        renderMovieExperience();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Experience details are unavailable');
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(await screen.findByRole('heading', { name: 'Sigma' })).toBeInTheDocument();
+        expect(getWeeklyMovieMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a failed weekly request as an error and Retry loads the catalog', async () => {
+        getWeeklyCatalogMock.mockRejectedValueOnce(new Error('Snapshot unavailable')).mockResolvedValueOnce({
+            weekStart: '2026-10-02', weekEnd: '2026-10-08', movies: [weeklyMovie],
+        });
+        render(<MemoryRouter><Experience /></MemoryRouter>);
+
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(await screen.findByRole('button', { name: 'View presentation details for Sigma' })).toBeInTheDocument();
+        expect(getWeeklyCatalogMock).toHaveBeenCalledTimes(2);
     });
 });

@@ -28,6 +28,7 @@ import { showAppConfirm } from '../components/NetworkProvider';
 import { Button, Modal, ModalContent } from '../components/ui';
 import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdbService';
+import { getWeeklyExperienceMovie } from '../services/experienceService';
 import type { Movie, Review } from '../types';
 import { getReviewPath } from '../utils/reviewLinks';
 import { isFutureCalendarDate } from '../utils/dateUtils';
@@ -164,6 +165,20 @@ export default function MovieDetails() {
     const [isPredictionVaultOpen, setIsPredictionVaultOpen] = useState(false);
     const [showPredictionToast, setShowPredictionToast] = useState(false);
     const [feedbackMessage, setFeedbackMessage] = useState('');
+    const [experienceMovieId, setExperienceMovieId] = useState<string | null>(null);
+    const hasExperience = !isTv && experienceMovieId === id;
+
+    useEffect(() => {
+        setExperienceMovieId(null);
+        if (!id || isTv) return;
+        const controller = new AbortController();
+        void getWeeklyExperienceMovie(id, controller.signal)
+            .then((movie) => {
+                if (!controller.signal.aborted) setExperienceMovieId(movie ? id : null);
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [id, isTv]);
 
     useEffect(() => {
         if (!feedbackMessage) return;
@@ -501,7 +516,7 @@ export default function MovieDetails() {
             </section>
 
             <section className="border-b border-border bg-background" aria-label="Movie actions">
-                <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? (isTv ? 'grid-cols-4' : 'grid-cols-5') : (isTv ? 'grid-cols-3' : 'grid-cols-4')}`}>
+                <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? (hasExperience ? 'grid-cols-5' : 'grid-cols-4') : (hasExperience ? 'grid-cols-4' : 'grid-cols-3')}`}>
                     <ActionButton
                         label="Watched"
                         icon={movieStatus === 'watched'
@@ -520,7 +535,7 @@ export default function MovieDetails() {
                         disabled={Boolean(updatingStatus) || authLoading}
                         onClick={() => handleToggleStatus('watchlist')}
                     />
-                    {!isTv ? (
+                    {hasExperience ? (
                         <ActionButton
                             label="Experience"
                             icon={<Projector className="h-[18px] w-[18px]" />}

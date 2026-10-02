@@ -16,6 +16,7 @@ interface GlassHeaderProps {
     setUserSearchResults?: (results: User[]) => void;
     celebritySearchResults?: any[];
     setCelebritySearchResults?: (results: any[]) => void;
+    searchLeadingAction?: React.ReactNode;
     actionButton?: React.ReactNode;
     searchPresentation?: "inline" | "collapsible";
     compact?: boolean;
@@ -31,6 +32,7 @@ export function GlassHeader({
     setUserSearchResults,
     celebritySearchResults = [],
     setCelebritySearchResults,
+    searchLeadingAction,
     actionButton,
     searchPresentation = "inline",
     compact = false,
@@ -145,11 +147,17 @@ export function GlassHeader({
                     )}
                 </button>
 
+                {searchLeadingAction && (
+                    <div className="ml-auto flex shrink-0 items-center">
+                        {searchLeadingAction}
+                    </div>
+                )}
+
                 {performSearch && setSearchQuery && (
                     <div
                         ref={searchRegionRef}
                         data-home-tour-anchor="search"
-                        className={isSearchVisible ? "relative ml-auto min-w-0 flex-1 sm:max-w-lg" : "relative ml-auto shrink-0"}
+                        className={`${searchLeadingAction ? '' : 'ml-auto '}${isSearchVisible ? 'relative min-w-0 flex-1 sm:max-w-lg' : 'relative shrink-0'}`}
                     >
                         {!isSearchVisible && (
                             <button

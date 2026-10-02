@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, CalendarDays, Film, RefreshCw, Search, Sparkles, TrendingUp, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
@@ -319,7 +319,7 @@ export default function VideosPage() {
             <div role="group" aria-label="Filter popular titles">
               <div className="popular-modes" role="group" aria-label="Browse popular">
                 {[
-                  { value: 'new' as const, label: 'New releases', Icon: Sparkles, selected: filter === 'new' },
+                  { value: 'new' as const, label: 'New releases', Icon: Clapperboard, selected: filter === 'new' },
                   { value: weeklyFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' && filter !== 'new' },
                   { value: 'upcoming' as const, label: 'Upcoming', Icon: CalendarDays, selected: filter === 'upcoming' },
                 ].map(({ value, label, Icon, selected }) => (

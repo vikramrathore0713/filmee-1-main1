@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
@@ -764,6 +764,18 @@ export default function Home() {
         setUserSearchResults={setUserSearchResults}
         celebritySearchResults={celebritySearchResults}
         setCelebritySearchResults={setCelebritySearchResults}
+        searchLeadingAction={
+          <button
+            type="button"
+            className="home-header-experience"
+            data-home-tour-anchor="experience"
+            aria-label="Open this week’s theatrical Experience guide"
+            title="Experience"
+            onClick={() => navigate('/experience')}
+          >
+            <Projector aria-hidden="true" />
+          </button>
+        }
         actionButton={
           <Button
             variant="ghost"
@@ -797,7 +809,6 @@ export default function Home() {
           isLoading={trendingLoading}
           error={trendingError}
           onRetry={loadData}
-          onExperienceClick={() => navigate('/experience')}
         />
 
         <section aria-labelledby="home-stream-heading" className="home-stream mx-auto max-w-[46rem]">

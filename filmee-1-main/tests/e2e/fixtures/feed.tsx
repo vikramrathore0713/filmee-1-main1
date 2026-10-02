@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Projector } from 'lucide-react';
 import { FeedPost } from '../../../components/FeedPost';
 import { AppHeader } from '../../../components/AppHeader';
 import { BottomNavigation } from '../../../components/BottomNavigation';
@@ -249,11 +249,13 @@ function Preview() {
     })) : samples;
     return <MemoryRouter initialEntries={['/home']}>
         <div className="app-shell filmee-home">
-            <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} actionButton={<>
+            <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} searchLeadingAction={
+                <button type="button" className="home-header-experience" data-home-tour-anchor="experience" aria-label="Open this week’s theatrical Experience guide"><Projector aria-hidden="true" /></button>
+            } actionButton={<>
                 <button type="button" className="home-header-action grid h-11 w-11 place-items-center rounded-md" aria-label="View upcoming releases"><CalendarDays className="h-5 w-5" /></button>
             </>} />
             <main className="home-layout mx-auto max-w-[74rem] pb-[var(--app-content-bottom)]">
-                <HomeNowStage movies={stageMovies} isLoading={stageLoading} onExperienceClick={() => undefined} />
+                <HomeNowStage movies={stageMovies} isLoading={stageLoading} />
                 <section aria-label="From your community" className="home-stream mx-auto max-w-[46rem]">
                     <div className="home-stream-heading">
                         <h2>From your community</h2>

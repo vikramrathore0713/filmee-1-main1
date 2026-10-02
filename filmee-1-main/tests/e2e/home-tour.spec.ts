@@ -94,3 +94,32 @@ test('lets a new member finish the tutorial before receiving automatic returning
     const mobile = await page.evaluate(() => /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(mobile ? 1 : 0);
 });
+
+test('keeps the icon-only Experience beside search on a narrow phone and respects reduced motion', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.getByRole('button', { name: 'Skip app tour' }).click();
+    const experience = page.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
+    const search = page.getByRole('button', { name: 'Search titles or people' });
+    await expect(experience).toHaveCount(1);
+    await expect(page.locator('header')).toContainText('FILMEE');
+    await expect(experience).toHaveText('');
+    expect(await experience.evaluate(element => element.closest('header') !== null)).toBe(true);
+    const experienceBounds = (await experience.boundingBox())!;
+    const searchBounds = (await search.boundingBox())!;
+    expect(experienceBounds.width).toBeGreaterThanOrEqual(44);
+    expect(experienceBounds.height).toBeGreaterThanOrEqual(44);
+    expect(searchBounds.x - experienceBounds.x - experienceBounds.width).toBeCloseTo(8, 0);
+    expect(experienceBounds.y).toBeCloseTo(searchBounds.y, 0);
+    expect(await experience.evaluate(element => getComputedStyle(element).color)).toBe('rgb(199, 173, 239)');
+    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('home-experience-glow');
+    await page.screenshot({ path: testInfo.outputPath('home-header-experience.png') });
+
+    await search.click();
+    await expect(page.getByRole('combobox')).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.getByRole('button', { name: 'Close search' }).click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+    await experience.click();
+    await expect(page).toHaveURL(/\/experience$/);
+});
