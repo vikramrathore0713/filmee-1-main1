@@ -19,6 +19,10 @@ import type {
     MoviePresentation,
     TechnicalSourceRecord,
     Theater,
+    VerifiedWeeklyPresentation,
+    WeeklyExperienceCatalog,
+    WeeklyExperienceMovie,
+    WeeklyExperienceSnapshot,
 } from '../types/experience';
 import { buildFormatRecommendations, getScreeningCompatibilityReason } from '../utils/experienceRecommendations';
 import { fetchTMDB } from './tmdbService';
@@ -37,7 +41,122 @@ const EMPTY_SNAPSHOT: ExperienceSnapshot = {
     sourceRecords: [],
 };
 
+const EMPTY_WEEKLY_SNAPSHOT: WeeklyExperienceSnapshot = {
+    generatedAt: '',
+    movies: [],
+};
+
 let snapshotPromise: Promise<ExperienceSnapshot> | null = null;
+let weeklySnapshotPromise: Promise<WeeklyExperienceSnapshot> | null = null;
+
+const toCalendarDate = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const fromCalendarDate = (value: string): Date => {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day);
+};
+
+export function getTheatricalWeek(referenceDate = new Date()): { weekStart: string; weekEnd: string } {
+    const current = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+    const daysSinceFriday = (current.getDay() + 2) % 7;
+    current.setDate(current.getDate() - daysSinceFriday);
+    const end = new Date(current);
+    end.setDate(end.getDate() + 6);
+    return { weekStart: toCalendarDate(current), weekEnd: toCalendarDate(end) };
+}
+
+export function formatTheatricalWeekRange(weekStart: string, weekEnd: string, locale = 'en-US'): string {
+    const start = fromCalendarDate(weekStart);
+    const end = fromCalendarDate(weekEnd);
+    const month = new Intl.DateTimeFormat(locale, { month: 'short' });
+    const startLabel = `${month.format(start)} ${start.getDate()}`;
+    const endLabel = `${month.format(end)} ${end.getDate()}`;
+    return `${startLabel} — ${endLabel}`.toUpperCase();
+}
+
+export function deriveBookingRecommendation(presentation: VerifiedWeeklyPresentation): { label: string; instruction: string } {
+    const verifiedFormats = [
+        presentation.imaxPresentation,
+        presentation.filmPresentation,
+        ...(presentation.otherVerifiedFormats || []),
+    ].filter(Boolean).map((value) => String(value).toLowerCase());
+
+    if (verifiedFormats.some((value) => value.includes('imax 70mm') || value.includes('imax 70 mm'))) {
+        return {
+            label: 'IMAX 70mm',
+            instruction: 'Look for “IMAX 70mm” when choosing a showing.',
+        };
+    }
+    if (presentation.imaxPresentation || verifiedFormats.some((value) => value.includes('imax'))) {
+        return {
+            label: 'IMAX',
+            instruction: 'Look for “IMAX” when choosing a showing.',
+        };
+    }
+    if (presentation.audioFormats.some((format) => /atmos/i.test(format))) {
+        return {
+            label: 'Dolby Atmos',
+            instruction: 'Look for “Dolby Atmos” when choosing a showing.',
+        };
+    }
+    return {
+        label: 'Standard 2D',
+        instruction: 'A standard 2D showing matches the verified presentation. No premium format is required.',
+    };
+}
+
+const preferredAudioSummary = (audioFormats: string[]): string | undefined => (
+    audioFormats.find((format) => /atmos/i.test(format)) || audioFormats[audioFormats.length - 1]
+);
+
+export function buildDcpSummary(presentation: VerifiedWeeklyPresentation): string {
+    return [presentation.resolution, presentation.aspectRatio, preferredAudioSummary(presentation.audioFormats)]
+        .filter(Boolean)
+        .join(' • ');
+}
+
+const getWeeklySnapshot = (): Promise<WeeklyExperienceSnapshot> => {
+    if (!weeklySnapshotPromise) {
+        weeklySnapshotPromise = fetch('/experience_weekly_snapshot.json', { cache: 'no-cache' })
+            .then((response) => {
+                if (!response.ok) throw new Error(`Weekly experience snapshot unavailable: ${response.status}`);
+                return response.json();
+            })
+            .then((snapshot: WeeklyExperienceSnapshot) => ({
+                generatedAt: snapshot.generatedAt || '',
+                movies: Array.isArray(snapshot.movies) ? snapshot.movies : [],
+            }))
+            .catch(() => EMPTY_WEEKLY_SNAPSHOT);
+    }
+    return weeklySnapshotPromise;
+};
+
+export async function getWeeklyExperienceCatalog(
+    signal?: AbortSignal,
+    referenceDate = new Date(),
+): Promise<WeeklyExperienceCatalog> {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const { weekStart, weekEnd } = getTheatricalWeek(referenceDate);
+    const snapshot = await getWeeklySnapshot();
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+    const movies: WeeklyExperienceMovie[] = snapshot.movies
+        .filter((movie) => movie.theatricalWeekStart === weekStart && movie.presentationData?.source?.verifiedAt)
+        .map((movie) => ({
+            ...movie,
+            poster: movie.posterPath ? `${TMDB_IMAGE_BASE}${movie.posterPath}` : undefined,
+            backdrop: movie.backdropPath ? `${TMDB_BACKDROP_BASE}${movie.backdropPath}` : undefined,
+            recommendation: deriveBookingRecommendation(movie.presentationData),
+            dcpSummary: buildDcpSummary(movie.presentationData),
+        }));
+
+    return { weekStart, weekEnd, movies };
+}
 
 const getStaticSnapshot = (): Promise<ExperienceSnapshot> => {
     if (!snapshotPromise) {
