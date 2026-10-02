@@ -4,6 +4,7 @@ import { Star, X, Clock, Calendar, Users, Film, PlayCircle, Check, Plus, Image a
 import { Modal, ModalContent, Badge, Button } from './ui';
 import { Movie } from '../types';
 import { TMDB_IMAGE_BASE, mockDb } from '../mockDb';
+import { useMovieLibraryStatus } from '../utils/useMovieLibraryStatus';
 import { fetchTMDB } from '../services/tmdbService';
 
 interface MovieDetailsModalProps {
@@ -35,9 +36,11 @@ export function MovieDetailsModal({
 }: MovieDetailsModalProps) {
   const [details, setDetails] = useState<FullMovieDetails | null>(null);
   const [loading, setLoading] = useState(false);
-  const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
+  const { status: movieStatus, message: libraryMessage, toggle: toggleLibrary } = useMovieLibraryStatus(movie?.id, mockDb.currentUser?.id, isOpen);
 
   useEffect(() => {
+    let active = true;
+    setDetails(null);
     if (movie?.id && isOpen) {
       setLoading(true);
       const isTv = movie.media_type === 'tv';
@@ -45,6 +48,7 @@ export function MovieDetailsModal({
 
       fetchTMDB(endpoint, { append_to_response: "credits,videos" })
         .then(data => {
+          if (!active) return;
           setDetails({
             ...movie,
             ...data,
@@ -64,14 +68,12 @@ export function MovieDetailsModal({
             created_by: data.created_by
           });
         })
-        .catch(err => console.error("Failed to fetch details", err))
-        .finally(() => setLoading(false));
-
-      mockDb.getUserMovieStatus(movie.id).then(status => setMovieStatus(status));
+        .catch(err => { if (active) console.error("Failed to fetch details", err); })
+        .finally(() => { if (active) setLoading(false); });
     } else {
       setDetails(null);
-      setMovieStatus(null);
     }
+    return () => { active = false; };
   }, [movie, isOpen]);
 
   const handleToggleStatus = async (status: 'watched' | 'watchlist') => {
@@ -82,9 +84,7 @@ export function MovieDetailsModal({
       ...targetMovie,
       genres: details?.genres?.map((genre) => genre.name) ?? movie?.genres,
     };
-    await mockDb.toggleUserMovie(libraryMovie, status);
-    const newStatus = await mockDb.getUserMovieStatus(targetMovie.id);
-    setMovieStatus(newStatus);
+    await toggleLibrary(libraryMovie, status);
   };
 
   if (!movie && !isOpen) return null;
@@ -215,6 +215,7 @@ export function MovieDetailsModal({
                 )}
 
                 <div className="space-y-2">
+                  {libraryMessage && <p role="status" className="text-sm text-slate-300">{libraryMessage}</p>}
                   <Button
                     className={`w-full font-semibold transition-colors ${movieStatus === 'watchlist' ? 'bg-slate-800 hover:bg-slate-900 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}
                     onClick={() => handleToggleStatus('watchlist')}

@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
                 return () => {};
             },
             subscribeToFollowers: (_id, callback) => { callback(0, [], true); return () => {}; },
-            getUserMoviesByUserId: async () => [], getUserPredictions: async () => [],
+            getUserMoviesByUserId: async () => [], subscribeToUserMovies: (_id, _status, callback) => { callback([]); return () => {}; }, getUserPredictions: async () => [],
             getOlderFeedPage: async (dialogCursor, cursor) => {
                 requests += 1;
                 document.documentElement.dataset.pageRequests = String(requests);

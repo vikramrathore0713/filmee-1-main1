@@ -31,6 +31,10 @@ vi.mock('../mockDb', () => ({
         },
         subscribeToFollowers: (_id: string, callback: (...value: unknown[]) => void) => { callback(0, [], true); return () => {}; },
         getUserMoviesByUserId: async () => [{ id: 'watched', movieId: 'film', movie: { id: 'film', title: 'Saved watched film', media_type: 'movie' } }],
+        subscribeToUserMovies: (_id: string, _status: string, callback: (value: unknown[]) => void) => {
+            callback([{ id: 'watched', movieId: 'film', movie: { id: 'film', title: 'Saved watched film', media_type: 'movie' } }]);
+            return () => {};
+        },
         getUserPredictions: async () => [],
     },
 }));

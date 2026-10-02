@@ -288,11 +288,10 @@ export default function ProfilePage() {
         if (!user || (activeTab !== 'watched' && activeTab !== 'watchlist')) return;
         let active = true;
         setMovies([]);
-        void mockDb.getUserMoviesByUserId(user.id, activeTab).then(m => {
-            if (!active) return;
-            setMovies(m);
-        }).catch(error => console.warn(`Profile ${activeTab} is unavailable:`, error));
-        return () => { active = false; };
+        const unsubscribe = mockDb.subscribeToUserMovies(user.id, activeTab, m => {
+            if (active) setMovies(m);
+        }, error => console.warn(`Profile ${activeTab} is unavailable:`, error));
+        return () => { active = false; unsubscribe(); };
     }, [user, activeTab, dataVersion]);
 
     useEffect(() => {

@@ -44,6 +44,7 @@ export const mockDb = {
     return () => {};
   },
   getUserMoviesByUserId: async (_id, type) => type === 'watchlist' ? [] : [{ id: 'watched-1', movieId: '1', movie: { id: '1', title: 'Interstellar', year: '2014', poster: '/filmee-mark.svg', media_type: 'movie' } }],
+  subscribeToUserMovies: (_id, type, callback) => { callback(type === 'watchlist' ? [] : [{ id: 'watched-1', movieId: '1', movie: { id: '1', title: 'Interstellar', year: '2014', poster: '/filmee-mark.svg', media_type: 'movie' } }]); return () => {}; },
   getUserPredictions: async () => [],
   isFollowing: async () => false,
   followUser: async () => {},

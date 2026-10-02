@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     fetchTMDB: vi.fn(),
-    toggleUserMovie: vi.fn(),
+    getUserMovieStatus: vi.fn(),
+    setUserMovieStatus: vi.fn(),
     getMovieInterestState: vi.fn(),
     setMovieInterest: vi.fn(),
     getWeeklyExperienceMovie: vi.fn(),
@@ -25,11 +26,11 @@ vi.mock('../mockDb', () => ({
     TMDB_BACKDROP_BASE: 'https://images.example/backdrop',
     TMDB_IMAGE_BASE: 'https://images.example/poster',
     mockDb: {
-        getUserMovieStatus: vi.fn().mockResolvedValue(null),
+        getUserMovieStatus: mocks.getUserMovieStatus,
         getMovieReviews: vi.fn().mockResolvedValue([]),
         getMe: vi.fn().mockResolvedValue({ id: 'viewer-1', username: 'viewer' }),
         getUserReviewForMovie: vi.fn().mockResolvedValue(null),
-        toggleUserMovie: mocks.toggleUserMovie,
+        setUserMovieStatus: mocks.setUserMovieStatus,
         getMovieInterestState: mocks.getMovieInterestState,
         setMovieInterest: mocks.setMovieInterest,
     },
@@ -71,7 +72,8 @@ function detailsWithDate(date: string, mediaType: 'movie' | 'tv' = 'movie') {
 describe('MovieDetails release action availability', () => {
     beforeEach(() => {
         mocks.fetchTMDB.mockReset();
-        mocks.toggleUserMovie.mockReset();
+        mocks.setUserMovieStatus.mockReset().mockResolvedValue(undefined);
+        mocks.getUserMovieStatus.mockReset().mockResolvedValue(null);
         mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
         mocks.setMovieInterest.mockReset().mockResolvedValue(undefined);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
@@ -204,6 +206,102 @@ describe('MovieDetails release action availability', () => {
         expect(screen.getByRole('button', { name: /Mark as interested.*45 people/i })).toBeEnabled();
         expect(screen.queryByText('That interest could not be saved. Please try again.')).not.toBeInTheDocument();
         errorLog.mockRestore();
+    });
+
+    it.each(['watched', 'watchlist'] as const)('keeps %s add and removal clickable while confirmation is pending', async requested => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.setUserMovieStatus.mockReturnValue(new Promise(() => undefined));
+        renderMovieDetails();
+        const label = requested === 'watched' ? 'Watched' : 'Watchlist';
+        const button = await screen.findByRole('button', { name: label });
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-pressed', 'true');
+        expect(button).toBeEnabled();
+        expect(button).not.toHaveAttribute('aria-busy');
+        expect(button.querySelector('.animate-spin')).toBeNull();
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-pressed', 'true');
+        expect(mocks.setUserMovieStatus.mock.calls.map(call => call[1])).toEqual([requested, null, requested]);
+    });
+
+    it.each(['movie', 'tv'] as const)('switches a %s between Watchlist and Watched without disabling either button', async mediaType => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01', mediaType));
+        mocks.getUserMovieStatus.mockResolvedValue('watchlist');
+        mocks.setUserMovieStatus.mockReturnValue(new Promise(() => undefined));
+        renderMovieDetails(`/${mediaType}/42`);
+        const watchlist = await screen.findByRole('button', { name: 'Watchlist' });
+        expect(watchlist).toHaveAttribute('aria-pressed', 'true');
+        const watched = screen.getByRole('button', { name: 'Watched' });
+        fireEvent.click(watched);
+        expect(watched).toHaveAttribute('aria-pressed', 'true');
+        expect(watchlist).toHaveAttribute('aria-pressed', 'false');
+        expect(watchlist).toBeEnabled();
+        fireEvent.click(watchlist);
+        expect(watchlist).toHaveAttribute('aria-pressed', 'true');
+        expect(watched).toHaveAttribute('aria-pressed', 'false');
+        expect(mocks.setUserMovieStatus.mock.calls.map(call => call[1])).toEqual(['watched', 'watchlist']);
+    });
+
+    it('keeps a library click when the initial status lookup returns late', async () => {
+        let resolve!: (status: null) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.getUserMovieStatus.mockReturnValue(new Promise(r => { resolve = r; }));
+        mocks.setUserMovieStatus.mockReturnValue(new Promise(() => undefined));
+        renderMovieDetails();
+        const watched = await screen.findByRole('button', { name: 'Watched' });
+        fireEvent.click(watched);
+        await act(async () => resolve(null));
+        expect(watched).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('restores the saved selection on a rejected removal and allows retry', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.getUserMovieStatus.mockResolvedValue('watchlist');
+        mocks.setUserMovieStatus.mockRejectedValueOnce(new Error('permission denied'));
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        const watchlist = await screen.findByRole('button', { name: 'Watchlist' });
+        fireEvent.click(watchlist);
+        await screen.findByText('That change could not be saved. Please try again.');
+        expect(watchlist).toHaveAttribute('aria-pressed', 'true');
+        expect(watchlist).toBeEnabled();
+        fireEvent.click(watchlist);
+        await screen.findByText('Removed from your films');
+        expect(watchlist).toHaveAttribute('aria-pressed', 'false');
+        log.mockRestore();
+    });
+
+    it('ignores an older failure and confirmation after a newer library click', async () => {
+        let rejectFirst!: (error: Error) => void;
+        let resolveSecond!: () => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.setUserMovieStatus
+            .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectFirst = reject; }))
+            .mockReturnValueOnce(new Promise<void>(resolve => { resolveSecond = resolve; }));
+        renderMovieDetails();
+        const watched = await screen.findByRole('button', { name: 'Watched' });
+        fireEvent.click(watched);
+        fireEvent.click(screen.getByRole('button', { name: 'Watchlist' }));
+        await act(async () => rejectFirst(new Error('first save rejected')));
+        expect(screen.queryByText('That change could not be saved. Please try again.')).not.toBeInTheDocument();
+        await act(async () => resolveSecond());
+        expect(screen.getByRole('button', { name: 'Watchlist' })).toHaveAttribute('aria-pressed', 'true');
+        expect(watched).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('ignores library write results after navigating to another movie', async () => {
+        let reject!: (error: Error) => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        mocks.setUserMovieStatus.mockReturnValue(new Promise((_resolve, r) => { reject = r; }));
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: 'Watched' }));
+        fireEvent.click(screen.getByRole('link', { name: 'Another movie' }));
+        await waitFor(() => expect(mocks.getUserMovieStatus).toHaveBeenCalledWith('99'));
+        await act(async () => reject(new Error('old movie rejected')));
+        expect(screen.getByRole('button', { name: 'Watched' })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.queryByText('That change could not be saved. Please try again.')).not.toBeInTheDocument();
     });
 
     it('shows Experience only for a movie found in the current weekly guide', async () => {
