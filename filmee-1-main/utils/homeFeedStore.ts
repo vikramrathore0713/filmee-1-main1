@@ -7,6 +7,8 @@
  */
 
 import { Dialog, FeedItem, Review } from '../types';
+import { getHomePostId, withoutDeletedHomePosts } from './homeFeedReconciliation';
+import type { FeedPageCursor } from '../mockDb';
 
 export interface CachedFeedV1 {
     version: 1;
@@ -31,6 +33,21 @@ export interface HomeNavigationSnapshot extends HomeFeedSnapshot {
     pagedReviews: Review[];
     hasMoreDialogs: boolean;
     hasMoreReviews: boolean;
+    dialogCursor?: FeedPageCursor | null;
+    reviewCursor?: FeedPageCursor | null;
+    dialogsPaged?: boolean;
+    reviewsPaged?: boolean;
+}
+
+interface PostChange {
+    userId: string;
+    type: 'dialog' | 'review';
+    postId: string;
+    deleted: boolean;
+    dialogs: Dialog[];
+    reviews: Review[];
+    pagedDialogs: Dialog[];
+    pagedReviews: Review[];
 }
 
 const DB_NAME = 'filmee-offline';
@@ -56,6 +73,15 @@ let cachedFeedTab: 'dialogs' | 'reviews' = 'reviews';
 // Keep loaded pages only in this session. The offline record remains small and
 // sanitized, while returning from a detail page can render the same feed height.
 let navigationSnapshot: HomeNavigationSnapshot | null = null;
+const deletedDialogs = new Set<string>();
+const deletedReviews = new Set<string>();
+const deletionBackups = new Map<string, PostChange & { feed: FeedItem[] }>();
+const postChangeListeners = new Set<(change: PostChange) => void>();
+
+const mergeRows = <T extends { id: string; createdAt: string }>(current: T[], restored: T[]): T[] => (
+    Array.from(new Map([...current, ...restored].map(post => [post.id, post])).values())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+);
 
 // Old cache entries were not keyed by account. Remove them once rather than
 // risk assigning another user's timeline to the currently signed-in account.
@@ -131,6 +157,9 @@ const buildFeed = (dialogs: Dialog[], reviews: Review[]): FeedItem[] => [
 ].sort((a, b) => String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || '')));
 
 const resetMemory = () => {
+    deletedDialogs.clear();
+    deletedReviews.clear();
+    deletionBackups.clear();
     navigationSnapshot = null;
     cachedRealDialogs = [];
     cachedRealReviews = [];
@@ -145,6 +174,11 @@ export const homeFeedStore = {
     hydrate: async (userId: string): Promise<HomeFeedSnapshot | null> => {
         const navigation = homeFeedStore.getNavigationSnapshot(userId);
         if (navigation) return navigation;
+        // Remounting during an in-flight deletion must retain the same shared
+        // tombstones and rollback backups, even without a navigation snapshot.
+        if (activeUserId === userId && cachedSavedAt && cachedSavedAt + CACHE_TTL_MS > Date.now()) {
+            return homeFeedStore.getFeed();
+        }
         activeUserId = userId;
         resetMemory();
 
@@ -176,15 +210,79 @@ export const homeFeedStore = {
     },
 
     saveNavigationSnapshot: (snapshot: HomeNavigationSnapshot) => {
-        if (activeUserId === snapshot.userId) navigationSnapshot = snapshot;
+        if (activeUserId !== snapshot.userId) return;
+        navigationSnapshot = {
+            ...snapshot,
+            feed: snapshot.feed.filter((item) => withoutDeletedHomePosts(
+                [item.payload], item.type === 'dialog' ? deletedDialogs : deletedReviews,
+            ).length > 0),
+            dialogs: withoutDeletedHomePosts(snapshot.dialogs, deletedDialogs),
+            reviews: withoutDeletedHomePosts(snapshot.reviews, deletedReviews),
+            pagedDialogs: withoutDeletedHomePosts(snapshot.pagedDialogs, deletedDialogs),
+            pagedReviews: withoutDeletedHomePosts(snapshot.pagedReviews, deletedReviews),
+        };
+    },
+
+    getDeletedPostIds: (userId?: string) => ({
+        dialogs: activeUserId === userId ? deletedDialogs : new Set<string>(),
+        reviews: activeUserId === userId ? deletedReviews : new Set<string>(),
+    }),
+
+    onPostChange: (callback: (change: PostChange) => void) => {
+        postChangeListeners.add(callback);
+        return () => { postChangeListeners.delete(callback); };
+    },
+
+    /** Keep stale listeners, loaded pages, and return-navigation caches hidden. */
+    removePost: (userId: string, type: 'dialog' | 'review', postId: string) => {
+        if (activeUserId !== userId) return;
+        const matches = (post: Dialog | Review) => getHomePostId(post) === postId;
+        const backup = {
+            userId, type, postId, deleted: true,
+            dialogs: type === 'dialog' ? mergeRows(cachedRealDialogs, navigationSnapshot?.dialogs ?? []).filter(matches) : [],
+            reviews: type === 'review' ? mergeRows(cachedRealReviews, navigationSnapshot?.reviews ?? []).filter(matches) : [],
+            pagedDialogs: type === 'dialog' ? (navigationSnapshot?.pagedDialogs ?? []).filter(matches) : [],
+            pagedReviews: type === 'review' ? (navigationSnapshot?.pagedReviews ?? []).filter(matches) : [],
+            feed: (navigationSnapshot?.feed ?? []).filter(item => (type === 'dialog' ? item.type === 'dialog' : item.type !== 'dialog') && matches(item.payload)),
+        };
+        deletionBackups.set(`${type}:${postId}`, backup);
+        (type === 'dialog' ? deletedDialogs : deletedReviews).add(postId);
+        if (navigationSnapshot) homeFeedStore.saveNavigationSnapshot(navigationSnapshot);
+        homeFeedStore.saveFeed([], cachedRealDialogs, cachedRealReviews);
+        postChangeListeners.forEach(callback => callback(backup));
+    },
+
+    restorePost: (userId: string, type: 'dialog' | 'review', postId: string) => {
+        if (activeUserId !== userId) return;
+        (type === 'dialog' ? deletedDialogs : deletedReviews).delete(postId);
+        const backup = deletionBackups.get(`${type}:${postId}`);
+        deletionBackups.delete(`${type}:${postId}`);
+        if (!backup) return;
+        if (navigationSnapshot) {
+            const feedById = new Map([...navigationSnapshot.feed, ...backup.feed].map(item => [`${item.type}:${item.id}`, item]));
+            homeFeedStore.saveNavigationSnapshot({
+                ...navigationSnapshot,
+                feed: Array.from(feedById.values()).sort((a, b) => String(b.payload.createdAt).localeCompare(String(a.payload.createdAt))),
+                dialogs: mergeRows(navigationSnapshot.dialogs, backup.dialogs),
+                reviews: mergeRows(navigationSnapshot.reviews, backup.reviews),
+                pagedDialogs: mergeRows(navigationSnapshot.pagedDialogs, backup.pagedDialogs),
+                pagedReviews: mergeRows(navigationSnapshot.pagedReviews, backup.pagedReviews),
+            });
+        }
+        homeFeedStore.saveFeed([], mergeRows(cachedRealDialogs, backup.dialogs), mergeRows(cachedRealReviews, backup.reviews));
+        postChangeListeners.forEach(callback => callback({ ...backup, deleted: false }));
+    },
+
+    confirmPostDeletion: (userId: string, type: 'dialog' | 'review', postId: string) => {
+        if (activeUserId === userId) deletionBackups.delete(`${type}:${postId}`);
     },
 
     saveFeed: (_feed: FeedItem[], dialogs: Dialog[], reviews: Review[]) => {
         if (!activeUserId) return;
 
         const newest = [
-            ...trimDialogs(dialogs).map((payload) => ({ type: 'dialog' as const, payload })),
-            ...trimReviews(reviews).map((payload) => ({ type: 'review' as const, payload })),
+            ...trimDialogs(withoutDeletedHomePosts(dialogs, deletedDialogs)).map((payload) => ({ type: 'dialog' as const, payload })),
+            ...trimReviews(withoutDeletedHomePosts(reviews, deletedReviews)).map((payload) => ({ type: 'review' as const, payload })),
         ]
             .sort((a, b) => String(b.payload.createdAt || '').localeCompare(String(a.payload.createdAt || '')))
             .slice(0, MAX_CACHED_ITEMS);

@@ -6,6 +6,7 @@ import type { Dialog, FeedItem, Review } from '../types';
 import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { getCanonicalReviewId, getReviewPath } from '../utils/reviewLinks';
+import { getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
 
 export type HomeFeedAction =
     | { type: 'openDialog' | 'replyDialog' | 'editDialog' | 'deleteDialog'; post: Dialog }
@@ -55,9 +56,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
     const autoBadge = tier === 'beginner' ? 'bronze' : tier === 'movie-buff' ? 'silver' : tier === 'seasoned' ? 'gold' : undefined;
     const post = item.payload as Dialog | Review;
     const badge = post.userVerificationBadge === 'blue' ? 'blue' : (autoBadge || post.userVerificationBadge || undefined);
-    const isOwner = !post.isRetweet && Boolean((viewerId && viewerId === post.userId) || (!post.userId && viewerUsername && viewerUsername === (
-        item.type === 'dialog' ? (post as Dialog).username : (post as Review).userUsername
-    )));
+    const isOwner = isOriginalPostAuthor(post, viewerId, viewerUsername);
     const retweetedBy = post.isRetweet
         ? (post.retweetedByUsername && post.retweetedByUsername === viewerUsername ? 'You' : post.retweetedBy)
         : undefined;
@@ -95,8 +94,8 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onUserClick={() => navigate(`/profile/${username}`)}
                 movieDetailPath={linkedMovie ? `/${linkedMediaType}/${linkedMovie.id}` : undefined}
                 onMovieClick={linkedMovie ? () => navigate(`/${linkedMediaType}/${linkedMovie.id}`) : undefined}
-                onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: dialog }) : undefined}
-                onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: dialog }) : undefined}
+                onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: getOriginalPostForAction(dialog) }) : undefined}
+                onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: getOriginalPostForAction(dialog) }) : undefined}
                 onClick={() => onAction({ type: 'openDialog', post: dialog })}
             />
         );
@@ -125,8 +124,8 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             onUserClick={() => navigate(`/profile/${review.userUsername}`)}
             movieDetailPath={`/${review.mediaType || 'movie'}/${review.movieId}`}
             onMovieClick={() => navigate(`/${review.mediaType || 'movie'}/${review.movieId}`)}
-            onEdit={isOwner ? () => onAction({ type: 'editReview', post: review }) : undefined}
-            onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: review }) : undefined}
+            onEdit={isOwner ? () => onAction({ type: 'editReview', post: getOriginalPostForAction(review) }) : undefined}
+            onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: getOriginalPostForAction(review) }) : undefined}
             onClick={() => navigate(getReviewPath(review))}
         />
     );

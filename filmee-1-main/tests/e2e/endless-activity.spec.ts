@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
+    // Exercise feed pagination in the installed app without an install prompt
+    // making the feed inert on mobile browsers.
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    });
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { results: [], total_pages: 1 } }));
     await page.route('**/services/authSessionService.ts*', route => route.fulfill({
@@ -25,8 +30,12 @@ test.beforeEach(async ({ page }) => {
         export const mockDb = {
             currentUser: account, getMe: async () => account, updateUser: async () => {},
             getUserMovies: async () => [], subscribeToNotifications: (_id, callback) => { callback(0); return () => {}; },
-            subscribeToDialogs: callback => { callback([]); return () => {}; },
-            subscribeToReviews: callback => { callback(reviews.slice(0, 30)); return () => {}; },
+            subscribeToDialogs: callback => { callback([], { cursor: null, hasMore: false }); return () => {}; },
+            subscribeToReviews: callback => {
+                const initial = reviews.slice(0, 30);
+                callback(initial, { cursor: { id: initial.at(-1).id, createdAt: initial.at(-1).createdAt }, hasMore: true });
+                return () => {};
+            },
             getBadgeEligibleReviewCounts: async () => ({ filmfan: 75 }),
             getUserDialogs: async () => [], getBadgeEligibleReviewCount: async () => 43,
             subscribeToUserReviews: (_id, callback) => { callback(reviews.slice(0, 43)); return () => {}; },
@@ -47,7 +56,9 @@ test.beforeEach(async ({ page }) => {
                 const offset = reviews.findIndex(review => review.id === cursor.id) + 1;
                 const page = reviews.slice(offset, offset + 20);
                 document.documentElement.dataset.pageCursors = (document.documentElement.dataset.pageCursors || '') + cursor.id + ',';
-                return { dialogs: [], reviews: page, hasMoreDialogs: false, hasMoreReviews: offset + page.length < reviews.length };
+                return { dialogs: [], reviews: page, dialogCursor: null,
+                    reviewCursor: page.length ? { id: page.at(-1).id, createdAt: page.at(-1).createdAt } : null,
+                    hasMoreDialogs: false, hasMoreReviews: offset + page.length < reviews.length };
             },
         };`,
     }));
