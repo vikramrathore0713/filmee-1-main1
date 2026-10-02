@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
-import { fetchTMDB } from '../services/tmdbService';
 import { MovieTag } from '../types';
 import { TMDB_IMAGE_BASE } from '../mockDb';
+import { searchTaggableTitles, type TaggableTitleResult } from '../services/taggableTitleSearch';
 
 const TMDB_THUMB_BASE = "https://image.tmdb.org/t/p/w92";
 
@@ -10,16 +10,6 @@ interface MovieTagAutocompleteProps {
     query: string;
     onSelect: (movie: MovieTag) => void;
     onClose: () => void;
-}
-
-interface SearchResult {
-    id: number;
-    title?: string;
-    name?: string;
-    poster_path?: string;
-    media_type: 'movie' | 'tv' | 'person';
-    release_date?: string;
-    first_air_date?: string;
 }
 
 /**
@@ -32,37 +22,97 @@ export function normalizeMovieTag(title: string): string {
 }
 
 export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutocompleteProps) {
-    const [results, setResults] = useState<SearchResult[]>([]);
+    const [results, setResults] = useState<TaggableTitleResult[]>([]);
     const [loading, setLoading] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [error, setError] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
+    const [pagination, setPagination] = useState({ lastPage: 0, totalPages: 0 });
+    const controllerRef = useRef<AbortController | null>(null);
+    const pendingMoreRef = useRef(false);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const nextPageRef = useRef<HTMLDivElement>(null);
+    const hasMore = pagination.lastPage < pagination.totalPages;
 
     // Debounced search
     useEffect(() => {
+        setResults([]);
+        setPagination({ lastPage: 0, totalPages: 0 });
+        setLoadingMore(false);
+        setError(false);
+        pendingMoreRef.current = false;
         if (!query || query.length < 2) {
-            setResults([]);
+            setLoading(false);
             return;
         }
 
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        let active = true;
+        setLoading(true);
         const timer = setTimeout(async () => {
-            setLoading(true);
             try {
-                // Query now includes spaces (user types "#spider man brand new day")
-                const data = await fetchTMDB("/search/multi", { query });
-                const filtered = (data.results || [])
-                    .filter((r: SearchResult) => r.media_type === 'movie' || r.media_type === 'tv')
-                    .slice(0, 10); // Max 10 results
-                setResults(filtered);
+                const page = await searchTaggableTitles(query, { signal: controller.signal });
+                if (active) {
+                    setResults(page.results);
+                    setPagination({ lastPage: page.lastPage, totalPages: page.totalPages });
+                }
             } catch (error) {
+                if (controller.signal.aborted) return;
                 console.error("Movie search failed:", error);
-                setResults([]);
+                if (active) setError(true);
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         }, 300);
 
-        return () => clearTimeout(timer);
-    }, [query]);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [query, retryKey]);
 
-    const handleSelect = (result: SearchResult) => {
+    const loadMore = useCallback(async () => {
+        const controller = controllerRef.current;
+        if (!controller || controller.signal.aborted || loading || pendingMoreRef.current || !hasMore) return;
+        pendingMoreRef.current = true;
+        setLoadingMore(true);
+        setError(false);
+        try {
+            const page = await searchTaggableTitles(query, {
+                signal: controller.signal,
+                startPage: pagination.lastPage + 1,
+                pages: 1,
+            });
+            if (controller.signal.aborted || controllerRef.current !== controller) return;
+            setResults(current => {
+                const keys = new Set(current.map(result => `${result.media_type}:${result.id}`));
+                return [...current, ...page.results.filter(result => !keys.has(`${result.media_type}:${result.id}`))];
+            });
+            setPagination({ lastPage: page.lastPage, totalPages: page.totalPages });
+        } catch {
+            if (!controller.signal.aborted && controllerRef.current === controller) setError(true);
+        } finally {
+            if (controllerRef.current === controller) {
+                pendingMoreRef.current = false;
+                setLoadingMore(false);
+            }
+        }
+    }, [query, pagination.lastPage, loading, hasMore]);
+
+    useEffect(() => {
+        if (!hasMore || loading || loadingMore || error || !results.length
+            || !nextPageRef.current || !scrollRef.current || typeof IntersectionObserver === 'undefined') return;
+        let active = true;
+        const observer = new IntersectionObserver(entries => {
+            if (active && entries.some(entry => entry.isIntersecting)) void loadMore();
+        }, { root: scrollRef.current, rootMargin: '120px 0px' });
+        observer.observe(nextPageRef.current);
+        return () => { active = false; observer.disconnect(); };
+    }, [hasMore, loading, loadingMore, error, results.length, pagination.lastPage, loadMore]);
+
+    const handleSelect = (result: TaggableTitleResult) => {
         const title = result.title || result.name || '';
         const year = (result.release_date || result.first_air_date)?.split('-')[0] || '';
         const movieTag: MovieTag = {
@@ -84,12 +134,19 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
                 <div className="flex items-center justify-center p-4">
                     <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
-            ) : results.length === 0 ? (
+            ) : error && !results.length && !hasMore ? (
+                <div role="status" className="p-3 text-center text-sm text-muted-foreground">
+                    <p>Couldn’t search titles.</p>
+                    <button type="button" onClick={() => setRetryKey(current => current + 1)} className="min-h-11 px-3 hover:bg-muted">
+                        Retry title search
+                    </button>
+                </div>
+            ) : results.length === 0 && !hasMore ? (
                 <div className="p-3 text-sm text-muted-foreground text-center">
                     No movies found for "{query}"
                 </div>
             ) : (
-                <div className="max-h-64 overflow-y-auto">
+                <div ref={scrollRef} data-title-search-results className="max-h-[min(22rem,45dvh)] overflow-y-auto overscroll-contain">
                     {results.map((result) => {
                         const title = result.title || result.name || 'Unknown';
                         const year = (result.release_date || result.first_air_date)?.split('-')[0] || '';
@@ -127,6 +184,21 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
                             </button>
                         );
                     })}
+                    {hasMore && (
+                        <div ref={nextPageRef} className="p-2 text-center text-sm text-muted-foreground">
+                            {loadingMore ? (
+                                <span role="status">Loading more titles…</span>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => void loadMore()}
+                                    className="min-h-11 w-full rounded-lg px-3 hover:bg-muted"
+                                >
+                                    {error ? 'Retry loading titles' : 'More titles'}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
