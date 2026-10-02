@@ -17,6 +17,14 @@ describe('Home trending presentation', () => {
         expect(screen.getByText('78%')).toBeVisible();
     });
 
+    it('presents Experience as a clearly labeled weekly guide with a generous touch target', () => {
+        render(<MemoryRouter><HomeNowStage movies={[film]} onExperienceClick={() => undefined} /></MemoryRouter>);
+        const experience = screen.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
+        expect(experience).toHaveClass('home-now-experience');
+        expect(screen.getByText('Experience')).toBeVisible();
+        expect(screen.getByText('This week')).toBeVisible();
+    });
+
     it('uses the same cinematic carousel card for every ranked title', () => {
         renderStage([
             film,

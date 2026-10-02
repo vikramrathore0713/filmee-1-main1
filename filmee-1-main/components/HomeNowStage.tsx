@@ -144,9 +144,19 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
                     <p className="home-now-kicker">FILMEE NOW</p>
                     <h2 id="filmee-now-heading">What the community is watching</h2>
                 </div>
-                <button type="button" className="home-now-experience" onClick={onExperienceClick}>
-                    <Projector className="h-4 w-4" aria-hidden="true" />
-                    <span>Experience</span>
+                <button
+                    type="button"
+                    className="home-now-experience"
+                    onClick={onExperienceClick}
+                    aria-label="Open this week’s theatrical Experience guide"
+                >
+                    <span className="home-now-experience-mark" aria-hidden="true">
+                        <Projector />
+                    </span>
+                    <span className="home-now-experience-copy">
+                        <span>Experience</span>
+                        <small>This week</small>
+                    </span>
                 </button>
             </div>
 

@@ -151,7 +151,7 @@ export default function Experience() {
     return (
         <div className="min-h-dvh bg-[#08080a] text-[#f4efe7]">
             <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#08080a]/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-                <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-3 px-3 py-2 sm:px-6">
+                <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-3 py-2 sm:px-6">
                     <button
                         type="button"
                         onClick={() => navigate(-1)}
@@ -160,9 +160,14 @@ export default function Experience() {
                     >
                         <ArrowLeft className="h-5 w-5" />
                     </button>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2"><Projector className="h-[18px] w-[18px] text-[#a78bda]" /><span className="text-sm font-extrabold">Experience</span></div>
-                        <p className="truncate text-[11px] text-[#85818d]">The best way to watch it in theaters</p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] border border-[#b8a2e3]/20 bg-[#a78bda]/10 text-[#c7adef]" aria-hidden="true">
+                            <Projector className="h-5 w-5" strokeWidth={1.9} />
+                        </span>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2"><span className="text-base font-extrabold tracking-[-0.015em]">Experience</span></div>
+                            <p className="truncate text-[11px] text-[#85818d]">The best way to watch it in theaters</p>
+                        </div>
                     </div>
                 </div>
             </header>

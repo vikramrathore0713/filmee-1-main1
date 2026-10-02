@@ -84,7 +84,10 @@ export function deriveBookingRecommendation(presentation: VerifiedWeeklyPresenta
         presentation.imaxPresentation,
         presentation.filmPresentation,
         ...(presentation.otherVerifiedFormats || []),
-    ].filter(Boolean).map((value) => String(value).toLowerCase());
+    ]
+        .filter(Boolean)
+        .map((value) => String(value).trim().toLowerCase())
+        .filter((value) => !/^(?:no|none|n\/a|not verified|unverified|unavailable)(?:\b|$)/.test(value));
 
     if (verifiedFormats.some((value) => value.includes('imax 70mm') || value.includes('imax 70 mm'))) {
         return {
@@ -92,7 +95,7 @@ export function deriveBookingRecommendation(presentation: VerifiedWeeklyPresenta
             instruction: 'Look for “IMAX 70mm” when choosing a showing.',
         };
     }
-    if (presentation.imaxPresentation || verifiedFormats.some((value) => value.includes('imax'))) {
+    if (verifiedFormats.some((value) => value.includes('imax'))) {
         return {
             label: 'IMAX',
             instruction: 'Look for “IMAX” when choosing a showing.',
@@ -101,12 +104,16 @@ export function deriveBookingRecommendation(presentation: VerifiedWeeklyPresenta
     if (presentation.audioFormats.some((format) => /atmos/i.test(format))) {
         return {
             label: 'Dolby Atmos',
-            instruction: 'Look for “Dolby Atmos” when choosing a showing.',
+            instruction: 'Look for a showing labeled “Dolby Atmos.” Dolby Cinema is not implied unless it is listed separately.',
         };
     }
+
+    const resolutionNote = /^4k$/i.test(presentation.resolution?.trim() || '')
+        ? ' If the cinema explicitly lists 4K projection, prefer it.'
+        : '';
     return {
         label: 'Standard 2D',
-        instruction: 'A standard 2D showing matches the verified presentation. No premium format is required.',
+        instruction: `Choose a standard 2D showing.${resolutionNote} No separately bookable premium format is currently verified.`,
     };
 }
 

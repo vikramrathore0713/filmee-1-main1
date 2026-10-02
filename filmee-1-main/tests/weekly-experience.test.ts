@@ -23,12 +23,26 @@ describe('weekly Experience guide', () => {
     it('translates an Atmos DCP into recognizable booking guidance without claiming Dolby Cinema', () => {
         expect(deriveBookingRecommendation(presentation({ audioFormats: ['Dolby 5.1', 'Dolby 7.1 Atmos'] }))).toEqual({
             label: 'Dolby Atmos',
-            instruction: 'Look for “Dolby Atmos” when choosing a showing.',
+            instruction: 'Look for a showing labeled “Dolby Atmos.” Dolby Cinema is not implied unless it is listed separately.',
         });
     });
 
     it('uses Standard 2D when verified data has no ticket-facing premium format', () => {
-        expect(deriveBookingRecommendation(presentation({ resolution: '4K', aspectRatio: 'Scope' })).label).toBe('Standard 2D');
+        expect(deriveBookingRecommendation(presentation({ resolution: '4K', aspectRatio: 'Scope' }))).toEqual({
+            label: 'Standard 2D',
+            instruction: 'Choose a standard 2D showing. If the cinema explicitly lists 4K projection, prefer it. No separately bookable premium format is currently verified.',
+        });
+    });
+
+    it('does not suggest looking for 4K when the verified DCP is 2K', () => {
+        expect(deriveBookingRecommendation(presentation({ resolution: '2K', aspectRatio: 'Flat' }))).toEqual({
+            label: 'Standard 2D',
+            instruction: 'Choose a standard 2D showing. No separately bookable premium format is currently verified.',
+        });
+    });
+
+    it('does not turn a negative IMAX field into an IMAX recommendation', () => {
+        expect(deriveBookingRecommendation(presentation({ imaxPresentation: 'Not verified' })).label).toBe('Standard 2D');
     });
 
     it('summarizes the DCP while retaining the preferred verified audio option', () => {
