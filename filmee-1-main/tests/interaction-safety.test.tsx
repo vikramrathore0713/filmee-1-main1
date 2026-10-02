@@ -33,6 +33,7 @@ vi.mock('../mockDb', () => ({
         markNotificationsAsRead: notificationMocks.markRead,
         getNotificationsPage: notificationMocks.getPage,
         getUser: vi.fn(),
+        subscribeToUser: (_id: string, callback: (user: null) => void) => { callback(null); return () => {}; },
     },
 }));
 

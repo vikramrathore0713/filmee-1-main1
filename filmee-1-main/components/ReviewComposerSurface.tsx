@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTextareaCaretVisibility } from '../hooks/useTextareaCaretVisibility';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, Film, Frown, Heart, Minus, ShieldAlert, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -61,6 +62,7 @@ export function ReviewComposerSurface({
     const verdictGroupName = React.useId();
     const textAreaId = `review-text-${mode}-${React.useId()}`;
     const textAreaRef = React.useRef<HTMLTextAreaElement>(null);
+    const scheduleCaretVisibility = useTextareaCaretVisibility(textAreaRef, text);
     const prefersReducedMotion = useReducedMotion();
     const [isWriting, setIsWriting] = React.useState(false);
     const selectedVerdict = getReviewVerdictOption(rating);
@@ -427,8 +429,9 @@ export function ReviewComposerSurface({
                             id={textAreaId}
                             value={text}
                             onChange={(event) => onTextChange(event.target.value)}
-                            onInput={resizeTextArea}
-                            onFocus={() => setIsWriting(true)}
+                            onInput={() => { resizeTextArea(); scheduleCaretVisibility(); }}
+                            onSelect={scheduleCaretVisibility}
+                            onFocus={() => { setIsWriting(true); scheduleCaretVisibility(); }}
                             onBlur={() => setIsWriting(false)}
                             placeholder="What worked, what did not, and what stayed with you?"
                             aria-label="Review text"

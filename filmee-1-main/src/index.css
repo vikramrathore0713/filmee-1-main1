@@ -930,10 +930,21 @@
 }
 
 .pwa-update-toast {
-  max-width: 36rem;
-  min-height: 4.25rem;
-  padding: 0.65rem;
+  top: calc(var(--visual-viewport-offset-top, 0px) + var(--visual-viewport-height, 100dvh) / 2);
+  bottom: auto;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  max-width: 28rem;
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 2rem);
+  overflow-y: auto;
+  padding: 1rem;
   border-radius: 1.1rem;
+  transform: translateY(-50%);
+}
+
+.pwa-update-toast > div:last-child {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
 }
 
 .pwa-ready-toast {
@@ -1001,7 +1012,6 @@
 
 @media (min-width: 64rem) {
   .network-status-toast,
-  .pwa-update-toast,
   .pwa-ready-toast,
   .pwa-install-promotion {
     bottom: 1.5rem;

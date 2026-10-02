@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useNotificationSenders } from '../hooks/useNotificationSenders';
 import { useNavigate } from "react-router-dom";
 import { AtSign, Bell, Heart, MessageCircle, Repeat2, UserPlus } from "lucide-react";
 import { motion } from "framer-motion";
@@ -277,18 +278,12 @@ export default function Notifications() {
         }
     }, [loading, newCount]);
 
-    const openSender = async (notification: Notification) => {
-        if (notification.senderUsername) {
-            navigate(`/profile/${notification.senderUsername}`);
-            return;
-        }
-        if (!notification.senderId) return;
-
-        try {
-            const user = await mockDb.getUser(notification.senderId);
-            if (user?.username) navigate(`/profile/${user.username}`);
-        } catch (error) {
-            console.error('Failed to open notification sender', error);
+    const openSender = (notification: Notification) => {
+        if (notification.senderId) {
+            navigate(`/user/${encodeURIComponent(notification.senderId)}`);
+        } else if (notification.senderUsername) {
+            // Legacy rows without an account ID can still open their stored handle.
+            navigate(`/profile/${encodeURIComponent(notification.senderUsername)}`);
         }
     };
 
@@ -351,7 +346,7 @@ export default function Notifications() {
         }
     };
 
-    const visibleNotifications = notifications.slice(0, visibleCount);
+    const visibleNotifications = useNotificationSenders(notifications.slice(0, visibleCount));
     const newNotifications = visibleNotifications.filter((notification) => newNotificationIds.has(notification.id));
     const earlierNotifications = visibleNotifications.filter((notification) => !newNotificationIds.has(notification.id));
     const remainingCount = Math.max(0, notifications.length - visibleNotifications.length);

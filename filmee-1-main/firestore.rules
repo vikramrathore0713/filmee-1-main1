@@ -110,16 +110,27 @@ service cloud.firestore {
       );
     }
 
-    // Comments
-    // Read: Public
-    // Write: Owner
+    // Comments: authors edit text; anyone signed in can change only their own like.
     match /comments/{commentId} {
+      function isCommentAuthor() {
+        return resource.data.get('userId', '') == request.auth.uid ||
+          (!resource.data.keys().hasAny(['userId']) && resource.data.username == currentUsername());
+      }
+      function changesOwnLike() {
+        let oldLikes = resource.data.get('likedBy', []) is list ? resource.data.get('likedBy', []) : [];
+        let newLikes = request.resource.data.likedBy;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes']) &&
+          newLikes is list && request.resource.data.likes is int &&
+          request.resource.data.likes == newLikes.size() && newLikes.size() == newLikes.toSet().size() &&
+          newLikes.toSet().difference(oldLikes.toSet()).hasOnly([request.auth.uid]) &&
+          oldLikes.toSet().difference(newLikes.toSet()).hasOnly([request.auth.uid]) &&
+          ((request.auth.uid in oldLikes) != (request.auth.uid in newLikes));
+      }
       allow read: if true;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        (!resource.data.keys().hasAny(['userId'])
-          && resource.data.username == currentUsername())
+        (isCommentAuthor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])) ||
+        changesOwnLike()
       );
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }

@@ -37,7 +37,7 @@ function getRouteLabel(pathname: string) {
     if (pathname === '/news') return 'News';
     if (pathname === '/popular' || pathname === '/videos') return 'Popular';
     if (pathname === '/notifications') return 'Notifications';
-    if (pathname === '/profile' || pathname.startsWith('/profile/')) return 'Profile';
+    if (pathname === '/profile' || pathname.startsWith('/profile/') || pathname.startsWith('/user/')) return 'Profile';
     if (pathname === '/compose') return 'Create a post';
     if (pathname === '/review') return 'Write a review';
     if (pathname.startsWith('/review/')) return 'Review';
@@ -114,7 +114,7 @@ export const Layout = () => {
                 prefetchRoute('Movie');
                 prefetchMovieDetails(movie[2], movie[1] as 'movie' | 'tv');
             } else if (path?.startsWith('/review/')) prefetchRoute('Review');
-            else if (path?.startsWith('/profile/')) prefetchRoute('Profile');
+            else if (path?.startsWith('/profile/') || path?.startsWith('/user/')) prefetchRoute('Profile');
             else if (path?.startsWith('/person/')) prefetchRoute('Person');
         };
         document.addEventListener('pointerover', prefetchFromIntent, { passive: true });

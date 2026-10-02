@@ -350,7 +350,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             </Modal>
 
             {needRefresh && (
-                <aside className="pwa-update-toast" role="status" aria-live="polite">
+                <aside className="pwa-update-toast" role="status" aria-label="App update" aria-live="polite">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
                         <RefreshCw className="h-5 w-5" aria-hidden="true" />
                     </span>

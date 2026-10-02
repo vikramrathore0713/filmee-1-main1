@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
+import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
@@ -53,6 +54,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const navigate = useNavigate();
     const prefersReducedMotion = useReducedMotion();
     const [comments, setComments] = useState<Comment[]>([]);
+    const commentLikes = useCommentLikes(isOpen ? review?.id || '' : '', mockDb.currentUser?.id, setComments);
     const [loading, setLoading] = useState(false);
     const [commentsError, setCommentsError] = useState(false);
     const [localReview, setLocalReview] = useState<Review | null>(null);
@@ -277,45 +279,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         }
     };
 
-    const handleCommentLike = async (comment: Comment) => {
+    const handleCommentLike = (comment: Comment) => {
         if (!requireSignedIn()) return;
-        const userId = mockDb.currentUser?.id || '';
-        const isCurrentlyLiked = comment.likedBy?.includes(userId) || false;
-
-        // Optimistic update - update UI immediately
-        setComments(prev => prev.map(c => {
-            if (c.id === comment.id) {
-                const newLikedBy = isCurrentlyLiked
-                    ? (c.likedBy || []).filter(id => id !== userId)
-                    : [...(c.likedBy || []), userId];
-                return {
-                    ...c,
-                    likedBy: newLikedBy,
-                    likes: newLikedBy.length
-                };
-            }
-            return c;
-        }));
-
-        try {
-            await mockDb.toggleCommentLike(comment.id);
-        } catch (e) {
-            console.error("Failed to like comment", e);
-            // Revert on error
-            setComments(prev => prev.map(c => {
-                if (c.id === comment.id) {
-                    const revertedLikedBy = isCurrentlyLiked
-                        ? [...(c.likedBy || []), userId]
-                        : (c.likedBy || []).filter(id => id !== userId);
-                    return {
-                        ...c,
-                        likedBy: revertedLikedBy,
-                        likes: revertedLikedBy.length
-                    };
-                }
-                return c;
-            }));
-        }
+        void commentLikes.toggle(comment);
     };
 
     const handleCommentReply = (comment: Comment) => {
@@ -653,19 +619,23 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                     <p className="mt-1 text-sm text-muted-foreground">Add the first thoughtful response.</p>
                                 </div>
                             ) : (
-                                <ConversationThreadList
-                                    comments={comments}
-                                    commentReviewCounts={commentReviewCounts}
-                                    commentUserBadges={commentUserBadges}
-                                    currentUserId={mockDb.currentUser?.id}
-                                    currentUsername={mockDb.currentUser?.username}
-                                    expandedThreadIds={expandedThreadIds}
-                                    onExpandedThreadIdsChange={setExpandedThreadIds}
-                                    onReply={handleCommentReply}
-                                    onLike={handleCommentLike}
-                                    onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
-                                    onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
-                                />
+                                <>
+                                    {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
+                                    <ConversationThreadList
+                                        comments={comments}
+                                        commentReviewCounts={commentReviewCounts}
+                                        commentUserBadges={commentUserBadges}
+                                        currentUserId={mockDb.currentUser?.id}
+                                        currentUsername={mockDb.currentUser?.username}
+                                        expandedThreadIds={expandedThreadIds}
+                                        onExpandedThreadIdsChange={setExpandedThreadIds}
+                                        onReply={handleCommentReply}
+                                        onLike={handleCommentLike}
+                                        pendingLikeIds={commentLikes.pendingIds}
+                                        onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
+                                        onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
+                                    />
+                                </>
                             )}
                         </section>
                     </motion.article>

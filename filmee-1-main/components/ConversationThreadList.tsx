@@ -27,6 +27,7 @@ interface ConversationThreadListProps {
     onExpandedThreadIdsChange: (threadIds: Set<string>) => void;
     onReply: (comment: Comment) => void;
     onLike: (comment: Comment) => void;
+    pendingLikeIds?: ReadonlySet<string>;
     onEdit: (comment: Comment) => void;
     onDelete: (comment: Comment) => void;
 }
@@ -87,6 +88,7 @@ export function ConversationThreadList({
     onExpandedThreadIdsChange,
     onReply,
     onLike,
+    pendingLikeIds,
     onEdit,
     onDelete,
 }: ConversationThreadListProps) {
@@ -143,7 +145,7 @@ export function ConversationThreadList({
                         <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.55] text-foreground/90"><MentionText text={node.text} /></p>
                         <div className="mt-1.5 flex items-center gap-1">
                             <button type="button" aria-label={`Reply to ${node.user}`} className="pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60" onClick={() => onReply(node)}><MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>Reply</span></button>
-                            <button type="button" aria-label={`${isLiked ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`} aria-pressed={isLiked} className={`pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={() => onLike(node)}>
+                            <button type="button" aria-label={`${isLiked ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`} aria-pressed={isLiked} disabled={pendingLikeIds?.has(node.id)} aria-busy={pendingLikeIds?.has(node.id) || undefined} className={`pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={() => onLike(node)}>
                                 <Heart className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
                                 <span className="tabular-nums">{node.likes || 0}</span>
                             </button>

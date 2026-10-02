@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useCommentLikes } from '../hooks/useCommentLikes';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Play, Volume2, VolumeX, Maximize2, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { Dialog, Comment, ConversationTarget } from '../types';
@@ -26,6 +27,7 @@ interface TweetDetailProps {
 
 export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
     const [comments, setComments] = useState<Comment[]>([]);
+    const commentLikes = useCommentLikes(isOpen ? tweet?.id || '' : '', mockDb.currentUser?.id, setComments);
     const [loading, setLoading] = useState(false);
     const [commentsError, setCommentsError] = useState(false);
     const [localTweet, setLocalTweet] = useState<Dialog | null>(null);
@@ -266,44 +268,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
-    const handleCommentLike = async (comment: Comment) => {
-        const userId = mockDb.currentUser?.id || '';
-        const isCurrentlyLiked = comment.likedBy?.includes(userId) || false;
-
-        // Optimistic update - update UI immediately
-        setComments(prev => prev.map(c => {
-            if (c.id === comment.id) {
-                const newLikedBy = isCurrentlyLiked
-                    ? (c.likedBy || []).filter(id => id !== userId)
-                    : [...(c.likedBy || []), userId];
-                return {
-                    ...c,
-                    likedBy: newLikedBy,
-                    likes: newLikedBy.length
-                };
-            }
-            return c;
-        }));
-
-        try {
-            await mockDb.toggleCommentLike(comment.id);
-        } catch (e) {
-            console.error("Failed to like comment", e);
-            // Revert on error
-            setComments(prev => prev.map(c => {
-                if (c.id === comment.id) {
-                    const revertedLikedBy = isCurrentlyLiked
-                        ? [...(c.likedBy || []), userId]
-                        : (c.likedBy || []).filter(id => id !== userId);
-                    return {
-                        ...c,
-                        likedBy: revertedLikedBy,
-                        likes: revertedLikedBy.length
-                    };
-                }
-                return c;
-            }));
-        }
+    const handleCommentLike = (comment: Comment) => {
+        void commentLikes.toggle(comment);
     };
 
     const handleCommentReply = (comment: Comment) => {
@@ -491,19 +457,23 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         ) : comments.length === 0 ? (
                             <div className="px-6 py-12 text-center"><p className="font-extrabold text-foreground">Start the conversation</p><p className="mt-1 text-sm text-muted-foreground">Be the first to share a thoughtful reply.</p></div>
                         ) : (
-                            <ConversationThreadList
-                                comments={comments}
-                                commentReviewCounts={commentReviewCounts}
-                                commentUserBadges={commentUserBadges}
-                                currentUserId={mockDb.currentUser?.id}
-                                currentUsername={mockDb.currentUser?.username}
-                                expandedThreadIds={expandedThreadIds}
-                                onExpandedThreadIdsChange={setExpandedThreadIds}
-                                onReply={handleCommentReply}
-                                onLike={handleCommentLike}
-                                onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
-                                onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
-                            />
+                            <>
+                                {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
+                                <ConversationThreadList
+                                    comments={comments}
+                                    commentReviewCounts={commentReviewCounts}
+                                    commentUserBadges={commentUserBadges}
+                                    currentUserId={mockDb.currentUser?.id}
+                                    currentUsername={mockDb.currentUser?.username}
+                                    expandedThreadIds={expandedThreadIds}
+                                    onExpandedThreadIdsChange={setExpandedThreadIds}
+                                    onReply={handleCommentReply}
+                                    onLike={handleCommentLike}
+                                    pendingLikeIds={commentLikes.pendingIds}
+                                    onEdit={(comment) => setCommentAction({ mode: 'edit', comment })}
+                                    onDelete={(comment) => setCommentAction({ mode: 'delete', comment })}
+                                />
+                            </>
                         )}
                     </section>
                 </div>
