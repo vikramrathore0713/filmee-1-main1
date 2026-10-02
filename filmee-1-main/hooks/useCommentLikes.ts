@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { mockDb } from '../mockDb';
+import type { Comment } from '../types';
+
+export function useCommentLikes(
+    scope: string,
+    userId: string | undefined,
+    setComments: Dispatch<SetStateAction<Comment[]>>,
+) {
+    const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+    const [error, setError] = useState('');
+    const activeScope = `${scope}:${userId || ''}`;
+    const scopeRef = useRef(activeScope);
+    scopeRef.current = activeScope;
+    const pending = useRef(new Set<string>());
+    useEffect(() => {
+        setPendingIds(new Set());
+        setError('');
+    }, [activeScope]);
+
+    const toggle = async (comment: Comment) => {
+        if (!userId) return;
+        const requestScope = activeScope;
+        const key = `${requestScope}:${comment.id}`;
+        if (pending.current.has(key)) return;
+        pending.current.add(key);
+        setPendingIds(ids => new Set(ids).add(comment.id));
+        setError('');
+        const previouslyLiked = Boolean(comment.likedBy?.includes(userId));
+        const desiredLiked = !previouslyLiked;
+        const applyMembership = (item: Comment, liked: boolean): Comment => {
+            const others = (item.likedBy || []).filter(id => id !== userId);
+            const likedBy = liked ? [...others, userId] : others;
+            return { ...item, likedBy, likes: likedBy.length };
+        };
+        setComments(items => items.map(item => item.id === comment.id ? applyMembership(item, desiredLiked) : item));
+        try {
+            const result = await mockDb.toggleCommentLike(comment.id, desiredLiked);
+            if (scopeRef.current === requestScope && result) {
+                setComments(items => items.map(item => item.id === comment.id ? { ...item, ...result } : item));
+            }
+        } catch (failure) {
+            console.error('Failed to like comment', failure);
+            if (scopeRef.current === requestScope) {
+                setComments(items => items.map(item => item.id === comment.id ? applyMembership(item, previouslyLiked) : item));
+                setError('Could not update this like. Please try again.');
+            }
+        } finally {
+            pending.current.delete(key);
+            if (scopeRef.current === requestScope) setPendingIds(ids => {
+                const next = new Set(ids);
+                next.delete(comment.id);
+                return next;
+            });
+        }
+    };
+    return { toggle, pendingIds, error };
+}

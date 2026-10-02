@@ -59,9 +59,9 @@ function cachedStats(userId?: string): ProfileStats {
 
 
 export default function ProfilePage() {
-    const { username } = useParams<{ username: string }>();
+    const { username, userId } = useParams<{ username: string; userId: string }>();
     const viewer = mockDb.currentUser;
-    const viewKey = `profile:${viewer?.id ?? 'guest'}:${(username ?? viewer?.username ?? 'own').toLowerCase()}`;
+    const viewKey = `profile:${viewer?.id ?? 'guest'}:${userId ? `id:${userId}` : (username ?? viewer?.username ?? 'own').toLowerCase()}`;
     const [user, setUser] = useState<User | null>(null);
     const [isOwnProfile, setIsOwnProfile] = useState(true);
     const [isGuest, setIsGuest] = useState(false);
@@ -134,7 +134,7 @@ export default function ProfilePage() {
         profileRouteGenerationRef.current += 1;
         profileLoadGenerationRef.current += 1;
         const me = mockDb.currentUser;
-        const initialUser = me && (!username || me.username.toLowerCase() === username.toLowerCase()) ? me : null;
+        const initialUser = me && (userId ? me.id === userId : !username || me.username.toLowerCase() === username.toLowerCase()) ? me : null;
         setUser(initialUser);
         setStats(cachedStats(initialUser?.id));
         setDialogs([]);
@@ -151,7 +151,7 @@ export default function ProfilePage() {
         setDialogsLoadStatus('loading');
         setReviewsLoadStatus('loading');
         setFollowersLoadStatus('loading');
-    }, [username]);
+    }, [username, userId]);
 
     const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
         const currentUser = await mockDb.getMe();
@@ -185,9 +185,9 @@ export default function ProfilePage() {
 
         // Guest mode: allow viewing public profiles without login
         if (!currentUser) {
-            if (username) {
+            if (username || userId) {
                 // Guest viewing a public profile
-                const profileUser = await mockDb.getUserByUsername(username);
+                const profileUser = userId ? await mockDb.getUser(userId) : await mockDb.getUserByUsername(username!);
                 if (!isCurrent()) return;
                 if (!profileUser) {
                     navigate('/');
@@ -215,15 +215,15 @@ export default function ProfilePage() {
         let profileUser: User | null = null;
         let isOwn = true;
 
-        if (username) {
-            profileUser = await mockDb.getUserByUsername(username);
+        if (username || userId) {
+            profileUser = userId ? await mockDb.getUser(userId) : await mockDb.getUserByUsername(username!);
             if (!isCurrent()) return;
             if (!profileUser) {
-                showAppToast(`We could not find @${username}.`, 'error');
+                showAppToast(username ? `We could not find @${username}.` : 'This profile is no longer available.', 'error');
                 navigate('/home');
                 return;
             }
-            isOwn = currentUser.username.toLowerCase() === username.toLowerCase();
+            isOwn = currentUser.id === profileUser.id;
         } else {
             profileUser = currentUser;
             isOwn = true;
@@ -253,7 +253,7 @@ export default function ProfilePage() {
             setIsFollowing(previous => isCurrent() ? following : previous);
         }
 
-    }, [navigate, username]);
+    }, [navigate, username, userId]);
 
     useEffect(() => {
         const routeGeneration = profileRouteGenerationRef.current;

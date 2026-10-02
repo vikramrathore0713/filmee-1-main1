@@ -245,7 +245,7 @@ export default function Review() {
                 : null;
 
     return (
-        <div className="fixed inset-0 isolate z-[var(--z-header)] flex min-h-0 flex-col overflow-x-clip overflow-y-hidden bg-background text-foreground">
+        <div style={{ top: 'var(--visual-viewport-offset-top, 0px)', height: 'var(--visual-viewport-height, 100dvh)' }} className="fixed inset-x-0 isolate z-[var(--z-header)] flex min-h-0 flex-col overflow-x-clip overflow-y-hidden bg-background text-foreground">
             {displayMovie.backdrop && (
                 <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
                     <img src={displayMovie.backdrop} alt="" className="h-[65vh] w-full object-cover opacity-[0.16] blur-[1px] dark:opacity-[0.22]" />

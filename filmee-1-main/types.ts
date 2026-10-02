@@ -238,7 +238,7 @@ export interface NewsArticle {
 
 export interface Notification {
   id: string;
-  recipientId: string; // User who owns the post
+  recipientId: string; // Recipient of the activity notification
   senderId: string;    // User who performed the action
   senderName: string;
   senderUsername?: string; // Added for navigation
@@ -246,6 +246,8 @@ export interface Notification {
   type: 'like' | 'repost' | 'comment' | 'follow' | 'mention';
   postId: string;      // ID of the liked dialog
   contentType?: 'dialog' | 'review'; // Added: Type of content for navigation
+  commentId?: string;
+  parentCommentId?: string; // A reply to this recipient's comment
   postText?: string;   // Snippet of the post
   createdAt: string;
   read: boolean;

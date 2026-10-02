@@ -53,7 +53,7 @@ describe("mobile PWA layout", () => {
 
     expect(header?.className).toContain("pt-[env(safe-area-inset-top)]");
     expect(reviewCanvas?.className).toContain("fixed");
-    expect(reviewCanvas?.className).toContain("inset-0");
-    expect(reviewCanvas?.getAttribute("style")).toBeNull();
+    expect(reviewCanvas?.className).toContain("inset-x-0");
+    expect(reviewCanvas).toHaveStyle({ top: "var(--visual-viewport-offset-top, 0px)", height: "var(--visual-viewport-height, 100dvh)" });
   });
 });

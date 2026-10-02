@@ -1,10 +1,11 @@
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Review } from '../types';
 import ProfilePage from '../pages/Profile';
+import { mockDb } from '../mockDb';
 
 const { viewer, reviews } = vi.hoisted(() => {
     const viewer = { id: 'member', username: 'member', displayName: 'Film fan', email: 'member@example.test', isProfileSetup: true };
@@ -20,6 +21,8 @@ vi.mock('../mockDb', () => ({
     DEFAULT_AVATAR: '/avatar.png', TMDB_IMAGE_BASE: '', TMDB_BACKDROP_BASE: '',
     mockDb: {
         currentUser: viewer, getMe: async () => viewer, getUserDialogs: async () => [],
+        getUser: vi.fn(async () => ({ ...viewer, username: 'new-handle', displayName: 'Renamed Film fan' })),
+        getUserByUsername: vi.fn(async () => null),
         getBadgeEligibleReviewCount: async () => reviews.length,
         subscribeToUserReviews: (_id: string, callback: (value: Review[]) => void) => { callback(reviews); return () => {}; },
         subscribeToUserStats: (_username: string, _id: string, callback: (value: unknown) => void) => {
@@ -70,4 +73,15 @@ describe('profile navigation memory', () => {
         expect(screen.getAllByRole('article')).toHaveLength(43);
         expect(screen.queryByRole('button', { name: 'Load more activity' })).not.toBeInTheDocument();
     });
+});
+
+
+it('opens a renamed account by permanent ID without querying the stale username', async () => {
+    render(<MemoryRouter initialEntries={['/user/member']}><Routes>
+        <Route path="/user/:userId" element={<ProfilePage />} />
+    </Routes></MemoryRouter>);
+    expect(await screen.findByText('@new-handle')).toBeVisible();
+    expect(screen.getByText('Renamed Film fan')).toBeVisible();
+    expect(mockDb.getUser).toHaveBeenCalledWith('member');
+    expect(mockDb.getUserByUsername).not.toHaveBeenCalled();
 });

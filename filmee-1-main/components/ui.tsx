@@ -160,7 +160,8 @@ function unlockDocumentScroll() {
     // Safari's dialog/focus cleanup and the asynchronous modal history POP can
     // run after the first unlock. Give the saved page position the final say,
     // unless the member has since scrolled, navigated, or opened another layer.
-    if (modalLockDepth || generation !== scrollLockGeneration || intent !== scrollIntentVersion
+    if (typeof window === 'undefined' || !root.isConnected
+      || modalLockDepth || generation !== scrollLockGeneration || intent !== scrollIntentVersion
       || page !== window.location.href || entry !== window.history.state?.key) return;
     const previousScrollBehavior = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
@@ -172,7 +173,10 @@ function unlockDocumentScroll() {
 }
 
 function restoreAfterDialogCleanup(restore?: () => void) {
-  if (restore) window.requestAnimationFrame(() => window.requestAnimationFrame(restore));
+  if (restore && typeof window !== 'undefined') {
+    const viewportWindow = window;
+    viewportWindow.requestAnimationFrame(() => viewportWindow.requestAnimationFrame(restore));
+  }
 }
 
 // --- UTILS ---

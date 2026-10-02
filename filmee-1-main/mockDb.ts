@@ -1326,13 +1326,21 @@ class FirebaseStorage {
             where("dialogId", "==", dialogId)
         );
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Comment));
+        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Comment));
     }
 
     async addComment(dialogId: string, text: string, parentId?: string): Promise<Comment> {
         if (!this.currentUser) throw new Error("Not logged in");
 
         const author = this.currentUser;
+        let parent: Comment | undefined;
+        if (parentId) {
+            const parentSnap = await getDoc(doc(db, "comments", parentId));
+            if (!parentSnap.exists() || parentSnap.data().dialogId !== dialogId) {
+                throw new Error("The comment you are replying to is no longer available");
+            }
+            parent = { ...parentSnap.data(), id: parentSnap.id } as Comment;
+        }
 
         const commentData = {
             dialogId,
@@ -1352,80 +1360,58 @@ class FirebaseStorage {
         // The reply is durable as soon as addDoc resolves. Counter and notification
         // maintenance should not keep the composer spinning or turn a successful post
         // into a visible failure (and a duplicate-producing retry).
-        void this.syncCommentSideEffects(dialogId, text, author).catch((error) => {
+        void this.syncCommentSideEffects(dialogId, text, author, docRef.id, parent).catch((error) => {
             console.error("Failed to sync comment metadata", error);
         });
 
         return { id: docRef.id, ...commentData } as Comment;
     }
 
-    private async syncCommentSideEffects(dialogId: string, text: string, author: User): Promise<void> {
-        // Update comment count on dialog OR review
-        const dialogRef = doc(db, "dialogs", dialogId);
+    private async syncCommentSideEffects(
+        postId: string, text: string, author: User, commentId: string, parent?: Comment,
+    ): Promise<void> {
+        const dialogRef = doc(db, "dialogs", postId);
         const dialogSnap = await getDoc(dialogRef);
+        const contentType = dialogSnap.exists() ? 'dialog' : 'review';
+        const postRef = contentType === 'dialog' ? dialogRef : doc(db, "reviews", postId);
+        const postSnap = contentType === 'dialog' ? dialogSnap : await getDoc(postRef);
+        if (!postSnap.exists()) return;
 
-        if (dialogSnap.exists()) {
-            await updateDoc(dialogRef, { comments: increment(1) });
-
-            // Notify post owner
-            const dialogData = dialogSnap.data() as Dialog;
-            let recipientId = "";
-            if (dialogData.username) {
-                const q = query(collection(db, "users"), where("username", "==", dialogData.username));
-                const snap = await getDocs(q);
-                if (!snap.empty) recipientId = snap.docs[0].id;
+        const resolveUserId = async (userId?: string, username?: string): Promise<string> => {
+            if (userId) return userId;
+            if (!username) return '';
+            const users = await getDocs(query(collection(db, "users"), where("username", "==", username)));
+            return users.empty ? '' : users.docs[0].id;
+        };
+        const post = postSnap.data();
+        // A failed counter update or legacy username lookup must not suppress replies.
+        const operations: Array<() => Promise<unknown>> = [() => updateDoc(postRef, { comments: increment(1) })];
+        const recipients = new Map<string, boolean>();
+        const owners = await Promise.allSettled([
+            resolveUserId(post.userId, contentType === 'dialog' ? post.username : post.userUsername),
+            parent ? resolveUserId(parent.userId, parent.username) : Promise.resolve(''),
+        ]);
+        owners.forEach((result, index) => {
+            if (result.status === 'fulfilled' && result.value && result.value !== author.id) {
+                recipients.set(result.value, index === 1 || recipients.get(result.value) === true);
+            } else if (result.status === 'rejected') {
+                console.error("Failed to resolve comment notification recipient", result.reason);
             }
-
-            if (recipientId && recipientId !== author.id) {
-                const notification: Omit<Notification, "id"> = {
-                    recipientId: recipientId,
-                    senderId: author.id,
-                    senderName: author.displayName,
-                    senderUsername: author.username,
-                    senderAvatar: author.profileImageUrl,
-                    type: 'comment',
-                    postId: dialogId,
-                    contentType: 'dialog',
-                    postText: text.substring(0, 50),
-                    createdAt: new Date().toISOString(),
-                    read: false
-                };
-                await addDoc(collection(db, "notifications"), notification);
-            }
-        } else {
-            // Check if it's a review
-            const reviewRef = doc(db, "reviews", dialogId);
-            const reviewSnap = await getDoc(reviewRef);
-            if (reviewSnap.exists()) {
-                await updateDoc(reviewRef, { comments: increment(1) });
-
-                // Notify review owner
-                const reviewData = reviewSnap.data() as Review;
-                let recipientId = "";
-                if (reviewData.userUsername) {
-                    const q = query(collection(db, "users"), where("username", "==", reviewData.userUsername));
-                    const snap = await getDocs(q);
-                    if (!snap.empty) recipientId = snap.docs[0].id;
-                }
-
-                if (recipientId && recipientId !== author.id) {
-                    const notification: Omit<Notification, "id"> = {
-                        recipientId: recipientId,
-                        senderId: author.id,
-                        senderName: author.displayName,
-                        senderUsername: author.username,
-                        senderAvatar: author.profileImageUrl,
-                        type: 'comment',
-                        postId: dialogId,
-                        contentType: 'review',
-                        postText: text.substring(0, 50),
-                        createdAt: new Date().toISOString(),
-                        read: false
-                    };
-                    await addDoc(collection(db, "notifications"), notification);
-                }
-            }
+        });
+        for (const [recipientId, isParentAuthor] of recipients) {
+            const notification: Omit<Notification, "id"> = {
+                recipientId, senderId: author.id, senderName: author.displayName,
+                senderUsername: author.username, senderAvatar: author.profileImageUrl,
+                type: 'comment', postId, contentType, commentId,
+                ...(isParentAuthor && parent ? { parentCommentId: parent.id } : {}),
+                postText: text.substring(0, 50), createdAt: new Date().toISOString(), read: false,
+            };
+            operations.push(() => setDoc(doc(db, "notifications", `comment_${commentId}_${recipientId}`), notification));
         }
+        const results = await Promise.allSettled(operations.map(operation => operation()));
+        results.forEach(result => {
+            if (result.status === 'rejected') console.error("Failed to sync comment metadata", result.reason);
+        });
     }
 
     async updateComment(id: string, text: string): Promise<void> {
@@ -1453,29 +1439,21 @@ class FirebaseStorage {
         }
     }
 
-    async toggleCommentLike(commentId: string): Promise<void> {
+    async toggleCommentLike(commentId: string, desiredLiked?: boolean): Promise<Pick<Comment, 'likedBy' | 'likes'>> {
         if (!this.currentUser) throw new Error("Not logged in");
-
-        const ref = doc(db, "comments", commentId);
-        const snap = await getDoc(ref);
-
-        if (!snap.exists()) throw new Error("Comment not found");
-
-        const data = snap.data() as Comment;
-        const likedBy = data.likedBy || [];
         const userId = this.currentUser.id;
-        const isLiked = likedBy.includes(userId);
-
-        let newLikedBy: string[];
-        if (isLiked) {
-            newLikedBy = likedBy.filter(id => id !== userId);
-        } else {
-            newLikedBy = [...likedBy, userId];
-        }
-
-        await updateDoc(ref, {
-            likedBy: newLikedBy,
-            likes: newLikedBy.length
+        const ref = doc(db, "comments", commentId);
+        return runTransaction(db, async transaction => {
+            const snap = await transaction.get(ref);
+            if (!snap.exists()) throw new Error("Comment not found");
+            const likedBy = [...new Set<string>(snap.data().likedBy || [])];
+            const wasLiked = likedBy.includes(userId);
+            const shouldLike = desiredLiked ?? !wasLiked;
+            const nextLikedBy = shouldLike ? [...likedBy.filter(id => id !== userId), userId]
+                : likedBy.filter(id => id !== userId);
+            const result = { likedBy: nextLikedBy, likes: nextLikedBy.length };
+            if (wasLiked !== shouldLike) transaction.update(ref, result);
+            return result;
         });
     }
 
@@ -2244,11 +2222,17 @@ class FirebaseStorage {
         return null;
     }
 
+    subscribeToUser(userId: string, callback: (user: User | null) => void): Unsubscribe {
+        return onSnapshot(doc(db, "users", userId), snapshot => {
+            callback(snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } as User : null);
+        }, error => console.error("Profile subscription failed", error));
+    }
+
     async getUser(userId: string): Promise<User | null> {
         try {
             const userDoc = await getDoc(doc(db, "users", userId));
             if (userDoc.exists()) {
-                return { id: userDoc.id, ...userDoc.data() } as User;
+                return { ...userDoc.data(), id: userDoc.id } as User;
             }
         } catch (e) {
             console.error("Error fetching user:", e);

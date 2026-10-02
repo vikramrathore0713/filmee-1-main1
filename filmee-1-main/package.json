@@ -16,7 +16,8 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:update": "playwright test --update-snapshots",
     "generate-news-snapshots": "node scripts/generate-news-snapshot.js",
-    "migrate-avatars": "npx tsx scripts/migrateAvatars.ts"
+    "migrate-avatars": "npx tsx scripts/migrateAvatars.ts",
+    "test:comment-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-comment-rules.mjs\""
   },
   "dependencies": {
     "@headlessui/react": "^2.2.9",

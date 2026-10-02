@@ -25,13 +25,21 @@ test.beforeEach(async ({ page }, info) => {
                 createdAt: '2026-07-13T00:00:00Z', read: true }];
         const listeners = new Set();
         const badges = new Set();
+        const profiles = new Map();
+        const profileCallbacks = new Map();
+
         const unreadCount = () => 1 + rows.filter(row => !row.read).length; // One unseen older unread row remains.
         const emit = () => { listeners.forEach(callback => callback([...rows])); badges.forEach(callback => callback(unreadCount())); };
-        window.__receiptFixture = { attempts: [], allowRetry: () => { window.__receiptFailure = ''; },
+        window.__receiptFixture = { attempts: [], rename: () => { const profile = { id: 'rohan', displayName: 'Rohan Updated', username: 'new-rohan', profileImageUrl: '/filmee-mark.svg' }; profiles.set('rohan', profile); profileCallbacks.get('rohan')?.forEach(callback => callback(profile)); }, allowRetry: () => { window.__receiptFailure = ''; },
             incoming: () => { rows.unshift({ ...rows[0], id: 'notice-incoming', senderName: 'Ava', senderId: 'ava', read: false }); emit(); } };
         let failedOnce = false;
         export const mockDb = {
             currentUser: account, getMe: async () => account,
+            subscribeToUser: (id, callback) => {
+                if (!profileCallbacks.has(id)) profileCallbacks.set(id, new Set());
+                profileCallbacks.get(id).add(callback); callback(profiles.get(id) || null);
+                return () => profileCallbacks.get(id).delete(callback);
+            },
             subscribeToNotifications: (_id, callback) => { listeners.add(callback); callback([...rows]); return () => listeners.delete(callback); },
             subscribeToUnreadNotificationCount: (_id, callback) => { badges.add(callback); callback(unreadCount()); return () => badges.delete(callback); },
             markNotificationsAsRead: async (id, notifications) => {
@@ -82,4 +90,15 @@ test('persistent write failure keeps the unread badge and a working retry', asyn
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: '1 unread notification' })).toHaveCount(1);
     await expect(page.getByText('Rohan', { exact: true })).toBeVisible();
+});
+
+
+test('historical notifications update a renamed sender and use their permanent account ID', async ({ page }) => {
+    await page.evaluate(() => (window as any).__receiptFixture.rename());
+    await expect(page.getByText('Rohan Updated', { exact: true })).toBeVisible();
+    await expect(page.getByText('Rohan', { exact: true })).toHaveCount(0);
+    const avatar = page.getByRole('button', { name: "Open Rohan Updated's profile" });
+    await expect(avatar.locator('img')).toHaveAttribute('src', '/filmee-mark.svg');
+    await avatar.click();
+    await expect(page).toHaveURL(/\/user\/rohan$/);
 });

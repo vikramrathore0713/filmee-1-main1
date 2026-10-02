@@ -111,6 +111,7 @@ function App() {
                   )}>
                     {/* Public profiles share the shell, but navigation is only shown to members. */}
                     <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
+                    <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />
                     <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
                     <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
                     <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />

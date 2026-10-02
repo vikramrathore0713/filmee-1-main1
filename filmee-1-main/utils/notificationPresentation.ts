@@ -26,7 +26,7 @@ export const getNotificationPresentation = (notification: Notification): Notific
             case 'repost':
                 return `reposted your ${contentLabel}`;
             case 'comment':
-                return `replied to your ${contentLabel}`;
+                return notification.parentCommentId ? 'replied to your comment' : `replied to your ${contentLabel}`;
             case 'mention':
                 return `mentioned you in a ${contentLabel}`;
             default:
