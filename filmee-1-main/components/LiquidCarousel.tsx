@@ -17,6 +17,7 @@ export interface CarouselMovie {
     media_type?: string;
     filmeeReviewCount?: number;
     filmeeReviewerAvatars?: string[];
+    interestCount?: number;
 }
 
 export interface LiquidCarouselProps {

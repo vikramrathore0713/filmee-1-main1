@@ -127,6 +127,25 @@
     white-space: nowrap;
   }
 
+  .home-now-card-interest {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    margin-left: 0.38rem;
+    color: #c7b7ee;
+    font-weight: 760;
+  }
+
+  .home-now-card-interest::before {
+    color: #77707d;
+    content: '·';
+  }
+
+  .home-now-card-interest svg {
+    width: 0.65rem;
+    height: 0.65rem;
+  }
+
   .home-now-card-open {
     position: absolute;
     top: 0.56rem;

@@ -32,7 +32,7 @@ import {
 import type { Query } from 'firebase/firestore';
 import { auth, db, firebaseApp } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
-import { User, Dialog, Movie, UserMovie, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
+import { User, Dialog, Movie, UserMovie, MovieInterest, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
 import {
     EMPTY_PROFILE_STATS,
     pickConfirmedProfileStats,
@@ -44,6 +44,7 @@ import {
     type ProfileCountSources,
     writeProfileStatsCache,
 } from "./utils/profileStats";
+import { isFutureCalendarDate } from "./utils/dateUtils";
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -1602,13 +1603,14 @@ class FirebaseStorage {
             where("movieId", "==", movie.id)
         );
         const legacySnap = await getDocs(q);
+        const libraryDocs = legacySnap.docs.filter(d => ['watched', 'watchlist'].includes(d.data().status));
 
         // Determine current status (prioritize deterministic doc, but fall back to legacy)
         let currentStatus: 'watched' | 'watchlist' | null = null;
         if (docSnap.exists()) {
             currentStatus = docSnap.data().status;
-        } else if (!legacySnap.empty) {
-            currentStatus = legacySnap.docs[0].data().status;
+        } else if (libraryDocs.length > 0) {
+            currentStatus = libraryDocs[0].data().status;
         }
 
         // Logic:
@@ -1618,7 +1620,7 @@ class FirebaseStorage {
         if (currentStatus === status) {
             // Toggle OFF: Delete deterministic doc AND all legacy docs
             const deletePromises = [deleteDoc(docRef)];
-            legacySnap.docs.forEach(d => deletePromises.push(deleteDoc(d.ref)));
+            libraryDocs.forEach(d => deletePromises.push(deleteDoc(d.ref)));
             await Promise.all(deletePromises);
         } else {
             // Toggle ON / Switch: Set deterministic doc, Delete legacy docs
@@ -1640,7 +1642,7 @@ class FirebaseStorage {
             });
 
             // Delete legacy docs to clean up
-            const deleteLegacyPromises = legacySnap.docs.map(d => deleteDoc(d.ref));
+            const deleteLegacyPromises = libraryDocs.map(d => deleteDoc(d.ref));
 
             await Promise.all([setPromise, ...deleteLegacyPromises]);
 
@@ -1670,11 +1672,91 @@ class FirebaseStorage {
             where("movieId", "==", movieId)
         );
         const querySnapshot = await getDocs(q);
-        if (!querySnapshot.empty) {
-            return querySnapshot.docs[0].data().status;
+        const libraryDoc = querySnapshot.docs.find(d => ['watched', 'watchlist'].includes(d.data().status));
+        if (libraryDoc) {
+            return libraryDoc.data().status;
         }
 
         return null;
+    }
+
+    async getMovieInterestState(movieId: string): Promise<{ interested: boolean; count: number }> {
+        const normalizedMovieId = String(movieId);
+        const [counts, interestSnap] = await Promise.all([
+            this.getMovieInterestCounts([normalizedMovieId]),
+            this.currentUser
+                ? getDoc(doc(db, "user_movies", `${this.currentUser.id}_${normalizedMovieId}_interest`))
+                : Promise.resolve(null),
+        ]);
+
+        return {
+            interested: Boolean(interestSnap?.exists() && interestSnap.data().status === 'interested'),
+            count: counts[normalizedMovieId] || 0,
+        };
+    }
+
+    async toggleMovieInterest(movie: Movie): Promise<boolean> {
+        if (!this.currentUser) throw new Error("Not logged in");
+
+        const movieId = String(movie.id);
+        const interestRef = doc(db, "user_movies", `${this.currentUser.id}_${movieId}_interest`);
+        const interestSnap = await getDoc(interestRef);
+        if (interestSnap.exists() && interestSnap.data().status === 'interested') {
+            await deleteDoc(interestRef);
+            return false;
+        }
+
+        await setDoc(interestRef, {
+            userId: this.currentUser.id,
+            movieId,
+            status: 'interested',
+            dateAdded: new Date().toISOString(),
+            movie: {
+                id: movieId,
+                title: movie.title,
+                year: movie.year || "",
+                poster: movie.poster || "",
+                backdrop: movie.backdrop || "",
+                media_type: 'movie',
+                release_date: movie.release_date || "",
+            },
+        });
+        return true;
+    }
+
+    async getMovieInterestCounts(movieIds: Array<string | number>): Promise<Record<string, number>> {
+        const ids = Array.from(new Set(movieIds.map(String).filter(Boolean)));
+        if (ids.length === 0) return {};
+
+        const snapshots = await Promise.all(Array.from({ length: Math.ceil(ids.length / 30) }, (_, index) => {
+            const chunk = ids.slice(index * 30, index * 30 + 30);
+            return getDocs(query(collection(db, "user_movies"), where("movieId", "in", chunk)));
+        }));
+        const interestedUsers = new Set<string>();
+        const counts: Record<string, number> = {};
+
+        snapshots.forEach(snapshot => snapshot.docs.forEach(interestDoc => {
+            const data = interestDoc.data();
+            if (data.status !== 'interested') return;
+            const movieId = String(data.movieId || '');
+            const userId = String(data.userId || interestDoc.id);
+            if (!movieId || interestedUsers.has(`${movieId}:${userId}`)) return;
+            interestedUsers.add(`${movieId}:${userId}`);
+            counts[movieId] = (counts[movieId] || 0) + 1;
+        }));
+
+        return counts;
+    }
+
+    async getUserMovieInterests(userId: string): Promise<MovieInterest[]> {
+        const snapshot = await getDocs(query(collection(db, "user_movies"), where("userId", "==", userId)));
+        return snapshot.docs
+            .filter(interestDoc => {
+                const data = interestDoc.data();
+                return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
+            })
+            .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
+            .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
     }
 
     // --- Follow System Methods ---

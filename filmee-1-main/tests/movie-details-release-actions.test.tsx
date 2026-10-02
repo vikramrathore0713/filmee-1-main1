@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     fetchTMDB: vi.fn(),
     toggleUserMovie: vi.fn(),
+    getMovieInterestState: vi.fn(),
+    toggleMovieInterest: vi.fn(),
     getWeeklyExperienceMovie: vi.fn(),
 }));
 
@@ -28,6 +30,8 @@ vi.mock('../mockDb', () => ({
         getMe: vi.fn().mockResolvedValue({ id: 'viewer-1', username: 'viewer' }),
         getUserReviewForMovie: vi.fn().mockResolvedValue(null),
         toggleUserMovie: mocks.toggleUserMovie,
+        getMovieInterestState: mocks.getMovieInterestState,
+        toggleMovieInterest: mocks.toggleMovieInterest,
     },
 }));
 
@@ -68,6 +72,8 @@ describe('MovieDetails release action availability', () => {
     beforeEach(() => {
         mocks.fetchTMDB.mockReset();
         mocks.toggleUserMovie.mockReset();
+        mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
+        mocks.toggleMovieInterest.mockReset().mockResolvedValue(true);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
     });
 
@@ -79,6 +85,7 @@ describe('MovieDetails release action availability', () => {
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Lock in a prediction' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /Mark as interested.*45 people are interested/i })).toBeEnabled();
     });
 
     it('uses first_air_date for future TV titles', async () => {
@@ -88,6 +95,7 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
     });
 
     it('keeps Watched and Review enabled for released titles', async () => {
@@ -97,6 +105,20 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
         expect(screen.queryByRole('button', { name: 'Lock in a prediction' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
+    });
+
+    it('optimistically marks a future movie as interested and saves the movie metadata', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        renderMovieDetails();
+
+        const button = await screen.findByRole('button', { name: /Mark as interested.*45 people are interested/i });
+        fireEvent.click(button);
+
+        await waitFor(() => expect(mocks.toggleMovieInterest).toHaveBeenCalledWith(expect.objectContaining({
+            id: '42', title: 'Future Film', release_date: '2999-09-29', media_type: 'movie',
+        })));
+        expect(screen.getByRole('button', { name: /Remove interest.*46 people are interested/i })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('shows Experience only for a movie found in the current weekly guide', async () => {

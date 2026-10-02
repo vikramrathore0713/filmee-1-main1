@@ -6,12 +6,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UpcomingReleasesDialog } from '../components/UpcomingReleasesDialog';
 import type { ReleaseCalendarItem } from '../services/releaseCalendarService';
 
-const { getUpcomingReleasesMock } = vi.hoisted(() => ({
+const { getUpcomingReleasesMock, getMovieInterestCountsMock } = vi.hoisted(() => ({
     getUpcomingReleasesMock: vi.fn(),
+    getMovieInterestCountsMock: vi.fn(),
 }));
 
 vi.mock('../services/releaseCalendarService', () => ({
     getUpcomingReleases: getUpcomingReleasesMock,
+}));
+vi.mock('../mockDb', () => ({
+    mockDb: { getMovieInterestCounts: getMovieInterestCountsMock },
 }));
 
 const releases: ReleaseCalendarItem[] = [
@@ -48,6 +52,7 @@ describe('UpcomingReleasesDialog', () => {
     beforeEach(() => {
         getUpcomingReleasesMock.mockReset();
         getUpcomingReleasesMock.mockResolvedValue(releases);
+        getMovieInterestCountsMock.mockReset().mockResolvedValue({ '101': 45 });
     });
 
     it('groups confirmed releases by month and formats scores as percentages', async () => {
@@ -58,6 +63,8 @@ describe('UpcomingReleasesDialog', () => {
         expect(screen.getByText('84%')).toHaveAccessibleName('84 percent score');
         expect(screen.queryByText(/tmdb/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/no reviews/i)).not.toBeInTheDocument();
+        expect(await screen.findByText('45 Interested')).toBeInTheDocument();
+        expect(getMovieInterestCountsMock).toHaveBeenCalledWith(['101']);
     });
 
     it('filters movies and new-series premieres without implying returning seasons', async () => {

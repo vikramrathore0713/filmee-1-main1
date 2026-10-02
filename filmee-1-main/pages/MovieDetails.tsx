@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { MovieCastRail } from '../components/movie-details/MovieCastRail';
+import { MovieInterestButton } from '../components/movie-details/MovieInterestButton';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
@@ -157,6 +158,8 @@ export default function MovieDetails() {
     const [error, setError] = useState(false);
     const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
+    const [interestState, setInterestState] = useState({ interested: false, count: 0 });
+    const [updatingInterest, setUpdatingInterest] = useState(false);
     const [existingReview, setExistingReview] = useState<Review | null>(null);
     const [movieReviews, setMovieReviews] = useState<Review[]>([]);
     const [playingVideo, setPlayingVideo] = useState<string | null>(null);
@@ -198,6 +201,8 @@ export default function MovieDetails() {
         setError(false);
         setDetails(cached ? normalizeMovieDetails(cached, isTv) : null);
         setMovieStatus(null);
+        setInterestState({ interested: false, count: 0 });
+        setUpdatingInterest(false);
         setExistingReview(null);
         setMovieReviews([]);
         setPlayingVideo(null);
@@ -230,6 +235,14 @@ export default function MovieDetails() {
                 if (active) setMovieStatus(status);
             })
             .catch(() => undefined);
+
+        if (!isTv) {
+            mockDb.getMovieInterestState(id)
+                .then(state => {
+                    if (active) setInterestState(state);
+                })
+                .catch(() => undefined);
+        }
 
         mockDb.getMovieReviews(id)
             .then(reviews => {
@@ -316,6 +329,42 @@ export default function MovieDetails() {
             return;
         }
         setIsPredictionVaultOpen(true);
+    };
+
+    const handleInterestAction = async () => {
+        if (!details || updatingInterest || isTv) return;
+        if (!user) {
+            await promptForSignIn('follow upcoming movies');
+            return;
+        }
+
+        const previous = interestState;
+        const nextInterested = !previous.interested;
+        setInterestState({
+            interested: nextInterested,
+            count: Math.max(0, previous.count + (nextInterested ? 1 : -1)),
+        });
+        setUpdatingInterest(true);
+
+        try {
+            const savedInterested = await mockDb.toggleMovieInterest({
+                ...details,
+                genres: details.genres?.map(genre => genre.name),
+            });
+            setInterestState(current => savedInterested === nextInterested
+                ? current
+                : {
+                    interested: savedInterested,
+                    count: Math.max(0, previous.count + (savedInterested ? 1 : -1)),
+                });
+            setFeedbackMessage(savedInterested ? 'Added to your release radar' : 'Removed from your release radar');
+        } catch (interestError) {
+            console.error('Failed to update movie interest', interestError);
+            setInterestState(previous);
+            setFeedbackMessage('That interest could not be saved. Please try again.');
+        } finally {
+            setUpdatingInterest(false);
+        }
     };
 
     const handleShare = async () => {
@@ -557,7 +606,16 @@ export default function MovieDetails() {
                     ) : null}
                 </div>
                 {isUnreleased ? (
-                    <div className="mx-auto max-w-2xl px-4 pb-3">
+                    <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
+                        {!isTv ? (
+                            <MovieInterestButton
+                                count={interestState.count}
+                                interested={interestState.interested}
+                                busy={updatingInterest}
+                                disabled={authLoading}
+                                onClick={handleInterestAction}
+                            />
+                        ) : null}
                         <button
                             type="button"
                             onClick={handlePredictionAction}

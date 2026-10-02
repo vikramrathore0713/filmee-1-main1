@@ -225,6 +225,8 @@
   .popular-film-meta { display: flex; min-height: 1.15rem; align-items: center; justify-content: space-between; gap: 0.35rem; margin-top: 0.1rem; color: #8e8597; font-size: 0.7rem; font-weight: 500; line-height: 1.4; }
   .popular-film-context { min-width: 0; }
   .popular-score { flex-shrink: 0; color: #aaa0b4; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .popular-interest { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.22rem; color: #bba8e6; font-size: 0.66rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .popular-interest svg { width: 0.68rem; height: 0.68rem; }
   .popular-skeleton-poster { aspect-ratio: 2 / 3; border-radius: 0.3rem; background: #19171c; }
   .popular-skeleton-title { width: 85%; height: 0.7rem; margin-top: 0.7rem; background: #211e26; }
   .popular-skeleton-meta { width: 60%; height: 0.5rem; margin-top: 1.6rem; background: #19171c; }
