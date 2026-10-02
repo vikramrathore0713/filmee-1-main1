@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CarouselMovie } from './LiquidCarousel';
 import { FilmPoster } from './FilmPoster';
 import { ImageWithFallback } from './ImageWithFallback';
+import '../src/styles/home-now-trending-refinement.css';
 
 interface HomeNowStageProps {
     movies: CarouselMovie[];
@@ -26,7 +27,7 @@ const releaseLabel = (movie: CarouselMovie) => movie.releaseDate
 const movieLabel = (movie: CarouselMovie, rank: number) =>
     `Open ${movie.title}, ranked number ${rank}${movie.isUpcoming ? `, upcoming, releases ${releaseLabel(movie)}` : ''}`;
 
-function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
+function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
     movie: CarouselMovie;
     rank: number;
     onOpen: (movie: CarouselMovie) => void;
@@ -37,7 +38,7 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
         <motion.button
             type="button"
             role="listitem"
-            className="home-now-spotlight group"
+            className="home-now-card group"
             onClick={() => onOpen(movie)}
             data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
             whileTap={reduceMotion ? undefined : { scale: 0.988 }}
@@ -48,26 +49,26 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
                 alt=""
                 fallbackIcon="film"
                 loading={rank === 1 ? 'eager' : 'lazy'}
-                sizes="(max-width: 767px) 80vw, 560px"
+                sizes="(max-width: 1023px) 79vw, 340px"
                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
             />
-            <span className="home-now-spotlight-scrim" aria-hidden="true" />
-            <span className="home-now-rank" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
+            <span className="home-now-card-scrim" aria-hidden="true" />
+            <span className="home-now-card-rank" aria-hidden="true">#{String(rank).padStart(2, '0')}</span>
             <FilmPoster
                 src={movie.poster}
                 title={movie.title}
                 eager={rank === 1}
                 decorative
-                className="home-now-spotlight-poster"
-                sizes="80px"
+                className="home-now-card-poster"
+                sizes="72px"
             />
-            <span className="home-now-spotlight-copy">
-                <span className="home-now-meta-row">
+            <span className="home-now-card-copy">
+                <span className="home-now-card-meta-row">
                     <span>{movie.isUpcoming ? 'Upcoming' : 'Trending now'}</span>
-                    {score !== null && <span className="home-now-score"><Star className="h-3 w-3 fill-current" aria-hidden="true" />{score}%</span>}
+                    {score !== null && <span className="home-now-card-score"><Star aria-hidden="true" /><span>{score}%</span><span>community</span></span>}
                 </span>
-                <span className="home-now-title">{movie.title}</span>
-                <span className="home-now-supporting">
+                <span className="home-now-card-title">{movie.title}</span>
+                <span className="home-now-card-supporting">
                     {movie.isUpcoming ? <>
                         Releases <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
                     </> : <>
@@ -76,7 +77,7 @@ function HomeNowSpotlight({ movie, rank, onOpen, reduceMotion }: {
                     </>}
                 </span>
             </span>
-            <span className="home-now-open" aria-hidden="true"><ArrowUpRight className="h-4 w-4" /></span>
+            <span className="home-now-card-open" aria-hidden="true"><ArrowUpRight /></span>
         </motion.button>
     );
 }
@@ -150,40 +151,15 @@ export function HomeNowStage({ movies, isLoading, error, onRetry, onExperienceCl
             </div>
 
             <div className="home-now-track" role="list" aria-label="Ranked films happening now">
-                {movies.slice(0, 6).map((movie, index) => {
-                    const rank = index + 1;
-                    if (rank === 1 || movie.isUpcoming) {
-                        return <HomeNowSpotlight key={movie.id} movie={movie} rank={rank} onOpen={openMovie} reduceMotion={reduceMotion} />;
-                    }
-                    const rankedScore = movieScore(movie.rating);
-                    return (
-                        <motion.button
-                            key={movie.id}
-                            type="button"
-                            role="listitem"
-                            className="home-now-ranked group"
-                            onClick={() => openMovie(movie)}
-                            data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
-                            whileTap={reduceMotion ? undefined : { scale: 0.975 }}
-                            aria-label={movieLabel(movie, rank)}
-                        >
-                            <FilmPoster
-                                src={movie.poster}
-                                title={movie.title}
-                                decorative
-                                className="home-now-ranked-poster"
-                                imageClassName="transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none"
-                                sizes="122px"
-                            />
-                            <span className="home-now-ranked-number" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
-                            <span className="home-now-ranked-title">{movie.title}</span>
-                            <span className="home-now-ranked-meta">
-                                {movie.year || 'New'}
-                                {rankedScore !== null ? <><span aria-hidden="true">·</span><span>{rankedScore}%</span></> : null}
-                            </span>
-                        </motion.button>
-                    );
-                })}
+                {movies.slice(0, 6).map((movie, index) => (
+                    <HomeNowCard
+                        key={movie.id}
+                        movie={movie}
+                        rank={index + 1}
+                        onOpen={openMovie}
+                        reduceMotion={reduceMotion}
+                    />
+                ))}
             </div>
         </section>
     );

@@ -7,6 +7,31 @@ test.beforeEach(async ({ page }) => {
         : route.abort());
 });
 
+test('FILMEE Now stays compact, previews the next title, and snaps horizontally', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
+
+    const cards = page.locator('.home-now-card');
+    await expect(cards).toHaveCount(6);
+    const first = (await cards.nth(0).boundingBox())!;
+    const second = (await cards.nth(1).boundingBox())!;
+    const visibleCardCount = (393 - first.x) / first.width;
+    expect(visibleCardCount).toBeGreaterThanOrEqual(1.15);
+    expect(visibleCardCount).toBeLessThanOrEqual(1.35);
+    expect(first.height).toBeLessThanOrEqual(176);
+    expect(second.x).toBeLessThan(393);
+
+    const communityHeading = (await page.getByRole('heading', { name: 'From your community' }).boundingBox())!;
+    expect(communityHeading.y).toBeLessThan(360);
+
+    const track = page.locator('.home-now-track');
+    await track.evaluate(element => {
+        const nextCard = element.children[1] as HTMLElement;
+        element.scrollTo({ left: nextCard.offsetLeft - 20, behavior: 'instant' });
+    });
+    await expect.poll(async () => Math.round((await cards.nth(1).boundingBox())!.x)).toBe(20);
+});
+
 for (const width of [360, 375, 390, 393, 430]) {
     test(`feed content and touch targets fit ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 852 });
@@ -27,6 +52,13 @@ for (const width of [360, 375, 390, 393, 430]) {
         expect(metrics.fontSize).toBeCloseTo(15, 1);
         expect(metrics.lineHeight / metrics.fontSize).toBeGreaterThanOrEqual(1.4);
 
+        const artwork = await post.locator('.home-chapter-art').boundingBox();
+        expect(artwork!.height).toBeGreaterThanOrEqual(110);
+        expect(artwork!.height).toBeLessThanOrEqual(145);
+        const avatarTarget = await post.locator('.home-chapter-avatar').boundingBox();
+        expect(avatarTarget!.height).toBeGreaterThanOrEqual(44);
+        expect(avatarTarget!.width).toBeGreaterThanOrEqual(44);
+
         for (const button of await post.locator('.home-chapter-actions button').all()) {
             const rect = await button.boundingBox();
             expect(rect!.height).toBeGreaterThanOrEqual(44);
@@ -36,7 +68,8 @@ for (const width of [360, 375, 390, 393, 430]) {
         await longPost.scrollIntoViewIfNeeded();
         await expect(longPost.getByRole('heading', { name: 'Everything Everywhere All at Once' })).toBeVisible();
         const longTitle = await longPost.locator('.home-chapter-title').boundingBox();
-        expect(longTitle!.height).toBeGreaterThan(30);
+        expect(longTitle!.height).toBeGreaterThan(20);
+        expect(longTitle!.height).toBeLessThan(50);
         expect(longTitle!.width).toBeLessThan(width - 100);
         await expect(longPost.getByRole('button', { name: 'Show more' })).toBeVisible();
         const collapsed = await longPost.locator('.feed-expandable > span').boundingBox();

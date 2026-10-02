@@ -1,0 +1,174 @@
+/* A consistent cinematic frame makes every ranked title feel like FILMEE,
+   while the short landscape crop keeps the community feed in view. */
+  .home-now-card {
+    position: relative;
+    width: clamp(15.25rem, 79vw, 46rem);
+    height: clamp(9.25rem, 40vw, 11rem);
+    flex: 0 0 auto;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 0.72rem;
+    background: #151419;
+    scroll-snap-align: start;
+    scroll-snap-stop: normal;
+    text-align: left;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+    isolation: isolate;
+  }
+
+  .home-now-card-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(7, 7, 9, 0.91) 0%, rgba(7, 7, 9, 0.56) 57%, rgba(7, 7, 9, 0.14) 100%),
+      linear-gradient(0deg, rgba(7, 7, 9, 0.82) 0%, transparent 68%);
+  }
+
+  .home-now-card-rank {
+    position: absolute;
+    top: 0.7rem;
+    left: 0.72rem;
+    display: inline-flex;
+    min-width: 2.2rem;
+    height: 1.35rem;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 0.42rem;
+    color: #eee7f8;
+    border: 1px solid rgba(199, 183, 238, 0.32);
+    border-radius: 999px;
+    background: rgba(9, 8, 12, 0.66);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+    backdrop-filter: blur(8px);
+  }
+
+  .home-now-card-poster {
+    position: absolute !important;
+    bottom: 0.7rem;
+    left: 0.72rem;
+    width: clamp(3.9rem, 17vw, 4.55rem);
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.46);
+  }
+
+  .home-now-card-copy {
+    position: absolute;
+    right: 0.8rem;
+    bottom: 0.78rem;
+    left: clamp(5.35rem, 22.5vw, 6.1rem);
+    display: block;
+    min-width: 0;
+  }
+
+  .home-now-card-meta-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    overflow: hidden;
+    color: #c7b7ee;
+    font-size: 0.56rem;
+    font-weight: 800;
+    letter-spacing: 0.105em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .home-now-card-meta-row > span:first-child {
+    flex: 0 0 auto;
+  }
+
+  .home-now-card-score {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.2rem;
+    overflow: hidden;
+    color: #f1e9c9;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+  }
+
+  .home-now-card-score svg {
+    width: 0.68rem;
+    height: 0.68rem;
+    flex: 0 0 auto;
+    fill: currentColor;
+  }
+
+  .home-now-card-title {
+    display: -webkit-box;
+    margin-top: 0.34rem;
+    overflow: hidden;
+    color: #fffaf1;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(1.12rem, 4.8vw, 1.55rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .home-now-card-supporting {
+    display: block;
+    margin-top: 0.36rem;
+    overflow: hidden;
+    color: #c8c0ca;
+    font-size: 0.62rem;
+    font-weight: 560;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home-now-card-open {
+    position: absolute;
+    top: 0.56rem;
+    right: 0.56rem;
+    display: grid;
+    width: 1.9rem;
+    height: 1.9rem;
+    place-items: center;
+    color: #f4efe7;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 50%;
+    background: rgba(8, 8, 10, 0.58);
+    backdrop-filter: blur(8px);
+  }
+
+  .home-now-card-open svg {
+    width: 0.88rem;
+    height: 0.88rem;
+  }
+
+  .filmee-home .home-now-loading {
+    width: clamp(15.25rem, 79vw, 46rem);
+    height: clamp(9.25rem, 40vw, 11rem);
+  }
+
+  .filmee-home .home-now-track {
+    gap: 0.58rem;
+    padding-bottom: 0.62rem;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (min-width: 1024px) {
+    .home-layout .home-now-card,
+    .home-layout .home-now-loading {
+      width: 84%;
+      height: 10.25rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-now-card img {
+      transition: none !important;
+    }
+  }

@@ -18,6 +18,7 @@ import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevea
 import { showAppToast } from './NetworkProvider';
 import { usePostDoubleTap } from './usePostDoubleTap';
 import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
+import '../src/styles/home-community-refinement.css';
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const largeCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 });
@@ -424,6 +425,7 @@ export function GlassFeedCard({
                         <button
                             type="button"
                             className="home-chapter-art group"
+                            data-home-artwork={movie?.backdrop ? 'backdrop' : 'poster'}
                             aria-label={`Open ${chapterTitle}`}
                             onClick={event => { event.stopPropagation(); handleHomeTap(event, () => onMovieClick?.()); }}
                             data-detail-path={movieDetailPath}

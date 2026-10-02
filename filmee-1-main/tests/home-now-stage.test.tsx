@@ -11,10 +11,26 @@ const upcoming: CarouselMovie = { ...film, id: '2', title: 'Coming this week', r
 const renderStage = (movies: CarouselMovie[]) => render(<MemoryRouter><HomeNowStage movies={movies} /></MemoryRouter>);
 
 describe('Home trending presentation', () => {
-    it('shows percentage scores on both the spotlight and ranked films', () => {
+    it('shows community percentage scores on every ranked film', () => {
         renderStage([film, { ...film, id: '3', title: 'Another film', rating: 7.8 }]);
         expect(screen.getByText('82%')).toBeVisible();
         expect(screen.getByText('78%')).toBeVisible();
+    });
+
+    it('uses the same cinematic carousel card for every ranked title', () => {
+        renderStage([
+            film,
+            { ...film, id: '3', title: 'Another film', rating: 7.8 },
+            { ...film, id: '4', title: 'A third film', rating: 6.9 },
+        ]);
+        const cards = screen.getAllByRole('listitem');
+        expect(cards).toHaveLength(3);
+        expect(cards.every(card => card.classList.contains('home-now-card'))).toBe(true);
+        expect(cards.map(card => card.getAttribute('aria-label'))).toEqual([
+            'Open A new film, ranked number 1',
+            'Open Another film, ranked number 2',
+            'Open A third film, ranked number 3',
+        ]);
     });
 
     it('replaces ranked upcoming scores with the status and release date', () => {
