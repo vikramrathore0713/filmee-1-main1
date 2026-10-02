@@ -86,6 +86,78 @@ describe('comment replies', () => {
 });
 
 describe('transactional comment likes', () => {
+    const likeTransaction = (data: Record<string, unknown>) => {
+        const transaction = {
+            get: vi.fn(async (ref: { parts: unknown[] }) => {
+                const [, collection, id] = ref.parts;
+                return snapshot(String(id), collection === 'comments' ? data : collection === rootType ? post : null);
+            }),
+            update: vi.fn(), set: vi.fn(),
+        };
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation(transaction));
+        return transaction;
+    };
+
+    it.each([
+        ['reviews', null], ['reviews', 'parent'], ['dialogs', null], ['dialogs', 'parent'],
+    ])('atomically notifies the comment author on %s (parent %s)', async (type, parentId) => {
+        rootType = type!;
+        const transaction = likeTransaction({ ...parent, parentId, text: 'My comment', likedBy: ['other'] });
+        await expect(mockDb.toggleCommentLike('comment', true)).resolves.toEqual({ likedBy: ['other', 'sender'], likes: 2 });
+        expect(transaction.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), { likedBy: ['other', 'sender'], likes: 2 });
+        expect(transaction.set).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({
+            recipientId: 'comment-owner', senderId: 'sender', senderName: 'Sender',
+            type: 'like', commentId: 'comment', postId: 'post', postText: 'My comment', read: false,
+            contentType: type === 'reviews' ? 'review' : 'dialog',
+            ...(parentId ? { parentCommentId: parentId } : {}),
+        }));
+        if (!parentId) expect(transaction.set.mock.calls[0][1]).not.toHaveProperty('parentCommentId');
+        expect(transaction.set.mock.calls[0][1].recipientId).not.toBe('post-owner');
+        expect(transaction.set.mock.calls[0][0].parts[0].parts[1]).toBe('notifications');
+        expect(transaction.get.mock.invocationCallOrder.at(-1)).toBeLessThan(transaction.update.mock.invocationCallOrder[0]);
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+        expect(firebase.setDoc).not.toHaveBeenCalled();
+    });
+
+    it('does not send an alert for a self-like, unlike or repeated like', async () => {
+        let transaction = likeTransaction({ ...parent, userId: 'sender', likedBy: [] });
+        await mockDb.toggleCommentLike('comment', true);
+        expect(transaction.set).not.toHaveBeenCalled();
+        expect(transaction.get).toHaveBeenCalledTimes(1);
+        transaction = likeTransaction({ ...parent, likedBy: ['sender', 'other'] });
+        await mockDb.toggleCommentLike('comment', true);
+        expect(transaction.update).not.toHaveBeenCalled();
+        await mockDb.toggleCommentLike('comment', false);
+        expect(transaction.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), { likedBy: ['other'], likes: 1 });
+        expect(transaction.set).not.toHaveBeenCalled();
+    });
+
+    it('uses the canonical recipient ID for a legacy comment without userId', async () => {
+        const transaction = likeTransaction({ dialogId: 'post', username: 'legacy', likedBy: [] });
+        firebase.getDocs.mockResolvedValue({ docs: [{ id: 'legacy-commenter' }] });
+        await mockDb.toggleCommentLike('comment', true);
+        expect(transaction.set.mock.calls[0][1].recipientId).toBe('legacy-commenter');
+    });
+
+    it('reuses one notification reference across transaction retries', async () => {
+        const transaction = likeTransaction({ ...parent, likedBy: ['other'] });
+        firebase.runTransaction.mockImplementation(async (_db, operation) => {
+            await operation(transaction); // This attempted transaction is discarded by Firestore.
+            return operation(transaction);
+        });
+        await mockDb.toggleCommentLike('comment', true);
+        expect(transaction.set).toHaveBeenCalledTimes(2);
+        expect(transaction.set.mock.calls[0][0]).toBe(transaction.set.mock.calls[1][0]);
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+    });
+
+    it('propagates a rejected atomic commit so the caller can roll back the optimistic like', async () => {
+        firebase.runTransaction.mockRejectedValue(new Error('permission-denied'));
+        await expect(mockDb.toggleCommentLike('comment', true)).rejects.toThrow('permission-denied');
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+        expect(firebase.setDoc).not.toHaveBeenCalled();
+    });
+
     it('preserves concurrent likes when a transaction retries and applies the same desired state', async () => {
         const updates: unknown[] = [];
         firebase.runTransaction.mockImplementation(async (_db, operation) => {

@@ -1441,18 +1441,51 @@ class FirebaseStorage {
 
     async toggleCommentLike(commentId: string, desiredLiked?: boolean): Promise<Pick<Comment, 'likedBy' | 'likes'>> {
         if (!this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
+        const author = this.currentUser;
+        const userId = author.id;
         const ref = doc(db, "comments", commentId);
+        // Allocate once: transaction retries must use the same notification document.
+        const notificationRef = doc(collection(db, "notifications"));
         return runTransaction(db, async transaction => {
             const snap = await transaction.get(ref);
             if (!snap.exists()) throw new Error("Comment not found");
-            const likedBy = [...new Set<string>(snap.data().likedBy || [])];
+            const comment = snap.data();
+            const likedBy = [...new Set<string>(comment.likedBy || [])];
             const wasLiked = likedBy.includes(userId);
             const shouldLike = desiredLiked ?? !wasLiked;
             const nextLikedBy = shouldLike ? [...likedBy.filter(id => id !== userId), userId]
                 : likedBy.filter(id => id !== userId);
             const result = { likedBy: nextLikedBy, likes: nextLikedBy.length };
-            if (wasLiked !== shouldLike) transaction.update(ref, result);
+            if (wasLiked === shouldLike) return result;
+
+            let notification: Omit<Notification, 'id'> | undefined;
+            if (shouldLike) {
+                let recipientId = comment.userId;
+                if (!recipientId && comment.username) {
+                    const users = await getDocs(query(collection(db, "users"), where("username", "==", comment.username)));
+                    recipientId = users.docs[0]?.id;
+                }
+                if (recipientId && recipientId !== userId && comment.dialogId) {
+                    const dialog = await transaction.get(doc(db, "dialogs", comment.dialogId));
+                    const contentType = dialog.exists() ? 'dialog' : 'review';
+                    const post = dialog.exists() ? dialog : await transaction.get(doc(db, "reviews", comment.dialogId));
+                    if (post.exists()) {
+                        notification = {
+                            recipientId, senderId: userId, senderName: author.displayName,
+                            ...(author.username ? { senderUsername: author.username } : {}),
+                            ...(author.profileImageUrl ? { senderAvatar: author.profileImageUrl } : {}),
+                            type: 'like', postId: comment.dialogId, contentType, commentId,
+                            ...(comment.parentId ? { parentCommentId: comment.parentId } : {}),
+                            postText: typeof comment.text === 'string' ? comment.text.substring(0, 50) : '',
+                            createdAt: new Date().toISOString(), read: false,
+                        };
+                    }
+                }
+            }
+            // All reads precede writes. The alert and like commit together, so a
+            // closed/suspended sender app cannot leave a saved like without its alert.
+            transaction.update(ref, result);
+            if (notification) transaction.set(notificationRef, notification);
             return result;
         });
     }
