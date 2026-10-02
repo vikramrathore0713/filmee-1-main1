@@ -246,8 +246,8 @@ export interface Notification {
   type: 'like' | 'repost' | 'comment' | 'follow' | 'mention';
   postId: string;      // ID of the liked dialog
   contentType?: 'dialog' | 'review'; // Added: Type of content for navigation
-  commentId?: string;
-  parentCommentId?: string; // A reply to this recipient's comment
+  commentId?: string; // The comment involved in a reply or comment-like notification
+  parentCommentId?: string; // Parent of the reply; also distinguishes a liked reply
   postText?: string;   // Snippet of the post
   createdAt: string;
   read: boolean;

@@ -22,6 +22,7 @@ export const getNotificationPresentation = (notification: Notification): Notific
     const actionText = (() => {
         switch (notification.type) {
             case 'like':
+                if (notification.commentId) return notification.parentCommentId ? 'liked your reply' : 'liked your comment';
                 return `liked your ${contentLabel}`;
             case 'repost':
                 return `reposted your ${contentLabel}`;

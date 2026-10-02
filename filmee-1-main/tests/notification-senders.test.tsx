@@ -32,3 +32,12 @@ it('labels a reply to a comment correctly while retaining its review destination
     });
     expect(getNotificationPresentation({ ...old, type: 'comment' }).actionText).toBe('replied to your review');
 });
+it.each(['review', 'dialog'] as const)('labels comment and reply likes on a %s with the correct destination', contentType => {
+    expect(getNotificationPresentation({ ...old, contentType, commentId: 'comment' })).toEqual({
+        actionText: 'liked your comment', destination: 'content', contentType,
+    });
+    expect(getNotificationPresentation({ ...old, contentType, commentId: 'reply', parentCommentId: 'parent' })).toEqual({
+        actionText: 'liked your reply', destination: 'content', contentType,
+    });
+    expect(getNotificationPresentation({ ...old, contentType }).actionText).toBe(`liked your ${contentType === 'review' ? 'review' : 'Dialog'}`);
+});
