@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Clapperboard, RefreshCw, Sparkles, Star } from 'lucide-react';
+import { ArrowUpRight, Clapperboard, Flame, RefreshCw, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { CarouselMovie } from './LiquidCarousel';
 import { FilmPoster } from './FilmPoster';
@@ -71,7 +71,7 @@ function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
                     {movie.isUpcoming ? <>
                         Releases <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
                         {Boolean(movie.interestCount) && <span className="home-now-card-interest">
-                            <Sparkles aria-hidden="true" />
+                            <Flame aria-hidden="true" />
                             {movie.interestCount?.toLocaleString()} Interested
                         </span>}
                     </> : <>

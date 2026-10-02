@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, RefreshCw, Search, Sparkles, TrendingUp, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, Flame, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
@@ -94,7 +94,7 @@ function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
             )}
             {showReleaseDate && interestCount > 0 && (
               <span className="popular-interest" aria-label={`${interestCount} interested`}>
-                <Sparkles aria-hidden="true" />
+                <Flame aria-hidden="true" />
                 {interestCount.toLocaleString()} Interested
               </span>
             )}

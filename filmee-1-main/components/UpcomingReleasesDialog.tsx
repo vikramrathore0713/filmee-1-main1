@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Film, ImageOff, RotateCw, Sparkles, Tv, X } from 'lucide-react';
+import { CalendarDays, Film, Flame, ImageOff, RotateCw, Tv, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
 import { Modal, ModalContent } from './ui';
@@ -303,7 +303,7 @@ function ReleaseRow({ release, interestCount, onOpen }: {
                     )}
                     {interestCount > 0 && (
                         <span className="inline-flex items-center gap-1 text-primary" aria-label={`${interestCount} interested`}>
-                            <Sparkles className="h-3 w-3" aria-hidden="true" />
+                            <Flame className="h-3 w-3" aria-hidden="true" />
                             <span className="tabular-nums">{interestCount.toLocaleString()} Interested</span>
                         </span>
                     )}

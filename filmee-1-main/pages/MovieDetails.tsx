@@ -357,7 +357,7 @@ export default function MovieDetails() {
                     interested: savedInterested,
                     count: Math.max(0, previous.count + (savedInterested ? 1 : -1)),
                 });
-            setFeedbackMessage(savedInterested ? 'Added to your release radar' : 'Removed from your release radar');
+            setFeedbackMessage(savedInterested ? 'Added to your interests' : 'Removed from your interests');
         } catch (interestError) {
             console.error('Failed to update movie interest', interestError);
             setInterestState(previous);

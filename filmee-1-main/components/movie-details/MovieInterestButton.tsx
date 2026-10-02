@@ -1,5 +1,5 @@
 import React from 'react';
-import { LoaderCircle, Sparkles } from 'lucide-react';
+import { Flame, LoaderCircle } from 'lucide-react';
 
 interface MovieInterestButtonProps {
     count: number;
@@ -30,24 +30,18 @@ export function MovieInterestButton({
             className="movie-interest-button"
             data-interested={interested ? 'true' : 'false'}
         >
-            <span className="movie-interest-aurora" aria-hidden="true" />
-            <span className="movie-interest-signal" aria-hidden="true">
-                <span className="movie-interest-orbit" />
-                {busy
-                    ? <LoaderCircle className="movie-interest-loader" />
-                    : <Sparkles className="movie-interest-icon" />}
-            </span>
             <span className="movie-interest-copy">
                 <span className="movie-interest-title">
+                    {busy
+                        ? <LoaderCircle className="movie-interest-loader" aria-hidden="true" />
+                        : <Flame className="movie-interest-icon" aria-hidden="true" />}
                     {interested ? 'You’re interested' : 'Mark as interested'}
                 </span>
-                <span className="movie-interest-subtitle">
-                    {interested ? 'On your release radar' : 'Follow the anticipation'}
+                <span className="movie-interest-subtitle" aria-live="polite">
+                    {safeCount > 0
+                        ? `${safeCount.toLocaleString()} Interested`
+                        : 'Join the anticipation'}
                 </span>
-            </span>
-            <span className="movie-interest-count" aria-live="polite">
-                <span className="movie-interest-count-value">{safeCount.toLocaleString()}</span>
-                <span className="movie-interest-count-label">Interested</span>
             </span>
         </button>
     );
