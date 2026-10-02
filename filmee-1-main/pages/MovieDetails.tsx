@@ -22,6 +22,7 @@ import { MovieInterestButton } from '../components/movie-details/MovieInterestBu
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
+import { useMovieLibraryStatus } from '../utils/useMovieLibraryStatus';
 import { navigateBackOrHome } from '../utils/navigation';
 import { PredictionVault } from '../components/PredictionVault';
 import { useAuth } from '../components/AuthProvider';
@@ -156,8 +157,7 @@ export default function MovieDetails() {
     });
     const [loading, setLoading] = useState(() => !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS));
     const [error, setError] = useState(false);
-    const [movieStatus, setMovieStatus] = useState<'watched' | 'watchlist' | null>(null);
-    const [updatingStatus, setUpdatingStatus] = useState<'watched' | 'watchlist' | null>(null);
+    const { status: movieStatus, message: libraryMessage, toggle: toggleLibrary } = useMovieLibraryStatus(id, user?.id, !authLoading);
     const [interestState, setInterestState] = useState({ interested: false, count: 0 });
     const interestSession = useRef({
         state: { interested: false, count: 0 },
@@ -187,6 +187,10 @@ export default function MovieDetails() {
             .catch(() => undefined);
         return () => controller.abort();
     }, [id, isTv]);
+
+    useEffect(() => {
+        if (libraryMessage) setFeedbackMessage(libraryMessage);
+    }, [libraryMessage]);
 
     useEffect(() => {
         if (!feedbackMessage) return;
@@ -231,8 +235,8 @@ export default function MovieDetails() {
         const cached = readTMDBCache(endpoint, MOVIE_DETAILS_PARAMS);
         setLoading(!cached);
         setError(false);
+        setFeedbackMessage('');
         setDetails(cached ? normalizeMovieDetails(cached, isTv) : null);
-        setMovieStatus(null);
         setExistingReview(null);
         setMovieReviews([]);
         setPlayingVideo(null);
@@ -259,12 +263,6 @@ export default function MovieDetails() {
             .finally(() => {
                 if (active) setLoading(false);
             });
-
-        mockDb.getUserMovieStatus(id)
-            .then(status => {
-                if (active) setMovieStatus(status);
-            })
-            .catch(() => undefined);
 
         mockDb.getMovieReviews(id)
             .then(reviews => {
@@ -302,35 +300,12 @@ export default function MovieDetails() {
     };
 
     const handleToggleStatus = async (status: 'watched' | 'watchlist') => {
-        if (!details || updatingStatus) return;
+        if (!details || authLoading) return;
         if (!user) {
             await promptForSignIn(status === 'watched' ? 'mark titles as watched' : 'build your watchlist');
             return;
         }
-
-        const previousStatus = movieStatus;
-        const optimisticStatus = previousStatus === status ? null : status;
-        setMovieStatus(optimisticStatus);
-        setUpdatingStatus(status);
-
-        try {
-            const libraryMovie: Movie = {
-                ...details,
-                genres: details.genres?.map(genre => genre.name),
-            };
-            await mockDb.toggleUserMovie(libraryMovie, status);
-            setFeedbackMessage(optimisticStatus === 'watched'
-                ? 'Marked as watched'
-                : optimisticStatus === 'watchlist'
-                    ? 'Added to watchlist'
-                    : 'Removed from your films');
-        } catch (statusError) {
-            console.error('Failed to update movie status', statusError);
-            setMovieStatus(previousStatus);
-            setFeedbackMessage('That change could not be saved. Please try again.');
-        } finally {
-            setUpdatingStatus(null);
-        }
+        await toggleLibrary({ ...details, genres: details.genres?.map(genre => genre.name) }, status);
     };
 
     const handleReviewAction = async () => {
@@ -602,16 +577,14 @@ export default function MovieDetails() {
                             ? <CircleCheckBig className="h-[19px] w-[19px]" strokeWidth={2.2} />
                             : <Eye className="h-[19px] w-[19px]" strokeWidth={1.8} />}
                         selected={movieStatus === 'watched'}
-                        busy={updatingStatus === 'watched'}
-                        disabled={isUnreleased || Boolean(updatingStatus) || authLoading}
+                        disabled={isUnreleased || authLoading}
                         onClick={() => handleToggleStatus('watched')}
                     />
                     <ActionButton
                         label="Watchlist"
                         icon={<Bookmark className={`h-[19px] w-[19px] ${movieStatus === 'watchlist' ? 'fill-current' : ''}`} strokeWidth={1.8} />}
                         selected={movieStatus === 'watchlist'}
-                        busy={updatingStatus === 'watchlist'}
-                        disabled={Boolean(updatingStatus) || authLoading}
+                        disabled={authLoading}
                         onClick={() => handleToggleStatus('watchlist')}
                     />
                     {hasExperience ? (

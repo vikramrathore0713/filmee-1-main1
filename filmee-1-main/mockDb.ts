@@ -44,6 +44,7 @@ import {
     type ProfileCountSources,
     writeProfileStatsCache,
 } from "./utils/profileStats";
+import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
 import { isFutureCalendarDate } from "./utils/dateUtils";
 
 // Constants
@@ -1496,13 +1497,7 @@ class FirebaseStorage {
 
     async getUserMovies(status: 'watched' | 'watchlist'): Promise<UserMovie[]> {
         if (!this.currentUser) return [];
-        const q = query(
-            collection(db, "user_movies"),
-            where("userId", "==", this.currentUser.id),
-            where("status", "==", status)
-        );
-        const querySnapshot = await getDocs(q);
-        const movies = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserMovie));
+        const movies = await getLibraryMovies(this.currentUser.id, status);
 
         // If fetching watched movies, also include reviewed movies
         if (status === 'watched') {
@@ -1542,13 +1537,7 @@ class FirebaseStorage {
     }
 
     async getUserMoviesByUserId(userId: string, status: 'watched' | 'watchlist'): Promise<UserMovie[]> {
-        const q = query(
-            collection(db, "user_movies"),
-            where("userId", "==", userId),
-            where("status", "==", status)
-        );
-        const querySnapshot = await getDocs(q);
-        const movies = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserMovie));
+        const movies = await getLibraryMovies(userId, status);
 
         // If fetching watched movies, also include reviewed movies
         if (status === 'watched') {
@@ -1587,97 +1576,50 @@ class FirebaseStorage {
         return Array.from(uniqueMovies.values());
     }
 
-    async toggleUserMovie(movie: Movie, status: 'watched' | 'watchlist'): Promise<void> {
+    async setUserMovieStatus(movie: Movie, status: LibraryStatus): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
-
-        const deterministicId = `${this.currentUser.id}_${movie.id}`;
-        const docRef = doc(db, "user_movies", deterministicId);
-
-        // 1. Check if the deterministic doc exists
-        const docSnap = await getDoc(docRef);
-
-        // 2. Also check for ANY legacy duplicates (random IDs)
-        const q = query(
-            collection(db, "user_movies"),
-            where("userId", "==", this.currentUser.id),
-            where("movieId", "==", movie.id)
-        );
-        const legacySnap = await getDocs(q);
-        const libraryDocs = legacySnap.docs.filter(d => ['watched', 'watchlist'].includes(d.data().status));
-
-        // Determine current status (prioritize deterministic doc, but fall back to legacy)
-        let currentStatus: 'watched' | 'watchlist' | null = null;
-        if (docSnap.exists()) {
-            currentStatus = docSnap.data().status;
-        } else if (libraryDocs.length > 0) {
-            currentStatus = libraryDocs[0].data().status;
-        }
-
-        // Logic:
-        // If status matches current -> Remove (Toggle OFF)
-        // If status differs or null -> Set new status (Toggle ON / Switch)
-
-        if (currentStatus === status) {
-            // Toggle OFF: Delete deterministic doc AND all legacy docs
-            const deletePromises = [deleteDoc(docRef)];
-            libraryDocs.forEach(d => deletePromises.push(deleteDoc(d.ref)));
-            await Promise.all(deletePromises);
-        } else {
-            // Toggle ON / Switch: Set deterministic doc, Delete legacy docs
-            const setPromise = setDoc(docRef, {
-                userId: this.currentUser.id,
-                movieId: movie.id,
-                status,
-                dateAdded: new Date().toISOString(),
-                movie: {
-                    id: movie.id,
-                    title: movie.title,
-                    year: movie.year || "",
-                    poster: movie.poster || "",
-                    rating: movie.rating || 0,
-                    media_type: movie.media_type || 'movie', // Ensure media_type is saved
-                    release_date: movie.release_date || "" // Save release date for notifications
-                },
-                tmdbRefreshedAt: new Date().toISOString()
-            });
-
-            // Delete legacy docs to clean up
-            const deleteLegacyPromises = libraryDocs.map(d => deleteDoc(d.ref));
-
-            await Promise.all([setPromise, ...deleteLegacyPromises]);
-
-            // AUTO-REVEAL: If marking as watched, reveal any locked predictions for this movie
-            if (status === 'watched') {
-                await this.autoRevealPredictionsForMovie(movie.id);
-            }
+        const userId = this.currentUser.id;
+        await setLibraryStatus(userId, movie, status);
+        // Prediction work must not keep a successful library save pending.
+        if (status === 'watched' && this.currentUser?.id === userId) {
+            void this.autoRevealPredictionsForMovie(String(movie.id));
         }
     }
 
-    async getUserMovieStatus(movieId: string): Promise<'watched' | 'watchlist' | null> {
+    async getUserMovieStatus(movieId: string): Promise<LibraryStatus> {
         if (!this.currentUser) return null;
+        return getLibraryStatus(this.currentUser.id, String(movieId));
+    }
 
-        // Use deterministic ID for direct lookup (faster and consistent with toggleUserMovie)
-        const deterministicId = `${this.currentUser.id}_${movieId}`;
-        const docRef = doc(db, "user_movies", deterministicId);
-        const docSnap = await getDoc(docRef);
-
-        if (docSnap.exists()) {
-            return docSnap.data().status;
-        }
-
-        // Fallback: check for legacy documents (random IDs)
-        const q = query(
-            collection(db, "user_movies"),
-            where("userId", "==", this.currentUser.id),
-            where("movieId", "==", movieId)
-        );
-        const querySnapshot = await getDocs(q);
-        const libraryDoc = querySnapshot.docs.find(d => ['watched', 'watchlist'].includes(d.data().status));
-        if (libraryDoc) {
-            return libraryDoc.data().status;
-        }
-
-        return null;
+    subscribeToUserMovies(
+        userId: string, status: 'watched' | 'watchlist', callback: (movies: UserMovie[]) => void,
+        onError?: (error: Error) => void,
+    ): () => void {
+        let library: UserMovie[] = [];
+        let reviewed: UserMovie[] = [];
+        const emit = () => {
+            const unique = new Map<string, UserMovie>();
+            [...library, ...reviewed].forEach(movie => {
+                if (!unique.has(String(movie.movieId))) unique.set(String(movie.movieId), movie);
+            });
+            callback(Array.from(unique.values()));
+        };
+        const stopLibrary = subscribeToLibraryMovies(userId, status, movies => { library = movies; emit(); }, onError);
+        const stopReviews = status === 'watched'
+            ? onSnapshot(query(collection(db, 'reviews'), where('userId', '==', userId)), snapshot => {
+                reviewed = snapshot.docs.filter(item => !item.data().isRetweet).map(item => {
+                    const review = item.data();
+                    return {
+                        id: `review_${item.id}`, userId, movieId: String(review.movieId), status: 'watched',
+                        dateAdded: review.createdAt, rating: review.rating,
+                        movie: { id: String(review.movieId), title: review.movieTitle, poster: review.moviePoster,
+                            year: review.movieYear, media_type: review.mediaType || 'movie' },
+                    } as UserMovie;
+                });
+                emit();
+            }, onError)
+            : () => {};
+        return () => { stopLibrary(); stopReviews(); };
     }
 
     async getMovieInterestState(movieId: string): Promise<{ interested: boolean; count: number }> {
@@ -3084,7 +3026,7 @@ class FirebaseStorage {
 
     /**
      * Auto-reveal all locked predictions for a movie when user marks it as watched or reviews it
-     * This is called automatically by toggleUserMovie (watched) and addReview
+     * This is called automatically by setUserMovieStatus (watched) and addReview
      */
     async autoRevealPredictionsForMovie(movieId: string): Promise<void> {
         if (!this.currentUser) return;
