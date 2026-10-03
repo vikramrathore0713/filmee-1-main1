@@ -4,9 +4,9 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
         // Safari can shrink the visual viewport while leaving its layout viewport tall.
         const viewport = new EventTarget();
-        let height = innerHeight;
+        let height: number | undefined;
         let offsetTop = 0;
-        Object.defineProperties(viewport, { height: { get: () => height }, offsetTop: { get: () => offsetTop } });
+        Object.defineProperties(viewport, { height: { get: () => height ?? innerHeight }, offsetTop: { get: () => offsetTop } });
         Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
         (window as any).__keyboard = (nextHeight: number, nextTop = 0) => {
             height = nextHeight; offsetTop = nextTop;
@@ -14,19 +14,28 @@ test.beforeEach(async ({ page }) => {
             viewport.dispatchEvent(new Event('scroll'));
         };
     });
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+        localStorage.setItem('cachedUser', JSON.stringify({ id: 'writer' }));
+    });
     await page.route('https://**/*', route => route.abort());
+    await page.route('**/services/authSessionService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+        const user = {id: 'writer', username: 'writer', displayName: 'Writer'};
+        export const authSessionService = {getCachedUser: () => user, subscribe: callback => {callback(user); return () => {};}};
+    ` }));
     await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
         export const DEFAULT_AVATAR = '/filmee-mark.svg';
         export const TMDB_BACKDROP_BASE = '';
-        export const mockDb = { getMe: async () => ({ id: 'writer', username: 'writer', displayName: 'Writer', profileImageUrl: '/filmee-mark.svg' }) };
+        export const mockDb = { getMe: async () => ({ id: 'writer', username: 'writer', displayName: 'Writer', profileImageUrl: '/filmee-mark.svg' }), getUserMovies: async () => [], updateReview: async () => { window.__reviewUpdated = true; }, subscribeToUnreadNotificationCount: (_id, callback) => { callback(0); return () => {}; } };
     ` }));
-    await page.route('**/services/tmdbService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: 'export const fetchTMDB = async () => ({});' }));
+    await page.route('**/services/tmdbService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: 'export const fetchTMDB = async () => ({}); export const prefetchMovieDetails = () => {};' }));
 });
 
 for (const mode of ['page', 'dialog']) {
     test(`${mode} keeps long review typing and a middle-text edit above the keyboard`, async ({ page }) => {
         test.setTimeout(60_000);
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
+        await page.getByRole('button', { name: 'Write review' }).click();
         const textarea = page.getByRole('textbox', { name: 'Review text' });
         await expect(textarea).toBeVisible();
         await textarea.focus();
@@ -38,7 +47,7 @@ for (const mode of ['page', 'dialog']) {
         const assertCaretVisible = async (height: number, top = 24) => {
             await expect.poll(async () => page.evaluate(({ height, top }) => {
                 const rect = (window as any).__caretRect();
-                return rect.focused && rect.top >= top + 10 && rect.bottom <= height + top - 10;
+                return rect.focused && rect.unobscured && rect.top >= top + 10 && rect.bottom <= height + top - 10;
             }, { height, top })).toBe(true);
         };
         await assertCaretVisible(410);
@@ -53,5 +62,91 @@ for (const mode of ['page', 'dialog']) {
         await page.evaluate(() => (window as any).__keyboard(335, 36));
         await textarea.pressSequentially('Still visible');
         await assertCaretVisible(335, 36);
+    });
+}
+
+for (const mode of ['page', 'dialog']) {
+    test(`${mode} discards once, returns to the source, and removes the saved draft`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
+        await page.getByRole('button', { name: 'Write review' }).click();
+        await page.getByRole('textbox', { name: 'Review text' }).fill('A draft I changed my mind about.');
+        const close = page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' });
+        const editorHistoryLayer = mode === 'dialog' ? await page.evaluate(() => window.history.state?.__filmeeModalLayer) : null;
+        await close.click();
+        await page.getByRole('button', { name: 'Keep writing' }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('A draft I changed my mind about.');
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null))
+            .toBe(editorHistoryLayer);
+        await close.click();
+        await page.getByRole('button', { name: 'Discard', exact: true }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'The Last Horizon details' })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
+        expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('filmee:draft')))).toEqual([]);
+        await page.getByRole('button', { name: 'Write review' }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('');
+    });
+}
+
+for (const mode of ['page', 'dialog']) {
+    test(`${mode} reveals the empty writing field as the keyboard opens without typing or manual scrolling`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
+        await page.getByRole('button', { name: 'Write review' }).click();
+        if (mode === 'page') await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+        const textarea = page.getByRole('textbox', { name: 'Review text' });
+        await textarea.click();
+        await page.evaluate(() => (window as any).__keyboard(335, 36));
+        await expect.poll(() => textarea.evaluate(element => {
+            const caret = (window as any).__caretRect();
+            const bounds = element.getBoundingClientRect();
+            let scroll = element.parentElement!;
+            while (!/(auto|scroll)/.test(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement!;
+            const region = scroll.getBoundingClientRect();
+            const fieldFits = bounds.height <= region.height - 24;
+            return caret.focused && caret.unobscured && caret.top >= region.top + 10 && caret.bottom <= region.bottom - 10
+                && (!fieldFits || (bounds.top >= region.top + 10 && bounds.bottom <= region.bottom - 10));
+        })).toBe(true);
+        await page.screenshot({ path: `/tmp/review-focus-${mode}-${test.info().project.name}.png` });
+        // Closing the keyboard must keep the editor usable and its value intact.
+        await textarea.fill('Still writing');
+        await page.evaluate(() => (window as any).__keyboard(innerHeight));
+        await expect(textarea).toHaveValue('Still writing');
+    });
+    test(`${mode} discards edits without changing the published review`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}&edit`);
+        await page.getByRole('button', { name: 'Write review' }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('My published review.');
+        await page.getByRole('textbox', { name: 'Review text' }).fill('An unsaved edit');
+        await page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' }).click();
+        await page.getByRole('button', { name: 'Discard', exact: true }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
+        expect(await page.evaluate(() => (window as any).__reviewUpdated)).toBeUndefined();
+        await page.getByRole('button', { name: 'Write review' }).click();
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('My published review.');
+    });
+}
+
+test('directly opened review discards to Home without leaving Filmee', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/review-keyboard.html?page&direct');
+    await page.getByRole('textbox', { name: 'Review text' }).fill('Direct link draft');
+    await page.getByRole('button', { name: 'Cancel and go back' }).click();
+    await page.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Home feed' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
+});
+
+for (const mode of ['page', 'dialog']) {
+    test(`${mode} browser Back dismisses only the discard confirmation and keeps writing`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
+        await page.getByRole('button', { name: 'Write review' }).click();
+        await page.getByRole('textbox', { name: 'Review text' }).fill('Keep this draft after Back');
+        const layer = await page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null);
+        await page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' }).click();
+        await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(page.getByRole('button', { name: 'Discard', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('Keep this draft after Back');
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBe(layer);
     });
 }

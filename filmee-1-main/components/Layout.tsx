@@ -80,7 +80,7 @@ export const Layout = () => {
     const location = useLocation();
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
     const [outletVersion, setOutletVersion] = useState(0);
-    const isImmersiveReview = /^\/review\/[^/]+$/.test(location.pathname);
+    const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
     const addDetailNavigationInset = Boolean(
         showNavigation && /^(?:\/(?:movie|tv|person)\/[^/]+|\/movie\/[^/]+\/experience)$/.test(location.pathname),

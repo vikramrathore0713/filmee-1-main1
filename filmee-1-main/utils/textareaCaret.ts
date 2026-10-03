@@ -32,7 +32,7 @@ export function getTextareaCaretRect(textarea: HTMLTextAreaElement): DOMRect {
 }
 
 /** Scroll only as far as needed to keep the selection above the on-screen keyboard. */
-export function keepTextareaCaretVisible(textarea: HTMLTextAreaElement): void {
+export function keepTextareaCaretVisible(textarea: HTMLTextAreaElement, revealField = false): void {
     if (document.activeElement !== textarea || !textarea.isConnected) return;
     const padding = 12;
     const viewport = window.visualViewport;
@@ -58,7 +58,11 @@ export function keepTextareaCaretVisible(textarea: HTMLTextAreaElement): void {
             top = Math.max(top, rect.top + clip.clientTop + padding);
             bottom = Math.min(bottom, rect.top + clip.clientTop + clip.clientHeight - padding);
         }
-        parent.scrollTop += delta(getTextareaCaretRect(textarea), top, bottom);
+        const field = textarea.getBoundingClientRect();
+        // On focus/keyboard resize show the writing field, rather than leaving
+        // only its first line at the keyboard edge. Long fields follow the caret.
+        const target = revealField && field.height <= bottom - top ? field : getTextareaCaretRect(textarea);
+        parent.scrollTop += delta(target, top, bottom);
     }
     if (!/(hidden|clip)/.test(getComputedStyle(document.body).overflowY)
         && document.scrollingElement && document.scrollingElement.scrollHeight > window.innerHeight) {
