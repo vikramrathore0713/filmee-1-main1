@@ -7,6 +7,11 @@ for (const theme of ['dark', 'light']) {
             await page.goto(`/tests/e2e/fixtures/home-now-compact.html?theme=${theme}`);
             const cards = page.locator('.home-now-card');
             await expect(cards).toHaveCount(4);
+            const heading = page.getByRole('heading', { name: 'FILMEE NOW', exact: true });
+            await expect(heading).toBeVisible();
+            await expect(heading).toHaveCSS('font-size', '13.6px');
+            await expect(heading).not.toHaveCSS('text-shadow', 'none');
+            await expect(page.getByText('What the community is watching')).toHaveCount(0);
             const first = (await cards.first().boundingBox())!;
             expect(first.height).toBe(width < 640 ? 116 : 128);
             const poster = (await cards.first().locator('[data-film-poster]').boundingBox())!;
@@ -15,7 +20,16 @@ for (const theme of ['dark', 'light']) {
             const title = cards.first().locator('.home-now-card-title');
             await expect(title).toBeVisible();
             expect((await title.boundingBox())!.height).toBeLessThanOrEqual(42);
-            await expect(title).toHaveCSS('color', theme === 'light' ? 'rgb(27, 25, 32)' : 'rgb(244, 242, 248)');
+            await expect(title).toHaveCSS('color', 'rgb(255, 255, 255)');
+            const cover = cards.first().locator('img.home-now-card-cover-image');
+            await expect(cover).toHaveCSS('object-fit', 'cover');
+            await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(16 / 9, 3);
+            const coverFrame = (await cards.first().locator('.home-now-card-cover').boundingBox())!;
+            expect(coverFrame.height).toBe(first.height - 2);
+            expect(coverFrame.width).toBeCloseTo(first.width - 2, 3);
+            expect(coverFrame.x).toBeCloseTo(first.x + 1, 3);
+            expect(coverFrame.y).toBeCloseTo(first.y + 1, 3);
+            await expect(cards.first().locator('.home-now-card-rank')).toHaveCSS('background-image', 'linear-gradient(rgb(255, 255, 255) 10%, rgb(195, 192, 203) 84%)');
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
             if (width < 640) {
                 expect((await cards.nth(1).boundingBox())!.x).toBeLessThan(width);
@@ -25,6 +39,11 @@ for (const theme of ['dark', 'light']) {
             await cards.nth(2).scrollIntoViewIfNeeded();
             expect((await cards.nth(2).locator('.home-now-card-title').boundingBox())!.height).toBeLessThanOrEqual(42);
             await expect(cards.nth(2).locator('[data-film-poster] svg')).toBeVisible();
+            await expect(cards.nth(2).locator('.home-now-card-cover')).toHaveCount(0);
+            await expect(cards.nth(2).locator('.home-now-card-title')).toHaveCSS('color', theme === 'light' ? 'rgb(27, 25, 32)' : 'rgb(244, 242, 248)');
+            await cards.nth(3).scrollIntoViewIfNeeded();
+            await expect(cards.nth(3).locator('div.home-now-card-cover-image')).toHaveCSS('background-color', 'rgb(32, 29, 41)');
+            await expect(cards.nth(3).locator('.home-now-card-cover svg')).not.toBeVisible();
         }
     });
 }
@@ -38,6 +57,8 @@ test('carousel keeps genuine metadata, horizontal snapping and keyboard detail n
     await expect(cards.nth(1)).toContainText('9 Oct 2026');
     await expect(cards.nth(1)).toContainText('1,000 Interested');
     await expect(cards.nth(1)).not.toContainText('%');
+    await expect(cards.nth(1).locator('.home-now-card-title')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(cards.nth(1).locator('.home-now-card-cover-scrim')).not.toHaveCSS('background-image', 'none');
     const track = page.locator('.home-now-track');
     await track.evaluate(element => {
         const next = element.children[1] as HTMLElement;
@@ -60,6 +81,7 @@ test('compact loading placeholder preserves the feed position and respects reduc
     const before = (await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y;
     await page.getByRole('button', { name: 'Show titles' }).click();
     await expect(page.locator('.home-now-card').first()).toBeVisible();
+    expect(await page.locator('.home-now-card-cover-image').first().evaluate(image => parseFloat(getComputedStyle(image).transitionDuration))).toBeLessThanOrEqual(0.001);
     expect((await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y).toBeCloseTo(before, 0);
 });
 

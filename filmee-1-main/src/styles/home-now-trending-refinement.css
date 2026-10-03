@@ -1,5 +1,24 @@
 /* Compact ranked cards keep the community feed close while showing the next
-   title in the horizontal track. Use one small poster instead of a backdrop. */
+   title in the horizontal track. Landscape covers fill the whole card. */
+.home-now-heading {
+  min-height: 0;
+  align-items: center;
+}
+
+.home-now-heading h2.home-now-kicker {
+  margin: 0;
+  color: var(--cinema-accent, #b9a0ef);
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1.25;
+  text-shadow: 0 0 14px rgba(167, 139, 218, 0.5);
+}
+
+.light .home-now-heading h2.home-now-kicker {
+  text-shadow: 0 0 12px rgba(103, 67, 166, 0.22);
+}
+
 .home-now-card,
 .filmee-home .home-now-loading {
   display: grid;
@@ -27,7 +46,51 @@
   outline-offset: -3px;
 }
 
+.home-now-card-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-now-card-cover-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* A failed cover quietly keeps its contrast field without another film icon. */
+div.home-now-card-cover-image {
+  background: #201d29;
+}
+div.home-now-card-cover-image svg { display: none; }
+
+.home-now-card-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(15, 13, 20, 0.5), rgba(15, 13, 20, 0.38) 38%, rgba(15, 13, 20, 0.22)),
+    linear-gradient(0deg, rgba(9, 8, 13, 0.84), rgba(9, 8, 13, 0.24) 78%);
+}
+
+.home-now-card[data-has-cover="true"] .home-now-card-rank {
+  background-image: linear-gradient(180deg, #fff 10%, #c3c0cb 84%);
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+}
+.home-now-card[data-has-cover="true"] .home-now-card-title { color: #fff; }
+.home-now-card[data-has-cover="true"] .home-now-card-supporting { color: #e0dce5; }
+.home-now-card[data-has-cover="true"] .home-now-card-meta-row { color: #d9c9f9; }
+.home-now-card[data-has-cover="true"] .home-now-card-score { color: #f3dfa8; }
+.home-now-card[data-has-cover="true"] .home-now-card-interest { color: #ffab80; }
+.home-now-card[data-has-cover="true"] .home-now-card-copy { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+
 .home-now-card-rank {
+  position: relative;
+  z-index: 1;
   align-self: center;
   color: #bab9c1;
   background: linear-gradient(180deg, #f5f4f7 10%, #adabb6 84%);
@@ -48,6 +111,7 @@
 }
 
 .home-now-card-poster {
+  z-index: 1;
   width: 100%;
   border-color: var(--cinema-rule, rgba(255, 255, 255, 0.16)) !important;
   border-radius: 0.45rem;
@@ -55,6 +119,8 @@
 }
 
 .home-now-card-copy {
+  position: relative;
+  z-index: 1;
   display: block;
   min-width: 0;
 }

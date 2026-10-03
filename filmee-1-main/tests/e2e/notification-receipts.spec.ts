@@ -59,6 +59,13 @@ test.beforeEach(async ({ page }, info) => {
 });
 
 test('loaded and incoming notifications save their read status without clearing unseen unread badges', async ({ page }, info) => {
+    const title = page.getByRole('heading', { name: 'Notifications', exact: true });
+    await expect(page.locator('header')).toContainText('Notifications');
+    await expect(page.getByText('Activity', { exact: true })).toHaveCount(0);
+    const titleBounds = (await title.boundingBox())!;
+    const headerRow = (await page.locator('header > div').first().boundingBox())!;
+    expect(titleBounds.x + titleBounds.width / 2).toBeCloseTo(headerRow.x + headerRow.width / 2, 0);
+    expect(titleBounds.y + titleBounds.height / 2).toBeCloseTo(headerRow.y + headerRow.height / 2, 0);
     // Development StrictMode remounts once; both receipts must target only
     // the notification that was actually loaded for this recipient.
     await expect.poll(() => page.evaluate(() => [...new Set((window as any).__receiptFixture.attempts.map(

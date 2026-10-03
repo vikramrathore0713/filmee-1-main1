@@ -4,6 +4,7 @@ import { Clapperboard, Flame, RefreshCw, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { CarouselMovie } from './LiquidCarousel';
 import { FilmPoster } from './FilmPoster';
+import { ImageWithFallback } from './ImageWithFallback';
 import '../src/styles/home-now-trending-refinement.css';
 
 interface HomeNowStageProps {
@@ -38,10 +39,22 @@ function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
             role="listitem"
             className="home-now-card group"
             onClick={() => onOpen(movie)}
+            data-has-cover={Boolean(movie.backdrop)}
             data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
             whileTap={reduceMotion ? undefined : { scale: 0.988 }}
             aria-label={movieLabel(movie, rank)}
         >
+            {movie.backdrop && <span className="home-now-card-cover" aria-hidden="true">
+                <ImageWithFallback
+                    src={movie.backdrop}
+                    alt=""
+                    fallbackIcon="film"
+                    className="home-now-card-cover-image"
+                    loading={rank === 1 ? 'eager' : 'lazy'}
+                    sizes="(min-width: 1024px) 346px, (min-width: 469px) 384px, (max-width: 321px) 264px, 82vw"
+                />
+                <span className="home-now-card-cover-scrim" />
+            </span>}
             <span className="home-now-card-rank" aria-hidden="true">{rank}</span>
             <FilmPoster
                 src={movie.poster}
@@ -86,10 +99,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
         return (
             <section className="home-now-stage" aria-label="Loading films happening now" role="status">
                 <div className="home-now-heading">
-                    <div>
-                        <p className="home-now-kicker">FILMEE NOW</p>
-                        <h2>What the community is watching</h2>
-                    </div>
+                    <h2 className="home-now-kicker">FILMEE NOW</h2>
                 </div>
                 <span className="sr-only">Loading ranked films</span>
                 <div className="home-now-track" aria-hidden="true">
@@ -107,10 +117,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
         return (
             <section className="home-now-stage" aria-label="Films happening now">
                 <div className="home-now-heading">
-                    <div>
-                        <p className="home-now-kicker">FILMEE NOW</p>
-                        <h2>At the movies</h2>
-                    </div>
+                    <h2 className="home-now-kicker">FILMEE NOW</h2>
                 </div>
                 <div className="home-now-unavailable">
                     <Clapperboard className="h-6 w-6" aria-hidden="true" />
@@ -132,10 +139,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
     return (
         <section className="home-now-stage" aria-labelledby="filmee-now-heading">
             <div className="home-now-heading">
-                <div>
-                    <p className="home-now-kicker">FILMEE NOW</p>
-                    <h2 id="filmee-now-heading">What the community is watching</h2>
-                </div>
+                <h2 id="filmee-now-heading" className="home-now-kicker">FILMEE NOW</h2>
             </div>
 
             <div className="home-now-track" role="list" aria-label="Ranked films happening now">

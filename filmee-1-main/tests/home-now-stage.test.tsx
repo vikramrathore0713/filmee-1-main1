@@ -20,6 +20,8 @@ describe('Home trending presentation', () => {
     it.each(['ready', 'loading', 'error', 'empty'])('does not duplicate the header Experience control while the marquee is %s', (condition) => {
         render(<MemoryRouter><HomeNowStage movies={condition === 'ready' ? [film] : []} isLoading={condition === 'loading'} error={condition === 'error'} /></MemoryRouter>);
         expect(screen.queryByRole('button', { name: /Experience guide/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'FILMEE NOW', exact: true })).toBeVisible();
+        expect(screen.queryByText('What the community is watching')).not.toBeInTheDocument();
     });
 
     it('uses the same cinematic carousel card for every ranked title', () => {
