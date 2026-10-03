@@ -69,6 +69,8 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
             return;
         }
 
+        if (location.pathname === item.path) return;
+
         navigate(item.path);
     };
 
@@ -87,7 +89,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                     const Icon = item.icon;
                     const isCreate = item.path === '/compose';
                     const isActive = item.path === '/profile'
-                        ? location.pathname === '/profile' || location.pathname.startsWith('/profile/')
+                        ? location.pathname === '/profile' || location.pathname.startsWith('/profile/') || location.pathname.startsWith('/user/')
                         : location.pathname === item.path || (item.path === "/home" && location.pathname === "/");
                     const accessibleLabel = item.badge
                         ? `${item.label}, ${item.badge} unread notification${item.badge === 1 ? "" : "s"}`

@@ -35,6 +35,24 @@ describe('watched and watchlist saves', () => {
         firebase.onSnapshot.mockImplementation((_query, callback) => { callback(snapshot()); return vi.fn(); });
     });
 
+    it('distinguishes a pending initial library from a loaded empty one and reuses snapshots on return', async () => {
+        let emit!: (value: ReturnType<typeof snapshot>) => void;
+        firebase.onSnapshot.mockImplementation((_query, callback) => { emit = callback; return vi.fn(); });
+        const library = await import('../services/movieLibraryService');
+        const first = vi.fn();
+        const stop = library.subscribeToLibraryMovies('viewer', 'watchlist', first);
+        expect(first).toHaveBeenLastCalledWith([], false);
+        emit(snapshot(document('viewer_42')));
+        expect(first).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })], true);
+        stop();
+        const returned = vi.fn();
+        const stopReturned = library.subscribeToLibraryMovies('viewer', 'watchlist', returned);
+        expect(returned).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })], true);
+        emit(snapshot());
+        expect(returned).toHaveBeenLastCalledWith([], true);
+        stopReturned();
+    });
+
     it('switches status atomically without deleting the canonical record or an interest', async () => {
         firebase.getDocs.mockResolvedValue(snapshot(document('viewer_42'), document('legacy'), document('viewer_42_interest', 'interested')));
         const library = await import('../services/movieLibraryService');
@@ -97,12 +115,12 @@ describe('watched and watchlist saves', () => {
         library.subscribeToLibraryMovies('viewer', 'watched', watched);
         library.subscribeToLibraryMovies('viewer', 'watchlist', watchlist);
         const add = library.setLibraryStatus('viewer', movie, 'watchlist');
-        expect(watchlist).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })]);
+        expect(watchlist).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })], true);
         const change = library.setLibraryStatus('viewer', movie, 'watched');
-        expect(watchlist).toHaveBeenLastCalledWith([]);
-        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })]);
+        expect(watchlist).toHaveBeenLastCalledWith([], true);
+        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ movieId: '42' })], true);
         const remove = library.setLibraryStatus('viewer', movie, null);
-        expect(watched).toHaveBeenLastCalledWith([]);
+        expect(watched).toHaveBeenLastCalledWith([], true);
         await flush();
         resolveRead(snapshot());
         await flush();
@@ -126,12 +144,12 @@ describe('watched and watchlist saves', () => {
         library.subscribeToLibraryMovies('viewer', 'watched', watched);
         library.subscribeToLibraryMovies('viewer', 'watchlist', watchlist);
         const save = library.setLibraryStatus('viewer', movie, 'watched');
-        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })]);
+        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })], true);
         await expect(save).rejects.toThrow('permission denied');
-        expect(watched).toHaveBeenLastCalledWith([]);
-        expect(watchlist).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watchlist' })]);
+        expect(watched).toHaveBeenLastCalledWith([], true);
+        expect(watchlist).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watchlist' })], true);
         await library.setLibraryStatus('viewer', movie, 'watched');
-        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })]);
+        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })], true);
     });
 
     it('continues a later click after an earlier request is rejected', async () => {
@@ -156,7 +174,7 @@ describe('watched and watchlist saves', () => {
         library.subscribeToLibraryMovies('viewer', 'watched', watched);
         const save = library.setLibraryStatus('viewer', movie, 'watched');
         emit(snapshot());
-        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })]);
+        expect(watched).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })], true);
         expect(await library.getLibraryMovies('another-viewer', 'watched')).toEqual([]);
         await flush();
         resolve();
@@ -165,7 +183,7 @@ describe('watched and watchlist saves', () => {
         // The new listener must retain the saved override until it receives a snapshot.
         firebase.onSnapshot.mockImplementation(() => vi.fn());
         library.subscribeToLibraryMovies('viewer', 'watched', remounted);
-        expect(remounted).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })]);
+        expect(remounted).toHaveBeenLastCalledWith([expect.objectContaining({ status: 'watched' })], true);
     });
 
     it('prefers canonical status over stale legacy duplicates in lists', async () => {

@@ -5,6 +5,7 @@ import { Button } from '../components/ui';
 import {
     CINEPHILE_LISTS,
     getCinephileDataset,
+    readCinephileDatasetCache,
     type CinephileDataset,
     type CinephileListId,
 } from '../services/cinephileDataService';
@@ -23,24 +24,26 @@ export default function CinephileLibrary() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeId = normalizeListId(searchParams.get('list'));
-    const [dataset, setDataset] = useState<CinephileDataset | null>(null);
+    const [dataset, setDataset] = useState<CinephileDataset | null>(() => readCinephileDatasetCache(activeId) ?? null);
     const [query, setQuery] = useState('');
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => !readCinephileDatasetCache(activeId));
     const [error, setError] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
 
     useEffect(() => {
         const controller = new AbortController();
-        setDataset(null);
-        setLoading(true);
+        const cached = readCinephileDatasetCache(activeId);
+        setDataset(cached ?? null);
+        setLoading(!cached);
         setError(false);
         void getCinephileDataset(activeId, controller.signal)
-            .then(setDataset)
+            .then(value => { if (!controller.signal.aborted) setDataset(value); })
             .catch((loadError) => {
-                if (loadError?.name !== 'AbortError') setError(true);
+                if (!controller.signal.aborted) setError(true);
             })
-            .finally(() => setLoading(false));
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, [activeId]);
+    }, [activeId, retryCount]);
 
     const filteredRows = useMemo(() => {
         if (!dataset) return [];
@@ -117,7 +120,7 @@ export default function CinephileLibrary() {
                             <AlertCircle className="mx-auto h-8 w-8 text-red-500" />
                             <h3 className="mt-3 font-black">The live technical list could not be loaded</h3>
                             <p className="mx-auto mt-1 max-w-lg text-xs leading-5 text-muted-foreground">The source may be temporarily unavailable. Current Filmee movie recommendations are still available on the Experience screen.</p>
-                            <Button variant="outline" className="mt-5" onClick={() => window.location.reload()}>Retry</Button>
+                            <Button variant="outline" className="mt-5" onClick={() => setRetryCount(value => value + 1)}>Retry</Button>
                         </div>
                     ) : loading ? (
                         <div className="space-y-2 p-4 sm:p-6" aria-label="Loading cinephile data">

@@ -115,7 +115,7 @@ export default function VideosPage() {
   const [hasLoadedTrending, setHasLoadedTrending] = useState(() => readPopularWeekCache() !== undefined);
   const [error, setError] = useState<string | null>(null);
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
-  const [upcomingLoading, setUpcomingLoading] = useState(true);
+  const [upcomingLoading, setUpcomingLoading] = useState(() => readUpcomingPopularCache() === undefined);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [upcomingInterestCounts, setUpcomingInterestCounts] = useState<Record<string, number>>({});
   const [newTitles, setNewTitles] = useState<PopularWeekTitle[]>(() => readNewReleasesCache() ?? []);
@@ -146,7 +146,6 @@ export default function VideosPage() {
     } catch (loadError) {
       if (signal?.aborted) return;
       console.error("Failed to load this week's popular titles", loadError);
-      setTitles([]);
       setError("Popular titles could not be loaded right now.");
       setHasLoadedTrending(true);
     } finally {
@@ -170,7 +169,7 @@ export default function VideosPage() {
     } catch (loadError) {
       if (signal?.aborted) return;
       console.error("Failed to load upcoming movies", loadError);
-      setUpcomingTitles([]);
+      setUpcomingTitles(previous => previous ?? []);
       setUpcomingError("Upcoming movies could not be loaded right now.");
     } finally {
       if (!signal?.aborted) setUpcomingLoading(false);
@@ -201,7 +200,7 @@ export default function VideosPage() {
   const loadNewTitles = useCallback(async (signal?: AbortSignal) => {
     const cached = readNewReleasesCache();
     setNewLoading(!cached);
-    setNewTitles(cached ?? []);
+    if (cached !== undefined) setNewTitles(cached);
     setNewError(null);
     try {
       const nextTitles = await fetchNewReleases(signal);
@@ -209,7 +208,6 @@ export default function VideosPage() {
     } catch (loadError) {
       if (signal?.aborted) return;
       console.error("Failed to load new releases", loadError);
-      setNewTitles([]);
       setNewError("New releases could not be loaded right now.");
     } finally {
       if (!signal?.aborted) setNewLoading(false);
@@ -378,7 +376,7 @@ export default function VideosPage() {
           <div ref={chartHeadingRef} className="popular-chart-heading">
             <span>{filter === 'new' ? 'Last 2 weeks' : filter === 'upcoming' ? 'Next 3 months' : 'This week'}</span>
             <span className="popular-result-count" aria-live="polite" aria-atomic="true">
-              {activeLoading ? 'Loading titles…' : `${visibleTitles.length} ${visibleTitles.length === 1 ? 'title' : 'titles'}`}
+              {activeLoading ? filteredTitles.length ? 'Refreshing titles…' : 'Loading titles…' : `${visibleTitles.length} ${visibleTitles.length === 1 ? 'title' : 'titles'}`}
             </span>
           </div>
 
@@ -398,9 +396,9 @@ export default function VideosPage() {
               </div>
             )}
 
-            {!activeError && (
+            {(!activeError || filteredTitles.length > 0) && (
               <div className="popular-grid">
-                {activeLoading
+                {activeLoading && filteredTitles.length === 0
                   ? Array.from({ length: 12 }, (_, index) => <PosterSkeleton key={index} />)
                   : visibleTitles.map((item) => (
                       <PopularPoster

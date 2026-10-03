@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test('poster intent warms details once and returning to the film reuses them', async ({ page }) => {
     let catalogueRequests = 0;
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({
         contentType: 'application/javascript',
         body: `export const useAuth = () => ({user: {id: 'viewer', username: 'viewer'}, loading: false});`,
@@ -18,6 +20,7 @@ export const mockDb = {
     getUserMovies: async () => [],
     subscribeToUnreadNotificationCount: (_id, callback) => {callback(0); return () => {};},
     getUserMovieStatus: async () => null,
+    getMovieInterestState: async () => ({interested: false, count: 0}),
     getMovieReviews: async () => [],
     getUserReviewForMovie: async () => null,
 };`,
@@ -39,6 +42,7 @@ export const mockDb = {
     await open.click();
     await expect(page.getByRole('heading', {name: 'A Warm Film', exact: true})).toBeVisible();
     expect(catalogueRequests).toBe(1);
+    expect(errors).toEqual([]);
     await page.getByRole('button', {name: 'Home', exact: true}).click();
     await page.getByRole('button', {name: 'Open a film'}).click();
     await expect(page.getByRole('heading', {name: 'A Warm Film', exact: true})).toBeVisible();

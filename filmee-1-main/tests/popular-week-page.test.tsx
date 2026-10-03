@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import VideosPage from "../pages/Videos";
 import type { PopularWeekTitle } from "../services/popularWeekService";
 
-const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock, fetchNewReleasesMock, getMovieInterestCountsMock } = vi.hoisted(() => ({
+const { fetchPopularWeekMock, fetchUpcomingPopularMoviesMock, fetchNewReleasesMock, getMovieInterestCountsMock, readUpcomingCacheMock } = vi.hoisted(() => ({
+  readUpcomingCacheMock: vi.fn(),
   fetchPopularWeekMock: vi.fn(),
   fetchUpcomingPopularMoviesMock: vi.fn(),
   fetchNewReleasesMock: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("../services/newReleasesService", async (importOriginal) => ({
 
 vi.mock("../services/upcomingPopularService", () => ({
   fetchUpcomingPopularMovies: fetchUpcomingPopularMoviesMock,
-  readUpcomingPopularCache: () => undefined,
+  readUpcomingPopularCache: readUpcomingCacheMock,
 }));
 
 vi.mock("../services/popularWeekService", async (importOriginal) => {
@@ -91,6 +92,7 @@ describe("Popular week page", () => {
   beforeEach(() => {
     fetchPopularWeekMock.mockReset();
     fetchPopularWeekMock.mockResolvedValue(popularTitles);
+    readUpcomingCacheMock.mockReset();
     fetchUpcomingPopularMoviesMock.mockReset();
     fetchUpcomingPopularMoviesMock.mockResolvedValue(upcomingTitles);
     getMovieInterestCountsMock.mockReset().mockResolvedValue({ '303': 45 });
@@ -98,6 +100,24 @@ describe("Popular week page", () => {
     fetchNewReleasesMock.mockResolvedValue(newTitles);
     // Existing chart checks exercise a remembered Trending view.
     sessionStorage.setItem("filmee:view:popular:guest:filter", JSON.stringify("all"));
+  });
+
+  it('shows cached Upcoming titles immediately when returning from another page', () => {
+    sessionStorage.setItem('filmee:view:popular:guest:filter', JSON.stringify('upcoming'));
+    readUpcomingCacheMock.mockReturnValue(upcomingTitles);
+    renderPage();
+    expect(screen.getByText('Upcoming Film')).toBeVisible();
+    expect(screen.queryByText('Loading titles…')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.popular-skeleton')).toHaveLength(0);
+    expect(fetchUpcomingPopularMoviesMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the empty state for a cached empty Upcoming chart', () => {
+    sessionStorage.setItem('filmee:view:popular:guest:filter', JSON.stringify('upcoming'));
+    readUpcomingCacheMock.mockReturnValue([]);
+    renderPage();
+    expect(screen.getByRole('heading', { name: 'No upcoming movies to show' })).toBeVisible();
+    expect(screen.queryByText('Loading titles…')).not.toBeInTheDocument();
   });
 
   it("defaults a fresh visit to New releases before Trending and Upcoming, with dated movies and lazy chart loading", async () => {

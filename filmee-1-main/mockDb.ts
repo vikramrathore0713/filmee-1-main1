@@ -1592,21 +1592,24 @@ class FirebaseStorage {
     }
 
     subscribeToUserMovies(
-        userId: string, status: 'watched' | 'watchlist', callback: (movies: UserMovie[]) => void,
+        userId: string, status: 'watched' | 'watchlist', callback: (movies: UserMovie[], loaded?: boolean) => void,
         onError?: (error: Error) => void,
     ): () => void {
         let library: UserMovie[] = [];
         let reviewed: UserMovie[] = [];
+        let libraryLoaded = false;
+        let reviewsLoaded = status !== 'watched';
         const emit = () => {
             const unique = new Map<string, UserMovie>();
             [...library, ...reviewed].forEach(movie => {
                 if (!unique.has(String(movie.movieId))) unique.set(String(movie.movieId), movie);
             });
-            callback(Array.from(unique.values()));
+            callback(Array.from(unique.values()), libraryLoaded && reviewsLoaded);
         };
-        const stopLibrary = subscribeToLibraryMovies(userId, status, movies => { library = movies; emit(); }, onError);
+        const stopLibrary = subscribeToLibraryMovies(userId, status, (movies, loaded) => { library = movies; libraryLoaded = loaded; emit(); }, onError);
         const stopReviews = status === 'watched'
             ? onSnapshot(query(collection(db, 'reviews'), where('userId', '==', userId)), snapshot => {
+                reviewsLoaded = true;
                 reviewed = snapshot.docs.filter(item => !item.data().isRetweet).map(item => {
                     const review = item.data();
                     return {

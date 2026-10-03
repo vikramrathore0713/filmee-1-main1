@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const navigationMocks = vi.hoisted(() => ({
@@ -24,7 +24,8 @@ import { LiquidNavigation } from '../components/LiquidNavigation';
 
 function CurrentPath() {
     const location = useLocation();
-    return <output aria-label="Current path">{location.pathname}</output>;
+    const navigate = useNavigate();
+    return <><output aria-label="Current path">{location.pathname}</output><button onClick={() => navigate(-1)}>Back in history</button></>;
 }
 
 describe('primary navigation density', () => {
@@ -61,5 +62,18 @@ describe('primary navigation density', () => {
 
         fireEvent.click(within(navigation).getByRole('button', { name: 'Create' }));
         expect(screen.getByLabelText('Current path')).toHaveTextContent('/compose');
+    });
+
+    it('does not push duplicate history entries when reselecting the current destination', () => {
+        render(<MemoryRouter initialEntries={['/home', '/popular']} initialIndex={1}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
+        fireEvent.click(screen.getByRole('button', { name: 'Popular' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Popular' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/home');
+    });
+
+    it('highlights Profile on a profile opened by permanent user ID', () => {
+        render(<MemoryRouter initialEntries={['/user/member']}><LiquidNavigation /></MemoryRouter>);
+        expect(screen.getByRole('button', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
     });
 });

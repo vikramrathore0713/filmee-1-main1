@@ -26,6 +26,7 @@ import type {
 } from '../types/experience';
 import { buildFormatRecommendations, getScreeningCompatibilityReason } from '../utils/experienceRecommendations';
 import { fetchTMDB } from './tmdbService';
+import { fetchResource, withDeadline } from '../utils/asyncRequest';
 
 const PRESENTATIONS_COLLECTION = 'movie_presentations';
 
@@ -124,11 +125,7 @@ export function buildDcpSummary(presentation: VerifiedWeeklyPresentation): strin
 
 const getWeeklySnapshot = (): Promise<WeeklyExperienceSnapshot> => {
     if (!weeklySnapshotPromise) {
-        weeklySnapshotPromise = fetch('/experience_weekly_snapshot.json', { cache: 'no-cache' })
-            .then((response) => {
-                if (!response.ok) throw new Error(`Weekly experience snapshot unavailable: ${response.status}`);
-                return response.json();
-            })
+        weeklySnapshotPromise = fetchResource('/experience_weekly_snapshot.json', response => response.json(), { cache: 'no-cache' })
             .then((snapshot: WeeklyExperienceSnapshot) => ({
                 generatedAt: snapshot.generatedAt || '',
                 movies: Array.isArray(snapshot.movies) ? snapshot.movies : [],
@@ -149,7 +146,7 @@ export async function getWeeklyExperienceCatalog(
 ): Promise<WeeklyExperienceCatalog> {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const { weekStart, weekEnd } = getTheatricalWeek(referenceDate);
-    const snapshot = await getWeeklySnapshot();
+    const snapshot = await withDeadline(getWeeklySnapshot(), { signal });
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
     const movies: WeeklyExperienceMovie[] = snapshot.movies
@@ -177,17 +174,16 @@ export async function getWeeklyExperienceMovie(
 
 const getStaticSnapshot = (): Promise<ExperienceSnapshot> => {
     if (!snapshotPromise) {
-        snapshotPromise = fetch('/experience_snapshot.json', { cache: 'force-cache' })
-            .then((response) => {
-                if (!response.ok) throw new Error(`Experience snapshot unavailable: ${response.status}`);
-                return response.json();
-            })
+        snapshotPromise = fetchResource('/experience_snapshot.json', response => response.json(), { cache: 'force-cache' })
             .then((snapshot: ExperienceSnapshot) => ({
                 generatedAt: snapshot.generatedAt || '',
                 presentations: Array.isArray(snapshot.presentations) ? snapshot.presentations : [],
                 sourceRecords: Array.isArray(snapshot.sourceRecords) ? snapshot.sourceRecords : [],
             }))
-            .catch(() => EMPTY_SNAPSHOT);
+            .catch(() => {
+                snapshotPromise = null;
+                return EMPTY_SNAPSHOT;
+            });
     }
     return snapshotPromise;
 };

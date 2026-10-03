@@ -19,6 +19,7 @@ type Entry = {
 
 const entries = new Map<string, Entry>();
 const listeners = new Map<string, Set<() => void>>();
+const librarySnapshots = new Map<string, UserMovie[]>();
 const keyFor = (userId: string, movieId: string) => `${userId}_${movieId}`;
 const isLibraryStatus = (status: unknown): status is Exclude<LibraryStatus, null> => status === 'watched' || status === 'watchlist';
 const libraryQuery = (userId: string) => query(collection(db, 'user_movies'), where('userId', '==', userId));
@@ -138,12 +139,12 @@ export async function getLibraryMovies(userId: string, status: Exclude<LibrarySt
 }
 
 export function subscribeToLibraryMovies(
-    userId: string, status: Exclude<LibraryStatus, null>, callback: (movies: UserMovie[]) => void,
+    userId: string, status: Exclude<LibraryStatus, null>, callback: (movies: UserMovie[], loaded: boolean) => void,
     onError?: (error: Error) => void,
 ): () => void {
-    let rows: UserMovie[] = [];
-    let observed = false;
-    const emit = () => callback(selectMovies(userId, status, rows, observed));
+    let rows = librarySnapshots.get(userId) ?? [];
+    let observed = librarySnapshots.has(userId);
+    const emit = () => callback(selectMovies(userId, status, rows, observed), observed);
     const subscribers = listeners.get(userId) ?? new Set<() => void>();
     listeners.set(userId, subscribers);
     subscribers.add(emit);
@@ -151,6 +152,7 @@ export function subscribeToLibraryMovies(
     const unsubscribe = onSnapshot(libraryQuery(userId), snapshot => {
         observed = true;
         rows = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as UserMovie));
+        librarySnapshots.set(userId, rows);
         emit();
         entries.forEach((entry, key) => {
             if (entry.userId !== userId || entry.pending || entry.loading || entry.optimistic !== undefined) return;
