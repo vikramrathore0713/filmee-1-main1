@@ -1,4 +1,4 @@
-import { buildApprovalQueue, buildLeaderboard, getLeaderboardSources, LEADERBOARD_CONTEST, readLeaderboardDocuments } from '../server/leaderboard';
+import { buildApprovalQueue, buildLeaderboard, getLeaderboardSources, LEADERBOARD_CONTEST, readLeaderboardDocuments } from '../server/leaderboard.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'GET') {
