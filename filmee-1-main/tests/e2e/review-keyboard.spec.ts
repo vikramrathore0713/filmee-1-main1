@@ -96,16 +96,25 @@ for (const mode of ['page', 'dialog']) {
         const textarea = page.getByRole('textbox', { name: 'Review text' });
         await textarea.click();
         await page.evaluate(() => (window as any).__keyboard(335, 36));
-        await expect.poll(() => textarea.evaluate(element => {
+        let focusMetrics: unknown;
+        await expect.poll(async () => focusMetrics = await textarea.evaluate(element => {
             const caret = (window as any).__caretRect();
             const bounds = element.getBoundingClientRect();
             let scroll = element.parentElement!;
             while (!/(auto|scroll)/.test(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement!;
             const region = scroll.getBoundingClientRect();
-            const fieldFits = bounds.height <= region.height - 24;
-            return caret.focused && caret.unobscured && caret.top >= region.top + 10 && caret.bottom <= region.bottom - 10
-                && (!fieldFits || (bounds.top >= region.top + 10 && bounds.bottom <= region.bottom - 10));
-        })).toBe(true);
+            const top = Math.max(region.top + 10, 48);
+            const bottom = Math.min(region.bottom - 10, 359);
+            const fieldFits = bounds.height <= bottom - top;
+            // Safari rounds scroll offsets while reporting fractional rectangles.
+            return {
+                visible: caret.focused && caret.unobscured && caret.top >= top - 1 && caret.bottom <= bottom + 1
+                    && (!fieldFits || (bounds.top >= top - 1 && bounds.bottom <= bottom + 1)),
+                caret, field: { top: bounds.top, bottom: bounds.bottom }, region: { top: region.top, bottom: region.bottom },
+                viewportHeight: window.visualViewport?.height,
+                cssHeight: document.documentElement.style.getPropertyValue('--visual-viewport-height'),
+            };
+        })).toMatchObject({ visible: true }).catch(error => { console.info('Initial focus geometry', focusMetrics); throw error; });
         await page.screenshot({ path: `/tmp/review-focus-${mode}-${test.info().project.name}.png` });
         // Closing the keyboard must keep the editor usable and its value intact.
         await textarea.fill('Still writing');
