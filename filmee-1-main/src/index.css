@@ -482,6 +482,11 @@
   }
 
   @media (min-width: 40rem) {
+    .modal-viewport [data-fullscreen="true"] .tweet-detail-surface {
+      height: min(44rem, calc(var(--visual-viewport-height) - 3rem)) !important;
+      max-height: 100% !important;
+    }
+
     .modal-viewport [data-fullscreen="true"] .review-detail-surface {
       height: 92vh !important;
       max-height: 92vh !important;
@@ -514,15 +519,15 @@
   }
 
   .conversation-composer-header {
-    padding-left: max(0.75rem, env(safe-area-inset-left));
-    padding-right: max(0.75rem, env(safe-area-inset-right));
-    padding-top: max(0.625rem, env(safe-area-inset-top));
+    padding-left: max(0.75rem, var(--safe-area-left));
+    padding-right: max(0.75rem, var(--safe-area-right));
+    padding-top: max(0.625rem, var(--safe-area-top));
     padding-bottom: 0.625rem;
   }
 
   .conversation-composer-body {
-    padding-left: max(1rem, env(safe-area-inset-left));
-    padding-right: max(1rem, env(safe-area-inset-right));
+    padding-left: max(1rem, var(--safe-area-left));
+    padding-right: max(1rem, var(--safe-area-right));
   }
 
   /* A wide phone in landscape still needs the edge-to-edge composer. Only
