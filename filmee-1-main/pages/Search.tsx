@@ -4,17 +4,16 @@ import { Search as SearchIcon, Star, Calendar, Film, User, AlertCircle, RefreshC
 import { Input, Button } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { mockDb, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from "../mockDb";
-import { fetchTMDB } from "../services/tmdbService";
-import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
-import { motion } from "framer-motion";
+import { searchCatalogue, type CatalogueSearchPage } from "../services/catalogueSearch";
+import { motion, useReducedMotion } from "framer-motion";
 import { Movie } from "../types";
 import { useSessionViewState } from "../utils/useSessionViewState";
-import { withDeadline } from '../utils/asyncRequest';
 
 interface SearchViewState {
   results: Movie[];
   currentPage: number;
   totalPages: number;
+  complete: boolean;
 }
 
 function isSearchViewState(value: unknown): value is SearchViewState {
@@ -22,7 +21,7 @@ function isSearchViewState(value: unknown): value is SearchViewState {
   const view = value as SearchViewState;
   return Array.isArray(view.results) && view.results.every(item => item && typeof item.id === 'string' && typeof item.title === 'string')
     && Number.isInteger(view.currentPage) && view.currentPage > 0
-    && Number.isInteger(view.totalPages) && view.totalPages >= 0;
+    && Number.isInteger(view.totalPages) && view.totalPages >= 0 && typeof view.complete === 'boolean';
 }
 
 export default function SearchPage() {
@@ -32,53 +31,46 @@ export default function SearchPage() {
 
   const [query, setQuery] = useState(initialQuery);
   const [searchView, setSearchView] = useSessionViewState<SearchViewState>(
-    `search:${mockDb.currentUser?.id ?? 'guest'}:${initialQuery}`,
-    { results: [], currentPage: 1, totalPages: 0 },
+    `search:v2:${mockDb.currentUser?.id ?? 'guest'}:${initialQuery}`,
+    { results: [], currentPage: 1, totalPages: 0, complete: false },
     isSearchViewState,
   );
   const { results, currentPage, totalPages } = searchView;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [filter, setFilter] = useSessionViewState<'all' | 'movie' | 'tv' | 'person'>(`search:v2:${mockDb.currentUser?.id ?? 'guest'}:${initialQuery}:filter`, 'all', (value): value is 'all' | 'movie' | 'tv' | 'person' => ['all', 'movie', 'tv', 'person'].includes(String(value)));
+  const reducedMotion = useReducedMotion();
+  const visibleResults = results.filter(item => filter === 'all' || item.media_type === filter);
   const searchRequestRef = useRef(0);
-  const activeRequest = useRef<{ direct: AbortController; context: AbortController } | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     searchRequestRef.current += 1;
     setQuery(initialQuery);
     setLoading(false);
+    setRefining(false);
     setError(false);
-    if (initialQuery && !results.length) performSearch(initialQuery, 1);
+    if (initialQuery && (!results.length || !searchView.complete)) performSearch(initialQuery, 1);
     return () => {
       searchRequestRef.current += 1;
-      activeRequest.current?.direct.abort();
-      activeRequest.current?.context.abort();
+      activeRequest.current?.abort();
     };
   }, [initialQuery]);
 
   const performSearch = async (searchTerm: string, page: number) => {
     if (!searchTerm.trim()) return;
 
-    activeRequest.current?.direct.abort();
-    activeRequest.current?.context.abort();
-    const direct = new AbortController();
-    const context = new AbortController();
-    activeRequest.current = { direct, context };
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     const requestId = ++searchRequestRef.current;
-    setLoading(true);
+    const previousResults = page === 1 ? [] : results;
+    setLoading(results.length === 0 || page > 1);
+    setRefining(page === 1);
     setError(false);
-    // Person/title discovery can require several lookups. It enriches the page
-    // after the broad results arrive, without holding the first grid hostage.
-    const contextTimer = window.setTimeout(() => context.abort(), 2_000);
-    const contextual = page === 1
-      ? withDeadline(searchTitlesWithPersonContext(searchTerm, { limit: 20, signal: context.signal }), { signal: context.signal, timeoutMs: 2_000 }).catch(() => [])
-      : Promise.resolve([]);
-    const publish = (data: any, contextualResults: Awaited<typeof contextual>) => {
-      const rawResults = mergeContextualTitleResults(
-        contextualResults,
-        data.results || [],
-        Number.MAX_SAFE_INTEGER,
-      );
-
+    const publish = (data: CatalogueSearchPage, complete = false) => {
+      const rawResults = data.results;
       const mappedResults: Movie[] = rawResults
         .filter((r: any) => r.media_type === 'movie' || r.media_type === 'tv' || r.media_type === 'person')
         .map((r: any): Movie | null => {
@@ -111,7 +103,7 @@ export default function SearchPage() {
               poster: r.poster_path ? `${TMDB_IMAGE_BASE}${r.poster_path}` : "",
               backdrop: r.backdrop_path ? `${TMDB_BACKDROP_BASE}${r.backdrop_path}` : "",
               synopsis: r.overview || "No synopsis available.",
-              rating: Number((voteAverage / 2).toFixed(1)),
+              rating: voteAverage > 0 && (r.vote_count === undefined || r.vote_count > 0) ? Number((voteAverage / 2).toFixed(1)) : undefined,
               media_type: isMovie ? 'movie' as const : 'tv' as const,
               searchContext: r.search_context_person ? `With ${r.search_context_person}` : undefined,
             };
@@ -124,27 +116,29 @@ export default function SearchPage() {
 
       if (requestId !== searchRequestRef.current) return;
 
-      setSearchView(previous => ({
-        results: page === 1 ? mappedResults : [...previous.results, ...mappedResults],
-        totalPages: data.total_pages || 0,
-        currentPage: page,
-      }));
+      const seen = new Set<string>();
+      setSearchView({
+        results: [...previousResults, ...mappedResults].filter(item => {
+          const key = `${item.media_type}:${item.id}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+        totalPages: data.totalPages,
+        currentPage: data.lastPage,
+        complete,
+      });
+      if (mappedResults.length || page > 1) setLoading(false);
     };
     try {
-      const data = await fetchTMDB('/search/multi', { query: searchTerm, page: String(page) }, direct.signal);
-      if (requestId !== searchRequestRef.current) return;
-      publish(data, []);
-      setLoading(false);
-      const enrichment = await contextual;
-      if (enrichment.length && requestId === searchRequestRef.current) publish(data, enrichment);
+      const data = await searchCatalogue(searchTerm, { startPage: page, pages: page === 1 ? 3 : 1, signal: controller.signal, onResults: publish });
+      if (requestId === searchRequestRef.current) publish(data, true);
     } catch (error) {
-      if (requestId !== searchRequestRef.current) return;
+      if (requestId !== searchRequestRef.current || controller.signal.aborted) return;
       console.error("Search failed", error);
       setError(true);
     } finally {
-      window.clearTimeout(contextTimer);
-      context.abort();
-      if (requestId === searchRequestRef.current) setLoading(false);
+      if (requestId === searchRequestRef.current) { setLoading(false); setRefining(false); }
     }
   };
 
@@ -199,7 +193,7 @@ export default function SearchPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-8 sm:pt-10" aria-busy={loading}>
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-5 pb-10 pt-8 outline-none sm:px-8 sm:pt-10" aria-busy={loading}>
         <section className="mb-7 flex flex-col gap-3 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
@@ -215,6 +209,14 @@ export default function SearchPage() {
             </div>
           )}
         </section>
+
+        <p className="mb-4 text-xs leading-5 text-muted-foreground">Try a title with an actor, like “King SRK” or “Mission Impossible Tom Cruise”.</p>
+        <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter search results">
+          {([['all', 'All'], ['movie', 'Movies'], ['tv', 'Series'], ['person', 'People']] as const).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`pressable min-h-11 rounded-full border px-4 text-sm font-semibold ${filter === value ? 'border-primary/40 bg-primary/15 text-foreground' : 'border-border bg-card text-muted-foreground'}`}>{label}</button>
+          ))}
+        </div>
+        {refining && results.length > 0 && <p role="status" className="mb-4 text-xs text-muted-foreground">Finding closer matches…</p>}
 
         {error ? (
           <section className="mx-auto flex min-h-72 max-w-xl flex-col items-center justify-center rounded-xl border border-border bg-card p-8 text-center" role="alert">
@@ -248,19 +250,19 @@ export default function SearchPage() {
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-              {results.map((item, i) => (
+              {visibleResults.map((item, i) => (
                 <motion.button
                   type="button"
-                  key={`${item.media_type}-${item.id}-${i}`}
-                  initial={{ opacity: 0, y: 16 }}
+                  key={`${item.media_type}-${item.id}`}
+                  initial={reducedMotion ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(i, 12) * 0.035 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.15, delay: reducedMotion ? 0 : Math.min(i, 4) * 0.02 }}
                   onClick={() => handleItemClick(item)}
                   data-detail-path={`/${item.media_type === 'person' ? 'person' : item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
-                  className="group flex h-full min-w-0 flex-col text-left transition-transform ease-out [transition-duration:120ms] active:scale-[0.985]"
+                  className={`group flex min-w-0 text-left transition-transform ease-out [transition-duration:120ms] active:scale-[0.985] ${item.media_type === 'person' ? 'col-span-full items-center gap-4 rounded-xl border border-border bg-card p-3 sm:p-4' : 'h-full flex-col'}`}
                   aria-label={`Open ${item.title}${item.media_type === 'person' ? ' profile' : ' details'}`}
                 >
-                  <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl border border-border/70 bg-muted shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-[transform,border-color,box-shadow] duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/20 group-hover:shadow-[0_12px_30px_rgba(0,0,0,0.14)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background">
+                  <span className={`relative block overflow-hidden rounded-xl ${item.media_type === 'person' ? 'h-20 w-16 shrink-0 sm:h-24 sm:w-20' : 'aspect-[2/3] w-full'} border border-border/70 bg-muted shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-[transform,border-color,box-shadow] duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/20 group-hover:shadow-[0_12px_30px_rgba(0,0,0,0.14)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background`}>
                     {item.poster ? (
                       <img src={item.poster} alt="" className={`h-full w-full object-cover ${item.media_type === 'person' ? 'object-top' : ''}`} loading="lazy" />
                     ) : (
@@ -268,16 +270,17 @@ export default function SearchPage() {
                         {item.media_type === 'person' ? <User className="h-9 w-9" /> : <Film className="h-9 w-9" />}
                       </span>
                     )}
-                    <span className="absolute left-2.5 top-2.5 rounded-md border border-slate-400/20 bg-slate-950/85 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-50">
-                      {item.media_type === 'person' ? 'Person' : item.media_type === 'tv' ? 'Series' : 'Film'}
-                    </span>
+                    {item.media_type !== 'person' && <span className="absolute left-2.5 top-2.5 rounded-md border border-slate-400/20 bg-slate-950/85 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-50">
+                      {item.media_type === 'tv' ? 'Series' : 'Film'}
+                    </span>}
                     {item.media_type !== 'person' && typeof item.rating === 'number' && (
                       <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-md border border-slate-400/20 bg-slate-950/85 px-2 py-1 text-[10px] font-bold text-slate-50">
                         <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" aria-hidden="true" /> {item.rating}/5
                       </span>
                     )}
                   </span>
-                  <span className="relative z-10 flex min-h-20 w-full flex-col px-0.5 pb-1 pt-2.5">
+                  <span className={`relative z-10 flex w-full min-w-0 flex-col px-0.5 pb-1 ${item.media_type === 'person' ? 'gap-1' : 'min-h-20 pt-2.5'}`}>
+                    {item.media_type === 'person' && <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Person</span>}
                     <span className="line-clamp-2 text-sm font-bold leading-5 text-foreground sm:text-base">{item.title}</span>
                     {item.media_type === 'person' ? (
                       <span className="mt-1 line-clamp-1 text-xs text-muted-foreground">{item.synopsis || 'Film personality'}</span>
@@ -292,6 +295,7 @@ export default function SearchPage() {
               ))}
             </div>
 
+            {visibleResults.length === 0 && results.length > 0 && <div className="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground">No {filter === 'movie' ? 'movies' : filter === 'tv' ? 'series' : 'people'} in the loaded results. Try another filter or load more results.</div>}
             {loading && currentPage > 1 && (
               <div className="mt-10 flex items-center justify-center gap-3 text-sm font-semibold text-muted-foreground" role="status">
                 <RefreshCw className="h-5 w-5 animate-spin" /> Loading more titles

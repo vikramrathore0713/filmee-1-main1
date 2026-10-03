@@ -176,7 +176,7 @@ export function GlassHeader({
                         )}
 
                         {isSearchVisible && <form onSubmit={performSearch} className="group relative" role="search">
-                            <label htmlFor="global-search" className="sr-only">Search titles, or type at sign before a person or member</label>
+                            <label htmlFor="global-search" className="sr-only">Search titles and actors, or type at sign before a member</label>
                             <SearchIcon className="pointer-events-none absolute left-4 top-1/2 z-10 h-[1.05rem] w-[1.05rem] -translate-y-1/2 text-muted-foreground transition-[color,transform] duration-200 group-focus-within:scale-105 group-focus-within:text-foreground" />
                             <Input
                                 ref={searchInputRef}
@@ -189,8 +189,8 @@ export function GlassHeader({
                                 aria-controls={hasResults ? "global-search-suggestions" : undefined}
                                 aria-expanded={hasResults}
                                 aria-activedescendant={activeSuggestionIndex >= 0 ? `global-search-option-${activeSuggestionIndex}` : undefined}
-                                aria-label="Search titles, or type at sign before a person or member"
-                                placeholder="Search titles or @people"
+                                aria-label="Search titles and actors, or type at sign before a member"
+                                placeholder="Titles, actors or @members"
                                 className={compact
                                     ? 'h-11 w-full rounded-[8px] border-white/10 bg-white/[0.045] pl-11 pr-11 text-[13px] font-medium text-[#f4efe7] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-[#77717d] hover:border-white/15 hover:bg-white/[0.06] focus-visible:border-[#a78bda]/50 focus-visible:bg-[#141216] focus-visible:ring-[3px] focus-visible:ring-[#a78bda]/10 sm:text-sm'
                                     : 'h-11 w-full rounded-full border-border/80 bg-muted/45 pl-11 pr-11 text-[13px] font-medium text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-muted-foreground/75 hover:border-foreground/15 hover:bg-muted/60 focus-visible:border-primary/35 focus-visible:bg-surface-raised focus-visible:ring-[3px] focus-visible:ring-primary/[0.08] sm:text-sm'}
