@@ -1,7 +1,7 @@
 import type { LeaderboardApprovalQueue, LeaderboardData, LeaderboardEntry } from '../types/leaderboard';
-import { LEADERBOARD_CONTEST, LEADERBOARD_APPROVER_ID, normalizeTwitterPostUrl } from '../utils/leaderboardContest';
+import { LEADERBOARD_CONTEST, LEADERBOARD_APPROVER_ID, normalizeTwitterPostUrl } from '../utils/leaderboardContest.js';
 import { createHash } from 'node:crypto';
-export { LEADERBOARD_CONTEST } from '../utils/leaderboardContest';
+export { LEADERBOARD_CONTEST } from '../utils/leaderboardContest.js';
 
 export interface LeaderboardDocument {
     id: string;
