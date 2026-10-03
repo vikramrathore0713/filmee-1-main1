@@ -206,9 +206,9 @@ export async function createReviewShareImage({
 
     await Promise.all([
         document.fonts?.load?.('450 54px Manrope'),
-        document.fonts?.load?.('500 42px Manrope'),
+        document.fonts?.load?.('800 42px Manrope'),
         document.fonts?.load?.('600 28px Manrope'),
-        document.fonts?.load?.('700 24px Manrope'),
+        document.fonts?.load?.('700 28px Manrope'),
         document.fonts?.load?.('900 20px Manrope'),
         document.fonts?.ready,
     ].filter(Boolean));

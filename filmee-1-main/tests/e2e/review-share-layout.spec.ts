@@ -52,7 +52,12 @@ test(`a ${visualHeight}px visual viewport keeps the close button and image actio
     await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThanOrEqual(visualHeight - 32);
     const bounds = (await sheet.boundingBox())!;
     expect(bounds.y).toBeGreaterThanOrEqual(115);
-    expect(bounds.y + bounds.height).toBeLessThanOrEqual(100 + visualHeight - 15);
+    // The panel can reach its final height while its opening translation is
+    // still running. Check the settled lower edge before using the controls.
+    await expect.poll(async () => {
+        const settled = (await sheet.boundingBox())!;
+        return settled.y + settled.height;
+    }).toBeLessThanOrEqual(100 + visualHeight - 15);
     await page.getByRole('button', { name: 'Copy review link' }).click();
     await page.getByRole('button', { name: 'Close share options' }).click();
     await expect(page.getByRole('dialog', { name: 'Share review' })).toHaveCount(0);
