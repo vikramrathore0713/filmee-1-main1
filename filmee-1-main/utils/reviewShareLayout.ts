@@ -14,6 +14,7 @@ const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 const COLOR = {
     night: '#0c0b11',
     ink: '#f3f1f4',
+    emphasis: '#ffffff',
     muted: '#aaa2bb',
     violet: '#9679d2',
 } as const;
@@ -227,6 +228,16 @@ function drawTextBlock(ctx: Ctx, block: TextBlock, x: number, top: number, weigh
     block.lines.forEach((line, index) => ctx.fillText(line, x, top + block.size + index * block.lineHeight));
 }
 
+function drawMovieTitle(ctx: Ctx, block: TextBlock, x: number, top: number) {
+    ctx.save();
+    ctx.letterSpacing = '0.6px';
+    // The exported PNG captures a soft violet halo while the lettering stays white.
+    ctx.shadowColor = 'rgba(166,112,255,0.9)';
+    ctx.shadowBlur = Math.round(block.size * 0.5);
+    drawTextBlock(ctx, block, x, top, 800, COLOR.emphasis);
+    ctx.restore();
+}
+
 function drawBrand(ctx: Ctx, mark: HTMLImageElement | null, x: number, centerY: number, scale: number) {
     const markY = centerY - scale * 0.5;
     if (mark) {
@@ -249,14 +260,28 @@ function drawBrand(ctx: Ctx, mark: HTMLImageElement | null, x: number, centerY: 
     ctx.letterSpacing = '0px';
 }
 
-function drawHandle(ctx: Ctx, username: string, right: number, top: number, maxWidth: number, maxSize: number) {
+function drawHandle(ctx: Ctx, username: string, right: number, centerY: number, maxWidth: number, maxSize: number) {
     const handle = `@${username || 'filmee'}`;
-    const block = fitText(ctx, handle, maxWidth, maxSize * 2.6, maxSize, 14, 500, 1.18);
-    ctx.fillStyle = COLOR.muted;
-    ctx.font = `500 ${block.size}px ${FONT}`;
+    const paddingX = Math.round(maxSize * 0.45);
+    const paddingY = Math.round(maxSize * 0.3);
+    const block = fitText(ctx, handle, maxWidth - paddingX * 2, maxSize * 2.6, maxSize, 14, 700, 1.18);
+    ctx.save();
+    ctx.font = `700 ${block.size}px ${FONT}`;
+    const metrics = ctx.measureText(handle);
+    const textHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
+        + (block.lines.length - 1) * block.lineHeight;
+    const boxWidth = Math.max(...block.lines.map(line => ctx.measureText(line).width)) + paddingX * 2;
+    const boxHeight = textHeight + paddingY * 2;
+    const boxTop = centerY - boxHeight / 2;
+    // Keep the handle readable even when the selected artwork is pure white.
+    ctx.fillStyle = 'rgba(12,11,17,0.8)';
+    roundedRectPath(ctx, right - boxWidth, boxTop, boxWidth, boxHeight, 9);
+    ctx.fill();
+    ctx.fillStyle = COLOR.emphasis;
     ctx.textAlign = 'right';
-    block.lines.forEach((line, index) => ctx.fillText(line, right, top + block.size + index * block.lineHeight));
-    ctx.textAlign = 'left';
+    const baseline = boxTop + paddingY + metrics.actualBoundingBoxAscent;
+    block.lines.forEach((line, index) => ctx.fillText(line, right - paddingX, baseline + index * block.lineHeight));
+    ctx.restore();
 }
 
 function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
@@ -335,11 +360,14 @@ export function drawReviewShareLayout(
     const contentWidth = right - x;
     const headerCenterY = height * token.headerY;
     const brandScale = format === 'landscape' ? 44 : 50;
-    const handleSize = format === 'landscape' ? 25 : format === 'story' ? 28 : 25;
+    const handleSize = format === 'story' ? 30 : 28;
 
     const badge = verdictLabel ? measureVerdictBadge(ctx, verdictLabel, token.badgeSize) : null;
     const titleMaxHeight = format === 'landscape' ? 96 : format === 'story' ? 116 : 104;
-    const title = fitText(ctx, review.movieTitle, contentWidth, titleMaxHeight, token.titleMax, token.titleMin, 500, 1.2);
+    ctx.save();
+    ctx.letterSpacing = '0.6px';
+    const title = fitText(ctx, review.movieTitle.toUpperCase(), contentWidth, titleMaxHeight, token.titleMax, token.titleMin, 800, 1.2);
+    ctx.restore();
     const metadataRowHeight = badge?.height || token.secondary;
     const latestTitleTop = height * token.metadataBottomY - metadataRowHeight - token.tagGap - title.height;
 
@@ -374,9 +402,9 @@ export function drawReviewShareLayout(
     drawArtwork(ctx, format, artwork, reviewTop);
     drawBrand(ctx, artwork.mark, x, headerCenterY, brandScale);
     const brandWidth = brandScale * 1.34 + brandScale * 0.52 * 5.9;
-    drawHandle(ctx, review.userUsername, right, headerCenterY - handleSize * 0.8, Math.max(120, contentWidth - brandWidth - 34), handleSize);
+    drawHandle(ctx, review.userUsername, right, headerCenterY, Math.max(120, contentWidth - brandWidth - 34), handleSize);
     drawTextBlock(ctx, reviewBlock, x, reviewTop, 450, COLOR.ink);
-    drawTextBlock(ctx, title, x, titleTop, 500, COLOR.ink);
+    drawMovieTitle(ctx, title, x, titleTop);
 
     const metadataTop = titleTop + title.height + token.tagGap;
     let yearX = x;

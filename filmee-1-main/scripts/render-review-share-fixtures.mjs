@@ -72,7 +72,8 @@ try {
                 const renderedReview = quote.map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedReview !== review.text.replace(/\s/g, '')) throw new Error('Review wording changed or truncated');
                 if (texts.some(t => t.text.includes('FULL REVIEW') || t.text.includes('…'))) throw new Error('Unexpected truncation treatment');
-                if (!texts.some(t => t.text === review.movieTitle || review.movieTitle.includes(t.text))) throw new Error('Movie title missing');
+                const renderedTitle = texts.filter(t => t.weight === '800').map(t => t.text).join('').replace(/\s/g, '');
+                if (renderedTitle !== review.movieTitle.toUpperCase().replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
                 if (!texts.some(t => t.text.startsWith('@'))) throw new Error('Reviewer handle missing');
                 return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });
             }, { review, format });
