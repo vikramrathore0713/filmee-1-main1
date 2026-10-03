@@ -231,15 +231,9 @@ function drawTextBlock(ctx: Ctx, block: TextBlock, x: number, top: number, weigh
 function drawMovieTitle(ctx: Ctx, block: TextBlock, x: number, top: number) {
     ctx.save();
     ctx.letterSpacing = '0.6px';
-    ctx.font = `800 ${block.size}px ${FONT}`;
-    // Paint the light red outline behind the white fill so the letters stay crisp.
-    ctx.strokeStyle = '#ff5c64';
-    ctx.lineWidth = Math.max(1, block.size * 0.045);
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = 'rgba(255,52,68,0.85)';
-    ctx.shadowBlur = Math.round(block.size * 0.4);
-    block.lines.forEach((line, index) => ctx.strokeText(line, x, top + block.size + index * block.lineHeight));
-    ctx.shadowBlur = 0;
+    // The exported PNG captures a soft violet halo while the lettering stays white.
+    ctx.shadowColor = 'rgba(166,112,255,0.9)';
+    ctx.shadowBlur = Math.round(block.size * 0.5);
     drawTextBlock(ctx, block, x, top, 800, COLOR.emphasis);
     ctx.restore();
 }
