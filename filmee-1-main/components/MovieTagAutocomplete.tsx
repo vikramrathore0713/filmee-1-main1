@@ -24,6 +24,7 @@ export function normalizeMovieTag(title: string): string {
 export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutocompleteProps) {
     const [results, setResults] = useState<TaggableTitleResult[]>([]);
     const [loading, setLoading] = useState(false);
+    const [refining, setRefining] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState(false);
     const [retryKey, setRetryKey] = useState(0);
@@ -43,6 +44,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
         pendingMoreRef.current = false;
         if (!query || query.length < 2) {
             setLoading(false);
+            setRefining(false);
             return;
         }
 
@@ -50,19 +52,23 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
         controllerRef.current = controller;
         let active = true;
         setLoading(true);
+        setRefining(true);
         const timer = setTimeout(async () => {
             try {
-                const page = await searchTaggableTitles(query, { signal: controller.signal });
-                if (active) {
+                const publish = (page: Awaited<ReturnType<typeof searchTaggableTitles>>) => {
+                    if (!active) return;
                     setResults(page.results);
                     setPagination({ lastPage: page.lastPage, totalPages: page.totalPages });
-                }
+                    if (page.results.length) setLoading(false);
+                };
+                const page = await searchTaggableTitles(query, { signal: controller.signal, onResults: publish });
+                publish(page);
             } catch (error) {
                 if (controller.signal.aborted) return;
                 console.error("Movie search failed:", error);
                 if (active) setError(true);
             } finally {
-                if (active) setLoading(false);
+                if (active) { setLoading(false); setRefining(false); }
             }
         }, 300);
 
@@ -75,7 +81,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
 
     const loadMore = useCallback(async () => {
         const controller = controllerRef.current;
-        if (!controller || controller.signal.aborted || loading || pendingMoreRef.current || !hasMore) return;
+        if (!controller || controller.signal.aborted || loading || refining || pendingMoreRef.current || !hasMore) return;
         pendingMoreRef.current = true;
         setLoadingMore(true);
         setError(false);
@@ -99,10 +105,10 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
                 setLoadingMore(false);
             }
         }
-    }, [query, pagination.lastPage, loading, hasMore]);
+    }, [query, pagination.lastPage, loading, refining, hasMore]);
 
     useEffect(() => {
-        if (!hasMore || loading || loadingMore || error || !results.length
+        if (!hasMore || loading || refining || loadingMore || error || !results.length
             || !nextPageRef.current || !scrollRef.current || typeof IntersectionObserver === 'undefined') return;
         let active = true;
         const observer = new IntersectionObserver(entries => {
@@ -110,7 +116,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
         }, { root: scrollRef.current, rootMargin: '120px 0px' });
         observer.observe(nextPageRef.current);
         return () => { active = false; observer.disconnect(); };
-    }, [hasMore, loading, loadingMore, error, results.length, pagination.lastPage, loadMore]);
+    }, [hasMore, loading, refining, loadingMore, error, results.length, pagination.lastPage, loadMore]);
 
     const handleSelect = (result: TaggableTitleResult) => {
         const title = result.title || result.name || '';

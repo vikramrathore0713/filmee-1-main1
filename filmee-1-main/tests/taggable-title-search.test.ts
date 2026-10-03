@@ -24,7 +24,7 @@ describe('taggable title search', () => {
 
         const { results } = await searchTaggableTitles('King');
 
-        expect(results.map(result => result.id)).toEqual([1145110, 3, 4, 1, 2]);
+        expect(results.map(result => result.id)).toEqual([1145110, 3, 1, 2, 4]);
         expect(fetchTMDB.mock.calls.map(call => call[1].page)).toEqual(['1', '2', '3']);
         expect(fetchTMDB.mock.calls.every(call => call[1].include_adult === 'false')).toBe(true);
     });

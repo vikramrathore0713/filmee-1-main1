@@ -65,4 +65,24 @@ describe('contextual person and title search', () => {
             direct[1],
         ]);
     });
+
+    it.each(['King movie srk', 'King shahrukh khan', 'SRK King', "Shah Rukh Khan’s King", 'King movie of SRK'])('resolves %s through verified acting credits', async query => {
+        fetchTMDBMock.mockImplementation(async (endpoint: string, params: Record<string, string>) => {
+            if (endpoint === '/search/person') return { results: [{ id: 35742, name: 'Shah Rukh Khan', known_for_department: 'Acting' }] };
+            return { cast: [{ id: 1145110, media_type: 'movie', title: 'King' }, { id: 99, media_type: 'movie', title: 'Kingdom' }], crew: [{ id: 98, media_type: 'movie', title: 'King' }] };
+        });
+        const results = await searchTitlesWithPersonContext(query);
+        expect(results.map(result => result.id)).toEqual([1145110]);
+        expect(results[0].search_context_person).toBe('Shah Rukh Khan');
+        expect(fetchTMDBMock).toHaveBeenCalledTimes(2);
+        expect(fetchTMDBMock.mock.calls[0][1].query).toBe('Shah Rukh Khan');
+    });
+
+    it('supports another actor with accent variations and title-first word order', async () => {
+        fetchTMDBMock.mockImplementation(async (endpoint: string, params: Record<string, string>) => {
+            if (endpoint === '/search/person') return { results: [{ id: 2, name: 'Timothée Chalamet', known_for_department: 'Acting' }] };
+            return { cast: [{ id: 3, title: 'Dune', media_type: 'movie' }] };
+        });
+        expect((await searchTitlesWithPersonContext('Dune Timothee Chalamet'))[0]).toMatchObject({ id: 3, search_context_person: 'Timothée Chalamet' });
+    });
 });

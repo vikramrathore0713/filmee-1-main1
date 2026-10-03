@@ -25,7 +25,8 @@ import { mockDb, type FeedPageCursor } from "../mockDb";
 import { useAuth } from "../components/AuthProvider";
 import { fetchTMDB } from "../services/tmdbService";
 import { fetchTrendingMovies, readTrendingMoviesCache } from "../services/trendingMovieService";
-import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../services/contextualTitleSearch";
+import { searchCatalogue } from "../services/catalogueSearch";
+import { expandSearchAliases, rankSearchResults } from "../services/searchRelevance";
 import { ConversationContentType, ConversationTarget, Dialog, FeedItem, Review, User } from "../types";
 import { formatRelativeTime } from "../utils/dateUtils";
 import {
@@ -698,35 +699,32 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    setSearchResults([]);
+    setCelebritySearchResults([]);
     if (searchQuery.length > 2) {
       const handler = setTimeout(() => {
         // Check if query starts with @ for user/celebrity search
         const isPersonSearch = searchQuery.startsWith('@');
         const personSearchTerm = isPersonSearch ? searchQuery.slice(1).trim() : '';
 
-        // Search movies (always - no @ required)
+        // Titles and actors share normal search; @ additionally searches members.
         if (!isPersonSearch) {
-          Promise.all([
-            fetchTMDB("/search/movie", { query: searchQuery }),
-            searchTitlesWithPersonContext(searchQuery, { limit: 5 }).catch(() => []),
-          ])
-            .then(([data, contextualResults]) => {
-              if (!cancelled) {
-                setSearchResults(mergeContextualTitleResults(
-                  contextualResults,
-                  data.results || [],
-                  5,
-                ));
-              }
-            })
-            .catch(() => {
-              if (!cancelled) setSearchResults([]);
+          const publish = (data: { results: any[] }) => {
+            if (cancelled) return;
+            setSearchResults(data.results.filter(result => result.media_type === 'movie' || result.media_type === 'tv').slice(0, 5));
+            setCelebritySearchResults(data.results[0]?.media_type === 'person'
+              ? data.results.filter(result => result.media_type === 'person').slice(0, 3) : []);
+          };
+          void searchCatalogue(searchQuery, { signal: controller.signal, onResults: publish })
+            .then(publish).catch(() => {
+              if (!cancelled) { setSearchResults([]); setCelebritySearchResults([]); }
             });
         } else {
           setSearchResults([]);
         }
 
-        // Search users and celebrities only when @ is used
+        // Search app members when @ is used, keeping the existing people shortcut.
         if (isPersonSearch && personSearchTerm.length >= 2) {
           // Search app users
           mockDb.searchUsers(personSearchTerm)
@@ -738,20 +736,20 @@ export default function Home() {
             });
 
           // Search celebrities/people from TMDB
-          fetchTMDB("/search/person", { query: personSearchTerm })
+          fetchTMDB("/search/person", { query: expandSearchAliases(personSearchTerm), include_adult: 'false' }, controller.signal)
             .then(data => {
-              if (!cancelled) setCelebritySearchResults((data.results || []).slice(0, 5));
+              if (!cancelled) setCelebritySearchResults(rankSearchResults((data.results || []).map((person: any) => ({ ...person, media_type: 'person' })), personSearchTerm).slice(0, 5));
             })
             .catch(() => {
               if (!cancelled) setCelebritySearchResults([]);
             });
         } else {
           setUserSearchResults([]);
-          setCelebritySearchResults([]);
         }
-      }, 500);
+      }, 300);
       return () => {
         cancelled = true;
+        controller.abort();
         clearTimeout(handler);
       };
     } else {
@@ -761,6 +759,7 @@ export default function Home() {
     }
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [searchQuery]);
 

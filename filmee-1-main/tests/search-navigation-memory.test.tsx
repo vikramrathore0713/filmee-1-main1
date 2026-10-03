@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -23,7 +23,7 @@ function mount(query = 'cinema') {
 
 beforeEach(() => {
   fetchTMDB.mockReset().mockImplementation(async (_endpoint, params) => ({
-    total_pages: 3,
+    total_pages: 5,
     results: [{ id: Number(params.page), title: `${params.query} page ${params.page}`, media_type: 'movie', vote_average: 8 }],
   }));
 });
@@ -31,18 +31,18 @@ beforeEach(() => {
 it('retains additional result pages when returning to a search and separates different queries', async () => {
   const user = userEvent.setup();
   const first = mount();
-  await screen.findByText('cinema page 1');
+  await screen.findByText('cinema page 3');
+  await waitFor(() => expect(screen.getByText('3 results loaded')).toBeVisible());
   await user.click(screen.getByRole('button', { name: 'Load more results' }));
-  await screen.findByText('cinema page 2');
-  await waitFor(() => expect(screen.getByText('2 results loaded')).toBeVisible());
+  await screen.findByText('cinema page 4');
+  await waitFor(() => expect(screen.getByText('4 results loaded')).toBeVisible());
   first.unmount();
 
   const returned = mount();
-  await waitFor(() => expect(screen.getByText('cinema page 1')).toBeVisible());
-  await waitFor(() => expect(screen.getByText('cinema page 2')).toBeVisible());
-  expect(fetchTMDB).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(screen.getByText('cinema page 4')).toBeVisible());
+  expect(fetchTMDB).toHaveBeenCalledTimes(4);
   await user.click(screen.getByRole('button', { name: 'Load more results' }));
-  await screen.findByText('cinema page 3');
+  await screen.findByText('cinema page 5');
   returned.unmount();
 
   mount('another');
@@ -59,4 +59,20 @@ it('shows broad results while optional person discovery is still pending', async
   expect(screen.getByRole('button', { name: 'Load more results' })).toBeEnabled();
   view.unmount();
   expect(contextualSearch.mock.calls.at(-1)?.[1].signal.aborted).toBe(true);
+});
+
+it('ignores a slow old query after the user submits a different search', async () => {
+  let resolveFirst!: (data: unknown) => void;
+  fetchTMDB.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }));
+  const user = userEvent.setup();
+  mount('first');
+  const input = screen.getByRole('searchbox', { name: 'Search films, series, and people' });
+  await user.clear(input);
+  await user.type(input, 'new query');
+  await user.click(screen.getByRole('button', { name: 'Submit search' }));
+  await screen.findByText('new query page 3');
+  await act(async () => resolveFirst({ total_pages: 1, results: [{ id: 99, title: 'Stale result', media_type: 'movie' }] }));
+  expect(screen.queryByText('Stale result')).not.toBeInTheDocument();
+  expect(fetchTMDB.mock.calls[0][2].aborted).toBe(true);
+  await waitFor(() => expect(screen.getByText('new query page 3')).toBeVisible());
 });
