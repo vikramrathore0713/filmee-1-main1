@@ -62,7 +62,7 @@ export function ReviewComposerSurface({
     const verdictGroupName = React.useId();
     const textAreaId = `review-text-${mode}-${React.useId()}`;
     const textAreaRef = React.useRef<HTMLTextAreaElement>(null);
-    const scheduleCaretVisibility = useTextareaCaretVisibility(textAreaRef, text);
+    const { schedule: scheduleCaretVisibility, reveal: revealWritingField } = useTextareaCaretVisibility(textAreaRef, text);
     const prefersReducedMotion = useReducedMotion();
     const [isWriting, setIsWriting] = React.useState(false);
     const selectedVerdict = getReviewVerdictOption(rating);
@@ -431,7 +431,7 @@ export function ReviewComposerSurface({
                             onChange={(event) => onTextChange(event.target.value)}
                             onInput={() => { resizeTextArea(); scheduleCaretVisibility(); }}
                             onSelect={scheduleCaretVisibility}
-                            onFocus={() => { setIsWriting(true); scheduleCaretVisibility(); }}
+                            onFocus={() => { setIsWriting(true); revealWritingField(); }}
                             onBlur={() => setIsWriting(false)}
                             placeholder="What worked, what did not, and what stayed with you?"
                             aria-label="Review text"

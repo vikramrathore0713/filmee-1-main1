@@ -23,8 +23,16 @@ export function ConfirmationModal({
     cancelText = "Cancel",
     isDestructive = false
 }: ConfirmationModalProps) {
+    const pendingConfirmRef = React.useRef<(() => void) | null>(null);
+    const isOpenRef = React.useRef(isOpen);
+    isOpenRef.current = isOpen;
+    const finishConfirmation = () => {
+        const confirm = pendingConfirmRef.current;
+        pendingConfirmRef.current = null;
+        confirm?.();
+    };
     return (
-        <Modal isOpen={isOpen} onClose={onClose} className="max-w-md" ariaLabel={title}>
+        <Modal isOpen={isOpen} onClose={onClose} onAfterClose={finishConfirmation} className="max-w-md" ariaLabel={title}>
             <ModalContent className="w-full border-border bg-card text-card-foreground">
                 <div className="p-6">
                     <div className="flex items-start gap-4">
@@ -49,7 +57,10 @@ export function ConfirmationModal({
                     <button
                         type="button"
                         onClick={() => {
-                            onConfirm();
+                            // Navigation or another modal close must wait for
+                            // this confirmation's asynchronous history POP.
+                            if (!isOpenRef.current || pendingConfirmRef.current) return;
+                            pendingConfirmRef.current = onConfirm;
                             onClose();
                         }}
                         className={`min-h-11 rounded-xl px-4 text-sm font-bold text-white shadow-sm transition-[background-color,transform] active:scale-[0.97] ${isDestructive

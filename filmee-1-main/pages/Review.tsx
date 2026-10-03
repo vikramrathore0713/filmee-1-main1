@@ -303,7 +303,7 @@ export default function Review() {
                 </div>
             </header>
 
-            <main className="relative mx-auto min-h-0 w-full max-w-[72rem] flex-1 overflow-y-auto overscroll-contain px-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:pt-3 lg:pb-6 lg:pt-5">
+            <main className="relative mx-auto min-h-0 w-full max-w-[72rem] flex-1 overflow-y-auto overscroll-contain px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:pt-3 lg:pb-6 lg:pt-5">
                 <AnimatePresence initial={false}>
                     {statusNotice && (
                         <motion.div

@@ -363,6 +363,8 @@ interface ModalProps {
   ariaLabel?: string;
   manageHistory?: boolean;
   closeDisabled?: boolean;
+  /** Runs after this layer's history entry has been removed. */
+  onAfterClose?: () => void;
 }
 
 export function Modal({
@@ -375,6 +377,7 @@ export function Modal({
   ariaLabel = "Dialog",
   manageHistory = true,
   closeDisabled = false,
+  onAfterClose,
 }: ModalProps) {
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const finalScrollRestoreRef = React.useRef<(() => void) | undefined>(undefined);
@@ -382,8 +385,10 @@ export function Modal({
   const wasOpenRef = React.useRef(false);
   const onCloseRef = React.useRef(onClose);
   const closeDisabledRef = React.useRef(closeDisabled);
+  const onAfterCloseRef = React.useRef(onAfterClose);
   onCloseRef.current = onClose;
   closeDisabledRef.current = closeDisabled;
+  onAfterCloseRef.current = onAfterClose;
 
   if (isOpen && !wasOpenRef.current) {
     modalSequence += 1;
@@ -431,10 +436,16 @@ export function Modal({
       if (stackIndex >= 0) modalHistoryStack.splice(stackIndex, 1);
       const restore = unlockDocumentScroll();
       finalScrollRestoreRef.current = restore;
+      const afterClose = onAfterCloseRef.current;
       if (ownsHistoryEntry && window.history.state?.__filmeeModalLayer === layer) {
         // Internal close buttons do not know about the sentinel entry. Remove it
         // without adding another route so Android Back still targets app history.
-        removeModalHistoryEntry(restore);
+        removeModalHistoryEntry(() => {
+          restore?.();
+          afterClose?.();
+        });
+      } else {
+        afterClose?.();
       }
       // A feed card unmounts its share sheet immediately, so it has no exit
       // animation callback. Wait through layout/passive cleanup and focus.
