@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown } from "lucide-react";
+import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown, ShieldCheck } from "lucide-react";
+import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
 import { User, Dialog, UserMovie, MovieInterest, Review, Prediction, ConversationContentType, ConversationTarget } from "../types";
@@ -795,6 +796,7 @@ export default function ProfilePage() {
                                                         <Link2 className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                         Copy profile link
                                                     </button>
+                                                    {mockDb.currentUser?.id === LEADERBOARD_APPROVER_ID && <button role="menuitem" onClick={() => { setIsMenuOpen(false); navigate('/leaderboard/approval'); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted"><ShieldCheck className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />Approval</button>}
                                                 </>
                                             )}
                                             {mockDb.currentUser?.isAdmin && !isOwnProfile && (

@@ -21,6 +21,7 @@ export default function Compose() {
     const navigate = useNavigate();
     const location = useLocation();
     const dialogToEdit = (location.state as { dialogToEdit?: Dialog } | null)?.dialogToEdit ?? null;
+    const initialKind = (location.state as { composeType?: string } | null)?.composeType === 'review' ? 'review' : undefined;
 
     const closeComposer = useCallback(() => {
         navigateBackOrHome(navigate);
@@ -51,6 +52,7 @@ export default function Compose() {
                 onReviewPosted={async () => undefined}
                 dialogToEdit={dialogToEdit}
                 manageModalHistory={false}
+                initialKind={initialKind}
             />
         </main>
     );
