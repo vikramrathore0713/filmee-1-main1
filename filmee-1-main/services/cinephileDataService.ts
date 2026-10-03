@@ -1,3 +1,5 @@
+import { fetchResource, withDeadline } from '../utils/asyncRequest';
+
 export type CinephileListId =
     | 'imax-movies'
     | 'indian-imax-dmr'
@@ -93,6 +95,8 @@ export const CINEPHILE_LISTS: CinephileListDefinition[] = [
 ];
 
 const datasetCache = new Map<CinephileListId, Promise<CinephileDataset>>();
+const datasets = new Map<CinephileListId, CinephileDataset>();
+export const readCinephileDatasetCache = (id: CinephileListId) => datasets.get(id);
 
 export function parseCsv(csv: string): string[][] {
     const rows: string[][] = [];
@@ -128,28 +132,31 @@ export function parseCsv(csv: string): string[][] {
 }
 
 export async function getCinephileDataset(id: CinephileListId, signal?: AbortSignal): Promise<CinephileDataset> {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const definition = CINEPHILE_LISTS.find((item) => item.id === id);
     if (!definition) throw new Error(`Unknown cinephile list: ${id}`);
 
     if (!datasetCache.has(id)) {
-        datasetCache.set(id, fetch(definition.csvUrl, { signal, cache: 'default' }).then(async (response) => {
-            if (!response.ok) throw new Error(`Cinephile source unavailable: ${response.status}`);
-            const parsed = parseCsv(await response.text());
+        // A shared source belongs to the list, rather than its first tab/viewer.
+        datasetCache.set(id, fetchResource(definition.csvUrl, async response => ({ text: await response.text(), lastModified: response.headers.get('last-modified') }), { cache: 'default' }).then(response => {
+            const parsed = parseCsv(response.text);
             const headers = parsed[0] || [];
             const rows = parsed.slice(1).map((values) => Object.fromEntries(
                 headers.map((header, index) => [header, values[index] || '']),
             ));
-            return {
+            const dataset = {
                 definition,
                 headers,
                 rows,
-                lastModified: response.headers.get('last-modified') || undefined,
+                lastModified: response.lastModified || undefined,
             };
+            datasets.set(id, dataset);
+            return dataset;
         }).catch((error) => {
             datasetCache.delete(id);
             throw error;
         }));
     }
 
-    return datasetCache.get(id)!;
+    return withDeadline(datasetCache.get(id)!, { signal });
 }

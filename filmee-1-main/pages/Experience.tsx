@@ -106,22 +106,21 @@ export default function Experience() {
     const [catalog, setCatalog] = useState<WeeklyExperienceCatalog>({ ...initialWeek, movies: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
     const [selectedMovie, setSelectedMovie] = useState<WeeklyExperienceMovie | null>(null);
 
-    const load = () => {
+    useEffect(() => {
         const controller = new AbortController();
         setLoading(true);
         setError(false);
         void getWeeklyExperienceCatalog(controller.signal)
-            .then(setCatalog)
+            .then(data => { if (!controller.signal.aborted) setCatalog(data); })
             .catch((loadError) => {
-                if (loadError?.name !== 'AbortError') setError(true);
+                if (!controller.signal.aborted) setError(true);
             })
-            .finally(() => setLoading(false));
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    };
-
-    useEffect(load, []);
+    }, [retryCount]);
 
     return (
         <div className="min-h-dvh bg-[#08080a] text-[#f4efe7]">
@@ -160,7 +159,7 @@ export default function Experience() {
                     <section className="rounded-[16px] border border-red-400/15 bg-red-400/[0.04] px-6 py-10 text-center" role="alert">
                         <AlertCircle className="mx-auto h-7 w-7 text-red-300" />
                         <h2 className="mt-3 text-sm font-bold">Presentation details are temporarily unavailable</h2>
-                        <Button onClick={load} variant="outline" className="mt-5 gap-2 border-white/10 bg-transparent text-[#f4efe7]"><RefreshCw className="h-4 w-4" /> Retry</Button>
+                        <Button onClick={() => setRetryCount(value => value + 1)} variant="outline" className="mt-5 gap-2 border-white/10 bg-transparent text-[#f4efe7]"><RefreshCw className="h-4 w-4" /> Retry</Button>
                     </section>
                 ) : loading ? (
                     <ExperienceSkeleton />

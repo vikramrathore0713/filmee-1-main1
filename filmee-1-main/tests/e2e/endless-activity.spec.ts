@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { results: [], total_pages: 1 } }));
     await page.route('**/services/authSessionService.ts*', route => route.fulfill({
-        contentType: 'application/javascript', body: `const account = { id: 'endless-member', username: 'filmfan', displayName: 'Film fan', isProfileSetup: true, lastHomeOpenedAt: new Date().toISOString() };
+        contentType: 'application/javascript', body: `const account = { id: sessionStorage.getItem('stall-feed') ? 'stalled-member' : 'endless-member', username: 'filmfan', displayName: 'Film fan', isProfileSetup: true, lastHomeOpenedAt: new Date().toISOString() };
         export const authSessionService = { getCachedUser: () => account, subscribe: callback => { callback(account); return () => {}; } };`,
     }));
     await page.route('**/mockDb.ts*', route => route.fulfill({
@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
         export const DEFAULT_AVATAR = '/filmee-mark.svg';
         export const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
         export const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280';
-        const account = { id: 'endless-member', username: 'filmfan', displayName: 'Film fan', isProfileSetup: true, lastHomeOpenedAt: new Date().toISOString() };
+        const account = { id: sessionStorage.getItem('stall-feed') ? 'stalled-member' : 'endless-member', username: 'filmfan', displayName: 'Film fan', isProfileSetup: true, lastHomeOpenedAt: new Date().toISOString() };
         const reviews = Array.from({ length: 75 }, (_, index) => ({
             id: 'review-' + (index + 1), userId: account.id, userDisplayName: account.displayName,
             userUsername: account.username, userAvatar: DEFAULT_AVATAR,
@@ -30,10 +30,11 @@ test.beforeEach(async ({ page }) => {
         export const mockDb = {
             currentUser: account, getMe: async () => account, updateUser: async () => {},
             getUserMovies: async () => [], subscribeToNotifications: (_id, callback) => { callback(0); return () => {}; },
-            subscribeToDialogs: callback => { callback([], { cursor: null, hasMore: false }); return () => {}; },
+            subscribeToDialogs: callback => { window.resumeDialogs = () => callback([], { cursor: null, hasMore: false }); if (!sessionStorage.getItem('stall-feed')) window.resumeDialogs(); return () => {}; },
             subscribeToReviews: callback => {
                 const initial = reviews.slice(0, 30);
-                callback(initial, { cursor: { id: initial.at(-1).id, createdAt: initial.at(-1).createdAt }, hasMore: true });
+                window.resumeReviews = () => callback(initial, { cursor: { id: initial.at(-1).id, createdAt: initial.at(-1).createdAt }, hasMore: true });
+                if (!sessionStorage.getItem('stall-feed')) window.resumeReviews();
                 return () => {};
             },
             getBadgeEligibleReviewCounts: async () => ({ filmfan: 75 }),
@@ -117,4 +118,22 @@ test('profile activity reveals its next batches automatically', async ({ page })
     await posts.last().scrollIntoViewIfNeeded();
     await expect(posts).toHaveCount(43);
     await expect(page.locator('[data-activity-loader]')).toHaveCount(0);
+});
+
+
+test('a stalled cold Home feed stops loading and recovers when snapshots finally arrive', async ({ page }) => {
+    await page.evaluate(() => sessionStorage.setItem('stall-feed', 'true'));
+    await page.clock.install();
+    await page.goto('/tests/e2e/fixtures/home-review-share.html');
+    await expect(page.getByRole('status', { name: 'Loading activity' })).toBeVisible();
+    await page.clock.fastForward(12_000);
+    await expect(page.getByText("We couldn't load your cinema feed.")).toBeVisible();
+    await expect(page.getByRole('region', { name: 'From your community' }).getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+        (window as unknown as { resumeDialogs: () => void; resumeReviews: () => void }).resumeDialogs();
+        (window as unknown as { resumeReviews: () => void }).resumeReviews();
+    });
+    await expect(page.getByRole('article')).toHaveCount(20);
+    await expect(page.getByText("We couldn't load your cinema feed.")).toHaveCount(0);
+    await expect(page.getByRole('status', { name: 'Loading activity' })).toHaveCount(0);
 });

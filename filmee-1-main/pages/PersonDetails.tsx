@@ -4,7 +4,7 @@ import { ArrowLeft, Calendar, MapPin, Star, Film, Tv, AlertCircle, RefreshCw } f
 import { Badge, Button } from '../components/ui';
 import { Person } from '../types';
 import { TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE } from '../mockDb';
-import { fetchTMDB } from '../services/tmdbService';
+import { fetchTMDB, readTMDBCache } from '../services/tmdbService';
 import { navigateBackOrHome } from '../utils/navigation';
 
 interface FullPersonDetails extends Person {
@@ -16,35 +16,57 @@ interface FullPersonDetails extends Person {
         profiles: any[];
     };
 }
+const PERSON_PARAMS = { append_to_response: 'combined_credits,images' };
 
 export default function PersonDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
 
-    const [details, setDetails] = useState<FullPersonDetails | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [details, setDetails] = useState<FullPersonDetails | null>(() => readTMDBCache(`/person/${id}`, PERSON_PARAMS) ?? null);
+    const [loading, setLoading] = useState(() => !readTMDBCache(`/person/${id}`, PERSON_PARAMS));
     const [error, setError] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
 
     useEffect(() => {
+        const controller = new AbortController();
         if (id) {
-            setLoading(true);
+            const cached = readTMDBCache(`/person/${id}`, PERSON_PARAMS);
+            setDetails(cached ?? null);
+            setLoading(!cached);
             setError(false);
-            fetchTMDB(`/person/${id}`, { append_to_response: "combined_credits,images" })
+            fetchTMDB(`/person/${id}`, PERSON_PARAMS, controller.signal)
                 .then(data => {
-                    setDetails(data);
+                    if (!controller.signal.aborted) setDetails(data);
                 })
                 .catch(err => {
-                    console.error("Failed to fetch person details", err);
-                    setError(true);
+                    if (!controller.signal.aborted) {
+                        console.error("Failed to fetch person details", err);
+                        setError(!cached);
+                    }
                 })
-                .finally(() => setLoading(false));
+                .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         }
-    }, [id]);
+        return () => controller.abort();
+    }, [id, retryCount]);
 
     if (loading) {
         return (
-            <div className="flex min-h-dvh items-center justify-center bg-background" role="status" aria-label="Loading person details">
-                <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary/20 border-t-primary motion-reduce:animate-none" />
+            <div className="min-h-dvh bg-background pb-24" role="status" aria-label="Loading person details">
+                <div className="relative h-60 bg-muted/40 sm:h-72 md:h-80">
+                    <Button variant="ghost" size="icon" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)} className="absolute left-3 top-[calc(.75rem+env(safe-area-inset-top))] h-11 w-11 rounded-full">
+                        <ArrowLeft className="h-5 w-5" />
+                    </Button>
+                </div>
+                <div className="relative mx-auto -mt-24 max-w-5xl px-5 md:px-10" aria-hidden="true">
+                    <div className="flex flex-col gap-7 md:flex-row md:gap-10">
+                        <div className="aspect-[2/3] w-40 animate-pulse rounded-xl bg-muted motion-reduce:animate-none sm:w-48 md:w-56" />
+                        <div className="flex-1 space-y-4 pt-4 md:pt-36">
+                            <div className="h-9 w-2/3 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
+                            <div className="h-4 w-1/2 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
+                            <div className="h-24 animate-pulse rounded-xl bg-muted/60 motion-reduce:animate-none" />
+                        </div>
+                    </div>
+                </div>
             </div>
         );
     }
@@ -56,7 +78,7 @@ export default function PersonDetails() {
                     <span className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-destructive/10 text-destructive"><AlertCircle className="h-5 w-5" /></span>
                     <h2 className="mb-2 text-xl font-extrabold text-foreground">Unable to load details</h2>
                     <p className="mb-6 text-sm leading-6 text-muted-foreground">We couldn't connect to the movie database.</p>
-                    <Button onClick={() => window.location.reload()} className="min-h-11 gap-2 rounded-xl px-5">
+                    <Button onClick={() => setRetryCount(count => count + 1)} className="min-h-11 gap-2 rounded-xl px-5">
                         <RefreshCw className="h-4 w-4" />
                         Retry
                     </Button>
@@ -70,8 +92,8 @@ export default function PersonDetails() {
 
     if (!details) return null;
 
-    const knownFor = details?.combined_credits?.cast
-        ?.sort((a, b) => b.popularity - a.popularity)
+    const knownFor = [...(details.combined_credits?.cast ?? [])]
+        .sort((a, b) => b.popularity - a.popularity)
         .slice(0, 8) || [];
 
     // Group filmography by year

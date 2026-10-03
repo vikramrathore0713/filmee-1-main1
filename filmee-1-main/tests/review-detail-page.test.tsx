@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewDetailPage from '../pages/ReviewDetailPage';
@@ -97,5 +97,16 @@ describe('ReviewDetailPage', () => {
         expect(screen.getByRole('img', { name: 'Filmee' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     });
-});
 
+    it('ends a stalled initial read with a working retry state', async () => {
+        vi.useFakeTimers();
+        try {
+            dbMocks.getReview.mockImplementation(() => new Promise(() => {}));
+            renderPage('/review/stalled');
+            expect(screen.getByText('Loading review')).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+            expect(screen.getByRole('heading', { name: 'Review unavailable' })).toBeVisible();
+            expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+        } finally { vi.useRealTimers(); }
+    });
+});

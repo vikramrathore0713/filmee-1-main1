@@ -54,3 +54,21 @@ for (const width of [360, 393, 1440]) {
     await expect(page.getByText("Indian Premiere", { exact: true })).toHaveCount(0);
   });
 }
+
+test('Upcoming survives leaving and returning without a stuck skeleton or another request', async ({ page }) => {
+  let upcomingRequests = 0;
+  page.on('request', request => { if (request.url().includes('/api/tmdb?') && request.url().includes('primary_release_date.gte')) upcomingRequests++; });
+  await page.goto('/tests/e2e/fixtures/popular.html', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+  await expect(page.getByText('Worldwide Premiere', { exact: true })).toBeVisible();
+  const requests = upcomingRequests;
+  for (let returnTrip = 0; returnTrip < 3; returnTrip++) {
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByText('Another page')).toBeVisible();
+    await page.getByRole('button', { name: 'Popular', exact: true }).click();
+    await expect(page.getByText('Worldwide Premiere', { exact: true })).toBeVisible();
+    await expect(page.getByText('Loading titles…', { exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-testid="popular-skeleton"]')).toHaveCount(0);
+  }
+  expect(upcomingRequests).toBe(requests);
+});

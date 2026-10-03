@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CinephileLibrary from '../pages/CinephileLibrary';
@@ -44,5 +44,28 @@ describe('Cinephile Library', () => {
         expect(screen.queryAllByText('Dune: Part One')).toHaveLength(0);
         expect(screen.getAllByText('Blade Runner 2049').length).toBeGreaterThan(0);
         expect(screen.getByText('1 of 2 records')).toBeInTheDocument();
+    });
+
+    it('ignores an old list that completes after switching lists', async () => {
+        let resolveOld!: (value: unknown) => void;
+        const definition = { id: 'indian-imax-dmr', title: 'Current list', shortTitle: 'Current', description: '', category: 'Movies', sourceUrl: 'https://example.com' };
+        getDatasetMock.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+            .mockResolvedValueOnce({ definition, headers: ['Movie'], rows: [{ Movie: 'Current film' }] });
+        render(<MemoryRouter><CinephileLibrary /></MemoryRouter>);
+        fireEvent.click(screen.getByRole('button', { name: 'Indian IMAX DMR' }));
+        await screen.findAllByText('Current film');
+        expect(getDatasetMock.mock.calls[0][1].aborted).toBe(true);
+        await act(async () => resolveOld({ definition: { ...definition, title: 'Old list' }, headers: ['Movie'], rows: [{ Movie: 'Stale film' }] }));
+        expect(screen.queryByText('Stale film')).not.toBeInTheDocument();
+        expect(screen.getAllByText('Current film').length).toBeGreaterThan(0);
+    });
+
+    it('retries the current list in place after a failure', async () => {
+        const dataset = await getDatasetMock();
+        getDatasetMock.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(dataset);
+        render(<MemoryRouter><CinephileLibrary /></MemoryRouter>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+        await screen.findAllByText('Dune: Part One');
+        expect(getDatasetMock).toHaveBeenCalledTimes(2);
     });
 });

@@ -32,6 +32,7 @@ import { Logo } from "../components/Logo";
 import { ProfileInterestRail } from "../components/ProfileInterestRail";
 import { getBadgeTier } from "../utils/badgeUtils";
 import { getUserFacingError } from "../utils/userFacingError";
+import { withDeadline } from '../utils/asyncRequest';
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
 import { useSessionViewState } from "../utils/useSessionViewState";
 import {
@@ -71,6 +72,8 @@ export default function ProfilePage() {
     const [reviews, setReviews] = useState<Review[]>([]);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [movies, setMovies] = useState<UserMovie[]>([]);
+    const [moviesLoadStatus, setMoviesLoadStatus] = useState<ProfileLoadStatus>('loading');
+    const [profileError, setProfileError] = useState(false);
     const [movieInterests, setMovieInterests] = useState<MovieInterest[]>([]);
     const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
     const [badgeEligibleCount, setBadgeEligibleCount] = useState(0);
@@ -138,6 +141,7 @@ export default function ProfilePage() {
         const me = mockDb.currentUser;
         const initialUser = me && (userId ? me.id === userId : !username || me.username.toLowerCase() === username.toLowerCase()) ? me : null;
         setUser(initialUser);
+        setProfileError(false);
         setStats(cachedStats(initialUser?.id));
         setDialogs([]);
         setReviews([]);
@@ -157,14 +161,14 @@ export default function ProfilePage() {
     }, [username, userId]);
 
     const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
-        const currentUser = await mockDb.getMe();
+        const currentUser = await withDeadline(mockDb.getMe());
         if (!isCurrent()) return;
 
         const loadProfileData = async (profileUser: User) => {
             // Publish each independent result as soon as it settles. In
             // particular, a slow badge or activity query must not hold back
             // already-resolved watched/watchlist/follower aggregates.
-            const dialogsRequest = mockDb.getUserDialogs(profileUser.id, profileUser.username).then(
+            const dialogsRequest = withDeadline(mockDb.getUserDialogs(profileUser.id, profileUser.username)).then(
                 (value) => {
                     setDialogs(previous => isCurrent() ? value : previous);
                     setDialogsLoadStatus(previous => isCurrent() ? 'ready' : previous);
@@ -174,7 +178,7 @@ export default function ProfilePage() {
                     setDialogsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
                 },
             );
-            const badgeRequest = mockDb.getBadgeEligibleReviewCount(profileUser.username).then(
+            const badgeRequest = withDeadline(mockDb.getBadgeEligibleReviewCount(profileUser.username)).then(
                 (value) => {
                     setBadgeEligibleCount(previous => isCurrent() ? value : previous);
                 },
@@ -190,7 +194,7 @@ export default function ProfilePage() {
         if (!currentUser) {
             if (username || userId) {
                 // Guest viewing a public profile
-                const profileUser = userId ? await mockDb.getUser(userId) : await mockDb.getUserByUsername(username!);
+                const profileUser = await withDeadline(userId ? mockDb.getUser(userId) : mockDb.getUserByUsername(username!));
                 if (!isCurrent()) return;
                 if (!profileUser) {
                     navigate('/');
@@ -219,7 +223,7 @@ export default function ProfilePage() {
         let isOwn = true;
 
         if (username || userId) {
-            profileUser = userId ? await mockDb.getUser(userId) : await mockDb.getUserByUsername(username!);
+            profileUser = await withDeadline(userId ? mockDb.getUser(userId) : mockDb.getUserByUsername(username!));
             if (!isCurrent()) return;
             if (!profileUser) {
                 showAppToast(username ? `We could not find @${username}.` : 'This profile is no longer available.', 'error');
@@ -266,7 +270,13 @@ export default function ProfilePage() {
             && routeGeneration === profileRouteGenerationRef.current
             && loadGeneration === profileLoadGenerationRef.current;
 
-        void loadProfile(isCurrent);
+        setProfileError(false);
+        void loadProfile(isCurrent).catch(error => {
+            if (isCurrent()) {
+                console.warn('Profile could not be loaded:', error);
+                setProfileError(true);
+            }
+        });
         return () => {
             active = false;
         };
@@ -288,10 +298,17 @@ export default function ProfilePage() {
         if (!user || (activeTab !== 'watched' && activeTab !== 'watchlist')) return;
         let active = true;
         setMovies([]);
-        const unsubscribe = mockDb.subscribeToUserMovies(user.id, activeTab, m => {
-            if (active) setMovies(m);
-        }, error => console.warn(`Profile ${activeTab} is unavailable:`, error));
-        return () => { active = false; unsubscribe(); };
+        setMoviesLoadStatus('loading');
+        const timer = window.setTimeout(() => { if (active) setMoviesLoadStatus('unavailable'); }, 12_000);
+        const unsubscribe = mockDb.subscribeToUserMovies(user.id, activeTab, (m, loaded = true) => {
+            if (!active) return;
+            setMovies(m);
+            if (loaded) { window.clearTimeout(timer); setMoviesLoadStatus('ready'); }
+        }, error => {
+            console.warn(`Profile ${activeTab} is unavailable:`, error);
+            if (active) { window.clearTimeout(timer); setMoviesLoadStatus('unavailable'); }
+        });
+        return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
     }, [user, activeTab, dataVersion]);
 
     useEffect(() => {
@@ -310,19 +327,23 @@ export default function ProfilePage() {
             let active = true;
             const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
             setReviewsLoadStatus('loading');
+            const timer = window.setTimeout(() => { if (isCurrent()) setReviewsLoadStatus('unavailable'); }, 12_000);
             const unsub = mockDb.subscribeToUserReviews(user.id, (r) => {
                 if (!isCurrent()) return;
+                window.clearTimeout(timer);
                 setReviews(previous => isCurrent() ? r : previous);
                 setReviewsLoadStatus(previous => isCurrent() ? 'ready' : previous);
             }, () => {
+                window.clearTimeout(timer);
                 setReviewsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
             });
             return () => {
                 active = false;
+                window.clearTimeout(timer);
                 unsub();
             };
         }
-    }, [activeTab, user]);
+    }, [activeTab, user, dataVersion]);
 
     useEffect(() => {
         if (user && !isGuest) {
@@ -569,8 +590,14 @@ export default function ProfilePage() {
     if (!user) return (
         <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
             <div className="flex flex-col items-center gap-4">
-                <div className="h-12 w-12 animate-pulse rounded-2xl bg-gradient-to-br from-purple-500/25 to-cyan-400/25" />
-                <span className="section-eyebrow">Loading profile</span>
+                {profileError ? <>
+                    <p>Profile could not be loaded.</p>
+                    <Button onClick={() => setDataVersion(value => value + 1)}>Retry</Button>
+                    <Button variant="ghost" onClick={() => navigate('/home')}>Go to Home</Button>
+                </> : <>
+                    <div className="h-12 w-12 animate-pulse rounded-2xl bg-gradient-to-br from-purple-500/25 to-cyan-400/25 motion-reduce:animate-none" />
+                    <span className="section-eyebrow">Loading profile</span>
+                </>}
             </div>
         </div>
     );
@@ -915,6 +942,7 @@ export default function ProfilePage() {
                                                     ? 'Your reviews and Dialogs will appear shortly.'
                                                 : 'Reconnect to refresh reviews and Dialogs.'}
                                     </p>
+                                    {!activityIsLoading && !hasConfirmedNoActivity && <Button variant="outline" className="mt-4" onClick={() => setDataVersion(value => value + 1)}>Retry activity</Button>}
                                 </div>
                             ) : (
                                 <>
@@ -1078,7 +1106,18 @@ export default function ProfilePage() {
                                     </div>
                                 </motion.button>
                             ))}
-                            {movies.length === 0 && (
+                            {movies.length === 0 && moviesLoadStatus === 'loading' && (
+                                <div className="col-span-full grid grid-cols-2 gap-4" role="status" aria-label="Loading your movie library">
+                                    {[0, 1, 2, 3].map(index => <div key={index} className="aspect-[2/3] animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />)}
+                                </div>
+                            )}
+                            {moviesLoadStatus === 'unavailable' && (
+                                <div className="cinema-card col-span-full py-10 text-center">
+                                    <p className="text-muted-foreground">Your movies could not be loaded.</p>
+                                    <Button variant="outline" className="mt-4" onClick={() => setDataVersion(value => value + 1)}>Retry</Button>
+                                </div>
+                            )}
+                            {movies.length === 0 && moviesLoadStatus === 'ready' && (
                                 <div className="cinema-card col-span-full py-14 text-center">
                                     {activeTab === 'watched' ? <Check className="w-12 h-12 text-muted-foreground/20 mx-auto mb-3" /> : <Bookmark className="w-12 h-12 text-muted-foreground/20 mx-auto mb-3" />}
                                     <p className="text-muted-foreground">No movies found.</p>

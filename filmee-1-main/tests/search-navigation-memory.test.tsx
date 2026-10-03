@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const fetchTMDB = vi.hoisted(() => vi.fn());
+const { fetchTMDB, contextualSearch } = vi.hoisted(() => ({ fetchTMDB: vi.fn(), contextualSearch: vi.fn(async (_query: string, _options: { signal: AbortSignal }) => []) }));
 vi.mock('../services/tmdbService', () => ({ fetchTMDB }));
 vi.mock('../services/contextualTitleSearch', () => ({
-  searchTitlesWithPersonContext: vi.fn(async () => []),
+  searchTitlesWithPersonContext: contextualSearch,
   mergeContextualTitleResults: (_context: unknown, results: unknown) => results,
 }));
 vi.mock('../mockDb', () => ({
@@ -48,4 +48,15 @@ it('retains additional result pages when returning to a search and separates dif
   mount('another');
   expect(screen.queryByText('cinema page 2')).not.toBeInTheDocument();
   await screen.findByText('another page 1');
+});
+
+
+it('shows broad results while optional person discovery is still pending', async () => {
+  contextualSearch.mockImplementationOnce(() => new Promise(() => {}));
+  const view = mount('fast search');
+  await screen.findByText('fast search page 1');
+  expect(screen.queryByText('Searching...')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Load more results' })).toBeEnabled();
+  view.unmount();
+  expect(contextualSearch.mock.calls.at(-1)?.[1].signal.aborted).toBe(true);
 });

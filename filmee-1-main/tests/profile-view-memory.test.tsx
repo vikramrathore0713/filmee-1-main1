@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -88,4 +88,68 @@ it('opens a renamed account by permanent ID without querying the stale username'
     expect(screen.getByText('Renamed Film fan')).toBeVisible();
     expect(mockDb.getUser).toHaveBeenCalledWith('member');
     expect(mockDb.getUserByUsername).not.toHaveBeenCalled();
+});
+
+it('shows library loading until the snapshot arrives, then an honest empty state', async () => {
+    let publish!: (movies: unknown[], loaded?: boolean) => void;
+    vi.spyOn(mockDb, 'subscribeToUserMovies').mockImplementation((_id, _status, callback) => {
+        publish = callback as typeof publish;
+        publish([], false);
+        return () => {};
+    });
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(await screen.findByRole('tab', { name: 'Watched, 1' }));
+    expect(screen.getByRole('status', { name: 'Loading your movie library' })).toBeVisible();
+    expect(screen.queryByText('No movies found.')).not.toBeInTheDocument();
+    await act(async () => publish([], true));
+    expect(screen.queryByRole('status', { name: 'Loading your movie library' })).not.toBeInTheDocument();
+    expect(screen.getByText('No movies found.')).toBeVisible();
+});
+
+it('offers an in-place library retry after a subscription failure', async () => {
+    let fail!: (error: Error) => void;
+    const subscription = vi.spyOn(mockDb, 'subscribeToUserMovies').mockImplementation((_id, _status, callback, onError) => {
+        callback([], false);
+        fail = onError!;
+        return () => {};
+    });
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(await screen.findByRole('tab', { name: 'Watchlist, 0' }));
+    await act(async () => fail(new Error('offline')));
+    expect(screen.getByText('Your movies could not be loaded.')).toBeVisible();
+    subscription.mockImplementation((_id, _status, callback) => { callback([], true); return () => {}; });
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('No movies found.');
+    expect(screen.queryByText('Your movies could not be loaded.')).not.toBeInTheDocument();
+});
+
+it('shows a retry when a public profile lookup fails instead of an endless loading screen', async () => {
+    vi.spyOn(mockDb, 'getUser').mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/user/unknown']}><Routes>
+        <Route path="/user/:userId" element={<ProfilePage />} />
+    </Routes></MemoryRouter>);
+    await screen.findByText('Profile could not be loaded.');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('Renamed Film fan');
+    expect(screen.queryByText('Profile could not be loaded.')).not.toBeInTheDocument();
+});
+
+it('bounds a stalled Activity subscription and retries without leaving the profile', async () => {
+    vi.useFakeTimers();
+    try {
+        const subscription = vi.spyOn(mockDb, 'subscribeToUserReviews').mockImplementation(() => () => {});
+        renderProfile();
+        await act(async () => {});
+        expect(screen.getByText('Loading activity...')).toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+        expect(screen.getByText('Activity is unavailable right now.')).toBeVisible();
+        subscription.mockImplementation((_id, callback) => { callback(reviews); return () => {}; });
+        fireEvent.click(screen.getByRole('button', { name: 'Retry activity' }));
+        await act(async () => {});
+        expect(screen.getByText('Review 0')).toBeInTheDocument();
+        expect(screen.queryByText('Activity is unavailable right now.')).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
 });

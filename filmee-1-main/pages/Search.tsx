@@ -9,6 +9,7 @@ import { mergeContextualTitleResults, searchTitlesWithPersonContext } from "../s
 import { motion } from "framer-motion";
 import { Movie } from "../types";
 import { useSessionViewState } from "../utils/useSessionViewState";
+import { withDeadline } from '../utils/asyncRequest';
 
 interface SearchViewState {
   results: Movie[];
@@ -39,6 +40,7 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const searchRequestRef = useRef(0);
+  const activeRequest = useRef<{ direct: AbortController; context: AbortController } | null>(null);
 
   useEffect(() => {
     searchRequestRef.current += 1;
@@ -46,24 +48,31 @@ export default function SearchPage() {
     setLoading(false);
     setError(false);
     if (initialQuery && !results.length) performSearch(initialQuery, 1);
-    return () => { searchRequestRef.current += 1; };
+    return () => {
+      searchRequestRef.current += 1;
+      activeRequest.current?.direct.abort();
+      activeRequest.current?.context.abort();
+    };
   }, [initialQuery]);
 
   const performSearch = async (searchTerm: string, page: number) => {
     if (!searchTerm.trim()) return;
 
-    const requestId = page === 1 ? ++searchRequestRef.current : searchRequestRef.current;
+    activeRequest.current?.direct.abort();
+    activeRequest.current?.context.abort();
+    const direct = new AbortController();
+    const context = new AbortController();
+    activeRequest.current = { direct, context };
+    const requestId = ++searchRequestRef.current;
     setLoading(true);
     setError(false);
-    try {
-      // Keep TMDB's broad results, then enrich the first page when the query
-      // contains an exact person name plus title words.
-      const [data, contextualResults] = await Promise.all([
-        fetchTMDB("/search/multi", { query: searchTerm, page: String(page) }),
-        page === 1
-          ? searchTitlesWithPersonContext(searchTerm, { limit: 20 }).catch(() => [])
-          : Promise.resolve([]),
-      ]);
+    // Person/title discovery can require several lookups. It enriches the page
+    // after the broad results arrive, without holding the first grid hostage.
+    const contextTimer = window.setTimeout(() => context.abort(), 2_000);
+    const contextual = page === 1
+      ? withDeadline(searchTitlesWithPersonContext(searchTerm, { limit: 20, signal: context.signal }), { signal: context.signal, timeoutMs: 2_000 }).catch(() => [])
+      : Promise.resolve([]);
+    const publish = (data: any, contextualResults: Awaited<typeof contextual>) => {
       const rawResults = mergeContextualTitleResults(
         contextualResults,
         data.results || [],
@@ -120,11 +129,21 @@ export default function SearchPage() {
         totalPages: data.total_pages || 0,
         currentPage: page,
       }));
+    };
+    try {
+      const data = await fetchTMDB('/search/multi', { query: searchTerm, page: String(page) }, direct.signal);
+      if (requestId !== searchRequestRef.current) return;
+      publish(data, []);
+      setLoading(false);
+      const enrichment = await contextual;
+      if (enrichment.length && requestId === searchRequestRef.current) publish(data, enrichment);
     } catch (error) {
       if (requestId !== searchRequestRef.current) return;
       console.error("Search failed", error);
       setError(true);
     } finally {
+      window.clearTimeout(contextTimer);
+      context.abort();
       if (requestId === searchRequestRef.current) setLoading(false);
     }
   };
@@ -206,7 +225,7 @@ export default function SearchPage() {
               <RefreshCw className="h-4 w-4" /> Retry search
             </Button>
           </section>
-        ) : loading && currentPage === 1 ? (
+        ) : loading && currentPage === 1 && results.length === 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5" aria-label="Loading search results">
             {Array.from({ length: 10 }, (_, i) => (
               <div key={i} className="overflow-hidden rounded-xl border border-border bg-card">

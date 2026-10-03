@@ -526,6 +526,11 @@ export default function Home() {
     let active = true;
 
     const settleSource = (source: 'dialogs' | 'reviews', failed = false) => {
+      if (!active) return;
+      if (!failed) {
+        setError(false);
+        if (hasReceivedDialogs && hasReceivedReviews) setCanPersistFeed(true);
+      }
       if (source === 'dialogs') {
         if (dialogsSettled) return;
         dialogsSettled = true;
@@ -537,6 +542,7 @@ export default function Home() {
       if (failed) failedSources += 1;
 
       if (dialogsSettled && reviewsSettled) {
+        window.clearTimeout(initialSnapshotTimeout);
         setLoading(false);
         if (failedSources === 0 || (!hydratedCacheRef.current && failedSources < 2)) {
           setCanPersistFeed(true);
@@ -545,6 +551,11 @@ export default function Home() {
         setError(failedSources === 2 && !homeFeedStore.hasCachedData());
       }
     };
+
+    const initialSnapshotTimeout = window.setTimeout(() => {
+      settleSource('dialogs', true);
+      settleSource('reviews', true);
+    }, 12_000);
 
     const unsub1 = mockDb.subscribeToDialogs((snapshot, window) => {
       if (!active) return;
@@ -614,7 +625,7 @@ export default function Home() {
       settleSource('reviews');
     }, () => settleSource('reviews', true));
 
-    return () => { active = false; unsub1(); unsub2(); };
+    return () => { active = false; window.clearTimeout(initialSnapshotTimeout); unsub1(); unsub2(); };
   }, [feedRetryKey, feedUserId, feedViewer]);
 
   useEffect(() => {

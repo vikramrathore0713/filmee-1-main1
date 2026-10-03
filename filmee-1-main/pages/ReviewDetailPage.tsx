@@ -7,6 +7,7 @@ import { mockDb } from '../mockDb';
 import type { Review } from '../types';
 import { navigateBackOrHome } from '../utils/navigation';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
+import { withDeadline } from '../utils/asyncRequest';
 
 type LoadState = 'loading' | 'ready' | 'unavailable';
 
@@ -40,6 +41,7 @@ export default function ReviewDetailPage() {
 
     useEffect(() => {
         let cancelled = false;
+        const controller = new AbortController();
 
         if (!reviewId.trim()) {
             setReview(null);
@@ -52,7 +54,7 @@ export default function ReviewDetailPage() {
         setLoadState('loading');
         setReview(null);
 
-        void mockDb.getReview(reviewId).then((loadedReview) => {
+        void withDeadline(mockDb.getReview(reviewId), { signal: controller.signal, timeoutMs: 12_000 }).then((loadedReview) => {
             if (cancelled) return;
             if (!loadedReview) {
                 setLoadState('unavailable');
@@ -73,6 +75,7 @@ export default function ReviewDetailPage() {
 
         return () => {
             cancelled = true;
+            controller.abort();
         };
     }, [navigate, retryKey, reviewId]);
 
