@@ -20,6 +20,12 @@
       (() => {
         const root = document.documentElement;
         const themeColor = document.querySelector('meta[name="theme-color"]');
+        // Apply the saved display preference before the first paint.
+        let initialTheme = 'dark';
+        try { if (localStorage.getItem('theme') === 'light') initialTheme = 'light'; } catch {}
+        root.classList.add(initialTheme);
+        root.dataset.theme = initialTheme;
+        root.style.colorScheme = initialTheme;
         const syncThemeColor = () => {
           let savedTheme = null;
           try {
@@ -29,7 +35,7 @@
           }
           const isLight = root.classList.contains('light') ||
             (!root.classList.contains('dark') && savedTheme === 'light');
-          themeColor?.setAttribute('content', isLight ? '#f4f0e8' : '#09090b');
+          themeColor?.setAttribute('content', isLight ? '#ffffff' : '#09090b');
         };
         new MutationObserver(syncThemeColor).observe(root, {
           attributes: true,

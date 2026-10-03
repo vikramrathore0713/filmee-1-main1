@@ -3,6 +3,9 @@
 @import "./styles/home-now.css";
 @import "./styles/popular.css";
 @import "./styles/movie-interest.css";
+@import "./styles/light-theme.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --animate-film-left-slow: film-left 40s linear infinite;
@@ -70,21 +73,21 @@
     --filmee-poster-radius: 0.7rem;
     --filmee-motion-fast: 140ms;
     --filmee-motion-medium: 220ms;
-    --background: #f4f0e8;
-    --foreground: #1d1a20;
-    --card: #fffaf0;
-    --card-foreground: #1d1a20;
-    --popover: #fffaf0;
-    --popover-foreground: #1d1a20;
-    --muted: #eae3d8;
-    --muted-foreground: #716a72;
+    --background: #ffffff;
+    --foreground: #1b1920;
+    --card: #ffffff;
+    --card-foreground: #1b1920;
+    --popover: #ffffff;
+    --popover-foreground: #1b1920;
+    --muted: #f3f3f5;
+    --muted-foreground: #625d69;
     --border: rgba(35, 28, 38, 0.12);
     --primary: #6743a6;
     --primary-foreground: #ffffff;
     --accent: #8b6dc4;
     --accent-foreground: #ffffff;
-    --surface: #fffaf0;
-    --surface-raised: #fffdf7;
+    --surface: #f8f8fa;
+    --surface-raised: #ffffff;
   }
 
   .dark {
@@ -983,20 +986,20 @@
 }
 
 .home-header-action {
-  color: #aaa3ae !important;
+  color: var(--cinema-secondary, #aaa3ae) !important;
   border-color: transparent !important;
   background: transparent !important;
 }
 
 .home-header-action:hover {
   border-color: transparent !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  color: #f4efe7 !important;
+  background: var(--cinema-hover, rgba(255, 255, 255, 0.05)) !important;
+  color: var(--cinema-ink, #f4efe7) !important;
 }
 
 /* Solid cinema dock: the active line carries hierarchy without floating controls. */
 .app-shell nav[aria-label="Primary navigation"] > div {
-  background: #0a090c;
+  background: var(--cinema-dock, #0a090c);
   box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 

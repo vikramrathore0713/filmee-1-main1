@@ -34,16 +34,19 @@ export const useTheme = () => {
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { user } = useAuth();
-    const [theme, setThemeState] = useState<Theme>(getPreferredTheme);
+    const [theme, setThemeState] = useState<Theme>(() => (
+        user?.theme === 'light' || user?.theme === 'dark' ? user.theme : getPreferredTheme()
+    ));
 
     // Initialize theme from user profile or local storage
     useEffect(() => {
-        if (user?.theme) {
+        if (user?.theme === 'dark' || user?.theme === 'light') {
             setThemeState(user.theme);
+            try { localStorage.setItem('theme', user.theme); } catch { /* Session preference still applies. */ }
         } else {
             setThemeState(getPreferredTheme());
         }
-    }, [user]);
+    }, [user?.id, user?.theme]);
 
     // Update html class when theme changes
     useEffect(() => {
@@ -53,7 +56,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         root.dataset.theme = theme;
         root.style.colorScheme = theme;
 
-        const themeColor = theme === 'dark' ? '#080d18' : '#f6f7fb';
+        const themeColor = theme === 'dark' ? '#09090b' : '#ffffff';
         let themeColorTags = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
         if (themeColorTags.length === 0) {
             const themeColorTag = document.createElement('meta');

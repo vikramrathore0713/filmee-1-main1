@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const authMocks = vi.hoisted(() => ({
     useAuth: vi.fn(),
@@ -9,12 +9,13 @@ const authMocks = vi.hoisted(() => ({
 vi.mock('../components/AuthProvider', () => ({
     useAuth: authMocks.useAuth,
 }));
+vi.mock('../mockDb', () => ({ mockDb: { updateUserTheme: vi.fn().mockResolvedValue(undefined) } }));
 
 import { ThemeProvider, useTheme } from '../components/ThemeContext';
 
 function ThemeReadout() {
-    const { theme } = useTheme();
-    return <output aria-label="Resolved theme">{theme}</output>;
+    const { theme, setTheme } = useTheme();
+    return <><output aria-label="Resolved theme">{theme}</output><button onClick={() => void setTheme('light')}>Choose light</button><button onClick={() => void setTheme('dark')}>Choose dark</button></>;
 }
 
 function installDevicePreference(prefersLight: boolean) {
@@ -77,5 +78,35 @@ describe('theme preference resolution order', () => {
         expect(screen.getByLabelText('Resolved theme')).toHaveTextContent('dark');
         expect(document.documentElement).toHaveClass('dark');
         expect(matchMedia).not.toHaveBeenCalled();
+    });
+
+    it('applies saved light mode to the document and white browser chrome', () => {
+        localStorage.setItem('theme', 'light');
+        render(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        expect(document.documentElement).toHaveClass('light');
+        expect(document.documentElement.style.colorScheme).toBe('light');
+        expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
+        expect(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'default');
+    });
+
+    it('keeps the explicit choice when unrelated stale profile data refreshes', () => {
+        authMocks.useAuth.mockReturnValue({ user: { id: 'member', theme: 'dark', displayName: 'Member' } });
+        const view = render(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Choose light' }));
+        authMocks.useAuth.mockReturnValue({ user: { id: 'member', theme: 'dark', displayName: 'Updated member' } });
+        view.rerender(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        expect(screen.getByLabelText('Resolved theme')).toHaveTextContent('light');
+        expect(document.documentElement).toHaveClass('light');
+        expect(localStorage.getItem('theme')).toBe('light');
+    });
+
+    it('resolves a different account preference and persists it for the next launch', () => {
+        authMocks.useAuth.mockReturnValue({ user: { id: 'first', theme: 'light' } });
+        const view = render(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        authMocks.useAuth.mockReturnValue({ user: { id: 'second', theme: 'dark' } });
+        view.rerender(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        expect(document.documentElement).toHaveClass('dark');
+        expect(localStorage.getItem('theme')).toBe('dark');
+        expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', '#09090b');
     });
 });

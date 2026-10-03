@@ -18,8 +18,8 @@ export function HomeWatchComposer({ avatar, username, onCompose }: HomeWatchComp
                     <ImageWithFallback src={avatar} fallbackSrc={fallback} alt="" className="h-full w-full object-cover" />
                 </span>
                 <span className="min-w-0 flex-1 text-left">
-                    <span id="home-watch-prompt" className="block text-[1.05rem] font-bold tracking-[-0.025em] text-[#f4efe7]">What did you watch?</span>
-                    <span className="mt-0.5 block text-xs font-medium text-[#aaa3ae]">Find a film, leave a verdict, or start a conversation.</span>
+                    <span id="home-watch-prompt" className="block text-[1.05rem] font-bold tracking-[-0.025em] text-[color:var(--cinema-ink,#f4efe7)]">What did you watch?</span>
+                    <span className="mt-0.5 block text-xs font-medium text-[color:var(--cinema-secondary,#aaa3ae)]">Find a film, leave a verdict, or start a conversation.</span>
                 </span>
                 <span className="home-watch-add" aria-hidden="true"><Plus className="h-5 w-5" /></span>
             </button>

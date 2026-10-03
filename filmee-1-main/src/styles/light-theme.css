@@ -1,0 +1,79 @@
+/* Shared light colors for cinema pages. Dark styles keep their existing fallbacks. */
+@layer base {
+  .light {
+    --cinema-canvas: #ffffff;
+    --cinema-dock: #ffffff;
+    --cinema-card: #faf9fc;
+    --cinema-soft: #f3f3f5;
+    --cinema-ink: #1b1920;
+    --cinema-secondary: #595361;
+    --cinema-meta: #696371;
+    --cinema-accent: #6743a6;
+    --cinema-gold: #806024;
+    --cinema-bronze: #83542f;
+    --cinema-success: #176b47;
+    --cinema-danger: #ad2948;
+    --cinema-rule: rgba(36, 28, 46, 0.12);
+    --cinema-hover: rgba(103, 67, 166, 0.055);
+    --cinema-glow: rgba(103, 67, 166, 0.08);
+    --cinema-skeleton: #ecebf0;
+  }
+}
+
+/* Verdict stamps on the feed canvas need ink contrast in a white theme. */
+.light .home-film-chapter [data-verdict-variant="feed"] {
+  --feed-verdict-background: color-mix(in srgb, var(--verdict-accent) 9%, white);
+  --feed-verdict-border: color-mix(in srgb, var(--verdict-accent) 45%, var(--border));
+  --feed-verdict-color: var(--foreground);
+}
+
+.light .home-header-experience::before {
+  box-shadow: 0 0 10px 4px rgba(103, 67, 166, 0.08);
+}
+
+.light .home-header-leaderboard:focus-visible,
+.light .home-header-experience:focus-visible {
+  outline-color: var(--primary);
+}
+
+.light .popular-filter[aria-pressed="true"] > span {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.light .popular-filter[aria-pressed="true"]:active > span {
+  background: #59358f;
+  border-color: #59358f;
+}
+
+.light .popular-filter:active > span,
+.light .popular-search:focus-within,
+.light .popular-poster-button:active {
+  background: var(--muted);
+}
+
+.light .popular-skeleton-poster,
+.light .popular-skeleton-meta,
+.light .popular-skeleton-title {
+  background: var(--cinema-skeleton);
+}
+
+.light .network-status-toast {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.light .network-offline-banner {
+  background: #fff5dc;
+  color: #765212;
+}
+
+.light .pwa-update-toast,
+.light .pwa-ready-toast,
+.light .pwa-install-promotion,
+.light .network-status-toast {
+  box-shadow: 0 12px 36px rgba(36, 28, 46, 0.12);
+}
+
+.light .approval-input { font-size: 16px; }
