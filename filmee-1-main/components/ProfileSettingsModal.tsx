@@ -302,7 +302,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             type="text"
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
-                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="Your Name"
                         />
                     </div>
@@ -320,7 +320,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                     ? 'border-red-500 focus:ring-red-500/50'
                                     : usernameAvailable === true
                                         ? 'border-green-500 focus:ring-green-500/50'
-                                        : (theme === 'light' ? 'border-slate-300 focus:ring-blue-500' : 'border-slate-700 focus:ring-blue-500')
+                                        : (theme === 'light' ? 'border-slate-300 focus:ring-primary' : 'border-slate-700 focus:ring-primary')
                                     }`}
                                 placeholder="username"
                                 aria-describedby="profile-username-status"
@@ -352,7 +352,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             id="profile-bio"
                             value={bio}
                             onChange={(e) => setBio(e.target.value)}
-                            className={`w-full p-2.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[80px] resize-none ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`w-full p-2.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary min-h-[80px] resize-none ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="Tell us about yourself..."
                             maxLength={160}
                             aria-describedby="profile-bio-count"
@@ -373,7 +373,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 inputMode="url"
                                 value={instagramUrl}
                                 onChange={(event) => setInstagramUrl(event.target.value)}
-                                className={`min-h-11 w-full rounded-md border px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-700 bg-slate-800 text-slate-100'}`}
+                                className={`min-h-11 w-full rounded-md border px-3 text-base focus:outline-none focus:ring-2 focus:ring-primary ${theme === 'light' ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-700 bg-slate-800 text-slate-100'}`}
                                 placeholder="Username or Instagram URL"
                                 autoComplete="url"
                             />
@@ -389,7 +389,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 inputMode="url"
                                 value={twitterUrl}
                                 onChange={(event) => setTwitterUrl(event.target.value)}
-                                className={`min-h-11 w-full rounded-md border px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-700 bg-slate-800 text-slate-100'}`}
+                                className={`min-h-11 w-full rounded-md border px-3 text-base focus:outline-none focus:ring-2 focus:ring-primary ${theme === 'light' ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-700 bg-slate-800 text-slate-100'}`}
                                 placeholder="Username or X URL"
                                 autoComplete="url"
                             />
@@ -404,7 +404,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
+                            className={`min-h-11 w-full p-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary ${theme === 'light' ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-800 border-slate-700 text-slate-100'}`}
                             placeholder="your@email.com"
                             aria-describedby="profile-email-help"
                         />
@@ -419,7 +419,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 onClick={() => setTheme('light')}
                                 aria-pressed={theme === 'light'}
                                 className={`flex min-h-11 items-center justify-center gap-2 py-1.5 rounded-md text-xs font-medium transition-all ${theme === 'light'
-                                    ? 'bg-white text-blue-600 shadow-sm'
+                                    ? 'bg-white text-primary shadow-sm'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
                             >

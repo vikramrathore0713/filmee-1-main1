@@ -124,8 +124,8 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
                 <div className="home-now-unavailable">
                     <Clapperboard className="h-6 w-6" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
-                        <p className="font-bold text-[#f4efe7]">The marquee is updating.</p>
-                        <p className="mt-1 text-sm text-[#aaa3ae]">Your conversations are still available below.</p>
+                        <p className="font-bold text-[color:var(--cinema-ink,#f4efe7)]">The marquee is updating.</p>
+                        <p className="mt-1 text-sm text-[color:var(--cinema-secondary,#aaa3ae)]">Your conversations are still available below.</p>
                     </div>
                     {onRetry && (
                         <button type="button" onClick={onRetry} className="home-now-retry">

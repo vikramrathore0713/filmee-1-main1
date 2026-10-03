@@ -69,9 +69,9 @@ export default function LeaderboardApproval() {
     return <div className="leaderboard-page app-content-inset">
         <header className="leaderboard-header"><Link to="/profile" className="leaderboard-icon-button" aria-label="Back to profile"><ArrowLeft size={20} /></Link><span className="leaderboard-header-title"><ShieldCheck size={17} /> Approval</span><button className="leaderboard-icon-button" aria-label="Refresh approvals" onClick={() => setRetry(value => value + 1)} disabled={loading}><RefreshCw size={18} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} /></button></header>
         <main className="leaderboard-content pt-6"><span className="leaderboard-eyebrow">Contest owner · @iamharryghai</span><h1 className="mt-3 text-3xl font-bold tracking-tight">Review approvals</h1>
-            <p className="mt-3 text-xs leading-6 text-[#a99db5]">Check the Twitter post link sent to @iamharryghai. Confirm the review and the member, then approve 10 points.</p>
-            {queue && <p role="status" className="mt-5 text-xs text-[#ceb98e]">{queue.pending} pending · {queue.total} qualifying {queue.total === 1 ? 'review' : 'reviews'}</p>}
-            {loading && <p role="status" className="py-12 text-sm text-[#a99db5]">Loading approvals…</p>}
+            <p className="mt-3 text-xs leading-6 text-[color:var(--cinema-meta,#a99db5)]">Check the Twitter post link sent to @iamharryghai. Confirm the review and the member, then approve 10 points.</p>
+            {queue && <p role="status" className="mt-5 text-xs text-[color:var(--cinema-gold,#ceb98e)]">{queue.pending} pending · {queue.total} qualifying {queue.total === 1 ? 'review' : 'reviews'}</p>}
+            {loading && <p role="status" className="py-12 text-sm text-[color:var(--cinema-meta,#a99db5)]">Loading approvals…</p>}
             {error && <div className="leaderboard-error mt-6" role="alert">Approvals could not be loaded.<button onClick={() => setRetry(value => value + 1)}>Retry</button></div>}
             {queue && !queue.reviews.length && <div className="approval-empty"><ShieldCheck size={28} /><h2>No reviews to approve yet</h2><p>Only reviews published from October 31 through December 10, 2026 appear here.</p></div>}
             <div className="mt-6 space-y-4">{queue?.reviews.map(review => <ApprovalReview key={review.id} review={review} onChanged={(approved, socialPostUrl) => setQueue(previous => previous && ({

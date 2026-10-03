@@ -10,15 +10,15 @@ interface TermsModalProps {
 export function TermsModal({ isOpen, onClose }: TermsModalProps) {
     return (
         <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Terms and Conditions">
-            <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-slate-800 bg-slate-900 text-white">
+            <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-border bg-card text-foreground">
 
                 {/* Header */}
-                <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
-                    <h2 className="text-xl font-bold text-white">Terms and Conditions</h2>
+                <div className="p-4 border-b border-border flex items-center justify-between bg-muted/40">
+                    <h2 className="text-xl font-bold text-foreground">Terms and Conditions</h2>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="p-2 hover:bg-slate-800 rounded-full transition-colors text-slate-400 hover:text-white"
+                        className="p-2 hover:bg-muted rounded-full transition-colors text-muted-foreground hover:text-foreground"
                         aria-label="Close terms and conditions"
                     >
                         <X className="w-5 h-5" />
@@ -26,8 +26,8 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 text-slate-300 space-y-6 text-sm leading-relaxed">
-                    <p className="text-slate-400 text-xs">Last updated: December 2nd, 2025</p>
+                <div className="flex-1 overflow-y-auto p-6 text-foreground/80 space-y-6 text-sm leading-relaxed">
+                    <p className="text-muted-foreground text-xs">Last updated: December 2nd, 2025</p>
 
                     <p>
                         Please read these Terms and Conditions ("Terms", "Terms and Conditions") carefully before using the FILMEE mobile application (the "Service") operated by FILMEE ("us", "we", or "our").
@@ -42,7 +42,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </p>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">1. Accounts</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">1. Accounts</h3>
                         <p>
                             When you create an account with FILMEE, you must provide us with information that is accurate, complete, and current at all times. Failure to do so constitutes a breach of the Terms, which may result in immediate termination of your account on our Service.
                         </p>
@@ -55,14 +55,14 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">2. Intellectual Property</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">2. Intellectual Property</h3>
                         <p>
                             The Service and its original content (excluding Content provided by users), features, and functionality are and will remain the exclusive property of FILMEE and its licensors. The Service is protected by copyright, trademark, and other laws of both the Canada and foreign countries. Our trademarks and trade dress may not be used in connection with any product or service without the prior written consent of FILMEE.
                         </p>
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">3. Links To Other Web Sites</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">3. Links To Other Web Sites</h3>
                         <p>
                             Our Service may contain links to third-party web sites or services that are not owned or controlled by FILMEE.
                         </p>
@@ -75,7 +75,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">4. Termination</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">4. Termination</h3>
                         <p>
                             We may terminate or suspend access to our Service immediately, without prior notice or liability, for any reason whatsoever, including without limitation if you breach the Terms.
                         </p>
@@ -88,14 +88,14 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">5. Limitation of Liability</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">5. Limitation of Liability</h3>
                         <p>
                             In no event shall FILMEE, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages, including without limitation, loss of profits, data, use, goodwill, or other intangible losses, resulting from (i) your access to or use of or inability to access or use the Service; (ii) any conduct or content of any third party on the Service; (iii) any content obtained from the Service; and (iv) unauthorized access, use, or alteration of your transmissions or content, whether based on warranty, contract, tort (including negligence), or any other legal theory, whether or not we have been informed of the possibility of such damage, and even if a remedy set forth herein is found to have failed of its essential purpose.
                         </p>
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">6. Disclaimer</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">6. Disclaimer</h3>
                         <p>
                             Your use of the Service is at your sole risk. The Service is provided on an "AS IS" and "AS AVAILABLE" basis. The Service is provided without warranties of any kind, whether express or implied, including, but not limited to, implied warranties of merchantability, fitness for a particular purpose, non-infringement, or course of performance.
                         </p>
@@ -105,7 +105,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">7. Governing Law</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">7. Governing Law</h3>
                         <p>
                             These Terms shall be governed and construed in accordance with the laws of Canada, without regard to its conflict of law provisions.
                         </p>
@@ -115,7 +115,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">8. Changes</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">8. Changes</h3>
                         <p>
                             We reserve the right, at our sole discretion, to modify or replace these Terms at any time. If a revision is material we will try to provide at least 30 days notice prior to any new terms taking effect. What constitutes a material change will be determined at our sole discretion.
                         </p>
@@ -125,7 +125,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">9. Contact Us</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">9. Contact Us</h3>
                         <p>
                             If you have any questions about these Terms, please contact us:
                         </p>
@@ -136,12 +136,12 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-slate-800 bg-slate-900/50 flex justify-end">
+                <div className="p-4 border-t border-border bg-muted/40 flex justify-end">
                     <Button
                         type="button"
                         onClick={onClose}
                         variant="outline"
-                        className="border-slate-700 bg-slate-800 text-white hover:bg-slate-700 font-bold rounded-full px-8"
+                        className="border-border bg-muted text-foreground hover:bg-muted/75 font-bold rounded-full px-8"
                     >
                         Back to Sign Up
                     </Button>

@@ -177,8 +177,8 @@
   width: 2.75rem;
   height: 2.75rem;
   padding: 0.19rem;
-  border-color: rgba(255, 255, 255, 0.11);
-  background: rgba(255, 255, 255, 0.035);
+  border-color: var(--cinema-rule, rgba(255, 255, 255, 0.11));
+  background: var(--cinema-hover, rgba(255, 255, 255, 0.035));
 }
 
 .home-film-chapter .home-chapter-avatar img {

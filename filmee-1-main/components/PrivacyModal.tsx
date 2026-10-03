@@ -10,15 +10,15 @@ interface PrivacyModalProps {
 export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
     return (
         <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Privacy Policy">
-            <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-slate-800 bg-slate-900 text-white">
+            <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-border bg-card text-foreground">
 
                 {/* Header */}
-                <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
-                    <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
+                <div className="p-4 border-b border-border flex items-center justify-between bg-muted/40">
+                    <h2 className="text-xl font-bold text-foreground">Privacy Policy</h2>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="p-2 hover:bg-slate-800 rounded-full transition-colors text-slate-400 hover:text-white"
+                        className="p-2 hover:bg-muted rounded-full transition-colors text-muted-foreground hover:text-foreground"
                         aria-label="Close privacy policy"
                     >
                         <X className="w-5 h-5" />
@@ -26,8 +26,8 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 text-slate-300 space-y-6 text-sm leading-relaxed">
-                    <p className="text-slate-400 text-xs">Last updated: December 2nd, 2025</p>
+                <div className="flex-1 overflow-y-auto p-6 text-foreground/80 space-y-6 text-sm leading-relaxed">
+                    <p className="text-muted-foreground text-xs">Last updated: December 2nd, 2025</p>
 
                     <p>
                         FILMEE operates the FILMEE mobile application (the "Service").
@@ -42,11 +42,11 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </p>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">1. Information Collection And Use</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">1. Information Collection And Use</h3>
                         <p>
                             We collect several different types of information for various purposes to provide and improve our Service to you.
                         </p>
-                        <h4 className="text-white font-medium mt-4 mb-2">Types of Data Collected</h4>
+                        <h4 className="text-foreground font-medium mt-4 mb-2">Types of Data Collected</h4>
                         <h5 className="text-slate-200 font-medium mt-2 mb-1">Personal Data</h5>
                         <p>
                             While using our Service, we may ask you to provide us with certain personally identifiable information that can be used to contact or identify you ("Personal Data"). Personally identifiable information may include, but is not limited to:
@@ -64,7 +64,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">2. Use of Data</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">2. Use of Data</h3>
                         <p>FILMEE uses the collected data for various purposes:</p>
                         <ul className="list-disc pl-5 mt-2 space-y-1">
                             <li>To provide and maintain the Service</li>
@@ -78,7 +78,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">3. Transfer Of Data</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">3. Transfer Of Data</h3>
                         <p>
                             Your information, including Personal Data, may be transferred to — and maintained on — computers located outside of your state, province, country, or other governmental jurisdiction where the data protection laws may differ than those from your jurisdiction.
                         </p>
@@ -94,8 +94,8 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">4. Disclosure Of Data</h3>
-                        <h4 className="text-white font-medium mt-2 mb-2">Legal Requirements</h4>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">4. Disclosure Of Data</h3>
+                        <h4 className="text-foreground font-medium mt-2 mb-2">Legal Requirements</h4>
                         <p>
                             FILMEE may disclose your Personal Data in the good faith belief that such action is necessary to:
                         </p>
@@ -109,14 +109,14 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">5. Security Of Data</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">5. Security Of Data</h3>
                         <p>
                             The security of your data is important to us, but remember that no method of transmission over the Internet, or method of electronic storage is 100% secure. While we strive to use commercially acceptable means to protect your Personal Data, we cannot guarantee its absolute security.
                         </p>
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">6. Service Providers</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">6. Service Providers</h3>
                         <p>
                             We may employ third party companies and individuals to facilitate our Service ("Service Providers"), to provide the Service on our behalf, to perform Service-related services or to assist us in analyzing how our Service is used.
                         </p>
@@ -126,7 +126,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">7. Links To Other Sites</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">7. Links To Other Sites</h3>
                         <p>
                             Our Service may contain links to other sites that are not operated by us. If you click on a third party link, you will be directed to that third party's site. We strongly advise you to review the Privacy Policy of every site you visit.
                         </p>
@@ -136,7 +136,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">8. Children's Privacy</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">8. Children's Privacy</h3>
                         <p>
                             Our Service does not address anyone under the age of 13 ("Children").
                         </p>
@@ -146,7 +146,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">9. Changes To This Privacy Policy</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">9. Changes To This Privacy Policy</h3>
                         <p>
                             We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page.
                         </p>
@@ -159,7 +159,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
 
                     <section>
-                        <h3 className="text-white font-semibold text-lg mb-2">10. Contact Us</h3>
+                        <h3 className="text-foreground font-semibold text-lg mb-2">10. Contact Us</h3>
                         <p>
                             If you have any questions about this Privacy Policy, please contact us:
                         </p>
@@ -170,12 +170,12 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-slate-800 bg-slate-900/50 flex justify-end">
+                <div className="p-4 border-t border-border bg-muted/40 flex justify-end">
                     <Button
                         type="button"
                         onClick={onClose}
                         variant="outline"
-                        className="border-slate-700 bg-slate-800 text-white hover:bg-slate-700 font-bold rounded-full px-8"
+                        className="border-border bg-muted text-foreground hover:bg-muted/75 font-bold rounded-full px-8"
                     >
                         Back to Sign Up
                     </Button>

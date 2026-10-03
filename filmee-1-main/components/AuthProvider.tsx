@@ -16,10 +16,10 @@ export const useAuth = () => useContext(AuthContext);
 
 function AuthLoadingScreen() {
   return (
-    <div className="dark grid min-h-dvh place-items-center bg-[#080d18] px-6 text-white" role="status" aria-live="polite">
+    <div className="grid min-h-dvh place-items-center bg-background px-6 text-foreground" role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-5">
-        <Logo size="h-11" showTagline className="text-base text-white" />
-        <div className="flex items-center gap-3 text-sm font-semibold text-slate-400">
+        <Logo size="h-11" showTagline className="text-base text-foreground" />
+        <div className="flex items-center gap-3 text-sm font-semibold text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
           Checking your session
         </div>

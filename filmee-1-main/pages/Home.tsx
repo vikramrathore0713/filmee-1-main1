@@ -977,7 +977,7 @@ export default function Home() {
         <button
           type="button"
           onClick={() => revealLatestPosts(true)}
-          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-40 min-h-11 -translate-x-1/2 rounded-full border border-[#a78bda]/35 bg-[#17151b] px-4 text-sm font-bold text-[#c8b7ed] shadow-lg transition-transform active:scale-[0.98]"
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-40 min-h-11 -translate-x-1/2 rounded-full border border-[color:var(--cinema-accent,#a78bda)]/35 bg-[color:var(--cinema-card,#17151b)] px-4 text-sm font-bold text-[color:var(--cinema-accent,#c8b7ed)] shadow-lg transition-transform active:scale-[0.98]"
           aria-live="polite"
         >
           {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
@@ -985,7 +985,7 @@ export default function Home() {
       )}
 
       {deleteError && (
-        <div role="alert" className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-red-400/30 bg-[#24191d] px-4 py-3 text-sm text-red-100 shadow-xl">
+        <div role="alert" className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-red-400/30 bg-red-50 dark:bg-[#24191d] px-4 py-3 text-sm text-red-800 dark:text-red-100 shadow-xl">
           <span className="flex-1">{deleteError}</span>
           <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setDeleteError(null)}>Dismiss</button>
         </div>
@@ -1006,7 +1006,7 @@ export default function Home() {
             <h2 id="home-stream-heading">From your community</h2>
           </div>
           {!isOnline && cachedSavedAt && feed.length > 0 && (
-            <div className="border-b border-white/10 bg-white/[0.025] px-5 py-2 text-center text-xs font-semibold text-[#aaa3ae]" role="status">
+            <div className="border-b border-white/10 bg-white/[0.025] px-5 py-2 text-center text-xs font-semibold text-[color:var(--cinema-secondary,#aaa3ae)]" role="status">
               Showing saved activity · updated {formatRelativeTime(new Date(cachedSavedAt).toISOString())}
             </div>
           )}
@@ -1023,11 +1023,11 @@ export default function Home() {
             <div>
               {feed.length === 0 && (
                 <div className="border-b border-white/10 px-6 py-16 text-center">
-                  <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#a78bda]/10 text-[#bba8e6]">
+                  <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[color:var(--cinema-accent,#a78bda)]/10 text-[color:var(--cinema-accent,#bba8e6)]">
                     <RefreshCw className="h-5 w-5" />
                   </div>
                   <h2 className="text-lg font-bold">The reel is quiet—for now.</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#aaa3ae]">
+                  <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[color:var(--cinema-secondary,#aaa3ae)]">
                     Start a conversation or come back soon for fresh reviews and Dialogs from the community.
                   </p>
                 </div>

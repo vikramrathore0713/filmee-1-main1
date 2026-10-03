@@ -493,11 +493,11 @@ export function GlassFeedCard({
                                 }}
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
-                                    <span className="truncate text-[0.86rem] font-bold text-[#f4efe7]">{user.name}</span>
+                                    <span className="truncate text-[0.86rem] font-bold text-foreground">{user.name}</span>
                                     <VerificationBadge type={user.verificationBadge} size={15} />
-                                    {hasMovieContext && <span className="truncate text-[0.74rem] font-medium text-[#aaa3ae]">watched this</span>}
+                                    {hasMovieContext && <span className="truncate text-[0.74rem] font-medium text-muted-foreground">watched this</span>}
                                 </span>
-                                <span className="mt-0.5 block truncate text-[0.7rem] font-medium text-[#8f8994]">@{user.username} · {timestamp}</span>
+                                <span className="mt-0.5 block truncate text-[0.7rem] font-medium text-muted-foreground">@{user.username} · {timestamp}</span>
                             </button>
                             <div onClick={event => event.stopPropagation()}>
                                 <Dropdown onEdit={onEdit} onDelete={onDelete} onReport={() => setIsReportModalOpen(true)} />
@@ -734,15 +734,15 @@ export function GlassFeedCard({
                                         className="pointer-events-none absolute inset-x-[12%] top-0 h-px bg-gradient-to-r from-transparent via-violet-300/65 to-transparent"
                                         aria-hidden="true"
                                     />
-                                    <span className="relative flex min-h-11 items-center gap-3 rounded-xl border border-violet-300/15 bg-violet-950/25 px-4 py-2.5 shadow-[0_14px_40px_rgba(76,29,149,0.18)] transition-colors duration-200 group-hover/spoiler:bg-violet-950/35">
+                                    <span className="relative flex min-h-11 items-center gap-3 rounded-xl border border-primary/20 bg-primary/10 px-4 py-2.5 shadow-[0_14px_40px_rgba(76,29,149,0.18)] transition-colors duration-200 group-hover/spoiler:bg-primary/15">
                                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-violet-300/25 bg-violet-500/12 text-violet-300 shadow-[0_0_24px_rgba(139,92,246,0.18)]">
                                             <ShieldAlert className="h-[18px] w-[18px]" aria-hidden="true" />
                                         </span>
                                         <span className="min-w-0">
-                                            <span className="block text-sm font-extrabold tracking-[-0.01em] text-white">
+                                            <span className="block text-sm font-extrabold tracking-[-0.01em] text-foreground">
                                                 {movie ? 'Review contains spoilers' : 'Dialog contains spoilers'}
                                             </span>
-                                            <span className="mt-0.5 block text-xs font-semibold text-violet-200/75">Tap to reveal</span>
+                                            <span className="mt-0.5 block text-xs font-semibold text-primary">Tap to reveal</span>
                                         </span>
                                     </span>
                                 </motion.button>

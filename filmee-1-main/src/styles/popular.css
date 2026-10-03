@@ -1,14 +1,14 @@
 @layer components {
   .filmee-popular {
     --filmee-poster-radius: 0.3rem;
-    --muted: #19171c;
-    --surface: #121115;
-    --muted-foreground: #9a93a0;
-    --border: rgba(255, 255, 255, 0.1);
+    --muted: var(--cinema-soft, #19171c);
+    --surface: var(--cinema-card, #121115);
+    --muted-foreground: var(--cinema-meta, #9a93a0);
+    --border: var(--cinema-rule, rgba(255, 255, 255, 0.1));
     min-height: 100dvh;
     padding-bottom: var(--app-content-bottom);
-    color: #f4efe7;
-    background: #08080a;
+    color: var(--cinema-ink, #f4efe7);
+    background: var(--cinema-canvas, #08080a);
   }
 
   .popular-brand-bar,
@@ -27,7 +27,7 @@
     align-items: center;
     justify-content: space-between;
     padding-top: env(safe-area-inset-top);
-    background: #08080a;
+    background: var(--cinema-canvas, #08080a);
   }
 
   .popular-brand {
@@ -43,26 +43,26 @@
 
   .popular-brand:active { opacity: 0.65; }
   .popular-header-actions { display: flex; align-items: center; gap: 0.3rem; }
-  .popular-header-actions h1 { color: #a49cae; font-family: inherit; font-size: 0.75rem; font-weight: 600; }
+  .popular-header-actions h1 { color: var(--cinema-secondary, #a49cae); font-family: inherit; font-size: 0.75rem; font-weight: 600; }
 
   .popular-search-trigger {
     display: grid;
     width: 2.75rem;
     height: 2.75rem;
     place-items: center;
-    color: #b3aab9;
+    color: var(--cinema-secondary, #b3aab9);
     transition: color 140ms ease;
   }
 
   .popular-search-trigger svg { width: 1.25rem; height: 1.25rem; }
-  .popular-search-trigger[aria-expanded='true'] { color: #c7b7e9; }
-  .popular-search-trigger:active { color: #f4efe7; }
+  .popular-search-trigger[aria-expanded='true'] { color: var(--cinema-accent, #c7b7e9); }
+  .popular-search-trigger:active { color: var(--cinema-ink, #f4efe7); }
 
   .popular-controls {
     position: sticky;
     top: calc(3.5rem + env(safe-area-inset-top));
     z-index: 40;
-    background: #08080a;
+    background: var(--cinema-canvas, #08080a);
   }
 
   .popular-controls::before {
@@ -70,7 +70,7 @@
     z-index: -1;
     inset: 0 -1rem;
     content: '';
-    background: #08080a;
+    background: var(--cinema-canvas, #08080a);
   }
 
   .popular-search {
@@ -79,15 +79,15 @@
     height: 2.75rem;
     align-items: center;
     margin-block: 0.15rem 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.09));
     border-radius: 0.4rem;
-    background: #121115;
+    background: var(--cinema-card, #121115);
     transition: border-color 140ms ease, background-color 140ms ease;
   }
 
   .popular-search:focus-within { border-color: rgba(187, 168, 230, 0.55); background: #17141c; }
-  .popular-search-icon { position: absolute; left: 0.8rem; width: 1rem; height: 1rem; color: #918898; pointer-events: none; }
-  .popular-search:focus-within .popular-search-icon { color: #c7b7e9; }
+  .popular-search-icon { position: absolute; left: 0.8rem; width: 1rem; height: 1rem; color: var(--cinema-meta, #918898); pointer-events: none; }
+  .popular-search:focus-within .popular-search-icon { color: var(--cinema-accent, #c7b7e9); }
 
   .popular-search input {
     width: 100%;
@@ -97,23 +97,23 @@
     outline: none;
     background: transparent;
     padding-inline: 2.3rem 2.75rem;
-    color: #f4efe7;
+    color: var(--cinema-ink, #f4efe7);
     font-size: 1rem;
     font-weight: 500;
     letter-spacing: -0.02em;
-    caret-color: #c7b7e9;
+    caret-color: var(--cinema-accent, #c7b7e9);
   }
 
-  .popular-search input::placeholder { color: #8b8292; font-size: 0.8rem; }
+  .popular-search input::placeholder { color: var(--cinema-meta, #8b8292); font-size: 0.8rem; }
   .popular-search input::-webkit-search-cancel-button { display: none; }
-  .popular-search-clear { position: absolute; right: 0; display: grid; width: 2.75rem; height: 2.75rem; place-items: center; color: #aaa3ae; }
-  .popular-search-clear:active { color: #f4efe7; }
+  .popular-search-clear { position: absolute; right: 0; display: grid; width: 2.75rem; height: 2.75rem; place-items: center; color: var(--cinema-secondary, #aaa3ae); }
+  .popular-search-clear:active { color: var(--cinema-ink, #f4efe7); }
 
   .popular-modes {
     display: flex;
     justify-content: space-between;
     gap: 0.35rem;
-    border-block: 1px solid rgba(255, 255, 255, 0.09);
+    border-block: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.09));
   }
 
   .popular-mode {
@@ -123,7 +123,7 @@
     align-items: center;
     gap: 0.35rem;
     padding-inline: 0.25rem;
-    color: #89828e;
+    color: var(--cinema-meta, #89828e);
     font-size: 0.83rem;
     font-weight: 600;
     white-space: nowrap;
@@ -131,9 +131,9 @@
   }
 
   .popular-mode svg { width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
-  .popular-mode[aria-pressed='true'] { color: #f4efe7; font-weight: 750; }
-  .popular-mode:active { color: #c7b7e9; }
-  .popular-mode-marker { position: absolute; bottom: -1px; inset-inline: 0; height: 2px; background: #c7b7e9; }
+  .popular-mode[aria-pressed='true'] { color: var(--cinema-ink, #f4efe7); font-weight: 750; }
+  .popular-mode:active { color: var(--cinema-accent, #c7b7e9); }
+  .popular-mode-marker { position: absolute; bottom: -1px; inset-inline: 0; height: 2px; background: var(--cinema-accent, #c7b7e9); }
 
   .popular-filters { display: flex; align-items: center; gap: 0.45rem; padding-block: 0.65rem 0.3rem; }
 
@@ -151,15 +151,15 @@
     min-height: 2.1rem;
     align-items: center;
     padding-inline: 1.05rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.15));
     border-radius: 2rem;
-    color: #a49cae;
+    color: var(--cinema-secondary, #a49cae);
     font-size: 0.75rem;
     font-weight: 650;
     transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
 
-  .popular-filter[aria-pressed='true'] > span { border-color: #f4efe7; background: #f4efe7; color: #141116; font-weight: 750; }
+  .popular-filter[aria-pressed='true'] > span { border-color: var(--cinema-ink, #f4efe7); background: var(--cinema-ink, #f4efe7); color: #141116; font-weight: 750; }
   .popular-filter:active > span { background: #242029; }
   .popular-filter[aria-pressed='true']:active > span { background: #d8cce8; border-color: #d8cce8; }
 
@@ -169,13 +169,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    color: #a49cae;
+    color: var(--cinema-secondary, #a49cae);
     font-size: 0.65rem;
     font-weight: 600;
     line-height: 1.5;
   }
 
-  .popular-result-count { color: #766e7e; font-weight: 500; }
+  .popular-result-count { color: var(--cinema-meta, #766e7e); font-weight: 500; }
   .popular-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 0.9rem; }
   .popular-title,
   .popular-skeleton { min-width: 0; }
@@ -193,27 +193,27 @@
 
   .popular-poster-button:active { background: #17141c; }
   .popular-artwork { display: block; }
-  .popular-poster { border-color: rgba(255, 255, 255, 0.06); }
+  .popular-poster { border-color: var(--cinema-rule, rgba(255, 255, 255, 0.06)); }
   .popular-poster-image { transition: transform 220ms ease; }
   .popular-poster-copy { display: block; margin-top: 0.55rem; padding-inline: 0.1rem; }
   .popular-film-heading { display: flex; align-items: baseline; gap: 0.35rem; }
 
   .popular-rank {
     flex-shrink: 0;
-    color: #82768e;
+    color: var(--cinema-meta, #82768e);
     font-size: 0.67rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
 
-  .popular-rank[data-leading='true'] { color: #bba8e6; }
+  .popular-rank[data-leading='true'] { color: var(--cinema-accent, #bba8e6); }
 
   .popular-film-name {
     display: -webkit-box;
     min-height: 1.3em;
     overflow: hidden;
-    color: #ded7e2;
+    color: var(--cinema-ink, #ded7e2);
     font-size: 0.86rem;
     font-weight: 650;
     line-height: 1.3;
@@ -222,28 +222,28 @@
     -webkit-line-clamp: 2;
   }
 
-  .popular-film-meta { display: flex; min-height: 1.15rem; align-items: center; justify-content: space-between; gap: 0.35rem; margin-top: 0.1rem; color: #8e8597; font-size: 0.7rem; font-weight: 500; line-height: 1.4; }
+  .popular-film-meta { display: flex; min-height: 1.15rem; align-items: center; justify-content: space-between; gap: 0.35rem; margin-top: 0.1rem; color: var(--cinema-meta, #8e8597); font-size: 0.7rem; font-weight: 500; line-height: 1.4; }
   .popular-film-context { min-width: 0; }
-  .popular-score { flex-shrink: 0; color: #aaa0b4; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .popular-interest { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.22rem; color: #bba8e6; font-size: 0.66rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .popular-score { flex-shrink: 0; color: var(--cinema-meta, #aaa0b4); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .popular-interest { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.22rem; color: var(--cinema-accent, #bba8e6); font-size: 0.66rem; font-weight: 750; font-variant-numeric: tabular-nums; }
   .popular-interest svg { width: 0.68rem; height: 0.68rem; }
-  .popular-skeleton-poster { aspect-ratio: 2 / 3; border-radius: 0.3rem; background: #19171c; }
-  .popular-skeleton-title { width: 85%; height: 0.7rem; margin-top: 0.7rem; background: #211e26; }
-  .popular-skeleton-meta { width: 60%; height: 0.5rem; margin-top: 1.6rem; background: #19171c; }
+  .popular-skeleton-poster { aspect-ratio: 2 / 3; border-radius: 0.3rem; background: var(--cinema-soft, #19171c); }
+  .popular-skeleton-title { width: 85%; height: 0.7rem; margin-top: 0.7rem; background: var(--cinema-soft, #211e26); }
+  .popular-skeleton-meta { width: 60%; height: 0.5rem; margin-top: 1.6rem; background: var(--cinema-soft, #19171c); }
 
-  .popular-state { display: flex; min-height: 18rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.65rem; padding: 2rem 1rem; color: #aaa3ae; text-align: center; font-size: 0.8rem; line-height: 1.6; }
-  .popular-state > svg { margin-bottom: 0.3rem; color: #bba8e6; }
-  .popular-state-title { color: #f4efe7; font-size: 0.95rem; font-weight: 750; }
+  .popular-state { display: flex; min-height: 18rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.65rem; padding: 2rem 1rem; color: var(--cinema-secondary, #aaa3ae); text-align: center; font-size: 0.8rem; line-height: 1.6; }
+  .popular-state > svg { margin-bottom: 0.3rem; color: var(--cinema-accent, #bba8e6); }
+  .popular-state-title { color: var(--cinema-ink, #f4efe7); font-size: 0.95rem; font-weight: 750; }
   .popular-state p { max-width: 22rem; }
-  .popular-state-action { display: inline-flex; min-height: 2.75rem; align-items: center; gap: 0.5rem; margin-top: 0.25rem; padding-inline: 0.75rem; border-radius: 0.35rem; color: #c7b7e9; font-weight: 750; transition: background-color 140ms ease; }
+  .popular-state-action { display: inline-flex; min-height: 2.75rem; align-items: center; gap: 0.5rem; margin-top: 0.25rem; padding-inline: 0.75rem; border-radius: 0.35rem; color: var(--cinema-accent, #c7b7e9); font-weight: 750; transition: background-color 140ms ease; }
   .popular-state-action:active { background: rgba(187, 168, 230, 0.08); }
-  .popular-chart-footnote { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.08); color: #827a89; font-size: 0.66rem; text-align: center; }
-  .filmee-popular button:focus-visible { outline: 2px solid #bba8e6; outline-offset: 3px; }
+  .popular-chart-footnote { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.08)); color: var(--cinema-meta, #827a89); font-size: 0.66rem; text-align: center; }
+  .filmee-popular button:focus-visible { outline: 2px solid var(--cinema-accent, #bba8e6); outline-offset: 3px; }
 
   @media (hover: hover) and (pointer: fine) {
     .popular-poster-button:hover .popular-poster-image { transform: scale(1.015); }
-    .popular-mode:hover { color: #ded7e2; }
-    .popular-filter:not([aria-pressed='true']):hover > span { border-color: #82768e; color: #ded7e2; }
+    .popular-mode:hover { color: var(--cinema-ink, #ded7e2); }
+    .popular-filter:not([aria-pressed='true']):hover > span { border-color: var(--cinema-meta, #82768e); color: var(--cinema-ink, #ded7e2); }
     .popular-state-action:hover { background: rgba(187, 168, 230, 0.05); }
   }
 
