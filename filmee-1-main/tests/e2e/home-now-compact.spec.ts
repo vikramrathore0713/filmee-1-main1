@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test';
+
+for (const theme of ['dark', 'light']) {
+    test(`compact ${theme} cards fit narrow and wider screens without hiding titles or the feed`, async ({ page }, testInfo) => {
+        for (const width of [320, 393, 1440]) {
+            await page.setViewportSize({ width, height: 852 });
+            await page.goto(`/tests/e2e/fixtures/home-now-compact.html?theme=${theme}`);
+            const cards = page.locator('.home-now-card');
+            await expect(cards).toHaveCount(4);
+            const first = (await cards.first().boundingBox())!;
+            expect(first.height).toBe(width < 640 ? 116 : 128);
+            const poster = (await cards.first().locator('[data-film-poster]').boundingBox())!;
+            expect(poster.width).toBe(width < 640 ? 56 : 64);
+            expect(poster.height).toBeCloseTo(poster.width * 1.5, 0);
+            const title = cards.first().locator('.home-now-card-title');
+            await expect(title).toBeVisible();
+            expect((await title.boundingBox())!.height).toBeLessThanOrEqual(42);
+            await expect(title).toHaveCSS('color', theme === 'light' ? 'rgb(27, 25, 32)' : 'rgb(244, 242, 248)');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            if (width < 640) {
+                expect((await cards.nth(1).boundingBox())!.x).toBeLessThan(width);
+                expect((await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y).toBeLessThan(240);
+                await page.screenshot({ path: testInfo.outputPath(`compact-${theme}-${width}.png`) });
+            }
+            await cards.nth(2).scrollIntoViewIfNeeded();
+            expect((await cards.nth(2).locator('.home-now-card-title').boundingBox())!.height).toBeLessThanOrEqual(42);
+            await expect(cards.nth(2).locator('[data-film-poster] svg')).toBeVisible();
+        }
+    });
+}
+
+test('carousel keeps genuine metadata, horizontal snapping and keyboard detail navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
+    const cards = page.locator('.home-now-card');
+    await expect(cards.first()).toContainText('3 FILMEE reviews');
+    await expect(cards.first()).toContainText('100%');
+    await expect(cards.nth(1)).toContainText('9 Oct 2026');
+    await expect(cards.nth(1)).toContainText('1,000 Interested');
+    await expect(cards.nth(1)).not.toContainText('%');
+    const track = page.locator('.home-now-track');
+    await track.evaluate(element => {
+        const next = element.children[1] as HTMLElement;
+        element.scrollTo({ left: next.offsetLeft - 20, behavior: 'instant' });
+    });
+    await expect.poll(async () => Math.round((await cards.nth(1).boundingBox())!.x)).toBe(20);
+    await cards.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Film detail' })).toBeVisible();
+});
+
+test('compact loading placeholder preserves the feed position and respects reduced motion', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/tests/e2e/fixtures/home-now-compact.html?theme=light&loading');
+    const skeleton = page.locator('.home-now-loading').first();
+    await expect(skeleton).toBeVisible();
+    await expect(skeleton).toHaveCSS('animation-name', 'none');
+    await expect(skeleton.locator('.home-now-skeleton-poster')).toHaveCSS('background-color', 'rgb(236, 235, 240)');
+    const before = (await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y;
+    await page.getByRole('button', { name: 'Show titles' }).click();
+    await expect(page.locator('.home-now-card').first()).toBeVisible();
+    expect((await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y).toBeCloseTo(before, 0);
+});
+
+test('compact cards fit the complete Home feed in both themes', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.route('https://**/*', route => route.request().resourceType() === 'image'
+        ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96"><rect width="64" height="96" fill="#514060"/></svg>' })
+        : route.abort());
+    for (const theme of ['dark', 'light']) {
+        await page.goto('/tests/e2e/fixtures/feed.html');
+        await page.evaluate(theme => { document.documentElement.className = theme; }, theme);
+        const card = page.locator('.home-now-card').first();
+        await expect(card).toBeVisible();
+        expect((await card.boundingBox())!.height).toBe(116);
+        expect((await page.getByRole('heading', { name: 'From your community' }).boundingBox())!.y).toBeLessThan(290);
+        await expect(page.getByRole('article', { name: 'Review by Harry Ghai' })).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath(`home-feed-compact-${theme}.png`) });
+    }
+});
