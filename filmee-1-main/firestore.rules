@@ -16,6 +16,28 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username;
     }
 
+    // The existing @iamharryghai account is the contest approver. Usernames and
+    // client-provided admin flags cannot grant approval privileges.
+    function isLeaderboardApprover() {
+      return isAuthenticated() && request.auth.uid == '5kvpp31VZISnXojZQRFwzbcZvtp2';
+    }
+
+    match /leaderboard_approvals/{reviewId} {
+      allow read: if true;
+      allow create, update: if isLeaderboardApprover()
+        && request.resource.data.keys().hasOnly(['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash'])
+        && request.resource.data.reviewId == reviewId
+        && request.resource.data.userId == get(/databases/$(database)/documents/reviews/$(reviewId)).data.userId
+        && request.resource.data.contestId == 'launch-2026'
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.approvedAt == request.time
+        && request.resource.data.contentHash is string
+        && request.resource.data.contentHash.matches('[a-f0-9]{64}')
+        && request.resource.data.socialPostUrl is string
+        && request.resource.data.socialPostUrl.matches('https://x[.]com/[A-Za-z0-9_]{1,15}/status/[0-9]{1,25}');
+      allow delete: if isLeaderboardApprover();
+    }
+
     // Users collection
     // Read: Public (needed for profiles)
     // Write: Only the user themselves

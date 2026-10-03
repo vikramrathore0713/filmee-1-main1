@@ -124,7 +124,7 @@ export function GlassHeader({
     };
 
     return (
-        <header className={compact
+        <header data-search-open={isSearchVisible} className={compact
             ? 'home-feed-header sticky top-0 z-50 border-b border-white/[0.08] bg-[#08080a] pt-[env(safe-area-inset-top)] text-[#f4efe7]'
             : 'sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl'}>
             <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-6 lg:min-h-16 ${compact ? 'max-w-[74rem] lg:px-8' : 'max-w-6xl lg:px-8'}`}>
@@ -137,7 +137,7 @@ export function GlassHeader({
                     {compact ? (
                         <span className="flex items-center gap-2">
                             <Logo size="h-7" compact />
-                            <span className="text-[0.78rem] font-extrabold tracking-[0.18em] text-[#f4efe7]">FILMEE</span>
+                            <span data-header-wordmark className="text-[0.78rem] font-extrabold tracking-[0.18em] text-[#f4efe7]">FILMEE</span>
                         </span>
                     ) : (
                         <>
@@ -148,7 +148,7 @@ export function GlassHeader({
                 </button>
 
                 {searchLeadingAction && (
-                    <div className="ml-auto flex shrink-0 items-center">
+                    <div data-header-leading-actions className="ml-auto flex shrink-0 items-center">
                         {searchLeadingAction}
                     </div>
                 )}

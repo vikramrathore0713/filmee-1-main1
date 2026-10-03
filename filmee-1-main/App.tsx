@@ -33,6 +33,8 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const Experience = lazy(() => import('./pages/Experience'));
 const MovieExperience = lazy(() => import('./pages/MovieExperience'));
 const CinephileLibrary = lazy(() => import('./pages/CinephileLibrary'));
+const Leaderboard = lazy(() => import('./pages/Leaderboard'));
+const LeaderboardApproval = lazy(() => import('./pages/LeaderboardApproval'));
 
 function RouteFallback({ withinShell = false }: { withinShell?: boolean }) {
   if (withinShell) {
@@ -121,6 +123,8 @@ function App() {
 
                     <Route element={<AuthenticatedRoute />}>
                       <Route path="/home" element={lazyPage('home', <Home />, true)} />
+                      <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
+                      <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
                       <Route path="/experience" element={lazyPage('experience', <Experience />, true)} />
                       <Route path="/experience/library" element={lazyPage('cinephile-library', <CinephileLibrary />, true)} />
                       <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />

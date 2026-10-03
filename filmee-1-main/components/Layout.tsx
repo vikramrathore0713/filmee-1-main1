@@ -9,6 +9,7 @@ import { useNetwork } from './NetworkProvider';
 import { isStandaloneDisplayMode } from './PwaProvider';
 import { prefetchMovieDetails } from '../services/tmdbService';
 import { RouteScrollRestoration } from './RouteScrollRestoration';
+import { ReviewContestPrompt } from './ReviewContestPrompt';
 
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Home: () => import('../pages/Home'),
@@ -22,6 +23,7 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Person: () => import('../pages/PersonDetails'),
     Review: () => import('../pages/ReviewDetailPage'),
     Experience: () => import('../pages/Experience'),
+    Leaderboard: () => import('../pages/Leaderboard'),
 };
 
 function prefetchRoute(label: string | null) {
@@ -33,6 +35,8 @@ function getRouteLabel(pathname: string) {
     if (pathname === '/home') return 'Home';
     if (pathname === '/search') return 'Search';
     if (pathname === '/experience') return 'Experience';
+    if (pathname === '/leaderboard') return 'Leaderboard';
+    if (pathname === '/leaderboard/approval') return 'Review approvals';
     if (pathname === '/experience/library') return 'Cinephile Library';
     if (pathname === '/news') return 'News';
     if (pathname === '/popular' || pathname === '/videos') return 'Popular';
@@ -199,6 +203,7 @@ export const Layout = () => {
             >
                 <Outlet key={outletVersion} />
             </div>
+            {user && <ReviewContestPrompt />}
             {showNavigation && <BottomNavigation />}
 
             {releaseNotificationMovie && (

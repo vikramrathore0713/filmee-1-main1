@@ -83,6 +83,27 @@
     stroke-width: 1.9;
   }
 
+  .home-header-leaderboard {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    color: #d9bd86;
+  }
+  .home-header-leaderboard svg { width: 21px; height: 21px; stroke-width: 1.8; }
+  .home-header-leaderboard:hover { background: #ffffff08; }
+  .home-header-leaderboard:focus-visible { outline: 2px solid #d9bd86; outline-offset: 2px; }
+
+  @media (max-width: 639px) {
+    .home-feed-header[data-search-open="true"] [data-header-wordmark],
+    .home-feed-header[data-search-open="true"] [data-header-leading-actions] { display: none; }
+  }
+  @media (max-width: 349px) {
+    .home-feed-header [data-header-wordmark] { display: none; }
+  }
+
   @keyframes home-experience-glow {
     0%, 100% { opacity: 0.32; transform: scale(0.88); }
     50% { opacity: 0.9; transform: scale(1.04); }

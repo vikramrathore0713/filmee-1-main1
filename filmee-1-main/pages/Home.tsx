@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays, Projector } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays, Projector, Trophy } from "lucide-react";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
@@ -943,6 +943,10 @@ export default function Home() {
         celebritySearchResults={celebritySearchResults}
         setCelebritySearchResults={setCelebritySearchResults}
         searchLeadingAction={
+          <>
+          <button type="button" className="home-header-leaderboard" aria-label="Open leaderboard" title="Leaderboard" onClick={() => navigate('/leaderboard')}>
+            <Trophy aria-hidden="true" />
+          </button>
           <button
             type="button"
             className="home-header-experience"
@@ -953,6 +957,7 @@ export default function Home() {
           >
             <Projector aria-hidden="true" />
           </button>
+          </>
         }
         actionButton={
           <Button

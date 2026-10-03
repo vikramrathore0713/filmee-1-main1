@@ -16,6 +16,7 @@ import '../src/styles/review-share.css';
 interface ReviewShareSheetProps {
     isOpen: boolean;
     onClose: () => void;
+    onAfterClose?: () => void;
     review: Review;
     isSpoilerRevealed: boolean;
 }
@@ -48,7 +49,7 @@ function isAppleMobileDevice() {
         || (/Mac/.test(platform) && navigator.maxTouchPoints > 1);
 }
 
-export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
+export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
     const [format, setFormat] = useState<ReviewShareFormat>('square');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
@@ -191,6 +192,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
         <Modal
             isOpen={isOpen}
             onClose={onClose}
+            onAfterClose={onAfterClose}
             ariaLabel="Share review"
             className="review-share-dialog w-full max-w-xl"
         >
@@ -234,6 +236,7 @@ export function ReviewShareSheet({ isOpen, onClose, review, isSpoilerRevealed }:
                             })}
                         </div>
                     </fieldset>
+                    <p className="mx-auto mt-3 max-w-md text-center text-[11px] leading-5 text-muted-foreground">Two-ticket contest: share your review, then send the published Twitter post link to <a href="https://x.com/iamharryghai" target="_blank" rel="noopener noreferrer" className="font-bold text-foreground underline underline-offset-2">@iamharryghai</a> for approval. Only reviews published October 31–December 10, 2026 qualify.</p>
                 </div>
 
                 <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-3 pt-3 sm:px-5 sm:pb-4">

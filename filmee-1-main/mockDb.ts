@@ -1888,7 +1888,9 @@ class FirebaseStorage {
                 console.error("Review posted, but mention notifications could not be created:", error);
             });
 
-        return { id: docRef.id, ...newReview };
+        const postedReview = { id: docRef.id, ...newReview };
+        window.dispatchEvent(new CustomEvent('filmee:review-posted', { detail: postedReview }));
+        return postedReview;
     }
 
     async getReview(id: string): Promise<Review | null> {
