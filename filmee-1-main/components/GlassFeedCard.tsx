@@ -18,6 +18,7 @@ import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevea
 import { showAppToast } from './NetworkProvider';
 import { usePostDoubleTap } from './usePostDoubleTap';
 import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
+import { useReviewCardPress } from './useReviewCardPress';
 import '../src/styles/home-community-refinement.css';
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -129,6 +130,7 @@ export function GlassFeedCard({
     const retweetPendingRef = React.useRef(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
     const homePostRef = React.useRef<HTMLElement>(null);
+    const reviewPress = useReviewCardPress(homePostRef, Boolean(movie && onClick));
     const homeLikeRef = React.useRef<HTMLButtonElement>(null);
     const burstSequence = React.useRef(0);
     const [likeBurst, setLikeBurst] = React.useState<PostLikeBurst | null>(null);
@@ -404,6 +406,7 @@ export function GlassFeedCard({
         return (
             <>
                 <article
+                    {...reviewPress}
                     ref={homePostRef}
                     data-feed-card
                     data-home-chapter
@@ -412,8 +415,9 @@ export function GlassFeedCard({
                         if (movie) { cancelPendingTap(); handleCardClick(event); }
                         else handleHomeTap(event, () => handleCardClick(event));
                     }}
-                    onPointerDownCapture={holdPendingTap}
+                    onPointerDownCapture={event => { holdPendingTap(); reviewPress.onPointerDownCapture(event); }}
                     onClickCapture={event => {
+                        reviewPress.onClickCapture();
                         if ((event.target as Element).closest('button:not(.home-chapter-art):not(.home-double-tap-target), a, video, [role="menu"]')) cancelPendingTap();
                     }}
                     aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
@@ -621,6 +625,8 @@ export function GlassFeedCard({
     return (
         <>
             <article
+                {...reviewPress}
+                ref={homePostRef}
                 data-feed-card
                 className={`feed-post relative border-b border-border/60 ${onClick ? 'cursor-pointer' : ''}`}
                 onClick={handleCardClick}

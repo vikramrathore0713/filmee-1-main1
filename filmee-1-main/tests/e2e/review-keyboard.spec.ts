@@ -1,4 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function openEditor(page: Page) {
+    await page.getByRole('button', { name: 'Write review' }).click();
+    // The incoming page is visible during its push but deliberately inert.
+    // Fill must wait for real user interaction, rather than inserting into an unfocused field.
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', new URL(page.url()).pathname);
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'settled');
+    await expect(page.getByRole('textbox', { name: 'Review text' })).toBeVisible();
+}
 
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -35,7 +44,7 @@ for (const mode of ['page', 'dialog']) {
     test(`${mode} keeps long review typing and a middle-text edit above the keyboard`, async ({ page }) => {
         test.setTimeout(60_000);
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         const textarea = page.getByRole('textbox', { name: 'Review text' });
         await expect(textarea).toBeVisible();
         await textarea.focus();
@@ -68,7 +77,7 @@ for (const mode of ['page', 'dialog']) {
 for (const mode of ['page', 'dialog']) {
     test(`${mode} discards once, returns to the source, and removes the saved draft`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         await page.getByRole('textbox', { name: 'Review text' }).fill('A draft I changed my mind about.');
         const close = page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' });
         const editorHistoryLayer = mode === 'dialog' ? await page.evaluate(() => window.history.state?.__filmeeModalLayer) : null;
@@ -83,7 +92,7 @@ for (const mode of ['page', 'dialog']) {
         await expect(page.getByRole('heading', { name: 'The Last Horizon details' })).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
         expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('filmee:draft')))).toEqual([]);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('');
     });
 }
@@ -91,7 +100,7 @@ for (const mode of ['page', 'dialog']) {
 for (const mode of ['page', 'dialog']) {
     test(`${mode} reveals the empty writing field as the keyboard opens without typing or manual scrolling`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         if (mode === 'page') await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
         const textarea = page.getByRole('textbox', { name: 'Review text' });
         await textarea.click();
@@ -123,7 +132,7 @@ for (const mode of ['page', 'dialog']) {
     });
     test(`${mode} discards edits without changing the published review`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}&edit`);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('My published review.');
         await page.getByRole('textbox', { name: 'Review text' }).fill('An unsaved edit');
         await page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' }).click();
@@ -131,7 +140,7 @@ for (const mode of ['page', 'dialog']) {
         await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
         expect(await page.evaluate(() => (window as any).__reviewUpdated)).toBeUndefined();
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         await expect(page.getByRole('textbox', { name: 'Review text' })).toHaveValue('My published review.');
     });
 }
@@ -148,7 +157,7 @@ test('directly opened review discards to Home without leaving Filmee', async ({ 
 for (const mode of ['page', 'dialog']) {
     test(`${mode} browser Back dismisses only the discard confirmation and keeps writing`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/review-keyboard.html?${mode}`);
-        await page.getByRole('button', { name: 'Write review' }).click();
+        await openEditor(page);
         await page.getByRole('textbox', { name: 'Review text' }).fill('Keep this draft after Back');
         const layer = await page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null);
         await page.getByRole('button', { name: mode === 'page' ? 'Cancel and go back' : 'Close review editor' }).click();

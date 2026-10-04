@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function setup(page: Page, theme = 'dark') {
+async function setup(page: Page, theme = 'dark', variant = 'home') {
     await page.route('https://**/*', route => route.abort());
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: `
         const user = {id: 'viewer', username: 'viewer', displayName: 'Viewer'};
@@ -20,9 +20,10 @@ async function setup(page: Page, theme = 'dark') {
             getComments: () => new Promise(() => {}),
             getUserStats: () => new Promise(() => {}),
             getUserByUsername: async () => null,
+            toggleReviewLike: async () => {window.__likes = (window.__likes || 0) + 1;},
         };
     ` }));
-    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}`);
+    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}&variant=${variant}`);
     await expect(page.locator('[data-test-feed]')).toBeVisible();
     await page.getByRole('button', { name: 'Filter: Following' }).click();
     await page.getByRole('button', { name: 'Saved: no' }).click();
@@ -36,7 +37,7 @@ async function setup(page: Page, theme = 'dark') {
         win.__feedLeft = win.__feed.getBoundingClientRect().left;
         win.__headerTop = win.__feed.querySelector('header').getBoundingClientRect().top;
         win.__frames = [];
-        const sample = () => {
+        const sample = (frameTime: number) => {
             const layer = document.querySelector('[data-review-route-layer]');
             const feed = win.__feed;
             const article = layer?.querySelector('.review-detail-article');
@@ -50,7 +51,9 @@ async function setup(page: Page, theme = 'dark') {
                 const covers = (rect: DOMRect | undefined) => rect && px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom;
                 return covers(background) || covers(foreground) || covers(nav);
             }));
-            win.__frames.push({continuous, feedConnected: feed.isConnected,
+            win.__frames.push({time: frameTime, phase: layer?.getAttribute('data-phase'), continuous, feedConnected: feed.isConnected,
+                dim: Number(getComputedStyle(document.querySelector('[data-review-depth]') || document.body).opacity),
+                shadow: Number(getComputedStyle(document.querySelector('[data-review-shadow]') || document.body).opacity),
                 detailReady: !layer || Boolean(article), articleOpacity: article ? getComputedStyle(article).opacity : '1',
                 layerLeft: layer?.getBoundingClientRect().left, feedLeft: feed.getBoundingClientRect().left, baseFeedLeft: win.__feedLeft, headerTop: feed.querySelector('header').getBoundingClientRect().top, baseHeaderTop: win.__headerTop});
             requestAnimationFrame(sample);
@@ -66,6 +69,7 @@ async function open(page: Page) {
     await expect(layer.getByText('Avery Stone', { exact: true })).toBeVisible();
     await expect(layer.getByRole('img', { name: '4.5 out of 5 stars' })).toBeVisible();
     await expect.poll(() => layer.evaluate(node => Math.abs(node.getBoundingClientRect().left))).toBeLessThan(1);
+    await expect(layer).toHaveAttribute('data-phase', 'open');
     return layer;
 }
 
@@ -159,15 +163,142 @@ test('edge swipe directly controls both screens, cancels, then completes Back', 
     await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(70) });
     await expect.poll(() => layer.evaluate(node => node.getBoundingClientRect().left)).toBeGreaterThan(45);
     const feedLeft = await page.locator('[data-test-feed]').evaluate(node => node.getBoundingClientRect().left);
-    expect(feedLeft).toBeCloseTo(-0.24 * (width - 60), 0);
+    expect(feedLeft).toBeCloseTo(-0.20 * (width - 60), 0);
+    const remaining = 1 - 60 / width;
+    expect(Number(await page.locator('[data-review-depth]').evaluate(node => getComputedStyle(node).opacity))).toBeCloseTo(remaining * 0.075, 2);
+    expect(Number(await page.locator('[data-review-shadow]').evaluate(node => getComputedStyle(node).opacity))).toBeCloseTo(remaining, 2);
     expect(await layer.locator('.review-route-scroll').evaluate(node => node.scrollTop)).toBe(reviewScroll);
     // Slow, short drag cancels instead of changing history.
     await page.waitForTimeout(180);
     await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect.poll(() => layer.evaluate(node => Math.abs(node.getBoundingClientRect().left))).toBeLessThan(1);
+    await expect(layer).toHaveAttribute('data-phase', 'open');
     await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(10) });
     await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(width * 0.5) });
     await page.screenshot({path: `/tmp/review-swipe-${test.info().project.name}.png`});
     await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await checkRestored(page);
+});
+
+for (const variant of ['home', 'default']) {
+    test(`review touch-down acknowledges the finger before navigation and releases into the push (${variant})`, async ({page, isMobile, browserName}) => {
+        test.skip(!isMobile || browserName !== 'chromium', 'Actual touch-down/release uses the Chromium input protocol.');
+        await setup(page, 'dark', variant);
+        const card = page.locator('[data-feed-card]');
+        const text = card.getByText('A quiet story with a final scene that stays with you.', {exact:false});
+        await text.scrollIntoViewIfNeeded();
+        const box = (await text.boundingBox())!;
+        const input = await page.context().newCDPSession(page);
+        const points = [{x: box.x + box.width / 2, y: box.y + 8, id: 1}];
+        await page.evaluate(() => {
+            (window as any).__vibrations = 0;
+            navigator.vibrate = () => { (window as any).__vibrations++; return true; };
+            (window as any).__pressScroll = scrollY;
+        });
+        await input.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:points});
+        await expect(card).toHaveAttribute('data-review-pressed','true');
+        await page.waitForTimeout(90);
+        const pressed = await card.evaluate(node => ({scale: new DOMMatrixReadOnly(getComputedStyle(node).transform).a, tint: Number(getComputedStyle(node,'::after').opacity)}));
+        expect(pressed.scale).toBeCloseTo(0.988,3);
+        expect(pressed.tint).toBeCloseTo(0.025,3);
+        await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+        await input.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer.getByText('Avery Stone',{exact:true})).toBeVisible();
+        await expect(layer).toHaveAttribute('data-phase','open');
+        await expect(card).not.toHaveAttribute('data-review-pressed','true');
+        expect(await page.evaluate(() => (window as any).__vibrations)).toBe(0);
+        await layer.getByRole('button',{name:'Go back'}).click();
+        await expect(layer).toHaveCount(0);
+        expect(await page.evaluate(() => scrollY)).toBe(await page.evaluate(() => (window as any).__pressScroll));
+    });
+}
+
+test('review push and Back travel progressively, settle without overshoot and share their depth coordinate', async ({page}) => {
+    await page.setViewportSize({width:393,height:852});
+    await setup(page);
+    const layer = await open(page);
+    await layer.getByRole('button',{name:'Go back'}).click();
+    await checkRestored(page);
+    const frames = await page.evaluate(() => (window as any).__frames);
+    await test.info().attach('physical-motion-frames.json',{body:JSON.stringify(frames,null,2),contentType:'application/json'});
+    const incoming = frames.filter((frame:any) => frame.phase === 'opening');
+    const outgoing = frames.filter((frame:any) => frame.phase === 'closing');
+    const settled = frames.find((frame:any) => frame.phase === 'open');
+    const returned = frames.find((frame:any) => frame.time > outgoing[0]?.time && !frame.phase);
+    expect(incoming.length).toBeGreaterThan(7);
+    expect(outgoing.length).toBeGreaterThan(7);
+    expect(incoming[0].layerLeft,'First paint starts near the right edge, never 70–90% into the push').toBeGreaterThan(393 * 0.7);
+    for (const sequence of [incoming,outgoing]) {
+        for (let index=0;index<sequence.length;index++) {
+            const frame = sequence[index];
+            expect(frame.layerLeft).toBeGreaterThanOrEqual(-0.5);
+            expect(frame.layerLeft).toBeLessThanOrEqual(393.5);
+            expect(frame.dim).toBeCloseTo((1 - frame.layerLeft / 393) * 0.075,2);
+            expect(frame.shadow).toBeCloseTo(1 - frame.layerLeft / 393,2);
+            if (index>0) {
+                const previous = sequence[index-1];
+                expect((frame.layerLeft - previous.layerLeft) * (sequence === incoming ? -1 : 1)).toBeGreaterThanOrEqual(-0.5);
+                if (frame.time - previous.time < 25) expect(Math.abs(frame.layerLeft - previous.layerLeft)).toBeLessThan(393 * 0.3);
+            }
+        }
+        expect(sequence.some((frame:any) => frame.layerLeft > 393*.35 && frame.layerLeft < 393*.75)).toBe(true);
+    }
+    for (const duration of [settled.time - incoming[0].time, returned.time - outgoing[0].time]) {
+        expect(duration).toBeGreaterThanOrEqual(300);
+        expect(duration).toBeLessThan(440);
+    }
+});
+
+test('scrolling cancels the card press and review action controls retain their behavior', async ({page,isMobile,browserName}) => {
+    test.skip(!isMobile || browserName !== 'chromium','Actual scrolling uses the Chromium input protocol.');
+    await setup(page);
+    const card = page.locator('[data-feed-card]');
+    const text = card.getByText('A quiet story with a final scene that stays with you.',{exact:false});
+    await text.scrollIntoViewIfNeeded();
+    const box = (await text.boundingBox())!;
+    const input = await page.context().newCDPSession(page);
+    const points = (y:number) => [{x:box.x+box.width/2,y,id:1}];
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points(box.y+15)});
+    await expect(card).toHaveAttribute('data-review-pressed','true');
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points(box.y-45)});
+    await expect(card).not.toHaveAttribute('data-review-pressed','true');
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+    await card.getByRole('button',{name:'Like. 12 likes'}).tap();
+    await expect(card.getByRole('button',{name:'Unlike. 13 likes'})).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__likes)).toBe(1);
+    await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+    await expect(card).not.toHaveAttribute('data-review-pressed','true');
+});
+
+test('cancelled and multi-touch swipes settle back; a short fast flick completes without overshoot', async ({page,isMobile,browserName}) => {
+    test.skip(!isMobile || browserName !== 'chromium','Actual gesture velocity uses the Chromium input protocol.');
+    await setup(page);
+    const layer = await open(page);
+    const input = await page.context().newCDPSession(page);
+    const point = (x:number,id=1) => ({x,y:300,id});
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(10)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(90)]});
+    await expect(layer).toHaveAttribute('data-phase','dragging');
+    await input.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    await expect(layer).toHaveAttribute('data-phase','open');
+    expect(await layer.evaluate(node => Math.abs(node.getBoundingClientRect().left))).toBeLessThan(0.5);
+
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(10)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(220)]});
+    await expect(layer).toHaveAttribute('data-phase','dragging');
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(220),point(260,2)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(221),point(261,2)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect(layer).toHaveAttribute('data-phase','open');
+    expect(await layer.evaluate(node => Math.abs(node.getBoundingClientRect().left))).toBeLessThan(0.5);
+
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(10)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(85)]});
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await checkRestored(page);
+    const frames = await page.evaluate(() => (window as any).__frames);
+    const width = page.viewportSize()!.width;
+    expect(frames.every((frame:any) => !frame.phase || frame.layerLeft >= -0.5 && frame.layerLeft <= width + 0.5)).toBe(true);
 });
