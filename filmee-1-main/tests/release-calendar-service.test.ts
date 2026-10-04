@@ -58,6 +58,7 @@ describe("release calendar service", () => {
               release_date: "2026-08-01",
               popularity: 10,
               poster_path: "/old.jpg",
+              original_language: " HI ",
             },
             {
               id: 11,
@@ -84,6 +85,7 @@ describe("release calendar service", () => {
             popularity: 7,
             vote_average: 8.5,
             overview: "  A new series.  ",
+            original_language: "ja",
           },
           { id: 22, name: "No confirmed date", first_air_date: null },
           { id: 23, name: "Too late", first_air_date: "2027-01-13" },
@@ -98,6 +100,7 @@ describe("release calendar service", () => {
         id: "21",
         mediaType: "tv",
         title: "Series first",
+        originalLanguage: "ja",
         releaseDate: "2026-07-12",
         overview: "A new series.",
         rating: 8.5,
@@ -107,6 +110,7 @@ describe("release calendar service", () => {
         id: "11",
         mediaType: "movie",
         title: "Complete duplicate",
+        originalLanguage: "hi",
         releaseDate: "2026-08-01",
         poster: "https://image.tmdb.org/t/p/w500/new.jpg",
         backdrop: "https://image.tmdb.org/t/p/w1280/new-backdrop.jpg",
@@ -130,6 +134,22 @@ describe("release calendar service", () => {
     const requestedPages = fetchTMDBMock.mock.calls.map((call) => call[1].page);
     expect(requestedPages.filter((page) => page === "4")).toHaveLength(2);
     expect(requestedPages).not.toContain("5");
+  });
+
+  it("ignores malformed or missing language metadata without requesting title details", async () => {
+    fetchTMDBMock.mockImplementation((endpoint: string) => Promise.resolve({
+      total_pages: 1,
+      results: endpoint === "/discover/movie" ? [
+        { id: 40, title: "Unknown language", release_date: "2026-08-02", original_language: "xx" },
+        { id: 41, title: "Malformed language", release_date: "2026-08-02", original_language: "english" },
+        { id: 42, title: "Missing language", release_date: "2026-08-02" },
+      ] : [],
+    }));
+
+    const releases = await getUpcomingReleases();
+    expect(releases).toHaveLength(3);
+    expect(releases.every(release => release.originalLanguage === undefined)).toBe(true);
+    expect(fetchTMDBMock).toHaveBeenCalledTimes(2);
   });
 
   it("keeps successful pages when a later page fails", async () => {

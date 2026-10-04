@@ -1,9 +1,11 @@
 import { fetchTMDB } from "./tmdbService";
+import { normalizeTitleLanguage } from "../utils/titleLanguages";
 
 export interface ReleaseCalendarItem {
   id: string;
   mediaType: "movie" | "tv";
   title: string;
+  originalLanguage?: string;
   releaseDate: string;
   poster?: string;
   backdrop?: string;
@@ -29,6 +31,7 @@ interface TMDBRelease {
   original_title?: string;
   name?: string;
   original_name?: string;
+  original_language?: string;
   release_date?: string | null;
   first_air_date?: string | null;
   poster_path?: string | null;
@@ -160,6 +163,7 @@ const normalizeRelease = (
     id: String(raw.id),
     mediaType,
     title,
+    originalLanguage: normalizeTitleLanguage(raw.original_language),
     releaseDate,
     poster: raw.poster_path ? `${POSTER_BASE_URL}${raw.poster_path}` : undefined,
     backdrop: raw.backdrop_path ? `${BACKDROP_BASE_URL}${raw.backdrop_path}` : undefined,
@@ -231,7 +235,15 @@ export const getUpcomingReleases = async (
 
     const key = `${mediaType}:${release.id}`;
     const existing = deduplicated.get(key);
-    if (!existing || isBetterDuplicate(release, existing)) deduplicated.set(key, release);
+    if (!existing) {
+      deduplicated.set(key, release);
+    } else {
+      const preferred = isBetterDuplicate(release, existing) ? release : existing;
+      deduplicated.set(key, {
+        ...preferred,
+        originalLanguage: preferred.originalLanguage ?? existing.originalLanguage ?? release.originalLanguage,
+      });
+    }
   };
 
   movieResults.forEach((raw) => addRelease(raw, "movie"));

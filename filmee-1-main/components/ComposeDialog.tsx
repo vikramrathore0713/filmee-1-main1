@@ -716,7 +716,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                                 setReviewMovieQuery(event.target.value.replace(/^@/, ''));
                                                 clearError();
                                             }}
-                                            placeholder="@ Search a movie or series"
+                                    placeholder="Search a movie or series"
                                             aria-label="Search for a movie or series to review"
                                             autoComplete="off"
                                             autoFocus

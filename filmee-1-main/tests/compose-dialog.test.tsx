@@ -300,7 +300,7 @@ describe("ComposeDialog", () => {
     await user.click(screen.getByRole("button", { name: "Review" }));
     expect(screen.getByRole("button", { name: "Post review" })).toBeDisabled();
     expect(screen.getByRole("searchbox", { name: "Search for a movie or series to review" }))
-      .toHaveAttribute("placeholder", "@ Search a movie or series");
+      .toHaveAttribute("placeholder", "Search a movie or series");
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search for a movie or series to review" }),

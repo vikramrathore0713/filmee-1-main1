@@ -243,6 +243,13 @@ test('review artwork labels stay legible and Dialog labels sit beside usernames'
                 await expect(label).toHaveText('DIALOG');
                 await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
                 await expect(label).toHaveCSS('animation-name', 'filmee-dialog-glow');
+                const peakGlow = await label.evaluate(element => {
+                    element.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 2400; });
+                    return getComputedStyle(element).textShadow;
+                });
+                const opacities = [...peakGlow.matchAll(/rgba\(255, 255, 255, ([\d.]+)\)/g)].map(match => Number(match[1]));
+                expect(opacities).toHaveLength(2);
+                expect(Math.max(...opacities)).toBeLessThanOrEqual(0.35);
                 await expect(label.locator('svg')).toHaveCount(0);
                 await expect(post.locator('.home-dialog-label, .home-chapter-format')).toHaveCount(0);
                 const row = (await metadata.boundingBox())!;

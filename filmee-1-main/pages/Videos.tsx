@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, Flame, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
-import { PopularLanguageMenu } from "../components/PopularLanguageMenu";
+import { TitleLanguageMenu } from "../components/TitleLanguageMenu";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
 import { useSessionViewState } from "../utils/useSessionViewState";
 import { normalizeTitleLanguage, titleLanguageOptions } from "../utils/titleLanguages";
@@ -389,7 +389,7 @@ export default function VideosPage() {
                       <Icon aria-hidden="true" strokeWidth={1.7} />
                       {label}
                     </motion.button>
-                    <PopularLanguageMenu
+                    <TitleLanguageMenu
                       label={label}
                       options={languageOptions[section]}
                       value={languages[section]}

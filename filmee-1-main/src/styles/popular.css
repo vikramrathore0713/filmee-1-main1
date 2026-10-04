@@ -118,44 +118,6 @@
 
   .popular-mode-group { position: relative; display: flex; min-width: 0; align-items: center; }
 
-  .popular-language-trigger {
-    display: grid;
-    width: 1.5rem;
-    min-height: 3rem;
-    flex-shrink: 0;
-    place-items: center;
-    color: var(--cinema-meta, #89828e);
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .popular-language-trigger svg { width: 0.85rem; height: 0.85rem; transition: transform 140ms ease; }
-  .popular-language-trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
-  .popular-language-trigger[data-filtered='true'] { color: var(--cinema-accent, #c7b7e9); }
-
-  .popular-language-menu {
-    z-index: 120;
-    width: 11rem;
-    max-height: min(20rem, var(--anchor-max-height));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.12));
-    border-radius: 0.7rem;
-    padding: 0.3rem;
-    background: var(--cinema-card, #121115);
-    color: var(--cinema-ink, #f4efe7);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
-    transition: opacity 120ms ease, transform 120ms ease;
-    transform-origin: top right;
-  }
-
-  .popular-language-menu[data-closed] { opacity: 0; transform: translateY(-3px); }
-  .popular-language-menu:focus { outline: none; }
-  .popular-language-option { display: flex; min-height: 2.75rem; width: 100%; align-items: center; justify-content: space-between; gap: 0.5rem; border-radius: 0.4rem; padding-inline: 0.65rem; text-align: left; font-size: 0.8rem; }
-  .popular-language-option[data-focus] { background: var(--cinema-soft, #19171c); }
-  .popular-language-option[data-selected='true'] { color: var(--cinema-accent, #c7b7e9); font-weight: 650; }
-  .popular-language-option svg { width: 0.85rem; height: 0.85rem; }
-  .popular-language-hint { padding: 0.65rem; color: var(--cinema-meta, #89828e); font-size: 0.75rem; }
-
   .popular-mode {
     position: relative;
     display: flex;
@@ -311,7 +273,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .popular-language-menu,
     .filmee-popular *,
     .filmee-popular *::before { transition: none !important; animation: none !important; }
   }
