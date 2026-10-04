@@ -10,6 +10,10 @@ import {
 import { ThemeProvider } from './components/ThemeContext';
 import { TmdbAttribution } from './components/TmdbAttribution';
 
+// Review entry is prepared with the shell, so tapping never suspends the outgoing feed.
+import ReviewDetailPage from './pages/ReviewDetailPage';
+import { ReviewRouteStack } from './components/ReviewRouteStack';
+
 const Home = lazy(() => import('./pages/Home'));
 const Layout = lazy(() => import('./components/Layout').then((module) => ({ default: module.Layout })));
 const Landing = lazy(() => import('./pages/Landing'));
@@ -25,7 +29,6 @@ const MovieDetails = lazy(() => import('./pages/MovieDetails'));
 const PersonDetails = lazy(() => import('./pages/PersonDetails'));
 const Compose = lazy(() => import('./pages/Compose'));
 const Review = lazy(() => import('./pages/Review'));
-const ReviewDetailPage = lazy(() => import('./pages/ReviewDetailPage'));
 const Reply = lazy(() => import('./pages/Reply'));
 const ThemeSelection = lazy(() => import('./pages/ThemeSelection'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
@@ -85,6 +88,58 @@ function lazyPage(name: string, node: ReactNode, withinShell = false) {
   );
 }
 
+function AppRoutes() {
+  return <ReviewRouteStack>{location => (
+    <Routes location={location}>
+      <Route path="/" element={lazyPage('landing', <Landing />)} />
+      <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
+      <Route path="/login" element={lazyPage('login', <Login />)} />
+      <Route path="/signup" element={lazyPage('signup', <Signup />)} />
+      <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
+
+      <Route element={<AuthenticatedRoute />}>
+        <Route path="/theme-selection" element={lazyPage('theme-selection', <ThemeSelection />)} />
+        <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
+      </Route>
+
+      <Route element={(
+        <Suspense fallback={<RouteFallback withinShell />}>
+          <Layout />
+        </Suspense>
+      )}>
+        {/* Public profiles share the shell, but navigation is only shown to members. */}
+        <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
+        <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />
+        <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
+        <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
+        <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />
+        <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />, true)} />
+        <Route path="/person/:id" element={lazyPage('person', <PersonDetails />, true)} />
+        <Route path="/search" element={lazyPage('search', <Search />, true)} />
+
+        <Route element={<AuthenticatedRoute />}>
+          <Route path="/home" element={lazyPage('home', <Home />, true)} />
+          <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
+          <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
+          <Route path="/experience" element={lazyPage('experience', <Experience />, true)} />
+          <Route path="/experience/library" element={lazyPage('cinephile-library', <CinephileLibrary />, true)} />
+          <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />
+          <Route path="/profile" element={lazyPage('profile', <Profile />, true)} />
+          <Route path="/popular" element={lazyPage('popular', <Popular />, true)} />
+          <Route path="/videos" element={<Navigate to="/popular" replace />} />
+          <Route path="/news" element={lazyPage('news', <News />, true)} />
+          <Route path="/compose" element={lazyPage('compose', <Compose />, true)} />
+          <Route path="/review" element={lazyPage('review', <Review />, true)} />
+          {/* Backward-compatible entry point; new conversations open in-place. */}
+          <Route path="/reply" element={lazyPage('reply', <Reply />, true)} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" />} />
+    </Routes>
+  )}</ReviewRouteStack>;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -94,53 +149,7 @@ function App() {
             <PwaProvider>
               <Router>
                 <StandaloneHistoryFallback />
-                <Routes>
-                  <Route path="/" element={lazyPage('landing', <Landing />)} />
-                  <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
-                  <Route path="/login" element={lazyPage('login', <Login />)} />
-                  <Route path="/signup" element={lazyPage('signup', <Signup />)} />
-                  <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
-
-                  <Route element={<AuthenticatedRoute />}>
-                    <Route path="/theme-selection" element={lazyPage('theme-selection', <ThemeSelection />)} />
-                    <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
-                  </Route>
-
-                  <Route element={(
-                    <Suspense fallback={<RouteFallback withinShell />}>
-                      <Layout />
-                    </Suspense>
-                  )}>
-                    {/* Public profiles share the shell, but navigation is only shown to members. */}
-                    <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
-                    <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />
-                    <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
-                    <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
-                    <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />
-                    <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />, true)} />
-                    <Route path="/person/:id" element={lazyPage('person', <PersonDetails />, true)} />
-                    <Route path="/search" element={lazyPage('search', <Search />, true)} />
-
-                    <Route element={<AuthenticatedRoute />}>
-                      <Route path="/home" element={lazyPage('home', <Home />, true)} />
-                      <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
-                      <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
-                      <Route path="/experience" element={lazyPage('experience', <Experience />, true)} />
-                      <Route path="/experience/library" element={lazyPage('cinephile-library', <CinephileLibrary />, true)} />
-                      <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />
-                      <Route path="/profile" element={lazyPage('profile', <Profile />, true)} />
-                      <Route path="/popular" element={lazyPage('popular', <Popular />, true)} />
-                      <Route path="/videos" element={<Navigate to="/popular" replace />} />
-                      <Route path="/news" element={lazyPage('news', <News />, true)} />
-                      <Route path="/compose" element={lazyPage('compose', <Compose />, true)} />
-                      <Route path="/review" element={lazyPage('review', <Review />, true)} />
-                      {/* Backward-compatible entry point; new conversations open in-place. */}
-                      <Route path="/reply" element={lazyPage('reply', <Reply />, true)} />
-                    </Route>
-                  </Route>
-
-                  <Route path="*" element={<Navigate to="/" />} />
-                </Routes>
+                <AppRoutes />
                 <NetworkStatus />
                 <TmdbAttribution />
               </Router>

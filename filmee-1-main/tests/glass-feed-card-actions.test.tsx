@@ -83,10 +83,17 @@ describe('Home double-tap liking', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't update like");
   });
 
-  it('cancels queued post navigation when an explicit action is tapped', async () => {
+  it('opens a review immediately without waiting for the double-tap window', () => {
+    const onOpen = vi.fn();
+    renderCard({ variant: 'home', onClick: onOpen });
+    fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels queued dialog navigation when an explicit action is tapped', async () => {
     const onOpen = vi.fn();
     const onComment = vi.fn();
-    renderCard({ variant: 'home', onClick: onOpen, onComment });
+    renderCard({ variant: 'home', movie: undefined, onClick: onOpen, onComment });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Reply. 2 replies' }));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
@@ -96,7 +103,7 @@ describe('Home double-tap liking', () => {
 
   it('clears queued navigation when the post unmounts', async () => {
     const onOpen = vi.fn();
-    const { unmount } = renderCard({ variant: 'home', onClick: onOpen });
+    const { unmount } = renderCard({ variant: 'home', movie: undefined, onClick: onOpen });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
     unmount();
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
@@ -124,10 +131,10 @@ describe('Home double-tap liking', () => {
     await waitFor(() => expect(onUserClick).toHaveBeenCalledTimes(1));
   });
 
-  it('holds navigation when the second finger lands near the timing boundary', async () => {
+  it('holds dialog navigation when the second finger lands near the timing boundary', async () => {
     const onLike = vi.fn();
     const onOpen = vi.fn();
-    renderCard({ variant: 'home', onLike, onClick: onOpen });
+    renderCard({ variant: 'home', movie: undefined, onLike, onClick: onOpen });
     const opinion = screen.getByText(baseProps.content);
     fireEvent.click(opinion, { detail: 1, clientX: 120, clientY: 160 });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 390)); });

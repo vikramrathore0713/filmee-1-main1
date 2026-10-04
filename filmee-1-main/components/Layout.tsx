@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion, useMotionValue, useTransform } from 'framer-motion';
+import { useReviewNavigation } from './ReviewNavigation';
 import { Outlet, useLocation } from 'react-router-dom';
 import { BottomNavigation } from './BottomNavigation';
 import { mockDb } from '../mockDb';
@@ -21,7 +23,6 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Create: () => import('../pages/Compose'),
     Movie: () => import('../pages/MovieDetails'),
     Person: () => import('../pages/PersonDetails'),
-    Review: () => import('../pages/ReviewDetailPage'),
     Experience: () => import('../pages/Experience'),
     Leaderboard: () => import('../pages/Leaderboard'),
 };
@@ -82,6 +83,9 @@ export const Layout = () => {
     const { user } = useAuth();
     const { isOnline, reconnectedAt } = useNetwork();
     const location = useLocation();
+    const reviewNavigation = useReviewNavigation();
+    const idleProgress = useMotionValue(0);
+    const reviewBackgroundX = useTransform(reviewNavigation?.progress ?? idleProgress, value => `${value * -24}%`);
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
     const [outletVersion, setOutletVersion] = useState(0);
     const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);
@@ -135,7 +139,7 @@ export const Layout = () => {
     }, []);
 
     useEffect(() => {
-        if (!reconnectedAt) return;
+        if (!reconnectedAt || reviewNavigation?.active) return;
         const hasOpenComposer = document.querySelector(
             '.conversation-composer-surface, [data-review-composer-mode], form[id*="compose"]',
         );
@@ -196,15 +200,18 @@ export const Layout = () => {
             </a>
             <RouteScrollRestoration scope={user?.id ?? 'guest'} />
             <RouteAccessibility />
-            <div
+            <motion.div
+                style={reviewNavigation?.active ? { x: reviewBackgroundX } : undefined}
+                data-review-background={reviewNavigation?.active ? "true" : "false"}
+                inert={reviewNavigation?.active || undefined}
                 id="main-content"
                 tabIndex={-1}
                 className={addDetailNavigationInset ? 'app-content-inset outline-none' : 'outline-none'}
             >
                 <Outlet key={outletVersion} />
-            </div>
+            </motion.div>
             {user && <ReviewContestPrompt />}
-            {showNavigation && <BottomNavigation />}
+            {showNavigation && <div inert={reviewNavigation?.active || undefined}><BottomNavigation /></div>}
 
             {releaseNotificationMovie && (
                 <ReleaseNotificationModal

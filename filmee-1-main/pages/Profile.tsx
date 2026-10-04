@@ -1,3 +1,4 @@
+import { useOpenReview } from '../components/ReviewNavigation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
@@ -23,7 +24,7 @@ import { Dropdown } from "../components/Dropdown";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
-import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
+import { getCanonicalReviewId } from "../utils/reviewLinks";
 import { GlassFeedCard } from "../components/GlassFeedCard";
 import { ActivityFeedLoader } from "../components/ActivityFeedLoader";
 import { TwitterXIcon } from "../components/SocialLinksModal";
@@ -130,6 +131,7 @@ export default function ProfilePage() {
     const [isCineMatchModalOpen, setIsCineMatchModalOpen] = useState(false);
 
     const navigate = useNavigate();
+    const openReviewPage = useOpenReview();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const profileRouteGenerationRef = useRef(0);
     const profileLoadGenerationRef = useRef(0);
@@ -1048,7 +1050,7 @@ export default function ProfilePage() {
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         movieDetailPath={`/${r.mediaType || 'movie'}/${r.movieId}`}
                                         onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
-                                        onClick={() => navigate(getReviewPath(r))}
+                                        onClick={() => openReviewPage(r)}
                                         onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
                                         onDelete={isOwnProfile && !isGuest && !r.isRetweet ? () => {
                                             setConfirmationModal({

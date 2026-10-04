@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Film, RefreshCw } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ReviewDetail } from '../components/ReviewDetail';
 import { Button } from '../components/ui';
 import { mockDb } from '../mockDb';
 import type { Review } from '../types';
 import { navigateBackOrHome } from '../utils/navigation';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
+import { getOriginalPostForAction } from '../utils/postOwnership';
 import { withDeadline } from '../utils/asyncRequest';
 
 type LoadState = 'loading' | 'ready' | 'unavailable';
@@ -28,14 +29,25 @@ function ReviewPageHeader({ onBack }: { onBack: () => void }) {
     );
 }
 
-export default function ReviewDetailPage() {
-    const { reviewId = '' } = useParams<{ reviewId: string }>();
+interface ReviewDetailPageProps {
+    requestedReviewId?: string;
+    initialReview?: Review;
+    onBack?: () => void;
+}
+
+export default function ReviewDetailPage({ requestedReviewId, initialReview, onBack }: ReviewDetailPageProps = {}) {
+    const { reviewId: paramReviewId = '' } = useParams<{ reviewId: string }>();
+    const reviewId = requestedReviewId ?? paramReviewId;
+    const location = useLocation();
+    const candidate = initialReview ?? (location.state?.reviewSeed as Review | undefined);
+    const seed = candidate && getCanonicalReviewId(candidate) === reviewId ? candidate : null;
     const navigate = useNavigate();
-    const [review, setReview] = useState<Review | null>(null);
-    const [loadState, setLoadState] = useState<LoadState>('loading');
+    const [review, setReview] = useState<Review | null>(seed);
+    const [loadState, setLoadState] = useState<LoadState>(seed ? 'ready' : 'loading');
     const [retryKey, setRetryKey] = useState(0);
 
     const handleBack = () => {
+        if (onBack) { onBack(); return; }
         navigateBackOrHome(navigate, mockDb.currentUser ? '/home' : '/');
     };
 
@@ -51,6 +63,14 @@ export default function ReviewDetailPage() {
             };
         }
 
+        // The tapped feed already has the primary review. Secondary reads happen
+        // inside ReviewDetail; they must never clear this visible content.
+        if (seed) {
+            setReview(seed);
+            setLoadState('ready');
+            return () => { controller.abort(); };
+        }
+
         setLoadState('loading');
         setReview(null);
 
@@ -63,7 +83,13 @@ export default function ReviewDetailPage() {
 
             const canonicalId = getCanonicalReviewId(loadedReview);
             if (canonicalId !== reviewId) {
-                navigate(`/review/${encodeURIComponent(canonicalId)}`, { replace: true });
+                navigate(`/review/${encodeURIComponent(canonicalId)}`, {
+                    replace: true,
+                    state: location.state?.reviewNavigation ? {
+                        ...location.state,
+                        reviewNavigation: { ...location.state.reviewNavigation, review: getOriginalPostForAction(loadedReview) },
+                    } : location.state,
+                });
                 return;
             }
 
@@ -77,7 +103,7 @@ export default function ReviewDetailPage() {
             cancelled = true;
             controller.abort();
         };
-    }, [navigate, retryKey, reviewId]);
+    }, [navigate, retryKey, reviewId, seed]);
 
     useEffect(() => {
         const previousTitle = document.title;

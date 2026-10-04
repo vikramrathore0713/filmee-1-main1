@@ -1,0 +1,35 @@
+.review-route-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--background);
+  color: var(--foreground);
+  outline: none;
+  will-change: transform;
+}
+
+.review-route-scroll {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.review-route-scroll > .review-detail-experience {
+  min-height: 100%;
+}
+
+.review-back-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 22px;
+  touch-action: pan-y;
+}
+
+[data-review-background="true"] {
+  pointer-events: none;
+  will-change: transform;
+}

@@ -1,3 +1,4 @@
+import { useOpenReview } from './ReviewNavigation';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FeedPost } from './FeedPost';
@@ -5,7 +6,7 @@ import { mockDb } from '../mockDb';
 import type { Dialog, FeedItem, Review } from '../types';
 import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
-import { getCanonicalReviewId, getReviewPath } from '../utils/reviewLinks';
+import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
 
 export type HomeFeedAction =
@@ -52,6 +53,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
     item, reviewCount, viewerId, viewerUsername, onAction,
 }: HomeFeedPostProps) {
     const navigate = useNavigate();
+    const openReviewPage = useOpenReview();
     const tier = getBadgeTier(reviewCount);
     const autoBadge = tier === 'beginner' ? 'bronze' : tier === 'movie-buff' ? 'silver' : tier === 'seasoned' ? 'gold' : undefined;
     const post = item.payload as Dialog | Review;
@@ -126,7 +128,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             onMovieClick={() => navigate(`/${review.mediaType || 'movie'}/${review.movieId}`)}
             onEdit={isOwner ? () => onAction({ type: 'editReview', post: getOriginalPostForAction(review) }) : undefined}
             onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: getOriginalPostForAction(review) }) : undefined}
-            onClick={() => navigate(getReviewPath(review))}
+            onClick={() => openReviewPage(review)}
         />
     );
 }, (previous, next) => (

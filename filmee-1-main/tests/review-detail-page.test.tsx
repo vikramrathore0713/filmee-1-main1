@@ -40,9 +40,9 @@ function LocationProbe() {
     return <output data-testid="location">{location.pathname}</output>;
 }
 
-function renderPage(path: string) {
+function renderPage(path: string, seed?: Review) {
     return render(
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[{ pathname: path, state: seed ? { reviewSeed: seed } : undefined }]}>
             <LocationProbe />
             <Routes>
                 <Route path="/review/:reviewId" element={<ReviewDetailPage />} />
@@ -65,6 +65,22 @@ describe('ReviewDetailPage', () => {
         expect(detail).toHaveTextContent('review-original');
         expect(detail).toHaveAttribute('data-presentation', 'page');
         expect(dbMocks.getReview).toHaveBeenCalledWith('review-original');
+    });
+
+    it('renders the tapped review synchronously without a primary network request', () => {
+        dbMocks.getReview.mockImplementation(() => new Promise(() => {}));
+        renderPage('/review/review-original', originalReview);
+        expect(screen.getByTestId('loaded-review')).toHaveTextContent('review-original');
+        expect(screen.queryByText('Loading review')).not.toBeInTheDocument();
+        expect(dbMocks.getReview).not.toHaveBeenCalled();
+    });
+
+    it('does not use an unrelated history seed for a direct link', async () => {
+        dbMocks.getReview.mockResolvedValue(null);
+        renderPage('/review/missing', originalReview);
+        expect(screen.queryByTestId('loaded-review')).not.toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: 'Review unavailable' })).toBeInTheDocument();
+        expect(dbMocks.getReview).toHaveBeenCalledWith('missing');
     });
 
     it('replaces a repost wrapper URL with the canonical original review URL', async () => {
