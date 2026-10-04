@@ -1032,6 +1032,7 @@ export default function ProfilePage() {
                                             title: r.movieTitle,
                                             year: r.movieYear,
                                             rating: r.rating,
+                                            ratingMode: r.ratingMode,
                                             poster: r.moviePoster,
                                             backdrop: r.movieBackdrop,
                                         }}

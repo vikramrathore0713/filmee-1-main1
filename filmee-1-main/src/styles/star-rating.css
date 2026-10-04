@@ -1,0 +1,33 @@
+.review-stars {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    color: var(--star-accent);
+    vertical-align: middle;
+    transition: color 220ms ease;
+}
+.rating-star-cell { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; }
+.rating-star-shape { position: relative; display: block; width: var(--star-size, 18px); height: var(--star-size, 18px); transition: transform 160ms cubic-bezier(.2,.8,.2,1); }
+.rating-star-outline, .rating-star-fill { position: absolute; inset: 0; display: block; }
+.rating-star-outline { color: var(--muted-foreground); opacity: .45; }
+.rating-star-shape svg { display: block; width: var(--star-size, 18px); height: var(--star-size, 18px); max-width: none; }
+.rating-star-fill { right: auto; overflow: hidden; transition: width 120ms ease-out; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--star-accent) 35%, transparent)); }
+.review-stars-feed { --star-size: 18px; height: 28px; gap: 3px; }
+.review-stars-detail { --star-size: 23px; height: 32px; gap: 4px; }
+.star-rating-option { display: flex; flex-direction: column; align-items: center; }
+.review-stars-input { --star-size: 32px; width: 240px; max-width: 100%; min-height: 48px; border-radius: 12px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.review-stars-input:focus-visible { outline: 2px solid var(--star-accent); outline-offset: 3px; }
+.review-stars-input[aria-disabled="true"] { cursor: not-allowed; opacity: .5; }
+.review-stars-input .rating-star-outline { opacity: .55; }
+.review-stars-input .rating-star-fill { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--star-accent) 40%, transparent)); }
+.review-stars-input .rating-star-cell { min-height: 48px; }
+.review-stars-input .rating-star-cell[data-active="true"] .rating-star-shape { transform: scale(1.12); }
+@media (hover: hover) { .review-stars-input:not([aria-disabled="true"]) .rating-star-cell:hover .rating-star-shape { transform: scale(1.08); } }
+.star-rating-hint { margin: 2px 0 0; min-height: 18px; color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
+.star-rating-value { color: var(--foreground); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rating-method-divider { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px auto 2px; max-width: 240px; color: var(--muted-foreground); font-size: 9px; font-weight: 600; letter-spacing: .14em; }
+.rating-method-divider::before, .rating-method-divider::after { content: ''; height: 1px; flex: 1; background: var(--border); }
+@media (prefers-reduced-motion: reduce) {
+    .review-stars, .rating-star-fill, .rating-star-shape { transition: none; }
+    .review-stars-input .rating-star-cell .rating-star-shape { transform: none !important; }
+}

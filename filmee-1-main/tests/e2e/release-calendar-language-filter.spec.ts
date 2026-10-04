@@ -1,0 +1,113 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-10-04T16:00:00Z'));
+    await page.route('https://**/*', route => route.request().resourceType() === 'image'
+        ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><rect width="300" height="450" fill="#24212d"/></svg>' })
+        : route.abort());
+    await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+        export const mockDb = { getMovieInterestCounts: async () => ({}) };
+    ` }));
+    await page.route('**/api/tmdb?**', route => {
+        const movie = new URL(route.request().url()).searchParams.get('endpoint') === '/discover/movie';
+        return route.fulfill({ json: { total_pages: 1, results: movie ? [
+            { id: 101, title: 'English film', original_language: 'en', release_date: '2026-10-10', poster_path: '/film.jpg' },
+            { id: 102, title: 'Hindi film', original_language: 'hi', release_date: '2026-11-11', poster_path: '/film.jpg' },
+            { id: 103, title: 'Unknown language film', release_date: '2026-10-12', poster_path: '/film.jpg' },
+        ] : [
+            { id: 201, name: 'Japanese series', original_language: 'ja', first_air_date: '2026-10-20', poster_path: '/tv.jpg' },
+            { id: 202, name: 'English series', original_language: 'en', first_air_date: '2026-11-20', poster_path: '/tv.jpg' },
+        ] } });
+    });
+});
+
+for (const width of [320, 360, 393, 1440]) {
+    test(`calendar languages filter all, movies and series without clutter at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 852 });
+        const requests: string[] = [];
+        page.on('request', request => { if (request.url().includes('/api/tmdb?')) requests.push(request.url()); });
+        await page.goto('/tests/e2e/fixtures/release-calendar.html');
+        const calendar = page.getByRole('dialog', { name: 'Release calendar' });
+        const rows = calendar.getByRole('button', { name: /^Open / });
+        await expect(rows).toHaveCount(5);
+        for (const [tab, label] of [['All', 'All releases'], ['Movies', 'Movies'], ['New series', 'New series']]) {
+            const textBox = (await calendar.getByRole('button', { name: tab, exact: true }).boundingBox())!;
+            const arrowBox = (await calendar.getByRole('button', { name: `${label} language`, exact: true }).boundingBox())!;
+            expect(arrowBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
+            expect(arrowBox.height).toBeGreaterThanOrEqual(44);
+            expect(arrowBox.x + arrowBox.width).toBeLessThanOrEqual(width);
+        }
+        await calendar.getByRole('button', { name: 'All releases language', exact: true }).click();
+        await expect(page.getByRole('menuitem')).toHaveText(['All languages', 'English', 'Hindi', 'Japanese']);
+        const menu = page.getByRole('menu');
+        const box = (await menu.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        // The portal must be clickable above the full-screen dialog backdrop.
+        expect(await menu.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + 20));
+        })).toBe(true);
+        await expect(menu).toHaveCSS('background-color', 'rgb(18, 17, 21)');
+        await page.screenshot({ path: test.info().outputPath(`calendar-language-dark-${width}.png`) });
+        await page.evaluate(() => document.documentElement.className = 'light');
+        await expect(menu).toHaveCSS('background-color', 'rgb(250, 249, 252)');
+        await expect(menu).toHaveCSS('color', 'rgb(27, 25, 32)');
+        await page.screenshot({ path: test.info().outputPath(`calendar-language-light-${width}.png`) });
+        await page.getByRole('menuitem', { name: 'Hindi', exact: true }).click();
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(rows).toHaveCount(1);
+        await expect(calendar.getByText('Hindi film', { exact: true })).toBeVisible();
+        await expect(calendar.getByText('1 release', { exact: true })).toBeVisible();
+        await expect(calendar.getByRole('heading', { name: 'October 2026' })).toHaveCount(0);
+
+        await calendar.getByRole('button', { name: 'Movies language', exact: true }).click();
+        await expect(page.getByRole('menuitem')).toHaveText(['All languages', 'English', 'Hindi']);
+        await page.getByRole('menuitem', { name: 'English', exact: true }).click();
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(rows).toHaveCount(1);
+        await expect(calendar.getByText('English film', { exact: true })).toBeVisible();
+
+        await calendar.getByRole('button', { name: 'New series language', exact: true }).click();
+        await expect(page.getByRole('menuitem')).toHaveText(['All languages', 'English', 'Japanese']);
+        await page.getByRole('menuitem', { name: 'Japanese', exact: true }).click();
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(rows).toHaveCount(1);
+        await expect(calendar.getByText('Japanese series', { exact: true })).toBeVisible();
+        await calendar.getByRole('button', { name: 'All', exact: true }).click();
+        await expect(calendar.getByText('Hindi film', { exact: true })).toBeVisible();
+        await calendar.getByRole('button', { name: 'All releases language: Hindi' }).click();
+        await page.getByRole('menuitem', { name: 'All languages' }).click();
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(rows).toHaveCount(5);
+        expect(requests).toHaveLength(2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.evaluate(() => document.documentElement.className = 'dark');
+        await page.screenshot({ path: test.info().outputPath(`calendar-filtered-${width}.png`) });
+
+        await calendar.getByRole('button', { name: /^Open Japanese series/ }).click();
+        await expect(calendar).toHaveCount(0);
+        await expect(page.getByLabel('Current route')).toHaveText('/tv/201');
+    });
+}
+
+test('calendar language keyboard navigation and Escape preserve the calendar', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/release-calendar.html');
+    const calendar = page.getByRole('dialog', { name: 'Release calendar' });
+    await expect(calendar.getByText('Japanese series', { exact: true })).toBeVisible();
+    const arrow = calendar.getByRole('button', { name: 'All releases language', exact: true });
+    await arrow.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(calendar.getByRole('button', { name: /^Open / })).toHaveCount(1);
+    await expect(calendar.getByText('Japanese series', { exact: true })).toBeVisible();
+    await calendar.getByRole('button', { name: 'All releases language: Japanese' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(calendar.getByRole('heading', { name: 'Release calendar' })).toBeVisible();
+    await expect(calendar.getByRole('button', { name: 'All releases language: Japanese' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(calendar).toHaveCount(0);
+});

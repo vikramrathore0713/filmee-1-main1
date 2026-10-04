@@ -29,9 +29,9 @@ for (const width of [360, 393, 1440]) {
     await page.goto("/tests/e2e/fixtures/popular.html", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("article")).toHaveCount(30);
     const modes = page.getByRole("group", { name: "Browse popular" });
-    await expect(modes.getByRole("button")).toHaveText(["New releases", "Trending", "Upcoming"]);
+    await expect(modes.locator('.popular-mode')).toHaveText(["New releases", "Trending", "Upcoming"]);
     await expect(modes.getByRole("button", { name: "New releases", exact: true })).toHaveAttribute("aria-pressed", "true");
-    for (const button of await modes.getByRole("button").all()) {
+    for (const button of await modes.locator('.popular-mode').all()) {
       await expect(button).toBeVisible();
       const bounds = (await button.boundingBox())!;
       expect(bounds.height).toBeGreaterThanOrEqual(44);

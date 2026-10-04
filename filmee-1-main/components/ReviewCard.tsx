@@ -68,6 +68,7 @@ export function ReviewCard({
                 title: review.movieTitle,
                 year: review.movieYear,
                 rating: review.rating,
+                ratingMode: review.ratingMode,
                 poster: review.moviePoster,
                 backdrop: review.movieBackdrop,
             }}

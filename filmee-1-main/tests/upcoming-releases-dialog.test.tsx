@@ -26,6 +26,7 @@ const releases: ReleaseCalendarItem[] = [
         releaseDate: '2026-08-14',
         poster: '/future-feature.jpg',
         rating: 8.4,
+        originalLanguage: 'en',
     },
     {
         id: '202',
@@ -34,6 +35,7 @@ const releases: ReleaseCalendarItem[] = [
         releaseDate: '2026-09-03',
         poster: '/fresh-premiere.jpg',
         rating: 7.1,
+        originalLanguage: 'ja',
     },
 ];
 
@@ -50,6 +52,11 @@ const renderDialog = (onClose = vi.fn()) => render(
 
 describe('UpcomingReleasesDialog', () => {
     beforeEach(() => {
+        vi.stubGlobal('ResizeObserver', class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
         getUpcomingReleasesMock.mockReset();
         getUpcomingReleasesMock.mockResolvedValue(releases);
         getMovieInterestCountsMock.mockReset().mockResolvedValue({ '101': 45 });
@@ -89,6 +96,65 @@ describe('UpcomingReleasesDialog', () => {
 
         expect(onClose).toHaveBeenCalledOnce();
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/tv/202');
+    });
+
+    it('offers only loaded languages for each tab and filters without fetching again', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        getUpcomingReleasesMock.mockResolvedValue([
+            ...releases,
+            { ...releases[0], id: '103', title: 'Another English film' },
+            { ...releases[0], id: '104', title: 'Unknown language film', originalLanguage: undefined },
+        ]);
+        renderDialog(onClose);
+        await screen.findByText('Future Feature');
+
+        await user.click(screen.getByRole('button', { name: 'All releases language', exact: true }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English', 'Japanese']);
+        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+        expect(screen.getByText('Fresh Premiere')).toBeInTheDocument();
+        expect(screen.queryByText('Future Feature')).not.toBeInTheDocument();
+        expect(screen.queryByText('Unknown language film')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Movies language', exact: true }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English']);
+        await user.click(screen.getByRole('menuitem', { name: 'English' }));
+        expect(screen.getByRole('button', { name: 'Movies', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByText('Future Feature')).toBeInTheDocument();
+        expect(screen.queryByText('Unknown language film')).not.toBeInTheDocument();
+        expect(screen.queryByText('Fresh Premiere')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'New series language', exact: true }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'Japanese']);
+        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+        expect(screen.getByText('Fresh Premiere')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'All', exact: true }));
+        expect(screen.getByRole('button', { name: 'All releases language: Japanese' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'All releases language: Japanese' }));
+        await user.click(screen.getByRole('menuitem', { name: 'All languages' }));
+        expect(screen.getByText('Unknown language film')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(4);
+        expect(getUpcomingReleasesMock).toHaveBeenCalledOnce();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('clears unavailable language choices when the loaded calendar changes', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const view = renderDialog(onClose);
+        await screen.findByText('Future Feature');
+        await user.click(screen.getByRole('button', { name: 'All releases language', exact: true }));
+        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+
+        view.rerender(<MemoryRouter><UpcomingReleasesDialog isOpen={false} onClose={onClose} /></MemoryRouter>);
+        getUpcomingReleasesMock.mockResolvedValue([releases[0]]);
+        view.rerender(<MemoryRouter><UpcomingReleasesDialog isOpen onClose={onClose} /></MemoryRouter>);
+
+        expect(await screen.findByText('Future Feature')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'All releases language', exact: true })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'All releases language', exact: true }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English']);
     });
 
     it('shows a genuine empty state for a filtered calendar', async () => {

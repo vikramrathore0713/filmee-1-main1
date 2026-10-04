@@ -192,7 +192,7 @@
   font-weight: 800;
   letter-spacing: 0.12em;
   line-height: 1.3;
-  text-shadow: 0 0 5px rgba(255, 255, 255, 0.38), 0 0 12px rgba(255, 255, 255, 0.18);
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.18), 0 0 7px rgba(255, 255, 255, 0.08);
   animation: filmee-dialog-glow 4.8s ease-in-out infinite;
 }
 
@@ -204,10 +204,10 @@
 
 @keyframes filmee-dialog-glow {
   0%, 100% {
-    text-shadow: 0 0 5px rgba(255, 255, 255, 0.38), 0 0 12px rgba(255, 255, 255, 0.18);
+    text-shadow: 0 0 3px rgba(255, 255, 255, 0.18), 0 0 7px rgba(255, 255, 255, 0.08);
   }
   50% {
-    text-shadow: 0 0 6px rgba(255, 255, 255, 0.8), 0 0 16px rgba(255, 255, 255, 0.42);
+    text-shadow: 0 0 4px rgba(255, 255, 255, 0.3), 0 0 9px rgba(255, 255, 255, 0.14);
   }
 }
 

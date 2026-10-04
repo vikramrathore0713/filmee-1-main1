@@ -4,8 +4,10 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, Flame, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
 import { Logo } from "../components/Logo";
+import { TitleLanguageMenu } from "../components/TitleLanguageMenu";
 import { mockDb, TMDB_IMAGE_BASE } from "../mockDb";
 import { useSessionViewState } from "../utils/useSessionViewState";
+import { normalizeTitleLanguage, titleLanguageOptions } from "../utils/titleLanguages";
 import {
   fetchPopularWeek,
   readPopularWeekCache,
@@ -17,6 +19,15 @@ import { fetchNewReleases, newReleasesWindow, readNewReleasesCache } from "../se
 
 type PopularFilter = "all" | PopularMediaType | "upcoming" | "new";
 type WeeklyFilter = Exclude<PopularFilter, "upcoming" | "new">;
+type PopularSection = 'new' | 'trending' | 'upcoming';
+type LanguageSelections = Record<PopularSection, string>;
+const isLanguageSelections = (value: unknown): value is LanguageSelections => {
+  if (!value || typeof value !== 'object') return false;
+  return ['new', 'trending', 'upcoming'].every(section => {
+    const code = (value as LanguageSelections)[section as PopularSection];
+    return code === '' || (typeof code === 'string' && normalizeTitleLanguage(code) === code);
+  });
+};
 const isPopularFilter = (value: unknown): value is PopularFilter => ['all', 'movie', 'tv', 'upcoming', 'new'].includes(value as string);
 const isWeeklyFilter = (value: unknown): value is WeeklyFilter => ['all', 'movie', 'tv'].includes(value as string);
 const isSearchQuery = (value: unknown): value is string => typeof value === 'string';
@@ -111,6 +122,7 @@ export default function VideosPage() {
   const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
   const [filter, setFilter] = useSessionViewState<PopularFilter>(`${viewKey}:filter`, "new", isPopularFilter);
   const [weeklyFilter, setWeeklyFilter] = useSessionViewState<WeeklyFilter>(`${viewKey}:weekly-filter`, "all", isWeeklyFilter);
+  const [languages, setLanguages] = useSessionViewState<LanguageSelections>(`${viewKey}:languages`, { new: '', trending: '', upcoming: '' }, isLanguageSelections);
   const [loading, setLoading] = useState(() => !readPopularWeekCache());
   const [hasLoadedTrending, setHasLoadedTrending] = useState(() => readPopularWeekCache() !== undefined);
   const [error, setError] = useState<string | null>(null);
@@ -240,6 +252,26 @@ export default function VideosPage() {
   }, [filter, loadNewTitles]);
 
   const { earliest, latest } = newReleasesWindow();
+  const trendingMediaFilter = filter === 'new' || filter === 'upcoming' ? weeklyFilter : filter;
+  const languageOptions = useMemo(() => ({
+    new: titleLanguageOptions(newTitles.filter(item => item.releaseDate && item.releaseDate >= earliest && item.releaseDate <= latest)),
+    trending: titleLanguageOptions(titles.filter(item => trendingMediaFilter === 'all' || item.mediaType === trendingMediaFilter)),
+    upcoming: titleLanguageOptions(upcomingTitles ?? []),
+  }), [titles, newTitles, upcomingTitles, trendingMediaFilter, earliest, latest]);
+
+  useEffect(() => {
+    const ready = { new: !newLoading, trending: hasLoadedTrending && !loading, upcoming: upcomingTitles !== null && !upcomingLoading };
+    setLanguages(previous => {
+      const invalid = (['new', 'trending', 'upcoming'] as const).filter(section =>
+        ready[section] && previous[section] && !languageOptions[section].some(option => option.code === previous[section]),
+      );
+      if (invalid.length === 0) return previous;
+      const next = { ...previous };
+      invalid.forEach(section => { next[section] = ''; });
+      return next;
+    });
+  }, [languageOptions, newLoading, loading, hasLoadedTrending, upcomingTitles, upcomingLoading, setLanguages]);
+
   const filteredTitles = useMemo(
     () => filter === "new" ? newTitles.filter((item) => item.releaseDate && item.releaseDate >= earliest && item.releaseDate <= latest)
       : filter === "upcoming" ? upcomingTitles ?? []
@@ -247,9 +279,13 @@ export default function VideosPage() {
     [filter, titles, upcomingTitles, newTitles, earliest, latest],
   );
   const query = searchQuery.trim().toLocaleLowerCase();
+  const activeSection: PopularSection = filter === 'new' ? 'new' : filter === 'upcoming' ? 'upcoming' : 'trending';
+  const selectedLanguage = languageOptions[activeSection].some(option => option.code === languages[activeSection])
+    ? languages[activeSection] : '';
   const visibleTitles = useMemo(() => filteredTitles.filter((item) => (
-    !query || item.title.toLocaleLowerCase().includes(query)
-  )), [filteredTitles, query]);
+    (!selectedLanguage || normalizeTitleLanguage(item.originalLanguage) === selectedLanguage) &&
+    (!query || item.title.toLocaleLowerCase().includes(query))
+  )), [filteredTitles, query, selectedLanguage]);
   const activeLoading = filter === "new" ? newLoading : filter === "upcoming" ? upcomingLoading : loading;
   const activeError = filter === "new" ? newError : filter === "upcoming" ? upcomingError : error;
 
@@ -338,22 +374,34 @@ export default function VideosPage() {
             <div role="group" aria-label="Filter popular titles">
               <div className="popular-modes" role="group" aria-label="Browse popular">
                 {[
-                  { value: 'new' as const, label: 'New releases', Icon: Clapperboard, selected: filter === 'new' },
-                  { value: weeklyFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' && filter !== 'new' },
-                  { value: 'upcoming' as const, label: 'Upcoming', Icon: CalendarDays, selected: filter === 'upcoming' },
-                ].map(({ value, label, Icon, selected }) => (
-                  <motion.button
-                    type="button"
-                    key={label}
-                    className="popular-mode"
-                    aria-pressed={selected}
-                    onClick={() => selectFilter(value)}
-                    whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-                  >
-                    <Icon aria-hidden="true" strokeWidth={1.7} />
-                    {label}
+                  { section: 'new' as const, value: 'new' as const, label: 'New releases', Icon: Clapperboard, selected: filter === 'new' },
+                  { section: 'trending' as const, value: trendingMediaFilter, label: 'Trending', Icon: TrendingUp, selected: filter !== 'upcoming' && filter !== 'new' },
+                  { section: 'upcoming' as const, value: 'upcoming' as const, label: 'Upcoming', Icon: CalendarDays, selected: filter === 'upcoming' },
+                ].map(({ section, value, label, Icon, selected }) => (
+                  <div key={label} className="popular-mode-group">
+                    <motion.button
+                      type="button"
+                      className="popular-mode"
+                      aria-pressed={selected}
+                      onClick={() => selectFilter(value)}
+                      whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                    >
+                      <Icon aria-hidden="true" strokeWidth={1.7} />
+                      {label}
+                    </motion.button>
+                    <TitleLanguageMenu
+                      label={label}
+                      options={languageOptions[section]}
+                      value={languages[section]}
+                      loading={section === 'new' ? newLoading : section === 'upcoming' ? upcomingLoading : loading}
+                      onOpen={() => selectFilter(value)}
+                      onChange={language => {
+                        setLanguages(previous => ({ ...previous, [section]: language }));
+                        returnToChartStart();
+                      }}
+                    />
                     {selected && <span className="popular-mode-marker" aria-hidden="true" />}
-                  </motion.button>
+                  </div>
                 ))}
               </div>
               {filter !== 'upcoming' && filter !== 'new' && <div className="popular-filters" role="group" aria-label="Media type">

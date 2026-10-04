@@ -12,7 +12,7 @@ import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
 import { ImageWithFallback } from './ImageWithFallback';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
-import { getReviewVerdictOption } from '../utils/reviewVerdict';
+import { getReviewRatingAccent } from '../utils/reviewRating';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { ReviewShareSheet } from './ReviewShareSheet';
 import {
@@ -324,10 +324,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         ? 'Reviewed recently'
         : `${reviewedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${reviewedDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
     const canonicalReviewId = getCanonicalReviewId(localReview);
-    const verdict = getReviewVerdictOption(localReview.rating);
     const reviewerFirstName = localReview.userDisplayName.trim().split(/\s+/)[0] || 'their';
     const experienceStyle = {
-        '--review-accent': verdict?.accent || '#8b5cf6',
+        '--review-accent': getReviewRatingAccent(localReview.rating, localReview.ratingMode),
     } as CSSProperties;
     const handleOpenShare = () => {
         setIsShareOpen(true);
@@ -448,7 +447,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                 </button>
                                             </h1>
                                             {localReview.movieYear && <span className="mt-1.5 text-sm font-semibold tabular-nums text-muted-foreground">{localReview.movieYear}</span>}
-                                            <div className="mt-auto pt-4"><VerdictTag rating={localReview.rating} variant="detail" /></div>
+                                            <div className="mt-auto pt-4"><VerdictTag rating={localReview.rating} ratingMode={localReview.ratingMode} variant="detail" /></div>
                                         </div>
                                     </section>
 

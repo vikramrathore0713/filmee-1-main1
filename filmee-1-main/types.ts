@@ -49,6 +49,8 @@ export interface CastMember {
   profile: string;
 }
 
+export type ReviewRatingMode = 'reaction' | 'stars';
+
 export interface Review {
   id: string;
   movieId: string;
@@ -57,7 +59,8 @@ export interface Review {
   movieBackdrop?: string; // Added for large card display
   movieYear?: number;
   mediaType?: 'movie' | 'tv'; // Added for correct navigation
-  rating: number; // Persisted review verdict: 1–4
+  rating: number; // Reaction: 1–4. Stars: 0.5–5 in half-star increments.
+  ratingMode?: ReviewRatingMode; // Missing on legacy reviews means 'reaction'.
 
   userId: string;
   userDisplayName: string;

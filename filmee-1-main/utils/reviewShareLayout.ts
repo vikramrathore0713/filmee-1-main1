@@ -1,5 +1,6 @@
 import type { Review } from '../types';
 import type { ReviewShareFormat } from './reviewShareCard';
+import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
 type Ctx = CanvasRenderingContext2D;
 type Artwork = {
@@ -345,6 +346,57 @@ function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y:
     return badge;
 }
 
+function measureStarRating(size: number) {
+    const starSize = size + 8;
+    const gap = Math.round(starSize * 0.18);
+    return { starSize, gap, width: starSize * 5 + gap * 4, height: size + 28 };
+}
+
+/** Paint the same five silhouettes and half fills used by the app, with a stronger export halo. */
+function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: number) {
+    const row = measureStarRating(size);
+    const accent = getStarRatingAccent(rating);
+    for (let index = 0; index < 5; index++) {
+        const left = x + index * (row.starSize + row.gap);
+        const top = y + (row.height - row.starSize) / 2;
+        const path = () => {
+            ctx.beginPath();
+            REVIEW_STAR_POINTS.forEach(([pointX, pointY], vertex) => {
+                const px = left + pointX / 24 * row.starSize;
+                const py = top + pointY / 24 * row.starSize;
+                if (vertex === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+        };
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = row.starSize * 1.25 / 24;
+        path();
+        ctx.fillStyle = 'rgba(243,241,244,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(243,241,244,0.35)';
+        ctx.stroke();
+        const fill = Math.min(1, Math.max(0, rating - index));
+        if (fill > 0) {
+            if (fill < 1) {
+                ctx.beginPath();
+                ctx.rect(left - 2, top - row.starSize, row.starSize * fill + 2, row.starSize * 3);
+                ctx.clip();
+            }
+            path();
+            ctx.fillStyle = accent;
+            ctx.strokeStyle = accent;
+            ctx.shadowColor = accent;
+            ctx.shadowBlur = row.starSize * 0.32;
+            ctx.fill();
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    return row;
+}
+
 export function drawReviewShareLayout(
     ctx: Ctx,
     review: Review,
@@ -362,7 +414,9 @@ export function drawReviewShareLayout(
     const brandScale = format === 'landscape' ? 44 : 50;
     const handleSize = format === 'story' ? 30 : 28;
 
-    const badge = verdictLabel ? measureVerdictBadge(ctx, verdictLabel, token.badgeSize) : null;
+    const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
+    const badge = usesStars ? measureStarRating(token.badgeSize)
+        : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, token.badgeSize) : null;
     const titleMaxHeight = format === 'landscape' ? 96 : format === 'story' ? 116 : 104;
     ctx.save();
     ctx.letterSpacing = '0.6px';
@@ -409,7 +463,8 @@ export function drawReviewShareLayout(
     const metadataTop = titleTop + title.height + token.tagGap;
     let yearX = x;
     if (badge) {
-        const paintedBadge = drawVerdictBadge(ctx, verdictLabel, verdictAccent, x, metadataTop, token.badgeSize);
+        const paintedBadge = usesStars ? drawStarRating(ctx, review.rating, x, metadataTop, token.badgeSize)
+            : drawVerdictBadge(ctx, verdictLabel, verdictAccent, x, metadataTop, token.badgeSize);
         yearX += paintedBadge.width + 18;
     }
     if (review.movieYear) {

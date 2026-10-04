@@ -3,7 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, Check, CheckCircle2, Loader2, X } from 'lucide-react';
 import { DEFAULT_AVATAR, mockDb, TMDB_BACKDROP_BASE } from '../mockDb';
 import { fetchTMDB } from '../services/tmdbService';
-import { Movie, Review, User } from '../types';
+import { Movie, Review, ReviewRatingMode, User } from '../types';
+import { isValidReviewRating } from '../utils/reviewRating';
 import { ReviewComposerSurface } from './ReviewComposerSurface';
 import { ConfirmationModal } from './ConfirmationModal';
 import { Logo } from './Logo';
@@ -12,6 +13,7 @@ import { draftStore } from '../utils/draftStore';
 
 type ReviewDraft = {
     rating: number;
+    ratingMode?: ReviewRatingMode;
     text: string;
     isSpoiler: boolean;
 };
@@ -26,7 +28,8 @@ const readDraft = (key: string): ReviewDraft | null => {
         if (!parsed || typeof parsed.text !== 'string') return null;
         return {
             text: parsed.text.slice(0, 3000),
-            rating: typeof parsed.rating === 'number' && parsed.rating >= 1 && parsed.rating <= 4 ? parsed.rating : 0,
+            rating: isValidReviewRating(parsed.rating, parsed.ratingMode) ? parsed.rating : 0,
+            ratingMode: parsed.ratingMode === 'stars' ? 'stars' : 'reaction',
             isSpoiler: parsed.isSpoiler === true,
         };
     } catch {
@@ -55,6 +58,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const prefersReducedMotion = useReducedMotion();
     const draftKey = existingReview ? null : getDraftKey(movie);
     const [rating, setRating] = useState(0);
+    const [ratingMode, setRatingMode] = useState<ReviewRatingMode>('reaction');
     const [text, setText] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [movieBackdrop, setMovieBackdrop] = useState<string>(movie.backdrop || '');
@@ -75,6 +79,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const isDirty = existingReview
         ? text !== (existingReview.text || '')
             || rating !== (existingReview.rating || 0)
+            || ratingMode !== (existingReview.ratingMode || 'reaction')
             || isSpoiler !== Boolean(existingReview.isSpoiler)
         : Boolean(text || rating || isSpoiler);
 
@@ -101,6 +106,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         setErrorMessage('');
         setShowDiscardConfirmation(false);
         setRating(existingReview?.rating || restoredDraft?.rating || 0);
+        setRatingMode(existingReview?.ratingMode || restoredDraft?.ratingMode || 'reaction');
         setText(existingReview?.text || restoredDraft?.text || '');
         setMovieBackdrop(suppliedBackdrop);
         setCurrentMediaType(knownMediaType);
@@ -139,6 +145,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         movie.media_type,
         existingReview?.id,
         existingReview?.rating,
+        existingReview?.ratingMode,
         existingReview?.text,
         existingReview?.movieBackdrop,
         existingReview?.mediaType,
@@ -152,12 +159,12 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
             if (!text && rating === 0 && !isSpoiler) {
                 draftStore.remove(draftKey);
             } else {
-                draftStore.write(draftKey, { text, rating, isSpoiler } satisfies ReviewDraft);
+                draftStore.write(draftKey, { text, rating, ratingMode, isSpoiler } satisfies ReviewDraft);
             }
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.
         }
-    }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, submitState, text]);
+    }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, ratingMode, submitState, text]);
 
     const clearTransientStatus = () => {
         if (submitState === 'error') {
@@ -167,9 +174,10 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         setShowDraftRecovered(false);
     };
 
-    const handleRatingChange = (nextRating: number) => {
+    const handleRatingChange = (nextRating: number, mode: ReviewRatingMode = 'reaction') => {
         clearTransientStatus();
         setRating(nextRating);
+        setRatingMode(mode);
     };
 
     const handleTextChange = (nextText: string) => {
@@ -191,9 +199,9 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         if (submissionLockRef.current) return;
-        if (rating === 0) {
+        if (!isValidReviewRating(rating, ratingMode)) {
             setSubmitState('error');
-            setErrorMessage('Choose the verdict that best matches your experience.');
+            setErrorMessage('Choose a Filmee reaction or star rating.');
             return;
         }
         if (!text.trim()) {
@@ -209,7 +217,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         setShowDraftRecovered(false);
         try {
             if (existingReview) {
-                await mockDb.updateReview(existingReview.id, text, rating, movieBackdrop, currentMediaType, isSpoiler);
+                await mockDb.updateReview(existingReview.id, text, rating, movieBackdrop, currentMediaType, isSpoiler, ratingMode);
             } else {
                 await mockDb.addReview({
                     movieId: movie.id,
@@ -219,6 +227,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                     movieYear: movie.year,
                     mediaType: currentMediaType,
                     rating,
+                    ratingMode,
                     text,
                     userId: '',
                     userDisplayName: '',
@@ -245,13 +254,13 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     };
 
     const avatarSrc = currentUser?.profileImageUrl || existingReview?.userAvatar || DEFAULT_AVATAR;
-    const canSubmit = rating > 0 && Boolean(text.trim()) && !isSubmitting;
+    const canSubmit = isValidReviewRating(rating, ratingMode) && Boolean(text.trim()) && !isSubmitting;
     const actionLabel = submitState === 'success'
         ? (existingReview ? 'Changes saved' : 'Review posted')
         : submitState === 'submitting'
             ? (existingReview ? 'Updating…' : 'Posting…')
             : rating === 0
-                ? 'Choose a verdict'
+                ? 'Choose a rating'
                 : !text.trim()
                     ? 'Add your take'
                     : existingReview ? 'Update review' : 'Post review';
@@ -325,6 +334,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                                     backdrop: movieBackdrop,
                                 }}
                                 rating={rating}
+                                ratingMode={ratingMode}
                                 onRatingChange={handleRatingChange}
                                 text={text}
                                 onTextChange={handleTextChange}
@@ -340,7 +350,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
 
                         <div className="z-20 flex shrink-0 items-center justify-between gap-4 border-t border-border bg-card/95 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur-2xl sm:px-5 sm:pb-4 sm:pt-3">
                             <p className="hidden text-xs font-bold text-muted-foreground sm:block">
-                                {rating === 0 ? 'Choose a verdict to continue' : text.trim() ? 'Ready when you are.' : 'Add your perspective to continue'}
+                                {rating === 0 ? 'Choose a rating to continue' : text.trim() ? 'Ready when you are.' : 'Add your perspective to continue'}
                             </p>
                             <Button
                                 type="submit"

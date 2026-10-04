@@ -116,6 +116,8 @@
     border-block: 1px solid var(--cinema-rule, rgba(255, 255, 255, 0.09));
   }
 
+  .popular-mode-group { position: relative; display: flex; min-width: 0; align-items: center; }
+
   .popular-mode {
     position: relative;
     display: flex;
@@ -134,6 +136,11 @@
   .popular-mode[aria-pressed='true'] { color: var(--cinema-ink, #f4efe7); font-weight: 750; }
   .popular-mode:active { color: var(--cinema-accent, #c7b7e9); }
   .popular-mode-marker { position: absolute; bottom: -1px; inset-inline: 0; height: 2px; background: var(--cinema-accent, #c7b7e9); }
+
+  @media (max-width: 420px) {
+    .popular-mode { gap: 0; padding-inline: 0.1rem; font-size: 0.79rem; }
+    .popular-mode > svg { display: none; }
+  }
 
   .popular-filters { display: flex; align-items: center; gap: 0.45rem; padding-block: 0.65rem 0.3rem; }
 

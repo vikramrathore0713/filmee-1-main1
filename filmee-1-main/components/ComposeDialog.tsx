@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { Button, Modal, ModalContent } from './ui';
 import { DEFAULT_AVATAR, mockDb, TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE } from '../mockDb';
-import { Dialog, Movie, MovieTag, Review, User } from '../types';
+import { Dialog, Movie, MovieTag, Review, ReviewRatingMode, User } from '../types';
+import { isValidReviewRating } from '../utils/reviewRating';
 import { MovieTagAutocomplete } from './MovieTagAutocomplete';
 import { ReviewComposerSurface } from './ReviewComposerSurface';
 import { fetchTMDB } from '../services/tmdbService';
@@ -53,6 +54,7 @@ interface ComposeDraft {
     reviewMovie: Movie | null;
     reviewMovieQuery: string;
     reviewRating: number;
+    reviewRatingMode?: ReviewRatingMode;
     reviewText: string;
     reviewIsSpoiler: boolean;
 }
@@ -89,6 +91,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     const [reviewMovieQuery, setReviewMovieQuery] = useState('');
     const [reviewMovie, setReviewMovie] = useState<Movie | null>(null);
     const [reviewRating, setReviewRating] = useState(0);
+    const [reviewRatingMode, setReviewRatingMode] = useState<ReviewRatingMode>('reaction');
     const [reviewText, setReviewText] = useState('');
     const [reviewIsSpoiler, setReviewIsSpoiler] = useState(false);
     const [existingReview, setExistingReview] = useState<Review | null>(null);
@@ -99,7 +102,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         [imageFile, imagePreview, text, videoFile, videoPreview],
     );
     const canSubmit = composeKind === 'review'
-        ? Boolean(reviewMovie && !reviewLookupPending && reviewRating > 0 && reviewText.trim())
+        ? Boolean(reviewMovie && !reviewLookupPending && isValidReviewRating(reviewRating, reviewRatingMode) && reviewText.trim())
         : composeKind === 'dialog' && hasContent;
 
     useEffect(() => {
@@ -118,7 +121,8 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         setComposeKind(dialogToEdit ? 'dialog' : initialKind || recoveredDraft?.composeKind || null);
         setReviewMovieQuery(recoveredDraft?.reviewMovieQuery || '');
         setReviewMovie(recoveredDraft?.reviewMovie || null);
-        setReviewRating(recoveredDraft?.reviewRating || 0);
+        setReviewRating(isValidReviewRating(recoveredDraft?.reviewRating, recoveredDraft?.reviewRatingMode) ? recoveredDraft.reviewRating : 0);
+        setReviewRatingMode(recoveredDraft?.reviewRatingMode || 'reaction');
         setReviewText(recoveredDraft?.reviewText || '');
         setReviewIsSpoiler(recoveredDraft?.reviewIsSpoiler || false);
         setExistingReview(null);
@@ -182,6 +186,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             reviewMovie,
             reviewMovieQuery,
             reviewRating,
+            reviewRatingMode,
             reviewText: reviewText.slice(0, 3000),
             reviewIsSpoiler,
         });
@@ -195,6 +200,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         reviewMovie,
         reviewMovieQuery,
         reviewRating,
+        reviewRatingMode,
         reviewText,
         text,
     ]);
@@ -317,6 +323,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                     if (!review || reviewMovieKeyRef.current !== selectedKey) return;
                     setExistingReview(review);
                     setReviewRating(review.rating);
+                    setReviewRatingMode(review.ratingMode || 'reaction');
                     setReviewText(review.text);
                     setReviewIsSpoiler(Boolean(review.isSpoiler));
                 })
@@ -476,6 +483,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         reviewMovie.backdrop,
                         mediaType,
                         reviewIsSpoiler,
+                        reviewRatingMode,
                     );
                 } else {
                     await mockDb.addReview({
@@ -486,6 +494,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         movieYear: reviewMovie.year,
                         mediaType,
                         rating: reviewRating,
+                        ratingMode: reviewRatingMode,
                         text: reviewText.trim(),
                         userId: '',
                         userDisplayName: '',
@@ -502,6 +511,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                 setReviewMovie(null);
                 setReviewMovieQuery('');
                 setReviewRating(0);
+                setReviewRatingMode('reaction');
                 setReviewText('');
                 setReviewIsSpoiler(false);
                 draftStore.remove(COMPOSE_DRAFT_KEY);
@@ -706,7 +716,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                                 setReviewMovieQuery(event.target.value.replace(/^@/, ''));
                                                 clearError();
                                             }}
-                                            placeholder="@ Search a movie or series"
+                                    placeholder="Search a movie or series"
                                             aria-label="Search for a movie or series to review"
                                             autoComplete="off"
                                             autoFocus
@@ -748,8 +758,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                     <ReviewComposerSurface
                                         movie={reviewMovie}
                                         rating={reviewRating}
-                                        onRatingChange={(rating) => {
+                                        ratingMode={reviewRatingMode}
+                                        onRatingChange={(rating, mode = 'reaction') => {
                                             setReviewRating(rating);
+                                            setReviewRatingMode(mode);
                                             clearError();
                                         }}
                                         text={reviewText}

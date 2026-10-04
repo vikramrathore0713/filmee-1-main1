@@ -1,4 +1,5 @@
 import { fetchTMDB } from "./tmdbService";
+import { normalizeTitleLanguage } from "../utils/titleLanguages";
 import {
   feedResults,
   fetchIndianPopularPages,
@@ -15,6 +16,7 @@ export interface PopularWeekTitle {
   posterPath: string;
   year: string;
   releaseDate?: string;
+  originalLanguage?: string;
   score: number | null;
   rank: number;
 }
@@ -56,6 +58,7 @@ export function normalizePopularWeekPages(pages: TMDBFeedPage[]): PopularWeekTit
       posterPath: result.poster_path,
       year: date?.slice(0, 4) || "TBA",
       releaseDate: date || undefined,
+      originalLanguage: normalizeTitleLanguage(result.original_language),
       score: typeof voteAverage === "number" && voteAverage > 0
         ? Math.min(100, Math.max(0, Math.round(voteAverage * 10)))
         : null,

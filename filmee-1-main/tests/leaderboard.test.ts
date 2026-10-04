@@ -63,6 +63,14 @@ describe('launch leaderboard scoring', () => {
         expect(rank([member('a')], [{ ...review, data: { ...review.data, text: 'Edited text' } }], { approvals: approved }).entries).toEqual([]);
         expect(rank([member('a')], [{ ...review, data: { ...review.data, likes: 100 } }], { approvals: approved }).entries[0].points).toBe(10);
     });
+    it('preserves legacy reaction approval but invalidates a switch to the same numeric star value', () => {
+        const review = post('r', 'a');
+        const approved = [approval(review)];
+        expect(rank([member('a')], [{ ...review, data: { ...review.data, ratingMode: 'reaction' } }], { approvals: approved }).entries[0].points).toBe(10);
+        const stars = { ...review, data: { ...review.data, ratingMode: 'stars' } };
+        expect(rank([member('a')], [stars], { approvals: approved }).entries).toEqual([]);
+        expect(rank([member('a')], [stars]).entries[0].points).toBe(10);
+    });
     it('keeps the contest live through the last millisecond of December 10 in India', () => {
         expect(rank([], [], { now: end - 1 }).state).toBe('live'); expect(rank([], [], { now: end }).state).toBe('closed');
         const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });

@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
 import { Modal, ModalContent } from './ui';
 import { mockDb } from '../mockDb';
+import { TitleLanguageMenu } from './TitleLanguageMenu';
+import { normalizeTitleLanguage, titleLanguageOptions } from '../utils/titleLanguages';
 
 interface UpcomingReleasesDialogProps {
     isOpen: boolean;
@@ -60,6 +62,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     const navigate = useNavigate();
     const [releases, setReleases] = useState<ReleaseCalendarItem[]>([]);
     const [filter, setFilter] = useState<ReleaseFilter>('all');
+    const [languages, setLanguages] = useState<Record<ReleaseFilter, string>>({ all: '', movie: '', tv: '' });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loadAttempt, setLoadAttempt] = useState(0);
@@ -102,15 +105,35 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
         return () => { active = false; };
     }, [isOpen, releases]);
 
+    const languageOptions = useMemo(() => ({
+        all: titleLanguageOptions(releases),
+        movie: titleLanguageOptions(releases.filter(release => release.mediaType === 'movie')),
+        tv: titleLanguageOptions(releases.filter(release => release.mediaType === 'tv')),
+    }), [releases]);
+
+    useEffect(() => {
+        if (loading || error) return;
+        setLanguages(previous => {
+            const invalid = FILTERS.filter(option => previous[option.id] &&
+                !languageOptions[option.id].some(language => language.code === previous[option.id]));
+            if (invalid.length === 0) return previous;
+            const next = { ...previous };
+            invalid.forEach(option => { next[option.id] = ''; });
+            return next;
+        });
+    }, [languageOptions, loading, error]);
+
+    const selectedLanguage = languageOptions[filter].some(option => option.code === languages[filter])
+        ? languages[filter] : '';
     const filteredReleases = useMemo(() => {
         const matching = filter === 'all'
             ? releases
             : releases.filter((release) => release.mediaType === filter);
 
-        return [...matching].sort((a, b) =>
+        return matching.filter(release => !selectedLanguage || normalizeTitleLanguage(release.originalLanguage) === selectedLanguage).sort((a, b) =>
             a.releaseDate.localeCompare(b.releaseDate) || a.title.localeCompare(b.title)
         );
-    }, [filter, releases]);
+    }, [filter, releases, selectedLanguage]);
 
     const monthGroups = useMemo(() => {
         const groups = new Map<string, ReleaseCalendarItem[]>();
@@ -164,19 +187,32 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
 
                     <div className="mt-3 flex gap-1 rounded-xl bg-muted/70 p-1" aria-label="Filter releases">
                         {FILTERS.map((option) => (
-                            <button
+                            <div
                                 key={option.id}
-                                type="button"
-                                aria-pressed={filter === option.id}
-                                onClick={() => setFilter(option.id)}
-                                className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-bold transition-colors ${
+                                className={`flex min-w-0 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 transition-colors sm:px-2 ${
                                     filter === option.id
                                         ? 'bg-background text-foreground shadow-sm'
                                         : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >
-                                {option.label}
-                            </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={filter === option.id}
+                                    onClick={() => setFilter(option.id)}
+                                    className="min-h-11 min-w-0 whitespace-nowrap rounded-md text-[13px] font-bold sm:px-1 sm:text-sm"
+                                >
+                                    {option.label}
+                                </button>
+                                <TitleLanguageMenu
+                                    label={option.id === 'all' ? 'All releases' : option.label}
+                                    options={languageOptions[option.id]}
+                                    value={languages[option.id]}
+                                    loading={loading}
+                                    compact
+                                    onOpen={() => setFilter(option.id)}
+                                    onChange={language => setLanguages(previous => ({ ...previous, [option.id]: language }))}
+                                />
+                            </div>
                         ))}
                     </div>
                 </header>

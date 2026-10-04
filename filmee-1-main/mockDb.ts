@@ -32,7 +32,8 @@ import {
 import type { Query } from 'firebase/firestore';
 import { auth, db, firebaseApp } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
-import { User, Dialog, Movie, UserMovie, MovieInterest, Review, Notification, Comment, Follow, Report, Prediction } from "./types";
+import { User, Dialog, Movie, UserMovie, MovieInterest, Review, ReviewRatingMode, Notification, Comment, Follow, Report, Prediction } from "./types";
+import { getReviewRatingLabel, isValidReviewRating } from './utils/reviewRating';
 import {
     EMPTY_PROFILE_STATS,
     pickConfirmedProfileStats,
@@ -1855,6 +1856,7 @@ class FirebaseStorage {
 
     async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
+        if (!isValidReviewRating(reviewData.rating, reviewData.ratingMode)) throw new Error('Choose a valid review rating');
 
         // The active session already contains the author data we need. Reading
         // the user document here made every post wait on an unrelated network
@@ -1863,6 +1865,7 @@ class FirebaseStorage {
 
         const newReview: Omit<Review, 'id'> = {
             ...reviewData,
+            ratingMode: reviewData.ratingMode || 'reaction',
             userId: this.currentUser.id,
             userDisplayName: this.currentUser.displayName,
             userUsername: this.currentUser.username,
@@ -2221,7 +2224,7 @@ class FirebaseStorage {
         await deleteDoc(reviewRef);
     }
 
-    async updateReview(reviewId: string, text: string, rating: number, movieBackdrop?: string, mediaType?: 'movie' | 'tv', isSpoiler?: boolean): Promise<Review> {
+    async updateReview(reviewId: string, text: string, rating: number, movieBackdrop?: string, mediaType?: 'movie' | 'tv', isSpoiler?: boolean, ratingMode?: ReviewRatingMode): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
 
         const reviewRef = doc(db, "reviews", reviewId);
@@ -2240,7 +2243,9 @@ class FirebaseStorage {
             throw new Error("Not authorized to update this review");
         }
 
-        const updates: any = { text, rating };
+        const nextRatingMode = ratingMode ?? reviewData.ratingMode ?? 'reaction';
+        if (!isValidReviewRating(rating, nextRatingMode)) throw new Error('Choose a valid review rating');
+        const updates: any = { text, rating, ratingMode: nextRatingMode };
         if (movieBackdrop) {
             updates.movieBackdrop = movieBackdrop;
         }
@@ -2723,7 +2728,8 @@ class FirebaseStorage {
             const createdAt = data.createdAt;
             if (createdAt && createdAt >= startISO && createdAt <= endISO) {
                 const movieId = data.movieId;
-                const rating = data.rating || 0;
+                // Stars count as reviews, but must not masquerade as reaction votes.
+                const rating = data.ratingMode === 'stars' ? 0 : data.rating || 0;
                 if (movieId) {
                     const existing = movieCounts.get(movieId);
                     if (existing) {
@@ -2796,15 +2802,6 @@ class FirebaseStorage {
         const startISO = startDate.toISOString();
         const endISO = endDate.toISOString();
 
-        // Map rating numbers to labels
-        const getRatingLabel = (rating: number): string => {
-            if (rating === 1) return 'TERRIBLE';
-            if (rating === 2) return 'ONE TIME WATCH';
-            if (rating === 3) return 'RECOMMENDED';
-            if (rating >= 4) return 'THIS IS CINEMA';
-            return 'UNKNOWN';
-        };
-
         // Map filter to rating number
         const filterToRating: Record<string, number | null> = {
             'all': null,
@@ -2844,6 +2841,7 @@ class FirebaseStorage {
 
             // Apply rating filter if set
             if (targetRating !== null) {
+                if (data.ratingMode === 'stars') return;
                 if (targetRating === 4) {
                     // THIS IS CINEMA is rating >= 4
                     if (rating < 4) return;
@@ -2860,7 +2858,7 @@ class FirebaseStorage {
                 movieTitle: data.movieTitle || 'Unknown Movie',
                 moviePoster: data.moviePoster || '',
                 rating: rating,
-                ratingLabel: getRatingLabel(rating),
+                ratingLabel: getReviewRatingLabel(rating, data.ratingMode).toUpperCase() || 'UNKNOWN',
                 createdAt: createdAt
             };
 

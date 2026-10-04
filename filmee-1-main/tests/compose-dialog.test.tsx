@@ -300,7 +300,7 @@ describe("ComposeDialog", () => {
     await user.click(screen.getByRole("button", { name: "Review" }));
     expect(screen.getByRole("button", { name: "Post review" })).toBeDisabled();
     expect(screen.getByRole("searchbox", { name: "Search for a movie or series to review" }))
-      .toHaveAttribute("placeholder", "@ Search a movie or series");
+      .toHaveAttribute("placeholder", "Search a movie or series");
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search for a movie or series to review" }),
@@ -347,6 +347,21 @@ describe("ComposeDialog", () => {
     expect(addReviewMock.mock.calls[0][0].moviePoster).toContain("matrix");
     await waitFor(() => expect(onReviewPosted).toHaveBeenCalledOnce());
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('replaces a reaction with a half-star rating and saves the method in the quick review payload', async () => {
+    const user = userEvent.setup();
+    render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseReviewMovie(user);
+    const reaction = screen.getByRole('radio', { name: 'Recommended: Easy to pass along.' });
+    await user.click(reaction);
+    const slider = screen.getByRole('slider', { name: 'Star rating' });
+    slider.focus();
+    await user.keyboard('{End}{ArrowLeft}');
+    expect(reaction).not.toBeChecked();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Review text' }), { target: { value: 'Still electric.' } });
+    await user.click(screen.getByRole('button', { name: 'Post review' }));
+    await waitFor(() => expect(addReviewMock).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' })));
   });
 
   it("locks the whole quick Review flow while its submission is pending", async () => {

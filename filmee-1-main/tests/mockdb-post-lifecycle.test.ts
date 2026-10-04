@@ -5,6 +5,8 @@ const firebase = vi.hoisted(() => ({
     getDoc: vi.fn(),
     getDocs: vi.fn(),
     deleteDoc: vi.fn(),
+    addDoc: vi.fn(),
+    updateDoc: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -18,14 +20,14 @@ vi.mock('firebase/firestore', () => {
         collection: reference, doc: reference, query: reference, where: reference,
         orderBy: reference, limit: reference, startAfter: reference, documentId: () => '__name__',
         getDoc: firebase.getDoc, getDocs: firebase.getDocs, deleteDoc: firebase.deleteDoc,
-        onSnapshot: firebase.onSnapshot, setDoc: vi.fn(), addDoc: vi.fn(), updateDoc: vi.fn(),
+        onSnapshot: firebase.onSnapshot, setDoc: vi.fn(), addDoc: firebase.addDoc, updateDoc: firebase.updateDoc,
         getCountFromServer: vi.fn(), increment: vi.fn(), runTransaction: vi.fn(),
     };
 });
 vi.mock('../src/firebase', () => ({ auth: {}, db: {}, firebaseApp: {} }));
 
 import { mockDb } from '../mockDb';
-import type { User } from '../types';
+import type { Review, User } from '../types';
 
 const document = (id: string, data: Record<string, unknown> | null) => ({
     id, exists: () => data !== null, data: () => data,
@@ -50,6 +52,8 @@ beforeEach(() => {
     firebase.getDoc.mockReset();
     firebase.getDocs.mockReset();
     firebase.deleteDoc.mockReset().mockResolvedValue(undefined);
+    firebase.addDoc.mockReset().mockResolvedValue({ id: 'new-review' });
+    firebase.updateDoc.mockReset().mockResolvedValue(undefined);
     mockDb.currentUser = { id: 'author', username: 'authorname' } as User;
 });
 
@@ -168,4 +172,49 @@ it('does not let a matching username override another review author’s UID', as
     firebase.getDoc.mockResolvedValue(document('original', { ...original, userId: 'someone-else' }));
     await expect(mockDb.deleteReview('original')).rejects.toThrow('Not authorized');
     expect(firebase.deleteDoc).not.toHaveBeenCalled();
+});
+
+describe('review rating persistence', () => {
+    it('writes a single half-star value and its method on create', async () => {
+        const review = await mockDb.addReview({ movieId: 'king', movieTitle: 'King', moviePoster: '', text: 'A thoughtful take.',
+            rating: 4.5, ratingMode: 'stars', userId: '', userDisplayName: 'Author', userUsername: 'authorname' });
+        expect(firebase.addDoc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ rating: 4.5, ratingMode: 'stars' }));
+        expect(review).toMatchObject({ id: 'new-review', rating: 4.5, ratingMode: 'stars' });
+    });
+
+    it('replaces a star method with a reaction in the same atomic update', async () => {
+        firebase.getDoc.mockResolvedValue(document('original', { ...original, rating: 3, ratingMode: 'stars' }));
+        await mockDb.updateReview('original', 'Edited take', 3, undefined, undefined, false, 'reaction');
+        expect(firebase.updateDoc).toHaveBeenCalledWith(expect.anything(), { text: 'Edited take', rating: 3, ratingMode: 'reaction', isSpoiler: false });
+    });
+
+    it('rejects invalid increments before writing a review', async () => {
+        await expect(mockDb.addReview({ rating: 3.25, ratingMode: 'stars' } as Review)).rejects.toThrow('valid review rating');
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+        firebase.getDoc.mockResolvedValue(document('original', original));
+        await expect(mockDb.updateReview('original', 'Take', 5, undefined, undefined, false, 'reaction')).rejects.toThrow('valid review rating');
+        expect(firebase.updateDoc).not.toHaveBeenCalled();
+    });
+
+    it('uses the current original rating method when hydrating a stale repost', async () => {
+        const current = { ...original, rating: 3.5, ratingMode: 'stars' };
+        firebase.getDoc.mockResolvedValue(document('original', current));
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToReviews(publish);
+        const deliver = firebase.onSnapshot.mock.calls.at(-1)![1] as (value: unknown) => void;
+        deliver(snapshot([{ ...copy, rating: 3, ratingMode: 'reaction' }]));
+        await flush();
+        expect(publish.mock.calls[0][0][0]).toMatchObject({ rating: 3.5, ratingMode: 'stars' });
+        stop();
+    });
+
+    it('counts star reviews without misclassifying them as reaction votes in analytics', async () => {
+        mockDb.currentUser = { id: 'author', username: 'authorname', isAdmin: true } as User;
+        firebase.getDocs.mockResolvedValue(snapshot([
+            { ...original, movieId: 'king', rating: 3, ratingMode: 'stars' },
+            { ...original, id: 'reaction', movieId: 'king', rating: 3 },
+        ]));
+        const result = await mockDb.getTopReviewedMovies(new Date('2026-10-01'), new Date('2026-10-02'));
+        expect(result[0]).toMatchObject({ reviewCount: 2, ratingBreakdown: { terrible: 0, oneTimeWatch: 0, recommended: 1, thisIsCinema: 0 } });
+    });
 });
