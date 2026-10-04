@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1) {
+async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1, homeEntry = false, longReview = false) {
     await page.route('https://**/*', route => route.abort());
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: `
         const user = {id: 'viewer', username: 'viewer', displayName: 'Viewer'};
@@ -23,7 +23,7 @@ async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1
             toggleReviewLike: async () => {window.__likes = (window.__likes || 0) + 1;},
         };
     ` }));
-    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}&variant=${variant}&posts=${postCount}`);
+    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}&variant=${variant}&posts=${postCount}&home=${homeEntry ? 1 : 0}&long=${longReview ? 1 : 0}`);
     await expect(page.locator('[data-test-feed]')).toBeVisible();
     await page.getByRole('button', { name: 'Filter: Following' }).click();
     await page.getByRole('button', { name: 'Saved: no' }).click();
@@ -61,6 +61,140 @@ async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1
         requestAnimationFrame(sample);
     });
 }
+
+test('fast inside-review swipe on an iPhone 16 Pro Max viewport returns to the fourth post', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await page.setViewportSize({ width: 440, height: 956 });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+    await setup(page, 'dark', 'home', 6, true);
+    const text = page.locator('[data-feed-card]').nth(3).getByText('A quiet story with a final scene that stays with you.', { exact: false });
+    await text.scrollIntoViewIfNeeded();
+    const top = await page.evaluate(() => { (window as any).__scroll = scrollY; return scrollY; });
+    const homeKey = await page.evaluate(() => history.state.key);
+    await page.evaluate(() => {
+        (window as any).__horizontalMoves = [];
+        window.addEventListener('touchmove', event => {
+            (window as any).__horizontalMoves.push({ cancelable: event.cancelable, prevented: event.defaultPrevented });
+        });
+    });
+    const input = await page.context().newCDPSession(page);
+    for (const speed of ['fast', 'slow', 'coalesced']) {
+        await text.tap();
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        const points = (x: number, y: number) => [{ x, y, id: 1, force: 0.8, radiusX: 20, radiusY: 16 }];
+        // Starts well inside the page, never in the old 22px edge strip.
+        await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(150, 560) });
+        if (speed !== 'coalesced') {
+            await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(200, 566) });
+            await expect(layer).toHaveAttribute('data-phase', 'dragging');
+            if (speed === 'slow') await page.waitForTimeout(180);
+        }
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(425, 585) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await checkRestored(page, top);
+        expect(await page.evaluate(() => ({ path: location.pathname, key: history.state.key, idx: history.state.idx })))
+            .toEqual({ path: '/home', key: homeKey, idx: 1 });
+        await page.waitForTimeout(550);
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
+        await checkRestored(page, top);
+    }
+    expect(await page.evaluate(() => (window as any).__horizontalMoves.every((move: any) => move.cancelable && move.prevented))).toBe(true);
+});
+
+test('two Back callbacks before the history POP can only leave the review once', async ({ page }) => {
+    await setup(page, 'dark', 'home', 1, true);
+    await open(page);
+    await page.evaluate(() => {
+        const go = history.go.bind(history);
+        (window as any).__reviewBackRequests = 0;
+        history.go = delta => {
+            if (delta === -1) (window as any).__reviewBackRequests++;
+            go(delta);
+        };
+        const button = document.querySelector<HTMLButtonElement>('[data-review-route-layer] button[aria-label="Go back"]')!;
+        button.click();
+        button.click();
+    });
+    expect(await page.evaluate(() => (window as any).__reviewBackRequests)).toBe(1);
+    await checkRestored(page);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => ({ path: location.pathname, idx: history.state.idx }))).toEqual({ path: '/home', idx: 1 });
+    await expect(page.locator('[data-test-before-home]')).toHaveCount(0);
+    // Forward restores this exact review entry; its next Back is a new action.
+    await page.goForward();
+    const layer = page.locator('[data-review-route-layer]');
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    await layer.getByRole('button', { name: 'Go back' }).click();
+    await checkRestored(page);
+    expect(await page.evaluate(() => (window as any).__reviewBackRequests)).toBe(2);
+});
+
+test('inside-review vertical reading and short cancelled swipes preserve their scroll and route', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await page.setViewportSize({ width: 440, height: 956 });
+    await setup(page, 'dark', 'home', 1, true, true);
+    const layer = await open(page);
+    const scroll = layer.locator('.review-route-scroll');
+    const input = await page.context().newCDPSession(page);
+    const points = (x: number, y: number) => [{ x, y, id: 1 }];
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(180, 650) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(182, 490) });
+    await page.waitForTimeout(80);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(183, 440) });
+    await page.waitForTimeout(150);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBeGreaterThan(50);
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    const reviewTop = await scroll.evaluate(node => node.scrollTop);
+    const key = await page.evaluate(() => history.state.key);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(150, 360) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(205, 363) });
+    await expect(layer).toHaveAttribute('data-phase', 'dragging');
+    await page.waitForTimeout(180);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    expect(await layer.evaluate(node => Math.abs(node.getBoundingClientRect().left))).toBeLessThan(1);
+    expect(await scroll.evaluate(node => node.scrollTop)).toBe(reviewTop);
+    expect(await page.evaluate(() => history.state.key)).toBe(key);
+    expect(await page.evaluate(() => scrollY)).toBe(270);
+    // A tap remains a tap; it does not enter the horizontal pan path.
+    await layer.getByRole('button', { name: 'Go back' }).tap();
+    await checkRestored(page);
+});
+
+test('native Back takeover during an inside swipe never commits a second Back', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await setup(page, 'dark', 'home', 1, true);
+    const layer = await open(page);
+    await page.evaluate(() => {
+        const go = history.go.bind(history);
+        (window as any).__reviewBackRequests = 0;
+        history.go = delta => { if (delta === -1) (window as any).__reviewBackRequests++; go(delta); };
+    });
+    const input = await page.context().newCDPSession(page);
+    const points = (x: number) => [{ x, y: 360, id: 1 }];
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(140) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(300) });
+    await expect(layer).toHaveAttribute('data-phase', 'dragging');
+    // Model the browser committing its history entry before the gesture's
+    // trailing touch-end reaches Filmee. Only that native traversal is allowed.
+    await page.evaluate(() => history.back());
+    await page.waitForURL(url => url.pathname === '/home');
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await checkRestored(page);
+    expect(await page.evaluate(() => (window as any).__reviewBackRequests)).toBe(0);
+    expect(await page.evaluate(() => history.state.idx)).toBe(1);
+    await page.goForward();
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(140) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(300) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await page.goBack();
+    await checkRestored(page);
+    expect(await page.evaluate(() => history.state.idx)).toBe(1);
+});
 
 async function open(page: Page) {
     await page.locator('[data-feed-card]').getByText('A quiet story with a final scene that stays with you.', { exact: false }).click();

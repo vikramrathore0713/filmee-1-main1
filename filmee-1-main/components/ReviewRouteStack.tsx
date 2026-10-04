@@ -37,6 +37,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const trigger = useRef<HTMLElement | null>(null);
     const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean } | null>(null);
     const releaseVelocity = useRef(0);
+    const backRequested = useRef<string | null>(null);
     const settle = useRef<ReturnType<typeof animate> | null>(null);
     const scrollRestore = useRef<(() => void) | undefined>(undefined);
     const state = location.state?.reviewNavigation as { session: string; background: Location; review?: Review } | undefined;
@@ -61,7 +62,11 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         });
     }, [layer, location, navigate]);
     const close = useCallback(() => {
-        if (!layer || layer.closing) return;
+        // WebKit can commit native history before React receives the POP. A
+        // trailing gesture/button callback must not traverse a second entry.
+        if (!layer || layer.closing || backRequested.current === layer.location.key
+            || (window.history.state?.key ?? 'default') !== layer.location.key) return;
+        backRequested.current = layer.location.key;
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);
@@ -88,11 +93,13 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     }, [active]);
 
     useLayoutEffect(() => () => { scrollRestore.current?.(); }, []);
+    useLayoutEffect(() => { gesture.current = null; }, [layer?.location.key]);
 
     useLayoutEffect(() => {
         if (!layer) return;
         settle.current?.stop();
         if (!layer.closing) {
+            backRequested.current = null;
             setPhase('opening');
             surface.current?.focus({ preventScroll: true });
         }
@@ -109,16 +116,88 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         return () => { settle.current?.stop(); };
     }, [layer?.location.key, layer?.closing, progress, reduceMotion]);
 
-    const cancelSwipe = () => {
+    const cancelSwipe = useCallback(() => {
         const velocity = gesture.current?.velocity ?? 0;
         gesture.current = null;
+        if (!layer || layer.closing || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         settle.current?.stop();
         setPhase('settling');
         settle.current = animate(progress, 1, {
             ...reviewSettle(progress.get(), 1, reduceMotion, -velocity / window.innerWidth),
             onComplete: () => setPhase('open'),
         });
-    };
+    }, [layer, progress, reduceMotion]);
+
+    useLayoutEffect(() => {
+        const node = surface.current;
+        if (!node || !layer) return;
+        const currentEntry = () => (window.history.state?.key ?? 'default') === layer.location.key;
+        const start = (event: TouchEvent) => {
+            if (event.touches.length !== 1) { if (gesture.current) cancelSwipe(); return; }
+            if (layer.closing || phase !== 'open' || !currentEntry()
+                || (window.visualViewport?.scale ?? 1) > 1.01
+                || document.querySelector('[role="dialog"]:not([data-review-route-layer])')) return;
+            // Native form/media gestures and an existing text selection retain
+            // their own horizontal interaction. Ordinary buttons still tap.
+            const target = event.target;
+            if (target instanceof Element && target.closest('input, textarea, select, video, audio, [role="slider"], [contenteditable="true"], [data-swipe-back-ignore]')) return;
+            if (window.getSelection()?.type === 'Range') return;
+            const touch = event.touches[0];
+            gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
+            settle.current?.stop();
+        };
+        const move = (event: TouchEvent) => {
+            const initial = gesture.current;
+            if (!initial) return;
+            if (!currentEntry() || layer.closing) return;
+            if (event.touches.length !== 1) { cancelSwipe(); return; }
+            const touch = event.touches[0];
+            const dx = touch.clientX - initial.x, dy = Math.abs(touch.clientY - initial.y);
+            if (!initial.dragging && window.getSelection()?.type === 'Range') { gesture.current = null; return; }
+            if (!initial.dragging && dy > 8 && dy > dx) { gesture.current = null; return; }
+            if (dx > 8 && dx > dy || initial.dragging) {
+                if (!initial.dragging) setPhase('dragging');
+                initial.dragging = true;
+                const now = performance.now();
+                const elapsed = now - initial.lastTime;
+                if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
+                initial.lastX = touch.clientX;
+                initial.lastTime = now;
+                // React's delegated touch listeners are passive. This native
+                // listener can actually claim a horizontal pan from WebKit,
+                // including a fast diagonal thumb fling inside the review.
+                if (event.cancelable) event.preventDefault();
+                progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
+            }
+        };
+        const end = (event: TouchEvent) => {
+            if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
+            const initial = gesture.current;
+            if (!initial?.dragging) { gesture.current = null; return; }
+            // A completed pan must not become a compatibility click on Home or
+            // a control after the outgoing surface disappears.
+            if (event.cancelable) event.preventDefault();
+            if (!currentEntry() || layer.closing) { gesture.current = null; return; }
+            const distance = (1 - progress.get()) * window.innerWidth;
+            const velocity = performance.now() - initial.lastTime < 80 ? initial.velocity : 0;
+            if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
+                gesture.current = null;
+                releaseVelocity.current = -velocity / window.innerWidth;
+                close();
+            } else cancelSwipe();
+        };
+        const cancel = () => { if (gesture.current) cancelSwipe(); };
+        node.addEventListener('touchstart', start, { passive: true });
+        node.addEventListener('touchmove', move, { passive: false });
+        node.addEventListener('touchend', end, { passive: false });
+        node.addEventListener('touchcancel', cancel, { passive: true });
+        return () => {
+            node.removeEventListener('touchstart', start);
+            node.removeEventListener('touchmove', move);
+            node.removeEventListener('touchend', end);
+            node.removeEventListener('touchcancel', cancel);
+        };
+    }, [layer, phase, progress, close, cancelSwipe]);
 
     return <ReviewNavigationContext.Provider value={context}>
         {children(layer?.background ?? location)}
@@ -153,50 +232,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                 <ReviewDetailPage key={layer.location.pathname} requestedReviewId={decodeURIComponent(layer.location.pathname.slice('/review/'.length))}
                     initialReview={layer.review} onBack={close} />
             </div>
-            <div className="review-back-edge" aria-hidden="true" data-review-back-edge
-                onTouchStart={event => {
-                    if (event.touches.length !== 1) { if (gesture.current) cancelSwipe(); return; }
-                    if (layer.closing || phase !== 'open' || document.querySelector('[role="dialog"]:not([data-review-route-layer])')) return;
-                    const touch = event.touches[0];
-                    gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
-                    settle.current?.stop();
-                }}
-                onTouchMove={event => {
-                    const start = gesture.current;
-                    if (!start) return;
-                    if (event.touches.length !== 1) { cancelSwipe(); return; }
-                    const touch = event.touches[0];
-                    const dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y);
-                    if (!start.dragging && dy > 8 && dy > dx) { cancelSwipe(); return; }
-                    if (dx > 6 || start.dragging) {
-                        if (!start.dragging) setPhase('dragging');
-                        start.dragging = true;
-                        const now = performance.now();
-                        const elapsed = now - start.lastTime;
-                        if (elapsed > 0) start.velocity = (touch.clientX - start.lastX) / elapsed * 1000;
-                        start.lastX = touch.clientX;
-                        start.lastTime = now;
-                        // The narrow edge owns only a horizontal back gesture.
-                        if (event.cancelable) event.preventDefault();
-                        progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
-                    }
-                }}
-                onTouchEnd={event => {
-                    if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
-                    const start = gesture.current;
-                    if (!start?.dragging) { gesture.current = null; return; }
-                    const distance = (1 - progress.get()) * window.innerWidth;
-                    const velocity = performance.now() - start.lastTime < 80 ? start.velocity : 0;
-                    if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
-                        gesture.current = null;
-                        releaseVelocity.current = -velocity / window.innerWidth;
-                        close();
-                    } else cancelSwipe();
-                }}
-                onTouchCancel={() => {
-                    if (gesture.current) cancelSwipe();
-                }}
-            />
+            <div className="review-back-edge" aria-hidden="true" data-review-back-edge />
         </motion.div>}
     </ReviewNavigationContext.Provider>;
 }
