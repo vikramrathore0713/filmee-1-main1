@@ -94,12 +94,13 @@ function WordClampedText({
     const { needsTruncation, truncatedText } = useMemo(() => {
         if (!text) return { needsTruncation: false, truncatedText: '' };
 
-        const allWords = text.split(/\s+/).filter(word => word.length > 0);
+        const allWords = [...text.matchAll(/\S+/g)];
         const shouldTruncate = allWords.length > wordLimit;
 
         if (shouldTruncate) {
-            // Take first wordLimit words and join them back
-            const truncated = allWords.slice(0, wordLimit).join(' ');
+            // Slice the original text so paragraph breaks survive the preview.
+            const lastWord = allWords[wordLimit - 1];
+            const truncated = lastWord ? text.slice(0, lastWord.index! + lastWord[0].length) : '';
             return {
                 needsTruncation: true,
                 truncatedText: truncated

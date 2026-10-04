@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Clapperboard, Flame, RefreshCw, Star } from 'lucide-react';
+import { Clapperboard, Flame, RefreshCw, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { CarouselMovie } from './LiquidCarousel';
 import { FilmPoster } from './FilmPoster';
@@ -33,54 +33,58 @@ function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
     reduceMotion: boolean | null;
 }) {
     const score = movie.isUpcoming ? null : movieScore(movie.rating);
+    const cover = movie.backdrop || movie.poster;
     return (
         <motion.button
             type="button"
             role="listitem"
             className="home-now-card group"
             onClick={() => onOpen(movie)}
+            data-has-cover={Boolean(cover)}
             data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
             whileTap={reduceMotion ? undefined : { scale: 0.988 }}
             aria-label={movieLabel(movie, rank)}
         >
-            <ImageWithFallback
-                src={movie.backdrop || movie.poster}
-                alt=""
-                fallbackIcon="film"
-                loading={rank === 1 ? 'eager' : 'lazy'}
-                sizes="(max-width: 1023px) 79vw, 340px"
-                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
-            />
-            <span className="home-now-card-scrim" aria-hidden="true" />
-            <span className="home-now-card-rank" aria-hidden="true">#{String(rank).padStart(2, '0')}</span>
+            {cover && <span className="home-now-card-cover" aria-hidden="true">
+                <ImageWithFallback
+                    src={cover}
+                    fallbackSrc={movie.backdrop ? movie.poster : undefined}
+                    alt=""
+                    fallbackIcon="film"
+                    className="home-now-card-cover-image"
+                    loading={rank === 1 ? 'eager' : 'lazy'}
+                    sizes="(min-width: 1024px) 346px, (min-width: 469px) 384px, (max-width: 321px) 264px, 82vw"
+                />
+                <span className="home-now-card-cover-scrim" />
+            </span>}
+            <span className="home-now-card-rank" aria-hidden="true">{rank}</span>
             <FilmPoster
                 src={movie.poster}
                 title={movie.title}
                 eager={rank === 1}
                 decorative
                 className="home-now-card-poster"
-                sizes="72px"
+                sizes="(max-width: 639px) 56px, 64px"
             />
             <span className="home-now-card-copy">
-                <span className="home-now-card-meta-row">
-                    <span>{movie.isUpcoming ? 'Upcoming' : 'Trending now'}</span>
-                    {score !== null && <span className="home-now-card-score"><Star aria-hidden="true" /><span>{score}%</span><span>community</span></span>}
-                </span>
                 <span className="home-now-card-title">{movie.title}</span>
                 <span className="home-now-card-supporting">
                     {movie.isUpcoming ? <>
                         Releases <time dateTime={movie.releaseDate}>{releaseLabel(movie)}</time>
-                        {Boolean(movie.interestCount) && <span className="home-now-card-interest">
-                            <Flame aria-hidden="true" />
-                            {movie.interestCount?.toLocaleString()} Interested
-                        </span>}
                     </> : <>
                         {movie.year || 'New'}
                         {movie.filmeeReviewCount ? ` · ${movie.filmeeReviewCount} FILMEE ${movie.filmeeReviewCount === 1 ? 'review' : 'reviews'}` : ' · People are talking'}
                     </>}
                 </span>
+                <span className="home-now-card-meta-row">
+                    {movie.isUpcoming && movie.interestCount ? <span className="home-now-card-interest">
+                        <Flame aria-hidden="true" />
+                        {movie.interestCount.toLocaleString()} Interested
+                    </span> : <>
+                        {score !== null ? <span className="home-now-card-score"><Star aria-hidden="true" /><span>{score}%</span><span>community</span></span> : <span>{movie.isUpcoming ? 'Upcoming' : 'Trending now'}</span>}
+                    </>}
+                </span>
             </span>
-            <span className="home-now-card-open" aria-hidden="true"><ArrowUpRight /></span>
         </motion.button>
     );
 }
@@ -97,16 +101,15 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
         return (
             <section className="home-now-stage" aria-label="Loading films happening now" role="status">
                 <div className="home-now-heading">
-                    <div className="h-3 w-24 animate-pulse bg-white/10" />
+                    <h2 className="home-now-kicker">FILMEE NOW</h2>
                 </div>
-                <div className="home-now-loading animate-pulse">
-                    <div className="absolute inset-0 bg-white/[0.035]" />
-                    <div className="absolute bottom-5 left-5 h-28 w-[4.7rem] bg-white/10" />
-                    <div className="absolute bottom-8 left-28 right-6 space-y-3">
-                        <div className="h-3 w-20 bg-white/10" />
-                        <div className="h-7 w-4/5 bg-white/10" />
-                        <div className="h-3 w-32 bg-white/10" />
-                    </div>
+                <span className="sr-only">Loading ranked films</span>
+                <div className="home-now-track" aria-hidden="true">
+                    {[1, 2].map(rank => <div key={rank} className="home-now-loading animate-pulse motion-reduce:animate-none">
+                        <span className="home-now-skeleton-rank" />
+                        <span className="home-now-skeleton-poster" />
+                        <span className="home-now-skeleton-copy"><span /><span /><span /></span>
+                    </div>)}
                 </div>
             </section>
         );
@@ -116,10 +119,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
         return (
             <section className="home-now-stage" aria-label="Films happening now">
                 <div className="home-now-heading">
-                    <div>
-                        <p className="home-now-kicker">FILMEE NOW</p>
-                        <h2>At the movies</h2>
-                    </div>
+                    <h2 className="home-now-kicker">FILMEE NOW</h2>
                 </div>
                 <div className="home-now-unavailable">
                     <Clapperboard className="h-6 w-6" aria-hidden="true" />
@@ -141,10 +141,7 @@ export function HomeNowStage({ movies, isLoading, error, onRetry }: HomeNowStage
     return (
         <section className="home-now-stage" aria-labelledby="filmee-now-heading">
             <div className="home-now-heading">
-                <div>
-                    <p className="home-now-kicker">FILMEE NOW</p>
-                    <h2 id="filmee-now-heading">What the community is watching</h2>
-                </div>
+                <h2 id="filmee-now-heading" className="home-now-kicker">FILMEE NOW</h2>
             </div>
 
             <div className="home-now-track" role="list" aria-label="Ranked films happening now">

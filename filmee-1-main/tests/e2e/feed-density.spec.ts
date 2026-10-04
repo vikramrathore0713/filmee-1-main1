@@ -150,6 +150,10 @@ test('double-tapping opinion likes while keyboard movie activation stays immedia
 
 test('comfortable touchscreen double taps like without opening movie or profile', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'A touchscreen is required for this check.');
+    // Keep the intended human tap interval independent of browser-protocol
+    // latency, which can exceed the gesture window on busy WebKit workers.
+    await page.clock.install({ time: new Date('2026-10-04T12:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-10-04T12:00:01Z'));
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/tests/e2e/fixtures/feed.html');
     const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
@@ -157,8 +161,9 @@ test('comfortable touchscreen double taps like without opening movie or profile'
     await art.scrollIntoViewIfNeeded();
     const box = (await art.boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForTimeout(320);
+    await page.clock.runFor(320);
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.clock.runFor(400);
     await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(post.locator('[data-like-burst]')).toHaveCount(0);
     await expect(page.locator('#fixture-status')).toBeEmpty();
@@ -168,8 +173,9 @@ test('comfortable touchscreen double taps like without opening movie or profile'
     await profile.scrollIntoViewIfNeeded();
     const profileBox = (await profile.boundingBox())!;
     await page.touchscreen.tap(profileBox.x + profileBox.width / 2, profileBox.y + profileBox.height / 2);
-    await page.waitForTimeout(320);
+    await page.clock.runFor(320);
     await page.touchscreen.tap(profileBox.x + profileBox.width / 2, profileBox.y + profileBox.height / 2);
+    await page.clock.runFor(400);
     await expect(secondPost.getByRole('button', { name: 'Unlike. 19 likes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#fixture-status')).toBeEmpty();
 });
@@ -193,14 +199,14 @@ test('all four verdicts retain distinct colour and readable surfaces on bright a
     await page.screenshot({ path: test.info().outputPath('all-verdicts-bright-art.png'), fullPage: true });
 });
 
-test('review and tagged Dialog artwork labels stay legible at the right edge', async ({ page }) => {
+test('review artwork labels stay legible and Dialog labels sit beside usernames', async ({ page }) => {
     await page.route('https://**/*', route => route.request().resourceType() === 'image'
         ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="white"/></svg>' })
         : route.abort());
     await page.setViewportSize({ width: 393, height: 852 });
     await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
 
-    for (const name of ['Review by Harry Ghai', 'Dialog by Sam']) {
+    for (const name of ['Review by Harry Ghai']) {
         const post = page.getByRole('article', { name });
         await post.scrollIntoViewIfNeeded();
         const artwork = (await post.locator('.home-chapter-art').boundingBox())!;
@@ -225,9 +231,29 @@ test('review and tagged Dialog artwork labels stay legible at the right edge', a
     }
 
     await expect(page.getByRole('article', { name: 'Review by Harry Ghai' }).locator('.home-chapter-format')).toHaveText('Review');
-    await expect(page.getByRole('article', { name: 'Dialog by Sam' }).locator('.home-chapter-format')).toHaveText('Dialog');
-    await expect(page.getByRole('article', { name: 'Dialog by Nina' }).locator('.home-chapter-art')).toHaveCount(0);
-    await expect(page.getByRole('article', { name: 'Dialog by Nina' }).locator('.home-dialog-label')).toHaveText('Dialog');
+    for (const width of [320, 393]) {
+        await page.setViewportSize({ width, height: 852 });
+        for (const theme of ['dark', 'light']) {
+            await page.evaluate(theme => { document.documentElement.className = theme; }, theme);
+            for (const name of ['Dialog by Sam', 'Dialog by Nina']) {
+                const post = page.getByRole('article', { name });
+                await post.scrollIntoViewIfNeeded();
+                const metadata = post.locator('.home-chapter-metadata');
+                const label = metadata.locator('.feed-dialog-label');
+                await expect(label).toHaveText('DIALOG');
+                await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+                await expect(label).toHaveCSS('animation-name', 'filmee-dialog-glow');
+                await expect(label.locator('svg')).toHaveCount(0);
+                await expect(post.locator('.home-dialog-label, .home-chapter-format')).toHaveCount(0);
+                const row = (await metadata.boundingBox())!;
+                const bounds = (await label.boundingBox())!;
+                expect(bounds.x + bounds.width).toBeLessThanOrEqual(row.x + row.width + 1);
+                expect(bounds.y + bounds.height / 2).toBeCloseTo(row.y + row.height / 2, 0);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+                if (theme === 'light') await expect(label).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            }
+        }
+    }
 });
 
 test('poster-label highlight respects reduced-motion preferences', async ({ page }) => {
@@ -237,7 +263,50 @@ test('poster-label highlight respects reduced-motion preferences', async ({ page
     await expect(label).toHaveCSS('animation-name', 'none');
     const pseudoAnimation = await label.evaluate(element => getComputedStyle(element, '::after').animationName);
     expect(pseudoAnimation).toBe('none');
+    await expect(page.getByRole('article', { name: 'Dialog by Nina' }).locator('.feed-dialog-label')).toHaveCSS('animation-name', 'none');
 });
+
+for (const variant of ['home', 'default']) {
+    test(`Dialog paragraph breaks survive ${variant} previews, expansion and mention links`, async ({ page }) => {
+        await page.setViewportSize({ width: 393, height: 852 });
+        await page.goto(`/tests/e2e/fixtures/feed.html?paragraphs${variant === 'default' ? '&default-feed' : ''}`);
+        const short = page.getByRole('article', { name: 'Dialog by Nina' });
+        const text = short.locator('.whitespace-pre-wrap').first();
+        await expect(text).toHaveCSS('white-space', 'pre-wrap');
+        const shortMore = short.getByRole('button', { name: 'Show more' });
+        if (await shortMore.count()) await shortMore.click();
+        const gap = await text.evaluate(element => {
+            const node = element.firstChild!;
+            const value = node.textContent!;
+            const split = value.indexOf('\n\n');
+            const before = document.createRange();
+            before.setStart(node, split - 1);
+            before.setEnd(node, split);
+            const after = document.createRange();
+            after.setStart(node, split + 2);
+            after.setEnd(node, split + 3);
+            return { height: after.getBoundingClientRect().top - before.getBoundingClientRect().top, lineHeight: parseFloat(getComputedStyle(element).lineHeight) };
+        });
+        expect(gap.height).toBeGreaterThanOrEqual(gap.lineHeight * 2 - 1);
+
+        const long = page.getByRole('article', { name: 'Dialog by Sam' });
+        const longText = long.locator('.whitespace-pre-wrap').first();
+        expect(await longText.textContent()).toContain('\n\nJurassic Park (1993)');
+        const more = long.getByRole('button', { name: 'Show more' });
+        await expect(more).toBeVisible();
+        const visibleText = long.locator('.feed-expandable > span').first();
+        const collapsed = (await visibleText.boundingBox())!.height;
+        await more.click();
+        await expect(long.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+        await expect.poll(async () => (await visibleText.boundingBox())!.height).toBeGreaterThan(collapsed);
+        expect(await longText.textContent()).toContain('\n\nThe sounds');
+        await expect(long.getByRole('button', { name: 'Jurassic Park (1993)' })).toBeVisible();
+        await expect(long.getByRole('button', { name: '@avery' })).toBeVisible();
+        await long.getByRole('button', { name: 'Show less' }).click();
+        await expect(long.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
+        expect(await longText.textContent()).toContain('\n\nJurassic Park (1993)');
+    });
+}
 
 test('posters and avatars reserve space even when images fail', async ({ page }) => {
     await page.route('https://**/*', route => route.abort());

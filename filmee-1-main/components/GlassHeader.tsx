@@ -20,6 +20,7 @@ interface GlassHeaderProps {
     actionButton?: React.ReactNode;
     searchPresentation?: "inline" | "collapsible";
     compact?: boolean;
+    pageTitle?: string;
 }
 
 export function GlassHeader({
@@ -36,6 +37,7 @@ export function GlassHeader({
     actionButton,
     searchPresentation = "inline",
     compact = false,
+    pageTitle,
 }: GlassHeaderProps) {
     const navigate = useNavigate();
     const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
@@ -127,7 +129,7 @@ export function GlassHeader({
         <header data-search-open={isSearchVisible} className={compact
             ? 'home-feed-header sticky top-0 z-50 border-b border-border bg-[color:var(--cinema-canvas,#08080a)] pt-[env(safe-area-inset-top)] text-foreground'
             : 'sticky top-0 z-50 border-b border-border/60 bg-background/92 pt-[env(safe-area-inset-top)] text-foreground backdrop-blur-xl'}>
-            <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-6 lg:min-h-16 ${compact ? 'max-w-[74rem] lg:px-8' : 'max-w-6xl lg:px-8'}`}>
+            <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-6 lg:min-h-16 ${pageTitle ? 'relative' : ''} ${compact ? 'max-w-[74rem] lg:px-8' : 'max-w-6xl lg:px-8'}`}>
                 <button
                     type="button"
                     onClick={() => navigate("/home")}
@@ -146,6 +148,12 @@ export function GlassHeader({
                         </>
                     )}
                 </button>
+
+                {pageTitle && (
+                    <h1 data-header-page-title className="pointer-events-none absolute left-1/2 top-1/2 max-w-[calc(100%-8rem)] -translate-x-1/2 -translate-y-1/2 truncate text-center text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                        {pageTitle}
+                    </h1>
+                )}
 
                 {searchLeadingAction && (
                     <div data-header-leading-actions className="ml-auto flex shrink-0 items-center">

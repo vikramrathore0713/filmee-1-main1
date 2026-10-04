@@ -380,15 +380,10 @@ export default function Notifications() {
 
     return (
         <div className="app-content-inset min-h-[100dvh] bg-background text-foreground">
-            <GlassHeader />
+            <GlassHeader pageTitle="Notifications" />
 
             <main className="mx-auto max-w-6xl px-5 pb-10 pt-6 sm:px-8 sm:pt-8">
                 <div className="mx-auto max-w-3xl">
-                    <div className="mb-6 border-b border-border/75 pb-5">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Activity</p>
-                        <h1 className="mt-1 text-3xl font-black tracking-[-0.04em] text-foreground sm:text-4xl">Notifications</h1>
-                    </div>
-
                     <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
 
                     {initialLoadError ? (

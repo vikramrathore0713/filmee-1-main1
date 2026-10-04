@@ -5,6 +5,7 @@ import { DEFAULT_AVATAR, mockDb } from '../mockDb';
 import { Button, Modal, ModalContent } from './ui';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { draftStore } from '../utils/draftStore';
+import { useTextareaCaretVisibility } from '../hooks/useTextareaCaretVisibility';
 
 interface ConversationComposerProps {
     isOpen: boolean;
@@ -26,6 +27,7 @@ export function ConversationComposer({
     const [isPosting, setIsPosting] = useState(false);
     const [error, setError] = useState('');
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const { schedule: scheduleCaretVisibility, reveal: revealWritingField } = useTextareaCaretVisibility(textareaRef, text, isOpen && Boolean(target));
     const draftsRef = useRef(new Map<string, string>());
     const errorsRef = useRef(new Map<string, string>());
     const pendingTargetsRef = useRef(new Set<string>());
@@ -61,9 +63,10 @@ export function ConversationComposer({
             if (!textarea) return;
             textarea.style.height = '0px';
             textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 112), 280)}px`;
+            scheduleCaretVisibility();
         });
         return () => cancelAnimationFrame(frame);
-    }, [isOpen, text]);
+    }, [isOpen, scheduleCaretVisibility, text]);
 
     const closeAndRestoreFocus = () => {
         // Closing a surface must never depend on network latency. The request is
@@ -198,6 +201,10 @@ export function ConversationComposer({
                                 aria-label="Reply text"
                                 aria-describedby={error ? 'conversation-reply-error' : undefined}
                                 aria-invalid={Boolean(error)}
+                                onFocus={revealWritingField}
+                                onSelect={scheduleCaretVisibility}
+                                onClick={scheduleCaretVisibility}
+                                onKeyUp={scheduleCaretVisibility}
                                 readOnly={isPosting}
                                 maxLength={1000}
                                 onKeyDown={(event) => {
@@ -222,7 +229,7 @@ export function ConversationComposer({
                         </div>
                     </form>
                 </div>
-                <div className="h-[env(safe-area-inset-bottom)] shrink-0 bg-card sm:hidden" aria-hidden="true" />
+                <div className="h-[var(--safe-area-bottom)] shrink-0 bg-card sm:hidden" aria-hidden="true" />
             </ModalContent>
         </Modal>
     );

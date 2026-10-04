@@ -48,13 +48,10 @@
   letter-spacing: 0.15em;
 }
 
-/* Review and tagged-Dialog artwork can be very bright. Keep their format cue
+/* Review artwork can be very bright. Keep its format cue
    anchored opposite the poster and give it a restrained, self-contained
-   contrast surface. Plain Dialog posts do not render this artwork label. */
-.home-film-chapter .home-chapter-format:is(
-  [data-home-post-kind="review"],
-  [data-home-post-kind="dialog"]
-) {
+   contrast surface. Dialog labels live beside the member's username. */
+.home-film-chapter .home-chapter-format[data-home-post-kind="review"] {
   right: 0.62rem;
   left: auto;
   display: inline-flex;
@@ -76,18 +73,12 @@
   animation: home-chapter-format-glow 5.8s ease-in-out infinite;
 }
 
-.home-film-chapter .home-chapter-format:is(
-  [data-home-post-kind="review"],
-  [data-home-post-kind="dialog"]
-) > span {
+.home-film-chapter .home-chapter-format[data-home-post-kind="review"] > span {
   position: relative;
   z-index: 1;
 }
 
-.home-film-chapter .home-chapter-format:is(
-  [data-home-post-kind="review"],
-  [data-home-post-kind="dialog"]
-)::after {
+.home-film-chapter .home-chapter-format[data-home-post-kind="review"]::after {
   position: absolute;
   inset-block: -45%;
   left: -58%;
@@ -193,6 +184,33 @@
   margin-top: 0.38rem;
 }
 
+.feed-dialog-label {
+  display: inline-block;
+  flex-shrink: 0;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+  text-shadow: 0 0 5px rgba(255, 255, 255, 0.38), 0 0 12px rgba(255, 255, 255, 0.18);
+  animation: filmee-dialog-glow 4.8s ease-in-out infinite;
+}
+
+.light .feed-dialog-label {
+  padding: 0.16rem 0.28rem;
+  border-radius: 0.25rem;
+  background: #30253f;
+}
+
+@keyframes filmee-dialog-glow {
+  0%, 100% {
+    text-shadow: 0 0 5px rgba(255, 255, 255, 0.38), 0 0 12px rgba(255, 255, 255, 0.18);
+  }
+  50% {
+    text-shadow: 0 0 6px rgba(255, 255, 255, 0.8), 0 0 16px rgba(255, 255, 255, 0.42);
+  }
+}
+
 .home-film-chapter .home-chapter-opinion {
   margin-top: 0.44rem;
   font-size: 0.94rem;
@@ -251,14 +269,9 @@
     transition: none;
   }
 
-  .home-film-chapter .home-chapter-format:is(
-    [data-home-post-kind="review"],
-    [data-home-post-kind="dialog"]
-  ),
-  .home-film-chapter .home-chapter-format:is(
-    [data-home-post-kind="review"],
-    [data-home-post-kind="dialog"]
-  )::after {
+  .home-film-chapter .home-chapter-format[data-home-post-kind="review"],
+  .home-film-chapter .home-chapter-format[data-home-post-kind="review"]::after,
+  .feed-dialog-label {
     animation: none;
   }
 }

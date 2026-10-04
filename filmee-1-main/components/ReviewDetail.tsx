@@ -339,7 +339,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             data-review-presentation={presentation}
         >
             <header className={`review-detail-header z-30 shrink-0 border-b border-border/60 bg-card/92 text-foreground backdrop-blur-xl ${presentation === 'page' ? 'sticky top-0' : ''}`}>
-                <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
+                <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-3 pt-[var(--safe-area-top)] sm:px-5">
                     <Button
                         variant="ghost"
                         size="icon"

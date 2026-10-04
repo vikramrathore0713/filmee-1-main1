@@ -14,7 +14,7 @@ type LoadState = 'loading' | 'ready' | 'unavailable';
 function ReviewPageHeader({ onBack }: { onBack: () => void }) {
     return (
         <header className="sticky top-0 z-20 border-b border-border/60 bg-card/92 backdrop-blur-xl">
-            <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center px-3 pt-[env(safe-area-inset-top)] sm:px-5">
+            <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center px-3 pt-[var(--safe-area-top)] sm:px-5">
                 <Button variant="ghost" size="icon" onClick={onBack} aria-label="Go back" className="h-11 w-11 border-transparent bg-transparent shadow-none">
                     <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>

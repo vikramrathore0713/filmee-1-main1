@@ -300,10 +300,10 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
 
     return (
         <>
-        <Modal isOpen={isOpen} onClose={onClose} className="flex h-full w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
-            <ModalContent className="tweet-detail-surface flex h-[100dvh] max-h-none w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:h-[92vh] sm:max-h-[92vh] sm:max-w-2xl sm:rounded-xl sm:border">
+        <Modal isOpen={isOpen} onClose={onClose} ariaLabel="Post conversation" className="flex h-full min-h-0 w-full items-end justify-center sm:items-center sm:p-6" fullScreen>
+            <ModalContent className="tweet-detail-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-x-0 border-b-0 border-cinema-blue/20 bg-card sm:max-w-2xl sm:rounded-xl sm:border">
                 {/* Header */}
-                <div className="z-20 flex shrink-0 items-center gap-3 border-b border-cinema-blue/15 bg-surface-raised px-4 py-3 sm:px-5">
+                <header className="tweet-detail-header z-20 flex shrink-0 items-center gap-3 border-b border-cinema-blue/15 bg-surface-raised px-4 pb-3 pt-[calc(0.75rem+var(--safe-area-top))] sm:px-5">
                     <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close post details" className="pressable h-11 w-11 rounded-full text-foreground">
                         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                     </Button>
@@ -311,9 +311,9 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         <span className="section-eyebrow !text-cinema-cyan/80">Conversation</span>
                         <h2 className="text-lg font-extrabold text-foreground">Post</h2>
                     </div>
-                </div>
+                </header>
 
-                <div className="flex-1 overflow-y-auto bg-background/20">
+                <div className="tweet-detail-scroll-region min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background/20" data-modal-scroll>
                     {/* Main Tweet */}
                     <article className="border-b border-cinema-blue/15 bg-card px-4 py-5 sm:px-6 sm:py-6">
                         <div className="mb-5 flex items-center gap-3">
@@ -479,7 +479,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                 </div>
 
                 {/* Reply Input Area (Sticky Bottom) */}
-                <div className="shrink-0 border-t border-cinema-blue/15 bg-surface-raised px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-4">
+                <div className="shrink-0 border-t border-cinema-blue/15 bg-surface-raised px-4 pb-[calc(1rem+var(--safe-area-bottom))] pt-3 sm:px-5 sm:pb-4">
                     <button
                         type="button"
                         className="pressable flex min-h-12 w-full items-center rounded-lg border border-border bg-muted/60 px-4 text-left text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
