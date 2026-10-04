@@ -81,6 +81,20 @@ test('loaded and incoming notifications save their read status without clearing 
     await page.screenshot({ path: `/tmp/filmee-notifications-fixed-${info.project.name}.png` });
 });
 
+test('a retained hidden notifications page cannot acknowledge unseen notifications', async ({page}) => {
+    await expect.poll(() => page.evaluate(() => (window as any).__receiptFixture.attempts.length)).toBeGreaterThan(0);
+    await page.waitForTimeout(200);
+    await page.getByRole('button',{name:'Home',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Retained Home'})).toBeVisible();
+    const attempts = await page.evaluate(() => (window as any).__receiptFixture.attempts.length);
+    await page.evaluate(() => (window as any).__receiptFixture.incoming());
+    await page.waitForTimeout(250);
+    expect(await page.evaluate(() => (window as any).__receiptFixture.attempts.length)).toBe(attempts);
+    await page.getByRole('button',{name:/^Notifications(?:,|$)/}).click();
+    await expect(page.getByText('Ava',{exact:true})).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).__receiptFixture.attempts.some((attempt:any) => attempt.ids.includes('notice-incoming')))).toBe(true);
+});
+
 test('brief connection failure retries quietly and keeps notifications usable', async ({ page }) => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as any).__receiptFixture.attempts.length)).toBe(2);

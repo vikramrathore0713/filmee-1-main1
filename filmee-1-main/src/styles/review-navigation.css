@@ -26,7 +26,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 22px;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 [data-review-background="true"] {

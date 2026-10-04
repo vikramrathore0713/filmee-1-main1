@@ -1,3 +1,5 @@
+import { openTitle } from '../utils/titleNavigation';
+import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -118,6 +120,7 @@ function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
 
 export default function VideosPage() {
   const navigate = useNavigate();
+  const routeVisibleRef = useRouteVisibleRef();
   const viewKey = `popular:${mockDb.currentUser?.id ?? 'guest'}`;
   const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
   const [filter, setFilter] = useSessionViewState<PopularFilter>(`${viewKey}:filter`, "new", isPopularFilter);
@@ -299,6 +302,7 @@ export default function VideosPage() {
     const controls = controlsRef.current;
     if (!heading || !controls) return;
     const safeTop = parseFloat(getComputedStyle(controls).top) || 0;
+    if (!routeVisibleRef.current) return;
     const chartTop = heading.getBoundingClientRect().top + window.scrollY - controls.offsetHeight - safeTop;
     if (window.scrollY > chartTop) {
       window.scrollTo({ top: Math.max(0, chartTop), behavior: reduceMotion || !animate ? 'instant' : 'smooth' });
@@ -454,7 +458,7 @@ export default function VideosPage() {
                         item={item}
                         showReleaseDate={filter === "upcoming" || filter === "new"}
                         interestCount={filter === "upcoming" ? upcomingInterestCounts[String(item.id)] || 0 : 0}
-                        onOpen={() => navigate(`/${item.mediaType}/${item.id}`)}
+                        onOpen={() => openTitle(navigate, { id: String(item.id), title: item.title, poster: `${TMDB_IMAGE_BASE}${item.posterPath}`, year: /^\d+$/.test(item.year) ? Number(item.year) : undefined, media_type: item.mediaType, release_date: item.releaseDate, rating: item.score == null ? undefined : item.score / 10 })}
                       />
                     ))}
               </div>

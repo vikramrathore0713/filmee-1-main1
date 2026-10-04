@@ -17,6 +17,7 @@ createRoot(document.getElementById('root')!).render(
     <React.StrictMode><AuthProvider><NetworkProvider><ThemeProvider><PwaProvider>
         <BrowserRouter><Routes><Route element={<Layout />}>
             <Route path="/notifications" element={<Notifications />} />
+            <Route path="/home" element={<main className="min-h-dvh bg-background p-6"><h1>Retained Home</h1></main>} />
         </Route></Routes></BrowserRouter>
     </PwaProvider></ThemeProvider></NetworkProvider></AuthProvider></React.StrictMode>,
 );

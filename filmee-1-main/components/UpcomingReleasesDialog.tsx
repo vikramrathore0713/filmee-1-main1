@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { openTitle } from '../utils/titleNavigation';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Film, Flame, ImageOff, RotateCw, Tv, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
@@ -67,12 +68,14 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     const [error, setError] = useState<string | null>(null);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [interestCounts, setInterestCounts] = useState<Record<string, number>>({});
+    const pendingRelease = useRef<ReleaseCalendarItem | null>(null);
+    const calendarScroll = useRef(0);
 
     useEffect(() => {
         if (!isOpen) return;
 
         const controller = new AbortController();
-        setLoading(true);
+        setLoading(releases.length === 0);
         setError(null);
 
         getUpcomingReleases({ signal: controller.signal })
@@ -149,14 +152,19 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     }, [filteredReleases]);
 
     const openRelease = (release: ReleaseCalendarItem) => {
+        pendingRelease.current = release;
         onClose();
-        navigate(`/${release.mediaType}/${release.id}`);
     };
 
     return (
         <Modal
             isOpen={isOpen}
             onClose={onClose}
+            onAfterClose={() => {
+                const release = pendingRelease.current;
+                pendingRelease.current = null;
+                if (release) openTitle(navigate, {id: release.id, title: release.title, poster: release.poster || '', backdrop: release.backdrop, synopsis: release.overview, rating: release.rating, release_date: release.releaseDate, media_type: release.mediaType});
+            }}
             ariaLabel="Release calendar"
             fullScreen
             backdropClassName="bg-black/75"
@@ -217,7 +225,9 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                     </div>
                 </header>
 
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-modal-scroll>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-modal-scroll
+                    ref={node => { if (node) node.scrollTop = calendarScroll.current; }}
+                    onScroll={event => { calendarScroll.current = event.currentTarget.scrollTop; }}>
                     {loading ? (
                         <ReleaseCalendarSkeleton />
                     ) : error ? (

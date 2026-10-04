@@ -1,4 +1,5 @@
 import { useOpenReview } from '../components/ReviewNavigation';
+import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -252,6 +253,7 @@ export default function Home() {
 
 
   const location = useLocation();
+  const routeVisibleRef = useRouteVisibleRef();
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -326,7 +328,7 @@ export default function Home() {
     let hasScrolledInSession = false;
 
     const handleScroll = () => {
-      if (isDocumentScrollLocked()) return;
+      if (!routeVisibleRef.current || isDocumentScrollLocked()) return;
       lastScrollY = getDocumentScrollPosition();
       isNearTopRef.current = lastScrollY <= 240;
       hasScrolledInSession = true;
@@ -413,7 +415,7 @@ export default function Home() {
   useEffect(() => {
     const unsubscribe = homeFeedStore.onScrollToTop(() => {
       // Scroll to top with smooth animation
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (routeVisibleRef.current) window.scrollTo({ top: 0, behavior: 'smooth' });
 
     });
 
@@ -471,7 +473,7 @@ export default function Home() {
     lastRevalidationAtRef.current = navigator.onLine ? Date.now() : 0;
 
     const revalidate = (force = false) => {
-      if (!navigator.onLine || document.visibilityState === 'hidden') return;
+      if (!routeVisibleRef.current || !navigator.onLine || document.visibilityState === 'hidden') return;
       const now = Date.now();
       if (!force && now - lastRevalidationAtRef.current < 15_000) return;
       lastRevalidationAtRef.current = now;

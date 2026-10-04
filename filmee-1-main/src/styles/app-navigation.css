@@ -1,0 +1,9 @@
+.app-route-viewport { min-height: 100dvh; }
+.app-route-view { min-height: 100dvh; background: var(--background); color: var(--foreground); }
+.app-route-view[hidden] { display: none !important; }
+.app-route-incoming { position: fixed; inset: 0; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; }
+.app-route-viewport[data-transition="moving"] .app-route-view,
+.app-route-viewport[data-transition="gesture"] .app-route-view { will-change: transform; }
+.app-back-edge { position: fixed; inset: 0 auto 0 0; width: 22px; z-index: 803; touch-action: none; }
+.app-public-route-viewport { display: contents; }
+.app-public-route-viewport > .app-route-view { min-height: 0; display: flex; flex-direction: column; flex: 1 0 auto; }

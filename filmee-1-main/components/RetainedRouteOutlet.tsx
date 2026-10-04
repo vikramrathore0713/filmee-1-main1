@@ -1,0 +1,180 @@
+import { Activity, Suspense, useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { UNSAFE_LocationContext, useLocation, useNavigate, useNavigationType, useOutlet, type Location, type NavigationType } from 'react-router-dom';
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
+import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
+import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
+import { RouteVisibility } from './RouteVisibility';
+import { useReviewNavigation } from './ReviewNavigation';
+import { RouteScrollRestoration } from './RouteScrollRestoration';
+import '../src/styles/app-navigation.css';
+
+const ease = [0.32, 0.72, 0, 1] as const;
+const tabs = new Set(['/home', '/popular', '/profile', '/notifications', '/news', '/experience', '/leaderboard', '/search']);
+const transient = /^\/(?:compose|review|reply|reset-password)$/;
+interface Entry { id: string; location: Location; type: NavigationType; node: ReactNode; scroll: number }
+interface Transition { from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean }
+interface State { key: string; active: string; entries: Entry[]; transition: Transition | null }
+
+function Ready({ onReady }: { onReady: () => void }) {
+    useLayoutEffect(onReady, [onReady]);
+    return null;
+}
+
+/** A shared shell, live visited pages, and simultaneous outgoing/incoming paints.
+ * Primary pages retain DOM/state. Public forms use Activity to pause auth effects.
+ * The cache is bounded; account changes replace this entire component.
+ */
+export function RetainedRouteOutlet({ fallback, publicFlow = false }: { fallback?: ReactNode; publicFlow?: boolean }) {
+    const location = useLocation();
+    const routerType = useNavigationType();
+    // Routes with an explicit background location report POP even on a PUSH.
+    const reviewNavigation = useReviewNavigation();
+    const type = reviewNavigation?.navigationType ?? routerType;
+    const outlet = useOutlet();
+    const navigate = useNavigate();
+    const reduceMotion = useReducedMotion();
+    const scrollScope = useId();
+    const progress = useMotionValue(0);
+    const right = useTransform(progress, value => `${(1 - value) * 100}%`);
+    const parallax = useTransform(progress, value => `${value * -24}%`);
+    const backRight = useTransform(progress, value => `${value * 100}%`);
+    const backParallax = useTransform(progress, value => `${(1 - value) * -24}%`);
+    const positions = useRef(new Map<string, number>());
+    const history = useRef<string[]>([location.pathname]);
+    const containers = useRef(new Map<string, HTMLElement>());
+    const animation = useRef<ReturnType<typeof animate> | null>(null);
+    const gesture = useRef<{ x: number; y: number; time: number; dragging: boolean } | null>(null);
+    const restore = useRef<(() => void) | undefined>(undefined);
+    const gestureCommit = useRef(false);
+    const [state, setState] = useState<State>(() => ({ key: location.key, active: location.pathname,
+        entries: [{id: location.pathname, location, type, node: outlet, scroll: 0}], transition: null }));
+
+    if (state.key !== location.key) {
+        const current = state.entries.find(entry => entry.id === state.active)!;
+        if (!state.transition) {
+            current.scroll = getDocumentScrollPosition();
+            positions.current.set(current.location.key, current.scroll);
+        }
+        const target = state.entries.find(entry => entry.id === location.pathname);
+        const scroll = (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
+        const incoming: Entry = { id: location.pathname, location, type, node: outlet, scroll };
+        const samePage = state.active === incoming.id;
+        const back = type === 'POP' && history.current.includes(incoming.id);
+        if (type === 'PUSH' && !samePage && history.current[history.current.length - 1] !== incoming.id) history.current.push(incoming.id);
+        else if (back) history.current = history.current.slice(0, history.current.lastIndexOf(incoming.id) + 1);
+        const entries = [...state.entries.filter(entry => entry.id !== incoming.id), incoming];
+        // Keep primary screens plus a small recent detail stack, never every title visited.
+        while (entries.length > 16) {
+            const index = entries.findIndex(entry => entry.id !== state.active && entry.id !== incoming.id && !tabs.has(entry.id));
+            if (index < 0) break;
+            entries.splice(index, 1);
+        }
+        setState({key: location.key, active: samePage ? incoming.id : state.active, entries,
+            transition: samePage ? null : {from: state.active, to: incoming.id, back, tab: tabs.has(current.id) && tabs.has(incoming.id), ready: false}});
+    }
+
+    const transition = state.transition;
+    const ready = useCallback(() => {
+        setState(previous => previous.transition && !previous.transition.ready
+            ? {...previous, transition: {...previous.transition, ready: true}} : previous);
+    }, []);
+    const finished = useCallback(() => {
+        setState(previous => {
+            if (!previous.transition) return previous;
+            const active = previous.transition.to;
+            return {...previous, active, transition: null,
+                entries: previous.entries.filter(entry => entry.id === active || !transient.test(entry.id))};
+        });
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!transition) {
+            const entry = state.entries.find(item => item.id === state.active)!;
+            restore.current?.();
+            restore.current = restoreNavigationScroll(entry.scroll);
+            return;
+        }
+        restore.current?.();
+        lockDocumentScroll({fixBody: false});
+        return () => { unlockDocumentScroll(); };
+    }, [Boolean(transition), state.active]);
+
+    useLayoutEffect(() => {
+        if (!transition) return;
+        if (!transition.ready && !transition.preview && !gestureCommit.current) progress.set(0);
+        const destination = state.entries.find(entry => entry.id === transition.to)!;
+        const container = containers.current.get(destination.id);
+        if (container) container.scrollTop = destination.scroll;
+        if (!transition.ready || transition.preview) return;
+        if (!gestureCommit.current) progress.set(0);
+        gestureCommit.current = false;
+        animation.current?.stop();
+        animation.current = animate(progress, 1, {duration: reduceMotion || transition.tab ? 0 : 0.25, ease, onComplete: finished});
+        return () => animation.current?.stop();
+    }, [transition?.from, transition?.to, transition?.ready, transition?.preview, progress, reduceMotion, finished]);
+
+    useLayoutEffect(() => () => { restore.current?.(); animation.current?.stop(); }, []);
+
+    const beginBack = (event: React.TouchEvent) => {
+        if (transition || event.touches.length !== 1 || history.current.length < 2 || document.querySelector('[role="dialog"]')) return;
+        const to = history.current[history.current.length - 2];
+        if (!state.entries.some(entry => entry.id === to)) return;
+        const point = event.touches[0];
+        gesture.current = {x: point.clientX, y: point.clientY, time: performance.now(), dragging: false};
+        const current = state.entries.find(entry => entry.id === state.active)!;
+        current.scroll = getDocumentScrollPosition();
+        progress.set(0);
+        setState(previous => ({...previous, transition: {from: previous.active, to, back: true, tab: false, ready: false, preview: true}}));
+    };
+    const finishGesture = (cancelled: boolean) => {
+        const start = gesture.current;
+        gesture.current = null;
+        if (!start) return;
+        const distance = progress.get() * window.innerWidth;
+        if (!cancelled && start.dragging && (progress.get() > 0.35 || distance > 35 && distance / (performance.now() - start.time) > 0.5)) {
+            gestureCommit.current = true;
+            positions.current.set(location.key, state.entries.find(entry => entry.id === state.active)!.scroll);
+            navigate(-1);
+        } else {
+            animation.current = animate(progress, 0, {duration: reduceMotion ? 0 : 0.2, ease,
+                onComplete: () => setState(previous => ({...previous, transition: null}))});
+        }
+    };
+
+    return <div className={`app-route-viewport${publicFlow ? ' app-public-route-viewport' : ''}`} data-app-route-viewport data-active-route={state.active} data-transition={transition ? transition.preview ? 'gesture' : transition.ready ? 'moving' : 'preparing' : 'settled'}>
+        <UNSAFE_LocationContext.Provider value={{location: state.entries.find(entry => entry.id === state.active)!.location, navigationType: state.entries.find(entry => entry.id === state.active)!.type}}>
+            <RouteScrollRestoration scope={scrollScope} />
+        </UNSAFE_LocationContext.Provider>
+        {state.entries.map(entry => {
+            const from = transition?.from === entry.id;
+            const to = transition?.to === entry.id;
+            const visible = entry.id === state.active || to;
+            const fixed = Boolean(to);
+            const moving = transition?.ready;
+            const x = transition ? transition.back ? from ? moving ? backRight : 0 : backParallax : to ? right : moving ? parallax : 0 : 0;
+            const content = <UNSAFE_LocationContext.Provider value={{location: entry.location, navigationType: entry.type}}>
+                <RouteVisibility.Provider value={visible && (!transition || to) && !reviewNavigation?.active}>
+                    <motion.div key={entry.id} ref={node => { if (node) containers.current.set(entry.id, node); else containers.current.delete(entry.id); }}
+                        className={fixed ? 'app-route-view app-route-incoming' : 'app-route-view'}
+                        hidden={!visible} inert={!visible || Boolean(transition) || undefined}
+                        style={{ x, zIndex: transition?.back ? from ? 202 : 201 : to ? 202 : undefined}}
+                        data-route-path={entry.id} data-modal-scroll={fixed || undefined}>
+                        <Suspense fallback={transition ? null : fallback}>
+                            {entry.node}
+                            {to && <Ready key={`${state.key}:${transition?.preview ?? false}`} onReady={ready} />}
+                        </Suspense>
+                    </motion.div>
+                </RouteVisibility.Provider>
+            </UNSAFE_LocationContext.Provider>;
+            return publicFlow ? <Activity key={entry.id} mode={visible ? 'visible' : 'hidden'}>{content}</Activity> : <div key={entry.id} style={{display: 'contents'}}>{content}</div>;
+        })}
+        {!reviewNavigation?.active && !tabs.has(state.active) && history.current.length > 1 && <div className="app-back-edge" data-app-back-edge aria-hidden="true"
+            onTouchStart={beginBack} onTouchMove={event => {
+                const start = gesture.current, point = event.touches[0];
+                if (!start || !point) return;
+                const dx = point.clientX - start.x, dy = Math.abs(point.clientY - start.y);
+                if (!start.dragging && dy > 8 && dy > dx) { finishGesture(true); return; }
+                if (dx > 6 || start.dragging) { start.dragging = true; progress.set(Math.max(0, Math.min(1, dx / innerWidth))); }
+            }} onTouchEnd={() => finishGesture(false)} onTouchCancel={() => finishGesture(true)} />}
+    </div>;
+}

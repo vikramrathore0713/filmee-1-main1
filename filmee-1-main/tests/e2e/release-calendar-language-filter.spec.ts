@@ -30,6 +30,7 @@ for (const width of [320, 360, 393, 1440]) {
         const calendar = page.getByRole('dialog', { name: 'Release calendar' });
         const rows = calendar.getByRole('button', { name: /^Open / });
         await expect(rows).toHaveCount(5);
+        await expect(calendar.locator('[data-fullscreen="true"] > div')).toHaveCSS('transform', 'none');
         for (const [tab, label] of [['All', 'All releases'], ['Movies', 'Movies'], ['New series', 'New series']]) {
             const textBox = (await calendar.getByRole('button', { name: tab, exact: true }).boundingBox())!;
             const arrowBox = (await calendar.getByRole('button', { name: `${label} language`, exact: true }).boundingBox())!;

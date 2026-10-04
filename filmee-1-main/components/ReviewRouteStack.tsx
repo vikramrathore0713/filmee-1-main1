@@ -1,11 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate, type Location } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, type Location } from 'react-router-dom';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import ReviewDetailPage from '../pages/ReviewDetailPage';
 import type { Review } from '../types';
 import { getReviewPath } from '../utils/reviewLinks';
 import { getOriginalPostForAction } from '../utils/postOwnership';
-import { lockDocumentScroll, unlockDocumentScroll } from './ui';
+import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
+import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import '../src/styles/review-navigation.css';
 
@@ -17,12 +18,14 @@ interface Layer {
     background: Location;
     review?: Review;
     closing: boolean;
+    scroll: number;
 }
 
 /** Keep the original route tree alive, including its router location, through the entire POP. */
 export function ReviewRouteStack({ children }: { children: (location: Location) => ReactNode }) {
     const location = useLocation();
     const navigate = useNavigate();
+    const navigationType = useNavigationType();
     const progress = useMotionValue(0);
     const x = useTransform(progress, value => `${(1 - value) * 100}%`);
     const reduceMotion = useReducedMotion();
@@ -38,7 +41,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     // Adjust before committing: neither the original route nor the exiting
     // detail may disappear for a render between a history change and an effect.
     if (incoming && layer?.location.key !== location.key) {
-        setLayer({ location, background: incoming.background, review: incoming.review, closing: false });
+        setLayer({ location, background: incoming.background, review: incoming.review, closing: false, scroll: getDocumentScrollPosition() });
     } else if (layer && !incoming && !layer.closing) {
         setLayer({ ...layer, closing: true });
     } else if (layer?.closing && incoming) {
@@ -57,12 +60,22 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);
-    const context = useMemo(() => ({ active, progress, open }), [active, progress, open]);
+    const context = useMemo(() => ({ active, progress, open, navigationType }), [active, progress, open, navigationType]);
+
+    useLayoutEffect(() => {
+        const previous = window.history.scrollRestoration;
+        window.history.scrollRestoration = 'manual';
+        return () => { window.history.scrollRestoration = previous; };
+    }, []);
 
     useLayoutEffect(() => {
         if (!active) return;
         lockDocumentScroll({ fixBody: false });
-        return () => { unlockDocumentScroll(); };
+        const scroll = layer!.scroll;
+        return () => {
+            unlockDocumentScroll();
+            if ((window.history.state?.key ?? 'default') === layer!.background.key) restoreNavigationScroll(scroll);
+        };
     }, [active]);
 
     useLayoutEffect(() => {

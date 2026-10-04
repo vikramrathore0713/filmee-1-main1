@@ -1,4 +1,5 @@
 import { useOpenReview } from '../components/ReviewNavigation';
+import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useEffect, useRef, useState } from "react";
 import { useNotificationSenders } from '../hooks/useNotificationSenders';
 import { useNavigate } from "react-router-dom";
@@ -54,7 +55,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
 
     return (
         <motion.article
-            initial={{ opacity: 0, y: 8 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(index, 8) * 0.025 }}
             className={`group relative flex items-stretch gap-1 border-b border-border/60 px-0 py-1.5 sm:px-1 ${isNew ? 'bg-foreground/[0.025]' : 'bg-transparent'}`}
@@ -103,6 +104,8 @@ export default function Notifications() {
     const navigate = useNavigate();
     const openReviewPage = useOpenReview();
     const { user } = useAuth();
+    const routeVisible = useRouteVisible();
+    const routeVisibleRef = useRouteVisibleRef();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [loading, setLoading] = useState(true);
     const [visibleCount, setVisibleCount] = useState(NOTIFICATION_BATCH_SIZE);
@@ -126,6 +129,7 @@ export default function Notifications() {
     notificationsRef.current = notifications;
 
     const markNotificationsRead = async (userId: string, items: readonly Notification[]) => {
+        if (!routeVisibleRef.current) return;
         items.forEach(notification => {
             if (notification.recipientId === userId && !notification.read && !acknowledgedReadIdsRef.current.has(notification.id)) {
                 unreadQueueRef.current.set(notification.id, notification);
@@ -138,7 +142,7 @@ export default function Notifications() {
         setMarkReadError(null);
 
         try {
-            while (unreadQueueRef.current.size > 0) {
+            while (unreadQueueRef.current.size > 0 && routeVisibleRef.current) {
                 const pending = [...unreadQueueRef.current.values()].slice(0, NOTIFICATION_BATCH_SIZE);
                 try {
                     await mockDb.markNotificationsAsRead(userId, pending);
@@ -169,6 +173,10 @@ export default function Notifications() {
             }
         }
     };
+
+    useEffect(() => {
+        if (routeVisible && user) void markNotificationsRead(user.id, notificationsRef.current);
+    }, [routeVisible, user?.id]);
 
     useEffect(() => () => {
         markReadAttemptRef.current += 1;
@@ -269,7 +277,7 @@ export default function Notifications() {
     const newCount = notifications.filter((notification) => newNotificationIds.has(notification.id)).length;
 
     useEffect(() => {
-        if (loading) return;
+        if (loading || !routeVisible) return;
         if (previousNewCount.current === null) {
             previousNewCount.current = newCount;
             return;
@@ -278,7 +286,7 @@ export default function Notifications() {
             setLiveAnnouncement(newCount === 0 ? 'No new notifications.' : `${newCount} new notification${newCount === 1 ? '' : 's'}.`);
             previousNewCount.current = newCount;
         }
-    }, [loading, newCount]);
+    }, [loading, newCount, routeVisible]);
 
     const openSender = (notification: Notification) => {
         if (notification.senderId) {
@@ -461,7 +469,7 @@ export default function Notifications() {
                         </div>
                     ) : (
                         <motion.section
-                            initial={{ opacity: 0, y: 10 }}
+                            initial={false}
                             animate={{ opacity: 1, y: 0 }}
                             className="flex min-h-72 items-center justify-center rounded-xl border border-border bg-card p-8 text-center"
                         >

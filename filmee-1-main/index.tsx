@@ -7,6 +7,9 @@ import { migrateLegacyStandaloneHomeLaunch } from './utils/pwaLaunch';
 import { installVisualViewportCssVariableSync } from './utils/visualViewport';
 
 migrateLegacyStandaloneHomeLaunch();
+// The app owns scroll memory, including interactive/system Back. Browser
+// restoration must not run later and overwrite the retained screen's position.
+window.history.scrollRestoration = 'manual';
 
 const removeVisualViewportSync = installVisualViewportCssVariableSync();
 if (import.meta.hot) {

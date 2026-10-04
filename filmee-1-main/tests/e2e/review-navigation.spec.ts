@@ -122,6 +122,29 @@ test('reduced motion retains the same content without animation', async ({ page 
     await checkRestored(page);
 });
 
+test('late browser gesture scroll cleanup cannot overwrite the retained feed, but a new vertical scroll can', async ({page}) => {
+    await setup(page);
+    await open(page);
+    await page.evaluate(() => {
+        const check = () => {
+            if (document.querySelector('[data-review-route-layer]')) {requestAnimationFrame(check); return;}
+            // Model the browser restoring its own position after the POP paint.
+            requestAnimationFrame(() => window.scrollTo({top: 0, behavior: 'instant'}));
+        };
+        requestAnimationFrame(check);
+    });
+    await page.goBack();
+    await checkRestored(page);
+    await page.waitForTimeout(350);
+    await checkRestored(page);
+    await open(page);
+    await page.goBack();
+    await checkRestored(page);
+    await page.evaluate(() => {window.dispatchEvent(new WheelEvent('wheel')); window.scrollTo({top: 350,behavior:'instant'});});
+    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => scrollY)).toBe(350);
+});
+
 test('edge swipe directly controls both screens, cancels, then completes Back', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Real touch events use the Chromium input protocol.');
     await setup(page);
