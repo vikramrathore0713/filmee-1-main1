@@ -82,18 +82,14 @@ function RouteAccessibility() {
 
 export const Layout = () => {
     const { user } = useAuth();
-    const { isOnline, reconnectedAt } = useNetwork();
+    const { isOnline } = useNetwork();
     const location = useLocation();
     const reviewNavigation = useReviewNavigation();
     const idleProgress = useMotionValue(0);
     const reviewBackgroundX = useTransform(reviewNavigation?.progress ?? idleProgress, value => `${value * -REVIEW_PARALLAX}%`);
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
-    const [outletVersion, setOutletVersion] = useState(0);
     const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
-    const addDetailNavigationInset = Boolean(
-        showNavigation && /^(?:\/(?:movie|tv|person)\/[^/]+|\/movie\/[^/]+\/experience)$/.test(location.pathname),
-    );
     const isStandalone = isStandaloneDisplayMode();
 
     useEffect(() => {
@@ -138,15 +134,6 @@ export const Layout = () => {
             document.removeEventListener('focusin', prefetchFromIntent);
         };
     }, []);
-
-    useEffect(() => {
-        if (!reconnectedAt || reviewNavigation?.active || document.querySelector('[data-app-route-viewport]:not([data-transition="settled"])')) return;
-        const hasOpenComposer = document.querySelector(
-            '.conversation-composer-surface, [data-review-composer-mode], form[id*="compose"]',
-        );
-        if (hasOpenComposer) return;
-        setOutletVersion((version) => version + 1);
-    }, [reconnectedAt]);
 
     useEffect(() => {
         const checkReleases = async () => {
@@ -206,12 +193,12 @@ export const Layout = () => {
                 inert={reviewNavigation?.active || undefined}
                 id="main-content"
                 tabIndex={-1}
-                className={addDetailNavigationInset ? 'app-content-inset outline-none' : 'outline-none'}
+                className="outline-none"
             >
-                <RetainedRouteOutlet key={`${user?.id ?? 'guest'}:${outletVersion}`} fallback={<div className="min-h-dvh bg-background p-6" role="status">Loading Filmee</div>} />
+                <RetainedRouteOutlet key={user?.id ?? 'guest'} navigationInset={Boolean(user)} fallback={<div className="min-h-dvh bg-background p-6" role="status">Loading Filmee</div>} />
             </motion.div>
             {user && <ReviewContestPrompt />}
-            {showNavigation && <div inert={reviewNavigation?.active || undefined}><BottomNavigation /></div>}
+            {user && <div hidden={!showNavigation} inert={!showNavigation || reviewNavigation?.active || undefined}><BottomNavigation /></div>}
 
             {releaseNotificationMovie && (
                 <ReleaseNotificationModal

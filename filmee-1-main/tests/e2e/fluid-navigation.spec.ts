@@ -53,6 +53,78 @@ test('cold destination keeps Home painted; primary tabs retain DOM, filters, dra
     await page.goBack(); await restored(page);
 });
 
+test('cached primary tabs switch in one paint without fixed layers, scroll or shell jumps', async ({page}) => {
+    await setup(page); await remember(page);
+    const positions = { '/home': 850, '/popular': 630, '/profile': 480, '/notifications': 310 };
+    for (const [name, path] of [['Popular', '/popular'], ['Profile', '/profile'], ['Notifications', '/notifications']] as const) {
+        await page.getByRole('button', { name, exact: true }).click();
+        await settled(page, path);
+        await page.evaluate(top => { window.dispatchEvent(new WheelEvent('wheel')); scrollTo({top, behavior:'instant'}); }, positions[path]);
+        // Let the normal scroll event persist each tab's bookmark.
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    }
+    await page.getByRole('button', { name: 'Home', exact: true }).click(); await restored(page);
+    await page.evaluate(expected => {
+        const win = window as any;
+        win.__tabFrames = [];
+        win.__tabSampling = true;
+        const shell = document.querySelector('.app-shell');
+        const nav = document.querySelector('nav[aria-label="Primary navigation"]')!;
+        const bounds = nav.getBoundingClientRect().toJSON();
+        const sample = () => {
+            if (!win.__tabSampling) return;
+            const viewport = document.querySelector<HTMLElement>('[data-app-route-viewport]')!;
+            const views = Array.from(viewport.querySelectorAll<HTMLElement>('[data-route-path]:not([hidden])'));
+            const path = viewport.dataset.activeRoute!;
+            win.__tabFrames.push({ path, phase: viewport.dataset.transition, scroll: scrollY,
+                expectedScroll: expected[path as keyof typeof expected], sameShell: shell === document.querySelector('.app-shell'),
+                sameNav: nav === document.querySelector('nav[aria-label="Primary navigation"]'),
+                navBounds: nav.getBoundingClientRect().toJSON(), expectedNavBounds: bounds,
+                views: views.map(node => ({ path: node.dataset.routePath, position: getComputedStyle(node).position,
+                    transform: getComputedStyle(node).transform, left: node.getBoundingClientRect().left,
+                    headerTop: node.querySelector('header')?.getBoundingClientRect().top })),
+            });
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    }, positions);
+    for (const name of ['Popular', 'Profile', 'Home', 'Notifications', 'Popular', 'Home']) {
+        await page.getByRole('button', { name, exact: true }).click();
+        const path = name === 'Home' ? '/home' : `/${name.toLowerCase()}`;
+        await settled(page, path);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path as keyof typeof positions]);
+    }
+    const frames = await page.evaluate(() => { (window as any).__tabSampling = false; return (window as any).__tabFrames; });
+    await test.info().attach('primary-tab-paints.json', {body: JSON.stringify(frames), contentType:'application/json'});
+    expect(frames.length).toBeGreaterThan(5);
+    for (const frame of frames) {
+        expect(frame.sameShell && frame.sameNav).toBe(true);
+        expect(frame.navBounds).toEqual(frame.expectedNavBounds);
+        expect(frame.phase).toBe('settled');
+        expect(frame.scroll).toBe(frame.expectedScroll);
+        expect(frame.views).toHaveLength(1);
+        expect(frame.views[0].path).toBe(frame.path);
+        expect(frame.views[0].position).toBe('static');
+        expect(frame.views[0].transform).toBe('none');
+        if (frame.path === '/home') expect(frame.views[0].headerTop).toBe(0);
+    }
+    await restored(page);
+});
+
+test('network reconnection keeps visited pages, loaded posters, scroll and unfinished state mounted', async ({page}) => {
+    await setup(page); await remember(page);
+    await page.getByRole('button', {name:'Popular', exact:true}).click(); await settled(page, '/popular');
+    await page.getByRole('button', {name:'Tab: Movies'}).click();
+    await page.getByRole('button', {name:'Home', exact:true}).click(); await restored(page);
+    await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
+    await expect(page.locator('.app-shell')).toHaveAttribute('data-network', 'online');
+    // Reconnection is allowed to refresh data, but not replace the route tree.
+    await page.waitForTimeout(350);
+    await restored(page);
+    await page.getByRole('button', {name:'Popular', exact:true}).click(); await settled(page, '/popular');
+    await expect(page.getByRole('button', {name:'Tab: Series'})).toBeVisible();
+});
+
 test('nested details and search retain history state with simultaneous opaque coverage', async ({page}) => {
     await setup(page); await remember(page);
     await page.evaluate(() => { const win = window as any; win.__frames = []; const sample = () => { const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-route-path]:not([hidden])')); const nav = document.querySelector('nav'); win.__frames.push([.05,.5,.95].every(x => [.05,.4,.8].every(y => [...nodes,nav].some(node => {if(!node)return false; const r=node.getBoundingClientRect(); return innerWidth*x>=r.left && innerWidth*x<=r.right && innerHeight*y>=r.top && innerHeight*y<=r.bottom;})))); requestAnimationFrame(sample); };requestAnimationFrame(sample); });
@@ -65,6 +137,41 @@ test('nested details and search retain history state with simultaneous opaque co
     const frames = await page.evaluate(() => (window as any).__frames);
     expect(frames.length).toBeGreaterThan(15); expect(frames.every(Boolean)).toBe(true);
     await test.info().attach('navigation-frame-coverage.json',{body:JSON.stringify(frames),contentType:'application/json'});
+});
+
+test('detail padding belongs to its own surface and never changes the outgoing shared container', async ({page}) => {
+    await setup(page); await remember(page);
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__insetFrames = [];
+        win.__insetSampling = true;
+        const main = document.getElementById('main-content')!;
+        const sample = () => {
+            if (!win.__insetSampling) return;
+            win.__insetFrames.push({padding: getComputedStyle(main).paddingBottom,
+                sameMain: main === document.getElementById('main-content'),
+                phase: document.querySelector<HTMLElement>('[data-app-route-viewport]')?.dataset.transition});
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    });
+    await page.getByRole('button', {name:'Open movie', exact:true}).click(); await settled(page, '/movie/42');
+    const padding = await page.locator('[data-route-path="/movie/42"]').evaluate(node => parseFloat(getComputedStyle(node).paddingBottom));
+    expect(padding).toBeGreaterThan(0);
+    await page.getByRole('button', {name:'Back', exact:true}).click(); await restored(page);
+    const frames = await page.evaluate(() => { (window as any).__insetSampling = false; return (window as any).__insetFrames; });
+    expect(frames.some((frame: any) => frame.phase === 'moving')).toBe(true);
+    expect(frames.every((frame: any) => frame.sameMain && frame.padding === '0px')).toBe(true);
+    await test.info().attach('shared-container-padding.json', {body:JSON.stringify(frames), contentType:'application/json'});
+});
+
+test('primary navigation stays mounted while an immersive write-review screen hides it', async ({page}) => {
+    await setup(page); await remember(page);
+    await page.getByRole('button', {name:'Write review', exact:true}).click(); await settled(page, '/review');
+    await expect(page.locator('nav[aria-label="Primary navigation"]')).toBeHidden();
+    expect(await page.evaluate(() => (window as any).__nav === document.querySelector('nav[aria-label="Primary navigation"]'))).toBe(true);
+    await page.getByRole('button', {name:'Back', exact:true}).click(); await restored(page);
+    await expect(page.locator('nav[aria-label="Primary navigation"]')).toBeVisible();
 });
 
 test('account switch clears retained private screens', async ({page}) => {

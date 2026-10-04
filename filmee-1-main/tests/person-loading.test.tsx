@@ -46,3 +46,13 @@ it('retries a cold failure without reloading the app', async () => {
     await screen.findByRole('heading', { name: 'Recovered person' });
     expect(tmdb.fetchTMDB).toHaveBeenCalledTimes(2);
 });
+
+it('retains decoded person content on reconnect when the external cache has expired', async () => {
+    tmdb.fetchTMDB.mockResolvedValueOnce(person('Already loaded person')).mockImplementationOnce(() => new Promise(() => {}));
+    mount();
+    const title = await screen.findByRole('heading', {name:'Already loaded person'});
+    await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+    expect(tmdb.fetchTMDB).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('heading', {name:'Already loaded person'})).toBe(title);
+    expect(screen.queryByRole('status', {name:'Loading person details'})).not.toBeInTheDocument();
+});

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { AlertCircle, ArrowLeft, Building2, Database, ExternalLink, Film, Search, ShieldAlert } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui';
@@ -29,17 +30,21 @@ export default function CinephileLibrary() {
     const [loading, setLoading] = useState(() => !readCinephileDatasetCache(activeId));
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
+    const datasetRef = useRef(dataset);
+    datasetRef.current = dataset;
+    useNetworkRevalidation(() => setRetryCount(count => count + 1));
 
     useEffect(() => {
         const controller = new AbortController();
         const cached = readCinephileDatasetCache(activeId);
-        setDataset(cached ?? null);
-        setLoading(!cached);
+        const retained = datasetRef.current?.definition.id === activeId ? datasetRef.current : null;
+        setDataset(cached ?? retained);
+        setLoading(!cached && !retained);
         setError(false);
         void getCinephileDataset(activeId, controller.signal)
             .then(value => { if (!controller.signal.aborted) setDataset(value); })
             .catch((loadError) => {
-                if (!controller.signal.aborted) setError(true);
+                if (!controller.signal.aborted) setError(!cached && !retained);
             })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();

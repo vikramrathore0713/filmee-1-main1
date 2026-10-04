@@ -91,6 +91,20 @@ describe('MovieDetails release action availability', () => {
         expect(mocks.fetchTMDB).toHaveBeenCalledTimes(1);
     });
 
+    it('retains loaded details and controls during reconnection when the external cache has expired', async () => {
+        mocks.fetchTMDB.mockResolvedValueOnce(detailsWithDate('2000-01-01')).mockImplementationOnce(() => new Promise(() => {}));
+        renderMovieDetails();
+        const title = await screen.findByRole('heading', {name:'Future Film'});
+        const watchlist = screen.getByRole('button', {name:'Watchlist'});
+        await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+        expect(mocks.fetchTMDB).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('heading', {name:'Future Film'})).toBe(title);
+        expect(screen.getByRole('button', {name:'Watchlist'})).toBe(watchlist);
+        expect(watchlist).toBeEnabled();
+        expect(screen.queryByRole('status', {name:'Loading movie details'})).not.toBeInTheDocument();
+        expect(mocks.setUserMovieStatus).not.toHaveBeenCalled();
+    });
+
     it('never reuses a seed for another title or media type', () => {
         mocks.fetchTMDB.mockReturnValue(new Promise(() => {}));
         renderMovieDetails('/tv/42', {titleSeed: {id: '42', media_type: 'movie', title: 'Wrong film', poster: '/poster.jpg'}});

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Experience from '../pages/Experience';
@@ -54,6 +54,28 @@ describe('Experience pages', () => {
         expect(await screen.findByRole('heading', { name: 'Presentation details coming soon' })).toBeInTheDocument();
         expect(screen.getByText('OCT 2 — OCT 8')).toBeInTheDocument();
         expect(screen.queryByText(/Best Experiences Right Now/i)).not.toBeInTheDocument();
+    });
+
+    it('keeps the loaded weekly guide visible while a reconnect request is pending', async () => {
+        getWeeklyCatalogMock.mockResolvedValueOnce({weekStart:'2026-10-02', weekEnd:'2026-10-08', movies:[weeklyMovie]})
+            .mockImplementationOnce(() => new Promise(() => {}));
+        render(<MemoryRouter><Experience /></MemoryRouter>);
+        const card = await screen.findByRole('button', {name:'View presentation details for Sigma'});
+        await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+        await waitFor(() => expect(getWeeklyCatalogMock).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('button', {name:'View presentation details for Sigma'})).toBe(card);
+        expect(screen.queryByLabelText("Loading this week's presentation guide")).not.toBeInTheDocument();
+    });
+
+    it('keeps loaded movie presentation details through a reconnect failure', async () => {
+        getWeeklyMovieMock.mockResolvedValueOnce(weeklyMovie).mockRejectedValueOnce(new Error('offline'));
+        renderMovieExperience();
+        const title = await screen.findByRole('heading', {name:'Sigma'});
+        await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+        await waitFor(() => expect(getWeeklyMovieMock).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('heading', {name:'Sigma'})).toBe(title);
+        expect(screen.queryByLabelText('Loading theatrical experience')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('renders compact booking guidance and opens complete verified details', async () => {

@@ -15,16 +15,23 @@ interface Entry { id: string; location: Location; type: NavigationType; node: Re
 interface Transition { from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean }
 interface State { key: string; active: string; entries: Entry[]; transition: Transition | null }
 
-function Ready({ onReady }: { onReady: () => void }) {
-    useLayoutEffect(onReady, [onReady]);
+function Ready({ destination, revision, onReady }: { destination: string; revision: string; onReady: (destination: string, revision: string) => void }) {
+    useLayoutEffect(() => onReady(destination, revision), [destination, revision, onReady]);
     return null;
+}
+
+function completeTransition(previous: State): State {
+    if (!previous.transition) return previous;
+    const active = previous.transition.to;
+    return {...previous, active, transition: null,
+        entries: previous.entries.filter(entry => entry.id === active || !transient.test(entry.id))};
 }
 
 /** A shared shell, live visited pages, and simultaneous outgoing/incoming paints.
  * Primary pages retain DOM/state. Public forms use Activity to pause auth effects.
  * The cache is bounded; account changes replace this entire component.
  */
-export function RetainedRouteOutlet({ fallback, publicFlow = false }: { fallback?: ReactNode; publicFlow?: boolean }) {
+export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationInset = false }: { fallback?: ReactNode; publicFlow?: boolean; navigationInset?: boolean }) {
     const location = useLocation();
     const routerType = useNavigationType();
     // Routes with an explicit background location report POP even on a PUSH.
@@ -74,17 +81,18 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false }: { fallback
     }
 
     const transition = state.transition;
-    const ready = useCallback(() => {
-        setState(previous => previous.transition && !previous.transition.ready
-            ? {...previous, transition: {...previous.transition, ready: true}} : previous);
+    const ready = useCallback((destination: string, revision: string) => {
+        setState(previous => {
+            if (!previous.transition || previous.transition.to !== destination || previous.key !== revision || previous.transition.ready) return previous;
+            // Tabs use one document scroller and swap before paint. A zero-time
+            // slide still creates an offscreen fixed layer and another RAF,
+            // changing sticky-header/scroll geometry during the handoff.
+            if (previous.transition.tab && !previous.transition.preview) return completeTransition(previous);
+            return {...previous, transition: {...previous.transition, ready: true}};
+        });
     }, []);
     const finished = useCallback(() => {
-        setState(previous => {
-            if (!previous.transition) return previous;
-            const active = previous.transition.to;
-            return {...previous, active, transition: null,
-                entries: previous.entries.filter(entry => entry.id === active || !transient.test(entry.id))};
-        });
+        setState(completeTransition);
     }, []);
 
     useLayoutEffect(() => {
@@ -94,10 +102,11 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false }: { fallback
             restore.current = restoreNavigationScroll(entry.scroll);
             return;
         }
+        if (transition.tab) return;
         restore.current?.();
         lockDocumentScroll({fixBody: false});
         return () => { unlockDocumentScroll(); };
-    }, [Boolean(transition), state.active]);
+    }, [Boolean(transition && !transition.tab), state.active]);
 
     useLayoutEffect(() => {
         if (!transition) return;
@@ -148,20 +157,22 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false }: { fallback
         {state.entries.map(entry => {
             const from = transition?.from === entry.id;
             const to = transition?.to === entry.id;
-            const visible = entry.id === state.active || to;
-            const fixed = Boolean(to);
+            const sliding = Boolean(transition && !transition.tab);
+            const visible = entry.id === state.active || Boolean(to && sliding);
+            const fixed = Boolean(to && sliding);
             const moving = transition?.ready;
-            const x = transition ? transition.back ? from ? moving ? backRight : 0 : backParallax : to ? right : moving ? parallax : 0 : 0;
+            const x = sliding ? transition!.back ? from ? moving ? backRight : 0 : backParallax : to ? right : moving ? parallax : 0 : 0;
+            const inset = navigationInset && /^(?:\/(?:movie|tv|person)\/[^/]+|\/movie\/[^/]+\/experience)$/.test(entry.location.pathname);
             const content = <UNSAFE_LocationContext.Provider value={{location: entry.location, navigationType: entry.type}}>
                 <RouteVisibility.Provider value={visible && (!transition || to) && !reviewNavigation?.active}>
                     <motion.div key={entry.id} ref={node => { if (node) containers.current.set(entry.id, node); else containers.current.delete(entry.id); }}
-                        className={fixed ? 'app-route-view app-route-incoming' : 'app-route-view'}
+                        className={`app-route-view${fixed ? ' app-route-incoming' : ''}${inset ? ' app-content-inset' : ''}`}
                         hidden={!visible} inert={!visible || Boolean(transition) || undefined}
-                        style={{ x, zIndex: transition?.back ? from ? 202 : 201 : to ? 202 : undefined}}
+                        style={{ x, zIndex: sliding ? transition!.back ? from ? 202 : 201 : to ? 202 : undefined : undefined}}
                         data-route-path={entry.id} data-modal-scroll={fixed || undefined}>
                         <Suspense fallback={transition ? null : fallback}>
                             {entry.node}
-                            {to && <Ready key={`${state.key}:${transition?.preview ?? false}`} onReady={ready} />}
+                            {to && <Ready key={`${state.key}:${transition?.preview ?? false}`} destination={entry.id} revision={state.key} onReady={ready} />}
                         </Suspense>
                     </motion.div>
                 </RouteVisibility.Provider>

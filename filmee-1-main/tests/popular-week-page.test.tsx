@@ -220,7 +220,7 @@ describe("Popular week page", () => {
     fireEvent.focus(window);
     expect(await screen.findByText('New Hollywood Film')).toBeVisible();
     expect(screen.getByRole('button', { name: 'New releases language', exact: true })).toBeVisible();
-    expect(JSON.parse(sessionStorage.getItem('filmee:view:popular:guest:languages')!).new).toBe('');
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem('filmee:view:popular:guest:languages')!).new).toBe(''));
   });
 
   it('combines language and search, keeping language options available when search has no matches', async () => {

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, MapPin, Star, Film, Tv, AlertCircle, RefreshCw } from 'lucide-react';
 import { Badge, Button } from '../components/ui';
@@ -26,13 +27,17 @@ export default function PersonDetails() {
     const [loading, setLoading] = useState(() => !readTMDBCache(`/person/${id}`, PERSON_PARAMS));
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
+    const detailsRef = useRef(details);
+    detailsRef.current = details;
+    useNetworkRevalidation(() => setRetryCount(count => count + 1));
 
     useEffect(() => {
         const controller = new AbortController();
         if (id) {
             const cached = readTMDBCache(`/person/${id}`, PERSON_PARAMS);
-            setDetails(cached ?? null);
-            setLoading(!cached);
+            const retained = String(detailsRef.current?.id) === id ? detailsRef.current : null;
+            setDetails(cached ?? retained);
+            setLoading(!cached && !retained);
             setError(false);
             fetchTMDB(`/person/${id}`, PERSON_PARAMS, controller.signal)
                 .then(data => {
@@ -41,7 +46,7 @@ export default function PersonDetails() {
                 .catch(err => {
                     if (!controller.signal.aborted) {
                         console.error("Failed to fetch person details", err);
-                        setError(!cached);
+                        setError(!cached && !retained);
                     }
                 })
                 .finally(() => { if (!controller.signal.aborted) setLoading(false); });

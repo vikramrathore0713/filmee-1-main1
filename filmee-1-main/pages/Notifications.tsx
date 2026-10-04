@@ -1,5 +1,6 @@
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useEffect, useRef, useState } from "react";
 import { useNotificationSenders } from '../hooks/useNotificationSenders';
 import { useNavigate } from "react-router-dom";
@@ -116,6 +117,8 @@ export default function Notifications() {
     const [markReadError, setMarkReadError] = useState<string | null>(null);
     const [markingRead, setMarkingRead] = useState(false);
     const [subscriptionAttempt, setSubscriptionAttempt] = useState(0);
+    useNetworkRevalidation(() => setSubscriptionAttempt(attempt => attempt + 1));
+    const subscriptionAccount = useRef<string | undefined>(undefined);
     const [newNotificationIds, setNewNotificationIds] = useState<Set<string>>(() => new Set());
     const [liveAnnouncement, setLiveAnnouncement] = useState('');
     const previousNewCount = useRef<number | null>(null);
@@ -199,17 +202,21 @@ export default function Notifications() {
         markedInitialSnapshotRef.current = false;
         unreadQueueRef.current.clear();
         acknowledgedReadIdsRef.current.clear();
-        pagedNotificationsRef.current = [];
-        previousNewCount.current = null;
-        setVisibleCount(NOTIFICATION_BATCH_SIZE);
-        setHasMore(false);
-        setNotifications([]);
-        setNewNotificationIds(new Set());
+        const accountChanged = subscriptionAccount.current !== user?.id;
+        subscriptionAccount.current = user?.id;
+        if (accountChanged) {
+            pagedNotificationsRef.current = [];
+            previousNewCount.current = null;
+            setVisibleCount(NOTIFICATION_BATCH_SIZE);
+            setHasMore(false);
+            setNotifications([]);
+            setNewNotificationIds(new Set());
+        }
         setInitialLoadError(null);
         setLoadMoreError(null);
         setMarkReadError(null);
         setMarkingRead(false);
-        setLoading(true);
+        setLoading(accountChanged || notificationsRef.current.length === 0);
 
         const subscribe = () => {
             if (!user) {
@@ -244,8 +251,8 @@ export default function Notifications() {
                     const isInitialSnapshot = !markedInitialSnapshotRef.current;
                     if (isInitialSnapshot) {
                         markedInitialSnapshotRef.current = true;
-                        setNotifications(nextNotifications);
-                        setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
+                        setNotifications(mergeNotificationPages(nextNotifications, pagedNotificationsRef.current));
+                        if (pagedNotificationsRef.current.length === 0) setHasMore(nextNotifications.length === NOTIFICATION_BATCH_SIZE);
                     } else {
                         setNotifications(mergeNotificationPages(nextNotifications, pagedNotificationsRef.current));
                         if (pagedNotificationsRef.current.length === 0) {
@@ -272,7 +279,7 @@ export default function Notifications() {
             window.clearTimeout(initialSnapshotTimeout);
             unsubscribe?.();
         };
-    }, [user, subscriptionAttempt]);
+    }, [user?.id, subscriptionAttempt]);
 
     const newCount = notifications.filter((notification) => newNotificationIds.has(notification.id)).length;
 

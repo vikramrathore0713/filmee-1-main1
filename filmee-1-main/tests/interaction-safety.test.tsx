@@ -243,6 +243,34 @@ describe('Notifications feedback and new-state retention', () => {
         expect(screen.getByRole('heading', { name: 'New' })).toBeInTheDocument();
     });
 
+    it('keeps loaded older pages and row DOM while the live subscription recovers after reconnection', async () => {
+        const user = userEvent.setup();
+        const firstPage = Array.from({length: 30}, (_, index) => makeNotification({
+            id: `read-${index}`, createdAt: `2026-07-14T11:${String(59-index).padStart(2, '0')}:00.000Z`, read: true,
+        }));
+        notificationMocks.subscribe.mockImplementation((_id, publish) => {
+            notificationMocks.callback = publish;
+            publish(firstPage);
+            return notificationMocks.unsubscribe;
+        });
+        const older = makeNotification({id:'older-read', senderName:'Older retained member', createdAt:'2026-07-13T10:00:00.000Z', read:true});
+        notificationMocks.getPage.mockResolvedValue({notifications:[older], hasMore:false});
+        render(<MemoryRouter><Notifications /></MemoryRouter>);
+        await user.click(await screen.findByRole('button', {name:'Show 30 more'}));
+        const row = await screen.findByText('Older retained member');
+        notificationMocks.subscribe.mockImplementation((_id, publish) => {
+            notificationMocks.callback = publish;
+            return notificationMocks.unsubscribe;
+        });
+        await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+        expect(notificationMocks.subscribe).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('Older retained member')).toBe(row);
+        act(() => notificationMocks.callback?.(firstPage));
+        expect(screen.getByText('Older retained member')).toBe(row);
+        expect(notificationMocks.getPage).toHaveBeenCalledOnce();
+        expect(notificationMocks.markRead).not.toHaveBeenCalled();
+    });
+
     it('shows a retry when the initial subscription cannot start', async () => {
         const user = userEvent.setup();
         notificationMocks.subscribe

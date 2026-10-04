@@ -1,5 +1,6 @@
 import { openTitle } from '../utils/titleNavigation';
 import { useRouteVisibleRef } from '../components/RouteVisibility';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -228,6 +229,13 @@ export default function VideosPage() {
       if (!signal?.aborted) setNewLoading(false);
     }
   }, []);
+
+  useNetworkRevalidation(() => {
+    const controller = new AbortController();
+    void (filter === 'new' ? loadNewTitles(controller.signal)
+      : filter === 'upcoming' ? loadUpcomingTitles(controller.signal) : loadTitles(controller.signal));
+    return () => controller.abort();
+  });
 
   useEffect(() => {
     if (filter !== "new") return;

@@ -44,7 +44,7 @@ export const mockDb = {
     return () => {};
   },
   getUserMoviesByUserId: async (_id, type) => type === 'watchlist' ? [] : [{ id: 'watched-1', movieId: '1', movie: { id: '1', title: 'Interstellar', year: '2014', poster: '/filmee-mark.svg', media_type: 'movie' } }],
-  subscribeToUserMovies: (_id, type, callback) => { callback(type === 'watchlist' ? [] : [{ id: 'watched-1', movieId: '1', movie: { id: '1', title: 'Interstellar', year: '2014', poster: '/filmee-mark.svg', media_type: 'movie' } }]); return () => {}; },
+  subscribeToUserMovies: (_id, type, callback) => { if (!window.__libraryPending) callback(type === 'watchlist' ? [] : [{ id: 'watched-1', movieId: '1', movie: { id: '1', title: 'Interstellar', year: '2014', poster: '/filmee-mark.svg', media_type: 'movie' } }]); return () => {}; },
   getUserPredictions: async () => [],
   isFollowing: async () => false,
   followUser: async () => {},
@@ -112,6 +112,36 @@ test('a long profile name wraps on a small phone', async ({ page }) => {
     const metrics = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
     expect(metrics.content).toBeLessThanOrEqual(metrics.viewport + 1);
     await expect(page.getByRole('button', { name: 'Edit profile', exact: true })).toBeVisible();
+});
+
+test('a cached profile library paints fully visible on its first frame while the subscription is pending', async ({page}) => {
+    await page.goto('/tests/e2e/fixtures/profile.html');
+    await page.getByRole('tab', {name:'Watched, 12'}).click();
+    await expect(page.getByRole('button', {name:'Open Interstellar'})).toBeVisible();
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__libraryPending = true;
+        win.__libraryPanel = document.querySelector('[role="tabpanel"]');
+    });
+    await page.getByRole('tab', {name:'Watchlist, 4'}).click();
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__libraryFirstPaint = null;
+        const observer = new MutationObserver(() => {
+            const card = document.querySelector<HTMLElement>('[aria-label="Open Interstellar"]');
+            if (!card) return;
+            win.__libraryFirstPaint = {opacity:getComputedStyle(card).opacity, transform:getComputedStyle(card).transform,
+                samePanel:win.__libraryPanel === document.querySelector('[role="tabpanel"]')};
+            observer.disconnect();
+        });
+        observer.observe(document.querySelector('[role="tabpanel"]')!, {childList:true, subtree:true});
+    });
+    await page.getByRole('tab', {name:'Watched, 12'}).click();
+    await expect(page.getByRole('button', {name:'Open Interstellar'})).toBeVisible();
+    await expect(page.getByRole('status', {name:'Loading your movie library'})).toHaveCount(0);
+    const paint = await page.evaluate(() => (window as any).__libraryFirstPaint);
+    expect(paint).toEqual({opacity:'1', transform:'none', samePanel:true});
+    await test.info().attach('cached-library-first-paint.json', {body:JSON.stringify(paint), contentType:'application/json'});
 });
 
 test('another member can still follow and open CineMatch', async ({ page }) => {
