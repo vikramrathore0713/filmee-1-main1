@@ -76,3 +76,29 @@ it('ignores a slow old query after the user submits a different search', async (
   expect(fetchTMDB.mock.calls[0][2].aborted).toBe(true);
   await waitFor(() => expect(screen.getByText('new query page 3')).toBeVisible());
 });
+
+it('keeps completed extra result pages and an unfinished query through reconnection', async () => {
+  const user = userEvent.setup();
+  mount('retained search');
+  await screen.findByText('retained search page 3');
+  await user.click(screen.getByRole('button', {name:'Load more results'}));
+  const fourth = await screen.findByText('retained search page 4');
+  const input = screen.getByRole('searchbox', {name:'Search films, series, and people'});
+  await user.clear(input);
+  await user.type(input, 'An unfinished next search');
+  await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+  expect(fetchTMDB).toHaveBeenCalledTimes(4);
+  expect(screen.getByText('retained search page 4')).toBe(fourth);
+  expect(input).toHaveValue('An unfinished next search');
+});
+
+it('recovers a failed search in place after reconnection', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  fetchTMDB.mockRejectedValueOnce(new Error('offline'));
+  mount('recovered search');
+  await screen.findByRole('alert');
+  await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+  await screen.findByText('recovered search page 3');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(fetchTMDB).toHaveBeenCalledTimes(4);
+});

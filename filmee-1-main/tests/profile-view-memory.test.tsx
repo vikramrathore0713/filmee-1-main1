@@ -125,6 +125,34 @@ it('offers an in-place library retry after a subscription failure', async () => 
     expect(screen.queryByText('Your movies could not be loaded.')).not.toBeInTheDocument();
 });
 
+it('keeps a loaded library visible during reconnect and reuses it when a cached tab subscription is pending', async () => {
+    let pending = false;
+    const watched = [{ id:'watched', movieId:'film', movie:{id:'film', title:'Saved watched film', media_type:'movie'} }];
+    const subscription = vi.spyOn(mockDb, 'subscribeToUserMovies').mockImplementation((_id, status, publish) => {
+        if (status === 'watched' && !pending) publish(watched as any, true);
+        else publish([], false);
+        return () => {};
+    });
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(await screen.findByRole('tab', {name:'Watched, 1'}));
+    const panel = screen.getByRole('tabpanel');
+    const card = await screen.findByRole('button', {name:'Open Saved watched film'});
+    pending = true;
+    const calls = subscription.mock.calls.length;
+    await act(async () => window.dispatchEvent(new Event('filmee:network-restored')));
+    expect(subscription.mock.calls.length).toBeGreaterThan(calls);
+    expect(screen.getByRole('button', {name:'Open Saved watched film'})).toBe(card);
+    expect(screen.queryByRole('status', {name:'Loading your movie library'})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', {name:'Watchlist, 0'}));
+    expect(screen.getByRole('tabpanel')).toBe(panel);
+    expect(screen.queryByRole('button', {name:'Open Saved watched film'})).not.toBeInTheDocument();
+    expect(screen.getByRole('status', {name:'Loading your movie library'})).toBeVisible();
+    await user.click(screen.getByRole('tab', {name:'Watched, 1'}));
+    expect(screen.getByRole('button', {name:'Open Saved watched film'})).toBeVisible();
+    expect(screen.queryByRole('status', {name:'Loading your movie library'})).not.toBeInTheDocument();
+});
+
 it('shows a retry when a public profile lookup fails instead of an endless loading screen', async () => {
     vi.spyOn(mockDb, 'getUser').mockRejectedValueOnce(new Error('offline'));
     const user = userEvent.setup();

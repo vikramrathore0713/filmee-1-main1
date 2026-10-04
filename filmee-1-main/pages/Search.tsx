@@ -1,4 +1,5 @@
 import { openTitle } from '../utils/titleNavigation';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Search as SearchIcon, Star, Calendar, Film, User, AlertCircle, RefreshCw } from "lucide-react";
@@ -45,6 +46,9 @@ export default function SearchPage() {
   const visibleResults = results.filter(item => filter === 'all' || item.media_type === filter);
   const searchRequestRef = useRef(0);
   const activeRequest = useRef<AbortController | null>(null);
+  useNetworkRevalidation(() => {
+    if (initialQuery && (!searchView.complete || error)) void performSearch(initialQuery, 1);
+  });
 
   useEffect(() => {
     searchRequestRef.current += 1;

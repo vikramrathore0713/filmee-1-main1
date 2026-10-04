@@ -25,6 +25,8 @@ function Feed() {
         <header className="sticky top-0 bg-background p-5"><h1>Filmee Home</h1><button onClick={() => setFilter('For you')}>Filter: {filter}</button>
         <button onClick={() => navigate('/popular')}>Explore Popular</button>
         <button onClick={() => navigate('/search?q=horizon')}>Search films</button>
+        <button onClick={() => navigate('/movie/42')}>Open movie</button>
+        <button onClick={() => navigate('/review')}>Write review</button>
         <button onClick={() => setOpen(true)}>Open dialog</button>
         <button onClick={() => setCalendar(true)}>Open calendar</button>
         </header><input aria-label="Post draft" value={draft} onChange={event => setDraft(event.target.value)} />
@@ -55,6 +57,7 @@ function Fixture() {
             <Route path="/home" element={<Feed />} /><Route path="/popular" element={<Popular />} />
             <Route path="/profile" element={<Detail name="Profile" />} /><Route path="/notifications" element={<Detail name="Notifications" />} />
             <Route path="/search" element={<Detail name="Search" />} /><Route path="/movie/:id" element={<Detail name="Movie" />} />
+            <Route path="/review" element={<Detail name="Write review" />} />
             <Route path="/person/:id" element={<Detail name="Person" />} />
             <Route path="*" element={<Navigate to="/home" replace />} />
         </Route>

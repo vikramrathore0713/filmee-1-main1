@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { AlertCircle, Clapperboard, ExternalLink, Film, RefreshCw } from "lucide-react";
 import { GlassHeader } from "../components/GlassHeader";
 import {
@@ -242,6 +243,8 @@ export default function NewsPage() {
       }
     }
   }, [updateRegion]);
+
+  useNetworkRevalidation(() => { void loadRegion(activeTabRef.current); });
 
   useEffect(() => {
     activeTabRef.current = activeTab;

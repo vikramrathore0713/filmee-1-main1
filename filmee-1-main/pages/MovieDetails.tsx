@@ -1,6 +1,7 @@
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useEffect, useRef, useState } from 'react';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
@@ -164,6 +165,11 @@ export default function MovieDetails() {
     const [loading, setLoading] = useState(() => !seed && !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS));
     const [seededOnly, setSeededOnly] = useState(() => Boolean(seed && !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS)));
     const [error, setError] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
+    const detailsRef = useRef(details);
+    detailsRef.current = details;
+    const detailsIdentity = useRef<string | undefined>(undefined);
+    useNetworkRevalidation(() => setRetryCount(count => count + 1));
     const { status: movieStatus, message: libraryMessage, toggle: toggleLibrary } = useMovieLibraryStatus(id, user?.id, !authLoading);
     const [interestState, setInterestState] = useState({ interested: false, count: 0 });
     const interestSession = useRef({
@@ -240,16 +246,22 @@ export default function MovieDetails() {
         const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
 
         const cached = readTMDBCache(endpoint, MOVIE_DETAILS_PARAMS);
-        setLoading(!cached && !seed);
-        setSeededOnly(Boolean(seed && !cached));
+        const retained = detailsRef.current?.id === id && detailsRef.current.media_type === (isTv ? 'tv' : 'movie') ? detailsRef.current : null;
+        const changedTitle = detailsIdentity.current !== endpoint;
+        detailsIdentity.current = endpoint;
+        setLoading(!cached && !retained && !seed);
+        if (cached) setSeededOnly(false);
+        else if (!retained) setSeededOnly(Boolean(seed));
         setError(false);
-        setFeedbackMessage('');
-        setDetails(cached ? normalizeMovieDetails(cached, isTv) : seed);
-        setExistingReview(null);
-        setMovieReviews([]);
-        setPlayingVideo(null);
-        setSelectedPhoto(null);
-        setOverviewExpanded(false);
+        setDetails(cached ? normalizeMovieDetails(cached, isTv) : retained ?? seed);
+        if (changedTitle) {
+            setFeedbackMessage('');
+            setExistingReview(null);
+            setMovieReviews([]);
+            setPlayingVideo(null);
+            setSelectedPhoto(null);
+            setOverviewExpanded(false);
+        }
 
         fetchTMDB(endpoint, MOVIE_DETAILS_PARAMS, controller.signal)
             .then(data => {
@@ -266,7 +278,7 @@ export default function MovieDetails() {
                 } catch (fallbackError) {
                     if (controller.signal.aborted) return;
                     console.error('Failed to fetch details using either media type', fallbackError);
-                    if (active) setError(true);
+                    if (active) setError(!cached && !retained && !seed);
                 }
             })
             .finally(() => {
@@ -290,7 +302,7 @@ export default function MovieDetails() {
             active = false;
             controller.abort();
         };
-    }, [id, isTv, navigate]);
+    }, [id, isTv, navigate, retryCount]);
 
     const promptForSignIn = async (action: string) => {
         const accepted = await showAppConfirm({
@@ -418,7 +430,7 @@ export default function MovieDetails() {
                 <div className="cinema-card max-w-md p-8 text-center">
                     <h1 className="mb-2 text-xl font-bold">Unable to load details</h1>
                     <p className="mb-5 text-sm text-muted-foreground">This title is temporarily out of frame. Try loading it again.</p>
-                    <Button onClick={() => window.location.reload()} variant="outline">Retry</Button>
+                    <Button onClick={() => setRetryCount(count => count + 1)} variant="outline">Retry</Button>
                 </div>
             </div>
         );

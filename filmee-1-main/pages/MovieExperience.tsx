@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { AlertCircle, ArrowLeft, Projector } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FilmPoster } from '../components/FilmPoster';
@@ -15,18 +16,23 @@ export default function MovieExperience() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
+    const loaded = useRef({ id, ready: false });
+    useNetworkRevalidation(() => setRetryCount(count => count + 1));
 
     useEffect(() => {
         const controller = new AbortController();
-        setMovie(null);
-        setLoading(true);
+        if (loaded.current.id !== id) {
+            loaded.current = {id, ready: false};
+            setMovie(null);
+        }
+        setLoading(!loaded.current.ready);
         setError(false);
         void getWeeklyExperienceMovie(id, controller.signal)
             .then((experienceMovie) => {
-                if (!controller.signal.aborted) setMovie(experienceMovie);
+                if (!controller.signal.aborted) { loaded.current.ready = true; setMovie(experienceMovie); }
             })
             .catch((loadError) => {
-                if (!controller.signal.aborted && loadError?.name !== 'AbortError') setError(true);
+                if (!controller.signal.aborted && loadError?.name !== 'AbortError') setError(!loaded.current.ready);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);

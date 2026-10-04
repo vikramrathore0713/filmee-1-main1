@@ -1,4 +1,5 @@
 import { useOpenReview } from '../components/ReviewNavigation';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
@@ -73,8 +74,8 @@ export default function ProfilePage() {
     const [dialogs, setDialogs] = useState<Dialog[]>([]);
     const [reviews, setReviews] = useState<Review[]>([]);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
-    const [movies, setMovies] = useState<UserMovie[]>([]);
-    const [moviesLoadStatus, setMoviesLoadStatus] = useState<ProfileLoadStatus>('loading');
+    const [currentMovies, setMovies] = useState<UserMovie[]>([]);
+    const [currentMoviesLoadStatus, setMoviesLoadStatus] = useState<ProfileLoadStatus>('loading');
     const [profileError, setProfileError] = useState(false);
     const [movieInterests, setMovieInterests] = useState<MovieInterest[]>([]);
     const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
@@ -93,6 +94,13 @@ export default function ProfilePage() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
     const [dataVersion, setDataVersion] = useState(0);
+    const libraryPages = useRef(new Map<string, { movies: UserMovie[]; loaded: boolean }>());
+    const moviesScope = useRef<string | undefined>(undefined);
+    const libraryKey = `${user?.id}:${activeTab}`;
+    const movies = moviesScope.current === libraryKey ? currentMovies : libraryPages.current.get(libraryKey)?.movies ?? [];
+    const moviesLoadStatus = moviesScope.current === libraryKey ? currentMoviesLoadStatus
+        : libraryPages.current.get(libraryKey)?.loaded ? 'ready' : 'loading';
+    useNetworkRevalidation(() => setDataVersion(version => version + 1));
 
     // Edit State
     const [isComposeOpen, setIsComposeOpen] = useState(false);
@@ -150,6 +158,8 @@ export default function ProfilePage() {
         setReviews([]);
         setFollowers([]);
         setMovies([]);
+        libraryPages.current.clear();
+        moviesScope.current = undefined;
         setMovieInterests([]);
         setPredictions([]);
         setBadgeEligibleCount(0);
@@ -300,11 +310,16 @@ export default function ProfilePage() {
     useEffect(() => {
         if (!user || (activeTab !== 'watched' && activeTab !== 'watchlist')) return;
         let active = true;
-        setMovies([]);
-        setMoviesLoadStatus('loading');
+        const key = `${user.id}:${activeTab}`;
+        moviesScope.current = key;
+        const cached = libraryPages.current.get(key);
+        setMovies(cached?.movies ?? []);
+        setMoviesLoadStatus(cached?.loaded ? 'ready' : 'loading');
         const timer = window.setTimeout(() => { if (active) setMoviesLoadStatus('unavailable'); }, 12_000);
         const unsubscribe = mockDb.subscribeToUserMovies(user.id, activeTab, (m, loaded = true) => {
             if (!active) return;
+            if (!loaded && libraryPages.current.get(key)?.loaded) return;
+            libraryPages.current.set(key, {movies: m, loaded});
             setMovies(m);
             if (loaded) { window.clearTimeout(timer); setMoviesLoadStatus('ready'); }
         }, error => {
@@ -317,7 +332,6 @@ export default function ProfilePage() {
     useEffect(() => {
         if (!user || typeof mockDb.getUserMovieInterests !== 'function') return;
         let active = true;
-        setMovieInterests([]);
         void mockDb.getUserMovieInterests(user.id)
             .then(interests => { if (active) setMovieInterests(interests); })
             .catch(error => console.warn('Profile interests are unavailable:', error));
@@ -919,7 +933,6 @@ export default function ProfilePage() {
 
                 {/* Content Area */}
                 <motion.div
-                    key={activeTab}
                     id={`profile-panel-${activeTab}`}
                     role="tabpanel"
                     aria-labelledby={`profile-tab-${activeTab}`}
@@ -1092,7 +1105,7 @@ export default function ProfilePage() {
                                     key={m.id}
                                     aria-label={`Open ${m.movie.title}`}
                                     data-detail-path={`/${m.movie.media_type === 'tv' ? 'tv' : 'movie'}/${m.movie.id}`}
-                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    initial={false}
                                     animate={{ opacity: 1, scale: 1 }}
                                     className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card"
                                     onClick={() => {

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, Projector, RefreshCw, X } from 'lucide-react';
@@ -108,15 +109,17 @@ export default function Experience() {
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
     const [selectedMovie, setSelectedMovie] = useState<WeeklyExperienceMovie | null>(null);
+    const loaded = useRef(false);
+    useNetworkRevalidation(() => setRetryCount(count => count + 1));
 
     useEffect(() => {
         const controller = new AbortController();
-        setLoading(true);
+        setLoading(!loaded.current);
         setError(false);
         void getWeeklyExperienceCatalog(controller.signal)
-            .then(data => { if (!controller.signal.aborted) setCatalog(data); })
+            .then(data => { if (!controller.signal.aborted) { loaded.current = true; setCatalog(data); } })
             .catch((loadError) => {
-                if (!controller.signal.aborted) setError(true);
+                if (!controller.signal.aborted) setError(!loaded.current);
             })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
