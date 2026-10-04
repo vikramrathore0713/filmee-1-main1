@@ -1,5 +1,23 @@
+import { isStandaloneDisplayMode } from './pwaLaunch';
+
 const HEIGHT_PROPERTY = '--visual-viewport-height';
 const OFFSET_TOP_PROPERTY = '--visual-viewport-offset-top';
+// iOS Home Screen mode can retain a browser-chrome-sized bottom shortfall
+// after launch/resume. Active text entries use the measured keyboard viewport
+// until it returns to a known idle height; accessory bars can also produce
+// small reductions in landscape.
+const MAX_STANDALONE_BOTTOM_SHORTFALL = 120;
+const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'hidden', 'image']);
+let standaloneIdleViewport: { viewport: VisualViewport | null; width: number; height: number; visualHeight: number } | null = null;
+
+function hasFocusedTextEntry() {
+  const active = document.activeElement;
+  if (active instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(active.type);
+  return active instanceof Element && (
+    active.matches('textarea, select')
+    || Boolean(active.closest('[contenteditable]:not([contenteditable="false"])'))
+  );
+}
 
 function toPixelValue(value: number) {
   return `${Math.round(value * 100) / 100}px`;
@@ -15,8 +33,30 @@ export function syncVisualViewportCssVariables() {
 
   const root = document.documentElement;
   const viewport = window.visualViewport;
-  const height = viewport?.height ?? window.innerHeight;
+  const visualHeight = viewport?.height ?? window.innerHeight;
   const offsetTop = viewport?.offsetTop ?? 0;
+  const bottomShortfall = window.innerHeight - visualHeight;
+  const focusedTextEntry = hasFocusedTextEntry();
+  const isUnpannedStandaloneViewport = isStandaloneDisplayMode()
+    && (viewport?.scale ?? 1) === 1
+    && offsetTop === 0;
+  // Keep the idle measurement scoped to the current layout/orientation. It
+  // lets keyboard dismissal restore a full canvas even if focus stays in the
+  // field, without mistaking an accessory-bar reduction for an idle inset.
+  if (standaloneIdleViewport?.viewport !== viewport
+    || standaloneIdleViewport?.width !== window.innerWidth
+    || (!focusedTextEntry && standaloneIdleViewport?.height !== window.innerHeight)) standaloneIdleViewport = null;
+  if (isUnpannedStandaloneViewport && !focusedTextEntry
+    && bottomShortfall >= 0 && bottomShortfall <= MAX_STANDALONE_BOTTOM_SHORTFALL) {
+    standaloneIdleViewport = { viewport, width: window.innerWidth, height: window.innerHeight, visualHeight };
+  }
+  const hasReturnedToIdleViewport = standaloneIdleViewport
+    && visualHeight >= standaloneIdleViewport.visualHeight;
+  const hasStandaloneBottomShortfall = isUnpannedStandaloneViewport
+    && (!focusedTextEntry || hasReturnedToIdleViewport)
+    && bottomShortfall > 0
+    && bottomShortfall <= MAX_STANDALONE_BOTTOM_SHORTFALL;
+  const height = hasStandaloneBottomShortfall ? window.innerHeight : visualHeight;
 
   root.style.setProperty(
     HEIGHT_PROPERTY,
