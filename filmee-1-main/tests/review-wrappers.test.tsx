@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewDialog } from "../components/ReviewDialog";
 import type { Movie, Review } from "../types";
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import ReviewPage from '../pages/Review';
+import { draftStore } from '../utils/draftStore';
 
 const dbMocks = vi.hoisted(() => ({
   addReview: vi.fn(),
@@ -73,6 +76,8 @@ describe("review composer wrappers", () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.clearAllMocks();
+    dbMocks.addReview.mockResolvedValue({ id: 'posted' });
+    dbMocks.updateReview.mockResolvedValue({ id: 'review-7' });
     dbMocks.getMe.mockResolvedValue({
       id: "user-1",
       displayName: "Avery Stone",
@@ -95,7 +100,7 @@ describe("review composer wrappers", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    expect(await screen.findByRole("button", { name: "Choose a verdict" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Choose a rating" })).toBeDisabled();
 
     await user.click(screen.getByRole("radio", { name: "Recommended: Easy to pass along." }));
     expect(screen.getByRole("button", { name: "Add your take" })).toBeDisabled();
@@ -109,7 +114,7 @@ describe("review composer wrappers", () => {
     dbMocks.addReview.mockReturnValue(new Promise(() => undefined));
     renderDialog();
 
-    await screen.findByRole("button", { name: "Choose a verdict" });
+    await screen.findByRole("button", { name: "Choose a rating" });
     await user.click(screen.getByRole("radio", { name: "Recommended: Easy to pass along." }));
     await user.type(screen.getByRole("textbox", { name: "Review text" }), "A memorable final act.");
 
@@ -122,5 +127,44 @@ describe("review composer wrappers", () => {
 
     await waitFor(() => expect(dbMocks.addReview).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: /Posting/ })).toBeDisabled();
+  });
+
+  const renderPage = (review?: Review) => render(<MemoryRouter initialEntries={[{ pathname: '/review', state: { movie, reviewToEdit: review } }]}>
+    <Routes><Route path="/review" element={<ReviewPage />} /><Route path="/home" element={<p>Home</p>} /></Routes>
+  </MemoryRouter>);
+
+  describe.each([['dialog', renderDialog], ['page', renderPage]] as const)('%s star rating persistence', (_mode, open) => {
+    it('posts a half-star rating as the only selected method', async () => {
+      const user = userEvent.setup();
+      open();
+      const slider = await screen.findByRole('slider', { name: 'Star rating' });
+      slider.focus();
+      await user.keyboard('{End}{ArrowLeft}');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Review text' }), { target: { value: 'Beautifully paced.' } });
+      await user.click(screen.getByRole('button', { name: 'Post review' }));
+      await waitFor(() => expect(dbMocks.addReview).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' })));
+    });
+
+    it('recovers a 5-star draft without selecting the fourth Filmee reaction', async () => {
+      localStorage.setItem('cachedUser', JSON.stringify({ id: 'user-1' }));
+      draftStore.write(`review:movie:${movie.id}`, { rating: 5, ratingMode: 'stars', text: 'My recovered take.', isSpoiler: false });
+      open();
+      expect(await screen.findByRole('slider', { name: 'Star rating' })).toHaveAttribute('aria-valuenow', '5');
+      expect(screen.getByRole('textbox', { name: 'Review text' })).toHaveValue('My recovered take.');
+      for (const radio of screen.getAllByRole('radio')) expect(radio).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Post review' })).toBeEnabled();
+    });
+
+    it('opens an existing star review and saves an explicit switch back to a reaction', async () => {
+      const user = userEvent.setup();
+      open({ ...existingReview, rating: 3, ratingMode: 'stars' });
+      expect(await screen.findByRole('slider', { name: 'Star rating' })).toHaveAttribute('aria-valuenow', '3');
+      const reaction = screen.getByRole('radio', { name: 'Recommended: Easy to pass along.' });
+      expect(reaction).not.toBeChecked();
+      await user.click(reaction);
+      await user.click(screen.getByRole('button', { name: 'Update review' }));
+      await waitFor(() => expect(dbMocks.updateReview).toHaveBeenCalledWith(existingReview.id, existingReview.text, 3,
+        existingReview.movieBackdrop, 'movie', true, 'reaction'));
+    });
   });
 });

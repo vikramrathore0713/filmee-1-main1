@@ -1,6 +1,7 @@
 import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
+import { getReviewRatingAccent } from './reviewRating';
 import { drawReviewShareLayout } from './reviewShareLayout';
 
 export type ReviewShareFormat = 'square' | 'story' | 'landscape';
@@ -212,8 +213,8 @@ export async function createReviewShareImage({
         document.fonts?.load?.('900 20px Manrope'),
         document.fonts?.ready,
     ].filter(Boolean));
-    const verdict = getReviewVerdictOption(review.rating);
-    const accent = verdict?.accent || '#8b5cf6';
+    const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
+    const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
     const [backdropAsset, posterAsset, markAsset] = await Promise.all([
         loadFirstImage([artwork?.backdrop, review.movieBackdrop], { tmdbArtwork: true }),

@@ -7,12 +7,14 @@ import { Logo } from '../components/Logo';
 import { ReviewComposerSurface } from '../components/ReviewComposerSurface';
 import { Button } from '../components/ui';
 import { DEFAULT_AVATAR, mockDb } from '../mockDb';
-import { Movie, Review as ReviewType, User } from '../types';
+import { Movie, Review as ReviewType, ReviewRatingMode, User } from '../types';
+import { isValidReviewRating } from '../utils/reviewRating';
 import { draftStore } from '../utils/draftStore';
 import { navigateBackOrHome } from '../utils/navigation';
 
 type ReviewDraft = {
     rating: number;
+    ratingMode?: ReviewRatingMode;
     text: string;
     isSpoiler: boolean;
 };
@@ -28,7 +30,8 @@ const readDraft = (key: string): ReviewDraft | null => {
 
         return {
             text: parsed.text.slice(0, 3000),
-            rating: typeof parsed.rating === 'number' && parsed.rating >= 1 && parsed.rating <= 4 ? parsed.rating : 0,
+            rating: isValidReviewRating(parsed.rating, parsed.ratingMode) ? parsed.rating : 0,
+            ratingMode: parsed.ratingMode === 'stars' ? 'stars' : 'reaction',
             isSpoiler: parsed.isSpoiler === true,
         };
     } catch {
@@ -56,6 +59,7 @@ export default function Review() {
 
     const [text, setText] = useState(reviewToEdit?.text || restoredDraft?.text || '');
     const [rating, setRating] = useState(reviewToEdit?.rating || restoredDraft?.rating || 0);
+    const [ratingMode, setRatingMode] = useState<ReviewRatingMode>(reviewToEdit?.ratingMode || restoredDraft?.ratingMode || 'reaction');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
     const [isSpoiler, setIsSpoiler] = useState(reviewToEdit?.isSpoiler || restoredDraft?.isSpoiler || false);
@@ -68,6 +72,7 @@ export default function Review() {
     const isDirty = reviewToEdit
         ? text !== (reviewToEdit.text || '')
             || rating !== (reviewToEdit.rating || 0)
+            || ratingMode !== (reviewToEdit.ratingMode || 'reaction')
             || isSpoiler !== Boolean(reviewToEdit.isSpoiler)
         : Boolean(text || rating || isSpoiler);
 
@@ -95,12 +100,12 @@ export default function Review() {
             if (!text && rating === 0 && !isSpoiler) {
                 draftStore.remove(draftKey);
             } else {
-                draftStore.write(draftKey, { text, rating, isSpoiler } satisfies ReviewDraft);
+                draftStore.write(draftKey, { text, rating, ratingMode, isSpoiler } satisfies ReviewDraft);
             }
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.
         }
-    }, [draftKey, isSpoiler, rating, submitState, text]);
+    }, [draftKey, isSpoiler, rating, ratingMode, submitState, text]);
 
     useEffect(() => {
         if (!isDirty || isSubmitting) return;
@@ -121,9 +126,10 @@ export default function Review() {
         setShowDraftRecovered(false);
     };
 
-    const handleRatingChange = (nextRating: number) => {
+    const handleRatingChange = (nextRating: number, mode: ReviewRatingMode = 'reaction') => {
         clearTransientStatus();
         setRating(nextRating);
+        setRatingMode(mode);
     };
 
     const handleTextChange = (nextText: string) => {
@@ -152,9 +158,9 @@ export default function Review() {
 
     const handleSubmit = async () => {
         if (submissionLockRef.current) return;
-        if (rating === 0) {
+        if (!isValidReviewRating(rating, ratingMode)) {
             setSubmitState('error');
-            setErrorMessage('Choose the verdict that best matches your experience.');
+            setErrorMessage('Choose a Filmee reaction or star rating.');
             return;
         }
         if (!text.trim()) {
@@ -177,6 +183,7 @@ export default function Review() {
                     movie?.backdrop || reviewToEdit.movieBackdrop || '',
                     movie?.media_type === 'tv' || reviewToEdit.mediaType === 'tv' ? 'tv' : 'movie',
                     isSpoiler,
+                    ratingMode,
                 );
             } else if (movie) {
                 await mockDb.addReview({
@@ -187,6 +194,7 @@ export default function Review() {
                     movieYear: movie.year,
                     mediaType: movie.media_type === 'tv' ? 'tv' : 'movie',
                     rating,
+                    ratingMode,
                     text,
                     userId: '',
                     userDisplayName: '',
@@ -226,13 +234,13 @@ export default function Review() {
     if (!displayMovie) return null;
 
     const avatarSrc = currentUser?.profileImageUrl || reviewToEdit?.userAvatar || DEFAULT_AVATAR;
-    const canSubmit = rating > 0 && Boolean(text.trim()) && !isSubmitting;
+    const canSubmit = isValidReviewRating(rating, ratingMode) && Boolean(text.trim()) && !isSubmitting;
     const actionLabel = submitState === 'success'
         ? (reviewToEdit ? 'Changes saved' : 'Review posted')
         : submitState === 'submitting'
             ? (reviewToEdit ? 'Updating…' : 'Posting…')
             : rating === 0
-                ? 'Choose a verdict'
+                ? 'Choose a rating'
                 : !text.trim()
                     ? 'Add your take'
                     : reviewToEdit ? 'Update review' : 'Post review';
@@ -329,6 +337,7 @@ export default function Review() {
                 <ReviewComposerSurface
                     movie={displayMovie}
                     rating={rating}
+                    ratingMode={ratingMode}
                     onRatingChange={handleRatingChange}
                     text={text}
                     onTextChange={handleTextChange}

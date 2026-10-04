@@ -47,7 +47,7 @@ describe("mobile PWA layout", () => {
       </MemoryRouter>,
     );
 
-    const postButton = screen.getByRole("button", { name: "Choose a verdict" });
+    const postButton = screen.getByRole("button", { name: "Choose a rating" });
     const header = postButton.closest("header");
     const reviewCanvas = screen.getByRole("main").parentElement;
 

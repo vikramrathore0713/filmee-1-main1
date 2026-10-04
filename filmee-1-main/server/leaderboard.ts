@@ -32,9 +32,12 @@ function approvedReviews(reviews: LeaderboardDocument[], approvals: LeaderboardD
 
 export function reviewContentHash(post: LeaderboardDocument) {
     const data = post.data;
-    return createHash('sha256').update(JSON.stringify([
+    const content = [
         data.movieId || '', data.movieTitle || '', data.mediaType || 'movie', data.text || '', data.rating || 0, Boolean(data.isSpoiler),
-    ])).digest('hex');
+    ];
+    // Keep existing reaction approval hashes stable, but treat a method switch as an edit.
+    if (data.ratingMode === 'stars') content.push('stars');
+    return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
 
 export function buildLeaderboard(
@@ -113,7 +116,7 @@ export function buildApprovalQueue(
 
 const FIELDS = {
     users: ['username', 'displayName', 'profileImageUrl', 'isProfileSetup', 'isSuspended', 'isShadowBanned'],
-    reviews: ['userId', 'isRetweet', 'isRepost', 'originalId', 'movieId', 'movieTitle', 'mediaType', 'text', 'rating', 'isSpoiler'],
+    reviews: ['userId', 'isRetweet', 'isRepost', 'originalId', 'movieId', 'movieTitle', 'mediaType', 'text', 'rating', 'ratingMode', 'isSpoiler'],
     leaderboard_approvals: ['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash'],
 } as const;
 

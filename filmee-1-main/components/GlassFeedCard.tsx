@@ -11,7 +11,7 @@ import { ReviewShareSheet } from './ReviewShareSheet';
 import { ReportModal } from './ReportModal';
 import { ExpandableText } from './ExpandableText';
 import { mockDb } from '../mockDb';
-import type { MovieTag, Review } from '../types';
+import type { MovieTag, Review, ReviewRatingMode } from '../types';
 import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
@@ -46,6 +46,7 @@ interface GlassFeedCardProps {
         title: string;
         year: number;
         rating: number;
+        ratingMode?: ReviewRatingMode;
         poster: string;
         backdrop?: string;
     };
@@ -456,7 +457,7 @@ export function GlassFeedCard({
                                 <span role="heading" aria-level={3} className="home-chapter-title">{chapterTitle}</span>
                                 <span className="home-chapter-film-meta">
                                     {movie?.year && <span>{movie.year}</span>}
-                                    {movie?.rating ? <VerdictTag rating={movie.rating} /> : null}
+                                    {movie?.rating ? <VerdictTag rating={movie.rating} ratingMode={movie.ratingMode} /> : null}
                                     {isPrediction && <span className="text-amber-300">Locked prediction</span>}
                                 </span>
                             </span>
@@ -793,7 +794,7 @@ export function GlassFeedCard({
                                             <span className="min-w-0 flex-1">
                                                 <span role="heading" aria-level={4} className="feed-movie-title block">{movie.title}</span>
                                                 <span className="mt-2 flex flex-wrap items-center gap-2">
-                                                    <VerdictTag rating={movie.rating} />
+                                                    <VerdictTag rating={movie.rating} ratingMode={movie.ratingMode} />
                                                     {movie.year && <span className="feed-metadata">{movie.year}</span>}
                                                 </span>
                                             </span>

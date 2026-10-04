@@ -3,6 +3,9 @@ import { useTextareaCaretVisibility } from '../hooks/useTextareaCaretVisibility'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, Film, Frown, Heart, Minus, ShieldAlert, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { ReviewRatingMode } from '../types';
+import { getReviewRatingAccent } from '../utils/reviewRating';
+import { StarRatingInput, StarRatingDisplay } from './StarRating';
 import {
     getReviewVerdictOption,
     REVIEW_VERDICT_OPTIONS,
@@ -20,7 +23,8 @@ type ComposerMovie = {
 interface ReviewComposerSurfaceProps {
     movie: ComposerMovie;
     rating: number;
-    onRatingChange: (rating: number) => void;
+    ratingMode?: ReviewRatingMode;
+    onRatingChange: (rating: number, mode?: ReviewRatingMode) => void;
     text: string;
     onTextChange: (text: string) => void;
     isSpoiler: boolean;
@@ -45,6 +49,7 @@ const VERDICT_ICONS: Record<ReviewVerdictValue, LucideIcon> = {
 export function ReviewComposerSurface({
     movie,
     rating,
+    ratingMode = 'reaction',
     onRatingChange,
     text,
     onTextChange,
@@ -65,7 +70,8 @@ export function ReviewComposerSurface({
     const { schedule: scheduleCaretVisibility, reveal: revealWritingField } = useTextareaCaretVisibility(textAreaRef, text);
     const prefersReducedMotion = useReducedMotion();
     const [isWriting, setIsWriting] = React.useState(false);
-    const selectedVerdict = getReviewVerdictOption(rating);
+    const selectedVerdict = ratingMode === 'reaction' ? getReviewVerdictOption(rating) : null;
+    const selectedAccent = rating ? getReviewRatingAccent(rating, ratingMode) : null;
 
     const resizeTextArea = React.useCallback(() => {
         const textArea = textAreaRef.current;
@@ -186,6 +192,7 @@ export function ReviewComposerSurface({
                                     <p className="text-[0.58rem] font-black uppercase tracking-[0.2em] text-cyan-100/75">
                                         Now reviewing
                                     </p>
+                                    {ratingMode === 'stars' && rating > 0 && <StarRatingDisplay rating={rating} />}
                                     {selectedVerdict && (
                                         <motion.span
                                             key={selectedVerdict.value}
@@ -222,9 +229,9 @@ export function ReviewComposerSurface({
                 ? 'border-primary/45 ring-4 ring-primary/[0.07]'
                 : 'border-border'
                 }`}
-                style={selectedVerdict ? {
-                    borderColor: `${selectedVerdict.accent}52`,
-                    boxShadow: `0 22px 70px rgba(0,0,0,0.12), 0 0 42px ${selectedVerdict.accent}16`,
+                style={selectedAccent ? {
+                    borderColor: `${selectedAccent}52`,
+                    boxShadow: `0 22px 70px rgba(0,0,0,0.12), 0 0 42px ${selectedAccent}16`,
                 } : undefined}
             >
                 <AnimatePresence initial={false} mode="popLayout">
@@ -246,14 +253,14 @@ export function ReviewComposerSurface({
                     transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
                     className="relative z-10 border-b border-border/80 bg-card/45 p-2.5 backdrop-blur-sm sm:p-4"
                 >
-                    <legend className="sr-only">Choose your verdict</legend>
+                    <legend className="sr-only">Choose your rating</legend>
                     <div className="mb-2 flex items-center sm:mb-3">
                         <p className="text-sm font-extrabold tracking-[-0.02em] text-foreground sm:text-base">How did it leave you?</p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4 sm:gap-2.5">
                         {REVIEW_VERDICT_OPTIONS.map((verdict) => {
-                            const selected = rating === verdict.value;
+                            const selected = ratingMode === 'reaction' && rating === verdict.value;
                             const VerdictIcon = VERDICT_ICONS[verdict.value];
                             return (
                                 <motion.label
@@ -323,6 +330,9 @@ export function ReviewComposerSurface({
                             );
                         })}
                     </div>
+                    <div className="rating-method-divider">OR</div>
+                    <StarRatingInput value={ratingMode === 'stars' ? rating : 0}
+                        onChange={nextRating => onRatingChange(nextRating, 'stars')} disabled={disabled} />
                 </motion.fieldset>
 
                 <AnimatePresence initial={false}>

@@ -73,7 +73,7 @@ function ReviewPreview({
                             </div>
                         </div>
 
-                        <VerdictTag rating={review.rating} />
+                        <VerdictTag rating={review.rating} ratingMode={review.ratingMode} />
                     </div>
 
                     <div className="mt-3">

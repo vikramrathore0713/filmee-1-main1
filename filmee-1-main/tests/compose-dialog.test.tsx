@@ -349,6 +349,21 @@ describe("ComposeDialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('replaces a reaction with a half-star rating and saves the method in the quick review payload', async () => {
+    const user = userEvent.setup();
+    render(<ComposeDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} />);
+    await chooseReviewMovie(user);
+    const reaction = screen.getByRole('radio', { name: 'Recommended: Easy to pass along.' });
+    await user.click(reaction);
+    const slider = screen.getByRole('slider', { name: 'Star rating' });
+    slider.focus();
+    await user.keyboard('{End}{ArrowLeft}');
+    expect(reaction).not.toBeChecked();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Review text' }), { target: { value: 'Still electric.' } });
+    await user.click(screen.getByRole('button', { name: 'Post review' }));
+    await waitFor(() => expect(addReviewMock).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' })));
+  });
+
   it("locks the whole quick Review flow while its submission is pending", async () => {
     const user = userEvent.setup();
     let resolveReview!: () => void;

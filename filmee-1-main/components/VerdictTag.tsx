@@ -1,13 +1,17 @@
 import React from 'react';
 import { getReviewVerdictOption } from '../utils/reviewVerdict';
+import type { ReviewRatingMode } from '../types';
+import { StarRatingDisplay } from './StarRating';
 
 interface VerdictTagProps {
     rating: number;
+    ratingMode?: ReviewRatingMode;
     variant?: 'feed' | 'detail';
 }
 
 /** A compact editorial stamp for the verdict on a published review. */
-export function VerdictTag({ rating, variant = 'feed' }: VerdictTagProps) {
+export function VerdictTag({ rating, ratingMode = 'reaction', variant = 'feed' }: VerdictTagProps) {
+    if (ratingMode === 'stars') return <StarRatingDisplay rating={rating} variant={variant} />;
     const verdict = getReviewVerdictOption(rating);
     if (!verdict) return null;
 
