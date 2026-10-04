@@ -439,12 +439,12 @@ export function GlassFeedCard({
                                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
                             />
                             <span className="home-chapter-art-scrim" aria-hidden="true" />
-                            <span
+                            {(movie || isPrediction) && <span
                                 className="home-chapter-format"
                                 data-home-post-kind={movie ? 'review' : isPrediction ? 'prediction' : 'dialog'}
                             >
                                 <span>{movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}</span>
-                            </span>
+                            </span>}
                             <FilmPoster
                                 src={chapterPoster}
                                 title={chapterTitle || 'Film'}
@@ -497,14 +497,18 @@ export function GlassFeedCard({
                                     <VerificationBadge type={user.verificationBadge} size={15} />
                                     {hasMovieContext && <span className="truncate text-[0.74rem] font-medium text-muted-foreground">watched this</span>}
                                 </span>
-                                <span className="mt-0.5 block truncate text-[0.7rem] font-medium text-muted-foreground">@{user.username} · {timestamp}</span>
+                                <span className="home-chapter-metadata mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.7rem] font-medium text-muted-foreground">
+                                    <span className="min-w-0 truncate">@{user.username}</span>
+                                    {!movie && !isPrediction && <span className="feed-dialog-label">DIALOG</span>}
+                                    <span className="shrink-0">· {timestamp}</span>
+                                </span>
                             </button>
                             <div onClick={event => event.stopPropagation()}>
                                 <Dropdown onEdit={onEdit} onDelete={onDelete} onReport={() => setIsReportModalOpen(true)} />
                             </div>
                         </div>
 
-                        {!hasMovieContext && (
+                        {!hasMovieContext && isPrediction && (
                             <div className="home-dialog-label">
                                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                                 <span>{isPrediction ? 'Prediction' : 'Dialog'}</span>
@@ -677,8 +681,8 @@ export function GlassFeedCard({
                                 <span className="feed-metadata flex w-full min-w-0 items-center gap-1">
                                     <span className="min-w-0 truncate">@{user.username}</span>
                                     <span aria-hidden="true">·</span>
-                                    <span className="shrink-0">
-                                        {isPrediction ? 'Prediction' : movie ? 'Review' : 'Dialog'}
+                                    <span className={!movie && !isPrediction ? 'feed-dialog-label' : 'shrink-0'}>
+                                        {isPrediction ? 'Prediction' : movie ? 'Review' : 'DIALOG'}
                                     </span>
                                     <span aria-hidden="true">·</span>
                                     <span className="shrink-0">{timestamp}</span>

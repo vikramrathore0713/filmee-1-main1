@@ -214,7 +214,7 @@ function SamplePost({ sample }: { sample: typeof samples[number] }) {
     const notify = (message: string) => document.getElementById('fixture-status')!.textContent = message;
     return <FeedPost
         {...sample}
-        variant="home"
+        variant={new URLSearchParams(window.location.search).has('default-feed') ? 'default' : 'home'}
         isLiked={isLiked}
         isRetweeted={isReposted}
         stats={{ ...sample.stats, likes: sample.stats.likes + Number(isLiked), retweets: sample.stats.retweets + Number(isReposted) }}
@@ -242,11 +242,22 @@ function Preview() {
     }, [liveTrending]);
     const skeleton = new URLSearchParams(window.location.search).has('loading');
     const showVerdicts = new URLSearchParams(window.location.search).has('verdicts');
+    const showParagraphs = new URLSearchParams(window.location.search).has('paragraphs');
+    const paragraphSamples = [
+        {
+            ...samples.find(sample => sample.id === 'sample-plain-dialog')!,
+            content: 'SRK has so many iconic sequels he can release and get an easy 1000 cr even if it is mediocre movie but he decides to give us Original content every time.\n\nKING is one of that and if the content clicks then sky is the limit',
+        },
+        {
+            ...samples.find(sample => sample.id === 'sample-dialog')!,
+            content: `The first visit to a cinema can stay with you for years. There is nothing quite like seeing a story on a huge screen.\n\nJurassic Park (1993) is that film for @avery.\n\n${'The sounds, the colours, and the audience are part of the memory. '.repeat(12)}`,
+        },
+    ];
     const previewSamples = showVerdicts ? [1, 2, 3, 4].map(rating => ({
         ...samples[0],
         id: `verdict-${rating}`,
         movie: { ...samples[0].movie!, rating },
-    })) : samples;
+    })) : showParagraphs ? paragraphSamples : samples;
     return <MemoryRouter initialEntries={['/home']}>
         <div className="app-shell filmee-home">
             <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} searchLeadingAction={

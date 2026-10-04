@@ -6,7 +6,7 @@ for (const theme of ['dark', 'light']) {
             await page.setViewportSize({ width, height: 852 });
             await page.goto(`/tests/e2e/fixtures/home-now-compact.html?theme=${theme}`);
             const cards = page.locator('.home-now-card');
-            await expect(cards).toHaveCount(4);
+            await expect(cards).toHaveCount(6);
             const heading = page.getByRole('heading', { name: 'FILMEE NOW', exact: true });
             await expect(heading).toBeVisible();
             await expect(heading).toHaveCSS('font-size', '13.6px');
@@ -41,9 +41,23 @@ for (const theme of ['dark', 'light']) {
             await expect(cards.nth(2).locator('[data-film-poster] svg')).toBeVisible();
             await expect(cards.nth(2).locator('.home-now-card-cover')).toHaveCount(0);
             await expect(cards.nth(2).locator('.home-now-card-title')).toHaveCSS('color', theme === 'light' ? 'rgb(27, 25, 32)' : 'rgb(244, 242, 248)');
+            // Poster-only upcoming films fill the same full-card cover frame.
+            await cards.nth(1).scrollIntoViewIfNeeded();
+            const upcomingCover = cards.nth(1).locator('img.home-now-card-cover-image');
+            await expect(upcomingCover).toHaveCSS('object-fit', 'cover');
+            await expect.poll(() => upcomingCover.evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(2 / 3, 3);
+            const upcomingCard = (await cards.nth(1).boundingBox())!;
+            const upcomingFrame = (await cards.nth(1).locator('.home-now-card-cover').boundingBox())!;
+            expect(upcomingFrame.width).toBeCloseTo(upcomingCard.width - 2, 3);
+            expect(upcomingFrame.height).toBe(upcomingCard.height - 2);
+            expect(upcomingFrame.x).toBeCloseTo(upcomingCard.x + 1, 3);
+            // A broken landscape image falls back to the poster, then quietly
+            // restores the contrast field if neither image can load.
             await cards.nth(3).scrollIntoViewIfNeeded();
-            await expect(cards.nth(3).locator('div.home-now-card-cover-image')).toHaveCSS('background-color', 'rgb(32, 29, 41)');
-            await expect(cards.nth(3).locator('.home-now-card-cover svg')).not.toBeVisible();
+            await expect.poll(() => cards.nth(3).locator('img.home-now-card-cover-image').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(112);
+            await cards.nth(4).scrollIntoViewIfNeeded();
+            await expect(cards.nth(4).locator('div.home-now-card-cover-image')).toHaveCSS('background-color', 'rgb(32, 29, 41)');
+            await expect(cards.nth(4).locator('.home-now-card-cover svg')).not.toBeVisible();
         }
     });
 }
@@ -54,11 +68,14 @@ test('carousel keeps genuine metadata, horizontal snapping and keyboard detail n
     const cards = page.locator('.home-now-card');
     await expect(cards.first()).toContainText('3 FILMEE reviews');
     await expect(cards.first()).toContainText('100%');
-    await expect(cards.nth(1)).toContainText('9 Oct 2026');
+    await expect(cards.nth(1)).toContainText('4 Oct 2026');
     await expect(cards.nth(1)).toContainText('1,000 Interested');
     await expect(cards.nth(1)).not.toContainText('%');
     await expect(cards.nth(1).locator('.home-now-card-title')).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(cards.nth(1).locator('.home-now-card-cover-scrim')).not.toHaveCSS('background-image', 'none');
+    await cards.nth(5).scrollIntoViewIfNeeded();
+    await expect(cards.nth(5).locator('.home-now-card-title')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(cards.nth(5).locator('img.home-now-card-cover-image')).toHaveCSS('object-fit', 'cover');
     const track = page.locator('.home-now-track');
     await track.evaluate(element => {
         const next = element.children[1] as HTMLElement;

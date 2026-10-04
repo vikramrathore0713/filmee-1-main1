@@ -33,20 +33,22 @@ function HomeNowCard({ movie, rank, onOpen, reduceMotion }: {
     reduceMotion: boolean | null;
 }) {
     const score = movie.isUpcoming ? null : movieScore(movie.rating);
+    const cover = movie.backdrop || movie.poster;
     return (
         <motion.button
             type="button"
             role="listitem"
             className="home-now-card group"
             onClick={() => onOpen(movie)}
-            data-has-cover={Boolean(movie.backdrop)}
+            data-has-cover={Boolean(cover)}
             data-detail-path={`/${movie.media_type === 'tv' ? 'tv' : 'movie'}/${movie.id}`}
             whileTap={reduceMotion ? undefined : { scale: 0.988 }}
             aria-label={movieLabel(movie, rank)}
         >
-            {movie.backdrop && <span className="home-now-card-cover" aria-hidden="true">
+            {cover && <span className="home-now-card-cover" aria-hidden="true">
                 <ImageWithFallback
-                    src={movie.backdrop}
+                    src={cover}
+                    fallbackSrc={movie.backdrop ? movie.poster : undefined}
                     alt=""
                     fallbackIcon="film"
                     className="home-now-card-cover-image"

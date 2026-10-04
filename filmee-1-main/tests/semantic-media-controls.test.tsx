@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MentionText } from '../components/MentionText';
+import { ExpandableText } from '../components/ExpandableText';
 import { MovieMediaSection } from '../components/movie-details/MovieMediaSection';
 import { VideoModal } from '../components/VideoModal';
 
@@ -14,6 +15,19 @@ function CurrentPath() {
 }
 
 describe('semantic navigation and media controls', () => {
+    it('preserves paragraph breaks in shortened and expanded text with mention controls', async () => {
+        const user = userEvent.setup();
+        const text = 'A quiet first scene.\n\nAsk @ava about the ending of this film.';
+        const { container } = render(<MemoryRouter><ExpandableText text={text} wordLimit={6} /></MemoryRouter>);
+        const preview = () => container.querySelector('.whitespace-pre-wrap')!;
+        expect(preview().textContent).toBe('A quiet first scene.\n\nAsk @ava…');
+        await user.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(preview().textContent).toBe(text);
+        expect(screen.getByRole('button', { name: '@ava' })).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Show less' }));
+        expect(preview().textContent).toBe('A quiet first scene.\n\nAsk @ava…');
+    });
+
     it('makes user mentions and movie tags keyboard-operable buttons', async () => {
         const user = userEvent.setup();
         render(

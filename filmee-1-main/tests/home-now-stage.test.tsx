@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -25,10 +25,10 @@ describe('Home trending presentation', () => {
     });
 
     it('uses the same cinematic carousel card for every ranked title', () => {
-        renderStage([
+        const view = renderStage([
             film,
             { ...film, id: '3', title: 'Another film', rating: 7.8 },
-            { ...film, id: '4', title: 'A third film', rating: 6.9 },
+            { ...film, id: '4', title: 'A third film', rating: 6.9, backdrop: '/unavailable-cover.jpg' },
         ]);
         const cards = screen.getAllByRole('listitem');
         expect(cards).toHaveLength(3);
@@ -38,6 +38,14 @@ describe('Home trending presentation', () => {
             'Open Another film, ranked number 2',
             'Open A third film, ranked number 3',
         ]);
+        const cover = () => cards[2].querySelector('.home-now-card-cover-image')!;
+        expect(cover()).toHaveAttribute('src', '/unavailable-cover.jpg');
+        fireEvent.error(cover());
+        expect(cover()).toHaveAttribute('src', '/poster.jpg');
+        fireEvent.error(cover());
+        expect(cover().tagName).toBe('DIV');
+        view.rerender(<MemoryRouter><HomeNowStage movies={[{ ...film, id: '4', backdrop: '/new-cover.jpg' }]} /></MemoryRouter>);
+        expect(screen.getByRole('listitem').querySelector('.home-now-card-cover-image')).toHaveAttribute('src', '/new-cover.jpg');
     });
 
     it('replaces ranked upcoming scores with the status and release date', () => {
@@ -45,6 +53,8 @@ describe('Home trending presentation', () => {
         expect(screen.getByText('Upcoming')).toBeVisible();
         expect(screen.getByText('2 Oct 2026')).toHaveAttribute('datetime', '2026-10-02');
         expect(screen.queryByText('95%')).not.toBeInTheDocument();
+        const upcomingCard = screen.getByRole('listitem', { name: /Open Coming this week/ });
+        expect(upcomingCard.querySelector('.home-now-card-cover-image')).toHaveAttribute('src', '/poster.jpg');
     });
 
     it('also supports an upcoming film in the spotlight without misleading watching or rating metadata', () => {

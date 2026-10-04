@@ -152,10 +152,12 @@ describe("ComposeDialog", () => {
     render(<ComposeDialog isOpen onClose={onClose} onSubmit={onSubmit} />);
     await chooseDialog(user);
     const textbox = screen.getByRole("textbox", { name: "Post text" });
-    await user.type(textbox, "The score is still stuck in my head.");
+    const paragraphs = "The score is still stuck in my head.\n\nThe final scene stays with me too.";
+    await user.type(textbox, paragraphs);
     await user.click(screen.getByRole("button", { name: "Post dialog" }));
 
     expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit.mock.calls[0][0]).toBe(paragraphs);
     expect(screen.getByRole("button", { name: "Posting dialog" })).toBeDisabled();
     expect(textbox.closest("form")).toHaveAttribute("aria-busy", "true");
     expect(textbox).toHaveAttribute("readonly");
@@ -174,12 +176,14 @@ describe("ComposeDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
-  it("uses edit-specific dialog and submit labels with the existing draft", () => {
+  it("uses edit-specific labels and preserves paragraph breaks when updating a draft", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
       <ComposeDialog
         isOpen
         onClose={vi.fn()}
-        onSubmit={vi.fn()}
+        onSubmit={onSubmit}
         dialogToEdit={editDialog}
       />,
     );
@@ -188,6 +192,11 @@ describe("ComposeDialog", () => {
     expect(screen.getByRole("textbox", { name: "Post text" }))
       .toHaveValue("The final act really worked for me.");
     expect(screen.getByRole("button", { name: "Update dialog" })).toBeEnabled();
+    const paragraphs = "The final act really worked for me.\n\nI would watch it again.";
+    fireEvent.change(screen.getByRole('textbox', { name: 'Post text' }), { target: { value: paragraphs } });
+    await user.click(screen.getByRole('button', { name: 'Update dialog' }));
+    expect(onSubmit.mock.calls[0][0]).toBe(paragraphs);
+    expect(onSubmit.mock.calls[0][1]).toBe(editDialog.id);
   });
 
   it("supports a media-only draft and restores the disabled state after removing it", async () => {

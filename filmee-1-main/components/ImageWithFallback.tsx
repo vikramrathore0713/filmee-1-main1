@@ -25,19 +25,20 @@ const getTmdbResponsiveAttributes = (src?: string) => {
 
 export function ImageWithFallback({ src, alt, fallbackSrc, fallbackIcon = 'user', className, ...props }: ImageWithFallbackProps) {
     const [error, setError] = useState(false);
-    const responsive = getTmdbResponsiveAttributes(src);
+    const [fallbackFailed, setFallbackFailed] = useState(false);
+    const usingFallback = error || !src;
+    const imageSrc = usingFallback ? (fallbackFailed ? undefined : fallbackSrc) : src;
+    const responsive = getTmdbResponsiveAttributes(imageSrc);
 
     // An avatar that failed once must retry when its owner uploads a new one.
     // Without this reset, mounted profile and feed cards stay permanently on
     // their fallback even after receiving a fresh download URL.
     useEffect(() => {
         setError(false);
+        setFallbackFailed(false);
     }, [src, fallbackSrc]);
 
-    if (error || !src) {
-        if (fallbackSrc) {
-            return <img src={fallbackSrc} alt={alt} className={className} loading="lazy" decoding="async" {...props} />;
-        }
+    if (!imageSrc) {
         return (
             <div className={`flex items-center justify-center bg-muted text-muted-foreground ${className}`}>
                 {fallbackIcon === 'film'
@@ -49,12 +50,12 @@ export function ImageWithFallback({ src, alt, fallbackSrc, fallbackIcon = 'user'
 
     return (
         <img
-            src={responsive.src || src}
+            src={responsive.src || imageSrc}
             srcSet={props.srcSet || responsive.srcSet}
             sizes={props.sizes || (responsive.srcSet ? '(max-width: 640px) 100vw, 50vw' : undefined)}
             alt={alt}
             className={className}
-            onError={() => setError(true)}
+            onError={() => usingFallback ? setFallbackFailed(true) : setError(true)}
             loading={props.loading || 'lazy'}
             decoding={props.decoding || 'async'}
             {...props}

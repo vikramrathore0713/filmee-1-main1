@@ -109,8 +109,8 @@ export function MentionText({ text, movieTags = [], className = '' }: MentionTex
 
     // If no special formatting was applied, return plain text
     if (parts.length === 0) {
-        return <span className={className}>{text}</span>;
+        return <span className={`whitespace-pre-wrap ${className}`}>{text}</span>;
     }
 
-    return <span className={className}>{parts}</span>;
+    return <span className={`whitespace-pre-wrap ${className}`}>{parts}</span>;
 }
