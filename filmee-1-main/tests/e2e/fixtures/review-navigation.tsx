@@ -5,6 +5,7 @@ import { Layout } from '../../../components/Layout';
 import { NetworkProvider } from '../../../components/NetworkProvider';
 import { ReviewRouteStack } from '../../../components/ReviewRouteStack';
 import { HomeFeedPost } from '../../../components/HomeFeedPost';
+import { ReviewCard } from '../../../components/ReviewCard';
 import ReviewDetailPage from '../../../pages/ReviewDetailPage';
 import type { Review } from '../../../types';
 import '../../../src/index.css';
@@ -32,8 +33,10 @@ function Feed() {
         </header>
         <div className="h-80 bg-card px-5 pt-12">Loaded Home content</div>
         <button className="min-h-11 px-5" onClick={() => setSaved(!saved)}>Saved: {saved ? 'yes' : 'no'}</button>
-        <HomeFeedPost item={{ id: review.id, type: 'review_real', payload: review }} reviewCount={21}
-            viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />
+        {new URLSearchParams(location.search).get('variant') === 'default'
+            ? <ReviewCard review={review} reviewCount={21} />
+            : <HomeFeedPost item={{ id: review.id, type: 'review_real', payload: review }} reviewCount={21}
+                viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />}
         {Array.from({ length: 12 }, (_, index) => <section key={index} className="h-64 border-b border-border bg-card p-5">
             <img src="/filmee-mark.svg" alt={`Loaded film ${index}`} width="40" height="40" />
             <p>Already loaded post {index}</p>

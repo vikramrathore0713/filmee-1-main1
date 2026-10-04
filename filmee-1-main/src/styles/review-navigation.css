@@ -2,12 +2,30 @@
   position: fixed;
   inset: 0;
   z-index: 800;
-  overflow: hidden;
+  overflow: visible;
   overscroll-behavior: contain;
   background: var(--background);
   color: var(--foreground);
   outline: none;
   will-change: transform;
+}
+
+.review-background-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 799;
+  background: #000;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.review-route-edge-shadow {
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 18px;
+  background: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.14));
+  pointer-events: none;
+  will-change: opacity;
 }
 
 .review-route-scroll {

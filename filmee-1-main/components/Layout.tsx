@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform } from 'framer-motion';
+import { REVIEW_PARALLAX } from '../utils/reviewMotion';
 import { useReviewNavigation } from './ReviewNavigation';
 import { useLocation } from 'react-router-dom';
 import { BottomNavigation } from './BottomNavigation';
@@ -85,7 +86,7 @@ export const Layout = () => {
     const location = useLocation();
     const reviewNavigation = useReviewNavigation();
     const idleProgress = useMotionValue(0);
-    const reviewBackgroundX = useTransform(reviewNavigation?.progress ?? idleProgress, value => `${value * -24}%`);
+    const reviewBackgroundX = useTransform(reviewNavigation?.progress ?? idleProgress, value => `${value * -REVIEW_PARALLAX}%`);
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
     const [outletVersion, setOutletVersion] = useState(0);
     const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);

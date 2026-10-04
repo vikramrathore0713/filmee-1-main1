@@ -7,12 +7,12 @@ import { getReviewPath } from '../utils/reviewLinks';
 import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
+import { reviewSettle } from '../utils/reviewMotion';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
 const session = Math.random().toString(36).slice(2);
-const easing = [0.32, 0.72, 0, 1] as const;
 interface Layer {
     location: Location;
     background: Location;
@@ -28,11 +28,15 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const navigationType = useNavigationType();
     const progress = useMotionValue(0);
     const x = useTransform(progress, value => `${(1 - value) * 100}%`);
+    const dim = useTransform(progress, value => value * 0.075);
+    const edgeDepth = useTransform(progress, value => value);
     const reduceMotion = useReducedMotion();
     const [layer, setLayer] = useState<Layer | null>(null);
+    const [phase, setPhase] = useState<'opening' | 'open' | 'dragging' | 'settling'>('opening');
     const surface = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLElement | null>(null);
-    const gesture = useRef<{ x: number; y: number; time: number; dragging: boolean } | null>(null);
+    const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean } | null>(null);
+    const releaseVelocity = useRef(0);
     const settle = useRef<ReturnType<typeof animate> | null>(null);
     const state = location.state?.reviewNavigation as { session: string; background: Location; review?: Review } | undefined;
     const incoming = state?.session === session && /^\/review\/[^/]+$/.test(location.pathname)
@@ -82,29 +86,42 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         if (!layer) return;
         settle.current?.stop();
         if (!layer.closing) {
+            setPhase('opening');
             surface.current?.focus({ preventScroll: true });
         }
         settle.current = animate(progress, layer.closing ? 0 : 1, {
-            duration: reduceMotion ? 0 : 0.25,
-            ease: easing,
+            ...reviewSettle(progress.get(), layer.closing ? 0 : 1, reduceMotion, releaseVelocity.current),
             onComplete: () => {
-                if (!layer.closing) return;
+                if (!layer.closing) { setPhase('open'); return; }
                 setLayer(null);
                 // Unlock/restore first; focus must not scroll the retained feed.
                 requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({ preventScroll: true }));
             },
         });
+        releaseVelocity.current = 0;
         return () => { settle.current?.stop(); };
     }, [layer?.location.key, layer?.closing, progress, reduceMotion]);
 
+    const cancelSwipe = () => {
+        const velocity = gesture.current?.velocity ?? 0;
+        gesture.current = null;
+        settle.current?.stop();
+        setPhase('settling');
+        settle.current = animate(progress, 1, {
+            ...reviewSettle(progress.get(), 1, reduceMotion, -velocity / window.innerWidth),
+            onComplete: () => setPhase('open'),
+        });
+    };
+
     return <ReviewNavigationContext.Provider value={context}>
         {children(layer?.background ?? location)}
+        {layer && <motion.div className="review-background-dim" style={{ opacity: dim }} aria-hidden="true" data-review-depth />}
         {layer && <motion.div
             ref={surface}
             className="review-route-layer"
             style={{ x }}
             data-review-route-layer
-            data-phase={layer.closing ? 'closing' : 'open'}
+            data-phase={layer.closing ? 'closing' : phase}
             data-modal-scroll
             role="dialog"
             aria-modal="true"
@@ -124,42 +141,53 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                 }
             }}
         >
+            <motion.div className="review-route-edge-shadow" style={{ opacity: edgeDepth }} aria-hidden="true" data-review-shadow />
             <div className="review-route-scroll" data-modal-scroll>
                 <ReviewDetailPage key={layer.location.pathname} requestedReviewId={decodeURIComponent(layer.location.pathname.slice('/review/'.length))}
                     initialReview={layer.review} onBack={close} />
             </div>
             <div className="review-back-edge" aria-hidden="true" data-review-back-edge
                 onTouchStart={event => {
-                    if (layer.closing || progress.get() < 0.999 || document.querySelector('[role="dialog"]:not([data-review-route-layer])')) return;
+                    if (event.touches.length !== 1) { if (gesture.current) cancelSwipe(); return; }
+                    if (layer.closing || phase !== 'open' || document.querySelector('[role="dialog"]:not([data-review-route-layer])')) return;
                     const touch = event.touches[0];
-                    if (event.touches.length !== 1) return;
-                    gesture.current = { x: touch.clientX, y: touch.clientY, time: performance.now(), dragging: false };
+                    gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
                     settle.current?.stop();
                 }}
                 onTouchMove={event => {
                     const start = gesture.current;
-                    if (!start || event.touches.length !== 1) return;
+                    if (!start) return;
+                    if (event.touches.length !== 1) { cancelSwipe(); return; }
                     const touch = event.touches[0];
                     const dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y);
-                    if (!start.dragging && dy > 8 && dy > dx) { gesture.current = null; return; }
+                    if (!start.dragging && dy > 8 && dy > dx) { cancelSwipe(); return; }
                     if (dx > 6 || start.dragging) {
+                        if (!start.dragging) setPhase('dragging');
                         start.dragging = true;
+                        const now = performance.now();
+                        const elapsed = now - start.lastTime;
+                        if (elapsed > 0) start.velocity = (touch.clientX - start.lastX) / elapsed * 1000;
+                        start.lastX = touch.clientX;
+                        start.lastTime = now;
                         // The narrow edge owns only a horizontal back gesture.
                         if (event.cancelable) event.preventDefault();
                         progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
                     }
                 }}
-                onTouchEnd={() => {
+                onTouchEnd={event => {
+                    if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
                     const start = gesture.current;
-                    gesture.current = null;
-                    if (!start?.dragging) return;
+                    if (!start?.dragging) { gesture.current = null; return; }
                     const distance = (1 - progress.get()) * window.innerWidth;
-                    if (progress.get() < 0.65 || (distance > 35 && distance / (performance.now() - start.time) > 0.5)) close();
-                    else settle.current = animate(progress, 1, { duration: reduceMotion ? 0 : 0.25, ease: easing });
+                    const velocity = performance.now() - start.lastTime < 80 ? start.velocity : 0;
+                    if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
+                        gesture.current = null;
+                        releaseVelocity.current = -velocity / window.innerWidth;
+                        close();
+                    } else cancelSwipe();
                 }}
                 onTouchCancel={() => {
-                    gesture.current = null;
-                    settle.current = animate(progress, 1, { duration: reduceMotion ? 0 : 0.25, ease: easing });
+                    if (gesture.current) cancelSwipe();
                 }}
             />
         </motion.div>}

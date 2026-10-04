@@ -1,0 +1,35 @@
+[data-review-pressable] {
+  position: relative;
+  transform-origin: center;
+  transition: transform 75ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-review-pressable]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--foreground);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 75ms ease-out;
+}
+
+[data-review-pressed="true"] {
+  transform: scale(0.988);
+}
+
+[data-review-pressed="true"]::after {
+  opacity: 0.025;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-review-pressable],
+  [data-review-pressable]::after {
+    transition: none;
+  }
+  [data-review-pressed="true"] {
+    transform: none;
+  }
+}
