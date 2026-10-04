@@ -1,7 +1,8 @@
 import React, { forwardRef } from "react";
 import { Dialog as HeadlessDialog } from "@headlessui/react";
 import { X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "framer-motion";
+import { useRouteVisible } from './RouteVisibility';
 import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 
 interface ScrollLockSnapshot {
@@ -379,7 +380,7 @@ interface ModalProps {
 }
 
 export function Modal({
-  isOpen,
+  isOpen: requestedOpen,
   onClose,
   children,
   className,
@@ -390,6 +391,10 @@ export function Modal({
   closeDisabled = false,
   onAfterClose,
 }: ModalProps) {
+  const routeVisible = useRouteVisible();
+  const isOpen = requestedOpen && routeVisible;
+  const reducedMotion = useReducedMotion();
+  const dragControls = useDragControls();
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const finalScrollRestoreRef = React.useRef<(() => void) | undefined>(undefined);
   const layerRef = React.useRef(0);
@@ -485,7 +490,7 @@ export function Modal({
           data-modal-layer={layerRef.current}
         >
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={fullScreen ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className={cn("modal-viewport bg-[#05060a]/72 backdrop-blur-md", backdropClassName)}
@@ -501,13 +506,23 @@ export function Modal({
               data-fullscreen={fullScreen ? 'true' : 'false'}
             >
               <motion.div
-                initial={fullScreen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.96, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={fullScreen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.96, y: 20 }}
-                transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                drag={fullScreen && !closeDisabled ? 'x' : false}
+                dragListener={false}
+                dragControls={dragControls}
+                dragConstraints={{ left: 0, right: typeof window === 'undefined' ? 0 : window.innerWidth }}
+                dragElastic={0}
+                dragSnapToOrigin
+                onDragEnd={(_, info) => {
+                  if (!closeDisabledRef.current && (info.offset.x > window.innerWidth * 0.35 || info.offset.x > 35 && info.velocity.x > 500)) onCloseRef.current();
+                }}
+                initial={fullScreen ? { x: reducedMotion ? 0 : '100%' } : { opacity: 0, scale: 0.96, y: 20 }}
+                animate={fullScreen ? { x: 0 } : { opacity: 1, scale: 1, y: 0 }}
+                exit={fullScreen ? { x: reducedMotion ? 0 : '100%' } : { opacity: 0, scale: 0.96, y: 20 }}
+                transition={fullScreen ? { duration: reducedMotion ? 0 : 0.25, ease: [0.32, 0.72, 0, 1] } : { type: "spring", stiffness: 360, damping: 32 }}
                 className="h-full w-full"
               >
                 {children}
+                {fullScreen && !closeDisabled && <div className="absolute inset-y-0 left-0 z-30 w-[22px] touch-none" aria-hidden="true" data-dialog-back-edge onPointerDown={event => dragControls.start(event)} />}
               </motion.div>
             </HeadlessDialog.Panel>
           </div>

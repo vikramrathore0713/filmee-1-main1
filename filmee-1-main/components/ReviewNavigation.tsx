@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, type NavigationType } from 'react-router-dom';
 import type { MotionValue } from 'framer-motion';
 import type { Review } from '../types';
 import { getReviewPath } from '../utils/reviewLinks';
@@ -8,6 +8,7 @@ export interface ReviewNavigationValue {
     active: boolean;
     progress: MotionValue<number>;
     open: (review: Review | string) => void;
+    navigationType?: NavigationType;
 }
 
 export const ReviewNavigationContext = createContext<ReviewNavigationValue | null>(null);

@@ -1,3 +1,4 @@
+import { openTitle } from '../utils/titleNavigation';
 import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Search as SearchIcon, Star, Calendar, Film, User, AlertCircle, RefreshCw } from "lucide-react";
@@ -159,8 +160,7 @@ export default function SearchPage() {
     if (item.media_type === 'person') {
       navigate(`/person/${item.id}`);
     } else {
-      const isTv = item.media_type === 'tv';
-      navigate(`/${isTv ? 'tv' : 'movie'}/${item.id}`);
+      openTitle(navigate, item);
     }
   };
 
@@ -254,7 +254,7 @@ export default function SearchPage() {
                 <motion.button
                   type="button"
                   key={`${item.media_type}-${item.id}`}
-                  initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: reducedMotion ? 0 : 0.15, delay: reducedMotion ? 0 : Math.min(i, 4) * 0.02 }}
                   onClick={() => handleItemClick(item)}

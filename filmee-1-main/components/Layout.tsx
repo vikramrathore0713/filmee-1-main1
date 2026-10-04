@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform } from 'framer-motion';
 import { useReviewNavigation } from './ReviewNavigation';
-import { Outlet, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { BottomNavigation } from './BottomNavigation';
 import { mockDb } from '../mockDb';
 import { ReleaseNotificationModal } from './ReleaseNotificationModal';
@@ -10,7 +10,7 @@ import { useAuth } from './AuthProvider';
 import { useNetwork } from './NetworkProvider';
 import { isStandaloneDisplayMode } from './PwaProvider';
 import { prefetchMovieDetails } from '../services/tmdbService';
-import { RouteScrollRestoration } from './RouteScrollRestoration';
+import { RetainedRouteOutlet } from './RetainedRouteOutlet';
 import { ReviewContestPrompt } from './ReviewContestPrompt';
 
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
@@ -139,7 +139,7 @@ export const Layout = () => {
     }, []);
 
     useEffect(() => {
-        if (!reconnectedAt || reviewNavigation?.active) return;
+        if (!reconnectedAt || reviewNavigation?.active || document.querySelector('[data-app-route-viewport]:not([data-transition="settled"])')) return;
         const hasOpenComposer = document.querySelector(
             '.conversation-composer-surface, [data-review-composer-mode], form[id*="compose"]',
         );
@@ -198,7 +198,6 @@ export const Layout = () => {
             >
                 Skip to content
             </a>
-            <RouteScrollRestoration scope={user?.id ?? 'guest'} />
             <RouteAccessibility />
             <motion.div
                 style={reviewNavigation?.active ? { x: reviewBackgroundX } : undefined}
@@ -208,7 +207,7 @@ export const Layout = () => {
                 tabIndex={-1}
                 className={addDetailNavigationInset ? 'app-content-inset outline-none' : 'outline-none'}
             >
-                <Outlet key={outletVersion} />
+                <RetainedRouteOutlet key={`${user?.id ?? 'guest'}:${outletVersion}`} fallback={<div className="min-h-dvh bg-background p-6" role="status">Loading Filmee</div>} />
             </motion.div>
             {user && <ReviewContestPrompt />}
             {showNavigation && <div inert={reviewNavigation?.active || undefined}><BottomNavigation /></div>}

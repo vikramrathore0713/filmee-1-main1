@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, useEffect, type ReactNode } from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -13,9 +13,12 @@ import { TmdbAttribution } from './components/TmdbAttribution';
 // Review entry is prepared with the shell, so tapping never suspends the outgoing feed.
 import ReviewDetailPage from './pages/ReviewDetailPage';
 import { ReviewRouteStack } from './components/ReviewRouteStack';
+import { RetainedRouteOutlet } from './components/RetainedRouteOutlet';
+import { Layout } from './components/Layout';
+import { useAuth } from './components/AuthProvider';
+import { useRouteVisible } from './components/RouteVisibility';
 
 const Home = lazy(() => import('./pages/Home'));
-const Layout = lazy(() => import('./components/Layout').then((module) => ({ default: module.Layout })));
 const Landing = lazy(() => import('./pages/Landing'));
 const Search = lazy(() => import('./pages/Search'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -74,39 +77,50 @@ function RouteFallback({ withinShell = false }: { withinShell?: boolean }) {
 }
 
 function PageReady({ name, children }: { name: string; children: ReactNode }) {
+  const visible = useRouteVisible();
   useEffect(() => {
+    if (!visible) return;
     window.dispatchEvent(new CustomEvent('filmee:page-ready', { detail: { page: name } }));
-  }, [name]);
+  }, [name, visible]);
   return children;
 }
 
 function lazyPage(name: string, node: ReactNode, withinShell = false) {
-  return (
-    <Suspense fallback={<RouteFallback withinShell={withinShell} />}>
-      <PageReady name={name}>{node}</PageReady>
-    </Suspense>
-  );
+  return <PageReady name={name}>{node}</PageReady>;
+}
+
+function PublicFlow() {
+  const { user } = useAuth();
+  useEffect(() => {
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const timer = window.setTimeout(() => {
+      void Promise.allSettled([import('./pages/Login'), import('./pages/Signup'), import('./pages/Home')]);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, []);
+  return <RetainedRouteOutlet key={user?.id ?? 'guest'} publicFlow fallback={<RouteFallback />} />;
 }
 
 function AppRoutes() {
-  return <ReviewRouteStack>{location => (
+  const { user } = useAuth();
+  return <ReviewRouteStack key={user?.id ?? 'guest'}>{location => (
     <Routes location={location}>
+      <Route element={<PublicFlow />}>
       <Route path="/" element={lazyPage('landing', <Landing />)} />
       <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
       <Route path="/login" element={lazyPage('login', <Login />)} />
       <Route path="/signup" element={lazyPage('signup', <Signup />)} />
       <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
-
-      <Route element={<AuthenticatedRoute />}>
-        <Route path="/theme-selection" element={lazyPage('theme-selection', <ThemeSelection />)} />
-        <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
       </Route>
 
-      <Route element={(
-        <Suspense fallback={<RouteFallback withinShell />}>
-          <Layout />
-        </Suspense>
-      )}>
+      <Route element={<AuthenticatedRoute />}>
+        <Route element={<RetainedRouteOutlet key={user?.id ?? 'guest'} fallback={<RouteFallback />} />}>
+        <Route path="/theme-selection" element={lazyPage('theme-selection', <ThemeSelection />)} />
+        <Route path="/admin" element={lazyPage('admin', <AdminDashboard />)} />
+        </Route>
+      </Route>
+
+      <Route element={<Layout />}>
         {/* Public profiles share the shell, but navigation is only shown to members. */}
         <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
         <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />

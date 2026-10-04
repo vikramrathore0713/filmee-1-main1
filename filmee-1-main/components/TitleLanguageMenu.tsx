@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouteVisible } from './RouteVisibility';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -13,13 +14,16 @@ export function TitleLanguageMenu({ label, options, value, loading, onChange, on
 }) {
     const selectedLabel = options.find(option => option.code === value)?.label;
     const [menuZIndex, setMenuZIndex] = useState(120);
+    const visible = useRouteVisible();
+    const closeMenu = useRef(() => {});
+    useEffect(() => { if (!visible) closeMenu.current(); }, [visible]);
     const prepareMenu = (button: HTMLElement) => {
         // Portaled menus must stay above their owning dialog's backdrop.
         const dialog = button.closest<HTMLElement>('[data-modal-layer]');
         setMenuZIndex(dialog ? Number(getComputedStyle(dialog).zIndex) + 2 : 120);
         onOpen();
     };
-    return <Menu>
+    return <Menu>{({ open, close }) => { closeMenu.current = close; return <>
         <MenuButton
             className="title-language-trigger"
             data-compact={compact}
@@ -34,12 +38,13 @@ export function TitleLanguageMenu({ label, options, value, loading, onChange, on
             <ChevronDown aria-hidden="true" strokeWidth={1.7} />
         </MenuButton>
         <MenuItems
+            aria-hidden={!open || !visible}
             anchor={{ to: 'bottom end', gap: 6, padding: 8 }}
             portal
             modal={false}
             transition
             className="title-language-menu"
-            style={{ zIndex: menuZIndex }}
+            style={{ zIndex: menuZIndex, display: visible ? undefined : 'none' }}
         >
             {[{ code: '', label: 'All languages' }, ...options].map(option => <MenuItem key={option.code}>
                 <button
@@ -56,5 +61,5 @@ export function TitleLanguageMenu({ label, options, value, loading, onChange, on
             </MenuItem>)}
             {loading && options.length === 0 && <p className="title-language-hint" role="status">Loading languages…</p>}
         </MenuItems>
-    </Menu>;
+    </>; }}</Menu>;
 }

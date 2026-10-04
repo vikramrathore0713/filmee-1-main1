@@ -28,14 +28,14 @@ interface TweetDetailProps {
 export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
     const [comments, setComments] = useState<Comment[]>([]);
     const commentLikes = useCommentLikes(isOpen ? tweet?.id || '' : '', mockDb.currentUser?.id, setComments);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(isOpen && tweet));
     const [commentsError, setCommentsError] = useState(false);
-    const [localTweet, setLocalTweet] = useState<Dialog | null>(null);
+    const [localTweet, setLocalTweet] = useState<Dialog | null>(tweet);
     const [tweetAuthorReviewCount, setTweetAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
-    const [isLiked, setIsLiked] = useState(false);
-    const [isRetweeted, setIsRetweeted] = useState(false);
+    const [isLiked, setIsLiked] = useState(() => tweet?.likedBy?.includes(mockDb.currentUser?.id || '') || false);
+    const [isRetweeted, setIsRetweeted] = useState(() => tweet?.repostedBy?.includes(mockDb.currentUser?.id || '') || false);
     const [isRepostPending, setIsRepostPending] = useState(false);
     const repostPendingRef = React.useRef(false);
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
@@ -91,13 +91,17 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
+    const loadedTweet = React.useRef<string | null>(null);
+    if (isOpen && tweet && localTweet?.id !== tweet.id) setLocalTweet(tweet);
+
     useEffect(() => {
         if (isOpen && tweet) {
             // Only update if it's a new tweet or we don't have one yet
             setLocalTweet(prev => (prev?.id === tweet.id ? prev : tweet));
 
             // Only load data if it's a new tweet
-            if (localTweet?.id !== tweet.id) {
+            if (loadedTweet.current !== tweet.id) {
+                loadedTweet.current = tweet.id;
                 setCommentsError(false);
                 setExpandedThreadIds(new Set());
                 loadComments(tweet.id);
@@ -126,7 +130,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setCommentAction(null);
             setCommentsError(false);
             setExpandedThreadIds(new Set());
-            setLocalTweet(null);
+            loadedTweet.current = null;
         }
     }, [isOpen, tweet?.id]);
 
@@ -296,7 +300,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
-    if (!isOpen || !localTweet) return null;
+    if (!localTweet) return null;
 
     return (
         <>

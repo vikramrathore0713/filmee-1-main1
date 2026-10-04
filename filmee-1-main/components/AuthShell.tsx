@@ -5,6 +5,7 @@ interface AuthShellProps {
   className?: string;
   layout?: "default" | "login";
 }
+const documentClassUsers = new Map<string, number>();
 
 /**
  * Keeps every authentication route on the same dark browser canvas. Applying
@@ -18,10 +19,20 @@ export function AuthShell({ children, className = "", layout = "default" }: Auth
       "auth-document-canvas",
       ...(layout === "login" ? ["auth-login-document"] : []),
     ];
-    documentElements.forEach((element) => element.classList.add(...documentClasses));
+    documentClasses.forEach(name => {
+      documentClassUsers.set(name, (documentClassUsers.get(name) ?? 0) + 1);
+      documentElements.forEach(element => element.classList.add(name));
+    });
 
     return () => {
-      documentElements.forEach((element) => element.classList.remove(...documentClasses));
+      documentClasses.forEach(name => {
+        const remaining = (documentClassUsers.get(name) ?? 1) - 1;
+        if (remaining > 0) documentClassUsers.set(name, remaining);
+        else {
+          documentClassUsers.delete(name);
+          documentElements.forEach(element => element.classList.remove(name));
+        }
+      });
     };
   }, [layout]);
 

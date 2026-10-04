@@ -17,6 +17,12 @@ vi.mock('../services/releaseCalendarService', () => ({
 vi.mock('../mockDb', () => ({
     mockDb: { getMovieInterestCounts: getMovieInterestCountsMock },
 }));
+// MemoryRouter owns only in-memory history. Browser sentinel removal is covered
+// by fluid-navigation.spec.ts; keep this unit suite focused on calendar behavior.
+vi.mock('../components/ui', async (importOriginal) => {
+    const ui = await importOriginal<typeof import('../components/ui')>();
+    return {...ui, Modal: (props: React.ComponentProps<typeof ui.Modal>) => <ui.Modal {...props} manageHistory={false} />};
+});
 
 const releases: ReleaseCalendarItem[] = [
     {
@@ -43,10 +49,13 @@ function LocationProbe() {
     return <output aria-label="Current route">{useLocation().pathname}</output>;
 }
 
+function CalendarHarness({onClose}: {onClose: () => void}) {
+    const [open, setOpen] = React.useState(true);
+    return <><UpcomingReleasesDialog isOpen={open} onClose={() => {onClose(); setOpen(false);}} /><LocationProbe /></>;
+}
 const renderDialog = (onClose = vi.fn()) => render(
     <MemoryRouter initialEntries={['/']}>
-        <UpcomingReleasesDialog isOpen onClose={onClose} />
-        <LocationProbe />
+        <CalendarHarness onClose={onClose} />
     </MemoryRouter>,
 );
 
@@ -95,7 +104,7 @@ describe('UpcomingReleasesDialog', () => {
         await user.click(await screen.findByRole('button', { name: /Open Fresh Premiere/i }));
 
         expect(onClose).toHaveBeenCalledOnce();
-        expect(screen.getByLabelText('Current route')).toHaveTextContent('/tv/202');
+        await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/tv/202'));
     });
 
     it('offers only loaded languages for each tab and filters without fetching again', async () => {

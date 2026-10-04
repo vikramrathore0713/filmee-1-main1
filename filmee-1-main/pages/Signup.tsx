@@ -1,3 +1,4 @@
+import { navigateBackOrHome } from '../utils/navigation';
 import React, { useState, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Button, Input, Textarea } from "../components/ui";
@@ -233,12 +234,12 @@ export default function Signup() {
     return (
         <AuthShell className="px-5 text-foreground sm:px-8">
             <div className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 sm:left-5 sm:top-[max(1.25rem,env(safe-area-inset-top))]">
-                <Button variant="ghost" onClick={() => step === 1 ? navigate('/') : setStep(1)} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label={step === 1 ? "Back to landing page" : "Back to account details"}>
+                <Button variant="ghost" onClick={() => step === 1 ? navigateBackOrHome(navigate, '/') : setStep(1)} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label={step === 1 ? "Back to landing page" : "Back to account details"}>
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
                 </Button>
             </div>
 
-            <motion.main key={step} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.3 }} className="mx-auto flex w-full max-w-lg flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] sm:pb-8 sm:pt-20 lg:min-h-screen lg:min-h-[100svh] lg:justify-center lg:py-20">
+            <motion.main key={step} initial={false} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.3 }} className="mx-auto flex w-full max-w-lg flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] sm:pb-8 sm:pt-20 lg:min-h-screen lg:min-h-[100svh] lg:justify-center lg:py-20">
                 <Logo size="h-8 sm:h-9" className="shrink-0 text-base text-white sm:text-lg" />
 
                 <div className="mt-4 flex flex-1 flex-col border-t border-slate-700/70 pt-4 sm:mt-5 sm:pt-5">

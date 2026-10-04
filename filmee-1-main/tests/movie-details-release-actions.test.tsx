@@ -40,9 +40,9 @@ vi.mock('../components/NetworkProvider', () => ({ showAppConfirm: vi.fn() }));
 
 import MovieDetails from '../pages/MovieDetails';
 
-function renderMovieDetails(path = '/movie/42') {
+function renderMovieDetails(path = '/movie/42', state?: unknown) {
     return render(
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[{pathname: path, state}]}>
             <Link to="/movie/99">Another movie</Link>
             <Routes>
                 <Route path="/movie/:id" element={<MovieDetails />} />
@@ -77,6 +77,25 @@ describe('MovieDetails release action availability', () => {
         mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
         mocks.setMovieInterest.mockReset().mockResolvedValue(undefined);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
+    });
+
+    it('paints a matching title seed immediately while full details are still pending', () => {
+        mocks.fetchTMDB.mockReturnValue(new Promise(() => {}));
+        renderMovieDetails('/movie/42', {titleSeed: {id: '42', media_type: 'movie', title: 'Already known film', poster: '/poster.jpg', synopsis: 'The story from the card.', year: 2026, genres: ['Drama']}});
+        expect(screen.getByRole('heading', {name: 'Already known film'})).toBeVisible();
+        expect(screen.getByText('The story from the card.')).toBeVisible();
+        expect(screen.queryByRole('status', {name: 'Loading movie details'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Watched'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Watchlist'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Review'})).toBeDisabled();
+        expect(mocks.fetchTMDB).toHaveBeenCalledTimes(1);
+    });
+
+    it('never reuses a seed for another title or media type', () => {
+        mocks.fetchTMDB.mockReturnValue(new Promise(() => {}));
+        renderMovieDetails('/tv/42', {titleSeed: {id: '42', media_type: 'movie', title: 'Wrong film', poster: '/poster.jpg'}});
+        expect(screen.getByRole('status', {name: 'Loading movie details'})).toBeVisible();
+        expect(screen.queryByRole('heading', {name: 'Wrong film'})).not.toBeInTheDocument();
     });
 
     it('disables Watched and Review, but not Watchlist, for a future movie', async () => {

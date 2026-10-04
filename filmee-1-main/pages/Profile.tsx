@@ -691,7 +691,7 @@ export default function ProfilePage() {
                 }`}>
                 {/* Profile Header */}
                 <motion.div
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={false}
                     animate={{ opacity: 1, y: 0 }}
                     className="relative"
                 >
@@ -866,7 +866,7 @@ export default function ProfilePage() {
 
                 {/* Section Tabs */}
                 <motion.div
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={false}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1 }}
                     className="relative"
@@ -924,7 +924,7 @@ export default function ProfilePage() {
                     role="tabpanel"
                     aria-labelledby={`profile-tab-${activeTab}`}
                     tabIndex={0}
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={false}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.3 }}
                     className="relative pt-4"
@@ -1151,7 +1151,7 @@ export default function ProfilePage() {
                                         return (
                                             <motion.div
                                                 key={prediction.id}
-                                                initial={{ opacity: 0, y: 10 }}
+                                                initial={false}
                                                 animate={{ opacity: 1, y: 0 }}
                                                 className="group relative overflow-hidden rounded-[14px] border border-border/80 bg-card transition-colors duration-200 hover:border-primary/20"
                                             >

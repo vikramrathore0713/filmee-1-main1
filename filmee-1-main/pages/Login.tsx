@@ -1,3 +1,4 @@
+import { navigateBackOrHome } from '../utils/navigation';
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Button, Input } from "../components/ui";
@@ -28,9 +29,7 @@ export default function Login() {
   const [artworkUrl, setArtworkUrl] = useState("");
 
   const handleReturnToLanding = () => {
-    // Replace the auth entry so browser/PWA Back cannot strand someone in a
-    // landing -> sign-in -> landing loop.
-    navigate(PUBLIC_LANDING_ROUTE, { replace: true });
+    navigateBackOrHome(navigate, PUBLIC_LANDING_ROUTE);
   };
 
   useEffect(() => {
@@ -165,7 +164,7 @@ export default function Login() {
       </header>
 
       <motion.main
-        initial={{ opacity: 0, y: 10 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         className="auth-login-main relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-5 sm:pt-[min(40vw,20rem)] lg:min-h-[calc(100svh-1.25rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"

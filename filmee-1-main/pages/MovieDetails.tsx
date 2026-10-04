@@ -1,4 +1,5 @@
 import { useOpenReview } from '../components/ReviewNavigation';
+import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -147,16 +148,21 @@ function normalizeMovieDetails(data: any, isTv: boolean): FullMovieDetails {
 export default function MovieDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
+    const routeVisibleRef = useRouteVisibleRef();
     const openReviewPage = useOpenReview();
     const location = useLocation();
     const { user, loading: authLoading } = useAuth();
     const isTv = location.pathname.startsWith('/tv');
+    const candidate = location.state?.titleSeed as Movie | undefined;
+    const seed: FullMovieDetails | null = candidate && String(candidate.id) === id && candidate.media_type === (isTv ? 'tv' : 'movie')
+        ? {...candidate, genres: candidate.genres?.map((name, index) => ({id: index, name}))} : null;
 
     const [details, setDetails] = useState<FullMovieDetails | null>(() => {
         const cached = readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS);
-        return cached ? normalizeMovieDetails(cached, isTv) : null;
+        return cached ? normalizeMovieDetails(cached, isTv) : seed;
     });
-    const [loading, setLoading] = useState(() => !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS));
+    const [loading, setLoading] = useState(() => !seed && !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS));
+    const [seededOnly, setSeededOnly] = useState(() => Boolean(seed && !readTMDBCache(`/${isTv ? 'tv' : 'movie'}/${id}`, MOVIE_DETAILS_PARAMS)));
     const [error, setError] = useState(false);
     const { status: movieStatus, message: libraryMessage, toggle: toggleLibrary } = useMovieLibraryStatus(id, user?.id, !authLoading);
     const [interestState, setInterestState] = useState({ interested: false, count: 0 });
@@ -234,10 +240,11 @@ export default function MovieDetails() {
         const endpoint = isTv ? `/tv/${id}` : `/movie/${id}`;
 
         const cached = readTMDBCache(endpoint, MOVIE_DETAILS_PARAMS);
-        setLoading(!cached);
+        setLoading(!cached && !seed);
+        setSeededOnly(Boolean(seed && !cached));
         setError(false);
         setFeedbackMessage('');
-        setDetails(cached ? normalizeMovieDetails(cached, isTv) : null);
+        setDetails(cached ? normalizeMovieDetails(cached, isTv) : seed);
         setExistingReview(null);
         setMovieReviews([]);
         setPlayingVideo(null);
@@ -248,13 +255,14 @@ export default function MovieDetails() {
             .then(data => {
                 if (!active) return;
                 setDetails(normalizeMovieDetails(data, isTv));
+                setSeededOnly(false);
             })
             .catch(async tmdbError => {
                 if (!active || controller.signal.aborted) return;
                 console.error(`Failed to fetch details as ${isTv ? 'tv' : 'movie'}`, tmdbError);
                 try {
                     await fetchTMDB(isTv ? `/movie/${id}` : `/tv/${id}`, {}, controller.signal);
-                    if (active) navigate(`/${isTv ? 'movie' : 'tv'}/${id}`, { replace: true });
+                    if (active && routeVisibleRef.current) navigate(`/${isTv ? 'movie' : 'tv'}/${id}`, { replace: true });
                 } catch (fallbackError) {
                     if (controller.signal.aborted) return;
                     console.error('Failed to fetch details using either media type', fallbackError);
@@ -404,7 +412,7 @@ export default function MovieDetails() {
         );
     }
 
-    if (error || !details) {
+    if ((error && !seed) || !details) {
         return (
             <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
                 <div className="cinema-card max-w-md p-8 text-center">
@@ -475,6 +483,7 @@ export default function MovieDetails() {
 
     return (
         <div className="min-h-dvh overflow-x-clip bg-background pb-[max(2rem,env(safe-area-inset-bottom))] text-foreground">
+            {error && seed && <p role="status" className="relative z-10 bg-card px-4 py-3 text-sm text-muted-foreground">Additional title details could not be loaded.</p>}
             <header className="pointer-events-none absolute inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)]">
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-3 sm:px-6">
                     <button
@@ -578,14 +587,14 @@ export default function MovieDetails() {
                             ? <CircleCheckBig className="h-[19px] w-[19px]" strokeWidth={2.2} />
                             : <Eye className="h-[19px] w-[19px]" strokeWidth={1.8} />}
                         selected={movieStatus === 'watched'}
-                        disabled={isUnreleased || authLoading}
+                        disabled={seededOnly || isUnreleased || authLoading}
                         onClick={() => handleToggleStatus('watched')}
                     />
                     <ActionButton
                         label="Watchlist"
                         icon={<Bookmark className={`h-[19px] w-[19px] ${movieStatus === 'watchlist' ? 'fill-current' : ''}`} strokeWidth={1.8} />}
                         selected={movieStatus === 'watchlist'}
-                        disabled={authLoading}
+                        disabled={seededOnly || authLoading}
                         onClick={() => handleToggleStatus('watchlist')}
                     />
                     {hasExperience ? (
@@ -598,7 +607,7 @@ export default function MovieDetails() {
                     <ActionButton
                         label={existingReview ? 'Edit review' : 'Review'}
                         icon={<MessageSquareText className="h-[19px] w-[19px]" strokeWidth={1.8} />}
-                        disabled={isUnreleased || authLoading}
+                        disabled={seededOnly || isUnreleased || authLoading}
                         onClick={handleReviewAction}
                     />
                     {trailer ? (
@@ -615,14 +624,14 @@ export default function MovieDetails() {
                             <MovieInterestButton
                                 count={interestState.count}
                                 interested={interestState.interested}
-                                disabled={authLoading}
+                                disabled={seededOnly || authLoading}
                                 onClick={handleInterestAction}
                             />
                         ) : null}
                         <button
                             type="button"
                             onClick={handlePredictionAction}
-                            disabled={authLoading}
+                            disabled={seededOnly || authLoading}
                             aria-busy={authLoading}
                             className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.07] px-4 text-sm font-bold text-primary outline-none hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         >
