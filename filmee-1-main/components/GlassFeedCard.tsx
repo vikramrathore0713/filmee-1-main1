@@ -408,7 +408,10 @@ export function GlassFeedCard({
                     data-feed-card
                     data-home-chapter
                     className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
-                    onClick={event => handleHomeTap(event, () => handleCardClick(event))}
+                    onClick={event => {
+                        if (movie) { cancelPendingTap(); handleCardClick(event); }
+                        else handleHomeTap(event, () => handleCardClick(event));
+                    }}
                     onPointerDownCapture={holdPendingTap}
                     onClickCapture={event => {
                         if ((event.target as Element).closest('button:not(.home-chapter-art):not(.home-double-tap-target), a, video, [role="menu"]')) cancelPendingTap();

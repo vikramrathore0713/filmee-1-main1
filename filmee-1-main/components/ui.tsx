@@ -76,7 +76,7 @@ function preventBackgroundTouchMove(event: TouchEvent) {
   event.preventDefault();
 }
 
-function lockDocumentScroll() {
+export function lockDocumentScroll({ fixBody = true }: { fixBody?: boolean } = {}) {
   modalLockDepth += 1;
   if (modalLockDepth > 1) return;
   scrollLockGeneration += 1;
@@ -102,12 +102,23 @@ function lockDocumentScroll() {
   };
 
   const scrollbarWidth = window.innerWidth - root.clientWidth;
-  body.style.overflow = 'hidden';
-  body.style.position = 'fixed';
-  body.style.top = `-${scrollY}px`;
-  body.style.right = '0';
-  body.style.left = '0';
-  body.style.width = '100%';
+  // A route stack keeps its live document and sticky headers in their exact
+  // viewport position. Root overflow + touch containment lock that background
+  // without changing the sticky containing block. Dialogs retain their existing
+  // fixed-body strategy by default.
+  if (fixBody) {
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.right = '0';
+    body.style.left = '0';
+    body.style.width = '100%';
+  } else {
+    // The global overflow-x:hidden otherwise turns the body into a new scroll
+    // container when root overflow is locked, displacing sticky headers by the
+    // document's scroll offset. Keep the document as their containing scroller.
+    body.style.overflow = 'visible';
+  }
   if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
   root.style.overflow = 'hidden';
   root.style.overscrollBehavior = 'none';
@@ -123,7 +134,7 @@ function lockDocumentScroll() {
   document.addEventListener('touchmove', preventBackgroundTouchMove, { passive: false });
 }
 
-function unlockDocumentScroll() {
+export function unlockDocumentScroll() {
   modalLockDepth = Math.max(0, modalLockDepth - 1);
   if (modalLockDepth > 0 || !scrollLockSnapshot) return;
 

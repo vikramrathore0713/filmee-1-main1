@@ -1,3 +1,4 @@
+import { useOpenReview } from '../components/ReviewNavigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -32,7 +33,6 @@ import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdbService';
 import { getWeeklyExperienceMovie } from '../services/experienceService';
 import type { Movie, Review } from '../types';
-import { getReviewPath } from '../utils/reviewLinks';
 import { isFutureCalendarDate } from '../utils/dateUtils';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
@@ -147,6 +147,7 @@ function normalizeMovieDetails(data: any, isTv: boolean): FullMovieDetails {
 export default function MovieDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
+    const openReviewPage = useOpenReview();
     const location = useLocation();
     const { user, loading: authLoading } = useAuth();
     const isTv = location.pathname.startsWith('/tv');
@@ -721,7 +722,7 @@ export default function MovieDetails() {
                             <MovieReviewsSection
                                 reviews={movieReviews}
                                 totalCount={movieReviews.length}
-                                onReviewClick={review => navigate(getReviewPath(review))}
+                                onReviewClick={review => openReviewPage(review)}
                             />
                         </div>
                     ) : null}

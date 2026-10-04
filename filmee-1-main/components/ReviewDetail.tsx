@@ -54,15 +54,15 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const navigate = useNavigate();
     const prefersReducedMotion = useReducedMotion();
     const [comments, setComments] = useState<Comment[]>([]);
-    const commentLikes = useCommentLikes(isOpen ? review?.id || '' : '', mockDb.currentUser?.id, setComments);
-    const [loading, setLoading] = useState(false);
+    const commentLikes = useCommentLikes(isOpen && review ? getCanonicalReviewId(review) : '', mockDb.currentUser?.id, setComments);
+    const [loading, setLoading] = useState(Boolean(isOpen && review));
     const [commentsError, setCommentsError] = useState(false);
-    const [localReview, setLocalReview] = useState<Review | null>(null);
+    const [localReview, setLocalReview] = useState<Review | null>(review);
     const [reviewAuthorReviewCount, setReviewAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
-    const [isRetweeted, setIsRetweeted] = useState(false);
-    const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(false);
+    const [isRetweeted, setIsRetweeted] = useState(Boolean(review?.repostedBy?.includes(mockDb.currentUser?.id || '')));
+    const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(Boolean(review && (!review.isSpoiler || wasSpoilerRevealed(getCanonicalReviewId(review)))));
     const [isLikePending, setIsLikePending] = useState(false);
     const [isRepostPending, setIsRepostPending] = useState(false);
     const [backdropFailed, setBackdropFailed] = useState(false);
@@ -373,7 +373,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             >
                 <main className={`review-detail-canvas mx-auto w-full max-w-3xl sm:px-5 sm:py-6 ${presentation === 'page' ? 'review-detail-page-canvas' : 'pb-[calc(2rem+env(safe-area-inset-bottom))]'}`}>
                     <motion.article
-                        initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                        initial={false}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
                         className="review-detail-article overflow-hidden bg-card sm:rounded-[1.75rem] sm:border sm:border-border/70 sm:shadow-[0_24px_80px_rgba(15,23,42,0.12)] dark:sm:shadow-[0_28px_90px_rgba(0,0,0,0.32)]"
@@ -398,8 +398,8 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     key={`${canonicalReviewId}-summary-backdrop-${backdropUrl}`}
                                                     src={backdropUrl}
                                                     alt=""
-                                                    initial={prefersReducedMotion ? false : { opacity: 0, scale: 1.06 }}
-                                                    animate={{ opacity: 0.62, scale: 1.035 }}
+                                                    initial={false}
+                                                    animate={{ opacity: 0.62 }}
                                                     transition={{ duration: prefersReducedMotion ? 0 : 0.38, ease: 'easeOut' }}
                                                     onError={() => setBackdropFailed(true)}
                                                 />
@@ -420,7 +420,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     data-review-hero
                                                     data-artwork-source={heroArtwork.source}
                                                     fetchPriority="high"
-                                                    initial={prefersReducedMotion ? false : { opacity: 0 }}
+                                                    initial={false}
                                                     animate={{ opacity: 1 }}
                                                     transition={{ duration: prefersReducedMotion ? 0 : 0.24 }}
                                                     onError={() => heroArtwork.source === 'backdrop' ? setBackdropFailed(true) : setPosterFailed(true)}
@@ -503,7 +503,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                             </button>
                                         ) : (
                                             <motion.p
-                                                initial={prefersReducedMotion ? false : { opacity: 0, y: 5 }}
+                                                initial={false}
                                                 animate={{ opacity: 1, y: 0 }}
                                                 transition={{ duration: prefersReducedMotion ? 0 : 0.22 }}
                                                 className="review-editorial-copy text-pretty whitespace-pre-wrap text-[1rem] font-medium leading-[1.68] tracking-[-0.012em] text-foreground/92 sm:text-[1.0625rem]"

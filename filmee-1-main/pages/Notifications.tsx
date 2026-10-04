@@ -1,3 +1,4 @@
+import { useOpenReview } from '../components/ReviewNavigation';
 import React, { useEffect, useRef, useState } from "react";
 import { useNotificationSenders } from '../hooks/useNotificationSenders';
 import { useNavigate } from "react-router-dom";
@@ -100,6 +101,7 @@ function NotificationRow({ notification, isNew, index, onOpenSender, onOpenNotif
 
 export default function Notifications() {
     const navigate = useNavigate();
+    const openReviewPage = useOpenReview();
     const { user } = useAuth();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [loading, setLoading] = useState(true);
@@ -295,7 +297,7 @@ export default function Notifications() {
         }
 
         if (presentation.contentType === 'review' && notification.postId) {
-            navigate(`/review/${encodeURIComponent(notification.postId)}`);
+            openReviewPage(notification.postId);
             return;
         }
 

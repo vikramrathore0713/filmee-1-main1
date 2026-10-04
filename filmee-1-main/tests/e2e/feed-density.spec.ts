@@ -125,24 +125,12 @@ test('double-tapping artwork likes once, animates, and never opens the movie or 
     await expect(page.locator('#fixture-status')).toBeEmpty();
 });
 
-test('double-tapping opinion likes while keyboard movie activation stays immediate', async ({ page, isMobile }) => {
+test('review opinion opens immediately while keyboard movie activation stays immediate', async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/feed.html');
     const post = page.getByRole('article', { name: 'Review by Harry Ghai' });
-    const opinion = post.locator('.home-chapter-opinion');
-    await opinion.evaluate(element => {
-        const rect = element.getBoundingClientRect();
-        window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight / 2 + rect.height / 2, behavior: 'instant' });
-    });
-    if (isMobile) {
-        const opinionBox = (await opinion.boundingBox())!;
-        await page.touchscreen.tap(opinionBox.x + opinionBox.width / 2, opinionBox.y + opinionBox.height / 2);
-        await page.waitForTimeout(320);
-        await page.touchscreen.tap(opinionBox.x + opinionBox.width / 2, opinionBox.y + opinionBox.height / 2);
-    } else {
-        await opinion.dblclick();
-    }
-    await expect(post.getByRole('button', { name: 'Unlike. 39 likes' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#fixture-status')).toBeEmpty();
+    await post.locator('.home-chapter-opinion').click();
+    await expect(page.locator('#fixture-status')).toHaveText('Discussion: sample-endgame');
+    await expect(post.getByRole('button', { name: 'Like. 38 likes' })).toHaveAttribute('aria-pressed', 'false');
     await post.getByRole('button', { name: 'Open Avengers: Endgame' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#fixture-status')).toHaveText('Movie: Avengers: Endgame');

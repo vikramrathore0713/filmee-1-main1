@@ -1,3 +1,4 @@
+import { useOpenReview } from '../components/ReviewNavigation';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -36,7 +37,7 @@ import {
   isViewerOwnedRepost,
   type FeedViewerIdentity,
 } from "../utils/feedDiversityUtils";
-import { getCanonicalReviewId, getReviewPath } from "../utils/reviewLinks";
+import { getCanonicalReviewId } from "../utils/reviewLinks";
 import { shouldShowHomeTour } from "../utils/homeTour";
 import { getHomePostId, getNewHomePosts, withoutDeletedHomePosts } from "../utils/homeFeedReconciliation";
 
@@ -76,6 +77,7 @@ const buildHomeFeed = (
 
 export default function Home() {
   const navigate = useNavigate();
+  const openReviewPage = useOpenReview();
   const { user } = useAuth();
   const feedViewer = useMemo<FeedViewerIdentity>(() => ({
     userId: user?.id,
@@ -433,7 +435,7 @@ export default function Home() {
             setIsTweetDetailOpen(true);
           }
         } else if (state.openPostType === 'review') {
-          navigate(`/review/${encodeURIComponent(state.openPostId)}`);
+          openReviewPage(state.openPostId);
         } else {
           // Fallback: Try dialog first, then review
           const dialog = await mockDb.getDialog(state.openPostId);
@@ -443,7 +445,7 @@ export default function Home() {
           } else {
             const review = await mockDb.getReview(state.openPostId);
             if (review) {
-              navigate(getReviewPath(review));
+              openReviewPage(review);
             }
           }
         }

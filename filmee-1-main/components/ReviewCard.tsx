@@ -1,3 +1,4 @@
+import { useOpenReview } from './ReviewNavigation';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Review } from '../types';
@@ -5,7 +6,6 @@ import { mockDb } from '../mockDb';
 import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { GlassFeedCard } from './GlassFeedCard';
-import { getReviewPath } from '../utils/reviewLinks';
 
 interface ReviewCardProps {
     key?: React.Key;
@@ -34,6 +34,7 @@ export function ReviewCard({
     onDelete,
 }: ReviewCardProps) {
     const navigate = useNavigate();
+    const openReviewPage = useOpenReview();
     const currentUserId = mockDb.currentUser?.id;
     const automaticTier = getBadgeTier(reviewCount);
     const automaticBadge = automaticTier === 'beginner'
@@ -46,7 +47,7 @@ export function ReviewCard({
     const verificationBadge = review.userVerificationBadge === 'blue'
         ? 'blue'
             : (automaticBadge || review.userVerificationBadge || undefined);
-    const openReview = onClick ?? (() => navigate(getReviewPath(review)));
+    const openReview = onClick ?? (() => openReviewPage(review));
 
     return (
         <GlassFeedCard
