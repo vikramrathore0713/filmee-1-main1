@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { normalizePopularWeekPages } from "../services/popularWeekService";
 
 describe("normalizePopularWeekPages", () => {
+  it('preserves normalized original languages from TMDB lists without requiring title details', () => {
+    const titles = normalizePopularWeekPages([{ results: [
+      { id: 1, media_type: 'movie', title: 'Translated title', poster_path: '/one.jpg', original_language: ' HI ' },
+      { id: 2, media_type: 'tv', name: 'Series', poster_path: '/two.jpg', original_language: 'en' },
+      { id: 3, media_type: 'movie', title: 'Silent film', poster_path: '/three.jpg', original_language: 'xx' },
+      { id: 4, media_type: 'movie', title: 'Missing metadata', poster_path: '/four.jpg' },
+    ] }]);
+    expect(titles.map(title => title.originalLanguage)).toEqual(['hi', 'en', undefined, undefined]);
+  });
   it("keeps ranked movies and series while removing unsupported or incomplete results", () => {
     const results = normalizePopularWeekPages([
       {

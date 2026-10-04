@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,6 +47,7 @@ const popularTitles: PopularWeekTitle[] = [
     year: "2026",
     score: 87,
     rank: 1,
+    originalLanguage: 'en',
   },
   {
     id: 202,
@@ -56,12 +57,14 @@ const popularTitles: PopularWeekTitle[] = [
     year: "2025",
     score: 72,
     rank: 2,
+    originalLanguage: 'hi',
   },
 ];
 
 const upcomingTitles: PopularWeekTitle[] = [{
   id: 303, mediaType: "movie", title: "Upcoming Film", posterPath: "/upcoming.jpg",
   year: "2026", releaseDate: "2026-11-20", score: null, rank: 1,
+  originalLanguage: 'ta',
 }];
 
 const recentDate = new Date();
@@ -69,9 +72,11 @@ const recentDay = [recentDate.getFullYear(), String(recentDate.getMonth() + 1).p
 const newTitles: PopularWeekTitle[] = [{
   id: 404, mediaType: "movie", title: "New Indian Film", posterPath: "/new.jpg",
   year: String(recentDate.getFullYear()), releaseDate: recentDay, score: null, rank: 1,
+  originalLanguage: 'hi',
 }, {
   id: 405, mediaType: "movie", title: "New Hollywood Film", posterPath: "/new-us.jpg",
   year: String(recentDate.getFullYear()), releaseDate: recentDay, score: null, rank: 2,
+  originalLanguage: 'en',
 }];
 
 function LocationProbe() {
@@ -90,6 +95,11 @@ function renderPage() {
 
 describe("Popular week page", () => {
   beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
     fetchPopularWeekMock.mockReset();
     fetchPopularWeekMock.mockResolvedValue(popularTitles);
     readUpcomingCacheMock.mockReset();
@@ -100,6 +110,146 @@ describe("Popular week page", () => {
     fetchNewReleasesMock.mockResolvedValue(newTitles);
     // Existing chart checks exercise a remembered Trending view.
     sessionStorage.setItem("filmee:view:popular:guest:filter", JSON.stringify("all"));
+  });
+
+  it('offers only loaded languages, filters without changing ranks, and restores all languages without a request', async () => {
+    const user = userEvent.setup();
+    fetchPopularWeekMock.mockResolvedValue([...popularTitles, {
+      ...popularTitles[0], id: 999, title: 'Unknown language film', originalLanguage: undefined, rank: 3,
+    }]);
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    const menu = screen.getByRole('menu', { name: 'Trending language' });
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English', 'Hindi']);
+    expect(within(menu).queryByText('Tamil')).not.toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Hindi' }));
+    expect(screen.getByText('Popular Series')).toBeVisible();
+    expect(screen.getByLabelText('Rank 2')).toHaveTextContent('02');
+    expect(screen.queryByText('Popular Film')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unknown language film')).not.toBeInTheDocument();
+    expect(screen.getByText('1 title')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Trending language: Hindi' }));
+    expect(screen.getByRole('menuitem', { name: 'English' })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: 'All languages' }));
+    expect(screen.getByText('Unknown language film')).toBeVisible();
+    expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a loading hint for an unopened chart and updates options when that chart arrives', async () => {
+    const user = userEvent.setup();
+    let finishRequest!: (titles: PopularWeekTitle[]) => void;
+    fetchUpcomingPopularMoviesMock.mockImplementationOnce(() => new Promise(resolve => { finishRequest = resolve; }));
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Upcoming language', exact: true }));
+    expect(screen.getByRole('menuitem', { name: 'All languages' })).toBeVisible();
+    expect(screen.getByText('Loading languages…')).toBeVisible();
+    finishRequest(upcomingTitles);
+    expect(await screen.findByRole('menuitem', { name: 'Tamil' })).toBeVisible();
+    expect(screen.queryByText('Loading languages…')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Tamil' }));
+    expect(screen.getByText('Upcoming Film')).toBeVisible();
+  });
+
+  it('keeps the three section languages independent and remembers selections on return', async () => {
+    const user = userEvent.setup();
+    sessionStorage.clear();
+    const view = renderPage();
+    await screen.findByText('New Indian Film');
+    await user.click(screen.getByRole('button', { name: 'New releases language', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hindi' }));
+    expect(screen.queryByText('New Hollywood Film')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    await screen.findByRole('menuitem', { name: 'English' });
+    await user.click(screen.getByRole('menuitem', { name: 'English' }));
+    expect(screen.getByText('Popular Film')).toBeVisible();
+    expect(screen.queryByText('Popular Series')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Upcoming language', exact: true }));
+    await screen.findByRole('menuitem', { name: 'Tamil' });
+    expect(screen.queryByRole('menuitem', { name: 'Hindi' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Tamil' }));
+    expect(screen.getByText('Upcoming Film')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'New releases', exact: true }));
+    expect(await screen.findByText('New Indian Film')).toBeVisible();
+    expect(screen.queryByText('New Hollywood Film')).not.toBeInTheDocument();
+    view.unmount();
+    renderPage();
+    await screen.findByText('New Indian Film');
+    expect(screen.getByRole('button', { name: 'New releases language: Hindi' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Trending', exact: true }));
+    expect(await screen.findByText('Popular Film')).toBeVisible();
+    expect(screen.queryByText('Popular Series')).not.toBeInTheDocument();
+  });
+
+  it('resets an unavailable Trending language when the media filter changes', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hindi' }));
+    await user.click(screen.getByRole('button', { name: 'Movies', exact: true }));
+    expect(screen.getByText('Popular Film')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Trending language', exact: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    expect(screen.queryByRole('menuitem', { name: 'Hindi' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'All languages' }));
+    await user.click(screen.getByRole('button', { name: 'All', exact: true }));
+    expect(screen.getByText('Popular Series')).toBeVisible();
+  });
+
+  it('limits languages to a legacy restored media filter even without a saved weekly selection', async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem('filmee:view:popular:guest:filter', JSON.stringify('tv'));
+    renderPage();
+    await screen.findByText('Popular Series');
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'Hindi']);
+  });
+
+  it('clears stale saved languages after loading and when New releases refreshes', async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem('filmee:view:popular:guest:filter', JSON.stringify('new'));
+    sessionStorage.setItem('filmee:view:popular:guest:languages', JSON.stringify({ new: 'ta', trending: '', upcoming: '' }));
+    renderPage();
+    expect(await screen.findByText('New Indian Film')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'New releases language', exact: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'New releases language', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hindi' }));
+    fetchNewReleasesMock.mockResolvedValue([newTitles[1]]);
+    fireEvent.focus(window);
+    expect(await screen.findByText('New Hollywood Film')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'New releases language', exact: true })).toBeVisible();
+    expect(JSON.parse(sessionStorage.getItem('filmee:view:popular:guest:languages')!).new).toBe('');
+  });
+
+  it('combines language and search, keeping language options available when search has no matches', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Trending language', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'English' }));
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
+    await user.type(screen.getByRole('searchbox'), 'Series');
+    expect(screen.getByText('No matches in this chart')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Trending language: English' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hindi' }));
+    expect(screen.getByText('Popular Series')).toBeVisible();
+  });
+
+  it('supports keyboard language selection and Escape focus restoration', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Popular Film');
+    const trigger = screen.getByRole('button', { name: 'Trending language', exact: true });
+    fireEvent.focus(trigger);
+    trigger.focus();
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(screen.queryByText('Popular Series')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Trending language: English' })).toHaveFocus());
+    await user.keyboard('{ArrowDown}{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Trending language: English' })).toHaveFocus());
   });
 
   it('shows cached Upcoming titles immediately when returning from another page', () => {
