@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function setup(page: Page, theme = 'dark', variant = 'home') {
+async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1) {
     await page.route('https://**/*', route => route.abort());
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: `
         const user = {id: 'viewer', username: 'viewer', displayName: 'Viewer'};
@@ -23,7 +23,7 @@ async function setup(page: Page, theme = 'dark', variant = 'home') {
             toggleReviewLike: async () => {window.__likes = (window.__likes || 0) + 1;},
         };
     ` }));
-    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}&variant=${variant}`);
+    await page.goto(`/tests/e2e/fixtures/review-navigation.html?theme=${theme}&variant=${variant}&posts=${postCount}`);
     await expect(page.locator('[data-test-feed]')).toBeVisible();
     await page.getByRole('button', { name: 'Filter: Following' }).click();
     await page.getByRole('button', { name: 'Saved: no' }).click();
@@ -73,7 +73,7 @@ async function open(page: Page) {
     return layer;
 }
 
-async function checkRestored(page: Page) {
+async function checkRestored(page: Page, top = 270) {
     await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Filter: For you' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Saved: yes' })).toBeVisible();
@@ -83,8 +83,71 @@ async function checkRestored(page: Page) {
             unmounts: win.__feedUnmounts || 0, sameFeed: win.__feed === document.querySelector('[data-test-feed]'),
             sameNav: win.__nav === document.querySelector('nav[aria-label="Primary navigation"]'),
             sameImage: win.__image === document.querySelector('[alt="Loaded film 0"]'), reads: win.__primaryReads || 0};
-    })).toMatchObject({scroll: 270, expectedScroll: 270, mounts: 1, unmounts: 0, sameFeed: true, sameNav: true, sameImage: true, reads: 0});
+    })).toMatchObject({scroll: top, expectedScroll: top, mounts: 1, unmounts: 0, sameFeed: true, sameNav: true, sameImage: true, reads: 0});
 }
+
+test('standalone swipe Back keeps review four even when browser cleanup arrives after 300ms', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Actual touch input uses the Chromium protocol.');
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    });
+    await setup(page, 'dark', 'home', 6);
+    const fourth = page.locator('[data-feed-card]').nth(3);
+    const text = fourth.getByText('A quiet story with a final scene that stays with you.', { exact: false });
+    await text.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => { (window as any).__scroll = scrollY; return scrollY; });
+    expect(before).toBeGreaterThan(500);
+    const input = await page.context().newCDPSession(page);
+    for (let index = 0; index < 3; index++) {
+        await text.click();
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        const points = (x: number) => [{ x, y: 300, id: 1 }];
+        await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(10) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(230) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await checkRestored(page, before);
+        // OS history/viewport cleanup has no guaranteed relationship to our animation timer.
+        // Reproduce its late reset after the old 300ms protection has expired.
+        await page.waitForTimeout(550);
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(before);
+        await checkRestored(page, before);
+    }
+});
+
+test('a new vertical gesture and an intentional Home action release the returned feed', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Actual touch input uses the Chromium protocol.');
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    });
+    await setup(page, 'dark', 'home', 6);
+    const text = page.locator('[data-feed-card]').nth(3).getByText('A quiet story with a final scene that stays with you.', { exact: false });
+    await text.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => scrollY);
+    await text.click();
+    const layer = page.locator('[data-review-route-layer]');
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    await layer.getByRole('button', { name: 'Go back' }).click();
+    await expect(layer).toHaveCount(0);
+    const input = await page.context().newCDPSession(page);
+    const points = (y: number) => [{ x: 180, y, id: 1 }];
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(600) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(450) });
+    await page.waitForTimeout(80);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(400) });
+    await page.waitForTimeout(120);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 50);
+    await page.waitForTimeout(550);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before + 50);
+    await text.click();
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    await layer.getByRole('button', { name: 'Go back' }).click();
+    await expect(layer).toHaveCount(0);
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
 
 for (const width of [360, 393, 430]) for (const theme of ['dark', 'light']) {
     test(`review open/back has continuous coverage and retains the exact feed (${theme}, ${width}px)`, async ({ page }) => {

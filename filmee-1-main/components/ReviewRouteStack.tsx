@@ -38,6 +38,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean } | null>(null);
     const releaseVelocity = useRef(0);
     const settle = useRef<ReturnType<typeof animate> | null>(null);
+    const scrollRestore = useRef<(() => void) | undefined>(undefined);
     const state = location.state?.reviewNavigation as { session: string; background: Location; review?: Review } | undefined;
     const incoming = state?.session === session && /^\/review\/[^/]+$/.test(location.pathname)
         && !/^\/review\/[^/]+$/.test(state.background.pathname) ? state : null;
@@ -74,13 +75,19 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
 
     useLayoutEffect(() => {
         if (!active) return;
+        scrollRestore.current?.();
+        scrollRestore.current = undefined;
         lockDocumentScroll({ fixBody: false });
         const scroll = layer!.scroll;
         return () => {
             unlockDocumentScroll();
-            if ((window.history.state?.key ?? 'default') === layer!.background.key) restoreNavigationScroll(scroll);
+            if ((window.history.state?.key ?? 'default') === layer!.background.key) {
+                scrollRestore.current = restoreNavigationScroll(scroll, { untilInteraction: true });
+            }
         };
     }, [active]);
+
+    useLayoutEffect(() => () => { scrollRestore.current?.(); }, []);
 
     useLayoutEffect(() => {
         if (!layer) return;

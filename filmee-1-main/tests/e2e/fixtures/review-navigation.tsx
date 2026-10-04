@@ -21,6 +21,7 @@ const review: Review = {
 function Feed() {
     const [filter, setFilter] = useState('Following');
     const [saved, setSaved] = useState(false);
+    const postCount = Number(new URLSearchParams(location.search).get('posts') ?? 1);
     useEffect(() => {
         const win = window as any;
         win.__feedMounts = (win.__feedMounts || 0) + 1;
@@ -33,10 +34,15 @@ function Feed() {
         </header>
         <div className="h-80 bg-card px-5 pt-12">Loaded Home content</div>
         <button className="min-h-11 px-5" onClick={() => setSaved(!saved)}>Saved: {saved ? 'yes' : 'no'}</button>
-        {new URLSearchParams(location.search).get('variant') === 'default'
-            ? <ReviewCard review={review} reviewCount={21} />
-            : <HomeFeedPost item={{ id: review.id, type: 'review_real', payload: review }} reviewCount={21}
-                viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />}
+        {Array.from({ length: postCount }, (_, index) => {
+            const post = postCount === 1 ? review : { ...review, id: `continuity-review-${index + 1}` };
+            return <section key={post.id}>
+                {new URLSearchParams(location.search).get('variant') === 'default'
+                    ? <ReviewCard review={post} reviewCount={21} />
+                    : <HomeFeedPost item={{ id: post.id, type: 'review_real', payload: post }} reviewCount={21}
+                        viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />}
+            </section>;
+        })}
         {Array.from({ length: 12 }, (_, index) => <section key={index} className="h-64 border-b border-border bg-card p-5">
             <img src="/filmee-mark.svg" alt={`Loaded film ${index}`} width="40" height="40" />
             <p>Already loaded post {index}</p>
