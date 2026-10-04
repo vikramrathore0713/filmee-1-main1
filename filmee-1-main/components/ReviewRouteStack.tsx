@@ -8,6 +8,7 @@ import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
+import { backSwipeDirection } from '../utils/backSwipeDirection';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import '../src/styles/review-navigation.css';
 
@@ -118,7 +119,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
 
     const cancelSwipe = useCallback(() => {
         const velocity = gesture.current?.velocity ?? 0;
+        const dragging = gesture.current?.dragging;
         gesture.current = null;
+        if (!dragging) return;
         if (!layer || layer.closing || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         settle.current?.stop();
         setPhase('settling');
@@ -152,23 +155,26 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (!currentEntry() || layer.closing) return;
             if (event.touches.length !== 1) { cancelSwipe(); return; }
             const touch = event.touches[0];
-            const dx = touch.clientX - initial.x, dy = Math.abs(touch.clientY - initial.y);
+            const dx = touch.clientX - initial.x, dy = touch.clientY - initial.y;
             if (!initial.dragging && window.getSelection()?.type === 'Range') { gesture.current = null; return; }
-            if (!initial.dragging && dy > 8 && dy > dx) { gesture.current = null; return; }
-            if (dx > 8 && dx > dy || initial.dragging) {
-                if (!initial.dragging) setPhase('dragging');
-                initial.dragging = true;
-                const now = performance.now();
-                const elapsed = now - initial.lastTime;
-                if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
-                initial.lastX = touch.clientX;
-                initial.lastTime = now;
-                // React's delegated touch listeners are passive. This native
-                // listener can actually claim a horizontal pan from WebKit,
-                // including a fast diagonal thumb fling inside the review.
-                if (event.cancelable) event.preventDefault();
-                progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
+            if (!initial.dragging) {
+                const direction = backSwipeDirection(dx, dy);
+                // Once the browser owns scrolling, never turn a later/coalesced
+                // move into navigation. Retiring the gesture locks it as native.
+                if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
+                if (direction !== 'back') return;
             }
+            if (!initial.dragging) setPhase('dragging');
+            initial.dragging = true;
+            const now = performance.now();
+            const elapsed = now - initial.lastTime;
+            if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
+            initial.lastX = touch.clientX;
+            initial.lastTime = now;
+            // React's delegated touch listeners are passive. This native
+            // listener claims only confirmed horizontal navigation intent.
+            if (event.cancelable) event.preventDefault();
+            progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
         };
         const end = (event: TouchEvent) => {
             if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
@@ -232,7 +238,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                 <ReviewDetailPage key={layer.location.pathname} requestedReviewId={decodeURIComponent(layer.location.pathname.slice('/review/'.length))}
                     initialReview={layer.review} onBack={close} />
             </div>
-            <div className="review-back-edge" aria-hidden="true" data-review-back-edge />
         </motion.div>}
     </ReviewNavigationContext.Provider>;
 }

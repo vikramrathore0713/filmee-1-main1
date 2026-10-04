@@ -49,8 +49,8 @@ export function restoreNavigationScroll(top: number, { untilInteraction = false 
             || (!editable && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)))) cancel();
     };
     // Mouse/scrollbar intent and a newly committed tap may intentionally move
-    // the feed (for example, tapping Home again). Touch-down alone can still be
-    // horizontal; wait for vertical movement or its confirmed click.
+    // the feed. Touch-down alone can still be horizontal; wait for vertical
+    // movement or its confirmed click.
     const pointerdown = (event: PointerEvent) => { if (event.pointerType !== 'touch') cancel(); };
     window.addEventListener('wheel', cancel, { passive: true });
     window.addEventListener('touchstart', start, { passive: true });

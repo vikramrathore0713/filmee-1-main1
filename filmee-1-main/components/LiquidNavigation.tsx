@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mockDb } from "../mockDb";
-import { homeFeedStore } from "../utils/homeFeedStore";
 import { Bell, CirclePlus, CircleUserRound, Clapperboard, House, type LucideProps } from "lucide-react";
 
 interface NavIconProps extends LucideProps {
@@ -64,12 +63,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const handleNavigation = (item: NavigationItem) => {
         const isOnHome = location.pathname === "/home" || location.pathname === "/";
 
-        if (item.path === "/home" && isOnHome) {
-            homeFeedStore.emitScrollToTop();
-            return;
-        }
-
-        if (location.pathname === item.path) return;
+        if (location.pathname === item.path || (item.path === "/home" && isOnHome)) return;
 
         navigate(item.path);
     };

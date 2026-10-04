@@ -411,17 +411,6 @@ export default function Home() {
     setVisibleFeedCount((count) => Math.max(FEED_BATCH_SIZE, Math.min(count, Math.max(feed.length, FEED_BATCH_SIZE))));
   }, [feed.length]);
 
-  // Listen for scroll-to-top events (when home button is tapped while on home)
-  useEffect(() => {
-    const unsubscribe = homeFeedStore.onScrollToTop(() => {
-      // Scroll to top with smooth animation
-      if (routeVisibleRef.current) window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    });
-
-    return unsubscribe;
-  }, []);
-
   // Handle navigation from notifications
   useEffect(() => {
     const handleNotificationNavigation = async () => {

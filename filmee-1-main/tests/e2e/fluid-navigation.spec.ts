@@ -211,6 +211,35 @@ test('detail edge Back controls motion, cancels, then retains the previous tab',
     await expect(page.getByRole('button',{name:'Tab: Series'})).toBeVisible();
 });
 
+test('a vertical detail-edge gesture never prepares Back or resets its scroll', async ({page,isMobile,browserName}) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Touch input uses the Chromium protocol.');
+    await setup(page);
+    await page.getByRole('button', {name: 'Open movie', exact: true}).click();
+    await settled(page, '/movie/42');
+    await page.evaluate(() => { window.dispatchEvent(new WheelEvent('wheel')); scrollTo({top: 700, behavior: 'instant'}); });
+    const key = await page.evaluate(() => history.state.key);
+    const input = await page.context().newCDPSession(page);
+    const points = (x: number, y: number) => [{x, y, id: 1, force: 1}];
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(10, 650)});
+    // Merely touching the edge must not replace the scroller with a fixed layer.
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'settled');
+    for (const [x, y] of [[28, 634], [82, 484], [112, 350]]) {
+        await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(x, y)});
+    }
+    await input.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await settled(page, '/movie/42');
+    expect(await page.evaluate(() => history.state.key)).toBe(key);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(700);
+    // With a clearly vertical start, the edge must also allow native momentum.
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(10, 650)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(12, 480)});
+    await page.waitForTimeout(80);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(13, 380)});
+    await page.waitForTimeout(120);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(750);
+});
+
 test('landing, sign-in and signup slide continuously and preserve unfinished forms on Back', async ({page}) => {
     await setup(page, true);
     await page.getByRole('button',{name:'Sign in',exact:true}).click(); await settled(page,'/login');

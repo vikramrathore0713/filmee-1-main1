@@ -25,7 +25,7 @@ import { LiquidNavigation } from '../components/LiquidNavigation';
 function CurrentPath() {
     const location = useLocation();
     const navigate = useNavigate();
-    return <><output aria-label="Current path">{location.pathname}</output><button onClick={() => navigate(-1)}>Back in history</button></>;
+    return <><output aria-label="Current path">{location.pathname}</output><output aria-label="Entry key">{location.key}</output><button onClick={() => navigate(-1)}>Back in history</button></>;
 }
 
 describe('primary navigation density', () => {
@@ -70,6 +70,18 @@ describe('primary navigation density', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Popular' }));
         fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
         expect(screen.getByLabelText('Current path')).toHaveTextContent('/home');
+    });
+
+    it.each(['/home', '/'])('treats active Home at %s as a no-op, preserving its history entry and scroll', (path) => {
+        render(<MemoryRouter initialEntries={['/popular', path]} initialIndex={1}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
+        const key = screen.getByLabelText('Entry key').textContent;
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        expect(navigationMocks.emitScrollToTop).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Current path').textContent).toBe(path);
+        expect(screen.getByLabelText('Entry key').textContent).toBe(key);
+        fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/popular');
     });
 
     it('highlights Profile on a profile opened by permanent user ID', () => {
