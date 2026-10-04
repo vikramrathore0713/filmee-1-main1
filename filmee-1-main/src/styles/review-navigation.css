@@ -8,6 +8,8 @@
   color: var(--foreground);
   outline: none;
   will-change: transform;
+  /* Vertical reading remains native; horizontal pans belong to this surface. */
+  touch-action: pan-y pinch-zoom;
 }
 
 .review-background-dim {

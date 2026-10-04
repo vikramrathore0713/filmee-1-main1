@@ -8,13 +8,16 @@ import { HomeFeedPost } from '../../../components/HomeFeedPost';
 import { ReviewCard } from '../../../components/ReviewCard';
 import ReviewDetailPage from '../../../pages/ReviewDetailPage';
 import type { Review } from '../../../types';
+import { homeFeedStore } from '../../../utils/homeFeedStore';
 import '../../../src/index.css';
 
 const review: Review = {
     id: 'continuity-review', movieId: '42', movieTitle: 'The Last Horizon', movieYear: 2026,
     moviePoster: '/filmee-mark.svg', userAvatar: '/filmee-mark.svg', rating: 4.5, ratingMode: 'stars',
     userId: 'writer', userDisplayName: 'Avery Stone', userUsername: 'avery',
-    text: 'A quiet story with a final scene that stays with you.\n\nThe performances are extraordinary.',
+    text: 'A quiet story with a final scene that stays with you.\n\nThe performances are extraordinary.'
+        + (new URLSearchParams(location.search).get('long') === '1'
+            ? '\n\nThe story takes its time, letting the characters find their own way home.'.repeat(18) : ''),
     createdAt: '2026-10-04T00:00:00Z', likes: 12, likedBy: [], comments: 3, reposts: 2, repostedBy: [],
 };
 
@@ -27,6 +30,7 @@ function Feed() {
         win.__feedMounts = (win.__feedMounts || 0) + 1;
         return () => { win.__feedUnmounts = (win.__feedUnmounts || 0) + 1; };
     }, []);
+    useEffect(() => homeFeedStore.onScrollToTop(() => window.scrollTo({ top: 0, behavior: 'smooth' })), []);
     return <main className="app-content-inset mx-auto max-w-3xl bg-background text-foreground" data-test-feed>
         <header className="sticky top-0 z-50 border-b border-border bg-background px-5 py-5">
             <h1>FILMEE · Home</h1>
@@ -52,6 +56,7 @@ function Feed() {
 
 function Fixture() {
     return <NetworkProvider><BrowserRouter><ReviewRouteStack>{location => <Routes location={location}>
+        <Route path="/before-home" element={<main className="min-h-dvh bg-background" data-test-before-home>Before Home</main>} />
         <Route element={<Layout />}>
             <Route path="/review/:reviewId" element={<ReviewDetailPage />} />
             <Route path="*" element={<Feed />} />
@@ -59,4 +64,9 @@ function Fixture() {
     </Routes>}</ReviewRouteStack></BrowserRouter></NetworkProvider>;
 }
 document.documentElement.className = new URLSearchParams(location.search).get('theme') === 'light' ? '' : 'dark';
+if (new URLSearchParams(location.search).get('home') === '1') {
+    const query = location.search;
+    window.history.replaceState({ idx: 0, key: 'before-home' }, '', '/before-home');
+    window.history.pushState({ idx: 1, key: 'fixture-home' }, '', `/home${query}`);
+}
 createRoot(document.getElementById('root')!).render(<Fixture />);
