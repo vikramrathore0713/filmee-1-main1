@@ -213,9 +213,9 @@ if (scrollDiagnosticsEnabled) {
     const saveBeforeLeaving = () => {
         try { sessionStorage.setItem(previousKey, JSON.stringify(entries.filter(entry => entry.event !== 'PREVIOUS_DOCUMENT').slice(-250))); } catch { /* Bounded, local-only diagnostics. */ }
     };
-    window.addEventListener('beforeunload', () => {
-        recordScrollDiagnostic('BEFORE_UNLOAD'); saveBeforeLeaving();
-    });
+    // A beforeunload probe can itself alter BFCache eligibility. The separate
+    // lifecycle panel offers a removable probe; ordinary scroll tracing uses
+    // pagehide and does not install a beforeunload listener.
     window.addEventListener('pagehide', event => {
         recordScrollDiagnostic('PAGE_HIDE', { persisted: event.persisted }); saveBeforeLeaving();
     });

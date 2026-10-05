@@ -12,6 +12,7 @@ import { backSwipeDirection } from '../utils/backSwipeDirection';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
+import { debugNavigationLifecycle } from '../utils/navigationLifecycle';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
@@ -74,6 +75,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         if (!layer || layer.closing || backRequested.current === layer.location.key
             || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         backRequested.current = layer.location.key;
+        debugNavigationLifecycle('APP_BACK_REQUEST', { source: 'ReviewRouteStack', delta: -1, reviewId: layer.review?.id });
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);

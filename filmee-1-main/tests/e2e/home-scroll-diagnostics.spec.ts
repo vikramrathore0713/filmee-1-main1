@@ -253,7 +253,6 @@ test('history diagnostics distinguish an actual document reload from same-docume
     });
     expect(after.bootId).not.toBe(bootId);
     expect(after.start.navigationType).toBe('reload');
-    expect(after.previous.some((entry: any) => entry.event === 'BEFORE_UNLOAD' && entry.bootId === bootId)).toBe(true);
     expect(after.previous.some((entry: any) => entry.event === 'PAGE_HIDE' && entry.bootId === bootId)).toBe(true);
 });
 
@@ -359,3 +358,77 @@ for (const standalone of [false, true]) {
         await download.saveAs(testInfo.outputPath('filmee-scroll-trace.json'));
     });
 }
+
+test('lifecycle panel compares FILMEE Back with real Chromium history traversal without restarting', async ({ page }, testInfo) => {
+    await loadApp(page, false);
+    const panel = page.getByRole('complementary', { name: 'Navigation lifecycle diagnostics' });
+    await expect(panel.getByRole('button', { name: 'NAV DEBUG', exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'NAV DEBUG', exact: true }).click();
+    const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+    await post.getByRole('button', { name: 'Show more', exact: true }).click();
+    await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
+    const results: Record<string, unknown> = {};
+    for (const mode of ['appBack', 'edgeBack'] as const) {
+        await page.touchscreen.tap(120, 400);
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        await panel.getByRole('button', { name: mode === 'appBack' ? 'Mark app Back' : 'Mark edge Back', exact: true }).click();
+        if (mode === 'appBack') await layer.getByRole('button', { name: 'Go back', exact: true }).click();
+        else await page.goBack(); // Real browser history traversal; not a physical iOS edge gesture.
+        await expect(layer).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
+        await panel.getByRole('button', { name: 'Capture after', exact: true }).click();
+        const trial = await page.evaluate(mode => JSON.parse(localStorage.getItem('filmee-nav-debug-meta')!).trials[mode], mode);
+        expect(trial.result).toMatchObject({ documentSurvived: true, bootIdChanged: false,
+            historyTraversalObserved: true, navigationType: 'navigate', bfcacheRestored: false,
+            locationReloadCallObserved: false, counterChanges: { popstate: 1, pagehide: 0, pageshow: 0, beforeunload: 0 } });
+        expect(trial.after.scrollRestoration).toBe('manual');
+        results[mode === 'edgeBack' ? 'Chromium browser Back (not iOS)' : 'FILMEE Back'] = trial;
+    }
+    await testInfo.attach('local-navigation-comparison.json', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
+});
+
+test('lifecycle COPY TRACE and CLEAR TRACE work in the complete app', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await loadApp(page, false);
+    const panel = page.getByRole('complementary', { name: 'Navigation lifecycle diagnostics' });
+    await panel.getByRole('button', { name: 'NAV DEBUG', exact: true }).click();
+    await expect(panel.locator('[data-nav-debug-events]')).toContainText('APP_BOOT');
+    await panel.getByRole('button', { name: 'COPY TRACE', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'COPIED', exact: true })).toBeVisible();
+    const trace = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+    expect(trace.current.bootId).toBeTruthy();
+    expect(trace.current.pathname).toBe('/home');
+    expect(trace.events.some((event: any) => event.event === 'APP_BOOT')).toBe(true);
+    expect(trace.events.every((event: any) => event.href && event.historyLength && event.navigation.type)).toBe(true);
+    const boot = trace.current.bootId;
+    await panel.getByRole('button', { name: 'CLEAR TRACE', exact: true }).click();
+    await expect(panel.locator('[data-nav-debug-events]')).toContainText('TRACE_CLEARED');
+    const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
+        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
+    expect(after.boot).toBe(boot);
+    expect(after.events.map((event: any) => event.event)).toEqual(['TRACE_CLEARED']);
+});
+
+test('diagnostic PWA callback is blocked and its trace survives a real document reload', async ({ page }) => {
+    await loadApp(page, false);
+    const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
+    await page.evaluate(async () => {
+        const modulePath = '/utils/navigationLifecycle.ts';
+        const diagnostic = await import(modulePath);
+        diagnostic.handlePwaAutomaticReload(); // Trigger the real callback; worker activation itself is not simulated evidence.
+    });
+    expect(await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId)).toBe(boot);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('filmee-nav-debug')!)
+        .some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED' && event.bootId === (window as any).__FILMEE_NAV_LIFECYCLE__.bootId))).toBe(true);
+    await page.reload(); // Browser-initiated reload, not the blocked PWA callback.
+    await expect(page.locator('[data-feed-card]')).toHaveCount(20);
+    const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
+        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!), type: performance.getEntriesByType('navigation')[0].type }));
+    expect(after.boot).not.toBe(boot);
+    expect(after.type).toBe('reload');
+    expect(after.events.filter((event: any) => event.event === 'APP_BOOT')).toHaveLength(2);
+    expect(after.events.some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED' && event.bootId === boot)).toBe(true);
+    expect(after.events.some((event: any) => event.event === 'PAGEHIDE' && event.bootId === boot)).toBe(true);
+    expect(after.events.some((event: any) => event.event === 'BEFOREUNLOAD')).toBe(false); // Baseline does not add this probe.
+});

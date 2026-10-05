@@ -1,4 +1,5 @@
 import React from 'react';
+import { initializeNavigationLifecycle } from './utils/navigationLifecycle';
 import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import App from './App';
@@ -6,6 +7,7 @@ import './src/index.css';
 import { migrateLegacyStandaloneHomeLaunch } from './utils/pwaLaunch';
 import { installVisualViewportCssVariableSync } from './utils/visualViewport';
 
+initializeNavigationLifecycle();
 migrateLegacyStandaloneHomeLaunch();
 // The app owns scroll memory, including interactive/system Back. Browser
 // restoration must not run later and overwrite the retained screen's position.

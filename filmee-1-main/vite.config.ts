@@ -189,7 +189,8 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     define: {
-      // Keys removed for security
+      __FILMEE_NAV_DEBUG_PREVIEW__: JSON.stringify(env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === 'preview/home-vertical-swipe'),
+      __FILMEE_NAV_DEBUG_BUILD__: JSON.stringify(env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || 'local'),
     },
     resolve: {
       alias: {

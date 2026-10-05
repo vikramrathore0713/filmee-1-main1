@@ -1,6 +1,7 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { ArrowRight, RefreshCw, WifiOff } from 'lucide-react';
 import { Logo } from './Logo';
+import { debugNavigationLifecycle } from '../utils/navigationLifecycle';
 
 interface Props {
     children: ReactNode;
@@ -57,7 +58,10 @@ export class ErrorBoundary extends Component<Props, State> {
                     <div className="mt-7 grid gap-3 sm:grid-cols-2">
                         <button
                             type="button"
-                            onClick={() => window.location.reload()}
+                            onClick={() => {
+                                debugNavigationLifecycle('LOCATION_RELOAD', { source: 'ErrorBoundary:Try again' });
+                                window.location.reload();
+                            }}
                             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-extrabold text-white shadow-lg shadow-violet-950/30 hover:bg-violet-500"
                         >
                             <RefreshCw className="h-4 w-4" aria-hidden="true" />
