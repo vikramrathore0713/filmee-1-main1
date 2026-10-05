@@ -83,6 +83,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const dialogChoiceRef = useRef<HTMLButtonElement>(null);
     const reviewMovieKeyRef = useRef<string | null>(null);
+    const submissionLockRef = useRef(false);
 
     const [movieTags, setMovieTags] = useState<MovieTag[]>([]);
     const [showMovieAutocomplete, setShowMovieAutocomplete] = useState(false);
@@ -226,7 +227,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     };
 
     const handleRequestClose = () => {
-        if (!isUploading) onClose();
+        if (!submissionLockRef.current && !isUploading) onClose();
     };
 
     const handleTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -353,7 +354,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     };
 
     const returnToChoice = () => {
-        if (dialogToEdit || isUploading) return;
+        if (dialogToEdit || submissionLockRef.current || isUploading) return;
         setComposeKind(null);
         setError('');
         requestAnimationFrame(() => dialogChoiceRef.current?.focus({ preventScroll: true }));
@@ -462,8 +463,9 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
-        if (!canSubmit || isUploading || !composeKind) return;
+        if (!canSubmit || submissionLockRef.current || isUploading || !composeKind) return;
 
+        submissionLockRef.current = true;
         setIsUploading(true);
         setError('');
         try {
@@ -570,6 +572,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                     ? 'Your changes could not be saved. Please try again.'
                     : 'Your dialog could not be posted. Please try again.');
         } finally {
+            submissionLockRef.current = false;
             setIsUploading(false);
         }
     };

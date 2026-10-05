@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { StrictMode } from 'react';
 import { TweetDetail } from '../components/TweetDetail';
 import type { Comment, Dialog } from '../types';
 
@@ -57,6 +58,91 @@ describe('TweetDetail conversation layout', () => {
         dbMocks.getComments.mockResolvedValue(comments);
         dbMocks.getUserStats.mockResolvedValue({ reviewsCount: 0 });
         dbMocks.getUserByUsername.mockResolvedValue(null);
+        dbMocks.toggleDialogLike.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('still loads replies after StrictMode restarts the initial effect', async () => {
+        dbMocks.getComments.mockImplementationOnce(() => new Promise(() => {}));
+        render(<StrictMode><MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter></StrictMode>);
+        expect(await screen.findByText('First reply')).toBeInTheDocument();
+        expect(screen.queryByText('Replies could not be loaded')).not.toBeInTheDocument();
+    });
+
+    it('sends one like while pending, restores a rejected like, and allows retry', async () => {
+        let failLike!: (error: Error) => void;
+        dbMocks.toggleDialogLike.mockImplementationOnce(() => new Promise((_resolve, reject) => { failLike = reject; }));
+        const toast = vi.fn();
+        window.addEventListener('filmee:app-toast', toast);
+        const user = userEvent.setup();
+        render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        try {
+            const like = await screen.findByRole('button', { name: 'Like. 2 likes' });
+            await user.dblClick(like);
+            expect(dbMocks.toggleDialogLike).toHaveBeenCalledOnce();
+            expect(like).toBeDisabled();
+            expect(like).toHaveAttribute('aria-busy', 'true');
+            expect(like).toHaveAttribute('aria-pressed', 'true');
+
+            await act(async () => failLike(new Error('Temporary failure')));
+            expect(like).toBeEnabled();
+            expect(like).toHaveAttribute('aria-label', 'Like. 2 likes');
+            expect(like).toHaveAttribute('aria-pressed', 'false');
+            expect(toast.mock.calls[0][0].detail.message).toContain('Please try again');
+
+            await user.click(like);
+            await waitFor(() => expect(like).toBeEnabled());
+            expect(dbMocks.toggleDialogLike).toHaveBeenCalledTimes(2);
+            expect(like).toHaveAttribute('aria-label', 'Unlike. 3 likes');
+        } finally {
+            window.removeEventListener('filmee:app-toast', toast);
+        }
+    });
+
+    it('does not let an old failed like roll back or unlock a different dialog', async () => {
+        let failOld!: (error: Error) => void;
+        let finishNew!: () => void;
+        dbMocks.toggleDialogLike
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => { failOld = reject; }))
+            .mockImplementationOnce(() => new Promise<void>(resolve => { finishNew = resolve; }));
+        const user = userEvent.setup();
+        const view = render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        await user.click(await screen.findByRole('button', { name: 'Like. 2 likes' }));
+        const next = { ...post, id: 'next-dialog', likes: 10 };
+        view.rerender(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={next} /></MemoryRouter>);
+        const nextLike = await screen.findByRole('button', { name: 'Like. 10 likes' });
+        await user.click(nextLike);
+        await act(async () => failOld(new Error('Old request failed')));
+        expect(nextLike).toBeDisabled();
+        expect(nextLike).toHaveAttribute('aria-label', 'Unlike. 11 likes');
+        await act(async () => finishNew());
+        expect(nextLike).toBeEnabled();
+        expect(nextLike).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('ignores replies from a previously opened dialog', async () => {
+        let finishOld!: (comments: Comment[]) => void;
+        dbMocks.getComments.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+            .mockResolvedValue([]);
+        const view = render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        const next = { ...post, id: 'next-dialog', text: 'Next discussion' };
+        view.rerender(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={next} /></MemoryRouter>);
+        await waitFor(() => expect(dbMocks.getComments).toHaveBeenCalledWith(next.id));
+        await act(async () => finishOld(comments));
+        expect(screen.getByText('Next discussion')).toBeInTheDocument();
+        expect(screen.queryByText('First reply')).not.toBeInTheDocument();
+    });
+
+    it('ignores an old failed load when the same dialog is reopened', async () => {
+        let failOld!: (error: Error) => void;
+        dbMocks.getComments.mockImplementationOnce(() => new Promise((_resolve, reject) => { failOld = reject; }))
+            .mockResolvedValue(comments);
+        const view = render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><TweetDetail isOpen={false} onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        await screen.findByText('First reply');
+        await act(async () => failOld(new Error('Old request failed')));
+        expect(screen.queryByText('Replies could not be loaded')).not.toBeInTheDocument();
+        expect(screen.getByText('First reply')).toBeInTheDocument();
     });
 
     it('uses the same flat parent-aware thread layout for older dialogs', async () => {

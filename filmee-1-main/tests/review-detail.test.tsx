@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewDetail } from "../components/ReviewDetail";
@@ -87,6 +87,58 @@ describe("ReviewDetail", () => {
     dbMocks.toggleReviewLike.mockResolvedValue(undefined);
     dbMocks.toggleReviewRepost.mockResolvedValue(undefined);
     dbMocks.toggleCommentLike.mockResolvedValue(undefined);
+  });
+
+  it('ignores replies that finish after a different review has opened', async () => {
+    let finishOld!: (comments: Comment[]) => void;
+    dbMocks.getComments.mockImplementation((id: string) => id === review.id
+      ? new Promise<Comment[]>(resolve => { finishOld = resolve; })
+      : Promise.resolve([]));
+    const view = renderDetail();
+    const next = { ...review, id: 'new-review', movieTitle: 'New Film', text: 'New review writing' };
+    view.rerender(<ReviewDetail isOpen review={next} onClose={view.onClose} />);
+    await screen.findByText('No replies yet');
+    await act(async () => finishOld([{
+      id: 'old-reply', dialogId: review.id, userId: 'old-user', user: 'Old User', username: 'olduser',
+      text: 'Reply from the previous review', createdAt: review.createdAt, likes: 0,
+    } as Comment]));
+
+    expect(screen.getByText(next.text)).toBeInTheDocument();
+    expect(screen.queryByText('Reply from the previous review')).not.toBeInTheDocument();
+    expect(dbMocks.getUserStats).not.toHaveBeenCalledWith('olduser');
+  });
+
+  it('ignores a failed old request after closing and reopening the same review', async () => {
+    let failOld!: (error: Error) => void;
+    dbMocks.getComments.mockImplementationOnce(() => new Promise((_resolve, reject) => { failOld = reject; }))
+      .mockResolvedValue([]);
+    const view = render(<ReviewDetail isOpen review={review} onClose={vi.fn()} />);
+    view.rerender(<ReviewDetail isOpen={false} review={review} onClose={vi.fn()} />);
+    view.rerender(<ReviewDetail isOpen review={review} onClose={vi.fn()} />);
+    await screen.findByText('No replies yet');
+    await act(async () => failOld(new Error('Old request failed')));
+
+    expect(screen.queryByText('Replies could not be loaded')).not.toBeInTheDocument();
+    expect(screen.getByText('No replies yet')).toBeInTheDocument();
+  });
+
+  it('stops obsolete author enrichment when the reader moves to another review', async () => {
+    let finishStats!: (stats: { reviewsCount: number }) => void;
+    dbMocks.getComments.mockResolvedValueOnce([{
+      id: 'old-reply', dialogId: review.id, userId: 'old-user', user: 'Old User', username: 'olduser',
+      text: 'Old reply', createdAt: review.createdAt, likes: 0,
+    } as Comment]).mockResolvedValue([]);
+    dbMocks.getUserStats.mockImplementation((username: string) => username === 'olduser'
+      ? new Promise(resolve => { finishStats = resolve; }) : Promise.resolve({ reviewsCount: 27 }));
+    const view = renderDetail();
+    await screen.findByText('Old reply');
+    const next = { ...review, id: 'new-review', text: 'New review writing' };
+    view.rerender(<ReviewDetail isOpen review={next} onClose={view.onClose} />);
+    await screen.findByText('No replies yet');
+    await act(async () => finishStats({ reviewsCount: 500 }));
+
+    expect(dbMocks.getUserByUsername).not.toHaveBeenCalledWith('olduser');
+    expect(screen.queryByText('Old reply')).not.toBeInTheDocument();
   });
 
   it("renders a stable film summary beside an editorial review surface", async () => {

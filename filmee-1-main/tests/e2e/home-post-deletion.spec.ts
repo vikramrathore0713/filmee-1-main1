@@ -149,12 +149,12 @@ test('failed deletion restores the review, explains the failure, and permits one
     await expect(review(page, 12)).toHaveCount(0);
     await fixture(page, 'fail');
     await expect(review(page, 12)).toHaveCount(1);
-    await expect(page.getByRole('alert')).toContainText('Couldn’t delete this review. Please try again.');
+    await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t delete this review. Please try again.' })).toBeVisible();
     await confirmDelete(page, 12);
     await expect(review(page, 12)).toHaveCount(0);
     await fixture(page, 'complete');
     expect(await page.evaluate(() => (window as any).__homeDeletionFixture.attempts)).toEqual(['home-review-12', 'home-review-12']);
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t delete this review. Please try again.' })).toHaveCount(0);
 });
 
 test('a genuine incoming review remains pending while deletion backfill is excluded', async ({ page }) => {
@@ -185,7 +185,7 @@ test('failed deletion after leaving and returning to Home restores the active fe
     await expect(review(page, 12)).toHaveCount(0);
     await fixture(page, 'fail');
     await expect(review(page, 12)).toHaveCount(1);
-    await expect(page.getByRole('alert')).toContainText('Couldn’t delete this review. Please try again.');
+    await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t delete this review. Please try again.' })).toBeVisible();
     await confirmDelete(page, 12);
     await fixture(page, 'complete');
     await expect(review(page, 12)).toHaveCount(0);

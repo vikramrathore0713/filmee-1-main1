@@ -17,6 +17,7 @@ import {
     conversationTargetFromDialog,
 } from './ConversationComposer';
 import { ConversationThreadList, findConversationRootId } from './ConversationThreadList';
+import { showAppToast } from './NetworkProvider';
 
 interface TweetDetailProps {
     isOpen: boolean;
@@ -35,6 +36,10 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isLiked, setIsLiked] = useState(() => tweet?.likedBy?.includes(mockDb.currentUser?.id || '') || false);
+    const [isLikePending, setIsLikePending] = useState(false);
+    const likePendingRef = React.useRef(false);
+    const contentGenerationRef = React.useRef(0);
+    const commentsRequestRef = React.useRef(0);
     const [isRetweeted, setIsRetweeted] = useState(() => tweet?.repostedBy?.includes(mockDb.currentUser?.id || '') || false);
     const [isRepostPending, setIsRepostPending] = useState(false);
     const repostPendingRef = React.useRef(false);
@@ -95,6 +100,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     if (isOpen && tweet && localTweet?.id !== tweet.id) setLocalTweet(tweet);
 
     useEffect(() => {
+        ++contentGenerationRef.current;
         if (isOpen && tweet) {
             // Only update if it's a new tweet or we don't have one yet
             setLocalTweet(prev => (prev?.id === tweet.id ? prev : tweet));
@@ -102,6 +108,10 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             // Only load data if it's a new tweet
             if (loadedTweet.current !== tweet.id) {
                 loadedTweet.current = tweet.id;
+                setComments([]);
+                setTweetAuthorReviewCount(0);
+                setCommentReviewCounts({});
+                setCommentUserBadges({});
                 setCommentsError(false);
                 setExpandedThreadIds(new Set());
                 loadComments(tweet.id);
@@ -114,6 +124,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                     setIsRetweeted(tweet.repostedBy?.includes(currentUserId) || false);
                 }
                 repostPendingRef.current = false;
+                likePendingRef.current = false;
+                setIsLikePending(false);
                 setIsRepostPending(false);
             }
         } else if (!isOpen) {
@@ -123,6 +135,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setCommentReviewCounts({});
             setCommentUserBadges({});
             setIsLiked(false);
+            likePendingRef.current = false;
+            setIsLikePending(false);
             setIsRetweeted(false);
             repostPendingRef.current = false;
             setIsRepostPending(false);
@@ -132,23 +146,33 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setExpandedThreadIds(new Set());
             loadedTweet.current = null;
         }
+        return () => {
+            ++contentGenerationRef.current;
+            ++commentsRequestRef.current;
+            loadedTweet.current = null;
+        };
     }, [isOpen, tweet?.id]);
 
     const loadAuthorReviewCount = async (username: string) => {
         if (!username) return;
+        const generation = contentGenerationRef.current;
         try {
             const stats = await mockDb.getUserStats(username);
-            setTweetAuthorReviewCount(stats.reviewsCount || 0);
+            if (generation === contentGenerationRef.current) setTweetAuthorReviewCount(stats.reviewsCount || 0);
         } catch (e) {
             console.error('Failed to load author review count', e);
         }
     };
 
     const loadComments = async (id: string) => {
+        const generation = contentGenerationRef.current;
+        const request = ++commentsRequestRef.current;
+        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
         setLoading(true);
         setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
+            if (!isCurrent()) return;
             setComments(c);
 
             // Show comments immediately, then load badges in background
@@ -162,6 +186,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                 uniqueUsernames.map(async (username) => {
                     try {
                         const stats = await mockDb.getUserStats(username);
+                        if (!isCurrent()) return;
                         counts[username] = stats.reviewsCount || 0;
                         // Fetch user profile to get their verification badge
                         const user = await mockDb.getUserByUsername(username);
@@ -171,9 +196,11 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                     }
                 })
             );
+            if (!isCurrent()) return;
             setCommentReviewCounts(counts);
             setCommentUserBadges(badges);
         } catch (e) {
+            if (!isCurrent()) return;
             console.error("Failed to load comments", e);
             setCommentsError(true);
             setLoading(false);
@@ -209,29 +236,51 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
 
     const handleLike = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!localTweet) return;
+        if (!localTweet || likePendingRef.current) return;
+
+        const dialogId = localTweet.id;
+        const generation = contentGenerationRef.current;
+        const isCurrent = () => generation === contentGenerationRef.current;
+        const userId = mockDb.currentUser?.id || '';
+        if (!userId) {
+            showAppToast('Sign in to like this dialog.', 'info');
+            return;
+        }
+        const previousIsLiked = isLiked;
+        const previousLikedBy = [...(localTweet.likedBy || [])];
+        const previousLikes = localTweet.likes || 0;
+        likePendingRef.current = true;
+        setIsLikePending(true);
 
         // Optimistic update
         const newIsLiked = !isLiked;
         setIsLiked(newIsLiked);
-        setLocalTweet(prev => prev ? ({
+        setLocalTweet(prev => prev?.id === dialogId ? ({
             ...prev,
             likes: (prev.likes || 0) + (newIsLiked ? 1 : -1),
             likedBy: newIsLiked
-                ? [...(prev.likedBy || []), mockDb.currentUser?.id || '']
-                : (prev.likedBy || []).filter(id => id !== mockDb.currentUser?.id)
-        }) : null);
+                ? [...(prev.likedBy || []).filter(id => id !== userId), userId]
+                : (prev.likedBy || []).filter(id => id !== userId)
+        }) : prev);
 
         try {
-            await mockDb.toggleDialogLike(localTweet.id);
+            await mockDb.toggleDialogLike(dialogId);
         } catch (error) {
+            if (!isCurrent()) return;
             console.error("Failed to toggle like", error);
             // Revert on error
-            setIsLiked(!newIsLiked);
-            setLocalTweet(prev => prev ? ({
+            setIsLiked(previousIsLiked);
+            setLocalTweet(prev => prev?.id === dialogId ? ({
                 ...prev,
-                likes: (prev.likes || 0) + (!newIsLiked ? 1 : -1)
-            }) : null);
+                likes: previousLikes,
+                likedBy: previousLikedBy,
+            }) : prev);
+            showAppToast('Your like could not be saved. Please try again.', 'error');
+        } finally {
+            if (isCurrent()) {
+                likePendingRef.current = false;
+                setIsLikePending(false);
+            }
         }
     };
 
@@ -432,6 +481,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                 type="button"
                                 aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localTweet.likes || 0} likes`}
                                 aria-pressed={isLiked}
+                                aria-busy={isLikePending}
+                                disabled={isLikePending}
                                 className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                 onClick={handleLike}
                             >

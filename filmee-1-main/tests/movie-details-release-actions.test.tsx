@@ -39,6 +39,7 @@ vi.mock('../mockDb', () => ({
 vi.mock('../components/NetworkProvider', () => ({ showAppConfirm: vi.fn() }));
 
 import MovieDetails from '../pages/MovieDetails';
+import { mockDb } from '../mockDb';
 
 function renderMovieDetails(path = '/movie/42', state?: unknown) {
     return render(
@@ -77,6 +78,16 @@ describe('MovieDetails release action availability', () => {
         mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
         mocks.setMovieInterest.mockReset().mockResolvedValue(undefined);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
+    });
+
+    it('keeps movie details usable when checking the existing review fails without an unhandled rejection', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2000-01-01'));
+        vi.mocked(mockDb.getUserReviewForMovie).mockRejectedValueOnce(new Error('Review lookup unavailable'));
+        renderMovieDetails();
+
+        expect(await screen.findByRole('heading', { name: 'Future Film' })).toBeVisible();
+        await waitFor(() => expect(mockDb.getUserReviewForMovie).toHaveBeenCalled());
+        expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
     });
 
     it('paints a matching title seed immediately while full details are still pending', () => {

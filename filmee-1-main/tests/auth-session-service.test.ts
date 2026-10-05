@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '../types';
 
 const firebaseMocks = vi.hoisted(() => ({
   auth: {
@@ -55,5 +56,73 @@ describe('auth session readiness', () => {
     firebaseMocks.auth.currentUser = { uid: 'different-user' };
 
     await expect(authSessionService.waitForAuthenticatedUser('user-123')).resolves.toBe(false);
+  });
+
+  it('returns no optional cached profile when browser storage is blocked', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked storage', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Blocked storage', 'SecurityError');
+    });
+
+    expect(authSessionService.getCachedUser()).toBeNull();
+  });
+
+  it('discards a malformed optional cache even if removal is blocked', () => {
+    localStorage.setItem('cachedUser', '{invalid');
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Blocked storage', 'SecurityError');
+    });
+
+    expect(authSessionService.getCachedUser()).toBeNull();
+  });
+
+  it('returns the authenticated profile when the browser cache is full', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'user-123' };
+    const profile = { username: 'member', displayName: 'Member' };
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => profile });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full cache', 'QuotaExceededError');
+    });
+
+    await expect(authSessionService.getCurrentUser()).resolves.toEqual({ ...profile, id: 'user-123' });
+  });
+
+  it('publishes the active authenticated profile even when optional caching fails', () => {
+    firebaseMocks.auth.currentUser = { uid: 'user-123' };
+    firebaseMocks.onAuthStateChanged.mockReturnValue(vi.fn());
+    const listener = vi.fn();
+    const stop = authSessionService.subscribe(listener);
+    const profile = { id: 'user-123', username: 'member', displayName: 'Member' } as User;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full cache', 'QuotaExceededError');
+    });
+    try {
+      expect(authSessionService.publishAuthenticatedProfile(profile)).toBe(true);
+      expect(listener).toHaveBeenLastCalledWith(profile);
+      expect(authSessionService.publishAuthenticatedProfile({ ...profile, id: 'other-user' })).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
+  it('reports a signed-out session even when cache removal is blocked', async () => {
+    let reportAuth!: (user: null) => Promise<void>;
+    firebaseMocks.onAuthStateChanged.mockImplementation((_auth, callback) => {
+      reportAuth = callback;
+      return vi.fn();
+    });
+    const listener = vi.fn();
+    const stop = authSessionService.subscribe(listener);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Blocked storage', 'SecurityError');
+    });
+    try {
+      await reportAuth(null);
+      expect(listener).toHaveBeenLastCalledWith(null);
+    } finally {
+      stop();
+    }
   });
 });

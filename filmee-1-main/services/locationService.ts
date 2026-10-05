@@ -1,3 +1,5 @@
+import { readLocalStorage, writeLocalStorage } from '../utils/browserStorage';
+
 const LOCATION_CACHE_KEY = 'user_region_preference';
 const BOLLYWOOD_COUNTRIES = ['IN', 'BD', 'PK', 'NP']; // India, Bangladesh, Pakistan, Nepal
 
@@ -10,7 +12,7 @@ interface LocationData {
 
 export const detectUserRegion = async (): Promise<RegionPreference> => {
     // 1. Check local storage first
-    const cached = localStorage.getItem(LOCATION_CACHE_KEY);
+    const cached = readLocalStorage(LOCATION_CACHE_KEY);
     if (cached === 'hollywood' || cached === 'bollywood') {
         return cached;
     }
@@ -30,7 +32,7 @@ export const detectUserRegion = async (): Promise<RegionPreference> => {
             : 'hollywood';
 
         // 4. Cache result
-        localStorage.setItem(LOCATION_CACHE_KEY, region);
+        writeLocalStorage(LOCATION_CACHE_KEY, region);
         return region;
     } catch (error) {
         console.error('Failed to detect location:', error);
