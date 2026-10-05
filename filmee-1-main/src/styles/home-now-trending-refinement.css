@@ -13,12 +13,12 @@
 
 /* Frosted acetate with horizontal light-catching edges and open, cut ends. */
 .home-filmstrip-stage .filmstrip-carousel {
-  --reel-surface: linear-gradient(115deg, rgba(226, 234, 250, 0.14), rgba(197, 204, 226, 0.045) 48%, rgba(204, 184, 239, 0.12));
-  --reel-border: rgba(231, 231, 247, 0.22);
+  --reel-surface: linear-gradient(115deg, rgba(12, 12, 15, 0.9), rgba(5, 5, 8, 0.78) 48%, rgba(11, 10, 15, 0.9));
+  --reel-border: rgba(200, 195, 215, 0.16);
   --reel-hole: var(--cinema-canvas, #08080a);
-  --reel-highlight: rgba(255, 255, 255, 0.2);
+  --reel-highlight: rgba(255, 255, 255, 0.12);
   --reel-score: #f0eafb;
-  --reel-score-surface: linear-gradient(135deg, rgba(247, 242, 255, 0.12), rgba(222, 213, 246, 0.025));
+  --reel-score-surface: linear-gradient(135deg, rgba(12, 12, 17, 0.7), rgba(7, 7, 11, 0.5));
   border-block: 1px solid var(--reel-border);
   border-inline: 0;
   border-radius: 0;
@@ -47,7 +47,7 @@
 
 .home-filmstrip-stage .filmstrip-carousel::before {
   z-index: 1;
-  background: linear-gradient(116deg, rgba(255, 255, 255, 0.075), transparent 24%, transparent 55%, rgba(255, 255, 255, 0.055) 64%, transparent 76%);
+  background: linear-gradient(116deg, rgba(255, 255, 255, 0.03), transparent 24%, transparent 55%, rgba(255, 255, 255, 0.025) 64%, transparent 76%);
 }
 
 .home-filmstrip-stage .filmstrip-carousel::after {
@@ -79,13 +79,14 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  filter: saturate(0.85);
+  filter: saturate(0.85) brightness(0.72);
 }
 
 /* Failed artwork leaves the glass clear without an extra icon behind the text. */
 .home-filmstrip-stage div.filmstrip-backdrop-image { background: transparent; }
 .home-filmstrip-stage .filmstrip-backdrop-image svg { display: none; }
 .light .home-filmstrip-stage .filmstrip-backdrop { opacity: 0.25; }
+.light .home-filmstrip-stage .filmstrip-backdrop-image { filter: saturate(0.85); }
 
 .home-filmstrip-stage .filmstrip-rail {
   inset-inline: -3px;
