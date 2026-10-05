@@ -465,3 +465,70 @@ test('lifecycle diagnostics identify a committed app swipe without changing Back
         && event.data.args[0] === -1)).toHaveLength(1);
     expect(trace.events.some((event: any) => event.event === 'PWA_AUTO_RELOAD_REQUEST')).toBe(false);
 });
+
+for (const environment of [
+    { name: 'iPhone browser', standalone: false, apple: true, nativeEdge: true },
+    { name: 'iPhone installed PWA', standalone: true, apple: true, nativeEdge: false },
+    { name: 'Android browser', standalone: false, apple: false, nativeEdge: false },
+]) {
+    test(`review edge gesture ownership in ${environment.name} preserves the feed and document`, async ({ page, isMobile, browserName }, testInfo) => {
+        test.skip(!isMobile || browserName !== 'chromium');
+        if (environment.apple) await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {
+            configurable: true,
+            value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Mobile/15E148 Safari/604.1',
+        }));
+        await loadApp(page, false, environment.standalone);
+        const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+        await post.getByRole('button', { name: 'Show more', exact: true }).click();
+        await page.evaluate(() => {
+            window.scrollTo({ top: 2000, behavior: 'instant' });
+            (window as any).__edgeFeed = document.querySelector('[data-feed-card]');
+            (window as any).__edgeTouchEvents = [];
+            for (const type of ['touchstart', 'touchmove', 'touchend']) window.addEventListener(type, event => {
+                (window as any).__edgeTouchEvents.push({ type, prevented: event.defaultPrevented });
+            }, { passive: true });
+        });
+        const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
+        await page.touchscreen.tap(120, 400);
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        // Chromium with the observed iPhone identity verifies our handler's
+        // policy and Chrome's edge traversal, not Safari's physical gesture.
+        await page.evaluate(() => { (window as any).__edgeTouchEvents = []; });
+        const input = await page.context().newCDPSession(page);
+        const point = (x: number, y: number) => [{ x, y, id: 1, force: 1, radiusX: 20, radiusY: 16 }];
+        await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(4, 550) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(90, 554) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(400, 558) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+        const edge = await page.evaluate(() => ({ events: JSON.parse(localStorage.getItem('filmee-nav-debug')!),
+            touches: (window as any).__edgeTouchEvents }));
+        const backCalls = edge.events.filter((event: any) => event.event === 'HISTORY_CALL'
+            && event.data.method === 'go' && event.data.args[0] === -1);
+        await testInfo.attach('edge-touch-result.json', { body: JSON.stringify({ environment, edge }, null, 2), contentType: 'application/json' });
+        if (environment.nativeEdge) {
+            expect(backCalls).toHaveLength(0);
+            expect(edge.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT')).toBe(false);
+            expect(edge.events.some((event: any) => event.event === 'REVIEW_EDGE_SWIPE_NATIVE' && event.data.startX === 4)).toBe(true);
+            expect(edge.touches.filter((event: any) => event.type === 'touchmove')).not.toHaveLength(0);
+            expect(edge.touches.every((event: any) => !event.prevented)).toBe(true);
+            await expect(page).toHaveURL(/\/home$/); // Chromium handles its own edge Back gesture.
+        } else {
+            expect(backCalls).toHaveLength(1);
+            expect(edge.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT' && event.data.startX === 4)).toBe(true);
+            expect(edge.events.some((event: any) => event.event === 'REVIEW_EDGE_SWIPE_NATIVE')).toBe(false);
+        }
+        await expect(layer).toHaveCount(0);
+        await expect(post.getByRole('button', { name: 'Show less', exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
+        const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
+            sameFeed: (window as any).__edgeFeed === document.querySelector('[data-feed-card]'),
+            events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
+        expect(after.boot).toBe(boot);
+        expect(after.sameFeed).toBe(true);
+        expect(after.events.filter((event: any) => event.event === 'POPSTATE')).toHaveLength(1);
+        expect(after.events.some((event: any) => ['PAGEHIDE', 'LOCATION_RELOAD', 'PWA_AUTO_RELOAD_REQUEST'].includes(event.event))).toBe(false);
+        await testInfo.attach('edge-gesture-ownership.json', { body: JSON.stringify({ environment, edge, after }, null, 2), contentType: 'application/json' });
+    });
+}

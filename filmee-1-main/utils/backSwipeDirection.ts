@@ -7,3 +7,13 @@ export function backSwipeDirection(dx: number, dy: number): 'pending' | 'back' |
     if (dx >= 20 && dx >= vertical * 1.5) return 'back';
     return 'pending';
 }
+
+/** Reserve the browser's left-edge Back gesture on mobile WebKit. */
+export function browserOwnsBackSwipe(startX: number, environment: {
+    userAgent: string; platform: string; maxTouchPoints: number; standalone: boolean;
+}) {
+    const appleMobile = /iPad|iPhone|iPod/.test(environment.userAgent)
+        || (/Mac/.test(environment.platform) && environment.maxTouchPoints > 1);
+    return appleMobile && /AppleWebKit/.test(environment.userAgent) && !environment.standalone
+        && startX >= 0 && startX < 24;
+}

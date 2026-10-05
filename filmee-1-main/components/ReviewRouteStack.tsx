@@ -8,7 +8,8 @@ import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
-import { backSwipeDirection } from '../utils/backSwipeDirection';
+import { backSwipeDirection, browserOwnsBackSwipe } from '../utils/backSwipeDirection';
+import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
@@ -157,6 +158,15 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (target instanceof Element && target.closest('input, textarea, select, video, audio, [role="slider"], [contenteditable="true"], [data-swipe-back-ignore]')) return;
             if (window.getSelection()?.type === 'Range') return;
             const touch = event.touches[0];
+            // Safari owns its screen-edge gesture. Starting our pan there can
+            // request Back while the browser is still handling the same swipe.
+            if (browserOwnsBackSwipe(touch.clientX, { userAgent: navigator.userAgent,
+                platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
+                standalone: isStandaloneDisplayMode() })) {
+                gesture.current = null;
+                debugNavigationLifecycle('REVIEW_EDGE_SWIPE_NATIVE', { startX: touch.clientX, startY: touch.clientY });
+                return;
+            }
             gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
             recordScrollDiagnostic('REVIEW_GESTURE_START', { x: touch.clientX, y: touch.clientY });
             settle.current?.stop();
