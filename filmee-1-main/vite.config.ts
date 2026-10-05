@@ -188,15 +188,6 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
-    define: {
-      __FILMEE_NAV_DEBUG_PREVIEW__: JSON.stringify(env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === 'preview/home-vertical-swipe'),
-      __FILMEE_NAV_DEBUG_BUILD__: JSON.stringify(env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || 'local'),
-      // The iPhone trace ruled out this callback for the captured failures.
-      // Preserve the original update flow by default; retain an explicit flag
-      // only for reproducing the earlier isolated diagnostic experiment.
-      __FILMEE_BLOCK_PWA_AUTO_RELOAD__: JSON.stringify(env.VERCEL_ENV === 'preview'
-        && env.VERCEL_GIT_COMMIT_REF === 'preview/home-vertical-swipe' && env.FILMEE_DIAGNOSTIC_BLOCK_PWA_RELOAD === '1'),
-    },
     resolve: {
       alias: {
         '@': new URL('.', import.meta.url).pathname

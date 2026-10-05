@@ -13,7 +13,6 @@ import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
-import { debugNavigationLifecycle } from '../utils/navigationLifecycle';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
@@ -76,7 +75,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         if (!layer || layer.closing || backRequested.current === layer.location.key
             || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         backRequested.current = layer.location.key;
-        debugNavigationLifecycle('APP_BACK_REQUEST', { source: 'ReviewRouteStack', delta: -1, reviewId: layer.review?.id });
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);
@@ -164,7 +162,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                 platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
                 standalone: isStandaloneDisplayMode() })) {
                 gesture.current = null;
-                debugNavigationLifecycle('REVIEW_EDGE_SWIPE_NATIVE', { startX: touch.clientX, startY: touch.clientY });
                 return;
             }
             gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
@@ -212,8 +209,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             recordScrollDiagnostic('REVIEW_GESTURE_RELEASE', { distance, velocity, progress: progress.get(),
                 committed: progress.get() < 0.65 || (distance > 35 && velocity > 500) });
             if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
-                debugNavigationLifecycle('REVIEW_SWIPE_COMMIT', { startX: initial.x, startY: initial.y,
-                    distance, velocity, layerKey: layer.location.key });
                 gesture.current = null;
                 releaseVelocity.current = -velocity / window.innerWidth;
                 close();

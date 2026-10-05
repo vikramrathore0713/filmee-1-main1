@@ -16,6 +16,26 @@ async function readingMomentumSettled(layer: Locator) {
     }, { intervals: [100] }).toBeGreaterThanOrEqual(3);
 }
 
+async function observeReviewReturns(page: Page) {
+    await page.evaluate(() => {
+        const checks = (window as any).__reviewReturnChecks = {
+            documentToken: crypto.randomUUID(), backCalls: [] as number[], popstates: 0, pagehides: 0,
+            touches: [] as { type: string; prevented: boolean }[],
+        };
+        // Test-only observation, independent of the removed application panel.
+        const go = history.go;
+        history.go = function (delta?: number) {
+            checks.backCalls.push(delta ?? 0);
+            return Reflect.apply(go, this, [delta]);
+        };
+        window.addEventListener('popstate', () => checks.popstates++);
+        window.addEventListener('pagehide', () => checks.pagehides++);
+        for (const type of ['touchstart', 'touchmove', 'touchend']) window.addEventListener(type, event => {
+            checks.touches.push({ type, prevented: event.defaultPrevented });
+        }, { passive: true });
+    });
+}
+
 async function loadApp(page: Page, debug: boolean, standalone = false, signedOut = false) {
     await page.setViewportSize({ width: 440, height: 956 });
     await page.addInitScript(({ standalone, userId, signedOut }) => {
@@ -359,93 +379,39 @@ for (const standalone of [false, true]) {
     });
 }
 
-test('lifecycle panel compares FILMEE Back with real Chromium history traversal without restarting', async ({ page }, testInfo) => {
+test('FILMEE Back and browser Back retain the same document and expanded feed', async ({ page }) => {
     await loadApp(page, false);
-    const panel = page.getByRole('complementary', { name: 'Navigation lifecycle diagnostics' });
-    await expect(panel.getByRole('button', { name: 'NAV DEBUG', exact: true })).toBeVisible();
-    await panel.getByRole('button', { name: 'NAV DEBUG', exact: true }).click();
+    await observeReviewReturns(page);
     const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
     await post.getByRole('button', { name: 'Show more', exact: true }).click();
     await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
-    const results: Record<string, unknown> = {};
-    for (const mode of ['appBack', 'edgeBack'] as const) {
+    const documentToken = await page.evaluate(() => (window as any).__reviewReturnChecks.documentToken);
+    for (const mode of ['appBack', 'browserBack'] as const) {
+        const before = await page.evaluate(() => (window as any).__reviewReturnChecks);
         await page.touchscreen.tap(120, 400);
         const layer = page.locator('[data-review-route-layer]');
         await expect(layer).toHaveAttribute('data-phase', 'open');
-        await panel.getByRole('button', { name: mode === 'appBack' ? 'Mark app Back' : 'Mark edge Back', exact: true }).click();
         if (mode === 'appBack') await layer.getByRole('button', { name: 'Go back', exact: true }).click();
-        else await page.goBack(); // Real browser history traversal; not a physical iOS edge gesture.
+        else await page.goBack();
         await expect(layer).toHaveCount(0);
+        await expect(post.getByRole('button', { name: 'Show less', exact: true })).toBeVisible();
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
-        await panel.getByRole('button', { name: 'Capture after', exact: true }).click();
-        const trial = await page.evaluate(mode => JSON.parse(localStorage.getItem('filmee-nav-debug-meta')!).trials[mode], mode);
-        expect(trial.result).toMatchObject({ documentSurvived: true, bootIdChanged: false,
-            historyTraversalObserved: true, navigationType: 'navigate', bfcacheRestored: false,
-            locationReloadCallObserved: false, counterChanges: { popstate: 1, pagehide: 0, pageshow: 0, beforeunload: 0 } });
-        expect(trial.after.scrollRestoration).toBe('manual');
-        results[mode === 'edgeBack' ? 'Chromium browser Back (not iOS)' : 'FILMEE Back'] = trial;
+        const after = await page.evaluate(() => (window as any).__reviewReturnChecks);
+        expect(after.documentToken).toBe(documentToken);
+        expect(after.popstates - before.popstates).toBe(1);
+        expect(after.backCalls.slice(before.backCalls.length)).toEqual(mode === 'appBack' ? [-1] : []);
+        expect(after.pagehides).toBe(0);
     }
-    await testInfo.attach('local-navigation-comparison.json', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
 });
 
-test('lifecycle COPY TRACE and CLEAR TRACE work in the complete app', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await loadApp(page, false);
-    const panel = page.getByRole('complementary', { name: 'Navigation lifecycle diagnostics' });
-    await panel.getByRole('button', { name: 'NAV DEBUG', exact: true }).click();
-    await expect(panel.locator('[data-nav-debug-events]')).toContainText('APP_BOOT');
-    await panel.getByRole('button', { name: 'COPY TRACE', exact: true }).click();
-    await expect(panel.getByRole('button', { name: 'COPIED', exact: true })).toBeVisible();
-    const trace = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-    expect(trace.current.bootId).toBeTruthy();
-    expect(trace.current.pathname).toBe('/home');
-    expect(trace.events.some((event: any) => event.event === 'APP_BOOT')).toBe(true);
-    expect(trace.events.every((event: any) => event.href && event.historyLength && event.navigation.type)).toBe(true);
-    const boot = trace.current.bootId;
-    await panel.getByRole('button', { name: 'CLEAR TRACE', exact: true }).click();
-    await expect(panel.locator('[data-nav-debug-events]')).toContainText('TRACE_CLEARED');
-    const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
-        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
-    expect(after.boot).toBe(boot);
-    expect(after.events.map((event: any) => event.event)).toEqual(['TRACE_CLEARED']);
-});
-
-test('diagnostic PWA callback preserves the restored reload behavior and records its source', async ({ page }) => {
-    await loadApp(page, false);
-    const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
-    await page.evaluate(async () => {
-        const modulePath = '/utils/navigationLifecycle.ts';
-        const diagnostic = await import(modulePath);
-        const button = document.createElement('button');
-        button.textContent = 'Test original PWA callback';
-        Object.assign(button.style, { position: 'fixed', top: '80px', left: '20px', zIndex: '2147483647' });
-        button.addEventListener('click', diagnostic.handlePwaAutomaticReload);
-        document.body.append(button);
-    });
-    // Trigger the actual callback through a test-only control. This verifies
-    // the restored callback, not whether a physical iPhone worker activates.
-    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Test original PWA callback' }).click()]);
-    await expect(page.locator('[data-feed-card]')).toHaveCount(20);
-    const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
-        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!), type: performance.getEntriesByType('navigation')[0].type }));
-    expect(after.boot).not.toBe(boot);
-    expect(after.type).toBe('reload');
-    expect(after.events.filter((event: any) => event.event === 'APP_BOOT')).toHaveLength(2);
-    expect(after.events.some((event: any) => event.event === 'PWA_AUTO_RELOAD_REQUEST' && event.bootId === boot)).toBe(true);
-    expect(after.events.some((event: any) => event.event === 'LOCATION_RELOAD' && event.bootId === boot
-        && event.data.source === 'vite-pwa:onNeedReload')).toBe(true);
-    expect(after.events.some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED')).toBe(false);
-    expect(after.events.some((event: any) => event.event === 'PAGEHIDE' && event.bootId === boot)).toBe(true);
-    expect(after.events.some((event: any) => event.event === 'BEFOREUNLOAD')).toBe(false); // Baseline does not add this probe.
-});
-
-test('lifecycle diagnostics identify a committed app swipe without changing Back or feed memory', async ({ page, isMobile, browserName }) => {
+test('an interior app swipe requests one Back and preserves feed memory', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium');
     await loadApp(page, false);
     const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
     await post.getByRole('button', { name: 'Show more', exact: true }).click();
     await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
-    const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
+    await observeReviewReturns(page);
+    const documentToken = await page.evaluate(() => (window as any).__reviewReturnChecks.documentToken);
     await page.touchscreen.tap(120, 400);
     const layer = page.locator('[data-review-route-layer]');
     await expect(layer).toHaveAttribute('data-phase', 'open');
@@ -457,13 +423,11 @@ test('lifecycle diagnostics identify a committed app swipe without changing Back
     await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(layer).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(2000);
-    const trace = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
-        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
-    expect(trace.boot).toBe(boot);
-    expect(trace.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT' && event.data.startX === 150)).toBe(true);
-    expect(trace.events.filter((event: any) => event.event === 'HISTORY_CALL' && event.data.method === 'go'
-        && event.data.args[0] === -1)).toHaveLength(1);
-    expect(trace.events.some((event: any) => event.event === 'PWA_AUTO_RELOAD_REQUEST')).toBe(false);
+    const after = await page.evaluate(() => (window as any).__reviewReturnChecks);
+    expect(after.documentToken).toBe(documentToken);
+    expect(after.backCalls).toEqual([-1]);
+    expect(after.popstates).toBe(1);
+    expect(after.pagehides).toBe(0);
 });
 
 for (const environment of [
@@ -483,18 +447,15 @@ for (const environment of [
         await page.evaluate(() => {
             window.scrollTo({ top: 2000, behavior: 'instant' });
             (window as any).__edgeFeed = document.querySelector('[data-feed-card]');
-            (window as any).__edgeTouchEvents = [];
-            for (const type of ['touchstart', 'touchmove', 'touchend']) window.addEventListener(type, event => {
-                (window as any).__edgeTouchEvents.push({ type, prevented: event.defaultPrevented });
-            }, { passive: true });
         });
-        const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
+        await observeReviewReturns(page);
+        const documentToken = await page.evaluate(() => (window as any).__reviewReturnChecks.documentToken);
         await page.touchscreen.tap(120, 400);
         const layer = page.locator('[data-review-route-layer]');
         await expect(layer).toHaveAttribute('data-phase', 'open');
         // Chromium with the observed iPhone identity verifies our handler's
         // policy and Chrome's edge traversal, not Safari's physical gesture.
-        await page.evaluate(() => { (window as any).__edgeTouchEvents = []; });
+        await page.evaluate(() => { (window as any).__reviewReturnChecks.touches = []; });
         const input = await page.context().newCDPSession(page);
         const point = (x: number, y: number) => [{ x, y, id: 1, force: 1, radiusX: 20, radiusY: 16 }];
         await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(4, 550) });
@@ -502,33 +463,25 @@ for (const environment of [
         await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(400, 558) });
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-        const edge = await page.evaluate(() => ({ events: JSON.parse(localStorage.getItem('filmee-nav-debug')!),
-            touches: (window as any).__edgeTouchEvents }));
-        const backCalls = edge.events.filter((event: any) => event.event === 'HISTORY_CALL'
-            && event.data.method === 'go' && event.data.args[0] === -1);
+        const edge = await page.evaluate(() => (window as any).__reviewReturnChecks);
         await testInfo.attach('edge-touch-result.json', { body: JSON.stringify({ environment, edge }, null, 2), contentType: 'application/json' });
         if (environment.nativeEdge) {
-            expect(backCalls).toHaveLength(0);
-            expect(edge.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT')).toBe(false);
-            expect(edge.events.some((event: any) => event.event === 'REVIEW_EDGE_SWIPE_NATIVE' && event.data.startX === 4)).toBe(true);
+            expect(edge.backCalls).toEqual([]);
             expect(edge.touches.filter((event: any) => event.type === 'touchmove')).not.toHaveLength(0);
             expect(edge.touches.every((event: any) => !event.prevented)).toBe(true);
             await expect(page).toHaveURL(/\/home$/); // Chromium handles its own edge Back gesture.
         } else {
-            expect(backCalls).toHaveLength(1);
-            expect(edge.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT' && event.data.startX === 4)).toBe(true);
-            expect(edge.events.some((event: any) => event.event === 'REVIEW_EDGE_SWIPE_NATIVE')).toBe(false);
+            expect(edge.backCalls).toEqual([-1]);
         }
         await expect(layer).toHaveCount(0);
         await expect(post.getByRole('button', { name: 'Show less', exact: true })).toBeVisible();
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
-        const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
-            sameFeed: (window as any).__edgeFeed === document.querySelector('[data-feed-card]'),
-            events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
-        expect(after.boot).toBe(boot);
+        const after = await page.evaluate(() => ({ checks: (window as any).__reviewReturnChecks,
+            sameFeed: (window as any).__edgeFeed === document.querySelector('[data-feed-card]') }));
+        expect(after.checks.documentToken).toBe(documentToken);
         expect(after.sameFeed).toBe(true);
-        expect(after.events.filter((event: any) => event.event === 'POPSTATE')).toHaveLength(1);
-        expect(after.events.some((event: any) => ['PAGEHIDE', 'LOCATION_RELOAD', 'PWA_AUTO_RELOAD_REQUEST'].includes(event.event))).toBe(false);
+        expect(after.checks.popstates).toBe(1);
+        expect(after.checks.pagehides).toBe(0);
         await testInfo.attach('edge-gesture-ownership.json', { body: JSON.stringify({ environment, edge, after }, null, 2), contentType: 'application/json' });
     });
 }

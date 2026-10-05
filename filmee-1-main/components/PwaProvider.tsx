@@ -8,7 +8,6 @@ import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
 import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 import { hasUnsavedComposerWork } from '../utils/pwaUpdate';
-import { debugNavigationLifecycle, handlePwaAutomaticReload, observeNavigationWorker } from '../utils/navigationLifecycle';
 
 export { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 
@@ -71,13 +70,10 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         immediate: import.meta.env.PROD,
         onRegisteredSW(_swUrl, registration) {
             if (registration) {
-                observeNavigationWorker(registration);
                 setServiceWorkerRegistration(registration);
             }
         },
-        onNeedReload: handlePwaAutomaticReload,
         onRegisterError(error) {
-            debugNavigationLifecycle('SW_REGISTER_ERROR', { message: String(error) });
             console.error('[PWA] Service worker registration failed', error);
         },
     });
@@ -86,13 +82,11 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         if (!serviceWorkerRegistration) return;
 
         let updateInFlight = false;
-        const checkForUpdate = (event?: Event) => {
+        const checkForUpdate = () => {
             if (!navigator.onLine || updateInFlight) return;
             updateInFlight = true;
-            debugNavigationLifecycle('SW_UPDATE_REQUEST', { trigger: event?.type ?? 'startup/timer/visible' });
             void serviceWorkerRegistration.update()
-                .then(() => debugNavigationLifecycle('SW_UPDATE_COMPLETE'))
-                .catch(error => { debugNavigationLifecycle('SW_UPDATE_FAILED', { message: String(error) }); })
+                .catch(() => {})
                 .finally(() => {
                     updateInFlight = false;
                 });
@@ -223,7 +217,6 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             return;
         }
         emitPwaEvent('updated');
-        debugNavigationLifecycle('SW_APPLY_UPDATE_REQUEST', { source: 'PwaProvider:Reload button' });
         void updateServiceWorker(true);
     }, [updateServiceWorker]);
 
@@ -376,7 +369,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                 </aside>
             )}
 
-            {offlineReady && !needRefresh && (
+            {offlineReady && user && !needRefresh && (
                 <aside className="pwa-ready-toast" role="status" aria-live="polite">
                     <Download className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                     <span className="min-w-0 flex-1 text-sm font-semibold">

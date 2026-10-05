@@ -1,53 +1,34 @@
-# iPhone navigation lifecycle diagnostics and edge-gesture preview
+# iPhone edge-swipe investigation and release validation
 
-This preview retains the temporary diagnostics and adds one gesture-ownership change based on the labeled iPhone comparisons: in mobile WebKit browser mode, a review touch starting in the first 24 CSS pixels of the left edge never starts FILMEE's custom pan, prevents its touch events, or requests application Back. The browser handles that edge gesture. Swipes farther inside the review, installed PWA swipes and non-Apple browser swipes retain the custom handler. Routing, scroll restoration, animation, worker behavior and the normal Back button are unchanged. Physical iPhone validation of the new edge policy is still required; the previous trace proves the extra reload, not its exact internal browser initiator. Main remains unchanged.
+Reviews reserve the first 24 CSS pixels of the left edge for native Back in Apple mobile WebKit browser mode. FILMEE does not start a custom pan, prevent touch events, or request application Back for a gesture starting there. Interior swipes, installed PWA swipes, Android swipes, and the normal Back button keep their existing behavior.
 
-The initial diagnostic build blocked the PWA library's automatic page reload callback. The supplied iPhone trace reproduced document replacements without ever reaching that callback, so normal PWA update reload behavior was restored before the labeled comparisons and remains enabled.
+The user validated the change on a physical iPhone and approved merging it. The temporary NAV DEBUG panel, lifecycle instrumentation, diagnostic PWA callback, and experimental build flags have been removed for release. Normal service-worker registration, update checks, and the PWA library's default update reload remain enabled. The offline-ready toast is hidden while signed out, including sign-in and sign-up.
 
-## Open and copy the panel
+## Physical iPhone validation on build dd9fb7a4d7f3
 
-1. Open `https://filmee-1-main1-git-preview-home-vertical-swipe-harry-team3.vercel.app/?navDebug=1&scrollDebug=0` on iPhone. Sign in normally if needed.
-2. Tap **NAV DEBUG** above the bottom navigation on the right. The current build says **PWA AUTO RELOAD unchanged**. The original blocked experiment remains accessible at its immutable deployment; use the branch preview link above for the edge-ownership preview. Manually refresh once after opening the new deployment to load its code before beginning the trial.
-3. Tap **CLEAR TRACE** once before the comparison. This clears diagnostics only and keeps the current BOOT_ID.
-4. Scroll down Home, open a review, tap **Mark app Back**, close the panel with **NAV DEBUG**, then press FILMEE's normal Back button. Open the panel again and tap **Capture after**, then **COPY TRACE**. Paste it back with the label “FILMEE Back.”
-5. Open the same review, tap **Mark edge Back**, close the panel, then swipe right starting at the physical left edge. Reopen the panel, tap **Capture after**, then **COPY TRACE**. Paste it back with the label “iPhone edge Back.” Do not clear between these two tests. The new policy should log `REVIEW_EDGE_SWIPE_NATIVE` when Safari delivers touchstart; that means FILMEE declined its custom pan, not that native Back has already completed. A successful browser traversal should show POPSTATE/Home with the same BOOT_ID and preserved reading position, without a custom `REVIEW_SWIPE_COMMIT`, app `history.go(-1)` or subsequent full-page reload. If Safari does not deliver touchstart, native Back can succeed without the new marker.
-6. Repeat the edge swipe several times after a fresh launch. For installed-mode comparison, install/open this same preview origin; the production PWA uses a different build and origin.
+The supplied trace came from Safari browser mode on iOS 18.7 at the immutable preview origin `https://filmee-1-main1-1on7zj0nf-harry-team3.vercel.app`.
 
-**COPY TRACE** copies plain text JSON containing the current snapshot, comparison markers and the latest 100 chronological events from localStorage. They survive document reloads and app relaunches on the same origin. **Download** is a fallback. **Stop** hides the instrumentation; it restores the diagnostic History method forwarding wrappers to their original methods. `?navDebug=0` disables the panel. `?navDebug=1` re-enables it. `scrollDebug=0` keeps the older, heavier scroll instrumentation disabled during the lifecycle baseline.
+| Edge swipe | Start x | Return to Home | Home position |
+| --- | --- | --- | --- |
+| First review | 11px | POPSTATE at 1791201852601 | 1289px retained |
+| Second review | 9px | POPSTATE at 1791201858058 | 3277px retained |
+| Third review | 11px | POPSTATE at 1791201861170 | 4851px retained |
 
-## What is recorded
+All three returns retained boot `1791201848640-7gx3w9vh2uy` and the same document time origin. Each recorded REVIEW_EDGE_SWIPE_NATIVE, then one same-document browser traversal. None recorded a custom swipe commit, application History Back request, subsequent pagehide, or new boot.
 
-The entry point creates one boot ID outside React, once per JavaScript initialization. The panel is outside React's root, so route or error-boundary remounts cannot destroy it. Each event records time, boot ID/time/build, href/pathname, history length and sanitized state, window/document/review scroll position, visibility, performance navigation type and service-worker controller. Reading the snapshot does not scroll or navigate.
+An earlier full reload created that boot at 1791201848640, before the first review opened at 1791201851445. The Navigation Timing value `reload` continued to describe this document's initialization throughout the later same-document swipes; it does not indicate that each swipe reloaded.
 
-Events include `APP_BOOT`, `LOAD`, `PAGESHOW`, `PAGEHIDE`, `POPSTATE`, `VISIBILITYCHANGE`, `SW_CONTROLLERCHANGE`, registration/update/worker-state events, React route commits and application Back requests. Page-transition events record `persisted`. The PWA callback now records `PWA_AUTO_RELOAD_REQUEST` and `LOCATION_RELOAD` before preserving the original `location.reload()` behavior. The earlier isolated blocking experiment records **`PWA_RELOAD_ATTEMPT_BLOCKED`**. Other known app-owned reload calls also record `LOCATION_RELOAD` with their source.
+These three captured trials validate the targeted behavior on the user's iPhone. They do not identify the exact internal WebKit initiator of the earlier failure or establish that every possible navigation path has been reproduced.
 
-The **beforeunload probe is OFF by default**. Adding that listener can itself alter BFCache eligibility. The baseline intentionally avoids it, and the earlier scroll diagnostic's beforeunload listener was removed. For a separate explicitly probed comparison, tap **Probe OFF** to turn it on; it records `BEFOREUNLOAD`, never cancels navigation, and removes itself on pagehide or Stop. A new document always starts with the probe OFF. Zero beforeunload events with the probe OFF means unobserved, not proof that the browser did not unload.
+## Automated regression coverage
 
-Review body text and credentials are omitted from history-state exports; route keys, indexes and background locations remain. Private/quota-restricted storage failures never block normal app navigation. The journal and metadata are local to this origin and are not sent to any backend.
+Direction/environment units cover the 24px boundary, desktop-mode iPad recognition, standalone PWA behavior, and non-Apple browsers. Complete-app mobile Chromium tests verify the normal Back button, browser Back, and interior swipe retain document identity, expanded feed state, and reading position. Edge tests use the observed iPhone identity to check unprevented browser edge touches with no application Back, and verify custom edge Back remains available in installed PWA and Android cases.
 
-## Exact PWA code path
+Those tests use observers owned by the tests and do not require shipping a debug panel. Chromium emulation verifies application policy and Chromium traversal; the user's physical Safari trace supplies the iPhone validation above.
 
-FILMEE uses `useRegisterSW` from `virtual:pwa-register/react` in `components/PwaProvider.tsx`. Its prompt-mode implementation is generated from `node_modules/vite-plugin-pwa/dist/client/build/react.js`: after a waiting-update prompt, its Workbox `controlling` listener calls `onNeedReload()` when `event.isUpdate` is true, or calls `window.location.reload()` when no callback is supplied. Supplying the supported callback intercepts that exact default reload path without patching dependencies or disabling registration, update checks, `clientsClaim`, precaching, offline navigation or worker activation.
+## Archived investigation evidence
 
-The suppression flag is now OFF by default, including this preview. It is compiled true only when `VERCEL_ENV=preview`, `VERCEL_GIT_COMMIT_REF=preview/home-vertical-swipe` and the explicit historical experiment flag `FILMEE_DIAGNOSTIC_BLOCK_PWA_RELOAD=1` are all set. Other builds retain the library's original reload behavior. Turning on diagnostics by URL on a normal build does not block its reloads. When explicitly building the historical blocking experiment, even a user-requested worker update reaches the same intercepted callback; manually refresh if intentionally applying an update. No permanent update-flow redesign has been made.
-
-## Interpret the physical trace
-
-- Same boot ID across Back means the same JavaScript application survived. A refresh-like appearance alone does not establish a document reload.
-- A genuinely new boot after the marker with navigation type `reload` means a document reload. A preceding blocked PWA attempt cannot have initiated it through the intercepted callback.
-- A genuinely new boot after the marker with type `back_forward` means the browser reconstructed a history document. Investigate document lifecycle/BFCache next.
-- `PAGESHOW` with `persisted: true` is actual BFCache restoration. A boot ID different from the outgoing page can belong to an older cached document; check its boot time before claiming a new initialization.
-- Performance navigation type describes document initialization and remains unchanged during same-document SPA navigation. A normal `navigate(-1)` can produce `POPSTATE` with navigation type still `navigate` and no pageshow/pagehide.
-- A blocked-attempt record proves the PWA reload callback was reached. The issue stopping once does not by itself prove that callback caused the original intermittent failure; compare repeated trials and attempted-reload timing.
-- `history.scrollRestoration` is recorded, not changed. FILMEE already sets it to `manual` and uses app-owned restoration in `RouteScrollRestoration` and the retained review stack.
-
-Both the normal review Back button and application swipe completion request `navigate(-1)` through `ReviewRouteStack`; a native browser Back can deliver `POPSTATE` without an `APP_BACK_REQUEST`. No browser Back interception was added. The new policy leaves mobile WebKit's 24px browser edge untouched and records `REVIEW_EDGE_SWIPE_NATIVE` when observed. Additional records label committed app swipes (`REVIEW_SWIPE_COMMIT`), confirmed Back-control/link clicks (`NAVIGATION_CLICK`), and actual JavaScript History method requests (`HISTORY_CALL`, including arguments and stack). The wrappers preserve arguments, receiver, return values and thrown errors, and restore original methods on Stop. Read-only methods are skipped safely. Where the browser supports the Navigation API, passive `BROWSER_NAVIGATE` events record navigation type, destination URL/same-document identity and user initiation; no intercept or preventDefault is called. Unsupported browsers record `BROWSER_NAVIGATION_API_UNAVAILABLE`. Boot snapshots also include user agent, time origin, referrer and top-level frame status. Error and form-submit logs identify other possible document-navigation sources.
-
-## Local validation and limits
-
-Tests verify entry-point boot identity, a bounded persistent journal, lifecycle context, optional probe cleanup, clipboard/clear behavior, callback wiring, History call forwarding/exception preservation, and non-intercepting Navigation API observation. Complete-app mobile Chromium tests compare the actual FILMEE Back button with actual browser history traversal, identify a committed interior app swipe with one history.go(-1), and verify the restored PWA callback records LOCATION_RELOAD before genuinely reloading. Edge-ownership tests use the observed iPhone identity to verify that browser-mode edge touches remain unprevented with no application Back; Chromium then performs its own edge history traversal, retaining the same feed DOM, expanded review, boot and scroll position. Separate cases keep custom edge Back in the iPhone standalone PWA and Android browser. Direction/environment units cover the 24px boundary and desktop-mode iPad recognition. The earlier isolated reload-blocking experiment remains tested in units. These checks do not reproduce Safari's physical gesture or prove that the new policy resolves its reload.
-
-There is no physical iPhone access in this environment. Three labeled traces now establish a surviving document for the normal button and middle swipe, and a separate full-page reload after the edge swipe. The targeted preview tests single ownership of the browser edge; it needs the user's physical edge trace before merge. A same-document SPA return does not require BFCache.
+The following findings describe older diagnostic builds. The panel and diagnostic controls are no longer shipped.
 
 ## Supplied iPhone trace: confirmed findings
 
@@ -66,7 +47,7 @@ Five new boots report `navigate`; one reports `back_forward`; none reports `relo
 
 Every recorded failing review return includes APP_BACK_REQUEST from ReviewRouteStack, which is shared by the button and custom swipe completion. There are no before/after trial labels. Do not label these records as an isolated native iOS traversal, or claim the normal button baseline survived, without separate labeled trials. The extra native POP through `/` was replaced to `/home` while retaining scroll 1779 in the same boot; that step did not itself restart the document.
 
-There is no `notRestoredReasons` report here (null); it does not identify which BFCache constraint applied. beforeunload is unobserved because the optional probe was OFF. This initial unlabeled trace alone did not justify a gesture, routing, animation or scroll-restoration fix. The subsequent labeled comparisons below provide the basis for the current narrow edge-policy preview.
+There is no `notRestoredReasons` report here (null); it does not identify which BFCache constraint applied. beforeunload is unobserved because the optional probe was OFF. This initial unlabeled trace alone did not justify a gesture, routing, animation or scroll-restoration fix. The subsequent labeled comparisons below provided the basis for the edge policy validated above.
 
 ## Labeled iPhone comparisons on build 66ec1466f4f5
 
@@ -92,4 +73,4 @@ The failed edge return records this exact sequence on old boot `1791199720456-5s
 
 The replacement document's Navigation Timing entry reports `navigate` even though the outgoing document's Navigation API records the triggering operation as `reload`. The new boot/time origin and lifecycle sequence establish a real document replacement despite that difference. `userInitiated: false` does not identify the requesting code. There is no second History Back call, new worker activation, controllerchange, PWA automatic reload callback, navigation click, form submit or recorded error in the failing interval. Do not describe this as a proved double-Back request or blame PWA activation.
 
-The middle trial commits at `1791200423969` with startX 187 and distance 227px, calls `go(-1)` once, and reaches Home POPSTATE at `1791200423974`. At Capture after (`1791200428911`), it retains boot `1791199952220-q3thrp16y1n` and scrollY 4243, with no pagehide, new boot or reload. The custom swipe and `navigate(-1)` can therefore complete without discarding the app on this physical iPhone. The edge-specific interaction is the targeted candidate; reserving that edge is a preview to validate, not an assertion that the exact WebKit reload initiator is already known.
+The middle trial commits at `1791200423969` with startX 187 and distance 227px, calls `go(-1)` once, and reaches Home POPSTATE at `1791200423974`. At Capture after (`1791200428911`), it retains boot `1791199952220-q3thrp16y1n` and scrollY 4243, with no pagehide, new boot or reload. The custom swipe and `navigate(-1)` can therefore complete without discarding the app on this physical iPhone. The edge-specific interaction supported reserving the browser edge; the follow-up physical validation is documented above. The exact internal WebKit reload initiator remains unproven.

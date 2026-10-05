@@ -19,7 +19,6 @@ import { useAuth } from './components/AuthProvider';
 import { useRouteVisible } from './components/RouteVisibility';
 import { ScrollDiagnosticRouter, useScrollDiagnosticState } from './components/ScrollDiagnostics';
 import { MemberLandingBoundary } from './components/MemberLandingBoundary';
-import { NavigationLifecycleRouter } from './components/NavigationLifecycleRouter';
 
 const Home = lazy(() => import('./pages/Home'));
 const Landing = lazy(() => import('./pages/Landing'));
@@ -167,7 +166,6 @@ function App() {
           <ThemeProvider>
             <PwaProvider>
               <Router>
-                <NavigationLifecycleRouter />
                 <ScrollDiagnosticRouter />
                 <StandaloneHistoryFallback />
                 <AppRoutes />
