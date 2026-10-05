@@ -289,7 +289,7 @@ export function GlassFeedCard({
         void toggleLike();
     };
 
-    const { handleTap: handleHomeTap, cancelPendingTap, holdPendingTap } = usePostDoubleTap(event => {
+    const { handleTap, cancelPendingTap, holdPendingTap, movePointer, releasePointer, cancelPointer } = usePostDoubleTap(event => {
         if (!onLike) return;
         const post = homePostRef.current?.getBoundingClientRect();
         const button = homeLikeRef.current?.getBoundingClientRect();
@@ -305,6 +305,33 @@ export function GlassFeedCard({
         // Repeated double taps acknowledge the like without ever unliking it.
         if (!displayIsLiked) void toggleLike();
     });
+
+    const handlePostTap = (event: React.MouseEvent<HTMLElement>, onSingleTap: () => void) => {
+        if (onLike) handleTap(event, onSingleTap);
+        else { cancelPendingTap(); onSingleTap(); }
+    };
+    const isExplicitControl = (target: EventTarget) => Boolean((target as Element).closest(
+        'button:not(.post-double-tap-target), a, input, textarea, select, video, [role="menu"], [contenteditable="true"]',
+    ));
+    const postGestureHandlers = {
+        ...reviewPress,
+        onClick: (event: React.MouseEvent<HTMLElement>) => handlePostTap(event, () => handleCardClick(event)),
+        onPointerDownCapture: (event: React.PointerEvent<HTMLElement>) => {
+            if (isExplicitControl(event.target)) cancelPendingTap();
+            else holdPendingTap(event);
+            reviewPress.onPointerDownCapture(event);
+        },
+        onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+            movePointer(event);
+            reviewPress.onPointerMove(event);
+        },
+        onPointerUp: () => { releasePointer(); reviewPress.onPointerUp(); },
+        onPointerCancel: () => { cancelPointer(); reviewPress.onPointerCancel(); },
+        onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
+            reviewPress.onClickCapture();
+            if (isExplicitControl(event.target)) cancelPendingTap();
+        },
+    };
 
     const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
@@ -407,21 +434,12 @@ export function GlassFeedCard({
         return (
             <>
                 <article
-                    {...reviewPress}
+                    {...postGestureHandlers}
                     ref={homePostRef}
                     data-feed-card
                     data-scroll-post-id={scrollDiagnosticsEnabled ? id : undefined}
                     data-home-chapter
                     className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
-                    onClick={event => {
-                        if (movie) { cancelPendingTap(); handleCardClick(event); }
-                        else handleHomeTap(event, () => handleCardClick(event));
-                    }}
-                    onPointerDownCapture={event => { holdPendingTap(); reviewPress.onPointerDownCapture(event); }}
-                    onClickCapture={event => {
-                        reviewPress.onClickCapture();
-                        if ((event.target as Element).closest('button:not(.home-chapter-art):not(.home-double-tap-target), a, video, [role="menu"]')) cancelPendingTap();
-                    }}
                     aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
                 >
                     {repostAttribution && (
@@ -434,10 +452,10 @@ export function GlassFeedCard({
                     {hasMovieContext && (
                         <button
                             type="button"
-                            className="home-chapter-art group"
+                            className="home-chapter-art post-double-tap-target group"
                             data-home-artwork={movie?.backdrop ? 'backdrop' : 'poster'}
                             aria-label={`Open ${chapterTitle}`}
-                            onClick={event => { event.stopPropagation(); handleHomeTap(event, () => onMovieClick?.()); }}
+                            onClick={event => { event.stopPropagation(); handlePostTap(event, () => onMovieClick?.()); }}
                             data-detail-path={movieDetailPath}
                             disabled={!onMovieClick && !onLike}
                         >
@@ -477,11 +495,11 @@ export function GlassFeedCard({
                         <div className="home-chapter-identity">
                             <button
                                 type="button"
-                                className="home-chapter-avatar home-double-tap-target"
+                                className="home-chapter-avatar post-double-tap-target"
                                 aria-label={`View ${user.name}'s profile`}
                                 onClick={event => {
                                     event.stopPropagation();
-                                    handleHomeTap(event, () => onUserClick?.());
+                                    handlePostTap(event, () => onUserClick?.());
                                 }}
                             >
                                 <ImageWithFallback
@@ -496,10 +514,10 @@ export function GlassFeedCard({
                             </button>
                             <button
                                 type="button"
-                                className="home-double-tap-target min-w-0 flex-1 text-left"
+                                className="post-double-tap-target min-w-0 flex-1 text-left"
                                 onClick={event => {
                                     event.stopPropagation();
-                                    handleHomeTap(event, () => onUserClick?.());
+                                    handlePostTap(event, () => onUserClick?.());
                                 }}
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
@@ -627,12 +645,11 @@ export function GlassFeedCard({
     return (
         <>
             <article
-                {...reviewPress}
+                {...postGestureHandlers}
                 ref={homePostRef}
                 data-feed-card
                 data-scroll-post-id={scrollDiagnosticsEnabled ? id : undefined}
                 className={`feed-post relative border-b border-border/60 ${onClick ? 'cursor-pointer' : ''}`}
-                onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}
             >
                 <div className="feed-post-inner relative">
@@ -664,8 +681,8 @@ export function GlassFeedCard({
                             <button
                                 type="button"
                                 aria-label={`View ${user.name}'s profile`}
-                                className="feed-avatar-target pressable relative shrink-0 rounded-full"
-                                onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
+                                className="feed-avatar-target post-double-tap-target pressable relative shrink-0 rounded-full"
+                                onClick={(e) => { e.stopPropagation(); handlePostTap(e, () => onUserClick?.()); }}
                             >
                                 <span className={`feed-avatar block overflow-hidden rounded-full border bg-muted ${isPrediction ? 'border-amber-500/50' : 'border-border'}`}>
                                     <ImageWithFallback
@@ -684,8 +701,8 @@ export function GlassFeedCard({
                             <button
                                 type="button"
                                 aria-label={`View @${user.username}'s profile`}
-                                className="feed-identity pressable flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                onClick={(e) => { e.stopPropagation(); onUserClick?.(); }}
+                                className="feed-identity post-double-tap-target pressable flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                onClick={(e) => { e.stopPropagation(); handlePostTap(e, () => onUserClick?.()); }}
                             >
                                 <span className="flex w-full min-w-0 items-center gap-1.5">
                                     <span className="feed-username truncate">{user.name}</span>
@@ -793,8 +810,8 @@ export function GlassFeedCard({
                                         <button
                                             type="button"
                                             aria-label={`Open ${movie.title}`}
-                                            className="feed-movie-link pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                            onClick={(e) => { e.stopPropagation(); onMovieClick?.(); }}
+                                            className="feed-movie-link post-double-tap-target pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                            onClick={(e) => { e.stopPropagation(); handlePostTap(e, () => onMovieClick?.()); }}
                                             data-detail-path={movieDetailPath}
                                         >
                                             <FilmPoster
@@ -931,6 +948,7 @@ export function GlassFeedCard({
                         <motion.button
                             type="button"
                             aria-label={`${displayIsLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
+                            ref={homeLikeRef}
                             aria-pressed={displayIsLiked}
                             aria-busy={isLikePending}
                             onClick={handleLike}
@@ -963,6 +981,12 @@ export function GlassFeedCard({
                         {likeError || repostError || (displayIsRetweeted ? 'Reposted' : '')}
                     </span>
                 </div>
+                {likeBurst && (
+                    <PostLikeHeart
+                        burst={likeBurst}
+                        onComplete={() => setLikeBurst(current => current?.id === likeBurst.id ? null : current)}
+                    />
+                )}
             </article>
 
             {videoUrl && isVideoModalOpen && (

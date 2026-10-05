@@ -1,3 +1,7 @@
+[data-feed-card] {
+  touch-action: manipulation;
+}
+
 [data-review-pressable] {
   position: relative;
   transform-origin: center;

@@ -8,6 +8,7 @@ import { HomeFeedPost } from '../../../components/HomeFeedPost';
 import { ReviewCard } from '../../../components/ReviewCard';
 import ReviewDetailPage from '../../../pages/ReviewDetailPage';
 import type { Review } from '../../../types';
+import { mockDb } from '../../../mockDb';
 import { homeFeedStore } from '../../../utils/homeFeedStore';
 import '../../../src/index.css';
 
@@ -42,7 +43,7 @@ function Feed() {
             const post = postCount === 1 ? review : { ...review, id: `continuity-review-${index + 1}` };
             return <section key={post.id}>
                 {new URLSearchParams(location.search).get('variant') === 'default'
-                    ? <ReviewCard review={post} reviewCount={21} />
+                    ? <ReviewCard review={post} reviewCount={21} onLike={() => { void mockDb.toggleReviewLike(post.id); }} />
                     : <HomeFeedPost item={{ id: post.id, type: 'review_real', payload: post }} reviewCount={21}
                         viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />}
             </section>;

@@ -81,7 +81,7 @@ describe('LiquidCarousel', () => {
 
     it('falls back through the poster candidates when an image cannot load', async () => {
         const { container } = renderCarousel([baseMovie]);
-        const getPoster = () => container.querySelector('img');
+        const getPoster = () => container.querySelector('.filmstrip-poster img');
 
         expect(getPoster()).toHaveAttribute('src', '/first-poster.jpg');
         fireEvent.error(getPoster()!);

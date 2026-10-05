@@ -1,31 +1,70 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 
-const DOUBLE_TAP_WINDOW = 420;
+const DOUBLE_TAP_WINDOW = 650;
 const DOUBLE_TAP_RADIUS = 72;
+const SCROLL_THRESHOLD = 10;
 
 /** Keep single-tap navigation, but reserve a short window for double-tap liking. */
 export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) => void) {
-    const pending = useRef<{ timer: number; x: number; y: number; onSingleTap: () => void } | null>(null);
+    const pending = useRef<{ timer: number; x: number; y: number; scrollX: number; scrollY: number; onSingleTap: () => void } | null>(null);
+    const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
 
     const cancelPendingTap = () => {
         if (pending.current) window.clearTimeout(pending.current.timer);
         pending.current = null;
     };
 
-    useEffect(() => cancelPendingTap, []);
+    useEffect(() => {
+        // A first tap followed by scrolling must not open a post mid-scroll.
+        // Ignore a queued scroll event if its movement finished before the tap.
+        const onScroll = () => {
+            const current = pending.current;
+            if (current && (window.scrollX !== current.scrollX || window.scrollY !== current.scrollY)) cancelPendingTap();
+        };
+        window.addEventListener('scroll', onScroll, true);
+        return () => {
+            window.removeEventListener('scroll', onScroll, true);
+            cancelPendingTap();
+        };
+    }, []);
 
     // The second pointer-down happens before its click. Extend the first tap
     // at that moment so its navigation cannot fire while the finger is still
     // completing a valid double tap.
-    const holdPendingTap = () => {
+    const holdPendingTap = (event: PointerEvent<HTMLElement>) => {
+        if (event.button !== 0 || event.isPrimary === false) {
+            cancelPendingTap();
+            pointer.current = null;
+            return;
+        }
+        pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
         const current = pending.current;
         if (!current) return;
+        if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > DOUBLE_TAP_RADIUS) {
+            cancelPendingTap();
+            return;
+        }
         window.clearTimeout(current.timer);
         current.timer = window.setTimeout(() => {
             if (pending.current !== current) return;
             pending.current = null;
             current.onSingleTap();
         }, DOUBLE_TAP_WINDOW);
+    };
+
+    const movePointer = (event: PointerEvent<HTMLElement>) => {
+        const start = pointer.current;
+        if (start && (event.pointerId !== start.id || Math.hypot(event.clientX - start.x, event.clientY - start.y) > SCROLL_THRESHOLD)) {
+            pointer.current = null;
+            cancelPendingTap();
+        }
+    };
+
+    const releasePointer = () => { pointer.current = null; };
+
+    const cancelPointer = () => {
+        releasePointer();
+        cancelPendingTap();
     };
 
     const handleTap = (event: MouseEvent<HTMLElement>, onSingleTap: () => void) => {
@@ -36,15 +75,8 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
             return;
         }
 
-        // Browsers mark the second click even when it lands near the edge of
-        // our timing window. Prefer that native signal so navigation can
-        // never win over a recognized double tap.
-        if (event.detail >= 2) {
-            cancelPendingTap();
-            onDoubleTap(event);
-            return;
-        }
-
+        // Touch browsers can report detail=1 for both taps. Match the card's
+        // pending tap rather than relying on the browser's dblclick interval.
         const previous = pending.current;
         if (previous && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= DOUBLE_TAP_RADIUS) {
             cancelPendingTap();
@@ -56,6 +88,8 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
         pending.current = {
             x: event.clientX,
             y: event.clientY,
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
             onSingleTap,
             timer: window.setTimeout(() => {
                 pending.current = null;
@@ -64,5 +98,5 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
         };
     };
 
-    return { handleTap, cancelPendingTap, holdPendingTap };
+    return { handleTap, cancelPendingTap, holdPendingTap, movePointer, releasePointer, cancelPointer };
 }

@@ -27,8 +27,7 @@ export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: 
             if (start && (event.pointerId !== start.id || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)) release();
         },
         onPointerUp: () => {
-            // The confirmed click navigates in this same event turn. Release
-            // overlaps the push; it never delays the navigation transaction.
+            // Release the finger feedback while the tap gesture resolves.
             if (pointer.current) releaseFrame.current = requestAnimationFrame(release);
         },
         onPointerCancel: release,

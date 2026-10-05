@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ImageOff, RotateCcw } from "lucide-react";
+import { ImageWithFallback } from './ImageWithFallback';
 
 export interface CarouselMovie {
     id: string | number;
@@ -44,7 +45,7 @@ const SPROCKET_HOLES = Array.from({ length: 32 }, (_, index) => index);
 function FilmSprocketRail({ edge }: { edge: "top" | "bottom" }) {
     return (
         <span
-            className={`pointer-events-none absolute inset-x-0 z-20 flex h-[7px] items-center justify-around overflow-hidden bg-[#0b0f19] ${edge === "top" ? "top-0" : "bottom-0"}`}
+            className={`filmstrip-rail pointer-events-none absolute inset-x-0 z-20 flex h-[7px] items-center justify-around overflow-hidden bg-[#0b0f19] ${edge === "top" ? "top-0" : "bottom-0"}`}
             aria-hidden="true"
         >
             {SPROCKET_HOLES.map((hole) => (
@@ -226,14 +227,14 @@ export function LiquidCarousel({
     if (isLoading) {
         return (
             <div
-                className="relative h-[5.5rem] w-full overflow-hidden rounded-2xl border border-black/20 bg-card sm:h-24"
+                className="filmstrip-carousel relative h-[5.5rem] w-full overflow-hidden rounded-2xl border border-black/20 bg-card sm:h-24"
                 role="status"
                 aria-live="polite"
                 aria-label="Loading trending movies"
             >
                 <FilmSprocketRail edge="top" />
                 <FilmSprocketRail edge="bottom" />
-                <div className="flex h-full animate-pulse items-center gap-3 px-3 py-[0.65rem] sm:py-[0.7rem]">
+                <div className="flex h-full animate-pulse motion-reduce:animate-none items-center gap-3 px-3 py-[0.65rem] sm:py-[0.7rem]">
                     <div className="h-[3.75rem] w-10 shrink-0 rounded-md bg-foreground/10 sm:h-[4.25rem] sm:w-[2.85rem]" />
                     <div className="min-w-0 flex-1 space-y-2">
                         <div className="h-2 w-20 rounded-full bg-foreground/10" />
@@ -249,7 +250,7 @@ export function LiquidCarousel({
     if (error || movies.length === 0) {
         return (
             <div
-                className="relative flex h-[5.5rem] w-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-black/20 bg-card px-4 py-[0.65rem] sm:h-24 sm:py-[0.7rem]"
+                className="filmstrip-carousel relative flex h-[5.5rem] w-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-black/20 bg-card px-4 py-[0.65rem] sm:h-24 sm:py-[0.7rem]"
                 role="alert"
             >
                 <FilmSprocketRail edge="top" />
@@ -303,7 +304,7 @@ export function LiquidCarousel({
     return (
         <div
             ref={regionRef}
-            className="group relative isolate h-[5.5rem] w-full overflow-hidden rounded-2xl border border-black/20 bg-card shadow-[0_8px_24px_rgba(0,0,0,0.09)] sm:h-24"
+            className="filmstrip-carousel group relative isolate h-[5.5rem] w-full overflow-hidden rounded-2xl border border-black/20 bg-card shadow-[0_8px_24px_rgba(0,0,0,0.09)] sm:h-24"
             role="region"
             aria-roledescription="carousel"
             aria-label={showTrendingLabel ? "Trending movies" : "Movie carousel"}
@@ -324,9 +325,10 @@ export function LiquidCarousel({
                             .filter((source): source is string => Boolean(source)),
                     ));
                     const posterSource = posterCandidates[posterAttempts[movieKey] ?? 0];
+                    const backdropSource = movie.backdrop || movie.image || posterSource;
                     const compactDate = getCompactDate(movie.releaseDate);
-                    const releaseMeta = movie.year ? String(movie.year) : compactDate;
-                    const score = getMovieScore(movie.rating);
+                    const releaseMeta = movie.isUpcoming ? compactDate : movie.year ? String(movie.year) : compactDate;
+                    const score = movie.isUpcoming ? null : getMovieScore(movie.rating);
                     const filmeeReviewCount = Math.max(0, movie.filmeeReviewCount ?? 0);
                     const isActive = index === activeIndex;
 
@@ -337,7 +339,7 @@ export function LiquidCarousel({
                             aria-label={`Open ${movie.title}`}
                             aria-hidden={!isActive}
                             tabIndex={isActive ? 0 : -1}
-                            className="pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] active:!scale-[0.99] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
+                            className="filmstrip-slide pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] active:!scale-[0.99] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
                             onClick={(event) => handleMovieClick(event, movie)}
                             onPointerDown={handlePointerDown}
                             onPointerMove={handlePointerMove}
@@ -347,11 +349,25 @@ export function LiquidCarousel({
                             onBlur={() => setIsMovieFocused(false)}
                             whileTap={{ scale: 0.99 }}
                         >
+                            {isActive && backdropSource && (
+                                <span className="filmstrip-backdrop" aria-hidden="true">
+                                    <ImageWithFallback
+                                        src={backdropSource}
+                                        fallbackSrc={posterSource !== backdropSource ? posterSource : undefined}
+                                        alt=""
+                                        fallbackIcon="film"
+                                        className="filmstrip-backdrop-image"
+                                        sizes="(min-width: 1024px) 384px, 100vw"
+                                        loading="eager"
+                                        draggable={false}
+                                    />
+                                </span>
+                            )}
                             <FilmSprocketRail edge="top" />
                             <FilmSprocketRail edge="bottom" />
 
                             <span className="relative z-10 flex h-full min-w-0 items-center gap-3">
-                                <span className="relative h-[3.75rem] w-10 shrink-0 overflow-hidden rounded-md border border-border/80 bg-muted shadow-[0_6px_14px_rgba(0,0,0,0.2)] sm:h-[4.25rem] sm:w-[2.85rem]">
+                                <span className="filmstrip-poster relative h-[3.75rem] w-10 shrink-0 overflow-hidden rounded-md border border-border/80 bg-muted shadow-[0_6px_14px_rgba(0,0,0,0.2)] sm:h-[4.25rem] sm:w-[2.85rem]">
                                     {posterSource ? (
                                         <img
                                             src={posterSource}
@@ -369,8 +385,8 @@ export function LiquidCarousel({
                                 </span>
 
                                 <span className="min-w-0 flex-1">
-                                    <span className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.13em] text-primary/90 sm:text-[10px]">
-                                        <span>Trending</span>
+                                    <span className="filmstrip-kicker flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.13em] text-primary/90 sm:text-[10px]">
+                                        <span>{movie.isUpcoming ? 'Upcoming' : 'Trending'}</span>
                                         {movies.length > 1 && (
                                             <>
                                                 <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/55" aria-hidden="true" />
@@ -378,23 +394,29 @@ export function LiquidCarousel({
                                             </>
                                         )}
                                     </span>
-                                    <span className="mt-1 block truncate text-[15px] font-black leading-tight tracking-[-0.025em] text-foreground sm:text-base">
+                                    <span className="filmstrip-title mt-1 block truncate text-[15px] font-black leading-tight tracking-[-0.025em] text-foreground sm:text-base">
                                         {movie.title}
                                     </span>
-                                    <span className="mt-1 flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold text-muted-foreground">
-                                        {releaseMeta && <span className="shrink-0">{releaseMeta}</span>}
+                                    <span className="filmstrip-meta mt-1 flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold text-muted-foreground">
+                                        {releaseMeta && (movie.isUpcoming ? (
+                                            <span className="shrink-0">Releases <time dateTime={movie.releaseDate}>{releaseMeta}</time></span>
+                                        ) : <span className="shrink-0">{releaseMeta}</span>)}
                                         {releaseMeta && filmeeReviewCount > 0 && <span aria-hidden="true">{`\u00B7`}</span>}
                                         {filmeeReviewCount > 0 && (
-                                            <span className="truncate text-primary/80">
+                                            <span className="filmstrip-reviews truncate text-primary/80">
                                                 {filmeeReviewCount} Filmee {filmeeReviewCount === 1 ? "review" : "reviews"}
                                             </span>
                                         )}
                                     </span>
                                 </span>
 
-                                {score !== null && (
+                                {movie.isUpcoming && Boolean(movie.interestCount) ? (
+                                    <span className="filmstrip-interest shrink-0 rounded-md border border-border bg-muted px-2 py-1.5 text-center text-[10px] font-bold tabular-nums text-primary sm:text-[11px]">
+                                        {movie.interestCount!.toLocaleString()}<span className="block text-[8px]">Interested</span>
+                                    </span>
+                                ) : score !== null && (
                                     <span
-                                        className="min-w-10 shrink-0 rounded-md border border-white/10 bg-[#0b0f19] px-1.5 py-1.5 text-center text-[10px] font-black tabular-nums text-white shadow-sm sm:text-[11px]"
+                                        className="filmstrip-score min-w-10 shrink-0 rounded-md border border-white/10 bg-[#0b0f19] px-1.5 py-1.5 text-center text-[10px] font-black tabular-nums text-white shadow-sm sm:text-[11px]"
                                         aria-label={`Viewer score ${score} percent`}
                                     >
                                         {score}%
