@@ -6,6 +6,7 @@ import {
     captureNavigationAfter, clearNavigationLifecycleTrace, copyNavigationLifecycleTrace,
     debugNavigationLifecycle, handlePwaAutomaticReload, initializeNavigationLifecycle,
     markNavigationComparison, navigationLifecycleSnapshot, setNavigationBeforeUnloadProbe,
+    isPwaAutoReloadSuppressed,
 } from '../utils/navigationLifecycle';
 
 const registration = vi.hoisted(() => ({ options: null as { onNeedReload?: () => void } | null }));
@@ -24,11 +25,42 @@ const stop = () => {
 beforeEach(() => {
     vi.stubGlobal('__FILMEE_NAV_DEBUG_PREVIEW__', true);
     vi.stubGlobal('__FILMEE_NAV_DEBUG_BUILD__', 'test-preview');
+    vi.stubGlobal('__FILMEE_BLOCK_PWA_AUTO_RELOAD__', true);
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate', workerStart: 0 } as PerformanceNavigationTiming]);
 });
 afterEach(() => { stop(); vi.unstubAllGlobals(); });
 
 describe('reload-surviving navigation diagnostics', () => {
+    it('forwards history calls unchanged, logs their source and restores native methods on cleanup', () => {
+        const go = vi.spyOn(history, 'go').mockImplementation(function (this: History, delta?: number) {
+            expect(this).toBe(history);
+            if (delta === 0) throw new DOMException('Inactive document', 'SecurityError');
+        });
+        initializeNavigationLifecycle();
+        history.go(-1);
+        expect(go).toHaveBeenCalledWith(-1);
+        expect(events().find((item: any) => item.event === 'HISTORY_CALL').data).toMatchObject({ method: 'go', args: [-1] });
+        expect(() => history.go(0)).toThrow('Inactive document');
+        expect(events().some((item: any) => item.event === 'HISTORY_CALL_ERROR')).toBe(true);
+        stop();
+        expect(history.go).toBe(go);
+    });
+
+    it('observes Navigation API events without intercepting or cancelling them', () => {
+        const navigation = new EventTarget();
+        vi.stubGlobal('navigation', navigation);
+        initializeNavigationLifecycle();
+        const event = new Event('navigate', { cancelable: true });
+        const intercept = vi.fn();
+        Object.assign(event, { navigationType: 'traverse', userInitiated: true, canIntercept: true, intercept,
+            destination: { url: 'https://example.com/home', sameDocument: false } });
+        navigation.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(intercept).not.toHaveBeenCalled();
+        expect(events().find((item: any) => item.event === 'BROWSER_NAVIGATE').data).toMatchObject({
+            navigationType: 'traverse', userInitiated: true, destination: { sameDocument: false } });
+    });
+
     it('initializes one boot outside React and journals requested lifecycle events with context', () => {
         const first = initializeNavigationLifecycle();
         expect(initializeNavigationLifecycle()).toBe(first);
@@ -101,6 +133,13 @@ describe('reload-surviving navigation diagnostics', () => {
 });
 
 describe('temporary PWA reload experiment', () => {
+    it('keeps the preview panel enabled when the isolated reload-blocking experiment is off', () => {
+        vi.stubGlobal('__FILMEE_BLOCK_PWA_AUTO_RELOAD__', false);
+        expect(isPwaAutoReloadSuppressed()).toBe(false);
+        expect(initializeNavigationLifecycle().enabled).toBe(true);
+        expect(navigationLifecycleSnapshot()?.pwaAutoReloadSuppressed).toBe(false);
+    });
+
     it('connects the plugin reload callback to a persisted blocked attempt without a new boot', () => {
         const boot = initializeNavigationLifecycle().bootId;
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

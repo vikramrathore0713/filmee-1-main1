@@ -3,6 +3,7 @@
 // preview build only; no route, scroll, touch or worker behavior is changed.
 declare const __FILMEE_NAV_DEBUG_PREVIEW__: boolean;
 declare const __FILMEE_NAV_DEBUG_BUILD__: string;
+declare const __FILMEE_BLOCK_PWA_AUTO_RELOAD__: boolean;
 
 const EVENTS_KEY = 'filmee-nav-debug';
 const META_KEY = 'filmee-nav-debug-meta';
@@ -18,8 +19,12 @@ type Diagnostic = {
 declare global { interface Window { __FILMEE_NAV_LIFECYCLE__?: Diagnostic } }
 const zeros = (): Counters => ({ popstate: 0, pageshow: 0, pagehide: 0, beforeunload: 0, visibilitychange: 0 });
 
-export function isPwaAutoReloadSuppressed() {
+function isNavigationDebugPreview() {
     return typeof __FILMEE_NAV_DEBUG_PREVIEW__ !== 'undefined' && __FILMEE_NAV_DEBUG_PREVIEW__;
+}
+
+export function isPwaAutoReloadSuppressed() {
+    return isNavigationDebugPreview() && typeof __FILMEE_BLOCK_PWA_AUTO_RELOAD__ !== 'undefined' && __FILMEE_BLOCK_PWA_AUTO_RELOAD__;
 }
 
 // vite-plugin-pwa calls this instead of its default location.reload() after a
@@ -60,12 +65,45 @@ function workerState(worker?: ServiceWorker | null) {
     return worker ? { scriptURL: worker.scriptURL, state: worker.state } : null;
 }
 
+function browserNavigationState() {
+    const navigation = (window as any).navigation;
+    if (!navigation) return { supported: false };
+    const entry = navigation.currentEntry;
+    return { supported: true, currentEntry: entry && { key: entry.key, id: entry.id, url: entry.url,
+        index: entry.index, sameDocument: entry.sameDocument },
+        transition: navigation.transition && { navigationType: navigation.transition.navigationType,
+            from: navigation.transition.from?.url } };
+}
+
+// Diagnostic forwarding only: preserve receiver, arguments, return values and
+// exceptions. Native browser traversal does not call these JavaScript methods.
+function observeHistoryCalls(debug: Diagnostic) {
+    for (const method of ['go', 'back', 'forward', 'pushState', 'replaceState'] as const) {
+        const original = history[method];
+        const forwarded = function (this: History, ...args: any[]) {
+            debugNavigationLifecycle('HISTORY_CALL', { method, args, stack: new Error().stack });
+            try { return Reflect.apply(original, this, args); } catch (error) {
+                debugNavigationLifecycle('HISTORY_CALL_ERROR', { method, message: String(error) });
+                throw error;
+            }
+        };
+        try {
+            if (!Reflect.set(history, method, forwarded)) throw new Error('History method is read-only');
+            debug.cleanup.push(() => { if (history[method] === forwarded) Reflect.set(history, method, original); });
+        } catch (error) {
+            debugNavigationLifecycle('HISTORY_METHOD_UNOBSERVABLE', { method, message: String(error) });
+        }
+    }
+}
+
 export function navigationLifecycleSnapshot(): Data | null {
     const debug = window.__FILMEE_NAV_LIFECYCLE__;
     if (!debug?.enabled) return null;
     const meta = read<Data>(META_KEY, {});
     return { bootId: debug.bootId, bootTime: debug.bootTime, build: debug.build, href: location.href,
         pathname: location.pathname, historyLength: history.length, historyState: safeState(history.state),
+        timeOrigin: performance.timeOrigin, userAgent: navigator.userAgent, referrer: document.referrer,
+        topLevelDocument: window === window.top, browserNavigation: browserNavigationState(),
         scrollY: window.scrollY, scrollRestoration: history.scrollRestoration, documentScrollTop: document.scrollingElement?.scrollTop,
         reviewScrollTop: document.querySelector('.review-route-scroll')?.scrollTop ?? null,
         visibilityState: document.visibilityState, navigation: navigationTiming(),
@@ -255,7 +293,7 @@ export function initializeNavigationLifecycle() {
     if (window.__FILMEE_NAV_LIFECYCLE__) return window.__FILMEE_NAV_LIFECYCLE__;
     const option = new URLSearchParams(location.search).get('navDebug');
     if (option === '1' || option === '0') write(ENABLED_KEY, option === '1');
-    const preview = isPwaAutoReloadSuppressed();
+    const preview = isNavigationDebugPreview();
     const enabled = read<boolean>(ENABLED_KEY, preview);
     const debug: Diagnostic = { bootId: `${Date.now()}-${Math.random().toString(36).slice(2)}`, bootTime: Date.now(),
         build: typeof __FILMEE_NAV_DEBUG_BUILD__ === 'undefined' ? 'local' : __FILMEE_NAV_DEBUG_BUILD__,
@@ -266,6 +304,7 @@ export function initializeNavigationLifecycle() {
         target.addEventListener(type, listener); debug.cleanup.push(() => target.removeEventListener(type, listener));
     };
     debugNavigationLifecycle('APP_BOOT', { readyState: document.readyState, beforeunloadProbe: false });
+    observeHistoryCalls(debug);
     listen(window, 'load', () => debugNavigationLifecycle('LOAD'));
     listen(window, 'pageshow', event => { debug.lastPageShow = (event as PageTransitionEvent).persisted;
         debugNavigationLifecycle('PAGESHOW', { persisted: debug.lastPageShow }); });
@@ -274,6 +313,40 @@ export function initializeNavigationLifecycle() {
         setNavigationBeforeUnloadProbe(false); });
     listen(window, 'popstate', event => debugNavigationLifecycle('POPSTATE', { state: (event as PopStateEvent).state, trusted: event.isTrusted }));
     listen(document, 'visibilitychange', () => debugNavigationLifecycle('VISIBILITYCHANGE'));
+    // Observe click outcomes after React has handled them. This listener never
+    // cancels a click, submits a form, intercepts navigation or handles touch.
+    listen(document, 'click', event => {
+        const target = event.target instanceof Element ? event.target.closest('a, button') : null;
+        if (!target) return;
+        const label = target.getAttribute('aria-label') ?? target.textContent?.trim().slice(0, 100);
+        if (target.tagName !== 'A' && label !== 'Go back') return;
+        const href = target instanceof HTMLAnchorElement ? target.href : null;
+        queueMicrotask(() => debugNavigationLifecycle('NAVIGATION_CLICK', { href, label,
+            defaultPrevented: event.defaultPrevented, trusted: event.isTrusted }));
+    });
+    listen(document, 'submit', event => {
+        const form = event.target instanceof HTMLFormElement ? event.target : null;
+        queueMicrotask(() => debugNavigationLifecycle('FORM_SUBMIT', { action: form?.action, method: form?.method,
+            defaultPrevented: event.defaultPrevented, trusted: event.isTrusted }));
+    });
+    listen(window, 'error', event => debugNavigationLifecycle('JS_ERROR', { message: (event as ErrorEvent).message,
+        file: (event as ErrorEvent).filename, stack: (event as ErrorEvent).error?.stack }));
+    listen(window, 'unhandledrejection', event => debugNavigationLifecycle('UNHANDLED_REJECTION', {
+        message: String((event as PromiseRejectionEvent).reason), stack: (event as PromiseRejectionEvent).reason?.stack }));
+    const navigation = (window as any).navigation;
+    if (navigation) {
+        listen(navigation, 'navigate', event => {
+            const action = event as any;
+            debugNavigationLifecycle('BROWSER_NAVIGATE', { navigationType: action.navigationType,
+                destination: { url: action.destination?.url, key: action.destination?.key, index: action.destination?.index,
+                    sameDocument: action.destination?.sameDocument }, userInitiated: action.userInitiated,
+                hashChange: action.hashChange, canIntercept: action.canIntercept, downloadRequest: action.downloadRequest });
+        });
+        listen(navigation, 'currententrychange', event => debugNavigationLifecycle('BROWSER_ENTRY_CHANGE', {
+            navigationType: (event as any).navigationType, from: (event as any).from?.url }));
+        listen(navigation, 'navigateerror', event => debugNavigationLifecycle('BROWSER_NAVIGATE_ERROR', {
+            message: (event as ErrorEvent).message }));
+    } else debugNavigationLifecycle('BROWSER_NAVIGATION_API_UNAVAILABLE');
     listen(window, 'filmee:pwa-event', event => debugNavigationLifecycle('PWA_EVENT', (event as CustomEvent).detail));
     if (navigator.serviceWorker) {
         listen(navigator.serviceWorker, 'controllerchange', () => debugNavigationLifecycle('SW_CONTROLLERCHANGE', { controller: workerState(navigator.serviceWorker.controller) }));

@@ -410,25 +410,58 @@ test('lifecycle COPY TRACE and CLEAR TRACE work in the complete app', async ({ p
     expect(after.events.map((event: any) => event.event)).toEqual(['TRACE_CLEARED']);
 });
 
-test('diagnostic PWA callback is blocked and its trace survives a real document reload', async ({ page }) => {
+test('diagnostic PWA callback preserves the restored reload behavior and records its source', async ({ page }) => {
     await loadApp(page, false);
     const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
     await page.evaluate(async () => {
         const modulePath = '/utils/navigationLifecycle.ts';
         const diagnostic = await import(modulePath);
-        diagnostic.handlePwaAutomaticReload(); // Trigger the real callback; worker activation itself is not simulated evidence.
+        const button = document.createElement('button');
+        button.textContent = 'Test original PWA callback';
+        Object.assign(button.style, { position: 'fixed', top: '80px', left: '20px', zIndex: '2147483647' });
+        button.addEventListener('click', diagnostic.handlePwaAutomaticReload);
+        document.body.append(button);
     });
-    expect(await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId)).toBe(boot);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('filmee-nav-debug')!)
-        .some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED' && event.bootId === (window as any).__FILMEE_NAV_LIFECYCLE__.bootId))).toBe(true);
-    await page.reload(); // Browser-initiated reload, not the blocked PWA callback.
+    // Trigger the actual callback through a test-only control. This verifies
+    // the restored callback, not whether a physical iPhone worker activates.
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Test original PWA callback' }).click()]);
     await expect(page.locator('[data-feed-card]')).toHaveCount(20);
     const after = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
         events: JSON.parse(localStorage.getItem('filmee-nav-debug')!), type: performance.getEntriesByType('navigation')[0].type }));
     expect(after.boot).not.toBe(boot);
     expect(after.type).toBe('reload');
     expect(after.events.filter((event: any) => event.event === 'APP_BOOT')).toHaveLength(2);
-    expect(after.events.some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED' && event.bootId === boot)).toBe(true);
+    expect(after.events.some((event: any) => event.event === 'PWA_AUTO_RELOAD_REQUEST' && event.bootId === boot)).toBe(true);
+    expect(after.events.some((event: any) => event.event === 'LOCATION_RELOAD' && event.bootId === boot
+        && event.data.source === 'vite-pwa:onNeedReload')).toBe(true);
+    expect(after.events.some((event: any) => event.event === 'PWA_RELOAD_ATTEMPT_BLOCKED')).toBe(false);
     expect(after.events.some((event: any) => event.event === 'PAGEHIDE' && event.bootId === boot)).toBe(true);
     expect(after.events.some((event: any) => event.event === 'BEFOREUNLOAD')).toBe(false); // Baseline does not add this probe.
+});
+
+test('lifecycle diagnostics identify a committed app swipe without changing Back or feed memory', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium');
+    await loadApp(page, false);
+    const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+    await post.getByRole('button', { name: 'Show more', exact: true }).click();
+    await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
+    const boot = await page.evaluate(() => (window as any).__FILMEE_NAV_LIFECYCLE__.bootId);
+    await page.touchscreen.tap(120, 400);
+    const layer = page.locator('[data-review-route-layer]');
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    const input = await page.context().newCDPSession(page);
+    const point = (x: number, y: number) => [{ x, y, id: 1, force: 1, radiusX: 20, radiusY: 16 }];
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(150, 550) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(230, 554) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(425, 558) });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(layer).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(2000);
+    const trace = await page.evaluate(() => ({ boot: (window as any).__FILMEE_NAV_LIFECYCLE__.bootId,
+        events: JSON.parse(localStorage.getItem('filmee-nav-debug')!) }));
+    expect(trace.boot).toBe(boot);
+    expect(trace.events.some((event: any) => event.event === 'REVIEW_SWIPE_COMMIT' && event.data.startX === 150)).toBe(true);
+    expect(trace.events.filter((event: any) => event.event === 'HISTORY_CALL' && event.data.method === 'go'
+        && event.data.args[0] === -1)).toHaveLength(1);
+    expect(trace.events.some((event: any) => event.event === 'PWA_AUTO_RELOAD_REQUEST')).toBe(false);
 });

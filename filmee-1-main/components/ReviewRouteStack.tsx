@@ -202,6 +202,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             recordScrollDiagnostic('REVIEW_GESTURE_RELEASE', { distance, velocity, progress: progress.get(),
                 committed: progress.get() < 0.65 || (distance > 35 && velocity > 500) });
             if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
+                debugNavigationLifecycle('REVIEW_SWIPE_COMMIT', { startX: initial.x, startY: initial.y,
+                    distance, velocity, layerKey: layer.location.key });
                 gesture.current = null;
                 releaseVelocity.current = -velocity / window.innerWidth;
                 close();
