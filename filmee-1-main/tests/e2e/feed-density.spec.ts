@@ -7,29 +7,20 @@ test.beforeEach(async ({ page }) => {
         : route.abort());
 });
 
-test('FILMEE Now stays compact, previews the next title, and snaps horizontally', async ({ page }) => {
+test('Home film strip stays compact and advances without moving the community feed', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/tests/e2e/fixtures/feed.html', { waitUntil: 'domcontentloaded' });
-
-    const cards = page.locator('.home-now-card');
-    await expect(cards).toHaveCount(6);
-    const first = (await cards.nth(0).boundingBox())!;
-    const second = (await cards.nth(1).boundingBox())!;
-    const visibleCardCount = (393 - first.x) / first.width;
-    expect(visibleCardCount).toBeGreaterThanOrEqual(1.15);
-    expect(visibleCardCount).toBeLessThanOrEqual(1.35);
-    expect(first.height).toBeLessThanOrEqual(176);
-    expect(second.x).toBeLessThan(393);
-
-    const communityHeading = (await page.getByRole('heading', { name: 'From your community' }).boundingBox())!;
-    expect(communityHeading.y).toBeLessThan(360);
-
-    const track = page.locator('.home-now-track');
-    await track.evaluate(element => {
-        const nextCard = element.children[1] as HTMLElement;
-        element.scrollTo({ left: nextCard.offsetLeft - 20, behavior: 'instant' });
-    });
-    await expect.poll(async () => Math.round((await cards.nth(1).boundingBox())!.x)).toBe(20);
+    const carousel = page.getByRole('region', { name: 'Trending movies' });
+    await expect(carousel).toBeVisible();
+    expect((await carousel.boundingBox())!.height).toBe(88);
+    const heading = page.getByRole('heading', { name: 'From your community' });
+    const before = (await heading.boundingBox())!.y;
+    expect(before).toBeLessThan(240);
+    await carousel.getByRole('button', { name: 'Open Inception' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(carousel.getByRole('button', { name: 'Open Interstellar' })).toBeVisible();
+    expect((await heading.boundingBox())!.y).toBeCloseTo(before, 0);
 });
 
 for (const width of [360, 375, 390, 393, 430]) {
