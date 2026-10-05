@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Download, MoreVertical, RefreshCw, Share2, ShieldAlert, Smartphone, ToggleRight, X } from 'lucide-react';
+import { Compass, Download, MoreVertical, RefreshCw, Share2, ShieldAlert, Smartphone, ToggleRight } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from './AuthProvider';
@@ -63,7 +63,6 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const installIssue = useMemo(getInstallIssue, []);
 
     const {
-        offlineReady: [offlineReady, setOfflineReady],
         needRefresh: [needRefresh, setNeedRefresh],
         updateServiceWorker,
     } = useRegisterSW({
@@ -369,17 +368,6 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                 </aside>
             )}
 
-            {offlineReady && user && !needRefresh && (
-                <aside className="pwa-ready-toast" role="status" aria-live="polite">
-                    <Download className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 text-sm font-semibold">
-                        Filmee can open offline. Saved Home activity remains available; live updates need a connection.
-                    </span>
-                    <button type="button" onClick={() => setOfflineReady(false)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Dismiss message">
-                        <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                </aside>
-            )}
         </PwaContext.Provider>
     );
 }
