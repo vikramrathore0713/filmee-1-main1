@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ImageOff, RotateCcw } from "lucide-react";
+import { ImageWithFallback } from './ImageWithFallback';
 
 export interface CarouselMovie {
     id: string | number;
@@ -324,6 +325,7 @@ export function LiquidCarousel({
                             .filter((source): source is string => Boolean(source)),
                     ));
                     const posterSource = posterCandidates[posterAttempts[movieKey] ?? 0];
+                    const backdropSource = movie.backdrop || movie.image || posterSource;
                     const compactDate = getCompactDate(movie.releaseDate);
                     const releaseMeta = movie.isUpcoming ? compactDate : movie.year ? String(movie.year) : compactDate;
                     const score = movie.isUpcoming ? null : getMovieScore(movie.rating);
@@ -347,11 +349,20 @@ export function LiquidCarousel({
                             onBlur={() => setIsMovieFocused(false)}
                             whileTap={{ scale: 0.99 }}
                         >
-                            <span
-                                className="filmstrip-reflection"
-                                aria-hidden="true"
-                                style={isActive && posterSource ? { backgroundImage: `url(${JSON.stringify(posterSource)})` } : undefined}
-                            />
+                            {isActive && backdropSource && (
+                                <span className="filmstrip-backdrop" aria-hidden="true">
+                                    <ImageWithFallback
+                                        src={backdropSource}
+                                        fallbackSrc={posterSource !== backdropSource ? posterSource : undefined}
+                                        alt=""
+                                        fallbackIcon="film"
+                                        className="filmstrip-backdrop-image"
+                                        sizes="(min-width: 1024px) 384px, 100vw"
+                                        loading="eager"
+                                        draggable={false}
+                                    />
+                                </span>
+                            )}
                             <FilmSprocketRail edge="top" />
                             <FilmSprocketRail edge="bottom" />
 

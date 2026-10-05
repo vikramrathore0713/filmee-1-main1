@@ -52,6 +52,35 @@ for (const theme of ['dark', 'light']) {
     });
 }
 
+test('backdrops stay faint, prefer landscape artwork, and fall back to other aspect ratios', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const theme of ['dark', 'light']) {
+        await page.goto(`/tests/e2e/fixtures/home-now-compact.html?theme=${theme}`);
+        const carousel = page.getByRole('region', { name: 'Trending movies' });
+        const background = carousel.locator('.filmstrip-backdrop');
+        const image = () => background.locator('img');
+        await expect(background).toHaveCount(1);
+        await expect(background).toHaveCSS('opacity', theme === 'light' ? '0.045' : '0.08');
+        await expect(background).toHaveCSS('pointer-events', 'none');
+        await expect(image()).toHaveCSS('object-fit', 'cover');
+        await expect.poll(() => image().evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(16 / 9, 3);
+        await carousel.getByRole('button', { name: 'Open Drishyam: The Conclusion' }).focus();
+        await page.keyboard.press('ArrowRight');
+        // No landscape artwork: use the portrait without stretching it.
+        await expect.poll(() => image().evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(2 / 3, 3);
+        await page.keyboard.press('ArrowRight');
+        await expect(background).toHaveCount(0);
+        await page.keyboard.press('ArrowRight');
+        // A broken landscape URL also recovers to the available poster.
+        await expect.poll(() => image().evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(112);
+        await page.keyboard.press('ArrowRight');
+        await expect(background.locator('div.filmstrip-backdrop-image')).toBeAttached();
+        await expect(background.locator('svg')).not.toBeVisible();
+        await expect(carousel.getByRole('button', { name: 'Open Missing artwork' })).toBeVisible();
+    }
+});
+
 test('film strip supports real touch swipes without opening the dragged film', async ({ page, browserName, isMobile }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
     await page.emulateMedia({ reducedMotion: 'reduce' });
