@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { downloadScrollDiagnostics, recordScrollDiagnostic, recordScrollDiagnosticState, scrollDiagnosticIdentity, scrollDiagnosticsEnabled, trackScrollDiagnosticElement } from '../utils/scrollDiagnostics';
 
 export function useScrollDiagnosticState(component: string, readState: () => Record<string, unknown>) {
@@ -29,4 +30,16 @@ export function ScrollDiagnosticTools() {
     return <button type="button" onClick={downloadScrollDiagnostics} style={{position: 'fixed', right: 8, bottom: 'calc(env(safe-area-inset-bottom) + 76px)',
         zIndex: 1200, background: '#fff', color: '#111', border: '1px solid #777', borderRadius: 4, padding: '4px 8px', fontSize: 12}}
         aria-label="Download scroll diagnostic trace">Save scroll trace</button>;
+}
+
+function ObservedRouter() {
+    const location = useLocation();
+    const navigationType = useNavigationType();
+    useScrollDiagnosticState('ReactRouter', () => ({ pathname: location.pathname, search: location.search,
+        key: location.key, navigationType }));
+    return null;
+}
+
+export function ScrollDiagnosticRouter() {
+    return scrollDiagnosticsEnabled ? <ObservedRouter /> : null;
 }

@@ -72,6 +72,27 @@ describe('primary navigation density', () => {
         expect(screen.getByLabelText('Current path')).toHaveTextContent('/home');
     });
 
+    it('uses one history slot for root tabs, retaining legitimate detail Back', () => {
+        render(<MemoryRouter initialEntries={['/movie/42', '/home']} initialIndex={1}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
+        for (const tab of ['Popular', 'Notifications', 'Profile', 'Home']) fireEvent.click(screen.getByRole('button', { name: tab, exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/movie/42');
+    });
+
+    it('pushes the Create action so Back returns to its originating tab', () => {
+        render(<MemoryRouter initialEntries={['/popular']}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
+        fireEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/popular');
+    });
+
+    it('keeps a public profile as a detail even when the Profile root tab is selected', () => {
+        render(<MemoryRouter initialEntries={['/profile/another-member']}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
+        fireEvent.click(screen.getByRole('button', { name: 'Profile', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
+        expect(screen.getByLabelText('Current path')).toHaveTextContent('/profile/another-member');
+    });
+
     it.each(['/home', '/'])('treats active Home at %s as a no-op, preserving its history entry and scroll', (path) => {
         render(<MemoryRouter initialEntries={['/popular', path]} initialIndex={1}><LiquidNavigation /><CurrentPath /></MemoryRouter>);
         const key = screen.getByLabelText('Entry key').textContent;

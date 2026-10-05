@@ -26,9 +26,9 @@ async function remember(page: Page) {
     await page.getByRole('textbox', {name: 'Post draft'}).fill('My unfinished thoughts');
     await page.evaluate(() => { const win = window as any; win.__instance = document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance'); win.__feed = document.querySelector('[data-test-feed]'); win.__image = document.querySelector('[alt="Retained poster"]'); win.__nav = document.querySelector('nav[aria-label="Primary navigation"]'); window.dispatchEvent(new WheelEvent('wheel')); window.scrollTo({top: 850, behavior: 'instant'}); });
 }
-async function restored(page: Page) {
+async function restored(page: Page, pixelTolerance = 0) {
     await settled(page, '/home');
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(850);
+    await expect.poll(() => page.evaluate(() => Math.abs(scrollY - 850))).toBeLessThanOrEqual(pixelTolerance);
     await expect(page.getByRole('textbox', {name:'Post draft'})).toHaveValue('My unfinished thoughts');
     expect(await page.evaluate(() => { const win = window as any; return {feed: win.__feed === document.querySelector('[data-test-feed]'), image: win.__image === document.querySelector('[alt="Retained poster"]'), nav: win.__nav === document.querySelector('nav[aria-label="Primary navigation"]'), instance: document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance') === win.__instance}; })).toEqual({feed:true,image:true,nav:true,instance:true});
 }
@@ -38,6 +38,7 @@ test('cold destination keeps Home painted; primary tabs retain DOM, filters, dra
     const prepared = new Promise<void>(resolve => { release = resolve; });
     await page.route('**/fluid-destination.tsx*', async route => { await prepared; await route.continue(); });
     await setup(page); await remember(page);
+    const historyLength = await page.evaluate(() => history.length);
     await page.getByRole('button', {name:'Popular',exact:true}).click();
     await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','preparing');
     await expect(page.locator('[data-test-feed]')).toBeVisible();
@@ -50,7 +51,8 @@ test('cold destination keeps Home painted; primary tabs retain DOM, filters, dra
     await page.getByRole('button',{name:'Popular',exact:true}).click(); await settled(page,'/popular');
     await expect(page.getByRole('button',{name:'Tab: Series'})).toBeVisible();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(630);
-    await page.goBack(); await restored(page);
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+    await page.getByRole('button',{name:'Home',exact:true}).click(); await restored(page);
 });
 
 test('cached primary tabs switch in one paint without fixed layers, scroll or shell jumps', async ({page}) => {
@@ -259,7 +261,8 @@ test('Back during a cold route preparation leaves the original screen and scroll
     const loaded = new Promise<void>(resolve => {release=resolve;});
     await page.route('**/fluid-destination.tsx*', async route => {await loaded; await route.continue();});
     await setup(page); await remember(page);
-    await page.getByRole('button',{name:'Popular',exact:true}).click();
+    // Content links push, while root-tab selection intentionally replaces.
+    await page.getByRole('button',{name:'Explore Popular',exact:true}).click();
     await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','preparing');
     await page.goBack(); release(); await restored(page);
 });
@@ -297,9 +300,11 @@ test('a hidden route closes its portaled dropdown while keeping the chosen langu
     await page.getByRole('menuitem',{name:'Hindi',exact:true}).click();
     await page.getByRole('button',{name:'Movies language: Hindi'}).click();
     await expect(page.getByRole('menu')).toBeVisible();
-    await page.goBack(); await restored(page);
+    // Closing the native menu can round scroll by one CSS pixel at a fractional
+    // mobile device scale. Still verify DOM and all retained state below.
+    await page.getByRole('button',{name:'Home',exact:true}).click(); await restored(page, 1);
     await expect(page.getByRole('menu')).toHaveCount(0);
-    await page.goForward(); await settled(page,'/popular');
+    await page.getByRole('button',{name:'Popular',exact:true}).click(); await settled(page,'/popular');
     await expect(page.getByRole('button',{name:'Movies language: Hindi'})).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
 });

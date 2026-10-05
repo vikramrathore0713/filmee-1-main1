@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mockDb } from "../mockDb";
 import { Bell, CirclePlus, CircleUserRound, Clapperboard, House, type LucideProps } from "lucide-react";
+import { navigatePrimaryTab } from '../utils/primaryNavigation';
 
 interface NavIconProps extends LucideProps {
     active?: boolean;
@@ -61,11 +62,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     ], [unreadCount]);
 
     const handleNavigation = (item: NavigationItem) => {
-        const isOnHome = location.pathname === "/home" || location.pathname === "/";
-
-        if (location.pathname === item.path || (item.path === "/home" && isOnHome)) return;
-
-        navigate(item.path);
+        navigatePrimaryTab(navigate, location.pathname, item.path);
     };
 
     return (

@@ -65,11 +65,13 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             positions.current.set(current.location.key, current.scroll);
         }
         const target = state.entries.find(entry => entry.id === location.pathname);
-        const scroll = (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
+        const samePage = state.active === location.pathname;
+        const sameUrl = samePage && current.location.search === location.search && current.location.hash === location.hash;
+        const scroll = sameUrl ? current.scroll : (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
         const incoming: Entry = { id: location.pathname, location, type, node: outlet, scroll };
-        const samePage = state.active === incoming.id;
         const back = type === 'POP' && history.current.includes(incoming.id);
         if (type === 'PUSH' && !samePage && history.current[history.current.length - 1] !== incoming.id) history.current.push(incoming.id);
+        else if (type === 'REPLACE') history.current[history.current.length - 1] = incoming.id;
         else if (back) history.current = history.current.slice(0, history.current.lastIndexOf(incoming.id) + 1);
         const entries = [...state.entries.filter(entry => entry.id !== incoming.id), incoming];
         // Keep primary screens plus a small recent detail stack, never every title visited.

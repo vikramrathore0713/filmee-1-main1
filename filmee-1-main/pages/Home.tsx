@@ -421,8 +421,10 @@ export default function Home() {
     const handleNotificationNavigation = async () => {
       const state = location.state as { openPostId?: string; openPostType?: 'dialog' | 'review' } | null;
       if (state?.openPostId) {
-        // Clear state to prevent reopening on refresh
-        window.history.replaceState({}, document.title);
+        // Consume only this intent. Router keys/indexes and modal metadata are
+        // required by Back navigation and must survive a notification open.
+        const { openPostId: _id, openPostType: _type, ...remaining } = window.history.state?.usr ?? {};
+        window.history.replaceState({ ...window.history.state, usr: remaining }, document.title);
 
         if (state.openPostType === 'dialog') {
           const dialog = await mockDb.getDialog(state.openPostId);

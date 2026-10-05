@@ -26,7 +26,39 @@ const tracked = new Map<Element, { role: string; connected: boolean }>();
 let sequence = 0;
 let previousFrame: Detail | undefined;
 const documentId = typeof performance === 'undefined' ? 0 : performance.timeOrigin;
+const bootId = `filmee-${documentId.toString(36)}`;
 const state: Record<string, Detail> = {};
+let reactRoute: Detail | undefined;
+
+// Keep router metadata and intent, without copying full review text or credentials.
+function historyStateForTrace(value: unknown, depth = 0): unknown {
+    if (!value || typeof value !== 'object') return value;
+    if (depth > 5) return '[nested state]';
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+        /password|token|credential|text|avatar/i.test(key) ? '[omitted]'
+            : key === 'review' || key === 'reviewSeed' ? item && typeof item === 'object' ? { id: (item as {id?: string}).id } : item
+                : historyStateForTrace(item, depth + 1)]));
+}
+
+type HistoryEntry = { href: string; pathname: string; key: string; index?: number; modal?: number };
+const historyEntry = (): HistoryEntry => ({ href: location.href, pathname: location.pathname,
+    key: history.state?.key ?? 'default', index: history.state?.idx, modal: history.state?.__filmeeModalLayer });
+const observedHistory: HistoryEntry[] = [];
+let observedHistoryIndex = -1;
+const entryMatches = (a: HistoryEntry, b: HistoryEntry) => a.key === b.key && a.index === b.index && a.modal === b.modal && a.href === b.href;
+let pendingHistoryCall: { method: string; delta?: number; time: number } | undefined;
+
+function recordHistoryWrite(method: string, before: HistoryEntry) {
+    const current = historyEntry();
+    const duplicate = !current.modal && observedHistory.some(entry => !entry.modal && entry.href === current.href);
+    if (method === 'pushState') {
+        observedHistory.splice(observedHistoryIndex + 1);
+        observedHistory.push(current);
+        observedHistoryIndex = observedHistory.length - 1;
+    } else if (observedHistoryIndex >= 0) observedHistory[observedHistoryIndex] = current;
+    recordScrollDiagnostic('HISTORY_ENTRY_WRITE', { method, before, after: current, duplicate,
+        routerMetadataRemoved: before.index !== undefined && current.index === undefined || before.key !== 'default' && current.key === 'default' });
+}
 
 function geometry(node: Element | null) {
     if (!node) return null;
@@ -39,6 +71,7 @@ function snapshot() {
     const rootStyle = getComputedStyle(document.documentElement);
     const bodyStyle = getComputedStyle(document.body);
     return {
+        bootId, href: location.href, historyLength: history.length, historyState: historyStateForTrace(history.state), reactRoute,
         pathname: location.pathname, historyKey: history.state?.key ?? 'default', historyIndex: history.state?.idx,
         windowY: scrollY, documentScroller: geometry(document.scrollingElement), body: geometry(document.body),
         home: geometry(document.querySelector('.filmee-home')), feed: geometry(document.querySelector('.home-stream')),
@@ -69,6 +102,7 @@ export function recordScrollDiagnosticState(instance: string, values: Detail) {
     const changed = Object.keys(values).filter(key => !before || !Object.is(before[key], values[key]));
     if (changed.length) recordScrollDiagnostic('REACT_STATE_COMMIT', { instance, changed, before, after: values });
     state[instance] = values;
+    if (instance.startsWith('ReactRouter:')) reactRoute = values;
 }
 
 export function trackScrollDiagnosticElement(node: HTMLElement, role: string) {
@@ -88,7 +122,7 @@ function targetDetail(target: EventTarget | null) {
 }
 
 export function downloadScrollDiagnostics() {
-    const blob = new Blob([JSON.stringify({ schemaVersion: 1, documentId, userAgent: navigator.userAgent,
+    const blob = new Blob([JSON.stringify({ schemaVersion: 2, documentId, bootId, observedHistory, observedHistoryIndex, userAgent: navigator.userAgent,
         viewport: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio },
         standalone: (navigator as Navigator & {standalone?: boolean}).standalone,
         state, current: snapshot(), entries }, null, 2)], { type: 'application/json' });
@@ -99,12 +133,13 @@ export function downloadScrollDiagnostics() {
 }
 
 if (scrollDiagnosticsEnabled) {
+    observedHistory.push(historyEntry()); observedHistoryIndex = 0;
     try {
         const saved = sessionStorage.getItem(previousKey);
         if (saved) entries.push({ event: 'PREVIOUS_DOCUMENT', trace: JSON.parse(saved) });
     } catch { /* Diagnostics must not change app behavior if storage is unavailable. */ }
     (window as Window & { __FILMEE_SCROLL_DEBUG__?: unknown }).__FILMEE_SCROLL_DEBUG__ = {
-        entries, state, snapshot, download: downloadScrollDiagnostics,
+        entries, state, snapshot, observedHistory, bootId, download: downloadScrollDiagnostics,
         mark: (label: string) => recordScrollDiagnostic('USER_MARK', { label }),
     };
 
@@ -113,16 +148,22 @@ if (scrollDiagnosticsEnabled) {
         const original = owner[key];
         if (typeof original !== 'function') return;
         owner[key] = function (this: unknown, ...args: any[]) {
+            const before = event === 'NAVIGATION_API' ? historyEntry() : undefined;
             const detail: Detail = { target: targetDetail(this as EventTarget), stack: stack() };
             if (event === 'NAVIGATION_API') {
                 detail.method = key;
                 if (key === 'pushState' || key === 'replaceState') {
                     try { detail.destination = new URL(String(args[2] ?? location.pathname), location.origin).pathname; } catch { /* Invalid URLs still reach the native API. */ }
                     detail.key = args[0]?.key;
-                } else detail.delta = args[0];
+                } else {
+                    detail.delta = args[0];
+                    pendingHistoryCall = { method: key, delta: args[0], time: performance.now() };
+                }
             } else detail.arguments = args;
             recordScrollDiagnostic(event, detail);
-            return Reflect.apply(original, this, args);
+            const result = Reflect.apply(original, this, args);
+            if (before && (key === 'pushState' || key === 'replaceState')) recordHistoryWrite(key, before);
+            return result;
         };
     }
     for (const method of ['scrollTo', 'scrollBy', 'scroll']) wrap(window, method, 'WINDOW_SCROLL_API');
@@ -146,7 +187,21 @@ if (scrollDiagnosticsEnabled) {
                 cancelable: event.cancelable, prevented: event.defaultPrevented });
         }, { passive: true });
     }
-    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'wheel', 'focusin', 'popstate', 'resize']) {
+    window.addEventListener('popstate', event => {
+        const before = observedHistory[observedHistoryIndex];
+        const after = historyEntry();
+        const delta = before?.index !== undefined && after.index !== undefined ? after.index - before.index : undefined;
+        const knownIndex = observedHistory.findIndex(entry => entryMatches(entry, after));
+        const observedDelta = knownIndex >= 0 ? knownIndex - observedHistoryIndex : undefined;
+        const movement = delta || observedDelta;
+        const requested = pendingHistoryCall && performance.now() - pendingHistoryCall.time < 1500 ? pendingHistoryCall : undefined;
+        pendingHistoryCall = undefined;
+        if (knownIndex >= 0) observedHistoryIndex = knownIndex;
+        recordScrollDiagnostic('POPSTATE', { before, after, delta, observedDelta,
+            direction: movement === undefined ? 'unknown' : movement < 0 ? 'back' : movement > 0 ? 'forward' : 'same entry',
+            requested, eventState: historyStateForTrace(event.state), trusted: event.isTrusted });
+    }, { capture: true });
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'wheel', 'focusin', 'resize']) {
         window.addEventListener(type, event => recordScrollDiagnostic(type.toUpperCase(), {
             target: targetDetail(event.target),
             ...(event instanceof PointerEvent ? { x: event.clientX, y: event.clientY, pointerType: event.pointerType } : {}),
@@ -155,9 +210,14 @@ if (scrollDiagnosticsEnabled) {
     }
     window.addEventListener('scroll', event => recordScrollDiagnostic('SCROLL_EVENT', { target: targetDetail(event.target) }), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => recordScrollDiagnostic('VISIBILITY', { visibility: document.visibilityState }));
-    window.addEventListener('pagehide', () => {
-        recordScrollDiagnostic('PAGE_HIDE');
+    const saveBeforeLeaving = () => {
         try { sessionStorage.setItem(previousKey, JSON.stringify(entries.filter(entry => entry.event !== 'PREVIOUS_DOCUMENT').slice(-250))); } catch { /* Bounded, local-only diagnostics. */ }
+    };
+    window.addEventListener('beforeunload', () => {
+        recordScrollDiagnostic('BEFORE_UNLOAD'); saveBeforeLeaving();
+    });
+    window.addEventListener('pagehide', event => {
+        recordScrollDiagnostic('PAGE_HIDE', { persisted: event.persisted }); saveBeforeLeaving();
     });
     window.addEventListener('pageshow', event => recordScrollDiagnostic('PAGE_SHOW', { persisted: event.persisted }));
     window.addEventListener('error', event => recordScrollDiagnostic('ERROR', { message: event.message, stack: event.error?.stack }));

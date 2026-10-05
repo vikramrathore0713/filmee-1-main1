@@ -68,6 +68,34 @@ beforeEach(() => {
 afterEach(() => { disposeRouters.splice(0).forEach(dispose => dispose()); });
 
 describe('navigation scroll memory', () => {
+    it('does not rewind a mounted page on same-URL push, replace, or legacy duplicate Back/Forward', async () => {
+        const router = setup();
+        await act(() => router.navigate('/home'));
+        userScroll(2000);
+        vi.mocked(window.scrollTo).mockClear();
+        await act(() => router.navigate(-1));
+        expect(position).toBe(2000);
+        expect(window.scrollTo).not.toHaveBeenCalled();
+        await act(() => router.navigate(1));
+        await act(() => router.navigate('/home', { replace: true, state: { consumed: true } }));
+        await act(() => router.navigate('/home'));
+        expect(position).toBe(2000);
+        expect(window.scrollTo).not.toHaveBeenCalled();
+        await act(() => router.navigate('/popular'));
+        await act(() => router.navigate('/home'));
+        expect(position).toBe(2000);
+    });
+
+    it('still restores a genuinely different query URL on the same path', async () => {
+        const router = setup();
+        userScroll(1400);
+        await act(() => router.navigate('/home?filter=following'));
+        expect(position).toBe(0);
+        userScroll(650);
+        await act(() => router.navigate(-1));
+        expect(position).toBe(1400);
+    });
+
     it('keeps the tenth-post position when a fixed-body share dialog closes', async () => {
         const router = setup();
         userScroll(1840);

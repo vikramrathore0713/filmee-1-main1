@@ -1,25 +1,38 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const account = {
     id: 'scroll-trace-member', username: 'filmfan', displayName: 'Film fan',
     isProfileSetup: true, profileImageUrl: '/filmee-mark.svg', lastHomeOpenedAt: '2026-10-01T00:00:00.000Z',
 };
 
-async function loadApp(page: Page, debug: boolean, standalone = false) {
+async function readingMomentumSettled(layer: Locator) {
+    let lastTop = -1;
+    let stableSamples = 0;
+    await expect.poll(async () => {
+        const top = await layer.locator('.review-route-scroll').evaluate(node => node.scrollTop);
+        stableSamples = top === lastTop ? stableSamples + 1 : 0;
+        lastTop = top;
+        return stableSamples;
+    }, { intervals: [100] }).toBeGreaterThanOrEqual(3);
+}
+
+async function loadApp(page: Page, debug: boolean, standalone = false, signedOut = false) {
     await page.setViewportSize({ width: 440, height: 956 });
-    await page.addInitScript(({ standalone, userId }) => {
+    await page.addInitScript(({ standalone, userId, signedOut }) => {
+        (window as any).__signedIn = !signedOut;
         Object.defineProperty(navigator, 'platform', { configurable: true, value: 'iPhone' });
         Object.defineProperty(navigator, 'standalone', { configurable: true, value: standalone });
         localStorage.setItem(`filmee:pwa-install-help-acknowledged:${userId}`, 'true');
         (window as any).__originalScrollTo = window.scrollTo;
-    }, { standalone, userId: account.id });
+    }, { standalone, userId: account.id, signedOut });
     // Exercise the complete app/router with local account/feed providers only.
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { results: [], total_pages: 1 } }));
     await page.route('**/services/authSessionService.ts*', route => route.fulfill({
         contentType: 'application/javascript', body: `const account = ${JSON.stringify(account)};
-        export const authSessionService = { getCachedUser: () => account, subscribe: callback => {
-            window.__authUpdate = callback; callback(account); return () => {};
+        export const authSessionService = { getCachedUser: () => window.__signedIn ? account : null, subscribe: callback => {
+            window.__authUpdate = user => { window.__signedIn = Boolean(user); callback(user); };
+            callback(window.__signedIn ? account : null); return () => {};
         } };`,
     }));
     await page.route('**/mockDb.ts*', route => route.fulfill({
@@ -43,12 +56,19 @@ async function loadApp(page: Page, debug: boolean, standalone = false) {
             listeners.forEach(callback => callback(reviews));
         };
         export const mockDb = {
-            currentUser: account, getMe: async () => { window.__feedReads.me++; return account; }, updateUser: async () => {},
+            get currentUser() { return window.__signedIn ? account : null; },
+            getMe: async () => { window.__feedReads.me++; return window.__signedIn ? account : null; }, updateUser: async () => {},
+            login: async () => { window.__authUpdate(account); },
             getUserMovies: async () => [], subscribeToNotifications: (_id, callback) => { callback(0); return () => {}; },
             subscribeToUnreadNotificationCount: () => () => {},
-            subscribeToDialogs: callback => { window.__feedReads.dialogs++; callback([]); return () => {}; },
+            subscribeToDialogs: callback => {
+                window.__feedReads.dialogs++; const timer = setTimeout(() => callback([]), 40);
+                return () => clearTimeout(timer);
+            },
             subscribeToReviews: callback => {
-                window.__feedReads.reviews++; listeners.add(callback); callback(reviews); return () => listeners.delete(callback);
+                window.__feedReads.reviews++; listeners.add(callback);
+                const timer = setTimeout(() => callback(reviews), 40);
+                return () => { clearTimeout(timer); listeners.delete(callback); };
             },
             getOlderFeedPage: async () => ({ dialogs: [], reviews: [], hasMoreDialogs: false, hasMoreReviews: false }),
             getBadgeEligibleReviewCounts: async () => ({ filmfan: 30 }),
@@ -59,11 +79,148 @@ async function loadApp(page: Page, debug: boolean, standalone = false) {
         };`,
     }));
     await page.goto(debug ? '/?scrollDebug=1' : '/home');
+    if (signedOut) return;
     await expect(page).toHaveURL(/\/home(?:\?|$)/);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator('.home-now-loading')).toHaveCount(0);
     await expect(page.locator('[data-feed-card]')).toHaveCount(20);
 }
+
+test('browser Back through a legacy duplicate Home retains the expanded review position', async ({ page }) => {
+    await loadApp(page, true);
+    // Older releases created this entry by tapping the Home wordmark. Retain
+    // coverage of that existing history after the wordmark becomes a no-op.
+    await page.evaluate(() => {
+        history.pushState({ ...history.state, key: 'legacy-duplicate-home', idx: history.state.idx + 1 }, '', '/home');
+        window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    });
+    await expect.poll(() => page.evaluate(() => (window as any).__FILMEE_SCROLL_DEBUG__.snapshot().reactRoute?.key)).toBe('legacy-duplicate-home');
+    const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+    await post.getByRole('button', { name: 'Show more', exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+        window.scrollTo({ top: 2000, behavior: 'instant' });
+        (window as any).__historyHomeNode = document.querySelector('.filmee-home');
+        (window as any).__FILMEE_SCROLL_DEBUG__.mark('before browser Back on duplicate Home');
+    });
+    await page.waitForTimeout(350);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await page.waitForTimeout(550);
+    expect(await page.evaluate(() => scrollY)).toBe(2000);
+    expect(await page.evaluate(() => (window as any).__historyHomeNode === document.querySelector('.filmee-home'))).toBe(true);
+    await expect(post.getByRole('button', { name: 'Show less', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    const reset = await page.evaluate(() => {
+        const entries = (window as any).__FILMEE_SCROLL_DEBUG__.entries;
+        const start = entries.findLastIndex((entry: any) => entry.event === 'USER_MARK');
+        return entries.slice(start).filter((entry: any) => entry.event === 'WINDOW_SCROLL_API' || entry.event === 'POSITION_DROP');
+    });
+    expect(reset).toEqual([]);
+});
+
+async function signIn(page: Page) {
+    await loadApp(page, true, false, true);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/login');
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'settled');
+    await page.getByLabel('Email or username').fill('filmfan');
+    await page.getByLabel('Password', { exact: true }).fill('local-test-only');
+    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await expect(page.locator('[data-feed-card]')).toHaveCount(20);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('.home-now-loading')).toHaveCount(0);
+}
+
+test('browser Back after real sign-in keeps the Home shell and reading position', async ({ page }) => {
+    await signIn(page);
+    const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+    await post.getByRole('button', { name: 'Show more', exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+        window.scrollTo({ top: 2000, behavior: 'instant' });
+        (window as any).__historyHomeNode = document.querySelector('.filmee-home');
+        (window as any).__FILMEE_SCROLL_DEBUG__.mark('before browser Back through signed-in landing');
+    });
+    await page.waitForTimeout(350);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await page.waitForTimeout(550);
+    expect(await page.evaluate(() => scrollY)).toBe(2000);
+    expect(await page.evaluate(() => (window as any).__historyHomeNode === document.querySelector('.filmee-home'))).toBe(true);
+    await expect(post.getByRole('button', { name: 'Show less', exact: true })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('repeated browser Back from a full-screen review cannot remount Home through old sign-in history', async ({ page }) => {
+    await signIn(page);
+    const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
+    await post.getByRole('button', { name: 'Show more', exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+        scrollTo({ top: 2000, behavior: 'instant' });
+        const win = window as any;
+        win.__historyHomeNode = document.querySelector('.filmee-home');
+        win.__historyFeedNode = document.querySelector('.home-stream');
+        win.__historyScroller = document.scrollingElement;
+        win.__historyReads = { ...win.__feedReads };
+        win.__historyBootId = win.__FILMEE_SCROLL_DEBUG__.bootId;
+    });
+    await page.waitForTimeout(350);
+    await page.touchscreen.tap(120, 400);
+    await expect(page.locator('[data-review-route-layer]')).toHaveAttribute('data-phase', 'open');
+    await page.evaluate(() => (window as any).__FILMEE_SCROLL_DEBUG__.mark('before repeated browser Back from review'));
+    // A second browser traversal while the review is closing exercises old
+    // landing entries without manufacturing a touch-to-popstate relationship.
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+    await page.waitForTimeout(550);
+    expect(await page.evaluate(() => {
+        const win = window as any;
+        return { top: scrollY, home: win.__historyHomeNode === document.querySelector('.filmee-home'),
+            feed: win.__historyFeedNode === document.querySelector('.home-stream'), scroller: win.__historyScroller === document.scrollingElement,
+            boot: win.__historyBootId === win.__FILMEE_SCROLL_DEBUG__.bootId,
+            reviews: win.__feedReads.reviews === win.__historyReads.reviews, dialogs: win.__feedReads.dialogs === win.__historyReads.dialogs };
+    })).toEqual({ top: 2000, home: true, feed: true, scroller: true, boot: true, reviews: true, dialogs: true });
+    await expect(post.getByRole('button', { name: 'Show less', exact: true })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('active Home logo and tab are no-ops with stable history and scroll', async ({ page }) => {
+    await loadApp(page, true);
+    // A synthetic accessible click keeps the logo on the sticky header from
+    // scrolling the page into view as Playwright's off-screen click can do.
+    await page.evaluate(() => scrollTo({ top: 2000, behavior: 'instant' }));
+    await page.waitForTimeout(350);
+    const before = await page.evaluate(() => ({ key: history.state.key, idx: history.state.idx, length: history.length }));
+    for (let count = 0; count < 3; count++) {
+        await page.getByRole('button', { name: 'Go to Filmee home', exact: true }).evaluate(node => (node as HTMLButtonElement).click());
+        await page.getByRole('button', { name: 'Home', exact: true }).click();
+    }
+    expect(await page.evaluate(() => ({ key: history.state.key, idx: history.state.idx, length: history.length }))).toEqual(before);
+    expect(await page.evaluate(() => scrollY)).toBe(2000);
+});
+
+test('notification intents retain the router key/index and consumed Back does not reopen a review', async ({ page }) => {
+    await loadApp(page, true);
+    const origin = await page.evaluate(() => ({ idx: history.state.idx, key: history.state.key }));
+    await page.evaluate(() => {
+        const state = { ...history.state, idx: history.state.idx + 1, key: 'notification-home-entry',
+            usr: { openPostId: 'trace-review-4', openPostType: 'review', retainedMetadata: 'preserve-this' } };
+        history.pushState(state, '', '/home');
+        window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    });
+    await expect(page.locator('[data-review-route-layer]')).toHaveAttribute('data-phase', 'open');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home(?:\?|$)/);
+    await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+    expect(await page.evaluate(() => history.state)).toMatchObject({ key: 'notification-home-entry', idx: origin.idx + 1, usr: { retainedMetadata: 'preserve-this' } });
+    expect(await page.evaluate(() => history.state.usr.openPostId)).toBeUndefined();
+    await page.waitForTimeout(550);
+    await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+    await page.goBack();
+    expect(await page.evaluate(() => history.state.key)).toBe(origin.key);
+});
 
 test.afterEach(async ({ page }, testInfo) => {
     if (page.isClosed()) return;
@@ -81,6 +238,23 @@ test('scroll diagnostics are inactive for ordinary app visits', async ({ page })
         trace: (window as any).__FILMEE_SCROLL_DEBUG__, wrapped: window.scrollTo !== (window as any).__originalScrollTo,
         markedNodes: document.querySelectorAll('[data-scroll-debug-id]').length,
     }))).toEqual({ trace: undefined, wrapped: false, markedNodes: 0 });
+});
+
+test('history diagnostics distinguish an actual document reload from same-document Back', async ({ page }) => {
+    await loadApp(page, true);
+    const bootId = await page.evaluate(() => (window as any).__FILMEE_SCROLL_DEBUG__.bootId);
+    await page.reload();
+    await expect(page.locator('[data-feed-card]')).toHaveCount(20);
+    const after = await page.evaluate(() => {
+        const debug = (window as any).__FILMEE_SCROLL_DEBUG__;
+        return { bootId: debug.bootId,
+            previous: debug.entries.find((entry: any) => entry.event === 'PREVIOUS_DOCUMENT')?.trace,
+            start: debug.entries.find((entry: any) => entry.event === 'DOCUMENT_START')?.detail };
+    });
+    expect(after.bootId).not.toBe(bootId);
+    expect(after.start.navigationType).toBe('reload');
+    expect(after.previous.some((entry: any) => entry.event === 'BEFORE_UNLOAD' && entry.bootId === bootId)).toBe(true);
+    expect(after.previous.some((entry: any) => entry.event === 'PAGE_HIDE' && entry.bootId === bootId)).toBe(true);
 });
 
 for (const standalone of [false, true]) {
@@ -130,6 +304,9 @@ for (const standalone of [false, true]) {
             await page.setViewportSize({ width: 440, height: 830 });
             await page.setViewportSize({ width: 440, height: 956 });
             await expect(layer).toHaveAttribute('data-phase', 'open');
+            // A tap during native momentum can only stop scrolling, without a
+            // click. Finish the reading gesture before testing modal controls.
+            await readingMomentumSettled(layer);
             if (returnMode === 'back button') {
                 await layer.getByRole('button', { name: 'Share this review', exact: true }).tap();
                 await page.getByRole('button', { name: 'Close share options', exact: true }).tap();
@@ -142,14 +319,7 @@ for (const standalone of [false, true]) {
                 await expect(layer).toHaveAttribute('data-phase', 'open');
             }
             // Let native reading momentum finish before starting a new Back gesture.
-            let lastTop = -1;
-            let stableSamples = 0;
-            await expect.poll(async () => {
-                const top = await layer.locator('.review-route-scroll').evaluate(node => node.scrollTop);
-                stableSamples = top === lastTop ? stableSamples + 1 : 0;
-                lastTop = top;
-                return stableSamples;
-            }, { intervals: [100] }).toBeGreaterThanOrEqual(3);
+            if (returnMode === 'back button') await readingMomentumSettled(layer);
             if (returnMode === 'back button') {
                 await layer.getByRole('button', { name: 'Go back', exact: true }).tap();
             } else {
