@@ -42,13 +42,6 @@
   min-height: 100%;
 }
 
-.review-back-edge {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 22px;
-  touch-action: none;
-}
-
 [data-review-background="true"] {
   pointer-events: none;
   will-change: transform;

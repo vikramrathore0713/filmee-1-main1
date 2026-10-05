@@ -1,3 +1,5 @@
+import { recordScrollDiagnostic } from './scrollDiagnostics';
+
 interface ScrollRestoreOptions {
     /** A native Back gesture can finish its viewport cleanup after any fixed timer. */
     untilInteraction?: boolean;
@@ -5,6 +7,7 @@ interface ScrollRestoreOptions {
 
 /** Browser gesture/focus cleanup may restore its own scroll after React's POP. */
 export function restoreNavigationScroll(top: number, { untilInteraction = false }: ScrollRestoreOptions = {}) {
+    recordScrollDiagnostic('RESTORE_GUARD_START', () => ({ top, untilInteraction, stack: new Error().stack }));
     const url = window.location.href;
     const key = window.history.state?.key;
     let cancelled = false;
@@ -13,6 +16,7 @@ export function restoreNavigationScroll(top: number, { untilInteraction = false 
     let nextFrame = 0;
     const cancel = () => {
         if (cancelled) return;
+        recordScrollDiagnostic('RESTORE_GUARD_STOP', () => ({ top, stack: new Error().stack }));
         cancelled = true;
         clearTimeout(timeout);
         cancelAnimationFrame(frame);
@@ -31,6 +35,7 @@ export function restoreNavigationScroll(top: number, { untilInteraction = false 
         if (cancelled) return;
         if (url !== window.location.href || key !== window.history.state?.key) { cancel(); return; }
         if (Math.abs(window.scrollY - top) <= 1) return;
+        recordScrollDiagnostic('RESTORE_GUARD_SCROLL', { top });
         window.scrollTo({ top, left: 0, behavior: 'instant' });
     };
     // A new vertical scroll wins over restoration. Finishing a horizontal Back
@@ -49,8 +54,8 @@ export function restoreNavigationScroll(top: number, { untilInteraction = false 
             || (!editable && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)))) cancel();
     };
     // Mouse/scrollbar intent and a newly committed tap may intentionally move
-    // the feed (for example, tapping Home again). Touch-down alone can still be
-    // horizontal; wait for vertical movement or its confirmed click.
+    // the feed. Touch-down alone can still be horizontal; wait for vertical
+    // movement or its confirmed click.
     const pointerdown = (event: PointerEvent) => { if (event.pointerType !== 'touch') cancel(); };
     window.addEventListener('wheel', cancel, { passive: true });
     window.addEventListener('touchstart', start, { passive: true });

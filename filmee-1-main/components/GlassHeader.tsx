@@ -1,10 +1,11 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Logo } from "./Logo";
 import { Input } from "./ui";
 import { CloseIcon, PersonIcon, PosterIcon, SearchIcon } from "./CustomIcons";
 import { TMDB_IMAGE_BASE } from "../mockDb";
 import { User } from "../types";
+import { navigatePrimaryTab } from '../utils/primaryNavigation';
 
 interface GlassHeaderProps {
     searchQuery?: string;
@@ -40,6 +41,7 @@ export function GlassHeader({
     pageTitle,
 }: GlassHeaderProps) {
     const navigate = useNavigate();
+    const location = useLocation();
     const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
     const [isSearchOpen, setIsSearchOpen] = React.useState(searchPresentation === "inline");
     const searchRegionRef = React.useRef<HTMLDivElement>(null);
@@ -132,7 +134,7 @@ export function GlassHeader({
             <div className={`mx-auto flex min-h-14 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-6 lg:min-h-16 ${pageTitle ? 'relative' : ''} ${compact ? 'max-w-[74rem] lg:px-8' : 'max-w-6xl lg:px-8'}`}>
                 <button
                     type="button"
-                    onClick={() => navigate("/home")}
+                    onClick={() => navigatePrimaryTab(navigate, location.pathname, '/home')}
                     className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[8px] px-1 text-inherit transition-[opacity,transform] duration-150 hover:opacity-75 active:scale-[0.96]"
                     aria-label="Go to Filmee home"
                 >

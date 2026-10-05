@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform } from 'framer-motion';
 import { REVIEW_PARALLAX } from '../utils/reviewMotion';
 import { useReviewNavigation } from './ReviewNavigation';
+import { ScrollDiagnosticTools, useScrollDiagnosticState } from './ScrollDiagnostics';
 import { useLocation } from 'react-router-dom';
 import { BottomNavigation } from './BottomNavigation';
 import { mockDb } from '../mockDb';
@@ -91,6 +92,8 @@ export const Layout = () => {
     const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
     const isStandalone = isStandaloneDisplayMode();
+    useScrollDiagnosticState('Layout', () => ({ accountKey: user?.id ?? 'guest', path: location.pathname,
+        routerKey: location.key, reviewActive: reviewNavigation?.active, showNavigation, isOnline }));
 
     useEffect(() => {
         const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -187,6 +190,7 @@ export const Layout = () => {
                 Skip to content
             </a>
             <RouteAccessibility />
+            <ScrollDiagnosticTools />
             <motion.div
                 style={reviewNavigation?.active ? { x: reviewBackgroundX } : undefined}
                 data-review-background={reviewNavigation?.active ? "true" : "false"}

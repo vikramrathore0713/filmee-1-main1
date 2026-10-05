@@ -9,6 +9,7 @@ import { navigateBackOrHome } from '../utils/navigation';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { getOriginalPostForAction } from '../utils/postOwnership';
 import { withDeadline } from '../utils/asyncRequest';
+import { useScrollDiagnosticState } from '../components/ScrollDiagnostics';
 
 type LoadState = 'loading' | 'ready' | 'unavailable';
 
@@ -45,6 +46,8 @@ export default function ReviewDetailPage({ requestedReviewId, initialReview, onB
     const [review, setReview] = useState<Review | null>(seed);
     const [loadState, setLoadState] = useState<LoadState>(seed ? 'ready' : 'loading');
     const [retryKey, setRetryKey] = useState(0);
+    useScrollDiagnosticState('ReviewDetailPage', () => ({ reviewId, detailKey: reviewId, loadedReviewId: review?.id,
+        seeded: Boolean(seed), loadState, retryKey, routeKey: location.key, routePath: location.pathname }));
 
     const handleBack = () => {
         if (onBack) { onBack(); return; }

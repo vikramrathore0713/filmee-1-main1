@@ -164,6 +164,92 @@ test('inside-review vertical reading and short cancelled swipes preserve their s
     await checkRestored(page);
 });
 
+test('fast vertical reading with an initially diagonal thumb movement never navigates', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await page.setViewportSize({ width: 440, height: 956 });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+    await setup(page, 'dark', 'home', 6, true, true);
+    const card = page.locator('[data-feed-card]').nth(3);
+    const text = card.getByText('A quiet story with a final scene that stays with you.', { exact: false });
+    await text.scrollIntoViewIfNeeded();
+    const homeTop = await page.evaluate(() => scrollY);
+    await text.tap();
+    const layer = page.locator('[data-review-route-layer]');
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    const reviewKey = await page.evaluate(() => history.state.key);
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__gestureLog = [];
+        win.__readingReview = document.querySelector('.review-detail-article');
+        const go = history.go.bind(history);
+        history.go = delta => { win.__gestureLog.push({ type: 'history.go', delta }); go(delta); };
+        const scrollTo = window.scrollTo.bind(window);
+        window.scrollTo = ((...args: any[]) => {
+            win.__gestureLog.push({ type: 'scrollTo', args, path: location.pathname });
+            (scrollTo as any)(...args);
+        }) as typeof window.scrollTo;
+        let start = { x: 0, y: 0 };
+        window.addEventListener('touchstart', event => {
+            start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+            win.__gestureLog.push({ type: 'start', ...start, path: location.pathname, scroll: scrollY });
+        });
+        window.addEventListener('touchmove', event => {
+            win.__gestureLog.push({ type: 'move', dx: event.touches[0].clientX - start.x,
+                dy: event.touches[0].clientY - start.y, prevented: event.defaultPrevented,
+                phase: document.querySelector('[data-review-route-layer]')?.getAttribute('data-phase') });
+        });
+        window.addEventListener('touchend', () => win.__gestureLog.push({ type: 'end', path: location.pathname, scroll: scrollY }));
+    });
+    const input = await page.context().newCDPSession(page);
+    const points = (x: number, y: number) => [{ x, y, id: 1, force: 1, radiusX: 20, radiusY: 16 }];
+    // The first small thumb movement is ambiguous, not a deliberate horizontal
+    // swipe. Subsequent movement is a fast, predominantly vertical reading fling.
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(150, 600) });
+    for (const [x, y] of [[168, 584], [210, 450], [252, 330]]) {
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(x, y) });
+    }
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(450);
+    const evidence = await page.evaluate(() => ({
+        log: (window as any).__gestureLog, path: location.pathname, key: history.state.key, homeTop: scrollY,
+        feedMounts: (window as any).__feedMounts, feedUnmounts: (window as any).__feedUnmounts,
+        sameReview: (window as any).__readingReview === document.querySelector('.review-detail-article'),
+    }));
+    await test.info().attach('vertical-gesture.json', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
+    expect(evidence.path, JSON.stringify(evidence)).toContain('/review/');
+    expect(evidence.key).toBe(reviewKey);
+    expect(evidence.homeTop).toBe(homeTop);
+    expect(evidence.sameReview).toBe(true);
+    expect(evidence.log.filter((event: any) => event.type === 'history.go')).toEqual([]);
+    expect(evidence.log.filter((event: any) => event.type === 'move').every((event: any) => !event.prevented)).toBe(true);
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    await expect.poll(() => layer.locator('.review-route-scroll').evaluate(node => node.scrollTop)).toBeGreaterThan(50);
+});
+
+test('a coalesced move already owned by native scrolling can never become swipe-back', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Touch events require a mobile browser.');
+    await setup(page, 'dark', 'home', 1, true, true);
+    const layer = await open(page);
+    const key = await page.evaluate(() => history.state.key);
+    await layer.evaluate(node => {
+        const send = (type: string, x: number, y: number, cancelable: boolean) => {
+            const touch = new Touch({ identifier: 1, target: node, clientX: x, clientY: y });
+            node.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable,
+                touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] }));
+        };
+        send('touchstart', 150, 600, false);
+        // A browser-owned pan can deliver a non-cancelable first/coalesced move.
+        // Retire it; later distance or velocity must never resurrect navigation.
+        send('touchmove', 210, 595, false);
+        send('touchmove', 390, 590, true);
+        send('touchend', 390, 590, true);
+    });
+    await page.waitForTimeout(450);
+    await expect(layer).toHaveAttribute('data-phase', 'open');
+    expect(await page.evaluate(() => history.state.key)).toBe(key);
+    expect(await page.evaluate(() => scrollY)).toBe(270);
+});
+
 test('native Back takeover during an inside swipe never commits a second Back', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
     await setup(page, 'dark', 'home', 1, true);
@@ -250,12 +336,12 @@ test('standalone swipe Back keeps review four even when browser cleanup arrives 
     }
 });
 
-test('a new vertical gesture and an intentional Home action release the returned feed', async ({ page, isMobile, browserName }) => {
+test('a new vertical gesture releases the returned feed and active Home stays a no-op', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Actual touch input uses the Chromium protocol.');
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
     });
-    await setup(page, 'dark', 'home', 6);
+    await setup(page, 'dark', 'home', 6, true);
     const text = page.locator('[data-feed-card]').nth(3).getByText('A quiet story with a final scene that stays with you.', { exact: false });
     await text.scrollIntoViewIfNeeded();
     const before = await page.evaluate(() => scrollY);
@@ -279,8 +365,11 @@ test('a new vertical gesture and an intentional Home action release the returned
     await expect(layer).toHaveAttribute('data-phase', 'open');
     await layer.getByRole('button', { name: 'Go back' }).click();
     await expect(layer).toHaveCount(0);
+    const returned = await page.evaluate(() => ({top: scrollY, key: history.state.key}));
     await page.getByRole('button', { name: 'Home', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await page.waitForTimeout(550);
+    expect(await page.evaluate(() => ({top: scrollY, key: history.state.key}))).toEqual(returned);
+    expect(await page.evaluate(() => (window as any).__feedMounts)).toBe(1);
 });
 
 for (const width of [360, 393, 430]) for (const theme of ['dark', 'light']) {

@@ -3,9 +3,11 @@ import { UNSAFE_LocationContext, useLocation, useNavigate, useNavigationType, us
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
+import { backSwipeDirection } from '../utils/backSwipeDirection';
 import { RouteVisibility } from './RouteVisibility';
 import { useReviewNavigation } from './ReviewNavigation';
 import { RouteScrollRestoration } from './RouteScrollRestoration';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import '../src/styles/app-navigation.css';
 
 const ease = [0.32, 0.72, 0, 1] as const;
@@ -50,7 +52,7 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     const history = useRef<string[]>([location.pathname]);
     const containers = useRef(new Map<string, HTMLElement>());
     const animation = useRef<ReturnType<typeof animate> | null>(null);
-    const gesture = useRef<{ x: number; y: number; time: number; dragging: boolean } | null>(null);
+    const gesture = useRef<{ x: number; y: number; time: number; dragging: boolean; to: string } | null>(null);
     const restore = useRef<(() => void) | undefined>(undefined);
     const gestureCommit = useRef(false);
     const [state, setState] = useState<State>(() => ({ key: location.key, active: location.pathname,
@@ -63,11 +65,13 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             positions.current.set(current.location.key, current.scroll);
         }
         const target = state.entries.find(entry => entry.id === location.pathname);
-        const scroll = (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
+        const samePage = state.active === location.pathname;
+        const sameUrl = samePage && current.location.search === location.search && current.location.hash === location.hash;
+        const scroll = sameUrl ? current.scroll : (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
         const incoming: Entry = { id: location.pathname, location, type, node: outlet, scroll };
-        const samePage = state.active === incoming.id;
         const back = type === 'POP' && history.current.includes(incoming.id);
         if (type === 'PUSH' && !samePage && history.current[history.current.length - 1] !== incoming.id) history.current.push(incoming.id);
+        else if (type === 'REPLACE') history.current[history.current.length - 1] = incoming.id;
         else if (back) history.current = history.current.slice(0, history.current.lastIndexOf(incoming.id) + 1);
         const entries = [...state.entries.filter(entry => entry.id !== incoming.id), incoming];
         // Keep primary screens plus a small recent detail stack, never every title visited.
@@ -81,6 +85,10 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     }
 
     const transition = state.transition;
+    useScrollDiagnosticState('RetainedRouteOutlet', () => ({ pathname: location.pathname, routerKey: location.key,
+        active: state.active, currentKey: state.key, transitionFrom: transition?.from, transitionTo: transition?.to,
+        transitionTab: transition?.tab, transitionReady: transition?.ready, transitionPreview: transition?.preview,
+        retainedKeys: state.entries.map(entry => `${entry.id}:${entry.location.key}:${entry.scroll}`).join('|') }));
     const ready = useCallback((destination: string, revision: string) => {
         setState(previous => {
             if (!previous.transition || previous.transition.to !== destination || previous.key !== revision || previous.transition.ready) return previous;
@@ -129,16 +137,14 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         const to = history.current[history.current.length - 2];
         if (!state.entries.some(entry => entry.id === to)) return;
         const point = event.touches[0];
-        gesture.current = {x: point.clientX, y: point.clientY, time: performance.now(), dragging: false};
-        const current = state.entries.find(entry => entry.id === state.active)!;
-        current.scroll = getDocumentScrollPosition();
-        progress.set(0);
-        setState(previous => ({...previous, transition: {from: previous.active, to, back: true, tab: false, ready: false, preview: true}}));
+        // Touch-down is not navigation intent. Keep the document scroller and
+        // layout unchanged until a deliberate horizontal gesture is confirmed.
+        gesture.current = {x: point.clientX, y: point.clientY, time: performance.now(), dragging: false, to};
     };
     const finishGesture = (cancelled: boolean) => {
         const start = gesture.current;
         gesture.current = null;
-        if (!start) return;
+        if (!start?.dragging) return;
         const distance = progress.get() * window.innerWidth;
         if (!cancelled && start.dragging && (progress.get() > 0.35 || distance > 35 && distance / (performance.now() - start.time) > 0.5)) {
             gestureCommit.current = true;
@@ -183,9 +189,17 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             onTouchStart={beginBack} onTouchMove={event => {
                 const start = gesture.current, point = event.touches[0];
                 if (!start || !point) return;
-                const dx = point.clientX - start.x, dy = Math.abs(point.clientY - start.y);
-                if (!start.dragging && dy > 8 && dy > dx) { finishGesture(true); return; }
-                if (dx > 6 || start.dragging) { start.dragging = true; progress.set(Math.max(0, Math.min(1, dx / innerWidth))); }
-            }} onTouchEnd={() => finishGesture(false)} onTouchCancel={() => finishGesture(true)} />}
+                if (event.touches.length !== 1) { finishGesture(true); return; }
+                const dx = point.clientX - start.x, dy = point.clientY - start.y;
+                if (!start.dragging) {
+                    const direction = backSwipeDirection(dx, dy);
+                    if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
+                    if (direction !== 'back') return;
+                    start.dragging = true;
+                    state.entries.find(entry => entry.id === state.active)!.scroll = getDocumentScrollPosition();
+                    setState(previous => ({...previous, transition: {from: previous.active, to: start.to, back: true, tab: false, ready: false, preview: true}}));
+                }
+                progress.set(Math.max(0, Math.min(1, dx / innerWidth)));
+            }} onTouchEnd={event => finishGesture(event.touches.length > 0)} onTouchCancel={() => finishGesture(true)} />}
     </div>;
 }

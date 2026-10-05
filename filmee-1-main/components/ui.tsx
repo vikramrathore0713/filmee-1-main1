@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "framer-motion";
 import { useRouteVisible } from './RouteVisibility';
 import { syncVisualViewportCssVariables } from "../utils/visualViewport";
+import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
 
 interface ScrollLockSnapshot {
   scrollY: number;
@@ -78,6 +79,7 @@ function preventBackgroundTouchMove(event: TouchEvent) {
 }
 
 export function lockDocumentScroll({ fixBody = true }: { fixBody?: boolean } = {}) {
+  recordScrollDiagnostic('DOCUMENT_LOCK', { fixBody, depth: modalLockDepth, snapshotScroll: scrollLockSnapshot?.scrollY });
   modalLockDepth += 1;
   if (modalLockDepth > 1) return;
   scrollLockGeneration += 1;
@@ -136,6 +138,7 @@ export function lockDocumentScroll({ fixBody = true }: { fixBody?: boolean } = {
 }
 
 export function unlockDocumentScroll() {
+  recordScrollDiagnostic('DOCUMENT_UNLOCK', { depth: modalLockDepth, snapshotScroll: scrollLockSnapshot?.scrollY });
   modalLockDepth = Math.max(0, modalLockDepth - 1);
   if (modalLockDepth > 0 || !scrollLockSnapshot) return;
 

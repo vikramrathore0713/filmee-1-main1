@@ -17,6 +17,8 @@ import { RetainedRouteOutlet } from './components/RetainedRouteOutlet';
 import { Layout } from './components/Layout';
 import { useAuth } from './components/AuthProvider';
 import { useRouteVisible } from './components/RouteVisibility';
+import { ScrollDiagnosticRouter, useScrollDiagnosticState } from './components/ScrollDiagnostics';
+import { MemberLandingBoundary } from './components/MemberLandingBoundary';
 
 const Home = lazy(() => import('./pages/Home'));
 const Landing = lazy(() => import('./pages/Landing'));
@@ -103,7 +105,8 @@ function PublicFlow() {
 
 function AppRoutes() {
   const { user } = useAuth();
-  return <ReviewRouteStack key={user?.id ?? 'guest'}>{location => (
+  useScrollDiagnosticState('AppRoutes', () => ({ accountKey: user?.id ?? 'guest', reviewStackKey: user?.id ?? 'guest', pathname: window.location.pathname }));
+  return <ReviewRouteStack key={user?.id ?? 'guest'}>{background => <MemberLandingBoundary location={background}>{location => (
     <Routes location={location}>
       <Route element={<PublicFlow />}>
       <Route path="/" element={lazyPage('landing', <Landing />)} />
@@ -151,10 +154,11 @@ function AppRoutes() {
 
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
-  )}</ReviewRouteStack>;
+  )}</MemberLandingBoundary>}</ReviewRouteStack>;
 }
 
 function App() {
+  useScrollDiagnosticState('App', () => ({}));
   return (
     <ErrorBoundary>
       <AuthProvider>
@@ -162,6 +166,7 @@ function App() {
           <ThemeProvider>
             <PwaProvider>
               <Router>
+                <ScrollDiagnosticRouter />
                 <StandaloneHistoryFallback />
                 <AppRoutes />
                 <NetworkStatus />

@@ -2,7 +2,8 @@ import { openTitle } from '../utils/titleNavigation';
 import { useRouteVisibleRef } from '../components/RouteVisibility';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { navigatePrimaryTab } from '../utils/primaryNavigation';
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, ArrowUpRight, CalendarDays, Clapperboard, Film, Flame, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { FilmPoster } from "../components/FilmPoster";
@@ -121,6 +122,7 @@ function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
 
 export default function VideosPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const routeVisibleRef = useRouteVisibleRef();
   const viewKey = `popular:${mockDb.currentUser?.id ?? 'guest'}`;
   const [titles, setTitles] = useState<PopularWeekTitle[]>(() => readPopularWeekCache() ?? []);
@@ -334,7 +336,7 @@ export default function VideosPage() {
   return (
     <div className="filmee-popular">
       <header className="popular-brand-bar">
-        <button type="button" className="popular-brand" aria-label="Go to Filmee home" onClick={() => navigate('/home')}>
+        <button type="button" className="popular-brand" aria-label="Go to Filmee home" onClick={() => navigatePrimaryTab(navigate, location.pathname, '/home')}>
           <Logo size="h-6" compact />
           <span>FILMEE</span>
         </button>

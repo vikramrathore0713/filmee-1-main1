@@ -41,6 +41,8 @@ import {
 import { getCanonicalReviewId } from "../utils/reviewLinks";
 import { shouldShowHomeTour } from "../utils/homeTour";
 import { getHomePostId, getNewHomePosts, withoutDeletedHomePosts } from "../utils/homeFeedReconciliation";
+import { useScrollDiagnosticElement, useScrollDiagnosticState } from '../components/ScrollDiagnostics';
+import { recordScrollDiagnostic, scrollDiagnosticIdentity } from '../utils/scrollDiagnostics';
 
 const FEED_BATCH_SIZE = 20;
 
@@ -256,8 +258,10 @@ export default function Home() {
   const routeVisibleRef = useRouteVisibleRef();
 
   useEffect(() => {
+    recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'start' });
     const checkAuth = async () => {
       const user = await mockDb.getMe();
+      recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'getMe resolved', userId: user?.id });
       if (!user) navigate('/');
       else {
         setCanPersistFeed(false);
@@ -277,6 +281,7 @@ export default function Home() {
         reviewsPagedRef.current = false;
         setNewPostCount(0);
         const restored = await homeFeedStore.hydrate(user.id);
+        recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'cache hydrated', restored: Boolean(restored), cachedCount: restored?.feed.length });
         homeFeedStore.setActiveUser(user.id);
         const deletedPosts = homeFeedStore.getDeletedPostIds(user.id);
         deletedDialogsRef.current = deletedPosts.dialogs;
@@ -411,24 +416,15 @@ export default function Home() {
     setVisibleFeedCount((count) => Math.max(FEED_BATCH_SIZE, Math.min(count, Math.max(feed.length, FEED_BATCH_SIZE))));
   }, [feed.length]);
 
-  // Listen for scroll-to-top events (when home button is tapped while on home)
-  useEffect(() => {
-    const unsubscribe = homeFeedStore.onScrollToTop(() => {
-      // Scroll to top with smooth animation
-      if (routeVisibleRef.current) window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    });
-
-    return unsubscribe;
-  }, []);
-
   // Handle navigation from notifications
   useEffect(() => {
     const handleNotificationNavigation = async () => {
       const state = location.state as { openPostId?: string; openPostType?: 'dialog' | 'review' } | null;
       if (state?.openPostId) {
-        // Clear state to prevent reopening on refresh
-        window.history.replaceState({}, document.title);
+        // Consume only this intent. Router keys/indexes and modal metadata are
+        // required by Back navigation and must survive a notification open.
+        const { openPostId: _id, openPostType: _type, ...remaining } = window.history.state?.usr ?? {};
+        window.history.replaceState({ ...window.history.state, usr: remaining }, document.title);
 
         if (state.openPostType === 'dialog') {
           const dialog = await mockDb.getDialog(state.openPostId);
@@ -473,6 +469,7 @@ export default function Home() {
     lastRevalidationAtRef.current = navigator.onLine ? Date.now() : 0;
 
     const revalidate = (force = false) => {
+      recordScrollDiagnostic('HOME_REVALIDATION', { force, routeVisible: routeVisibleRef.current, online: navigator.onLine, visibility: document.visibilityState });
       if (!routeVisibleRef.current || !navigator.onLine || document.visibilityState === 'hidden') return;
       const now = Date.now();
       if (!force && now - lastRevalidationAtRef.current < 15_000) return;
@@ -521,6 +518,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!feedUserId) return;
+    recordScrollDiagnostic('HOME_SUBSCRIBE', { feedRetryKey, feedUserId, viewerId: feedViewer.userId, username: feedViewer.username });
 
     // Track if we've received the first real data from subscriptions
     let hasReceivedDialogs = false;
@@ -532,6 +530,8 @@ export default function Home() {
 
     const settleSource = (source: 'dialogs' | 'reviews', failed = false) => {
       if (!active) return;
+      recordScrollDiagnostic('HOME_QUERY_SETTLED', { source, failed, dialogsSettled, reviewsSettled, failedSources,
+        cachedDataAvailable: homeFeedStore.hasCachedData() });
       if (!failed) {
         setError(false);
         if (hasReceivedDialogs && hasReceivedReviews) setCanPersistFeed(true);
@@ -564,6 +564,7 @@ export default function Home() {
 
     const unsub1 = mockDb.subscribeToDialogs((snapshot, window) => {
       if (!active) return;
+      recordScrollDiagnostic('HOME_SNAPSHOT', () => ({ source: 'dialogs', count: snapshot.length, ids: snapshot.map(post => post.id) }));
       const dialogs = withoutDeletedHomePosts(snapshot, deletedDialogsRef.current);
       const firstNetworkSnapshot = !acceptedDialogsRef.current;
       const newDialogs = firstNetworkSnapshot ? [] : getNewHomePosts(liveDialogsRef.current, dialogs, newestDialogCreatedAtRef.current).filter((dialog) => (
@@ -598,6 +599,7 @@ export default function Home() {
 
     const unsub2 = mockDb.subscribeToReviews((snapshot, window) => {
       if (!active) return;
+      recordScrollDiagnostic('HOME_SNAPSHOT', () => ({ source: 'reviews', count: snapshot.length, ids: snapshot.map(post => post.id) }));
       const reviews = withoutDeletedHomePosts(snapshot, deletedReviewsRef.current);
       const firstNetworkSnapshot = !acceptedReviewsRef.current;
       const newReviews = firstNetworkSnapshot ? [] : getNewHomePosts(liveReviewsRef.current, reviews, newestReviewCreatedAtRef.current).filter((review) => (
@@ -630,7 +632,7 @@ export default function Home() {
       settleSource('reviews');
     }, () => settleSource('reviews', true));
 
-    return () => { active = false; window.clearTimeout(initialSnapshotTimeout); unsub1(); unsub2(); };
+    return () => { recordScrollDiagnostic('HOME_UNSUBSCRIBE', { feedRetryKey, feedUserId }); active = false; window.clearTimeout(initialSnapshotTimeout); unsub1(); unsub2(); };
   }, [feedRetryKey, feedUserId, feedViewer]);
 
   useEffect(() => {
@@ -655,6 +657,7 @@ export default function Home() {
   }, [visibleAuthorKey]);
 
   useEffect(() => {
+    recordScrollDiagnostic('HOME_BUILD_FEED_EFFECT', { dialogs: realDialogs.length, reviews: realReviews.length, viewerId: feedViewer.userId });
     setFeed(buildHomeFeed(realDialogs, realReviews, feedViewer));
   }, [feedViewer, realDialogs, realReviews]);
 
@@ -932,8 +935,24 @@ export default function Home() {
     }));
   };
 
+  const homeDiagnosticRef = useScrollDiagnosticElement('Home DOM');
+  const feedDiagnosticRef = useScrollDiagnosticElement('Feed container');
+  const feedListDiagnosticRef = useScrollDiagnosticElement('Feed list DOM');
+  useScrollDiagnosticState('Home', () => ({
+    userId: user?.id, parentAccountKey: user?.id ?? 'guest', routeKey: location.key, routePath: location.pathname,
+    routeVisible: routeVisibleRef.current, feedReference: scrollDiagnosticIdentity(feed), feedCount: feed.length,
+    feedOrder: feed.map(item => `${item.type}:${item.id}`).join('|'), itemKeyPattern: 'type:id',
+    visibleFeedCount, loading, error, feedRetryKey, feedUserId, canPersistFeed, hasMoreDialogs, hasMoreReviews,
+    realDialogsReference: scrollDiagnosticIdentity(realDialogs), realReviewsReference: scrollDiagnosticIdentity(realReviews),
+    trendingLoading, trendingCount: trending.length, isOnline, newPostCount, selectedTweetId: selectedTweet?.id,
+    isTweetDetailOpen, reviewToEditId: reviewToEdit?.id, isReviewEditOpen, isComposeOpen, isUpcomingOpen,
+    conversationTarget: scrollDiagnosticIdentity(conversationTarget), homeTourOpen: currentHomeTour?.open,
+    cachedSavedAt, deleteConfirmationOpen: deleteConfirmation.isOpen, deleteError, dialogToEditId: dialogToEdit?.id,
+    searchQueryLength: searchQuery.length, searchResults: searchResults.length, userSearchResults: userSearchResults.length,
+    celebritySearchResults: celebritySearchResults.length, authorCountsReference: scrollDiagnosticIdentity(userReviewCounts),
+  }));
   return (
-    <div className="filmee-home relative min-h-dvh pb-36">
+    <div ref={homeDiagnosticRef} className="filmee-home relative min-h-dvh pb-36">
       <AppHeader
         compact
         searchPresentation="collapsible"
@@ -1005,7 +1024,7 @@ export default function Home() {
           onRetry={loadData}
         />
 
-        <section aria-labelledby="home-stream-heading" className="home-stream mx-auto max-w-[46rem]">
+        <section ref={feedDiagnosticRef} aria-labelledby="home-stream-heading" className="home-stream mx-auto max-w-[46rem]">
           <div className="home-stream-heading">
             <h2 id="home-stream-heading">From your community</h2>
           </div>
@@ -1024,7 +1043,7 @@ export default function Home() {
               <Button onClick={retryFeed} className="mt-4 bg-red-500 hover:bg-red-600 text-white">Retry</Button>
             </div>
           ) : (
-            <div>
+            <div ref={feedListDiagnosticRef}>
               {feed.length === 0 && (
                 <div className="border-b border-white/10 px-6 py-16 text-center">
                   <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[color:var(--cinema-accent,#a78bda)]/10 text-[color:var(--cinema-accent,#bba8e6)]">

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { getDocumentScrollPosition, isDocumentScrollLocked } from './ui';
+import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
 
 const entryPositions = new Map<string, number>();
 const pagePositions = new Map<string, number>();
@@ -56,8 +57,22 @@ export function RouteScrollRestoration({ scope = 'guest' }: { scope?: string }) 
             pagePositions.set(previous.page, previous.position);
         }
 
+        // A new history key alone is not a page change. Legacy duplicate tab
+        // entries, state-only replacements and modal history must not rewind
+        // the still-mounted page to an older entry's scroll position.
+        if (previous?.page === page) {
+            const position = isDocumentScrollLocked() ? previous.position : getDocumentScrollPosition();
+            activePage.current = { entry, page, position };
+            entryPositions.set(entry, position);
+            pagePositions.set(page, position);
+            restoring.current = false;
+            recordScrollDiagnostic('ROUTE_HISTORY_SAME_PAGE', { entry, page, position, previous, navigationType });
+            return;
+        }
+
         const target = (navigationType === 'POP' ? entryPositions.get(entry) : undefined)
             ?? pagePositions.get(page) ?? 0;
+        recordScrollDiagnostic('ROUTE_RESTORE_EFFECT', { entry, page, target, previous, navigationType, locked: isDocumentScrollLocked() });
         activePage.current = { entry, page, position: target };
         restoring.current = target > 0;
         let frame = 0;

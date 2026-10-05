@@ -69,7 +69,9 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     } = useRegisterSW({
         immediate: import.meta.env.PROD,
         onRegisteredSW(_swUrl, registration) {
-            if (registration) setServiceWorkerRegistration(registration);
+            if (registration) {
+                setServiceWorkerRegistration(registration);
+            }
         },
         onRegisterError(error) {
             console.error('[PWA] Service worker registration failed', error);
@@ -84,7 +86,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             if (!navigator.onLine || updateInFlight) return;
             updateInFlight = true;
             void serviceWorkerRegistration.update()
-                .catch(() => undefined)
+                .catch(() => {})
                 .finally(() => {
                     updateInFlight = false;
                 });
@@ -367,7 +369,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                 </aside>
             )}
 
-            {offlineReady && !needRefresh && (
+            {offlineReady && user && !needRefresh && (
                 <aside className="pwa-ready-toast" role="status" aria-live="polite">
                     <Download className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                     <span className="min-w-0 flex-1 text-sm font-semibold">

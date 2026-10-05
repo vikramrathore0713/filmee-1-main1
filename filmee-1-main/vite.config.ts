@@ -188,9 +188,6 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
-    define: {
-      // Keys removed for security
-    },
     resolve: {
       alias: {
         '@': new URL('.', import.meta.url).pathname

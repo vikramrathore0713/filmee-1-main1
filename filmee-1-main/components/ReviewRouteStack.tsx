@@ -8,7 +8,11 @@ import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
+import { backSwipeDirection, browserOwnsBackSwipe } from '../utils/backSwipeDirection';
+import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 import { ReviewNavigationContext } from './ReviewNavigation';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
+import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
@@ -55,6 +59,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     }
 
     const open = useCallback((review: Review | string) => {
+        recordScrollDiagnostic('REVIEW_OPEN_REQUEST', () => ({ reviewId: typeof review === 'string' ? review : review.id,
+            backgroundKey: location.key, layerActive: Boolean(layer), stack: new Error().stack }));
         if (layer) return;
         trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         navigate(typeof review === 'string' ? `/review/${encodeURIComponent(review)}` : getReviewPath(review), {
@@ -62,6 +68,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         });
     }, [layer, location, navigate]);
     const close = useCallback(() => {
+        recordScrollDiagnostic('REVIEW_CLOSE_REQUEST', () => ({ reviewId: layer?.review?.id, layerKey: layer?.location.key,
+            backgroundKey: layer?.background.key, savedScroll: layer?.scroll, closing: layer?.closing, stack: new Error().stack }));
         // WebKit can commit native history before React receives the POP. A
         // trailing gesture/button callback must not traverse a second entry.
         if (!layer || layer.closing || backRequested.current === layer.location.key
@@ -71,6 +79,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     }, [layer, navigate]);
     const active = Boolean(layer);
     const context = useMemo(() => ({ active, progress, open, navigationType }), [active, progress, open, navigationType]);
+    useScrollDiagnosticState('ReviewRouteStack', () => ({ pathname: location.pathname, routeKey: location.key,
+        backgroundPath: layer?.background.pathname, backgroundKey: layer?.background.key, activeReviewId: layer?.review?.id,
+        savedScroll: layer?.scroll, closing: layer?.closing, active, phase }));
 
     useLayoutEffect(() => {
         const previous = window.history.scrollRestoration;
@@ -118,7 +129,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
 
     const cancelSwipe = useCallback(() => {
         const velocity = gesture.current?.velocity ?? 0;
+        const dragging = gesture.current?.dragging;
         gesture.current = null;
+        if (!dragging) return;
         if (!layer || layer.closing || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         settle.current?.stop();
         setPhase('settling');
@@ -143,7 +156,16 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (target instanceof Element && target.closest('input, textarea, select, video, audio, [role="slider"], [contenteditable="true"], [data-swipe-back-ignore]')) return;
             if (window.getSelection()?.type === 'Range') return;
             const touch = event.touches[0];
+            // Safari owns its screen-edge gesture. Starting our pan there can
+            // request Back while the browser is still handling the same swipe.
+            if (browserOwnsBackSwipe(touch.clientX, { userAgent: navigator.userAgent,
+                platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
+                standalone: isStandaloneDisplayMode() })) {
+                gesture.current = null;
+                return;
+            }
             gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
+            recordScrollDiagnostic('REVIEW_GESTURE_START', { x: touch.clientX, y: touch.clientY });
             settle.current?.stop();
         };
         const move = (event: TouchEvent) => {
@@ -152,23 +174,27 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (!currentEntry() || layer.closing) return;
             if (event.touches.length !== 1) { cancelSwipe(); return; }
             const touch = event.touches[0];
-            const dx = touch.clientX - initial.x, dy = Math.abs(touch.clientY - initial.y);
+            const dx = touch.clientX - initial.x, dy = touch.clientY - initial.y;
             if (!initial.dragging && window.getSelection()?.type === 'Range') { gesture.current = null; return; }
-            if (!initial.dragging && dy > 8 && dy > dx) { gesture.current = null; return; }
-            if (dx > 8 && dx > dy || initial.dragging) {
-                if (!initial.dragging) setPhase('dragging');
-                initial.dragging = true;
-                const now = performance.now();
-                const elapsed = now - initial.lastTime;
-                if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
-                initial.lastX = touch.clientX;
-                initial.lastTime = now;
-                // React's delegated touch listeners are passive. This native
-                // listener can actually claim a horizontal pan from WebKit,
-                // including a fast diagonal thumb fling inside the review.
-                if (event.cancelable) event.preventDefault();
-                progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
+            if (!initial.dragging) {
+                const direction = backSwipeDirection(dx, dy);
+                recordScrollDiagnostic('REVIEW_GESTURE_CLASSIFICATION', { dx, dy, direction, cancelable: event.cancelable });
+                // Once the browser owns scrolling, never turn a later/coalesced
+                // move into navigation. Retiring the gesture locks it as native.
+                if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
+                if (direction !== 'back') return;
             }
+            if (!initial.dragging) setPhase('dragging');
+            initial.dragging = true;
+            const now = performance.now();
+            const elapsed = now - initial.lastTime;
+            if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
+            initial.lastX = touch.clientX;
+            initial.lastTime = now;
+            // React's delegated touch listeners are passive. This native
+            // listener claims only confirmed horizontal navigation intent.
+            if (event.cancelable) event.preventDefault();
+            progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
         };
         const end = (event: TouchEvent) => {
             if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
@@ -180,6 +206,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (!currentEntry() || layer.closing) { gesture.current = null; return; }
             const distance = (1 - progress.get()) * window.innerWidth;
             const velocity = performance.now() - initial.lastTime < 80 ? initial.velocity : 0;
+            recordScrollDiagnostic('REVIEW_GESTURE_RELEASE', { distance, velocity, progress: progress.get(),
+                committed: progress.get() < 0.65 || (distance > 35 && velocity > 500) });
             if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
                 gesture.current = null;
                 releaseVelocity.current = -velocity / window.innerWidth;
@@ -232,7 +260,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                 <ReviewDetailPage key={layer.location.pathname} requestedReviewId={decodeURIComponent(layer.location.pathname.slice('/review/'.length))}
                     initialReview={layer.review} onBack={close} />
             </div>
-            <div className="review-back-edge" aria-hidden="true" data-review-back-edge />
         </motion.div>}
     </ReviewNavigationContext.Provider>;
 }

@@ -6,6 +6,7 @@ import { NetworkProvider } from '../../../components/NetworkProvider';
 import { PwaProvider } from '../../../components/PwaProvider';
 import { ThemeProvider } from '../../../components/ThemeContext';
 import { Layout } from '../../../components/Layout';
+import { ReviewRouteStack } from '../../../components/ReviewRouteStack';
 import Home from '../../../pages/Home';
 import { installVisualViewportCssVariableSync } from '../../../utils/visualViewport';
 import '../../../src/index.css';
@@ -15,8 +16,8 @@ window.history.replaceState(null, '', '/home');
 installVisualViewportCssVariableSync();
 createRoot(document.getElementById('root')!).render(
     <React.StrictMode><AuthProvider><NetworkProvider><ThemeProvider><PwaProvider>
-        <BrowserRouter><Routes><Route element={<Layout />}>
+        <BrowserRouter><ReviewRouteStack>{location => <Routes location={location}><Route element={<Layout />}>
             <Route path="/home" element={<Home />} />
-        </Route></Routes></BrowserRouter>
+        </Route></Routes>}</ReviewRouteStack></BrowserRouter>
     </PwaProvider></ThemeProvider></NetworkProvider></AuthProvider></React.StrictMode>,
 );
