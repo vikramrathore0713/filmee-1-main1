@@ -12,12 +12,22 @@ for (const theme of ['dark', 'light']) {
             await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
             await expect(page.getByRole('heading', { name: 'FILMEE NOW', exact: true })).toHaveCount(0);
             expect((await carousel.boundingBox())!.height).toBe(width < 640 ? 88 : 96);
+            // The reel has straight, open cuts instead of a rounded card frame.
+            await expect(carousel).toHaveCSS('border-radius', '0px');
+            await expect(carousel).toHaveCSS('border-left-width', '0px');
+            await expect(carousel).toHaveCSS('border-right-width', '0px');
+            await expect(carousel).not.toHaveCSS('backdrop-filter', 'none');
             await expect(slide.getByText('1/6')).toBeVisible();
             await expect(slide.getByLabel('Viewer score 100 percent')).toBeVisible();
             // Two perforated rails frame the poster and text, matching the old reel.
             const rails = slide.locator('span[aria-hidden="true"]').filter({ has: page.locator('span') });
             await expect(rails).toHaveCount(2);
             await expect(rails.first().locator('span')).toHaveCount(32);
+            const stripBounds = (await carousel.boundingBox())!;
+            const firstHole = (await rails.first().locator('span').first().boundingBox())!;
+            const lastHole = (await rails.first().locator('span').last().boundingBox())!;
+            expect(firstHole.x).toBeLessThan(stripBounds.x);
+            expect(lastHole.x + lastHole.width).toBeGreaterThan(stripBounds.x + stripBounds.width);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
             if (width < 640) {
                 expect((await carousel.boundingBox())!.x).toBe(16);

@@ -4,63 +4,96 @@
 }
 
 @media (min-width: 640px) {
-  .home-filmstrip-stage {
-    padding-inline: 1.5rem;
-  }
+  .home-filmstrip-stage { padding-inline: 1.5rem; }
 }
 
 @media (min-width: 1024px) {
-  .home-layout > .home-filmstrip-stage {
-    padding: 0;
-  }
+  .home-layout > .home-filmstrip-stage { padding: 0; }
 }
 
-/* A quiet, machined film reel: the same footprint, softer edges and clear type. */
+/* Frosted acetate with horizontal light-catching edges and open, cut ends. */
 .home-filmstrip-stage .filmstrip-carousel {
-  --reel-surface: linear-gradient(115deg, #1c1a20 0%, #16151a 60%, #1c1825 100%);
-  --reel-border: rgba(211, 195, 236, 0.13);
-  --reel-hole: rgba(198, 190, 212, 0.32);
-  --reel-score: #e1d5f4;
-  --reel-score-surface: rgba(182, 153, 221, 0.075);
-  border-color: var(--reel-border);
-  border-radius: 1rem;
+  --reel-surface: linear-gradient(115deg, rgba(226, 234, 250, 0.14), rgba(197, 204, 226, 0.045) 48%, rgba(204, 184, 239, 0.12));
+  --reel-border: rgba(231, 231, 247, 0.22);
+  --reel-hole: var(--cinema-canvas, #08080a);
+  --reel-highlight: rgba(255, 255, 255, 0.2);
+  --reel-score: #f0eafb;
+  --reel-score-surface: linear-gradient(135deg, rgba(247, 242, 255, 0.12), rgba(222, 213, 246, 0.025));
+  border-block: 1px solid var(--reel-border);
+  border-inline: 0;
+  border-radius: 0;
   background: var(--reel-surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
 }
 
 .light .home-filmstrip-stage .filmstrip-carousel {
-  --reel-surface: linear-gradient(115deg, #fff 0%, #faf9fc 60%, #f4f0fa 100%);
-  --reel-border: rgba(85, 64, 117, 0.15);
-  --reel-hole: rgba(97, 83, 119, 0.25);
-  --reel-score: #6743a6;
-  --reel-score-surface: rgba(103, 67, 166, 0.055);
-  box-shadow: 0 5px 18px rgba(49, 34, 68, 0.055), inset 0 1px 0 #fff;
+  --reel-surface: linear-gradient(115deg, rgba(239, 241, 250, 0.78), rgba(251, 250, 255, 0.64) 48%, rgba(230, 226, 243, 0.7));
+  --reel-border: rgba(104, 87, 139, 0.2);
+  --reel-highlight: rgba(255, 255, 255, 0.86);
+  --reel-score: #453063;
+  --reel-score-surface: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(240, 235, 249, 0.48));
+  box-shadow: 0 8px 20px rgba(49, 34, 68, 0.035);
+}
+
+.home-filmstrip-stage .filmstrip-carousel::before,
+.home-filmstrip-stage .filmstrip-carousel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.home-filmstrip-stage .filmstrip-carousel::before {
+  z-index: 1;
+  background: linear-gradient(116deg, rgba(255, 255, 255, 0.075), transparent 24%, transparent 55%, rgba(255, 255, 255, 0.055) 64%, transparent 76%);
+}
+
+.home-filmstrip-stage .filmstrip-carousel::after {
+  z-index: 20;
+  box-shadow: inset 0 1px 0 var(--reel-highlight), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .home-filmstrip-stage .filmstrip-slide {
   background: transparent;
-  padding-inline: 0.85rem;
+  padding-inline: 0.9rem;
 }
 
 .home-filmstrip-stage .filmstrip-slide:hover {
-  background: rgba(167, 139, 218, 0.035);
+  background: rgba(228, 222, 242, 0.025);
 }
 
+.home-filmstrip-stage .filmstrip-reflection {
+  position: absolute;
+  inset: -70% -5%;
+  background-position: 65% 45%;
+  background-size: cover;
+  filter: blur(28px) saturate(0.6);
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.light .home-filmstrip-stage .filmstrip-reflection { opacity: 0.065; }
+
 .home-filmstrip-stage .filmstrip-rail {
-  inset-inline: 0.35rem;
+  inset-inline: -3px;
+  justify-content: space-between;
+  height: 8px;
   background: transparent;
 }
 
 .home-filmstrip-stage .filmstrip-rail > span {
-  height: 2px;
-  width: 5px;
+  height: 3px;
+  width: 6px;
   border-radius: 1px;
   background: var(--reel-hole);
+  box-shadow: 0 1px 0 var(--reel-highlight);
 }
 
 .home-filmstrip-stage .filmstrip-poster {
   border-color: var(--reel-border);
-  border-radius: 0.4rem;
+  border-radius: 1px;
   box-shadow: 0 3px 9px rgba(0, 0, 0, 0.2);
 }
 
@@ -68,8 +101,8 @@
   gap: 0.45rem;
   color: var(--primary);
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-weight: 650;
+  letter-spacing: 0.18em;
 }
 
 .home-filmstrip-stage .filmstrip-title {
@@ -86,27 +119,23 @@
   font-weight: 500;
 }
 
-.home-filmstrip-stage .filmstrip-reviews {
-  color: var(--muted-foreground);
-}
+.home-filmstrip-stage .filmstrip-reviews { color: var(--muted-foreground); }
 
 .home-filmstrip-stage .filmstrip-score,
 .home-filmstrip-stage .filmstrip-interest {
   min-width: 2.75rem;
   padding: 0.55rem 0.4rem;
   border-color: var(--reel-border);
-  border-radius: 0.65rem;
+  border-radius: 1px;
   background: var(--reel-score-surface);
   color: var(--reel-score);
   font-size: 13px;
   font-weight: 650;
   letter-spacing: -0.025em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 var(--reel-highlight), 0 2px 5px rgba(0, 0, 0, 0.04);
 }
 
-.home-filmstrip-stage .filmstrip-interest {
-  font-size: 11px;
-}
+.home-filmstrip-stage .filmstrip-interest { font-size: 11px; }
 
 @media (min-width: 640px) {
   .home-filmstrip-stage .filmstrip-title { font-size: 16px; }

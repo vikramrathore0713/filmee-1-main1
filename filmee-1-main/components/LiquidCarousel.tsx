@@ -347,6 +347,11 @@ export function LiquidCarousel({
                             onBlur={() => setIsMovieFocused(false)}
                             whileTap={{ scale: 0.99 }}
                         >
+                            <span
+                                className="filmstrip-reflection"
+                                aria-hidden="true"
+                                style={isActive && posterSource ? { backgroundImage: `url(${JSON.stringify(posterSource)})` } : undefined}
+                            />
                             <FilmSprocketRail edge="top" />
                             <FilmSprocketRail edge="bottom" />
 
