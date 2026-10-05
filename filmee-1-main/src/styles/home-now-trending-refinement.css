@@ -67,7 +67,9 @@
 .home-filmstrip-stage .filmstrip-backdrop {
   position: absolute;
   inset: 0;
-  opacity: 0.08;
+  opacity: 0.4;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000);
   pointer-events: none;
 }
 
@@ -77,13 +79,13 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  filter: saturate(0.65);
+  filter: saturate(0.85);
 }
 
 /* Failed artwork leaves the glass clear without an extra icon behind the text. */
 .home-filmstrip-stage div.filmstrip-backdrop-image { background: transparent; }
 .home-filmstrip-stage .filmstrip-backdrop-image svg { display: none; }
-.light .home-filmstrip-stage .filmstrip-backdrop { opacity: 0.045; }
+.light .home-filmstrip-stage .filmstrip-backdrop { opacity: 0.25; }
 
 .home-filmstrip-stage .filmstrip-rail {
   inset-inline: -3px;

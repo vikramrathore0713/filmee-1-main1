@@ -52,7 +52,7 @@ for (const theme of ['dark', 'light']) {
     });
 }
 
-test('backdrops stay faint, prefer landscape artwork, and fall back to other aspect ratios', async ({ page }) => {
+test('backdrops stay visible, prefer landscape artwork, and fall back to other aspect ratios', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const theme of ['dark', 'light']) {
@@ -61,7 +61,7 @@ test('backdrops stay faint, prefer landscape artwork, and fall back to other asp
         const background = carousel.locator('.filmstrip-backdrop');
         const image = () => background.locator('img');
         await expect(background).toHaveCount(1);
-        await expect(background).toHaveCSS('opacity', theme === 'light' ? '0.045' : '0.08');
+        await expect(background).toHaveCSS('opacity', theme === 'light' ? '0.25' : '0.4');
         await expect(background).toHaveCSS('pointer-events', 'none');
         await expect(image()).toHaveCSS('object-fit', 'cover');
         await expect.poll(() => image().evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(16 / 9, 3);
