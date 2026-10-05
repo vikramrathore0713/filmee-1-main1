@@ -9,6 +9,7 @@ import { formatRelativeTime } from '../utils/dateUtils';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
+import { openTitle, openReviewTitle } from '../utils/titleNavigation';
 
 export type HomeFeedAction =
     | { type: 'openDialog' | 'replyDialog' | 'editDialog' | 'deleteDialog'; post: Dialog }
@@ -97,7 +98,8 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onComment={() => onAction({ type: 'replyDialog', post: dialog })}
                 onUserClick={() => navigate(`/profile/${username}`)}
                 movieDetailPath={linkedMovie ? `/${linkedMediaType}/${linkedMovie.id}` : undefined}
-                onMovieClick={linkedMovie ? () => navigate(`/${linkedMediaType}/${linkedMovie.id}`) : undefined}
+                onMovieClick={linkedMovie ? () => openTitle(navigate, { id: String(linkedMovie.id),
+                    title: linkedMovie.title, poster: linkedMovie.poster || '', media_type: linkedMediaType }) : undefined}
                 onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: getOriginalPostForAction(dialog) }) : undefined}
                 onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: getOriginalPostForAction(dialog) }) : undefined}
                 onClick={() => onAction({ type: 'openDialog', post: dialog })}
@@ -127,7 +129,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             onComment={() => onAction({ type: 'replyReview', post: review })}
             onUserClick={() => navigate(`/profile/${review.userUsername}`)}
             movieDetailPath={`/${review.mediaType || 'movie'}/${review.movieId}`}
-            onMovieClick={() => navigate(`/${review.mediaType || 'movie'}/${review.movieId}`)}
+            onMovieClick={() => openReviewTitle(navigate, review)}
             onEdit={isOwner ? () => onAction({ type: 'editReview', post: getOriginalPostForAction(review) }) : undefined}
             onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: getOriginalPostForAction(review) }) : undefined}
             onClick={() => openReviewPage(review)}

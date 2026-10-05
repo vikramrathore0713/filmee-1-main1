@@ -35,6 +35,7 @@ export default function Signup() {
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const usernameCheckRequestRef = useRef(0);
+    const requestPendingRef = useRef(false);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const value = e.target.name === "username"
@@ -139,6 +140,7 @@ export default function Signup() {
 
     const handleNext = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (requestPendingRef.current) return;
         if (step === 1) {
             const displayName = formData.displayName.trim();
             const email = formData.email.trim().toLowerCase();
@@ -156,6 +158,7 @@ export default function Signup() {
                 return;
             }
 
+            requestPendingRef.current = true;
             setIsLoading(true);
             try {
                 // Check if email is already taken
@@ -181,14 +184,17 @@ export default function Signup() {
                 console.error("Error checking email", err);
                 setError("Failed to validate email. Please try again.");
             } finally {
+                requestPendingRef.current = false;
                 setIsLoading(false);
             }
         } else {
-            handleSignup();
+            await handleSignup();
         }
     };
 
     const handleSignup = async () => {
+        if (requestPendingRef.current) return;
+        requestPendingRef.current = true;
         setError("");
         setIsLoading(true);
         try {
@@ -227,6 +233,7 @@ export default function Signup() {
                 setError(getUserFacingError(err, "We could not create your account. Please try again."));
             }
         } finally {
+            requestPendingRef.current = false;
             setIsLoading(false);
         }
     };

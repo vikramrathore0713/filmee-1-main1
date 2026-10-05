@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Login from '../pages/Login';
+import { mockDb } from '../mockDb';
 
 const { getCurrentMovieShowcaseMock, navigateMock } = vi.hoisted(() => ({
   getCurrentMovieShowcaseMock: vi.fn(),
@@ -28,7 +29,43 @@ vi.mock('../mockDb', () => ({
 describe('Login page', () => {
   beforeEach(() => {
     navigateMock.mockReset();
+    vi.mocked(mockDb.login).mockReset();
+    vi.mocked(mockDb.sendPasswordReset).mockReset();
     getCurrentMovieShowcaseMock.mockResolvedValue([]);
+  });
+
+  it('acknowledges login immediately, prevents same-turn duplicates, and permits retry after failure', async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(mockDb.login).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    render(<MemoryRouter initialEntries={['/login']}><Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Email or username'), { target: { value: 'avery' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password' } });
+    const form = screen.getByRole('button', { name: 'Sign in' }).closest('form')!;
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+    expect(mockDb.login).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Signing in' })).toBeDisabled();
+    await act(async () => reject(new Error('Connection lost')));
+    expect(screen.getByLabelText('Email or username')).toHaveValue('avery');
+    expect(screen.getByLabelText('Password')).toHaveValue('test-password');
+    vi.mocked(mockDb.login).mockResolvedValueOnce(undefined);
+    await act(async () => fireEvent.submit(form));
+    expect(mockDb.login).toHaveBeenCalledTimes(2);
+    expect(navigateMock).toHaveBeenCalledWith('/home', { replace: true });
+  });
+
+  it('sends one reset email while pending, then permits another attempt', async () => {
+    let finish!: () => void;
+    vi.mocked(mockDb.sendPasswordReset).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    render(<MemoryRouter initialEntries={['/login']}><Login /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /forgot password/i }));
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'avery@example.test' } });
+    const form = screen.getByRole('button', { name: 'Send reset link' }).closest('form')!;
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+    expect(mockDb.sendPasswordReset).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Sending' })).toBeDisabled();
+    await act(async () => finish());
+    await act(async () => fireEvent.submit(form));
+    expect(mockDb.sendPasswordReset).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the Filmee identity prominent in the persistent sign-in masthead', () => {

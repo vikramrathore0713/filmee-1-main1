@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Review } from '../types';
 import ProfilePage from '../pages/Profile';
@@ -43,6 +43,27 @@ vi.mock('../components/ProfileSettingsModal', () => ({ ProfileSettingsModal: () 
 vi.mock('../components/ComposeDialog', () => ({ ComposeDialog: () => null }));
 
 const renderProfile = () => render(<MemoryRouter initialEntries={['/profile']}><ProfilePage /></MemoryRouter>);
+
+it('keeps legacy television library entries on the TV route while handing off known title data', async () => {
+    vi.spyOn(mockDb, 'subscribeToUserMovies').mockImplementation((_id, _status, publish) => {
+        publish([{ id: 'saved-series', movieId: 'series', movie: {
+            id: 'series', title: 'Saved series', poster: '/series.png', first_air_date: '2020-01-01',
+        } }] as any, true);
+        return () => {};
+    });
+    function Destination() {
+        const { state } = useLocation();
+        return <h1>{state.titleSeed.media_type}: {state.titleSeed.title}</h1>;
+    }
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/profile']}><Routes>
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/tv/series" element={<Destination />} />
+    </Routes></MemoryRouter>);
+    await user.click(await screen.findByRole('tab', { name: 'Watched, 1' }));
+    await user.click(await screen.findByRole('button', { name: 'Open Saved series' }));
+    expect(await screen.findByRole('heading', { name: 'tv: Saved series' })).toBeVisible();
+});
 
 describe('profile navigation memory', () => {
     it('restores the selected library tab when the page remounts', async () => {

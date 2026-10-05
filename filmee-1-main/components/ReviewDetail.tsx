@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
+import { openReviewTitle } from '../utils/titleNavigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
@@ -440,7 +441,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                             aria-label={`Open ${localReview.movieTitle} from poster`}
                                             className="pressable relative z-10 aspect-[2/3] w-full self-start overflow-hidden rounded-lg border border-border/80 bg-muted shadow-[0_16px_34px_rgba(0,0,0,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
                                             data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
-                                            onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                            onClick={() => openReviewTitle(navigate, localReview)}
                                         >
                                             {heroArtwork ? (
                                                 <motion.img
@@ -471,7 +472,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     aria-label={`View ${localReview.movieTitle} details`}
                                                     className="pressable line-clamp-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
                                                     data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
-                                                    onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                                    onClick={() => openReviewTitle(navigate, localReview)}
                                                 >
                                                     {localReview.movieTitle}
                                                 </button>

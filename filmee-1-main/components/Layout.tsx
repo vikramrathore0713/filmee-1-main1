@@ -14,6 +14,7 @@ import { isStandaloneDisplayMode } from './PwaProvider';
 import { prefetchMovieDetails } from '../services/tmdbService';
 import { RetainedRouteOutlet } from './RetainedRouteOutlet';
 import { ReviewContestPrompt } from './ReviewContestPrompt';
+import { readLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Home: () => import('../pages/Home'),
@@ -23,6 +24,7 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Notifications: () => import('../pages/Notifications'),
     Profile: () => import('../pages/Profile'),
     Create: () => import('../pages/Compose'),
+    Review: () => import('../pages/Review'),
     Movie: () => import('../pages/MovieDetails'),
     Person: () => import('../pages/PersonDetails'),
     Experience: () => import('../pages/Experience'),
@@ -98,8 +100,10 @@ export const Layout = () => {
     useEffect(() => {
         const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
         const prefetchPrimaryRoutes = () => {
-            if (connection?.saveData) return;
-            Object.keys(routePrefetchers).forEach(prefetchRoute);
+            if (connection?.saveData || !user) return;
+            // Prepare two likely next actions; leave the rest to actual intent.
+            prefetchRoute('Search');
+            prefetchRoute('Create');
         };
         const idleWindow = window as Window & {
             requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
@@ -107,7 +111,7 @@ export const Layout = () => {
         };
         const idleHandle = idleWindow.requestIdleCallback
             ? idleWindow.requestIdleCallback(prefetchPrimaryRoutes, { timeout: 2500 })
-            : window.setTimeout(prefetchPrimaryRoutes, 200);
+            : window.setTimeout(prefetchPrimaryRoutes, 1000);
 
         const prefetchFromIntent = (event: Event) => {
             const target = event.target;
@@ -121,7 +125,7 @@ export const Layout = () => {
             if (movie) {
                 prefetchRoute('Movie');
                 prefetchMovieDetails(movie[2], movie[1] as 'movie' | 'tv');
-            } else if (path?.startsWith('/review/')) prefetchRoute('Review');
+            } else if (path === '/review') prefetchRoute('Review');
             else if (path?.startsWith('/profile/') || path?.startsWith('/user/')) prefetchRoute('Profile');
             else if (path?.startsWith('/person/')) prefetchRoute('Person');
         };
@@ -136,14 +140,16 @@ export const Layout = () => {
             document.removeEventListener('pointerdown', prefetchFromIntent);
             document.removeEventListener('focusin', prefetchFromIntent);
         };
-    }, []);
+    }, [Boolean(user)]);
 
     useEffect(() => {
+        let active = true;
         const checkReleases = async () => {
             if (!user || !isOnline) return;
 
             try {
                 const watchlist = await mockDb.getUserMovies('watchlist');
+                if (!active) return;
                 const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
                 // Check for movies released today
@@ -155,7 +161,7 @@ export const Layout = () => {
 
                 if (releasedToday) {
                     // Check if we've already shown this notification today
-                    const lastShown = localStorage.getItem(`release_notification_${releasedToday.movieId}`);
+                    const lastShown = readLocalStorage(`release_notification_${releasedToday.movieId}`);
                     if (lastShown !== today) {
                         setReleaseNotificationMovie(releasedToday.movie);
                     }
@@ -166,12 +172,13 @@ export const Layout = () => {
         };
 
         checkReleases();
-    }, [isOnline, user]);
+        return () => { active = false; };
+    }, [isOnline, user?.id]);
 
     const handleCloseNotification = () => {
         if (releaseNotificationMovie) {
             const today = new Date().toISOString().split('T')[0];
-            localStorage.setItem(`release_notification_${releaseNotificationMovie.id}`, today);
+            writeLocalStorage(`release_notification_${releaseNotificationMovie.id}`, today);
             setReleaseNotificationMovie(null);
         }
     };

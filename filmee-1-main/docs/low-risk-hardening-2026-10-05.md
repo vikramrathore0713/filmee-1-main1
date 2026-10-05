@@ -1,6 +1,6 @@
 # Filmee: low-risk hardening and protected systems
 
-This preview preserves the current design and backend data formats. It is local and unpublished. No production database, Firebase rules, authentication configuration, Storage policy, document IDs, migrations, API contracts, service worker, or hosting configuration were changed.
+This preview preserves the current design and backend data formats. This report records the earlier hardening pass; the subsequent UX audit and current validation are in [ux-performance-audit-2026-10-05.md](ux-performance-audit-2026-10-05.md). No production database, Firebase rules, authentication configuration, Storage policy, document IDs, migrations, API contracts, service worker, or hosting configuration were changed.
 
 Base: `12e03082855d7e71cbbb5a613aee86f47f0d1bee`, the latest main checked on October 5, 2026. Branch: `preview/production-hardening-audit`.
 

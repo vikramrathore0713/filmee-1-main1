@@ -306,7 +306,10 @@ describe("ReviewDetail", () => {
     expect(navigateMock).toHaveBeenLastCalledWith("/profile/avery");
 
     await user.click(screen.getByRole("button", { name: "View The Last Horizon details" }));
-    expect(navigateMock).toHaveBeenLastCalledWith("/movie/movie-42");
+    expect(navigateMock).toHaveBeenLastCalledWith("/movie/movie-42", { state: { titleSeed: {
+      id: review.movieId, title: review.movieTitle, poster: review.moviePoster,
+      backdrop: review.movieBackdrop, year: review.movieYear, media_type: 'movie',
+    } } });
   });
 
   it("keeps spoiler text concealed until reveal and remembers the choice for the session", async () => {

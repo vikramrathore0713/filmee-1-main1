@@ -1,5 +1,5 @@
 import { lazy, useEffect, type ReactNode } from 'react';
-import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NetworkProvider, NetworkStatus } from './components/NetworkProvider';
@@ -93,13 +93,25 @@ function lazyPage(name: string, node: ReactNode, withinShell = false) {
 
 function PublicFlow() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   useEffect(() => {
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    const timer = window.setTimeout(() => {
-      void Promise.allSettled([import('./pages/Login'), import('./pages/Signup'), import('./pages/Home')]);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, []);
+    const prepareNextStep = () => {
+      if (pathname === '/login' || pathname === '/signup') {
+        void import('./pages/Home').catch(() => undefined);
+      } else {
+        void Promise.allSettled([import('./pages/Login'), import('./pages/Signup')]);
+      }
+    };
+    const idleWindow = window as Window & { requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number; cancelIdleCallback?: (id: number) => void };
+    const timer = idleWindow.requestIdleCallback
+      ? idleWindow.requestIdleCallback(prepareNextStep, { timeout: 2500 })
+      : window.setTimeout(prepareNextStep, 1000);
+    return () => {
+      if (idleWindow.requestIdleCallback && idleWindow.cancelIdleCallback) idleWindow.cancelIdleCallback(timer);
+      else window.clearTimeout(timer);
+    };
+  }, [pathname]);
   return <RetainedRouteOutlet key={user?.id ?? 'guest'} publicFlow fallback={<RouteFallback />} />;
 }
 

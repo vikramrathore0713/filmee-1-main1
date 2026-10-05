@@ -3,6 +3,7 @@ import { Film } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import type { ShowcaseMovie } from "../services/movieCatalogService";
+import { openTitle } from '../utils/titleNavigation';
 
 interface LandingPosterRailProps {
   movies: ShowcaseMovie[];
@@ -292,7 +293,8 @@ export function LandingPosterRail({
       event.preventDefault();
       return;
     }
-    navigate(`/movie/${movie.id}`);
+    openTitle(navigate, { id: String(movie.id), title: movie.title, poster: movie.poster,
+      backdrop: movie.backdrop, release_date: movie.releaseDate, media_type: 'movie' });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {

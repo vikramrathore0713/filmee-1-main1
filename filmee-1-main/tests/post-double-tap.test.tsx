@@ -27,6 +27,21 @@ describe('review and dialog tap arbitration', () => {
   });
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
+  it('does no scroll work for idle cards and detaches cancellation after the tapped card opens', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const onOpen = vi.fn();
+    renderCard({ onLike: vi.fn(), onClick: onOpen });
+    const scrollCalls = () => add.mock.calls.filter(([type]) => type === 'scroll');
+    expect(scrollCalls()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('article'), { detail: 1, clientX: 120, clientY: 160 });
+    expect(scrollCalls()).toHaveLength(1);
+    const listener = scrollCalls()[0][1];
+    await advance(750);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
+  });
+
   for (const variant of ['home', 'default'] as const) {
     for (const kind of ['review', 'dialog']) {
       for (const interval of [80, 600]) {

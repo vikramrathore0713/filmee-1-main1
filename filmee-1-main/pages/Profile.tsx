@@ -1,4 +1,5 @@
 import { useOpenReview } from '../components/ReviewNavigation';
+import { openTitle, openReviewTitle } from '../utils/titleNavigation';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
@@ -1062,7 +1063,7 @@ export default function ProfilePage() {
                                         onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) }))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         movieDetailPath={`/${r.mediaType || 'movie'}/${r.movieId}`}
-                                        onMovieClick={() => navigate(`/${r.mediaType || 'movie'}/${r.movieId}`)}
+                                        onMovieClick={() => openReviewTitle(navigate, r)}
                                         onClick={() => openReviewPage(r)}
                                         onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
                                         onDelete={isOwnProfile && !isGuest && !r.isRetweet ? () => {
@@ -1110,7 +1111,7 @@ export default function ProfilePage() {
                                     className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card"
                                     onClick={() => {
                                         const isTv = m.movie.media_type === 'tv' || (m.movie.first_air_date && !m.movie.release_date);
-                                        navigate(`/${isTv ? 'tv' : 'movie'}/${m.movie.id}`);
+                                        openTitle(navigate, { ...m.movie, media_type: isTv ? 'tv' : 'movie' });
                                     }}
                                 >
                                     <img src={m.movie.poster} alt={m.movie.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />

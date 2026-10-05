@@ -52,6 +52,8 @@ const startDeferredMonitoring = () => {
     pendingPwaMetrics.splice(0).forEach((detail) => {
       if (detail.name) pwaMetricTracker?.(detail.name, detail.params);
     });
+  }).catch(() => {
+    // Optional monitoring chunks can be unavailable during an offline launch.
   });
 };
 

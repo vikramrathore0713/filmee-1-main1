@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ImageOff, RotateCcw } from "lucide-react";
 import { ImageWithFallback } from './ImageWithFallback';
+import { openTitle } from '../utils/titleNavigation';
 
 export interface CarouselMovie {
     id: string | number;
@@ -290,8 +291,9 @@ export function LiquidCarousel({
             return;
         }
 
-        const isTv = movie.media_type === "tv";
-        navigate(`/${isTv ? "tv" : "movie"}/${movie.id}`);
+        openTitle(navigate, { id: String(movie.id), title: movie.title, poster: movie.poster || '',
+            backdrop: movie.backdrop, year: movie.year, release_date: movie.releaseDate,
+            media_type: movie.media_type === 'tv' ? 'tv' : 'movie' });
     };
 
     const handlePosterError = (movieKey: string) => {
