@@ -17,6 +17,7 @@ import { RetainedRouteOutlet } from './components/RetainedRouteOutlet';
 import { Layout } from './components/Layout';
 import { useAuth } from './components/AuthProvider';
 import { useRouteVisible } from './components/RouteVisibility';
+import { useScrollDiagnosticState } from './components/ScrollDiagnostics';
 
 const Home = lazy(() => import('./pages/Home'));
 const Landing = lazy(() => import('./pages/Landing'));
@@ -103,6 +104,7 @@ function PublicFlow() {
 
 function AppRoutes() {
   const { user } = useAuth();
+  useScrollDiagnosticState('AppRoutes', () => ({ accountKey: user?.id ?? 'guest', reviewStackKey: user?.id ?? 'guest', pathname: window.location.pathname }));
   return <ReviewRouteStack key={user?.id ?? 'guest'}>{location => (
     <Routes location={location}>
       <Route element={<PublicFlow />}>

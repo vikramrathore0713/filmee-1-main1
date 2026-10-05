@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { getDocumentScrollPosition, isDocumentScrollLocked } from './ui';
+import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
 
 const entryPositions = new Map<string, number>();
 const pagePositions = new Map<string, number>();
@@ -58,6 +59,7 @@ export function RouteScrollRestoration({ scope = 'guest' }: { scope?: string }) 
 
         const target = (navigationType === 'POP' ? entryPositions.get(entry) : undefined)
             ?? pagePositions.get(page) ?? 0;
+        recordScrollDiagnostic('ROUTE_RESTORE_EFFECT', { entry, page, target, previous, navigationType, locked: isDocumentScrollLocked() });
         activePage.current = { entry, page, position: target };
         restoring.current = target > 0;
         let frame = 0;

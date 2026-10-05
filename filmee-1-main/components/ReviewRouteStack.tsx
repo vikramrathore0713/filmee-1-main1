@@ -10,6 +10,8 @@ import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
 import { backSwipeDirection } from '../utils/backSwipeDirection';
 import { ReviewNavigationContext } from './ReviewNavigation';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
+import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
@@ -56,6 +58,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     }
 
     const open = useCallback((review: Review | string) => {
+        recordScrollDiagnostic('REVIEW_OPEN_REQUEST', () => ({ reviewId: typeof review === 'string' ? review : review.id,
+            backgroundKey: location.key, layerActive: Boolean(layer), stack: new Error().stack }));
         if (layer) return;
         trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         navigate(typeof review === 'string' ? `/review/${encodeURIComponent(review)}` : getReviewPath(review), {
@@ -63,6 +67,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         });
     }, [layer, location, navigate]);
     const close = useCallback(() => {
+        recordScrollDiagnostic('REVIEW_CLOSE_REQUEST', () => ({ reviewId: layer?.review?.id, layerKey: layer?.location.key,
+            backgroundKey: layer?.background.key, savedScroll: layer?.scroll, closing: layer?.closing, stack: new Error().stack }));
         // WebKit can commit native history before React receives the POP. A
         // trailing gesture/button callback must not traverse a second entry.
         if (!layer || layer.closing || backRequested.current === layer.location.key
@@ -72,6 +78,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     }, [layer, navigate]);
     const active = Boolean(layer);
     const context = useMemo(() => ({ active, progress, open, navigationType }), [active, progress, open, navigationType]);
+    useScrollDiagnosticState('ReviewRouteStack', () => ({ pathname: location.pathname, routeKey: location.key,
+        backgroundPath: layer?.background.pathname, backgroundKey: layer?.background.key, activeReviewId: layer?.review?.id,
+        savedScroll: layer?.scroll, closing: layer?.closing, active, phase }));
 
     useLayoutEffect(() => {
         const previous = window.history.scrollRestoration;
@@ -147,6 +156,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (window.getSelection()?.type === 'Range') return;
             const touch = event.touches[0];
             gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
+            recordScrollDiagnostic('REVIEW_GESTURE_START', { x: touch.clientX, y: touch.clientY });
             settle.current?.stop();
         };
         const move = (event: TouchEvent) => {
@@ -159,6 +169,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (!initial.dragging && window.getSelection()?.type === 'Range') { gesture.current = null; return; }
             if (!initial.dragging) {
                 const direction = backSwipeDirection(dx, dy);
+                recordScrollDiagnostic('REVIEW_GESTURE_CLASSIFICATION', { dx, dy, direction, cancelable: event.cancelable });
                 // Once the browser owns scrolling, never turn a later/coalesced
                 // move into navigation. Retiring the gesture locks it as native.
                 if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
@@ -186,6 +197,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (!currentEntry() || layer.closing) { gesture.current = null; return; }
             const distance = (1 - progress.get()) * window.innerWidth;
             const velocity = performance.now() - initial.lastTime < 80 ? initial.velocity : 0;
+            recordScrollDiagnostic('REVIEW_GESTURE_RELEASE', { distance, velocity, progress: progress.get(),
+                committed: progress.get() < 0.65 || (distance > 35 && velocity > 500) });
             if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
                 gesture.current = null;
                 releaseVelocity.current = -velocity / window.innerWidth;

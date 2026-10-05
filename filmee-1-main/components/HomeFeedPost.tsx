@@ -8,6 +8,7 @@ import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 
 export type HomeFeedAction =
     | { type: 'openDialog' | 'replyDialog' | 'editDialog' | 'deleteDialog'; post: Dialog }
@@ -52,6 +53,7 @@ function sameRecord(left: Record<string, unknown>, right: Record<string, unknown
 export const HomeFeedPost = React.memo(function HomeFeedPost({
     item, reviewCount, viewerId, viewerUsername, onAction,
 }: HomeFeedPostProps) {
+    useScrollDiagnosticState('HomeFeedPost', () => ({ id: item.id, type: item.type, key: `${item.type}:${item.id}`, viewerId }));
     const navigate = useNavigate();
     const openReviewPage = useOpenReview();
     const tier = getBadgeTier(reviewCount);

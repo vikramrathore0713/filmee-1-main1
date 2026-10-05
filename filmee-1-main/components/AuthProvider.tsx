@@ -4,6 +4,8 @@ import { User } from '../types';
 import { authSessionService } from '../services/authSessionService';
 import { Loader2 } from 'lucide-react';
 import { Logo } from './Logo';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
+import { scrollDiagnosticIdentity } from '../utils/scrollDiagnostics';
 
 interface AuthContextType {
   user: User | null;
@@ -60,6 +62,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cachedUser = authSessionService.getCachedUser();
   const [user, setUser] = useState<User | null>(cachedUser);
   const [loading, setLoading] = useState(!cachedUser);
+  useScrollDiagnosticState('AuthProvider', () => ({ userId: user?.id, userReference: scrollDiagnosticIdentity(user), loading, cachedUserId: cachedUser?.id }));
 
   useEffect(() => {
     const unsubscribe = authSessionService.subscribe((updatedUser) => {

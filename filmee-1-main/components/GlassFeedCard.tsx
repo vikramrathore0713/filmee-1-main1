@@ -19,6 +19,7 @@ import { showAppToast } from './NetworkProvider';
 import { usePostDoubleTap } from './usePostDoubleTap';
 import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
 import { useReviewCardPress } from './useReviewCardPress';
+import { scrollDiagnosticsEnabled } from '../utils/scrollDiagnostics';
 import '../src/styles/home-community-refinement.css';
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -409,6 +410,7 @@ export function GlassFeedCard({
                     {...reviewPress}
                     ref={homePostRef}
                     data-feed-card
+                    data-scroll-post-id={scrollDiagnosticsEnabled ? id : undefined}
                     data-home-chapter
                     className={`home-film-chapter ${onClick ? 'cursor-pointer' : ''}`}
                     onClick={event => {
@@ -628,6 +630,7 @@ export function GlassFeedCard({
                 {...reviewPress}
                 ref={homePostRef}
                 data-feed-card
+                data-scroll-post-id={scrollDiagnosticsEnabled ? id : undefined}
                 className={`feed-post relative border-b border-border/60 ${onClick ? 'cursor-pointer' : ''}`}
                 onClick={handleCardClick}
                 aria-label={`${movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'} by ${user.name}`}

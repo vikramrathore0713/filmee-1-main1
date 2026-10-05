@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from './ui';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 
 interface ActivityFeedLoaderProps {
     onLoadMore: () => void | Promise<void>;
@@ -18,6 +19,7 @@ export function ActivityFeedLoader({ onLoadMore, progressKey, paused = false }: 
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const supportsObserver = typeof IntersectionObserver !== 'undefined';
+    useScrollDiagnosticState('FeedLoader', () => ({ progressKey, busy, failed, paused, supportsObserver }));
     callbackRef.current = onLoadMore;
     pausedRef.current = paused;
 

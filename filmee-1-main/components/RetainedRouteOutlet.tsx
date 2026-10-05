@@ -7,6 +7,7 @@ import { backSwipeDirection } from '../utils/backSwipeDirection';
 import { RouteVisibility } from './RouteVisibility';
 import { useReviewNavigation } from './ReviewNavigation';
 import { RouteScrollRestoration } from './RouteScrollRestoration';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import '../src/styles/app-navigation.css';
 
 const ease = [0.32, 0.72, 0, 1] as const;
@@ -82,6 +83,10 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     }
 
     const transition = state.transition;
+    useScrollDiagnosticState('RetainedRouteOutlet', () => ({ pathname: location.pathname, routerKey: location.key,
+        active: state.active, currentKey: state.key, transitionFrom: transition?.from, transitionTo: transition?.to,
+        transitionTab: transition?.tab, transitionReady: transition?.ready, transitionPreview: transition?.preview,
+        retainedKeys: state.entries.map(entry => `${entry.id}:${entry.location.key}:${entry.scroll}`).join('|') }));
     const ready = useCallback((destination: string, revision: string) => {
         setState(previous => {
             if (!previous.transition || previous.transition.to !== destination || previous.key !== revision || previous.transition.ready) return previous;

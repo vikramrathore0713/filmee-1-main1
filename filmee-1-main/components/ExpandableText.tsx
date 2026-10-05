@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useLayoutEffect, useRef, useId } from 'react';
 import { MentionText } from './MentionText';
 import { MovieTag } from '../types';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 
 interface ExpandableTextProps {
     text: string;
@@ -15,6 +16,8 @@ function LineClampedText({ text, movieTags, lineLimit = 6, className = '' }: Exp
     const [measurements, setMeasurements] = useState({ full: 0, collapsed: 0, overflows: false });
     const contentRef = useRef<HTMLSpanElement>(null);
     const contentId = useId();
+    useScrollDiagnosticState('ExpandedReview', () => ({ contentId, expanded: isExpanded, textLength: text.length,
+        reviewId: contentRef.current?.closest('[data-scroll-post-id]')?.getAttribute('data-scroll-post-id'), ...measurements }));
 
     useLayoutEffect(() => {
         const content = contentRef.current;

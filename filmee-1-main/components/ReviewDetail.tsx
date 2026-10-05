@@ -14,6 +14,7 @@ import { ImageWithFallback } from './ImageWithFallback';
 import { rememberSpoilerReveal, wasSpoilerRevealed } from '../utils/spoilerRevealSession';
 import { getReviewRatingAccent } from '../utils/reviewRating';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
+import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { ReviewShareSheet } from './ReviewShareSheet';
 import {
     CommentAction,
@@ -73,6 +74,10 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [expandedThreadIds, setExpandedThreadIds] = useState<Set<string>>(() => new Set());
+    useScrollDiagnosticState('ReviewDetail', () => ({ reviewId: localReview?.id, isOpen, presentation, loading, commentsError,
+        comments: comments.length, isSpoilerRevealed, isShareOpen, isLikePending, isRepostPending,
+        repliesExpanded: [...expandedThreadIds].join('|'), conversationOpen: Boolean(conversationTarget),
+        backdropFailed, posterFailed, reviewPropId: review?.id }));
 
     useEffect(() => {
         if (isOpen && review) {
