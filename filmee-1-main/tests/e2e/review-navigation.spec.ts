@@ -400,6 +400,7 @@ test('browser Back/Forward and interrupted opening keep the original route alive
     await page.goBack();
     await checkRestored(page);
     await page.locator('[data-feed-card]').getByText('A quiet story with a final scene that stays with you.', { exact: false }).click();
+    await expect(page).toHaveURL(/\/review\//);
     await page.goBack();
     await checkRestored(page);
 });
@@ -467,6 +468,23 @@ test('edge swipe directly controls both screens, cancels, then completes Back', 
 });
 
 for (const variant of ['home', 'default']) {
+    test(`double tapping review text likes without pushing a detail route (${variant})`, async ({ page }) => {
+        await setup(page, 'dark', variant);
+        const card = page.locator('[data-feed-card]');
+        const text = card.getByText('A quiet story with a final scene that stays with you.', { exact: false });
+        await text.dblclick({ delay: 80 });
+        await expect(card.getByRole('button', { name: 'Unlike. 13 likes' })).toBeVisible();
+        await page.waitForTimeout(750);
+        await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
+        expect(await page.evaluate(() => (window as any).__likes)).toBe(1);
+        // The same text still opens the review from just one tap.
+        await text.click();
+        const layer = page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        await layer.getByRole('button', { name: 'Go back' }).click();
+        await checkRestored(page);
+    });
+
     test(`review touch-down acknowledges the finger before navigation and releases into the push (${variant})`, async ({page, isMobile, browserName}) => {
         test.skip(!isMobile || browserName !== 'chromium', 'Actual touch-down/release uses the Chromium input protocol.');
         await setup(page, 'dark', variant);

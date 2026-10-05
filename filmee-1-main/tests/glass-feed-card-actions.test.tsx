@@ -83,30 +83,31 @@ describe('Home double-tap liking', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't update like");
   });
 
-  it('opens a review immediately without waiting for the double-tap window', () => {
+  it('opens a review once after an intentional single tap', async () => {
     const onOpen = vi.fn();
-    renderCard({ variant: 'home', onClick: onOpen });
+    renderCard({ variant: 'home', onLike: vi.fn(), onClick: onOpen });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
   });
 
   it('cancels queued dialog navigation when an explicit action is tapped', async () => {
     const onOpen = vi.fn();
     const onComment = vi.fn();
-    renderCard({ variant: 'home', movie: undefined, onClick: onOpen, onComment });
+    renderCard({ variant: 'home', movie: undefined, onLike: vi.fn(), onClick: onOpen, onComment });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Reply. 2 replies' }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
     expect(onComment).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('clears queued navigation when the post unmounts', async () => {
     const onOpen = vi.fn();
-    const { unmount } = renderCard({ variant: 'home', movie: undefined, onClick: onOpen });
+    const { unmount } = renderCard({ variant: 'home', movie: undefined, onLike: vi.fn(), onClick: onOpen });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
     unmount();
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -124,7 +125,7 @@ describe('Home double-tap liking', () => {
 
   it('still opens the profile once after an intentional single tap', async () => {
     const onUserClick = vi.fn();
-    renderCard({ variant: 'home', onUserClick });
+    renderCard({ variant: 'home', onLike: vi.fn(), onUserClick });
     const profileDetails = screen.getAllByRole('button').find(button => button.textContent?.includes('@avery'))!;
     fireEvent.click(profileDetails, { detail: 1 });
     expect(onUserClick).not.toHaveBeenCalled();
@@ -137,8 +138,8 @@ describe('Home double-tap liking', () => {
     renderCard({ variant: 'home', movie: undefined, onLike, onClick: onOpen });
     const opinion = screen.getByText(baseProps.content);
     fireEvent.click(opinion, { detail: 1, clientX: 120, clientY: 160 });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 390)); });
-    fireEvent.pointerDown(opinion, { clientX: 124, clientY: 164 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 620)); });
+    fireEvent(opinion, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 124, clientY: 164 }));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
     fireEvent.click(opinion, { detail: 1, clientX: 124, clientY: 164 });
     expect(onLike).toHaveBeenCalledTimes(1);
