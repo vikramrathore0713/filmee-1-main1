@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-interface TicketFrame { x: number; y: number; width: number; }
+interface TicketFrame { x: number; y: number; width: number; opacity: number; }
 type FixtureWindow = Window & {
     __interestWrites: { interested: boolean; resolve: () => void; reject: (error: Error) => void }[];
     __ticketFrames: TicketFrame[];
@@ -52,8 +52,10 @@ async function trackTicketFrames(page: Page) {
         fixture.__ticketFrames = [];
         const until = performance.now() + 1500;
         const sample = () => {
-            const rect = document.querySelector('[data-interest-burst]')?.getBoundingClientRect();
-            if (rect) fixture.__ticketFrames.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width });
+            const ticket = document.querySelector('[data-interest-burst]');
+            const rect = ticket?.getBoundingClientRect();
+            if (rect && ticket) fixture.__ticketFrames.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+                width: rect.width, opacity: Number(getComputedStyle(ticket).opacity) });
             if (performance.now() < until) requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
@@ -79,6 +81,8 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     await expect(ticket).toHaveAttribute('aria-hidden', 'true');
     await expect(ticket).toHaveCSS('pointer-events', 'none');
     await expect(ticket.locator('svg')).toHaveCSS('stroke', 'rgb(218, 198, 255)');
+    await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+    await expect(ticket).toHaveCount(1);
     // Chromium supplies visual artifacts. A synchronous WebKit screenshot can
     // stall rendering through most of this brief flight, disrupting its samples.
     if (browserName !== 'webkit') {
@@ -94,6 +98,10 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     expect(Math.hypot(last.x - (destination!.x + destination!.width / 2), last.y - (destination!.y + destination!.height / 2))).toBeLessThan(45);
     expect(Math.max(...frames.map(frame => frame.width))).toBeGreaterThan(50);
     expect(last.width).toBeLessThan(25);
+    const visibleArrival = frames.some(frame => frame.opacity > 0.8
+        && Math.hypot(frame.x - (destination!.x + destination!.width / 2),
+            frame.y - (destination!.y + destination!.height / 2)) < 12);
+    expect(visibleArrival).toBe(true);
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
     expect(errors).toEqual([]);

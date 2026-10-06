@@ -913,6 +913,44 @@ class FirebaseStorage {
         };
     }
 
+    /** Older repost copies kept the author's UID, so the normal profile scopes miss them. */
+    subscribeToLegacyReposts(
+        collectionName: 'dialogs' | 'reviews',
+        userId: string,
+        username: string,
+        callback: (posts: (Dialog | Review)[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        // Single-field equality queries use Firestore's automatic indexes. Legacy
+        // copies are sorted and capped after merging because they lack the newer
+        // reposter-owned userId needed by the bounded profile query.
+        const scopes = [where('retweetedByUserId', '==', userId), where('retweetedByUsername', '==', username)];
+        const postsByScope: Array<RepostablePost[] | null> = [null, null];
+        let active = true;
+        let sequence = 0;
+        const unsubscribes = scopes.map((scope, index) => onSnapshot(query(collection(db, collectionName), scope), snapshot => {
+            if (!active) return;
+            postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as RepostablePost));
+            if (postsByScope.some(posts => posts === null)) return;
+            const raw = mergeUniquePosts(postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
+                && (post.retweetedByUserId === userId
+                    || (!post.retweetedByUserId && post.retweetedByUsername === username)))).slice(0, 30);
+            const currentSequence = ++sequence;
+            void hydrateMissingRepostCopies(collectionName, raw).then(posts => {
+                if (active && currentSequence === sequence) callback(posts);
+            }).catch(error => {
+                if (active && currentSequence === sequence) onError?.(error instanceof Error ? error : new Error('Legacy reposts unavailable'));
+            });
+        }, error => {
+            if (active) onError?.(error);
+        }));
+        return () => {
+            active = false;
+            sequence += 1;
+            unsubscribes.forEach(unsubscribe => unsubscribe());
+        };
+    }
+
     subscribeToDialogs(callback: (dialogs: Dialog[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {
         const q = query(
             collection(db, "dialogs"),
@@ -1752,6 +1790,22 @@ class FirebaseStorage {
             })
             .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
             .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
+    }
+
+    subscribeToUserMovieInterests(
+        userId: string,
+        callback: (interests: MovieInterest[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        return onSnapshot(query(collection(db, "user_movies"), where("userId", "==", userId)), snapshot => {
+            callback(snapshot.docs
+                .filter(interestDoc => {
+                    const data = interestDoc.data();
+                    return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
+                })
+                .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
+                .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)));
+        }, onError);
     }
 
     // --- Follow System Methods ---

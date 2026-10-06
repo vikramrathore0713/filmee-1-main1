@@ -58,19 +58,21 @@ describe('movie interest ticket', () => {
         expect(createMovieInterestBurst(start, 1)).toBeNull();
     });
 
-    it('dismisses on viewport movement and cleans its fallback timer and listeners on unmount', () => {
+    it('continues through page scroll, dismisses on resize, and cleans up on unmount', () => {
         vi.useFakeTimers();
         const onComplete = vi.fn();
         const { unmount } = render(<MovieInterestTicket burst={{ id: 1, x: 200, y: 223, destinationX: 620, destinationY: 666 }} onComplete={onComplete} />);
         expect(document.body.querySelector('[data-interest-burst]')).toHaveAttribute('aria-hidden', 'true');
         act(() => window.dispatchEvent(new Event('scroll')));
+        expect(onComplete).not.toHaveBeenCalled();
+        act(() => window.dispatchEvent(new Event('resize')));
         expect(onComplete).toHaveBeenCalledTimes(1);
         unmount();
         onComplete.mockClear();
         act(() => {
             window.dispatchEvent(new Event('scroll'));
             window.dispatchEvent(new Event('resize'));
-            vi.advanceTimersByTime(1500);
+            vi.advanceTimersByTime(1700);
         });
         expect(onComplete).not.toHaveBeenCalled();
         expect(document.body.querySelector('[data-interest-burst]')).toBeNull();
@@ -80,7 +82,7 @@ describe('movie interest ticket', () => {
         vi.useFakeTimers();
         const onComplete = vi.fn();
         render(<MovieInterestTicket burst={{ id: 1, x: 200, y: 223, destinationX: 620, destinationY: 666 }} onComplete={onComplete} />);
-        act(() => vi.advanceTimersByTime(1250));
+        act(() => vi.advanceTimersByTime(1600));
         expect(onComplete).toHaveBeenCalled();
     });
 });

@@ -60,6 +60,25 @@ beforeEach(() => {
 });
 
 describe('profile repost synchronization', () => {
+    it.each(['dialogs', 'reviews'] as const)('shows and removes older %s reposts stored under the author UID', async collection => {
+        firebase.getDoc.mockResolvedValue(document('original', original));
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToLegacyReposts(collection, 'reposter', 'repostername', publish);
+        const [byUid, byName] = firebase.onSnapshot.mock.calls;
+        const oldCopy = { ...copy, userId: 'author', retweetedByUserId: undefined,
+            retweetedByUsername: 'repostername' };
+        (byUid[1] as (value: unknown) => void)(snapshot([]));
+        (byName[1] as (value: unknown) => void)(snapshot([oldCopy]));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toEqual([expect.objectContaining({
+            id: 'copy', isRetweet: true, retweetedByUsername: 'repostername',
+        })]);
+        (byName[1] as (value: unknown) => void)(snapshot([]));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toEqual([]);
+        stop();
+    });
+
     it('does not restore an undone review repost when older hydration finishes late', async () => {
         let resolveOriginal!: (value: ReturnType<typeof document>) => void;
         firebase.getDoc.mockReturnValue(new Promise(resolve => { resolveOriginal = resolve; }));
@@ -185,6 +204,22 @@ describe('profile repost synchronization', () => {
         await flush();
         expect(publish).not.toHaveBeenCalled();
         expect(error).toHaveBeenCalledTimes(1);
+        stop();
+    });
+});
+
+describe('profile movie interests', () => {
+    it('updates a retained profile after an interest is added and removed', () => {
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserMovieInterests('reposter', publish);
+        const deliver = firebase.onSnapshot.mock.calls.at(-1)![1] as (value: unknown) => void;
+        deliver(snapshot([]));
+        deliver(snapshot([{ id: 'reposter_film_interest', userId: 'reposter', movieId: 'film',
+            status: 'interested', dateAdded: '2026-10-06T12:00:00.000Z',
+            movie: { id: 'film', title: 'Future Film', release_date: '2999-10-15' } }]));
+        expect(publish.mock.calls.at(-1)![0]).toEqual([expect.objectContaining({ movieId: 'film' })]);
+        deliver(snapshot([]));
+        expect(publish.mock.calls.at(-1)![0]).toEqual([]);
         stop();
     });
 });

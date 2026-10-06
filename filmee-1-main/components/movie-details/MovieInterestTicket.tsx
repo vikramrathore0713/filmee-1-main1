@@ -44,18 +44,15 @@ export function createMovieInterestBurst(origin: Element, id: number): MovieInte
 export function MovieInterestTicket({ burst, onComplete }: { burst: MovieInterestBurst; onComplete: () => void }) {
     const reduceMotion = useReducedMotion();
     useEffect(() => {
-        // Scroll/resize changes the measured endpoints; dismiss rather than land in the wrong place.
-        window.addEventListener('scroll', onComplete, true);
+        // The Profile icon is fixed in the navigation shell. A page scroll can
+        // occur during the flight and must not make the ticket vanish early.
         window.addEventListener('resize', onComplete);
         window.visualViewport?.addEventListener('resize', onComplete);
-        window.visualViewport?.addEventListener('scroll', onComplete);
-        const timer = window.setTimeout(onComplete, 1250);
+        const timer = window.setTimeout(onComplete, 1600);
         return () => {
             window.clearTimeout(timer);
-            window.removeEventListener('scroll', onComplete, true);
             window.removeEventListener('resize', onComplete);
             window.visualViewport?.removeEventListener('resize', onComplete);
-            window.visualViewport?.removeEventListener('scroll', onComplete);
         };
     }, [onComplete]);
 
@@ -67,13 +64,13 @@ export function MovieInterestTicket({ burst, onComplete }: { burst: MovieInteres
             style={{ left: burst.x - 26, top: burst.y - 26 }}
             initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.4 }}
             animate={reduceMotion ? { opacity: [0, 1, 1, 0] } : {
-                opacity: [0, 1, 1, 0],
-                scale: [0.4, 1.12, 1, 0.12],
-                x: [0, 0, 0, burst.destinationX - burst.x],
-                y: [0, -10, -10, burst.destinationY - burst.y],
-                rotate: [-15, 8, 0, 0],
+                opacity: [0, 1, 1, 1, 1, 0],
+                scale: [0.4, 1.12, 1, 0.72, 0.72, 0.12],
+                x: [0, 0, 0, burst.destinationX - burst.x, burst.destinationX - burst.x, burst.destinationX - burst.x],
+                y: [0, -10, -10, burst.destinationY - burst.y, burst.destinationY - burst.y, burst.destinationY - burst.y],
+                rotate: [-15, 8, 0, 0, 0, 0],
             }}
-            transition={{ duration: reduceMotion ? 0.35 : 0.85, times: [0, 0.2, 0.45, 1], ease: 'easeInOut' }}
+            transition={{ duration: reduceMotion ? 0.35 : 1.1, times: reduceMotion ? [0, 0.2, 0.45, 1] : [0, 0.15, 0.38, 0.78, 0.93, 1], ease: 'easeInOut' }}
             onAnimationComplete={onComplete}
         >
             <Ticket strokeWidth={1.6} />

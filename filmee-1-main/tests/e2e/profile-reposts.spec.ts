@@ -7,7 +7,7 @@ import { publishRepostActivity } from '/utils/postActivityEvents.ts';
 export const DEFAULT_AVATAR = '/filmee-mark.svg';
 export const TMDB_IMAGE_BASE = ''; export const TMDB_BACKDROP_BASE = '';
 const params = new URLSearchParams(location.search);
-const type = params.get('type'); const own = params.get('own') === 'true';
+const type = params.get('type'); const own = params.get('own') === 'true'; const legacy = params.has('legacy');
 const viewer = { id:'member', username:'member', displayName:'Film fan', isProfileSetup:true, profileImageUrl:'/filmee-mark.svg', lastHomeOpenedAt:'2026-10-01T00:00:00.000Z' };
 const post = { id:'original', userId:own ? 'member' : 'other', username:own ? 'member' : 'other', user:own ? 'Film fan' : 'Other fan',
  userUsername:own ? 'member' : 'other', userDisplayName:own ? 'Film fan' : 'Other fan', userAvatar:'/filmee-mark.svg',
@@ -15,20 +15,23 @@ const post = { id:'original', userId:own ? 'member' : 'other', username:own ? 'm
  createdAt:'2026-10-01T00:00:00.000Z', likes:0, comments:0, reposts:1, repostedBy:['member'] };
 const sentinel = { ...post, id:'keep', text:'Keep this original', userId:'member', username:'member', user:'Film fan',
  userUsername:'member', userDisplayName:'Film fan', reposts:0, repostedBy:[] };
-let wrapper = { ...post, userId:'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
+let wrapper = { ...post, userId:legacy ? post.userId : 'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:legacy ? undefined : 'member',
  retweetedByUsername:'member', createdAt:'2026-10-02T00:00:00.000Z' };
-const dialogListeners = new Set(), reviewListeners = new Set(), feedDialogListeners = new Set(), feedReviewListeners = new Set();
+const dialogListeners = new Set(), reviewListeners = new Set(), legacyDialogListeners = new Set(), legacyReviewListeners = new Set(), feedDialogListeners = new Set(), feedReviewListeners = new Set();
 const clone = item => ({...item, repostedBy:[...item.repostedBy]});
 let deleted = false;
 const filler = Array.from({length:params.has('paged') ? 30 : params.has('scrolled') ? 12 : 0}, (_, index) => ({ ...sentinel, userId:'filler-' + index, username:'filler' + index, userUsername:'filler' + index,
  id:'filler-' + index, text:'Older community post ' + index, createdAt:'2026-10-03T00:' + String(59-index).padStart(2,'0') + ':00.000Z' }));
-const profilePosts = () => [sentinel, ...(own && !deleted ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
+const profilePosts = () => [sentinel, ...(own && !deleted ? [post] : []), ...(!legacy && !deleted && wrapper ? [wrapper] : [])].map(clone);
+const legacyPosts = () => legacy && !deleted && wrapper ? [clone(wrapper)] : [];
 const feedPosts = () => [...filler, sentinel, ...(!deleted && !params.has('sole') ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
 const livePosts = () => params.has('paged') ? feedPosts().slice(0,30) : feedPosts();
 const feedWindow = () => ({ cursor:livePosts().at(-1) ?? null, hasMore:params.has('paged') });
 const emit = () => {
  dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
  reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
+ legacyDialogListeners.forEach(cb => cb(type === 'dialog' ? legacyPosts() : []));
+ legacyReviewListeners.forEach(cb => cb(type === 'review' ? legacyPosts() : []));
  feedDialogListeners.forEach(cb => cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}));
  feedReviewListeners.forEach(cb => cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}));
 };
@@ -49,6 +52,8 @@ export const mockDb = {
  getUserDialogs:async () => type === 'dialog' ? profilePosts() : [],
  subscribeToUserDialogs:(_id,_name,cb) => { dialogListeners.add(cb); cb(type === 'dialog' ? profilePosts() : []); return () => dialogListeners.delete(cb); },
  subscribeToUserReviews:(_id,cb) => { reviewListeners.add(cb); cb(type === 'review' ? profilePosts() : []); return () => reviewListeners.delete(cb); },
+ subscribeToLegacyReposts:(collection,_id,_name,cb) => { const listeners = collection === 'dialogs' ? legacyDialogListeners : legacyReviewListeners;
+   listeners.add(cb); cb(collection === (type === 'dialog' ? 'dialogs' : 'reviews') ? legacyPosts() : []); return () => listeners.delete(cb); },
  subscribeToDialogs:cb => { feedDialogListeners.add(cb); cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}); return () => feedDialogListeners.delete(cb); },
  subscribeToReviews:cb => { feedReviewListeners.add(cb); cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}); return () => feedReviewListeners.delete(cb); },
  getOlderFeedPage:async () => { window.__pageReads = (window.__pageReads || 0) + 1; const older = feedPosts().slice(30);
@@ -106,7 +111,19 @@ for (const type of ['dialog', 'review']) for (const own of [false, true]) {
 }
 
 for (const type of ['dialog', 'review']) {
-    test(`${type}: feed Undo/repost keeps a retained profile current over repeated navigation`, async ({ page }) => {
+    test(`${type}: older author-owned repost appears in Activity and disappears after Undo`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&legacy=1`);
+        const cards = page.getByRole('article');
+        await expect(cards).toHaveCount(2);
+        const copy = cards.filter({ hasText: 'Target post' });
+        await undo(copy);
+        await expect(copy).toHaveCount(0);
+        await expect(cards.filter({ hasText: 'Keep this original' })).toHaveCount(1);
+    });
+}
+
+for (const type of ['dialog', 'review']) {
+    test(`${type}: feed Undo/repost keeps a retained profile current over repeated navigation`, async ({ page, isMobile }) => {
         await page.setViewportSize({ width: 320, height: 740 });
         await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&slow=1`);
         const cards = page.getByRole('article');
@@ -122,8 +139,15 @@ for (const type of ['dialog', 'review']) {
             await expect(repost).toBeDisabled();
             // Rapid taps while the request is pending must not make another write.
             const bounds = (await repost.boundingBox())!;
-            await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-            await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            const x = bounds.x + bounds.width / 2;
+            const y = bounds.y + bounds.height / 2;
+            if (isMobile) {
+                await page.touchscreen.tap(x, y);
+                await page.touchscreen.tap(x, y);
+            } else {
+                await page.mouse.click(x, y);
+                await page.mouse.click(x, y);
+            }
             await expect(repost).toBeEnabled();
             await page.getByRole('button', { name: 'Go to profile', exact: true }).click();
             await expect(cards).toHaveCount(1);
