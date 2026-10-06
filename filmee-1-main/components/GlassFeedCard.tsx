@@ -381,6 +381,48 @@ export function GlassFeedCard({
         const chapterArtwork = chapterBackdrop || chapterPoster;
         const hasMovieContext = Boolean(chapterTitle);
 
+        const artwork = hasMovieContext ? (
+            <button
+                type="button"
+                className="home-chapter-art post-double-tap-target group"
+                data-home-artwork={chapterBackdrop ? 'backdrop' : 'poster'}
+                aria-label={`Open ${chapterTitle}`}
+                onClick={event => { event.stopPropagation(); handlePostTap(event, () => onMovieClick?.()); }}
+                data-detail-path={movieDetailPath}
+                disabled={!onMovieClick && !onLike}
+            >
+                <ImageWithFallback
+                    src={chapterArtwork}
+                    alt=""
+                    fallbackIcon="film"
+                    sizes="(max-width: 767px) calc(100vw - 48px), 688px"
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
+                />
+                <span className="home-chapter-art-scrim" aria-hidden="true" />
+                {(movie || isPrediction) && <span
+                    className="home-chapter-format"
+                    data-home-post-kind={movie ? 'review' : isPrediction ? 'prediction' : 'dialog'}
+                >
+                    <span>{movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}</span>
+                </span>}
+                <FilmPoster
+                    src={chapterPoster}
+                    title={chapterTitle || 'Film'}
+                    decorative
+                    className="home-chapter-poster"
+                    sizes="76px"
+                />
+                <span className="home-chapter-film">
+                    <span role="heading" aria-level={3} className="home-chapter-title">{chapterTitle}</span>
+                    <span className="home-chapter-film-meta">
+                        {movie?.year && <span>{movie.year}</span>}
+                        {movie?.rating ? <VerdictTag rating={movie.rating} ratingMode={movie.ratingMode} /> : null}
+                        {isPrediction && <span className="text-amber-300">Locked prediction</span>}
+                    </span>
+                </span>
+            </button>
+        ) : null;
+
         const actions = (
             <div className="home-chapter-actions" aria-label="Post actions">
                 <motion.button
@@ -467,47 +509,7 @@ export function GlassFeedCard({
                         </div>
                     )}
 
-                    {hasMovieContext && (
-                        <button
-                            type="button"
-                            className="home-chapter-art post-double-tap-target group"
-                            data-home-artwork={chapterBackdrop ? 'backdrop' : 'poster'}
-                            aria-label={`Open ${chapterTitle}`}
-                            onClick={event => { event.stopPropagation(); handlePostTap(event, () => onMovieClick?.()); }}
-                            data-detail-path={movieDetailPath}
-                            disabled={!onMovieClick && !onLike}
-                        >
-                            <ImageWithFallback
-                                src={chapterArtwork}
-                                alt=""
-                                fallbackIcon="film"
-                                sizes="(max-width: 767px) calc(100vw - 48px), 688px"
-                                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
-                            />
-                            <span className="home-chapter-art-scrim" aria-hidden="true" />
-                            {(movie || isPrediction) && <span
-                                className="home-chapter-format"
-                                data-home-post-kind={movie ? 'review' : isPrediction ? 'prediction' : 'dialog'}
-                            >
-                                <span>{movie ? 'Review' : isPrediction ? 'Prediction' : 'Dialog'}</span>
-                            </span>}
-                            <FilmPoster
-                                src={chapterPoster}
-                                title={chapterTitle || 'Film'}
-                                decorative
-                                className="home-chapter-poster"
-                                sizes="76px"
-                            />
-                            <span className="home-chapter-film">
-                                <span role="heading" aria-level={3} className="home-chapter-title">{chapterTitle}</span>
-                                <span className="home-chapter-film-meta">
-                                    {movie?.year && <span>{movie.year}</span>}
-                                    {movie?.rating ? <VerdictTag rating={movie.rating} ratingMode={movie.ratingMode} /> : null}
-                                    {isPrediction && <span className="text-amber-300">Locked prediction</span>}
-                                </span>
-                            </span>
-                        </button>
-                    )}
+                    {(movie || isPrediction) && artwork}
 
                     <div className="home-chapter-body">
                         <div className="home-chapter-identity">
@@ -586,6 +588,8 @@ export function GlassFeedCard({
                                 <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
                             )}
                         </div>
+
+                        {!movie && !isPrediction && artwork}
 
                         {image && (
                             <div className="home-chapter-media">

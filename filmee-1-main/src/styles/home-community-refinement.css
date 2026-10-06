@@ -155,6 +155,11 @@
   letter-spacing: 0.065em;
 }
 
+.home-film-chapter .home-chapter-body > .home-chapter-art {
+  margin-top: 0.58rem;
+  margin-bottom: 0.5rem;
+}
+
 .home-film-chapter .home-chapter-body {
   padding-top: 0.46rem;
 }
