@@ -28,13 +28,16 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                     const words: { text: string; x: number; y: number; size: number; weight: string }[] = [];
                     const images: { x: number; y: number; width: number; height: number }[] = [];
                     const originalText = CanvasRenderingContext2D.prototype.fillText;
+                    const strokes: string[] = [];
+                    const originalStroke = CanvasRenderingContext2D.prototype.stroke;
+                    CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) { strokes.push(String(this.strokeStyle)); return originalStroke.apply(this, args as any); };
                     const originalImage = CanvasRenderingContext2D.prototype.drawImage;
                     CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) {
                         const size = Number(this.font.match(/([\d.]+)px/)?.[1]);
                         const metrics = this.measureText(value);
                         if (x < 0 || x + metrics.width > this.canvas.width || y - metrics.actualBoundingBoxAscent < 0 || y + metrics.actualBoundingBoxDescent > this.canvas.height) throw new Error(`Clipped text: ${value}`);
                         if (format === 'story' && (y - metrics.actualBoundingBoxAscent < 60 || y + metrics.actualBoundingBoxDescent > 1800)) throw new Error(`Unsafe Story text: ${value}`);
-                    words.push({ text: value, x, y, size, weight: this.font.split(' ')[0] });
+                        words.push({ text: value, x, y, size, weight: this.font.split(' ')[0] });
                         return originalText.call(this, value, x, y, ...args);
                     };
                     CanvasRenderingContext2D.prototype.drawImage = function(...args: any[]) {
@@ -44,17 +47,20 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                     };
                     let blob;
                     try { blob = await createReviewShareImage({ review: { ...review, ratingMode, rating: ratingMode === 'stars' ? 4.5 : 4 }, format, theme, url: location.origin }); }
-                    finally { CanvasRenderingContext2D.prototype.fillText = originalText; CanvasRenderingContext2D.prototype.drawImage = originalImage; }
+                    finally { CanvasRenderingContext2D.prototype.fillText = originalText; CanvasRenderingContext2D.prototype.drawImage = originalImage; CanvasRenderingContext2D.prototype.stroke = originalStroke; }
                     const image = await createImageBitmap(blob);
                     const canvas = document.createElement('canvas');
                     canvas.width = image.width; canvas.height = image.height;
                     const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                     const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
-                    return { words, images, width: canvas.width, height: canvas.height, background: pixel(0, 0), card: pixel(40, Math.round(canvas.height / 2)), dataUrl: canvas.toDataURL() };
+                    const panelTop = images[1].y + images[1].height + 28 * canvas.width / 1080;
+                    return { words, images, strokes, width: canvas.width, height: canvas.height, background: pixel(0, 0),
+                        panel: pixel(Math.round(canvas.width * 0.375 + 28 * canvas.width / 1080), Math.round(panelTop + (canvas.height - panelTop) / 2)), dataUrl: canvas.toDataURL() };
                 }, { review, format, ratingMode, theme });
                 expect([result.width, result.height]).toEqual(format === 'square' ? [1080, 1080] : format === 'story' ? [1080, 1920] : [1600, 900]);
                 expect(result.background).toEqual(theme === 'light' ? [247, 245, 241] : [9, 9, 11]);
-                expect(result.card).toEqual(theme === 'light' ? [255, 254, 253] : [20, 19, 22]);
+                expect(result.panel).toEqual(theme === 'light' ? [255, 254, 253] : [17, 16, 20]);
+                expect(result.strokes.at(-1)).toBe('#22d3ee');
                 const body = result.words.filter(word => word.weight === '450' && word.text !== 'Reviewed recently' && !word.text.startsWith('Movie'));
                 expect(body.map(word => word.text).join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
                 expect(result.words.some(word => word.text === 'Digger')).toBe(true);
@@ -64,9 +70,14 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                 expect(result.words.some(word => word.text === '”')).toBe(false);
                 expect(result.words.filter(word => word.weight === '900').map(word => word.text).join('')).toBe(ratingMode === 'reaction' ? 'THIS IS CINEMA' : '');
                 expect(result.images).toHaveLength(3); // poster, avatar, native app mark
-                expect(result.images[0].width / result.images[0].height).toBeCloseTo(0.75);
+                expect(result.images[0].width).toBeGreaterThan(result.width * 0.3);
+                expect(result.images[0].height).toBeGreaterThan(Math.min(result.height * 0.75, result.width * 0.8));
+                expect(body[0].x).toBeGreaterThan(result.images[0].x + result.images[0].width);
+                expect(result.words.some(word => /reviewed recently/i.test(word.text))).toBe(false);
+                expect(result.words.some(word => word.text === '“')).toBe(true);
+                expect(result.images[2].x).toBe(result.images[0].x);
+                expect(result.images[2].y).toBeGreaterThan(result.images[0].y + result.images[0].height);
                 expect(result.images[0].y).toBeLessThan(body[0].y);
-                expect(result.images[2].y).toBeGreaterThan(body.at(-1)!.y);
                 await writeFile(testInfo.outputPath(`${format}-${ratingMode}-${theme}.png`), Buffer.from(result.dataUrl.split(',')[1], 'base64'));
             }
         });
@@ -95,10 +106,10 @@ test('long titles, handles, paragraphs and legacy missing artwork keep their com
             const metadata = words.find(word => word.value === 'TV Series • 2026')!;
             const title = words.filter(word => word.weight === '800' && word.value !== 'FILMEE' && word.x === metadata.x);
             if (title.map(word => word.value).join('').replace(/\s/g, '') !== long.movieTitle.replace(/\s/g, '')) throw new Error(`Title truncated in ${format}: ${JSON.stringify(title)}`);
-            const handle = words.filter(word => word.weight === '800' && word.x > metadata.x && word.value !== 'FILMEE');
+            const handle = words.filter(word => word.weight === '800' && word.x > metadata.x && word.value !== 'FILMEE' && word.value !== '“');
             if (handle.map(word => word.value).join('') !== '@' + long.userUsername) throw new Error(`Handle truncated in ${format}: ${JSON.stringify(handle)}`);
             if (handle.at(-1)!.bottom >= body[0].y) throw new Error(`Header overlaps review in ${format}: ${JSON.stringify(handle)}; body ${JSON.stringify(body[0])}`);
-            if (body.at(-1)!.bottom >= words.find(word => word.value === 'FILMEE')!.y - 48) throw new Error(`Review overlaps branding in ${format}: ${JSON.stringify(body.at(-1))}; brand ${JSON.stringify(words.find(word => word.value === 'FILMEE'))}`);
+            if (body.at(-1)!.bottom >= (format === 'story' ? 1800 : format === 'square' ? 1054 : 900 - 26 * 1600 / 1080)) throw new Error(`Review overflows panel in ${format}`);
         }
     }, { review });
 });
@@ -128,4 +139,31 @@ for (const theme of ['light', 'dark']) test(`preview and saved image follow ${th
     });
     await page.getByRole('button', { name: 'Save review image', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__savedPixel)).toEqual(expected);
+});
+
+test('the review outline and opening quote use each native rating accent', async ({ page }) => {
+    const colors = await page.evaluate(async review => {
+        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+        const results: { rating: number; mode: string; outline: string; quote: string }[] = [];
+        for (const [mode, ratings] of [['reaction', [1, 2, 3, 4]], ['stars', [2.5, 3.5, 4.5]]] as const) {
+            for (const rating of ratings) {
+                let outline = '', quote = '';
+                const stroke = CanvasRenderingContext2D.prototype.stroke;
+                const fillText = CanvasRenderingContext2D.prototype.fillText;
+                CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) { outline = String(this.strokeStyle); return stroke.apply(this, args as any); };
+                CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === '“') quote = String(this.fillStyle); return fillText.call(this, value, x, y, ...args); };
+                try { await createReviewShareImage({ review: { ...review, rating, ratingMode: mode }, format: 'square', url: location.origin }); }
+                finally { CanvasRenderingContext2D.prototype.stroke = stroke; CanvasRenderingContext2D.prototype.fillText = fillText; }
+                results.push({ rating, mode, outline, quote });
+            }
+        }
+        return results;
+    }, review);
+    for (const result of colors) {
+        const expected = result.mode === 'reaction'
+            ? ({ 1: '#fb7185', 2: '#fbbf24', 3: '#34d399', 4: '#22d3ee' } as Record<number, string>)[result.rating]
+            : result.rating <= 2.5 ? '#fb7185' : result.rating <= 4 ? '#34d399' : '#22d3ee';
+        expect(result.outline).toBe(expected);
+        expect(result.quote).toBe(expected);
+    }
 });

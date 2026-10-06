@@ -72,7 +72,7 @@ try {
                 const renderedReview = quote.map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedReview !== review.text.replace(/\s/g, '')) throw new Error('Review wording changed or truncated');
                 if (texts.some(t => t.text.includes('FULL REVIEW') || t.text.includes('…'))) throw new Error('Unexpected truncation treatment');
-                const renderedTitle = texts.filter(t => t.weight === '800' && t.text !== 'FILMEE' && t.left < (format === 'landscape' ? 500 : 450)).map(t => t.text).join('').replace(/\s/g, '');
+                const renderedTitle = texts.filter(t => t.weight === '800' && t.text !== 'FILMEE' && t.text !== '“' && Math.abs(t.left - t.width * 0.397) < 1).map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedTitle !== review.movieTitle.replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
                 if (!texts.some(t => t.text.startsWith('@'))) throw new Error('Reviewer handle missing');
                 return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });

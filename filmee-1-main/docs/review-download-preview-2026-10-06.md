@@ -7,45 +7,52 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
 
 ## Download design
 
-- Match the supplied reference with a softly rounded card, portrait poster at upper
-  left, original-cased title and movie/TV year, a circular reviewer photo and handle,
-  a divider, and full-width review text.
-- Light mode uses a warm white card and dark text. Default dark mode uses Filmee's
-  black/charcoal surfaces and native foreground colors. Preview and saved PNG follow
-  the selected app theme; an open preview also updates when the theme changes.
-- Native word verdicts keep their Manrope uppercase lettering, translucent accent
+- Match the new reference with a tall rounded poster on the left. The right column
+  holds the original-cased title, movie/TV year, native rating below the metadata,
+  and reviewer photo plus handle. There is no "Reviewed recently" or other timestamp.
+- The review sits inside a large rounded panel beneath the author. Its outline,
+  subtle highlight and opening quotation mark use the exact native rating accent,
+  including each word verdict and the star-rating color thresholds.
+- The actual Filmee mark and FILMEE wordmark sit beneath the poster at the extreme
+  bottom-left. Unavailable reviewer photos use an initial.
+- Default dark mode uses Filmee's black/charcoal surfaces. Light mode uses warm
+  white surfaces and dark text. Preview and saved PNG follow the selected app
+  theme; an open preview also updates when the theme changes.
+- Native word verdicts retain Manrope uppercase lettering, translucent accent
   gradient, colored rail and border. Native five-star ratings retain half fills.
-  Both rating styles are slightly wider than the earlier preview for prominence.
-- The actual Filmee mark and FILMEE wordmark replace the reference's closing quote
-  in the lower-right footer. Unavailable reviewer photos use an initial.
+  Both styles remain slightly wider for prominence.
 - Story (1080×1920, 9:16) remains the initial selection. Square (1080×1080) and Wide
-  (1600×900) adapt the same card design. The original saved poster takes priority;
+  (1600×900) adapt the same layout. The original saved poster takes priority;
   alternate artwork remains a fallback. Long text/title/handles retain their full
   wording, paragraphs no longer receive duplicate blank lines, and Story text and
   branding stay within its safe area. Spoiler protection and native mobile saving
   remain intact.
-- The prior broken-image decode fallback and object URL cleanup are preserved.
+- The earlier broken-image decode fallback and object URL cleanup are preserved.
 
-## Latest reference, theme and branding validation
+## Latest tall-poster reference validation
 
-This update is a new commit on top of `9b6794daeba7f140c7518dab6c16e3ae61d69ae9`,
-retaining both existing unmerged preview commits. Main remains unchanged.
+This update is a new commit on top of `ad34d82cfd34450e62ef7f7e4d2ad886e0260670`,
+retaining all three earlier unmerged preview commits. Main remains unchanged.
 
 - 68 focused unit/component tests passed across six files: review sharing, native
   verdict/star ratings, review detail, card actions and theme preference.
-- 51 desktop/mobile Chromium browser tests passed; one desktop-only touch check
-  skipped because it requires touch hardware. Its mobile counterpart passed.
-  Actual PNG checks cover both themes, all three export sizes, full wording, title
-  and handle fitting, poster/avatar pixels, app branding, half-stars, initial Story
-  selection, broken-photo fallback and theme agreement between preview and saving.
-  Modal safe areas and Home scroll position after saving/closing also passed.
+- 53 distinct desktop/mobile Chromium browser checks passed across the combined
+  run and focused recheck. One desktop-only touch check was skipped; its mobile
+  counterpart passed. Actual PNG checks cover both themes, all three export sizes,
+  every native rating accent, full wording, title/handle fitting, poster/avatar
+  pixels, bottom-left branding, half-stars, initial Story selection, broken-photo
+  fallback and theme agreement between preview and saving. Modal safe areas and
+  Home scroll position after saving/closing also passed.
+- The combined run passed 51 checks and two half-star pixel checks also counted
+  the new matching-color panel outline. Those checks now inspect the rating header;
+  both desktop and mobile rechecks passed without changing the application renderer.
 - The fixture renderer produced 42 PNGs and passed canvas bounds, complete review
   wording, title/handle presence and Story safe-area checks. Final exported samples
   were visually inspected.
 - TypeScript, production/PWA build, whitespace and bundle budget checks passed.
   Final entry bundle: 91.3 KB gzip.
 - The full client suite and WebKit checks below were performed on the earlier
-  preview; they were not rerun for this scoped theme/layout update. Direct hosted
+  preview; they were not rerun for this scoped canvas-layout update. Direct hosted
   browser verification is unavailable under the workspace's Vercel network policy.
 
 ## Earlier native rating correction validation
@@ -53,9 +60,8 @@ retaining both existing unmerged preview commits. Main remains unchanged.
 
 The user requested the original app rating UI while retaining the new download
 layout. The correction restores the existing verdict badge drawing treatment and
-loads the native local Manrope font before export. Header fitting accounts for
-badge bounds; the poster, author row, body typography and default Story selection
-remain as described above.
+loads the native local Manrope font before export. That earlier layout used a compact poster header; the current tall-poster layout
+replaces it while retaining the native rating rendering and default Story selection.
 
 - **28 focused unit/component tests passed** for sharing, detail and native verdicts.
 - **18 browser checks passed**: six each in desktop Chromium, mobile Chromium and

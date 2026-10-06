@@ -196,7 +196,7 @@ function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: nu
     return row;
 }
 
-/** Reference layout: poster and author above a divider, full review below. */
+/** Tall poster beside the title/author and rating-colored review panel. */
 export function drawReviewShareLayout(
     ctx: Ctx,
     review: Review,
@@ -209,53 +209,46 @@ export function drawReviewShareLayout(
     const { width, height } = ctx.canvas;
     const color = PALETTE[theme];
     const scale = width / 1080;
-    const wide = format === 'landscape';
-    // Story keeps the header's proportions and uses its extra height for text.
-    const card = { x: 24 * scale, y: (wide ? 28 : 44) * scale,
-        width: width - 48 * scale, height: height - (wide ? 56 : format === 'story' ? 164 : 76) * scale };
-    const left = 64 * scale;
-    const right = width - 64 * scale;
-    const top = card.y + 38 * scale;
-    const posterHeight = (wide ? 222 : 340) * scale;
-    const posterWidth = posterHeight * 0.75;
-    const poster = { x: left, y: top, width: posterWidth, height: posterHeight };
-    const infoX = left + posterWidth + 40 * scale;
+    const headerScale = scale * (format === 'landscape' ? 0.75 : 1);
+    const story = format === 'story';
+    const margin = 26 * scale;
+    const top = (story ? 68 : 14) * scale;
+    const bottom = height - (story ? 120 : 26) * scale;
+    const right = width - margin;
+    const poster = { x: margin, y: top, width: width * 0.32,
+        height: Math.min(height * 0.81, width * 0.32 * 2.55) };
+    const infoX = width * 0.397;
     const infoWidth = right - infoX;
+    const title = fitText(ctx, review.movieTitle, infoWidth, (format === 'landscape' ? 90 : 128) * scale,
+        62 * headerScale, 28 * headerScale, 800, 1.15);
+    const metadataTop = top + title.height + 10 * scale;
+    const metadataSize = 38 * headerScale;
+    const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
     const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
     const badgeSize = (usesStars ? 40 : 34) * scale;
     const badge = usesStars ? measureStarRating(badgeSize)
         : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, badgeSize) : null;
-    const badgeX = right - (badge?.width || 0);
-    const titleWidth = badge ? badgeX - infoX - 22 * scale : infoWidth;
-    const title = fitText(ctx, review.movieTitle, titleWidth, posterHeight * 0.47,
-        (wide ? 42 : 56) * scale, 25 * scale, 800, 1.15);
-    const metadataTop = top + title.height + 10 * scale;
-    const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
-    const avatarSize = (wide ? 72 : 108) * scale;
-    const authorSecondarySize = (wide ? 24 : 30) * scale;
-    const authorTop = Math.max(top + posterHeight * 0.45, metadataTop + 58 * scale);
-    const handleX = infoX + avatarSize + 30 * scale;
+    const badgeTop = metadataTop + metadataSize + 26 * scale;
+    const authorTop = badgeTop + (badge?.height || 0) + 30 * scale;
+    const avatarSize = 82 * headerScale;
+    const handleX = infoX + avatarSize + 22 * scale;
     const author = fitText(ctx, `@${review.userUsername || 'filmee'}`, right - handleX,
-        avatarSize - authorSecondarySize - 10 * scale, 32 * scale, 16 * scale, 800, 1.15);
-    const dividerY = top + posterHeight + 32 * scale;
-    const reviewTop = dividerY + 28 * scale;
+        avatarSize, 30 * scale, 16 * scale, 800, 1.15);
+    const panel = { x: width * 0.375, y: authorTop + avatarSize + 28 * scale,
+        width: right - width * 0.375, height: 0 };
+    panel.height = bottom - panel.y;
+    const textX = panel.x + 32 * scale;
+    const textTop = panel.y + 86 * scale;
+    const body = fitText(ctx, review.text, panel.width - 64 * scale,
+        bottom - 30 * scale - textTop, 32 * scale, 24 * scale, 450, 1.4);
     const brandSize = 48 * scale;
-    const brandTop = card.y + card.height - 36 * scale - brandSize;
-    const body = fitText(ctx, review.text, right - left,
-        brandTop - 28 * scale - reviewTop, (wide ? 30 : 35) * scale, 26 * scale, 450, 1.38);
+    const brandTop = bottom - brandSize;
 
     ctx.fillStyle = color.background;
     ctx.fillRect(0, 0, width, height);
-    ctx.save();
-    ctx.shadowColor = theme === 'light' ? 'rgba(71,48,23,0.045)' : 'rgba(0,0,0,0.2)';
-    ctx.shadowBlur = 36 * scale;
-    roundedRectPath(ctx, card.x, card.y, card.width, card.height, 56 * scale);
-    ctx.fillStyle = color.card;
-    ctx.fill();
-    ctx.restore();
 
     ctx.save();
-    roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, 24 * scale);
+    roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, 30 * scale);
     ctx.clip();
     if (artwork.poster) drawCover(ctx, artwork.poster, poster);
     else {
@@ -266,14 +259,18 @@ export function drawReviewShareLayout(
         drawTextBlock(ctx, placeholder, poster.x + 16 * scale, poster.y + (poster.height - placeholder.height) / 2, 700, color.muted);
     }
     ctx.restore();
+    roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, 30 * scale);
+    ctx.lineWidth = 2 * scale;
+    ctx.strokeStyle = color.divider;
+    ctx.stroke();
     drawTextBlock(ctx, title, infoX, top, 800, color.ink);
-    if (badge) {
-        if (usesStars) drawStarRating(ctx, review.rating, badgeX, top + 12 * scale, badgeSize, theme);
-        else drawVerdictBadge(ctx, verdictLabel, verdictAccent, badgeX, top + 12 * scale, badgeSize, color.ink);
-    }
     ctx.fillStyle = color.muted;
-    ctx.font = `450 ${36 * scale}px ${FONT}`;
-    ctx.fillText(metadata, infoX, metadataTop + 36 * scale);
+    ctx.font = `450 ${metadataSize}px ${FONT}`;
+    ctx.fillText(metadata, infoX, metadataTop + metadataSize);
+    if (badge) {
+        if (usesStars) drawStarRating(ctx, review.rating, infoX, badgeTop, badgeSize, theme);
+        else drawVerdictBadge(ctx, verdictLabel, verdictAccent, infoX, badgeTop, badgeSize, color.ink);
+    }
 
     ctx.save();
     ctx.beginPath();
@@ -290,32 +287,34 @@ export function drawReviewShareLayout(
         ctx.fillText(Array.from(review.userDisplayName || review.userUsername || 'F')[0].toUpperCase(), infoX + avatarSize / 2, authorTop + avatarSize / 2);
     }
     ctx.restore();
-    const authorTextTop = authorTop + Math.max(0, (avatarSize - author.height - authorSecondarySize - 8 * scale) / 2);
+    const authorTextTop = authorTop + Math.max(0, (avatarSize - author.height) / 2);
     drawTextBlock(ctx, author, handleX, authorTextTop, 800, color.ink);
-    ctx.fillStyle = color.muted;
-    ctx.font = `450 ${authorSecondarySize}px ${FONT}`;
-    ctx.fillText('Reviewed recently', handleX, authorTextTop + author.height + authorSecondarySize + 8 * scale);
 
-    ctx.strokeStyle = color.divider;
-    ctx.lineWidth = 2 * scale;
-    ctx.beginPath();
-    ctx.moveTo(left + 6 * scale, dividerY);
-    ctx.lineTo(right - 6 * scale, dividerY);
+    ctx.save();
+    roundedRectPath(ctx, panel.x, panel.y, panel.width, panel.height, 40 * scale);
+    ctx.fillStyle = theme === 'dark' ? '#111014' : '#fffefd';
+    ctx.fill();
+    ctx.strokeStyle = verdictAccent;
+    ctx.lineWidth = 2.5 * scale;
+    ctx.shadowColor = `${verdictAccent}80`;
+    ctx.shadowBlur = 12 * scale;
     ctx.stroke();
-    drawTextBlock(ctx, body, left + 6 * scale, reviewTop, 450, color.ink);
+    ctx.restore();
+    ctx.fillStyle = verdictAccent;
+    ctx.font = `800 ${112 * scale}px Georgia, serif`;
+    ctx.fillText('“', textX, panel.y + 90 * scale);
+    drawTextBlock(ctx, body, textX, textTop, 450, color.ink);
 
-    // The app mark and wordmark replace the reference's closing quote.
+    // Native branding sits under the poster, anchored to the bottom-left corner.
     ctx.save();
     ctx.font = `800 ${28 * scale}px ${FONT}`;
     ctx.letterSpacing = `${4.48 * scale}px`;
-    const wordWidth = ctx.measureText('FILMEE').width;
-    const brandX = right - wordWidth - brandSize - 16 * scale;
-    if (artwork.mark) ctx.drawImage(artwork.mark, brandX, brandTop, brandSize, brandSize);
-    const wordmark = ctx.createLinearGradient(brandX + brandSize, brandTop, right, brandTop + brandSize);
+    if (artwork.mark) ctx.drawImage(artwork.mark, margin, brandTop, brandSize, brandSize);
+    const wordmark = ctx.createLinearGradient(margin + brandSize, brandTop, poster.x + poster.width, bottom);
     wordmark.addColorStop(0, theme === 'dark' ? '#ffffff' : '#6743a6');
     wordmark.addColorStop(0.61, theme === 'dark' ? '#d6c9ff' : '#8065de');
     wordmark.addColorStop(1, '#a58df5');
     ctx.fillStyle = wordmark;
-    ctx.fillText('FILMEE', brandX + brandSize + 16 * scale, brandTop + brandSize * 0.7);
+    ctx.fillText('FILMEE', margin + brandSize + 16 * scale, brandTop + brandSize * 0.7);
     ctx.restore();
 }
