@@ -20,6 +20,7 @@ import { usePostDoubleTap } from './usePostDoubleTap';
 import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
 import { useReviewCardPress } from './useReviewCardPress';
 import { scrollDiagnosticsEnabled } from '../utils/scrollDiagnostics';
+import { fetchTaggedTitleBackdrop } from '../services/taggedTitleArtwork';
 import '../src/styles/home-community-refinement.css';
 
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -361,11 +362,23 @@ export function GlassFeedCard({
         }
     };
 
+    const taggedMovie = variant === 'home' && !movie ? movieTags?.[0] : undefined;
+    const taggedMovieKey = taggedMovie ? `${taggedMovie.media_type}:${taggedMovie.id}` : '';
+    const [taggedBackdrop, setTaggedBackdrop] = React.useState<{ key: string; url: string } | null>(null);
+    React.useEffect(() => {
+        if (!taggedMovie || taggedMovie.backdrop) return;
+        const controller = new AbortController();
+        void fetchTaggedTitleBackdrop(taggedMovie.id, taggedMovie.media_type, controller.signal)
+            .then(url => { if (url && !controller.signal.aborted) setTaggedBackdrop({ key: taggedMovieKey, url }); })
+            .catch(() => { /* Keep the poster fallback if catalogue artwork is unavailable. */ });
+        return () => controller.abort();
+    }, [taggedMovieKey, taggedMovie?.backdrop]);
+
     if (variant === 'home') {
-        const taggedMovie = !movie ? movieTags?.[0] : undefined;
         const chapterTitle = movie?.title || predictionMovie?.title || taggedMovie?.title;
         const chapterPoster = movie?.poster || predictionMovie?.poster || taggedMovie?.poster;
-        const chapterArtwork = movie?.backdrop || chapterPoster;
+        const chapterBackdrop = movie?.backdrop || taggedMovie?.backdrop || (taggedBackdrop?.key === taggedMovieKey ? taggedBackdrop.url : undefined);
+        const chapterArtwork = chapterBackdrop || chapterPoster;
         const hasMovieContext = Boolean(chapterTitle);
 
         const actions = (
@@ -458,7 +471,7 @@ export function GlassFeedCard({
                         <button
                             type="button"
                             className="home-chapter-art post-double-tap-target group"
-                            data-home-artwork={movie?.backdrop ? 'backdrop' : 'poster'}
+                            data-home-artwork={chapterBackdrop ? 'backdrop' : 'poster'}
                             aria-label={`Open ${chapterTitle}`}
                             onClick={event => { event.stopPropagation(); handlePostTap(event, () => onMovieClick?.()); }}
                             data-detail-path={movieDetailPath}
@@ -528,7 +541,7 @@ export function GlassFeedCard({
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate text-[0.86rem] font-bold text-foreground">{user.name}</span>
                                     <VerificationBadge type={user.verificationBadge} size={15} />
-                                    {hasMovieContext && <span className="truncate text-[0.74rem] font-medium text-muted-foreground">watched this</span>}
+                                    {movie && <span className="truncate text-[0.74rem] font-medium text-muted-foreground">watched this</span>}
                                 </span>
                                 <span className="home-chapter-metadata mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.7rem] font-medium text-muted-foreground">
                                     <span className="min-w-0 truncate">@{user.username}</span>

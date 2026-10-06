@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Modal, ModalContent } from "../components/ui";
+import { isDocumentScrollLocked, lockDocumentScroll, Modal, ModalContent, unlockDocumentScroll } from "../components/ui";
 
 function ModalHarness() {
   const [open, setOpen] = useState(false);
@@ -28,7 +28,39 @@ function FeedShareHarness() {
   ) : <p>Fifteenth post</p>;
 }
 
+function LibraryRootLock() {
+  // Dialog libraries independently lock root overflow in child layout effects.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    if (previous === 'hidden') return;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = previous; };
+  }, []);
+  return <p>Post a dialog</p>;
+}
+
 describe("shared modal scroll behavior", () => {
+  it("releases root overflow when a composer closes inside a route transition", async () => {
+    const { rerender } = render(
+      <Modal isOpen manageHistory={false} onClose={() => {}} ariaLabel="Composer">
+        <ModalContent><LibraryRootLock /></ModalContent>
+      </Modal>,
+    );
+    // Returning to Home acquires a route lock before the composer exits.
+    act(() => lockDocumentScroll({ fixBody: false }));
+    rerender(
+      <Modal isOpen={false} manageHistory={false} onClose={() => {}} ariaLabel="Composer">
+        <ModalContent><LibraryRootLock /></ModalContent>
+      </Modal>,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    act(() => unlockDocumentScroll());
+    expect(isDocumentScrollLocked()).toBe(false);
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(document.body.style.position).toBe("");
+  });
+
   it("locks the page and restores the exact scroll position and focus", async () => {
     const user = userEvent.setup();
     Object.defineProperty(window, "scrollY", { configurable: true, value: 240 });
