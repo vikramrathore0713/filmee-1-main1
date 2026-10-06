@@ -2,7 +2,7 @@ import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
-import { drawReviewShareLayout } from './reviewShareLayout';
+import { drawReviewShareLayout, getReviewSharePageCount } from './reviewShareLayout';
 
 export type ReviewShareFormat = 'square' | 'story' | 'landscape';
 export type ReviewShareTheme = 'dark' | 'light';
@@ -196,19 +196,21 @@ async function loadFirstImage(sources: Array<string | undefined>, options: Image
     return null;
 }
 
-export async function createReviewShareImage({
+async function renderReviewShareImages({
     review,
     format,
     url,
     artwork,
     theme = getReviewShareTheme(),
+    allPages = false,
 }: {
     review: Review;
     format: ReviewShareFormat;
     url: string;
     artwork?: ReviewShareArtworkSource;
     theme?: ReviewShareTheme;
-}): Promise<Blob> {
+    allPages?: boolean;
+}): Promise<Blob[]> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
     canvas.width = dimensions.width;
@@ -236,15 +238,19 @@ export async function createReviewShareImage({
     void url;
 
     try {
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, {
-            poster: posterAsset?.image || null,
-            avatar: avatarAsset?.image || null,
-            mark: markAsset?.image || null,
-        }, theme);
-
-        return await new Promise<Blob>((resolve, reject) => {
-            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
-        });
+        const count = allPages ? getReviewSharePageCount(context, review, format, verdictLabel) : 1;
+        const blobs: Blob[] = [];
+        for (let page = 0; page < count; page++) {
+            drawReviewShareLayout(context, review, format, accent, verdictLabel, {
+                poster: posterAsset?.image || null,
+                avatar: avatarAsset?.image || null,
+                mark: markAsset?.image || null,
+            }, theme, page);
+            blobs.push(await new Promise<Blob>((resolve, reject) => {
+                canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
+            }));
+        }
+        return blobs;
     } finally {
         posterAsset?.release();
         avatarAsset?.release();
@@ -252,7 +258,19 @@ export async function createReviewShareImage({
     }
 }
 
-export function reviewShareFileName(review: Review, format: ReviewShareFormat) {
+type ReviewShareImageOptions = Omit<Parameters<typeof renderReviewShareImages>[0], 'allPages'>;
+
+/** Single-page exports remain available to callers that only need the first image. */
+export async function createReviewShareImage(options: ReviewShareImageOptions): Promise<Blob> {
+    return (await renderReviewShareImages(options))[0];
+}
+
+/** Full wide reviews are paginated at a readable size; other formats remain one image. */
+export function createReviewShareImages(options: ReviewShareImageOptions): Promise<Blob[]> {
+    return renderReviewShareImages({ ...options, allPages: true });
+}
+
+export function reviewShareFileName(review: Review, format: ReviewShareFormat, page?: number) {
     const safeMovie = review.movieTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'movie';
-    return `filmee-${safeMovie}-${format}.png`;
+    return `filmee-${safeMovie}-${format}${page ? `-${page}` : ''}.png`;
 }

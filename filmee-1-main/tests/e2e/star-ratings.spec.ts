@@ -107,7 +107,15 @@ test('square, story and wide PNGs retain colored half-stars in the rating positi
     for (const [rating, color] of [[2.5, [251, 113, 133]], [3.5, [52, 211, 153]], [4.5, [34, 211, 238]]] as const) {
         for (const format of ['square', 'story', 'landscape']) {
             const result = await page.evaluate(async ({ rating, color, format }) => {
-                const url = await (window as any).__exportStars(rating, format);
+                let metadataY = 0;
+                const fillText = CanvasRenderingContext2D.prototype.fillText;
+                CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
+                    if (text.startsWith('Movie •')) metadataY = y;
+                    return fillText.call(this, text, x, y, ...args);
+                };
+                let url: string;
+                try { url = await (window as any).__exportStars(rating, format); }
+                finally { CanvasRenderingContext2D.prototype.fillText = fillText; }
                 const image = new Image();
                 image.src = url;
                 await image.decode();
@@ -119,8 +127,9 @@ test('square, story and wide PNGs retain colored half-stars in the rating positi
                 const columns = new Set<number>();
                 let top = canvas.height, bottom = 0;
                 // Inspect the header rating, excluding the review panel's matching accent.
-                const headerBottom = canvas.height * (format === 'story' ? 0.17 : 0.33);
-                for (let y = 0; y < headerBottom; y++) {
+                const scale = canvas.width / 1080;
+                const headerBottom = metadataY + 100 * scale;
+                for (let y = Math.floor(metadataY + 16 * scale); y < headerBottom; y++) {
                     for (let x = 0; x < canvas.width; x++) {
                         const i = (y * canvas.width + x) * 4;
                         if (color.every((component, channel) => Math.abs(data[i + channel] - component) <= 3)) {

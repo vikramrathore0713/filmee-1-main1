@@ -45,8 +45,11 @@ try {
     for (const [name, review] of Object.entries(fixtures)) {
         for (const format of ['landscape', 'square', 'story']) {
             const base64 = await page.evaluate(async ({ review, format }) => {
-                const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+                const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
                 const texts = [];
+                let pageIndex = 0;
+                const originalBlob = HTMLCanvasElement.prototype.toBlob;
+                HTMLCanvasElement.prototype.toBlob = function(...args) { const result = originalBlob.apply(this, args); pageIndex++; return result; };
                 const original = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
                     const size = Number(this.font.match(/([\d.]+)px/)?.[1]);
@@ -56,13 +59,13 @@ try {
                         const left = this.textAlign === 'right' || this.textAlign === 'end'
                             ? x - measuredWidth
                             : this.textAlign === 'center' ? x - measuredWidth / 2 : x;
-                        texts.push({ text, size, color: this.fillStyle, weight: this.font.startsWith('bold ') ? '700' : this.font.match(/^(\d{3}) /)?.[1] || '400', left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
+                        texts.push({ text, page: pageIndex, size, color: this.fillStyle, weight: this.font.startsWith('bold ') ? '700' : this.font.match(/^(\d{3}) /)?.[1] || '400', left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
                     }
                     return original.call(this, text, x, y, ...args);
                 };
-                let blob;
-                try { blob = await createReviewShareImage({ review, format, url: location.origin }); }
-                finally { CanvasRenderingContext2D.prototype.fillText = original; }
+                let blobs;
+                try { blobs = await createReviewShareImages({ review, format, url: location.origin }); }
+                finally { CanvasRenderingContext2D.prototype.fillText = original; HTMLCanvasElement.prototype.toBlob = originalBlob; }
                 for (const t of texts) {
                     if (t.left < 0 || t.right > t.width || t.top < 0 || t.bottom > t.height) throw new Error('Clipped text: ' + t.text);
                     if (format === 'story' && (t.top < 60 || t.bottom > 1800)) throw new Error('Unsafe Story text: ' + t.text);
@@ -72,13 +75,13 @@ try {
                 const renderedReview = quote.map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedReview !== review.text.replace(/\s/g, '')) throw new Error('Review wording changed or truncated');
                 if (texts.some(t => t.text.includes('FULL REVIEW') || t.text.includes('…'))) throw new Error('Unexpected truncation treatment');
-                const renderedTitle = texts.filter(t => t.weight === '800' && t.text !== 'FILMEE' && t.text !== '“' && Math.abs(t.left - t.width * 0.397) < 1).map(t => t.text).join('').replace(/\s/g, '');
+                const renderedTitle = texts.filter(t => t.page === 0 && t.weight === '800' && t.text !== 'FILMEE' && t.text !== '“' && t.left === texts.find(t => t.text.startsWith('Movie •')).left).map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedTitle !== review.movieTitle.replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
                 if (!texts.some(t => t.text.startsWith('@'))) throw new Error('Reviewer handle missing');
-                return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });
+                return await Promise.all(blobs.map(blob => new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); })));
             }, { review, format });
-            await writeFile(path.join(outputDir, `${name}-${format}.png`), Buffer.from(base64, 'base64'));
-            console.log(`${name}-${format}.png`);
+            for (const [index, data] of base64.entries()) await writeFile(path.join(outputDir, `${name}-${format}${index ? `-${index + 1}` : ''}.png`), Buffer.from(data, 'base64'));
+            console.log(`${name}-${format}: ${base64.length} image(s)`);
         }
     }
     // Inspect the same exported pixels at a 360px phone display width.

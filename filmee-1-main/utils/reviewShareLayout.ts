@@ -196,7 +196,81 @@ function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: nu
     return row;
 }
 
-/** Tall poster beside the title/author and rating-colored review panel. */
+/** Plan the fixed-ratio poster, opposite author and text-sized review panel. */
+function planLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictLabel: string) {
+    const { width, height } = ctx.canvas;
+    const scale = width / 1080;
+    const wide = format === 'landscape';
+    const headerScale = scale * (wide ? 0.75 : 1);
+    const story = format === 'story';
+    const margin = 26 * scale;
+    const top = (story ? 68 : 26) * scale;
+    const bottom = height - (story ? 120 : 26) * scale;
+    const right = width - margin;
+    const posterWidth = Math.min(width * 0.28, (bottom - top - 80 * scale) * 9 / 16);
+    const poster = { x: margin, y: top, width: posterWidth, height: posterWidth * 16 / 9 };
+    const infoX = poster.x + poster.width + 36 * scale;
+    const avatarSize = 56 * headerScale;
+    const handleWidth = 190 * scale;
+    const author = fitText(ctx, `@${review.userUsername || 'filmee'}`, handleWidth,
+        avatarSize, 24 * scale, 16 * scale, 800, 1.15);
+    ctx.font = `800 ${author.size}px ${FONT}`;
+    const authorWidth = Math.max(...author.lines.map(line => ctx.measureText(line).width));
+    const handleX = right - authorWidth;
+    const authorX = handleX - 16 * scale - avatarSize;
+    const authorTop = top;
+    const title = fitText(ctx, review.movieTitle, authorX - 24 * scale - infoX,
+        128 * headerScale, 58 * headerScale, 26 * headerScale, 800, 1.15);
+    const metadataTop = top + title.height + 10 * scale;
+    const metadataSize = 32 * headerScale;
+    const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
+    const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
+    const badgeSize = (usesStars ? 40 : 34) * scale;
+    const badge = usesStars ? measureStarRating(badgeSize)
+        : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, badgeSize) : null;
+    const badgeTop = metadataTop + metadataSize + 24 * scale;
+    const panel = { x: infoX, y: Math.max(badgeTop + (badge?.height || 0), authorTop + avatarSize) + 32 * scale,
+        width: right - infoX, height: 0 };
+    const padding = 32 * scale;
+    const quoteHeight = 76 * scale;
+    const textX = panel.x + padding;
+    const textTop = panel.y + quoteHeight;
+    const textWidth = panel.width - padding * 2;
+    const maxBodyHeight = bottom - textTop - 30 * scale - (wide ? 32 * scale : 0);
+    let body: TextBlock;
+    const pages: TextBlock[] = [];
+    if (wide) {
+        // Wide reviews never shrink below 30px at the 1080px design scale.
+        const minSize = Math.ceil(30 * scale);
+        let size = Math.ceil(32 * scale);
+        let lines: string[] = [];
+        let lineHeight = 0;
+        while (true) {
+            ctx.font = `450 ${size}px ${FONT}`;
+            lines = wrapText(ctx, review.text, textWidth);
+            lineHeight = Math.round(size * 1.4);
+            if (lines.length * lineHeight <= maxBodyHeight || size <= minSize) break;
+            size = Math.max(minSize, size - 1);
+        }
+        const perPage = Math.max(1, Math.floor(maxBodyHeight / lineHeight));
+        for (let start = 0; start < Math.max(1, lines.length); start += perPage) {
+            const pageLines = lines.slice(start, start + perPage);
+            pages.push({ size, lineHeight, lines: pageLines, height: pageLines.length * lineHeight });
+        }
+        body = pages[0];
+    } else {
+        body = fitText(ctx, review.text, textWidth, maxBodyHeight, 32 * scale, 24 * scale, 450, 1.4);
+        pages.push(body);
+    }
+    return { width, height, scale, margin, top, bottom, right, poster, infoX, title, metadataTop,
+        metadataSize, metadata, usesStars, badgeSize, badge, badgeTop, authorTop, authorX,
+        avatarSize, handleX, author, panel, padding, quoteHeight, textX, textTop, body, pages };
+}
+
+export function getReviewSharePageCount(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictLabel: string) {
+    return planLayout(ctx, review, format, verdictLabel).pages.length;
+}
+
 export function drawReviewShareLayout(
     ctx: Ctx,
     review: Review,
@@ -205,42 +279,18 @@ export function drawReviewShareLayout(
     verdictLabel: string,
     artwork: Artwork,
     theme: ReviewShareTheme = 'dark',
+    pageIndex = 0,
 ) {
-    const { width, height } = ctx.canvas;
+    const layout = planLayout(ctx, review, format, verdictLabel);
+    const { width, height, scale, margin, bottom, right, poster, infoX, title, metadataTop,
+        metadataSize, metadata, usesStars, badgeSize, badge, badgeTop, authorTop, authorX,
+        avatarSize, handleX, author, panel, padding, quoteHeight, textX, textTop, pages } = layout;
+    const body = pages[Math.min(pageIndex, pages.length - 1)];
     const color = PALETTE[theme];
-    const scale = width / 1080;
-    const headerScale = scale * (format === 'landscape' ? 0.75 : 1);
-    const story = format === 'story';
-    const margin = 26 * scale;
-    const top = (story ? 68 : 14) * scale;
-    const bottom = height - (story ? 120 : 26) * scale;
-    const right = width - margin;
-    const poster = { x: margin, y: top, width: width * 0.32,
-        height: Math.min(height * 0.81, width * 0.32 * 2.55) };
-    const infoX = width * 0.397;
-    const infoWidth = right - infoX;
-    const title = fitText(ctx, review.movieTitle, infoWidth, (format === 'landscape' ? 90 : 128) * scale,
-        62 * headerScale, 28 * headerScale, 800, 1.15);
-    const metadataTop = top + title.height + 10 * scale;
-    const metadataSize = 38 * headerScale;
-    const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
-    const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
-    const badgeSize = (usesStars ? 40 : 34) * scale;
-    const badge = usesStars ? measureStarRating(badgeSize)
-        : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, badgeSize) : null;
-    const badgeTop = metadataTop + metadataSize + 26 * scale;
-    const authorTop = badgeTop + (badge?.height || 0) + 30 * scale;
-    const avatarSize = 82 * headerScale;
-    const handleX = infoX + avatarSize + 22 * scale;
-    const author = fitText(ctx, `@${review.userUsername || 'filmee'}`, right - handleX,
-        avatarSize, 30 * scale, 16 * scale, 800, 1.15);
-    const panel = { x: width * 0.375, y: authorTop + avatarSize + 28 * scale,
-        width: right - width * 0.375, height: 0 };
-    panel.height = bottom - panel.y;
-    const textX = panel.x + 32 * scale;
-    const textTop = panel.y + 86 * scale;
-    const body = fitText(ctx, review.text, panel.width - 64 * scale,
-        bottom - 30 * scale - textTop, 32 * scale, 24 * scale, 450, 1.4);
+    // Hug both the rendered line length and its height instead of filling the canvas.
+    ctx.font = `450 ${body.size}px ${FONT}`;
+    panel.width = Math.min(panel.width, Math.max(88 * scale, ...body.lines.map(line => ctx.measureText(line).width)) + padding * 2);
+    panel.height = quoteHeight + body.height + 30 * scale;
     const brandSize = 48 * scale;
     const brandTop = bottom - brandSize;
 
@@ -263,7 +313,7 @@ export function drawReviewShareLayout(
     ctx.lineWidth = 2 * scale;
     ctx.strokeStyle = color.divider;
     ctx.stroke();
-    drawTextBlock(ctx, title, infoX, top, 800, color.ink);
+    drawTextBlock(ctx, title, infoX, layout.top, 800, color.ink);
     ctx.fillStyle = color.muted;
     ctx.font = `450 ${metadataSize}px ${FONT}`;
     ctx.fillText(metadata, infoX, metadataTop + metadataSize);
@@ -274,17 +324,17 @@ export function drawReviewShareLayout(
 
     ctx.save();
     ctx.beginPath();
-    ctx.arc(infoX + avatarSize / 2, authorTop + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
+    ctx.arc(authorX + avatarSize / 2, authorTop + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
     ctx.clip();
-    if (artwork.avatar) drawCover(ctx, artwork.avatar, { x: infoX, y: authorTop, width: avatarSize, height: avatarSize });
+    if (artwork.avatar) drawCover(ctx, artwork.avatar, { x: authorX, y: authorTop, width: avatarSize, height: avatarSize });
     else {
         ctx.fillStyle = color.avatar;
-        ctx.fillRect(infoX, authorTop, avatarSize, avatarSize);
+        ctx.fillRect(authorX, authorTop, avatarSize, avatarSize);
         ctx.fillStyle = color.muted;
         ctx.font = `700 ${avatarSize * 0.4}px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(Array.from(review.userDisplayName || review.userUsername || 'F')[0].toUpperCase(), infoX + avatarSize / 2, authorTop + avatarSize / 2);
+        ctx.fillText(Array.from(review.userDisplayName || review.userUsername || 'F')[0].toUpperCase(), authorX + avatarSize / 2, authorTop + avatarSize / 2);
     }
     ctx.restore();
     const authorTextTop = authorTop + Math.max(0, (avatarSize - author.height) / 2);
@@ -302,8 +352,17 @@ export function drawReviewShareLayout(
     ctx.restore();
     ctx.fillStyle = verdictAccent;
     ctx.font = `800 ${112 * scale}px Georgia, serif`;
-    ctx.fillText('“', textX, panel.y + 90 * scale);
+    ctx.fillText('“', textX, panel.y + 80 * scale);
     drawTextBlock(ctx, body, textX, textTop, 450, color.ink);
+
+    if (pages.length > 1) {
+        ctx.save();
+        ctx.fillStyle = color.muted;
+        ctx.font = `700 ${22 * scale}px ${FONT}`;
+        const pageLabel = `${pageIndex + 1} / ${pages.length}`;
+        ctx.fillText(pageLabel, right - ctx.measureText(pageLabel).width, bottom);
+        ctx.restore();
+    }
 
     // Native branding sits under the poster, anchored to the bottom-left corner.
     ctx.save();

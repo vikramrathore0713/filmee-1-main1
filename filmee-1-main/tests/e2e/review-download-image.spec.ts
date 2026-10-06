@@ -24,7 +24,7 @@ for (const format of ['square', 'story', 'landscape'] as const) {
         test(`${format} ${ratingMode} image follows the reference in both themes`, async ({ page }, testInfo) => {
             for (const theme of ['light', 'dark'] as const) {
                 const result = await page.evaluate(async ({ review, format, ratingMode, theme }) => {
-                    const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+                    const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
                     const words: { text: string; x: number; y: number; size: number; weight: string }[] = [];
                     const images: { x: number; y: number; width: number; height: number }[] = [];
                     const originalText = CanvasRenderingContext2D.prototype.fillText;
@@ -45,17 +45,17 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                         images.push({ x: box[0], y: box[1], width: box[2], height: box[3] });
                         return originalImage.apply(this, args as any);
                     };
-                    let blob;
-                    try { blob = await createReviewShareImage({ review: { ...review, ratingMode, rating: ratingMode === 'stars' ? 4.5 : 4 }, format, theme, url: location.origin }); }
+                    let blobs: Blob[];
+                    try { blobs = await createReviewShareImages({ review: { ...review, ratingMode, rating: ratingMode === 'stars' ? 4.5 : 4 }, format, theme, url: location.origin }); }
                     finally { CanvasRenderingContext2D.prototype.fillText = originalText; CanvasRenderingContext2D.prototype.drawImage = originalImage; CanvasRenderingContext2D.prototype.stroke = originalStroke; }
-                    const image = await createImageBitmap(blob);
+                    const image = await createImageBitmap(blobs[0]);
                     const canvas = document.createElement('canvas');
                     canvas.width = image.width; canvas.height = image.height;
                     const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                     const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
-                    const panelTop = images[1].y + images[1].height + 28 * canvas.width / 1080;
+                    const quote = words.find(word => word.text === '“')!;
                     return { words, images, strokes, width: canvas.width, height: canvas.height, background: pixel(0, 0),
-                        panel: pixel(Math.round(canvas.width * 0.375 + 28 * canvas.width / 1080), Math.round(panelTop + (canvas.height - panelTop) / 2)), dataUrl: canvas.toDataURL() };
+                        panel: pixel(Math.round(quote.x - 10 * canvas.width / 1080), Math.round(quote.y + 10 * canvas.width / 1080)), dataUrl: canvas.toDataURL() };
                 }, { review, format, ratingMode, theme });
                 expect([result.width, result.height]).toEqual(format === 'square' ? [1080, 1080] : format === 'story' ? [1080, 1920] : [1600, 900]);
                 expect(result.background).toEqual(theme === 'light' ? [247, 245, 241] : [9, 9, 11]);
@@ -68,10 +68,15 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                 expect(result.words.some(word => word.text === 'Movie • 2026')).toBe(true);
                 expect(result.words.some(word => word.text === 'FILMEE')).toBe(true);
                 expect(result.words.some(word => word.text === '”')).toBe(false);
-                expect(result.words.filter(word => word.weight === '900').map(word => word.text).join('')).toBe(ratingMode === 'reaction' ? 'THIS IS CINEMA' : '');
-                expect(result.images).toHaveLength(3); // poster, avatar, native app mark
-                expect(result.images[0].width).toBeGreaterThan(result.width * 0.3);
-                expect(result.images[0].height).toBeGreaterThan(Math.min(result.height * 0.75, result.width * 0.8));
+                expect(result.words.filter(word => word.weight === '900').map(word => word.text).join('')).toBe(ratingMode === 'reaction' ? 'THIS IS CINEMA'.repeat(result.images.length / 3) : '');
+                expect(result.images.length % 3).toBe(0); // poster, avatar, mark on every image
+                expect(result.images[0].width / result.images[0].height).toBeCloseTo(9 / 16, 5);
+                expect(result.images[1].x).toBeGreaterThan(result.width * 0.7);
+                expect(result.images[1].y).toBe(result.images[0].y);
+                const handle = result.words.find(word => word.text === '@DCinema')!;
+                expect(handle.x).toBeGreaterThan(result.images[1].x);
+                expect(handle.y).toBeLessThan(result.images[1].y + result.images[1].height);
+                if (format === 'landscape') expect(body.every(word => word.size >= 30 * result.width / 1080)).toBe(true);
                 expect(body[0].x).toBeGreaterThan(result.images[0].x + result.images[0].width);
                 expect(result.words.some(word => /reviewed recently/i.test(word.text))).toBe(false);
                 expect(result.words.some(word => word.text === '“')).toBe(true);
@@ -86,27 +91,30 @@ for (const format of ['square', 'story', 'landscape'] as const) {
 
 test('long titles, handles, paragraphs and legacy missing artwork keep their complete wording', async ({ page }) => {
     await page.evaluate(async ({ review }) => {
-        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+        const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
         const long = { ...review, moviePoster: '', userAvatar: '', mediaType: 'tv',
             movieTitle: 'An Unexpected Journey Through the Mountains of Tomorrow '.repeat(5),
             userUsername: 'alexandra_victoria_montgomery'.repeat(4), text: (review.text + '\n\n').repeat(6) };
         for (const theme of ['light', 'dark'] as const) for (const format of ['square', 'story', 'landscape'] as const) {
-            const words: { value: string; weight: string; x: number; y: number; bottom: number }[] = [];
+            let pageIndex = 0;
+            const words: { value: string; weight: string; x: number; y: number; bottom: number; page: number }[] = [];
+            const originalBlob = HTMLCanvasElement.prototype.toBlob;
+            HTMLCanvasElement.prototype.toBlob = function(...args) { const result = originalBlob.apply(this, args); pageIndex++; return result; };
             const original = CanvasRenderingContext2D.prototype.fillText;
             CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) {
                 const metrics = this.measureText(value);
                 if (x < 0 || x + metrics.width > this.canvas.width || y - metrics.actualBoundingBoxAscent < 0 || y + metrics.actualBoundingBoxDescent > this.canvas.height) throw new Error(`Clipped ${value}`);
-                words.push({ value, weight: this.font.split(' ')[0], x, y, bottom: y + metrics.actualBoundingBoxDescent });
+                words.push({ value, weight: this.font.split(' ')[0], x, y, bottom: y + metrics.actualBoundingBoxDescent, page: pageIndex });
                 return original.call(this, value, x, y, ...args);
             };
-            try { await createReviewShareImage({ review: long, format, theme, url: location.origin }); }
-            finally { CanvasRenderingContext2D.prototype.fillText = original; }
+            try { await createReviewShareImages({ review: long, format, theme, url: location.origin }); }
+            finally { CanvasRenderingContext2D.prototype.fillText = original; HTMLCanvasElement.prototype.toBlob = originalBlob; }
             const body = words.filter(word => word.weight === '450' && word.value !== 'Reviewed recently' && !word.value.startsWith('TV Series'));
             if (body.map(word => word.value).join('').replace(/\s/g, '') !== long.text.replace(/\s/g, '')) throw new Error('Review truncated');
             const metadata = words.find(word => word.value === 'TV Series • 2026')!;
-            const title = words.filter(word => word.weight === '800' && word.value !== 'FILMEE' && word.x === metadata.x);
+            const title = words.filter(word => word.page === 0 && word.weight === '800' && word.value !== 'FILMEE' && word.x === metadata.x);
             if (title.map(word => word.value).join('').replace(/\s/g, '') !== long.movieTitle.replace(/\s/g, '')) throw new Error(`Title truncated in ${format}: ${JSON.stringify(title)}`);
-            const handle = words.filter(word => word.weight === '800' && word.x > metadata.x && word.value !== 'FILMEE' && word.value !== '“');
+            const handle = words.filter(word => word.page === 0 && word.weight === '800' && word.x > metadata.x && word.value !== 'FILMEE' && word.value !== '“');
             if (handle.map(word => word.value).join('') !== '@' + long.userUsername) throw new Error(`Handle truncated in ${format}: ${JSON.stringify(handle)}`);
             if (handle.at(-1)!.bottom >= body[0].y) throw new Error(`Header overlaps review in ${format}: ${JSON.stringify(handle)}; body ${JSON.stringify(body[0])}`);
             if (body.at(-1)!.bottom >= (format === 'story' ? 1800 : format === 'square' ? 1054 : 900 - 26 * 1600 / 1080)) throw new Error(`Review overflows panel in ${format}`);
@@ -143,7 +151,7 @@ for (const theme of ['light', 'dark']) test(`preview and saved image follow ${th
 
 test('the review outline and opening quote use each native rating accent', async ({ page }) => {
     const colors = await page.evaluate(async review => {
-        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+        const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
         const results: { rating: number; mode: string; outline: string; quote: string }[] = [];
         for (const [mode, ratings] of [['reaction', [1, 2, 3, 4]], ['stars', [2.5, 3.5, 4.5]]] as const) {
             for (const rating of ratings) {
@@ -152,7 +160,7 @@ test('the review outline and opening quote use each native rating accent', async
                 const fillText = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) { outline = String(this.strokeStyle); return stroke.apply(this, args as any); };
                 CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === '“') quote = String(this.fillStyle); return fillText.call(this, value, x, y, ...args); };
-                try { await createReviewShareImage({ review: { ...review, rating, ratingMode: mode }, format: 'square', url: location.origin }); }
+                try { await createReviewShareImages({ review: { ...review, rating, ratingMode: mode }, format: 'square', url: location.origin }); }
                 finally { CanvasRenderingContext2D.prototype.stroke = stroke; CanvasRenderingContext2D.prototype.fillText = fillText; }
                 results.push({ rating, mode, outline, quote });
             }

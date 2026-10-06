@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, Image as ImageIcon, Loader2, Monitor, Send, Smartphone, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Image as ImageIcon, Loader2, Monitor, Send, Smartphone, X } from 'lucide-react';
 import type { Review } from '../types';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import {
-    createReviewShareImage,
+    createReviewShareImages,
     getReviewShareArtworkSources,
     getReviewShareTheme,
     REVIEW_SHARE_FORMATS,
@@ -11,6 +11,7 @@ import {
     type ReviewShareArtworkByFormat,
     type ReviewShareFormat,
 } from '../utils/reviewShareCard';
+import { createReviewShareArchive } from '../utils/reviewShareArchive';
 import { Button, Modal, ModalContent } from './ui';
 import '../src/styles/review-share.css';
 
@@ -22,7 +23,7 @@ interface ReviewShareSheetProps {
     isSpoilerRevealed: boolean;
 }
 
-type ShareStatus = 'idle' | 'working' | 'shared' | 'saved' | 'copied' | 'error';
+type ShareStatus = 'idle' | 'working' | 'shared' | 'saved' | 'saved-page' | 'copied' | 'error';
 
 const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>> = {
     square: ImageIcon,
@@ -55,7 +56,10 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [format, setFormat] = useState<ReviewShareFormat>('story');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
-    const [previewUrl, setPreviewUrl] = useState('');
+    const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+    const [pageIndex, setPageIndex] = useState(0);
+    const previewUrl = previewUrls[pageIndex] || '';
+    const pageCount = previewUrls.length;
     const [previewError, setPreviewError] = useState(false);
     const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
     const imageActionLockRef = useRef(false);
@@ -105,27 +109,28 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     useEffect(() => {
         if (!isOpen || !artworkByFormat) return undefined;
         let cancelled = false;
-        let objectUrl = '';
-        setPreviewUrl('');
+        let objectUrls: string[] = [];
+        setPreviewUrls([]);
+        setPageIndex(0);
         setPreviewError(false);
-        createReviewShareImage({
+        createReviewShareImages({
             review: shareableReview,
             format,
             theme,
             url: canonicalUrl,
             artwork: artworkByFormat[format],
-        }).then((blob) => {
+        }).then((blobs) => {
             if (cancelled) return;
-            objectUrl = URL.createObjectURL(blob);
-            setPreviewUrl(objectUrl);
+            objectUrls = blobs.map(blob => URL.createObjectURL(blob));
+            setPreviewUrls(objectUrls);
         }).catch(() => { if (!cancelled) setPreviewError(true); });
         return () => {
             cancelled = true;
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            objectUrls.forEach(url => URL.revokeObjectURL(url));
         };
     }, [artworkByFormat, canonicalUrl, format, isOpen, shareableReview, theme]);
 
-    const handleImageAction = async (action: 'share' | 'save') => {
+    const handleImageAction = async (action: 'share' | 'save' | 'save-page') => {
         if (imageActionLockRef.current || status === 'working') return;
         imageActionLockRef.current = true;
         setStatus('working');
@@ -133,22 +138,20 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
 
         try {
             const artwork = artworkByFormat || await getReviewShareArtworkSources(shareableReview);
-            const blob = await createReviewShareImage({
+            const blobs = await createReviewShareImages({
                 review: shareableReview,
                 format,
                 theme: getReviewShareTheme(),
                 url: canonicalUrl,
                 artwork: artwork[format],
             });
-            const fileName = reviewShareFileName(review, format);
-            const file = new File([blob], fileName, { type: 'image/png' });
-            const canShareFile = typeof navigator.share === 'function'
-                && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }));
-
-            // iOS Home Screen apps cannot reliably honor an anchor's download
-            // attribute. Its native file sheet includes Save Image, so use it
-            // for the save action while preserving a direct download elsewhere.
-            if (canShareFile && (action === 'share' || isAppleMobileDevice())) {
+            const allFiles = blobs.map((blob, index) => new File([blob],
+                reviewShareFileName(review, format, blobs.length > 1 ? index + 1 : undefined), { type: 'image/png' }));
+            const files = action === 'save-page' ? [allFiles[Math.min(pageIndex, allFiles.length - 1)]] : allFiles;
+            const canShare = (items: File[]) => typeof navigator.share === 'function'
+                && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: items }));
+            const nativeSave = isAppleMobileDevice();
+            if (canShare(files) && (action === 'share' || nativeSave)) {
                 await navigator.share({
                     title: action === 'share'
                         ? `${review.userDisplayName}'s review of ${review.movieTitle}`
@@ -156,14 +159,21 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                     ...(action === 'share'
                         ? { text: `A FILMEE review of ${review.movieTitle}`, url: canonicalUrl }
                         : {}),
-                    files: [file],
+                    files,
                 });
-                setStatus(action === 'share' ? 'shared' : 'saved');
+                setStatus(action === 'share' ? 'shared' : action === 'save-page' ? 'saved-page' : 'saved');
                 return;
             }
 
-            saveBlob(blob, fileName);
-            setStatus('saved');
+            if (files.length > 1) {
+                const archive = await createReviewShareArchive(files);
+                const archiveName = reviewShareFileName(review, format).replace(/\.png$/, '.zip');
+                const archiveFile = new File([archive], archiveName, { type: archive.type });
+                if (nativeSave && canShare([archiveFile])) {
+                    await navigator.share({ title: `FILMEE review images — ${review.movieTitle}`, files: [archiveFile] });
+                } else saveBlob(archive, archiveName);
+            } else saveBlob(files[0], files[0].name);
+            setStatus(action === 'save-page' ? 'saved-page' : 'saved');
         } catch (error) {
             if (error instanceof DOMException && error.name === 'AbortError') {
                 setStatus('idle');
@@ -192,9 +202,11 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             ? 'aspect-[9/16] max-w-[12rem]'
             : 'aspect-video max-w-[24rem]';
     const successMessage = status === 'shared'
-        ? 'Review card shared'
+        ? (pageCount > 1 ? 'Review images shared' : 'Review card shared')
         : status === 'saved'
-            ? 'Review card saved'
+            ? (pageCount > 1 ? 'Review images saved' : 'Review card saved')
+            : status === 'saved-page'
+                ? 'Review image saved'
             : status === 'copied'
                 ? 'Review link copied'
                 : '';
@@ -222,6 +234,25 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                     <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-border bg-background shadow-[0_20px_54px_rgba(0,0,0,0.15)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
                         {previewUrl ? <img src={previewUrl} alt="Preview of the review image" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-muted-foreground">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
                     </div>
+
+                    {pageCount > 1 && <div className="mx-auto mt-3 max-w-sm">
+                        <div className="flex items-center justify-between gap-3" aria-label="Review image pages">
+                            <Button variant="ghost" size="icon" aria-label="Previous review image" disabled={pageIndex === 0}
+                                onClick={() => setPageIndex(index => Math.max(0, index - 1))} className="h-11 w-11">
+                                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                            <span className="text-xs font-bold text-foreground" aria-live="polite">Image {pageIndex + 1} of {pageCount}</span>
+                            <Button variant="ghost" size="icon" aria-label="Next review image" disabled={pageIndex === pageCount - 1}
+                                onClick={() => setPageIndex(index => Math.min(pageCount - 1, index + 1))} className="h-11 w-11">
+                                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                        </div>
+                        <p className="text-center text-[11px] leading-5 text-muted-foreground">Your full review spans {pageCount} images to keep the text readable. Share them together, download a ZIP, or save one image at a time.</p>
+                        <button type="button" disabled={status === 'working'} onClick={() => handleImageAction('save-page')}
+                            className="pressable mt-1 min-h-11 w-full rounded-xl text-xs font-bold text-foreground hover:bg-muted/55">
+                            Save this image
+                        </button>
+                    </div>}
 
                     <fieldset className="mt-5">
                         <legend className="text-xs font-extrabold text-foreground">Choose a format</legend>
@@ -254,9 +285,9 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                     <div className="grid grid-cols-[1fr_auto] gap-2">
                         <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat} className="min-h-12 gap-2 rounded-xl">
                             {status === 'working' || !artworkByFormat ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-                            {status === 'working' || !artworkByFormat ? 'Preparing artwork' : 'Share image'}
+                            {status === 'working' || !artworkByFormat ? 'Preparing artwork' : pageCount > 1 ? 'Share images' : 'Share image'}
                         </Button>
-                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat} aria-label="Save review image" className="h-12 w-12 rounded-xl">
+                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat} aria-label={pageCount > 1 ? 'Save all review images' : 'Save review image'} className="h-12 w-12 rounded-xl">
                             <Download className="h-4 w-4" aria-hidden="true" />
                         </Button>
                     </div>

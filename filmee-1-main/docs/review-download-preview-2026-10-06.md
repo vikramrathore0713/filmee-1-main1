@@ -7,29 +7,67 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
 
 ## Download design
 
-- Match the new reference with a tall rounded poster on the left. The right column
-  holds the original-cased title, movie/TV year, native rating below the metadata,
-  and reviewer photo plus handle. There is no "Reviewed recently" or other timestamp.
-- The review sits inside a large rounded panel beneath the author. Its outline,
-  subtle highlight and opening quotation mark use the exact native rating accent,
-  including each word verdict and the star-rating color thresholds.
-- The actual Filmee mark and FILMEE wordmark sit beneath the poster at the extreme
-  bottom-left. Unavailable reviewer photos use an initial.
+- Posters stay at a fixed 9:16 ratio in Square, Story and Wide exports; their height
+  no longer stretches to match the review. The title/year and slightly prominent
+  native rating remain beside the poster. The reviewer photo and username sit at
+  the extreme top-right, opposite the title, with no timestamp text.
+- The rounded review highlight fits the rendered text's width and height. Short
+  reviews get compact panels; each page of a long review fits its own text. Its
+  outline, subtle highlight and opening quotation mark retain the native rating
+  accent, for both word verdicts and star ratings.
+- Long 16:9 reviews use numbered 1600×900 PNGs instead of shrinking below a 45px
+  body font. Every word stays in order. Each image retains the movie/author/rating
+  details, and the last panel fits the remaining text.
+- The share sheet lets readers browse all images. Native file sharing sends all
+  PNGs in order. Downloading all images uses a ZIP when a native file-save sheet
+  is unavailable, avoiding browsers blocking multiple separate downloads. The
+  selected image can also be saved individually. ZIP fallback remains available
+  on Apple devices that cannot share several PNG files at once.
+- The actual Filmee mark and FILMEE wordmark remain beneath the poster at the
+  extreme bottom-left. Unavailable reviewer photos use an initial.
 - Default dark mode uses Filmee's black/charcoal surfaces. Light mode uses warm
   white surfaces and dark text. Preview and saved PNG follow the selected app
-  theme; an open preview also updates when the theme changes.
-- Native word verdicts retain Manrope uppercase lettering, translucent accent
-  gradient, colored rail and border. Native five-star ratings retain half fills.
-  Both styles remain slightly wider for prominence.
-- Story (1080×1920, 9:16) remains the initial selection. Square (1080×1080) and Wide
-  (1600×900) adapt the same layout. The original saved poster takes priority;
-  alternate artwork remains a fallback. Long text/title/handles retain their full
-  wording, paragraphs no longer receive duplicate blank lines, and Story text and
-  branding stay within its safe area. Spoiler protection and native mobile saving
-  remain intact.
-- The earlier broken-image decode fallback and object URL cleanup are preserved.
+  theme; a theme/format change refreshes the preview and resets to the first page.
+- Native verdicts retain Manrope lettering, translucent gradient, colored rail
+  and border. Native five-star ratings retain their silhouettes and half fills.
+- Story (1080×1920, 9:16) remains the initial selection. Square is 1080×1080;
+  Wide is 1600×900. Saved poster priority, complete long titles/handles, paragraphs,
+  Story safe areas, spoiler protection, broken-image fallback and object URL
+  cleanup are preserved. Square and Story remain single-image exports.
 
-## Latest tall-poster reference validation
+## Latest poster, author, compact highlight and wide pagination validation
+
+This update is a new commit on top of `7bc6e47fd3e93d0c57bef30df73bb505c5735a37`,
+retaining all four earlier unmerged preview commits. Latest main was checked again
+at `120e948adcde73937299286296c8332e86d85983` and remains unchanged.
+
+- 69 focused unit/component tests passed in seven files, including a ZIP check
+  against the standard CRC-32 reference value, UTF-8 filenames, image contents
+  and central-directory offsets.
+- 61 desktop/mobile Chromium checks passed; one desktop-only touch check skipped,
+  with its mobile counterpart passed. Coverage includes exact 9:16 poster bounds,
+  top-right photo/handle positioning, compact short-review panels, all native
+  rating accents, both themes and every format, full ordered long-review wording
+  at readable wide font sizes, numbered PNG dimensions, actual ZIP download,
+  selected-page saving, native multi-file save/share and cancellation recovery.
+  Existing font/artwork, broken-photo fallback, preview/saved theme, modal safe
+  areas, star interactions and Home scroll-return checks also passed.
+- The final single-page save check verifies downloaded bytes match the selected
+  preview. Actual ZIP artifacts contain every numbered PNG at 1600×900.
+- The fixture renderer exercised 42 review/format cases and produced 61 PNGs,
+  including all continuation pages. Bounds, complete wording, title/handle presence
+  and Story safe-area checks passed. Wide, Square and short-review samples were
+  visually inspected.
+- TypeScript, production/PWA build, bundle budget and whitespace checks passed.
+  Final entry bundle: 93.1 KB gzip, with 68 JavaScript chunks.
+- WebKit checks could not launch because the installed browser binary is missing.
+  Installing it was attempted but the browser download failed under the runtime's
+  network policy. Native iPhone actions were emulated in Chromium; this is not a
+  physical Safari/installed-PWA verification. Direct hosted browser verification
+  is also unavailable under the workspace's Vercel network policy. Deployment
+  readiness is checked against the exact commit's Vercel GitHub status.
+
+## Earlier tall-poster reference validation
 
 This update is a new commit on top of `ad34d82cfd34450e62ef7f7e4d2ad886e0260670`,
 retaining all three earlier unmerged preview commits. Main remains unchanged.
@@ -60,8 +98,9 @@ retaining all three earlier unmerged preview commits. Main remains unchanged.
 
 The user requested the original app rating UI while retaining the new download
 layout. The correction restores the existing verdict badge drawing treatment and
-loads the native local Manrope font before export. That earlier layout used a compact poster header; the current tall-poster layout
-replaces it while retaining the native rating rendering and default Story selection.
+loads the native local Manrope font before export. That earlier layout used a
+compact poster header; subsequent layout updates retain the native rating
+rendering and default Story selection.
 
 - **28 focused unit/component tests passed** for sharing, detail and native verdicts.
 - **18 browser checks passed**: six each in desktop Chromium, mobile Chromium and
