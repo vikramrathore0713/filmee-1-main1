@@ -70,7 +70,6 @@ export interface Review {
 
   text: string;
   createdAt: string;
-  originalCreatedAt?: string; // Review date retained when createdAt orders a repost in the feed.
 
   likes: number;
   likedBy: string[];

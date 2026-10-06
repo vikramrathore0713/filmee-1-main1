@@ -4,7 +4,7 @@ import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
 import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 
-export type ReviewShareFormat = 'square' | 'story';
+export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape';
 export type ReviewShareTheme = 'dark' | 'light';
 
 export function getReviewShareTheme(): ReviewShareTheme {
@@ -18,7 +18,9 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     height: number;
 }> = {
     square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
+    portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
+    landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
 };
 
 type LoadedImage = { image: HTMLImageElement; release: () => void };
@@ -93,7 +95,9 @@ export function chooseReviewShareArtworkSources(
 
     return {
         square: { backdrop: squareBackdrop, poster: posters[1] || posters[0] },
+        portrait: { backdrop: primaryBackdrop, poster: primaryPoster },
         story: { backdrop: primaryBackdrop, poster: primaryPoster },
+        landscape: { backdrop: primaryBackdrop, poster: primaryPoster },
     };
 }
 

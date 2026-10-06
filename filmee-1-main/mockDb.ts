@@ -129,7 +129,7 @@ function belongsToProfileActivity(post: RepostablePost, collectionName: 'dialogs
 }
 
 /** Keep original content/engagement live while preserving a repost's feed position. */
-function hydrateRepostCopies<T extends RepostablePost>(posts: T[], collectionName: 'dialogs' | 'reviews' = 'dialogs'): T[] {
+function hydrateRepostCopies<T extends RepostablePost>(posts: T[]): T[] {
     const originals = new Map(posts.filter(post => !post.isRetweet).map(post => [post.id, post]));
 
     return posts.map((post) => {
@@ -142,7 +142,6 @@ function hydrateRepostCopies<T extends RepostablePost>(posts: T[], collectionNam
             ...original,
             id: post.id,
             createdAt: post.createdAt,
-            ...(collectionName === 'reviews' ? { originalCreatedAt: original.createdAt } : {}),
             isRetweet: true,
             originalId: post.originalId,
             userId: original.userId,
@@ -158,7 +157,7 @@ async function hydrateMissingRepostCopies<T extends RepostablePost>(
     collectionName: 'dialogs' | 'reviews',
     posts: T[]
 ): Promise<T[]> {
-    const hydrated = hydrateRepostCopies(posts, collectionName);
+    const hydrated = hydrateRepostCopies(posts);
     const originals = new Map(posts.filter(post => !post.isRetweet).map(post => [post.id, post]));
     const missingOriginals = new Map<string, Promise<T | null>>();
 
@@ -182,7 +181,6 @@ async function hydrateMissingRepostCopies<T extends RepostablePost>(
             ...original,
             id: post.id,
             createdAt: post.createdAt,
-            ...(collectionName === 'reviews' ? { originalCreatedAt: original.createdAt } : {}),
             isRetweet: true,
             originalId: post.originalId,
             userId: original.userId,
@@ -2244,7 +2242,6 @@ class FirebaseStorage {
                     retweetedByUserId: userId,
                     originalId,
                     createdAt: changedAt,
-                    originalCreatedAt: data.createdAt,
                     tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
                     reposts: newRepostedBy.length,
                     repostedBy: newRepostedBy,

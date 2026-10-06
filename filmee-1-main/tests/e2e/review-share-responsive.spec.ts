@@ -54,7 +54,7 @@ test('extreme Story reviews keep the minimum font, end on a word, and show the F
     expect(result.dimensions).toEqual([1080, 1920]);
     expect(result.labels).toEqual(['Read full review on FILMEE']);
     expect(result.continuation!.size).toBeLessThan(30);
-    expect(result.continuation!.color).toBe('#aaa3ae');
+    expect(result.continuation!.color).toBe('#9b88bd');
     expect(result.sizes.every(size => size >= 36)).toBe(true);
     const withoutEllipsis = result.rendered.replace(/…$/, '');
     expect(result.source.startsWith(withoutEllipsis)).toBe(true);

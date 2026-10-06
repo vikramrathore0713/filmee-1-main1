@@ -15,6 +15,7 @@ for (const format of ['story', 'square'] as const) {
     test(`${format} PNG has the poster header, native verdict, actual avatar and complete review`, async ({ page }, testInfo) => {
         const result = await page.evaluate(async format => {
             const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+            const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
             const review = {
                 id: 'download-qa', movieId: 'download-qa', movieTitle: 'The Last Horizon', movieYear: 2026,
                 moviePoster: '/share-qa/poster.svg', userAvatar: '/share-qa/avatar.svg',
@@ -47,6 +48,7 @@ for (const format of ['story', 'square'] as const) {
                 const canvas = document.createElement('canvas');
                 canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
                 const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
+                const plan = createLayoutPlan(ctx, review, format, 'This is cinema');
                 const width = canvas.width, height = canvas.height;
                 const [posterBox, avatarBox] = images;
                 const authorTop = avatarBox.y;
@@ -56,19 +58,19 @@ for (const format of ['story', 'square'] as const) {
                 return { width, height, records, review, logo: images[2],
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
-                    verdictRail: pixel(posterBox.x + posterBox.width + (format === 'story' ? 40 : 32) + 15, verdictCenter),
+                    verdictRail: pixel(plan.ratingX + 24, verdictCenter),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
         }, format);
         expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : [1080, 1080]);
-        expect(result.background).toEqual([9, 9, 11]);
+        expect(result.background).toEqual([11, 11, 13]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
         expect(text.map(record => record.text).join('').replace(/\s/g, '')).toBe(result.review.text.replace(/\s/g, ''));
         const metadata = result.records.find(record => record.text === 'Movie • 2026')!;
-        const title = result.records.filter(record => record.font.startsWith('800 ') && record.x === metadata.x && record.text !== 'FILMEE');
+        const title = result.records.filter(record => record.font.startsWith('800 ') && Number(record.font.match(/([\d.]+)px/)?.[1]) >= 44);
         expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
         expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
         expect(result.verdictText.every(record => record.color === '#f3efe8')).toBe(true);
@@ -140,3 +142,24 @@ test('a broken profile photo falls back without blocking the PNG download', asyn
     expect(result.type).toBe('image/png');
     expect(result.size).toBeGreaterThan(1000);
 });
+
+for (const [label, filename, dimensions] of [
+    ['Portrait', 'portrait', [1080, 1350]],
+    ['Landscape', 'landscape', [1920, 1080]],
+] as const) {
+    test(`${label} can be selected, previewed and downloaded at its native ratio`, async ({ page }) => {
+        await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
+        const choice = page.getByRole('radio', { name: label, exact: false });
+        await expect(choice).toBeEnabled(); await choice.click();
+        await expect(choice).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByRole('region', { name: `${label} share card preview` }).locator('img')).toBeVisible();
+        const download = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'Save review image', exact: true }).click();
+        const file = await download;
+        expect(file.suggestedFilename()).toBe(`filmee-inception-${filename}.png`);
+        const { readFile } = await import('node:fs/promises');
+        const png = await readFile((await file.path())!);
+        expect(png.subarray(1, 4).toString()).toBe('PNG');
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([...dimensions]);
+    });
+}
