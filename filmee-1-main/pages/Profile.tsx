@@ -1,7 +1,7 @@
 import { useOpenReview } from '../components/ReviewNavigation';
 import { openTitle, openReviewTitle } from '../utils/titleNavigation';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
 import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown, ShieldCheck } from "lucide-react";
@@ -27,6 +27,7 @@ import { ComposeDialog } from "../components/ComposeDialog";
 import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
 import { getCanonicalReviewId } from "../utils/reviewLinks";
+import { getRepostActivityUpdates, reconcileRepostActivity, subscribeToRepostActivity } from "../utils/postActivityEvents";
 import { GlassFeedCard } from "../components/GlassFeedCard";
 import { ActivityFeedLoader } from "../components/ActivityFeedLoader";
 import { TwitterXIcon } from "../components/SocialLinksModal";
@@ -76,6 +77,7 @@ export default function ProfilePage() {
     const [reviews, setReviews] = useState<Review[]>([]);
     const [legacyDialogs, setLegacyDialogs] = useState<Dialog[]>([]);
     const [legacyReviews, setLegacyReviews] = useState<Review[]>([]);
+    const [, refreshRepostActivity] = useReducer((version: number) => version + 1, 0);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [currentMovies, setMovies] = useState<UserMovie[]>([]);
     const [currentMoviesLoadStatus, setMoviesLoadStatus] = useState<ProfileLoadStatus>('loading');
@@ -401,6 +403,13 @@ export default function ProfilePage() {
     }, [activeTab, user, dataVersion]);
 
     useEffect(() => {
+        if (!user || isGuest || !isOwnProfile || mockDb.currentUser?.id !== user.id) return;
+        return subscribeToRepostActivity(update => {
+            if (update.userId === user.id && mockDb.currentUser?.id === user.id) refreshRepostActivity();
+        });
+    }, [user?.id, isGuest, isOwnProfile]);
+
+    useEffect(() => {
         if (user && !isGuest) {
             const routeGeneration = profileRouteGenerationRef.current;
             let active = true;
@@ -685,13 +694,25 @@ export default function ProfilePage() {
         },
     ];
 
+    // Home's successful write event is immediate. Firestore may still return a
+    // cached pre-Undo snapshot, so reconcile that snapshot before rendering it.
+    const ownActivity = Boolean(user && isOwnProfile && !isGuest && mockDb.currentUser?.id === user.id);
+    const activityViewer = { userId: ownActivity ? user!.id : null, username: ownActivity ? user!.username : null };
+    const displayedDialogs = Array.from(new Map([...legacyDialogs, ...dialogs].map(dialog => [dialog.id, dialog])).values());
+    const displayedReviews = Array.from(new Map([...legacyReviews, ...reviews].map(review => [review.id, review])).values());
+    const currentDialogs = ownActivity
+        ? reconcileRepostActivity(displayedDialogs, getRepostActivityUpdates(user!.id, 'dialogs'), activityViewer)
+        : displayedDialogs;
+    const currentReviews = ownActivity
+        ? reconcileRepostActivity(displayedReviews, getRepostActivityUpdates(user!.id, 'reviews'), activityViewer)
+        : displayedReviews;
     const activityItems: Array<
         | { type: 'dialog'; id: string; createdAt: string; payload: Dialog }
         | { type: 'review'; id: string; createdAt: string; payload: Review }
     > = [
-        ...Array.from(new Map([...legacyDialogs, ...dialogs].map(dialog => [dialog.id, dialog])).values())
+        ...currentDialogs
             .map((dialog) => ({ type: 'dialog' as const, id: dialog.id, createdAt: dialog.createdAt || '', payload: dialog })),
-        ...Array.from(new Map([...legacyReviews, ...reviews].map(review => [review.id, review])).values())
+        ...currentReviews
             .map((review) => ({ type: 'review' as const, id: review.id, createdAt: review.createdAt || '', payload: review })),
     ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 

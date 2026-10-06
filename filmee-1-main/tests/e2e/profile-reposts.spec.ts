@@ -23,15 +23,22 @@ let deleted = false;
 const filler = Array.from({length:params.has('paged') ? 30 : params.has('scrolled') ? 12 : 0}, (_, index) => ({ ...sentinel, userId:'filler-' + index, username:'filler' + index, userUsername:'filler' + index,
  id:'filler-' + index, text:'Older community post ' + index, createdAt:'2026-10-03T00:' + String(59-index).padStart(2,'0') + ':00.000Z' }));
 const profilePosts = () => [sentinel, ...(own && !deleted ? [post] : []), ...(!legacy && !deleted && wrapper ? [wrapper] : [])].map(clone);
+const staleProfilePosts = profilePosts();
+window.__publishStaleActivity = () => {
+ dialogListeners.forEach(cb => cb(type === 'dialog' ? staleProfilePosts : []));
+ reviewListeners.forEach(cb => cb(type === 'review' ? staleProfilePosts : []));
+};
 const legacyPosts = () => legacy && !deleted && wrapper ? [clone(wrapper)] : [];
 const feedPosts = () => [...filler, sentinel, ...(!deleted && !params.has('sole') ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
 const livePosts = () => params.has('paged') ? feedPosts().slice(0,30) : feedPosts();
 const feedWindow = () => ({ cursor:livePosts().at(-1) ?? null, hasMore:params.has('paged') });
 const emit = () => {
- dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
- reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
- legacyDialogListeners.forEach(cb => cb(type === 'dialog' ? legacyPosts() : []));
- legacyReviewListeners.forEach(cb => cb(type === 'review' ? legacyPosts() : []));
+ if (!params.has('lagActivity')) {
+  dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
+  reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
+  legacyDialogListeners.forEach(cb => cb(type === 'dialog' ? legacyPosts() : []));
+  legacyReviewListeners.forEach(cb => cb(type === 'review' ? legacyPosts() : []));
+ }
  feedDialogListeners.forEach(cb => cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}));
  feedReviewListeners.forEach(cb => cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}));
 };
@@ -111,6 +118,21 @@ for (const type of ['dialog', 'review']) for (const own of [false, true]) {
 }
 
 for (const type of ['dialog', 'review']) {
+    test(`${type}: Home Undo clears retained Activity before its subscription catches up`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&lagActivity=1`);
+        const cards = page.getByRole('article');
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(1);
+        await page.getByRole('button', { name: 'Go to feed', exact: true }).click();
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        const target = cards.filter({ hasText: 'Target post' });
+        await undo(target);
+        await expect(target.getByRole('button', { name: 'Repost. 0 reposts' })).toBeEnabled();
+        await page.getByRole('button', { name: 'Go to profile', exact: true }).click();
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(0, { timeout: 1_000 });
+        await page.evaluate(() => (window as any).__publishStaleActivity());
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(0);
+    });
+
     test(`${type}: older author-owned repost appears in Activity and disappears after Undo`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&legacy=1`);
         const cards = page.getByRole('article');

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Dialog, Review } from '../types';
 import ProfilePage from '../pages/Profile';
 import { mockDb } from '../mockDb';
+import { publishRepostActivity } from '../utils/postActivityEvents';
 
 const { viewer, activity } = vi.hoisted(() => ({
     viewer: { id: 'member', username: 'member', displayName: 'Film fan', isProfileSetup: true },
@@ -76,6 +77,27 @@ beforeEach(() => {
 });
 
 describe.each(['dialogs', 'reviews'] as const)('profile %s reposts', collection => {
+    it('removes a Home Undo immediately even while Activity receives an older snapshot', async () => {
+        const post = { ...original(collection, false), id: 'slow-original', text: 'Slow repost' };
+        const copy = { ...post, id: 'slow-original_member', userId: viewer.id, isRetweet: true,
+            originalId: post.id, retweetedByUserId: viewer.id, retweetedByUsername: viewer.username,
+            createdAt: '2026-10-02T00:00:00.000Z' };
+        activity[collection] = [copy] as unknown as Dialog[] & Review[];
+        renderProfile();
+        expect(await screen.findByText('Slow repost')).toBeVisible();
+
+        await act(async () => publishRepostActivity({
+            collection, userId: viewer.id, username: viewer.username, originalId: post.id,
+            enabled: false, changedAt: '2026-10-06T12:00:00.000Z', repostedBy: [], repost: null,
+        }));
+        expect(screen.queryByText('Slow repost')).not.toBeInTheDocument();
+
+        // A delayed cached response from Profile's existing subscription must
+        // not restore the copy while the server snapshot is catching up.
+        await act(async () => publish(collection));
+        expect(screen.queryByText('Slow repost')).not.toBeInTheDocument();
+    });
+
     it.each([true, false])('Undo removes the activity copy for own=%s without reloading the profile', async own => {
         seed(collection, own);
         const toggle = collection === 'dialogs' ? mockDb.toggleDialogRepost : mockDb.toggleReviewRepost;
