@@ -118,7 +118,7 @@ test('square, story and wide PNGs retain colored half-stars in the rating positi
                 const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
                 const columns = new Set<number>();
                 let top = canvas.height, bottom = 0;
-                for (let y = Math.floor(canvas.height * 0.15); y < canvas.height; y++) {
+                for (let y = 0; y < canvas.height * 0.35; y++) {
                     for (let x = 0; x < canvas.width; x++) {
                         const i = (y * canvas.width + x) * 4;
                         if (color.every((component, channel) => Math.abs(data[i + channel] - component) <= 3)) {
@@ -137,8 +137,8 @@ test('square, story and wide PNGs retain colored half-stars in the rating positi
             expect(result.segments).toHaveLength(Math.ceil(rating));
             const widths = result.segments.map(segment => segment.end - segment.start + 1);
             expect(widths.at(-1)!).toBeLessThan(widths[0] * 0.7);
-            expect(result.bottom).toBeLessThan(result.height * 0.42);
-            expect(result.top).toBeGreaterThan(result.height * 0.2);
+            expect(result.bottom).toBeLessThan(result.height * 0.3);
+            expect(result.top).toBeGreaterThan(result.height * 0.035);
             expect([result.width, result.height]).toEqual(format === 'square' ? [1080, 1080] : format === 'story' ? [1080, 1920] : [1600, 900]);
             await writeFile(testInfo.outputPath(`stars-${rating}-${format}.png`), Buffer.from(result.url.split(',')[1], 'base64'));
         }

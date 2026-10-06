@@ -5,6 +5,11 @@ import { getReviewRatingAccent } from './reviewRating';
 import { drawReviewShareLayout } from './reviewShareLayout';
 
 export type ReviewShareFormat = 'square' | 'story' | 'landscape';
+export type ReviewShareTheme = 'dark' | 'light';
+
+export function getReviewShareTheme(): ReviewShareTheme {
+    return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+}
 
 export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     label: string;
@@ -127,8 +132,7 @@ function resolveImageSource(source: string, options: ImageLoadOptions) {
 async function waitForImage(image: HTMLImageElement) {
     if (image.complete) {
         if (image.naturalWidth > 0) return;
-        // decode() may reject after the error event already fired. Do not wait
-        // forever for a second event when a profile photo is unavailable.
+        // decode() may reject after the error event already fired.
         throw new Error('Image could not be loaded.');
     }
     await new Promise<void>((resolve, reject) => {
@@ -197,11 +201,13 @@ export async function createReviewShareImage({
     format,
     url,
     artwork,
+    theme = getReviewShareTheme(),
 }: {
     review: Review;
     format: ReviewShareFormat;
     url: string;
     artwork?: ReviewShareArtworkSource;
+    theme?: ReviewShareTheme;
 }): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
@@ -211,40 +217,38 @@ export async function createReviewShareImage({
     if (!context) throw new Error('Image creation is unavailable on this device.');
 
     await Promise.all([
-        document.fonts?.load?.('400 44px Arial'),
-        document.fonts?.load?.('600 36px Arial'),
-        document.fonts?.load?.('700 56px Arial'),
-        document.fonts?.load?.('900 32px Manrope'),
+        document.fonts?.load?.('450 54px Manrope'),
+        document.fonts?.load?.('800 42px Manrope'),
+        document.fonts?.load?.('600 28px Manrope'),
+        document.fonts?.load?.('700 28px Manrope'),
+        document.fonts?.load?.('900 20px Manrope'),
         document.fonts?.ready,
     ].filter(Boolean));
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
-    const [backdropAsset, posterAsset, markAsset, avatarAsset] = await Promise.all([
-        loadFirstImage([artwork?.backdrop, review.movieBackdrop], { tmdbArtwork: true }),
-        loadFirstImage([artwork?.poster, review.moviePoster], { tmdbArtwork: true }),
-        loadImage('/filmee-mark.svg'),
+    const [posterAsset, avatarAsset, markAsset] = await Promise.all([
+        loadFirstImage([review.moviePoster, artwork?.poster, review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
         loadImage(review.userAvatar),
+        loadImage('/filmee-mark.svg'),
     ]);
 
     void url;
 
     try {
         drawReviewShareLayout(context, review, format, accent, verdictLabel, {
-            backdrop: backdropAsset?.image || null,
             poster: posterAsset?.image || null,
-            mark: markAsset?.image || null,
             avatar: avatarAsset?.image || null,
-        });
+            mark: markAsset?.image || null,
+        }, theme);
 
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });
     } finally {
-        backdropAsset?.release();
         posterAsset?.release();
-        markAsset?.release();
         avatarAsset?.release();
+        markAsset?.release();
     }
 }
 

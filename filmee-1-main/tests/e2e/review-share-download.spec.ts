@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 
 test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
+    await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
     await page.route('**/share-qa/poster.svg', route => route.fulfill({ contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#304365"/></svg>' }));
     await page.route('**/share-qa/avatar.svg', route => route.fulfill({ contentType: 'image/svg+xml',
@@ -22,6 +23,13 @@ for (const format of ['story', 'square', 'landscape'] as const) {
                 createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
             };
             const records: { text: string; color: string; font: string; x: number; top: number; bottom: number; right: number }[] = [];
+            const images: { x: number; y: number; width: number; height: number }[] = [];
+            const originalImage = CanvasRenderingContext2D.prototype.drawImage;
+            CanvasRenderingContext2D.prototype.drawImage = function(...args: any[]) {
+                const box = args.length === 9 ? args.slice(5) : args.slice(1);
+                images.push({ x: box[0], y: box[1], width: box[2], height: box[3] });
+                return originalImage.apply(this, args as any);
+            };
             const original = CanvasRenderingContext2D.prototype.fillText;
             CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
                 const metrics = this.measureText(text);
@@ -32,7 +40,7 @@ for (const format of ['story', 'square', 'landscape'] as const) {
             };
             let blob: Blob;
             try { blob = await createReviewShareImage({ review, format, url: location.origin }); }
-            finally { CanvasRenderingContext2D.prototype.fillText = original; }
+            finally { CanvasRenderingContext2D.prototype.fillText = original; CanvasRenderingContext2D.prototype.drawImage = originalImage; }
             const url = URL.createObjectURL(blob);
             try {
                 const image = new Image(); image.src = url; await image.decode();
@@ -40,41 +48,36 @@ for (const format of ['story', 'square', 'landscape'] as const) {
                 canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
                 const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                 const width = canvas.width, height = canvas.height;
-                const margin = Math.round(width * (format === 'landscape' ? 0.05 : 0.063));
-                const top = Math.round(height * (format === 'story' ? 0.044 : 0.05));
-                const posterWidth = Math.round(width * (format === 'landscape' ? 0.24 : format === 'story' ? 0.275 : 0.22));
-                const avatarSize = Math.round(width * (format === 'landscape' ? 0.052 : 0.085));
-                const headerHeight = format === 'landscape' ? Math.round(width * 0.17) : posterWidth * 1.5;
-                const authorTop = top + headerHeight + Math.round(width * 0.043);
-                const authorX = format === 'landscape' ? margin + posterWidth + Math.round(width * 0.045) : margin;
-                const headerX = margin + posterWidth + Math.round(width * (format === 'landscape' ? 0.045 : 0.052));
+                const [posterBox, avatarBox] = images;
+                const authorTop = avatarBox.y;
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
                 const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
                 return { width, height, records, review,
-                    background: pixel(2, 2), poster: pixel(margin + posterWidth / 2, top + posterWidth * 0.75),
-                    avatar: pixel(authorX + avatarSize / 2, authorTop + avatarSize / 2),
-                    verdictRail: pixel(headerX + 10, verdictCenter),
-                    verdictRight: pixel(width - margin - 10, verdictCenter),
+                    background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
+                    avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
+                    verdictRail: pixel(verdictText[0].x - 14, verdictCenter),
+                    verdictRight: pixel(40, height / 2),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
         }, format);
         expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : format === 'square' ? [1080, 1080] : [1600, 900]);
-        expect(result.background).toEqual([22, 22, 22]);
+        expect(result.background).toEqual([9, 9, 11]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
-        const text = result.records.filter(record => record.color === '#ededed');
+        const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
         expect(text.map(record => record.text).join('').replace(/\s/g, '')).toBe(result.review.text.replace(/\s/g, ''));
-        const title = result.records.filter(record => record.color === '#ffffff' && /Arial/.test(record.font) && record.top < result.authorTop);
+        const metadata = result.records.find(record => record.text === 'Movie • 2026')!;
+        const title = result.records.filter(record => record.font.startsWith('800 ') && record.x === metadata.x && record.text !== 'FILMEE');
         expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
         expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
-        expect(result.verdictText.every(record => record.color === '#ffffff')).toBe(true);
+        expect(result.verdictText.every(record => record.color === '#f3efe8')).toBe(true);
         expect(result.verdictRail).toEqual([34, 211, 238]);
-        expect(result.verdictRight).toEqual([22, 22, 22]);
+        expect(result.verdictRight).toEqual([20, 19, 22]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
-        expect(text.every(record => /Arial/.test(record.font) && record.top > result.authorTop)).toBe(true);
+        expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
         for (const record of result.records) {
             expect(record.x, record.text).toBeGreaterThanOrEqual(0);
             expect(record.right, record.text).toBeLessThanOrEqual(result.width);

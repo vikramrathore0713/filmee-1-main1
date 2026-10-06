@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseReviewShareArtworkSources,
+  getReviewShareTheme,
   REVIEW_SHARE_FORMATS,
   reviewShareFileName,
 } from '../utils/reviewShareCard';
@@ -11,6 +12,14 @@ const review = {
 } as Review;
 
 describe('review share formats', () => {
+  it.each(['', 'dark', 'light'])('uses the app theme with dark as the default (%s)', className => {
+    const previous = document.documentElement.className;
+    try {
+      document.documentElement.className = className;
+      expect(getReviewShareTheme()).toBe(className === 'light' ? 'light' : 'dark');
+    } finally { document.documentElement.className = previous; }
+  });
+
   it('offers square, story, and landscape exports at the intended dimensions', () => {
     expect(REVIEW_SHARE_FORMATS).toEqual({
       square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },

@@ -7,24 +7,49 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
 
 ## Download design
 
-- Charcoal background; rounded portrait poster at upper left; original-cased movie
-  title and movie/TV type plus year at upper right.
-- Filmee's original compact verdict badge: translucent accent gradient, colored
-  left rail and border, subtly rounded corners and white Manrope uppercase text.
-  The badge fits its label rather than stretching across the header. Star reviews
-  retain the native five-star/half-star rating.
-- Circular reviewer photo and handle below the header, with the actual Filmee mark
-  at the right. An unavailable photo uses a reviewer initial.
-- Plain sans typography, strong title/handle hierarchy and generously spaced review
-  text follow the supplied reference. There is no backdrop behind the reading area.
-- Story (1080×1920, 9:16) is the initial selection. Square (1080×1080) and Wide
-  (1600×900) retain responsive versions of the same design. Posters retain their
-  portrait proportions. Long text/title/handles fit without replacing the wording
-  with ellipses; the spoiler guard and native mobile saving remain intact.
-- Broken image decoding now fails into the existing fallback instead of waiting
-  indefinitely for a second image error event. Image object URLs are released.
+- Match the supplied reference with a softly rounded card, portrait poster at upper
+  left, original-cased title and movie/TV year, a circular reviewer photo and handle,
+  a divider, and full-width review text.
+- Light mode uses a warm white card and dark text. Default dark mode uses Filmee's
+  black/charcoal surfaces and native foreground colors. Preview and saved PNG follow
+  the selected app theme; an open preview also updates when the theme changes.
+- Native word verdicts keep their Manrope uppercase lettering, translucent accent
+  gradient, colored rail and border. Native five-star ratings retain half fills.
+  Both rating styles are slightly wider than the earlier preview for prominence.
+- The actual Filmee mark and FILMEE wordmark replace the reference's closing quote
+  in the lower-right footer. Unavailable reviewer photos use an initial.
+- Story (1080×1920, 9:16) remains the initial selection. Square (1080×1080) and Wide
+  (1600×900) adapt the same card design. The original saved poster takes priority;
+  alternate artwork remains a fallback. Long text/title/handles retain their full
+  wording, paragraphs no longer receive duplicate blank lines, and Story text and
+  branding stay within its safe area. Spoiler protection and native mobile saving
+  remain intact.
+- The prior broken-image decode fallback and object URL cleanup are preserved.
 
-## Native rating correction validation
+## Latest reference, theme and branding validation
+
+This update is a new commit on top of `9b6794daeba7f140c7518dab6c16e3ae61d69ae9`,
+retaining both existing unmerged preview commits. Main remains unchanged.
+
+- 68 focused unit/component tests passed across six files: review sharing, native
+  verdict/star ratings, review detail, card actions and theme preference.
+- 51 desktop/mobile Chromium browser tests passed; one desktop-only touch check
+  skipped because it requires touch hardware. Its mobile counterpart passed.
+  Actual PNG checks cover both themes, all three export sizes, full wording, title
+  and handle fitting, poster/avatar pixels, app branding, half-stars, initial Story
+  selection, broken-photo fallback and theme agreement between preview and saving.
+  Modal safe areas and Home scroll position after saving/closing also passed.
+- The fixture renderer produced 42 PNGs and passed canvas bounds, complete review
+  wording, title/handle presence and Story safe-area checks. Final exported samples
+  were visually inspected.
+- TypeScript, production/PWA build, whitespace and bundle budget checks passed.
+  Final entry bundle: 91.3 KB gzip.
+- The full client suite and WebKit checks below were performed on the earlier
+  preview; they were not rerun for this scoped theme/layout update. Direct hosted
+  browser verification is unavailable under the workspace's Vercel network policy.
+
+## Earlier native rating correction validation
+
 
 The user requested the original app rating UI while retaining the new download
 layout. The correction restores the existing verdict badge drawing treatment and

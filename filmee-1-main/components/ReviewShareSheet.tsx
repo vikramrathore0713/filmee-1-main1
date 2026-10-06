@@ -5,6 +5,7 @@ import { getCanonicalReviewId } from '../utils/reviewLinks';
 import {
     createReviewShareImage,
     getReviewShareArtworkSources,
+    getReviewShareTheme,
     REVIEW_SHARE_FORMATS,
     reviewShareFileName,
     type ReviewShareArtworkByFormat,
@@ -50,6 +51,7 @@ function isAppleMobileDevice() {
 }
 
 export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
+    const [theme, setTheme] = useState(getReviewShareTheme);
     const [format, setFormat] = useState<ReviewShareFormat>('story');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
@@ -57,6 +59,15 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [previewError, setPreviewError] = useState(false);
     const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
     const imageActionLockRef = useRef(false);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const syncTheme = () => setTheme(getReviewShareTheme());
+        syncTheme();
+        const observer = new MutationObserver(syncTheme);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        return () => observer.disconnect();
+    }, [isOpen]);
 
     const canonicalUrl = useMemo(
         () => `${window.location.origin}/review/${getCanonicalReviewId(review)}`,
@@ -100,10 +111,9 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         createReviewShareImage({
             review: shareableReview,
             format,
+            theme,
             url: canonicalUrl,
-            // Preserve the original, proven Wide-card artwork path. Alternate
-            // TMDB art is applied only to Square and Story exports.
-            artwork: format === 'landscape' ? undefined : artworkByFormat[format],
+            artwork: artworkByFormat[format],
         }).then((blob) => {
             if (cancelled) return;
             objectUrl = URL.createObjectURL(blob);
@@ -113,7 +123,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [artworkByFormat, canonicalUrl, format, isOpen, shareableReview]);
+    }, [artworkByFormat, canonicalUrl, format, isOpen, shareableReview, theme]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
         if (imageActionLockRef.current || status === 'working') return;
@@ -126,8 +136,9 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             const blob = await createReviewShareImage({
                 review: shareableReview,
                 format,
+                theme: getReviewShareTheme(),
                 url: canonicalUrl,
-                artwork: format === 'landscape' ? undefined : artwork[format],
+                artwork: artwork[format],
             });
             const fileName = reviewShareFileName(review, format);
             const file = new File([blob], fileName, { type: 'image/png' });
@@ -208,8 +219,8 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5" data-modal-scroll>
-                    <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#090c12] shadow-[0_20px_54px_rgba(0,0,0,0.3)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
-                        {previewUrl ? <img src={previewUrl} alt="Preview of the review image" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-white/65">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
+                    <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-border bg-background shadow-[0_20px_54px_rgba(0,0,0,0.15)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
+                        {previewUrl ? <img src={previewUrl} alt="Preview of the review image" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-muted-foreground">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
                     </div>
 
                     <fieldset className="mt-5">
