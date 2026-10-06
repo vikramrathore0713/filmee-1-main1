@@ -13,8 +13,9 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
   the extreme top-right, opposite the title, with no timestamp text.
 - The rounded review highlight fits the rendered text's width and height. Short
   reviews get compact panels; each page of a long review fits its own text. Its
-  outline, subtle highlight and opening quotation mark retain the native rating
-  accent, for both word verdicts and star ratings.
+  outline and subtle highlight retain the native rating accent, for both word
+  verdicts and star ratings. Decorative quotation marks are removed entirely;
+  review text has balanced padding on every side.
 - Long 16:9 reviews use numbered 1600×900 PNGs instead of shrinking below a 45px
   body font. Every word stays in order. Each image retains the movie/author/rating
   details, and the last panel fits the remaining text.
@@ -24,7 +25,9 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
   selected image can also be saved individually. ZIP fallback remains available
   on Apple devices that cannot share several PNG files at once.
 - The actual Filmee mark and FILMEE wordmark remain beneath the poster at the
-  extreme bottom-left. Unavailable reviewer photos use an initial.
+  same left alignment and gap in every format, including Square and Story. The
+  logo no longer sits at the far canvas bottom in those formats. Unavailable
+  reviewer photos use an initial.
 - Default dark mode uses Filmee's black/charcoal surfaces. Light mode uses warm
   white surfaces and dark text. Preview and saved PNG follow the selected app
   theme; a theme/format change refreshes the preview and resets to the first page.
@@ -35,7 +38,35 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
   Story safe areas, spoiler protection, broken-image fallback and object URL
   cleanup are preserved. Square and Story remain single-image exports.
 
-## Latest poster, author, compact highlight and wide pagination validation
+## Latest quotation removal and consistent logo placement validation
+
+This update extends `52b26344c6cad781db8b05bd667dfe6d336cbf2a`, retaining all five
+prior unmerged preview commits. Latest main was inspected again at
+`120e948adcde73937299286296c8332e86d85983`; main remains unchanged.
+
+- 49 distinct desktop/mobile Chromium checks passed in the combined run and final
+  logo recheck; one desktop touch check skipped, with its mobile counterpart passed.
+  All 20 export checks passed with the final below-poster logo placement.
+  The final sweep passed 19 and one mobile long-text export hit its 30-second
+  deadline; its isolated recheck passed in 2.6 seconds with a 60-second deadline
+  and no application changes.
+  Actual PNG checks cover no decorative quotation marks, balanced visible text
+  padding, matching logo alignment/gaps in every format, native rating colors,
+  9:16 poster bounds, top-right author, both themes, full wording and readable
+  wide pagination. ZIP download, selected-page byte equality, native multi-file
+  saving/sharing, cancellation, half-stars and broken-photo fallback passed.
+- 45 fixture cases produced 60 PNGs including continuation pages. Bounds, complete
+  wording, titles/handles and Story safe areas passed. The reported Drishyam title,
+  handle and review text were added as a synthetic layout fixture; artwork remains
+  test artwork. Final Square, Story and Wide exports were visually inspected.
+- TypeScript, production/PWA build, whitespace and bundle budget checks passed;
+  entry remains 93.1 KB gzip. The 69 unit/component tests below passed on the prior
+  pagination preview; they were not rerun for this scoped canvas-spacing change.
+- Safari and direct hosted browser verification remain unavailable under the
+  runtime constraints recorded below. Vercel readiness is checked for this exact
+  commit before providing the preview URL.
+
+## Earlier poster, author, compact highlight and wide pagination validation
 
 This update is a new commit on top of `7bc6e47fd3e93d0c57bef30df73bb505c5735a37`,
 retaining all four earlier unmerged preview commits. Latest main was checked again

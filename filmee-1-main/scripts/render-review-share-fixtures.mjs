@@ -21,6 +21,7 @@ for (const [name, svg] of Object.entries(art)) {
 
 const base = { id: 'qa', movieId: 'qa', movieTitle: 'Resident Evil', moviePoster: '', movieBackdrop: '/__review-share-qa/horror.svg', movieYear: 2002, rating: 3, userId: 'qa', userDisplayName: 'Alex Morgan', userUsername: 'alexmorgan', text: 'A relentless descent into the Hive. The atmosphere does more work than the scares, and that final image still lingers long after the credits.', createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [] };
 const fixtures = {
+    reportedSpacing: { ...base, movieTitle: 'Drishyam: The Conclusion', movieYear: 2026, moviePoster: '/__review-share-qa/poster.svg', userUsername: 'iamharryghai', userDisplayName: 'Harry Ghai', text: 'Brilliant direction, keeps you hooked, no boring moments. Vijay Salgaonkar is the OP ! Jaideep Ahlawat shines tremendously in his scenes, what a command on his screen presence.' },
     sample: { ...base, movieTitle: 'The Last Horizon', movieYear: 2026, movieBackdrop: '/__review-share-qa/horror.svg', moviePoster: '/__review-share-qa/poster.svg', text: 'A great adventure with a remarkably human heart. The film builds its world with care, letting the smallest conversations carry as much weight as its grandest images. I admired how confidently it moves between wonder and tenderness without losing sight of the people at its centre. Every quiet pause feels earned, every burst of colour purposeful. The performances make even the most improbable moments feel honest, and the final scene gives everything that came before it a new meaning. This is the kind of story that stays with you long after the screen goes dark.' },
     tmdbBackdrop: { ...base, movieBackdrop: 'https://image.tmdb.org/t/p/original/l5KvxFVOru3Qyf3dl2asNw5g1MD.jpg', moviePoster: '' },
     tmdbPoster: { ...base, movieBackdrop: '', moviePoster: 'https://image.tmdb.org/t/p/w780/1UKNef590A0ZaMnxsscIcWuK1Em.jpg' },
@@ -41,7 +42,7 @@ let browser;
 try {
     browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
     const page = await browser.newPage();
-    await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
+    await page.goto(process.env.REVIEW_SHARE_QA_URL || 'http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
     for (const [name, review] of Object.entries(fixtures)) {
         for (const format of ['landscape', 'square', 'story']) {
             const base64 = await page.evaluate(async ({ review, format }) => {

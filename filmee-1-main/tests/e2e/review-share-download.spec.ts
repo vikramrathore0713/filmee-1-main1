@@ -57,7 +57,7 @@ for (const format of ['story', 'square', 'landscape'] as const) {
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
                     verdictRail: pixel(verdictText[0].x - 14, verdictCenter),
-                    verdictRight: pixel(records.find(record => record.text === '“')!.x - 10 * width / 1080, records.find(record => record.text === '“')!.bottom + 30 * width / 1080),
+                    verdictRight: pixel(records.find(record => record.font.startsWith('450 ') && !record.text.startsWith('Movie'))!.x - 10 * width / 1080, records.find(record => record.font.startsWith('450 ') && !record.text.startsWith('Movie'))!.bottom),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }

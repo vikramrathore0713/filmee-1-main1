@@ -53,9 +53,9 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                     canvas.width = image.width; canvas.height = image.height;
                     const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                     const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
-                    const quote = words.find(word => word.text === '“')!;
+                    const firstLine = words.find(word => word.weight === '450' && !word.text.startsWith('Movie'))!;
                     return { words, images, strokes, width: canvas.width, height: canvas.height, background: pixel(0, 0),
-                        panel: pixel(Math.round(quote.x - 10 * canvas.width / 1080), Math.round(quote.y + 10 * canvas.width / 1080)), dataUrl: canvas.toDataURL() };
+                        panel: pixel(Math.round(firstLine.x - 10 * canvas.width / 1080), Math.round(firstLine.y)), dataUrl: canvas.toDataURL() };
                 }, { review, format, ratingMode, theme });
                 expect([result.width, result.height]).toEqual(format === 'square' ? [1080, 1080] : format === 'story' ? [1080, 1920] : [1600, 900]);
                 expect(result.background).toEqual(theme === 'light' ? [247, 245, 241] : [9, 9, 11]);
@@ -79,9 +79,12 @@ for (const format of ['square', 'story', 'landscape'] as const) {
                 if (format === 'landscape') expect(body.every(word => word.size >= 30 * result.width / 1080)).toBe(true);
                 expect(body[0].x).toBeGreaterThan(result.images[0].x + result.images[0].width);
                 expect(result.words.some(word => /reviewed recently/i.test(word.text))).toBe(false);
-                expect(result.words.some(word => word.text === '“')).toBe(true);
+                expect(result.words.some(word => word.text === '“')).toBe(false);
                 expect(result.images[2].x).toBe(result.images[0].x);
                 expect(result.images[2].y).toBeGreaterThan(result.images[0].y + result.images[0].height);
+                const logoGap = result.images[2].y - result.images[0].y - result.images[0].height;
+                expect(logoGap).toBeGreaterThan(30 * result.width / 1080);
+                expect(logoGap).toBeLessThanOrEqual(32 * result.width / 1080 + 0.01);
                 expect(result.images[0].y).toBeLessThan(body[0].y);
                 await writeFile(testInfo.outputPath(`${format}-${ratingMode}-${theme}.png`), Buffer.from(result.dataUrl.split(',')[1], 'base64'));
             }
@@ -149,7 +152,7 @@ for (const theme of ['light', 'dark']) test(`preview and saved image follow ${th
     await expect.poll(() => page.evaluate(() => (window as any).__savedPixel)).toEqual(expected);
 });
 
-test('the review outline and opening quote use each native rating accent', async ({ page }) => {
+test('the review outline uses each native rating accent without decorative quotation marks', async ({ page }) => {
     const colors = await page.evaluate(async review => {
         const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
         const results: { rating: number; mode: string; outline: string; quote: string }[] = [];
@@ -159,7 +162,7 @@ test('the review outline and opening quote use each native rating accent', async
                 const stroke = CanvasRenderingContext2D.prototype.stroke;
                 const fillText = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.stroke = function(...args: any[]) { outline = String(this.strokeStyle); return stroke.apply(this, args as any); };
-                CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === '“') quote = String(this.fillStyle); return fillText.call(this, value, x, y, ...args); };
+                CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === '“' || value === '”') quote = String(this.fillStyle); return fillText.call(this, value, x, y, ...args); };
                 try { await createReviewShareImages({ review: { ...review, rating, ratingMode: mode }, format: 'square', url: location.origin }); }
                 finally { CanvasRenderingContext2D.prototype.stroke = stroke; CanvasRenderingContext2D.prototype.fillText = fillText; }
                 results.push({ rating, mode, outline, quote });
@@ -172,6 +175,6 @@ test('the review outline and opening quote use each native rating accent', async
             ? ({ 1: '#fb7185', 2: '#fbbf24', 3: '#34d399', 4: '#22d3ee' } as Record<number, string>)[result.rating]
             : result.rating <= 2.5 ? '#fb7185' : result.rating <= 4 ? '#34d399' : '#22d3ee';
         expect(result.outline).toBe(expected);
-        expect(result.quote).toBe(expected);
+        expect(result.quote).toBe('');
     }
 });

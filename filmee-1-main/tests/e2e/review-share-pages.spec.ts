@@ -10,13 +10,13 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html?long=1');
 });
 
-test('short review outlines fit their text width and height in every format', async ({ page }) => {
+test('review panels have balanced padding and fit their text in every format', async ({ page }) => {
     const results = await page.evaluate(async () => {
         const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
-        const results: { format: string; length: string; panel: { x: number; y: number; width: number; height: number }; size: number; width: number; height: number }[] = [];
+        const results: { format: string; length: string; panel: { x: number; y: number; width: number; height: number }; size: number; width: number; height: number; textTop: number; textBottom: number; textLeft: number }[] = [];
         const review = { id: 'qa', movieId: 'qa', movieTitle: 'Digger', movieYear: 2026, userId: 'qa', userDisplayName: 'Film fan', userUsername: 'filmfan', rating: 3, createdAt: '', likes: 0, comments: 0, reposts: 0, text: '' };
         for (const format of ['square', 'story', 'landscape'] as const) for (const [length, text] of [['short', 'Great film.'], ['medium', 'Every quiet pause feels earned, every burst of colour purposeful. The performances make even the most improbable moments feel honest.']] as const) {
-            let points: number[][] = [], panel = { x: 0, y: 0, width: 0, height: 0 }, size = 0;
+            let points: number[][] = [], panel = { x: 0, y: 0, width: 0, height: 0 }, size = 0, textTop = Infinity, textBottom = 0, textLeft = 0;
             const begin = CanvasRenderingContext2D.prototype.beginPath;
             const move = CanvasRenderingContext2D.prototype.moveTo;
             const arc = CanvasRenderingContext2D.prototype.arcTo;
@@ -33,18 +33,33 @@ test('short review outlines fit their text width and height in every format', as
                 return stroke.apply(this, args as any);
             };
             CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) {
-                if (this.font.startsWith('450 ') && !value.startsWith('Movie')) size = Number(this.font.match(/([\d.]+)px/)![1]);
+                if (this.font.startsWith('450 ') && !value.startsWith('Movie')) {
+                    size = Number(this.font.match(/([\d.]+)px/)![1]);
+                    const metrics = this.measureText(value);
+                    textTop = Math.min(textTop, y - metrics.actualBoundingBoxAscent);
+                    textBottom = Math.max(textBottom, y + metrics.actualBoundingBoxDescent);
+                    textLeft = x;
+                }
                 return fillText.call(this, value, x, y, ...args);
             };
             let blobs: Blob[];
             try { blobs = await createReviewShareImages({ review: { ...review, text }, format, url: location.origin }); }
             finally { Object.assign(CanvasRenderingContext2D.prototype, { beginPath: begin, moveTo: move, arcTo: arc, stroke, fillText }); }
             const bitmap = await createImageBitmap(blobs[0]);
-            results.push({ format, length, panel, size, width: bitmap.width, height: bitmap.height });
+            results.push({ format, length, panel, size, width: bitmap.width, height: bitmap.height, textTop, textBottom, textLeft });
             bitmap.close();
         }
         return results;
     });
+    for (const result of results) {
+        const scale = result.width / 1080;
+        expect(result.textLeft - result.panel.x).toBeCloseTo(32 * scale, 4);
+        const topPadding = result.textTop - result.panel.y;
+        const bottomPadding = result.panel.y + result.panel.height - result.textBottom;
+        expect(topPadding).toBeGreaterThanOrEqual(32 * scale);
+        expect(bottomPadding).toBeGreaterThanOrEqual(24 * scale);
+        expect(Math.abs(topPadding - bottomPadding)).toBeLessThan(12 * scale);
+    }
     for (const short of results.filter(result => result.length === 'short')) {
         const medium = results.find(result => result.format === short.format && result.length === 'medium')!;
         expect(short.panel.width).toBeLessThan(medium.panel.width);

@@ -232,11 +232,10 @@ function planLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdict
     const panel = { x: infoX, y: Math.max(badgeTop + (badge?.height || 0), authorTop + avatarSize) + 32 * scale,
         width: right - infoX, height: 0 };
     const padding = 32 * scale;
-    const quoteHeight = 76 * scale;
     const textX = panel.x + padding;
-    const textTop = panel.y + quoteHeight;
+    const textTop = panel.y + padding;
     const textWidth = panel.width - padding * 2;
-    const maxBodyHeight = bottom - textTop - 30 * scale - (wide ? 32 * scale : 0);
+    const maxBodyHeight = bottom - textTop - padding - (wide ? 32 * scale : 0);
     let body: TextBlock;
     const pages: TextBlock[] = [];
     if (wide) {
@@ -264,7 +263,7 @@ function planLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdict
     }
     return { width, height, scale, margin, top, bottom, right, poster, infoX, title, metadataTop,
         metadataSize, metadata, usesStars, badgeSize, badge, badgeTop, authorTop, authorX,
-        avatarSize, handleX, author, panel, padding, quoteHeight, textX, textTop, body, pages };
+        avatarSize, handleX, author, panel, padding, textX, textTop, body, pages };
 }
 
 export function getReviewSharePageCount(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictLabel: string) {
@@ -284,15 +283,15 @@ export function drawReviewShareLayout(
     const layout = planLayout(ctx, review, format, verdictLabel);
     const { width, height, scale, margin, bottom, right, poster, infoX, title, metadataTop,
         metadataSize, metadata, usesStars, badgeSize, badge, badgeTop, authorTop, authorX,
-        avatarSize, handleX, author, panel, padding, quoteHeight, textX, textTop, pages } = layout;
+        avatarSize, handleX, author, panel, padding, textX, textTop, pages } = layout;
     const body = pages[Math.min(pageIndex, pages.length - 1)];
     const color = PALETTE[theme];
     // Hug both the rendered line length and its height instead of filling the canvas.
     ctx.font = `450 ${body.size}px ${FONT}`;
     panel.width = Math.min(panel.width, Math.max(88 * scale, ...body.lines.map(line => ctx.measureText(line).width)) + padding * 2);
-    panel.height = quoteHeight + body.height + 30 * scale;
+    panel.height = body.height + padding * 2;
     const brandSize = 48 * scale;
-    const brandTop = bottom - brandSize;
+    const brandTop = Math.min(bottom - brandSize, poster.y + poster.height + 32 * scale);
 
     ctx.fillStyle = color.background;
     ctx.fillRect(0, 0, width, height);
@@ -350,9 +349,6 @@ export function drawReviewShareLayout(
     ctx.shadowBlur = 12 * scale;
     ctx.stroke();
     ctx.restore();
-    ctx.fillStyle = verdictAccent;
-    ctx.font = `800 ${112 * scale}px Georgia, serif`;
-    ctx.fillText('“', textX, panel.y + 80 * scale);
     drawTextBlock(ctx, body, textX, textTop, 450, color.ink);
 
     if (pages.length > 1) {
@@ -364,12 +360,12 @@ export function drawReviewShareLayout(
         ctx.restore();
     }
 
-    // Native branding sits under the poster, anchored to the bottom-left corner.
+    // Keep branding directly beneath the poster with the same gap in every format.
     ctx.save();
     ctx.font = `800 ${28 * scale}px ${FONT}`;
     ctx.letterSpacing = `${4.48 * scale}px`;
     if (artwork.mark) ctx.drawImage(artwork.mark, margin, brandTop, brandSize, brandSize);
-    const wordmark = ctx.createLinearGradient(margin + brandSize, brandTop, poster.x + poster.width, bottom);
+    const wordmark = ctx.createLinearGradient(margin + brandSize, brandTop, poster.x + poster.width, brandTop + brandSize);
     wordmark.addColorStop(0, theme === 'dark' ? '#ffffff' : '#6743a6');
     wordmark.addColorStop(0.61, theme === 'dark' ? '#d6c9ff' : '#8065de');
     wordmark.addColorStop(1, '#a58df5');
