@@ -59,6 +59,68 @@ beforeEach(() => {
     mockDb.currentUser = { id: 'author', username: 'authorname' } as User;
 });
 
+describe('complete profile history', () => {
+    it.each(['dialogs', 'reviews'] as const)('loads older %s without composite indexes or a 30-post cutoff', async collection => {
+        const posts = Array.from({ length: 67 }, (_, index) => ({
+            ...original, id: `post-${index}`, userId: 'reposter', username: 'repostername', userUsername: 'repostername',
+            createdAt: new Date(Date.parse('2026-10-01T10:00:00.000Z') - index * 60_000).toISOString(),
+        }));
+        const legacy = { ...posts[0], id: 'legacy', userId: undefined, createdAt: '2025-01-01T00:00:00.000Z' };
+        const undated = { ...legacy, id: 'undated', createdAt: undefined };
+        const wrongOwner = { ...legacy, id: 'wrong-owner', userId: 'someone-else' };
+        const wrongReposter = { ...copy, id: 'wrong-reposter', retweetedByUserId: 'someone-else' };
+        firebase.onSnapshot.mockImplementation((target: any, deliver: any, fail: any) => {
+            // Reproduce production: equality+createdAt queries fail without the
+            // composite index, while the single-field user queries work.
+            if (target.parts.some((part: any) => part.parts?.[0] === 'createdAt')) {
+                fail(new Error('The query requires an index'));
+            } else {
+                const byUid = target.parts.some((part: any) => part.parts?.[0] === 'userId');
+                deliver(snapshot(byUid ? [...posts].reverse() : [posts[0], legacy, undated, wrongOwner, wrongReposter]));
+            }
+            return vi.fn();
+        });
+        const publish = vi.fn();
+        const error = vi.fn();
+        const stop = collection === 'dialogs'
+            ? mockDb.subscribeToUserDialogs('reposter', 'repostername', publish, error)
+            : mockDb.subscribeToUserReviews('reposter', publish, error, 'repostername');
+        await flush();
+        expect(error).not.toHaveBeenCalled();
+        const loaded = publish.mock.calls.at(-1)![0] as Review[];
+        expect(loaded).toHaveLength(69);
+        expect(new Set(loaded.map(post => post.id)).size).toBe(69);
+        expect(loaded[0].id).toBe('post-0');
+        expect(loaded.at(-1)!.id).toBe('undated');
+        expect(loaded.some(post => post.id === 'post-66')).toBe(true);
+        expect(loaded.some(post => post.id === 'wrong-owner' || post.id === 'wrong-reposter')).toBe(false);
+        stop();
+        expect(firebase.onSnapshot.mock.results.every(result => result.value.mock.calls.length === 1)).toBe(true);
+    });
+
+    it.each(['dialogs', 'reviews'] as const)('does not truncate older %s repost Activity', async collection => {
+        firebase.getDoc.mockResolvedValue(document('original', original));
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToLegacyReposts(collection, 'reposter', 'repostername', publish);
+        const posts = Array.from({ length: 41 }, (_, index) => ({ ...copy, id: `copy-${index}` }));
+        const [byUid, byName] = firebase.onSnapshot.mock.calls;
+        (byUid[1] as (value: unknown) => void)(snapshot(posts));
+        (byName[1] as (value: unknown) => void)(snapshot([]));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toHaveLength(41);
+        stop();
+    });
+
+    it('reads all reviews for a user without requiring the missing composite index', async () => {
+        const posts = Array.from({ length: 45 }, (_, index) => ({ ...original, id: `review-${index}` }));
+        firebase.getDocs.mockImplementation(async (target: any) => {
+            if (target.parts.some((part: any) => part.parts?.[0] === 'createdAt')) throw new Error('The query requires an index');
+            return snapshot(posts);
+        });
+        expect(await mockDb.getUserReviews('author')).toHaveLength(45);
+    });
+});
+
 describe('profile repost synchronization', () => {
     it.each(['dialogs', 'reviews'] as const)('shows and removes older %s reposts stored under the author UID', async collection => {
         firebase.getDoc.mockResolvedValue(document('original', original));
