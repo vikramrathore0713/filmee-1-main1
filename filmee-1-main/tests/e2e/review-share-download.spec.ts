@@ -56,7 +56,7 @@ for (const format of ['story', 'square'] as const) {
                 return { width, height, records, review,
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
-                    verdictRail: pixel(verdictText[0].x - 14, verdictCenter),
+                    verdictRail: pixel(posterBox.x + posterBox.width + 48 + 16, verdictCenter),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
@@ -71,7 +71,7 @@ for (const format of ['story', 'square'] as const) {
         const title = result.records.filter(record => record.font.startsWith('800 ') && record.x === metadata.x && record.text !== 'FILMEE');
         expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
         expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
-        expect(result.verdictText.every(record => record.color === '#f3efe8')).toBe(true);
+        expect(result.verdictText.every(record => record.color === '#1b1920')).toBe(true);
         expect(result.verdictRail).toEqual([34, 211, 238]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
