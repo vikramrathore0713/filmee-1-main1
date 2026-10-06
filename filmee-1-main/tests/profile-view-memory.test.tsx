@@ -224,3 +224,25 @@ it('bounds a stalled Activity subscription and retries without leaving the profi
         expect(screen.queryByText('Activity is unavailable right now.')).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
 });
+
+it('reports a failed review list even when some dialogs are visible and recovers on retry', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(mockDb, 'subscribeToUserDialogs').mockImplementation((_id, _username, callback) => {
+        callback([{ id: 'recent-dialog', text: 'My recent dialog', userId: viewer.id, username: viewer.username,
+            createdAt: '2026-10-02T00:00:00.000Z' }] as any);
+        return () => {};
+    });
+    const subscription = vi.spyOn(mockDb, 'subscribeToUserReviews').mockImplementation((_id, _callback, onError) => {
+        onError?.(new Error('The query requires an index'));
+        return () => {};
+    });
+    const user = userEvent.setup();
+    renderProfile();
+    expect(await screen.findByText('My recent dialog')).toBeVisible();
+    expect(screen.getByText(/Some activity couldn't be loaded/)).toBeVisible();
+    subscription.mockImplementation((_id, callback) => { callback(reviews); return () => {}; });
+    await user.click(screen.getByRole('button', { name: 'Retry activity' }));
+    expect(await screen.findByText('Review 0')).toBeInTheDocument();
+    expect(screen.queryByText(/Some activity couldn't be loaded/)).not.toBeInTheDocument();
+    expect(subscription.mock.calls.at(-1)![3]).toBe(viewer.username);
+});

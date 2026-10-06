@@ -115,9 +115,18 @@ const chunkValues = <T,>(values: T[], size = 30): T[][] => {
 
 const mergeUniquePosts = <T extends RepostablePost>(posts: T[]): T[] => Array.from(
     new Map(posts.map(post => [post.id, post])).values(),
-).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.id.localeCompare(a.id));
 
 type RepostablePost = Dialog | Review;
+
+function belongsToProfileActivity(post: RepostablePost, collectionName: 'dialogs' | 'reviews', userId: string, username?: string): boolean {
+    if (post.isRetweet) {
+        return post.retweetedByUserId === userId
+            || Boolean(username && !post.retweetedByUserId && post.retweetedByUsername === username);
+    }
+    const authorUsername = collectionName === 'dialogs' ? (post as Dialog).username : (post as Review).userUsername;
+    return post.userId === userId || Boolean(username && !post.userId && authorUsername === username);
+}
 
 /** Keep original content/engagement live while preserving a repost's feed position. */
 function hydrateRepostCopies<T extends RepostablePost>(posts: T[]): T[] {
@@ -182,6 +191,44 @@ async function hydrateMissingRepostCopies<T extends RepostablePost>(
         } as T;
     }));
     return resolved.filter(post => post !== null) as T[];
+}
+
+/** Match the complete user-scoped count queries; reveal sorted Activity in UI batches.
+ * Single-field queries need no composite indexes and retain older undated posts.
+ */
+function subscribeToProfileActivity<T extends RepostablePost>(
+    collectionName: 'dialogs' | 'reviews', userId: string, username: string | undefined,
+    callback: (posts: T[]) => void, onError?: (error: Error) => void,
+): Unsubscribe {
+    const scopes = [where('userId', '==', userId)];
+    if (username) scopes.push(where(collectionName === 'dialogs' ? 'username' : 'userUsername', '==', username));
+    const postsByScope: Array<T[] | null> = scopes.map(() => null);
+    let active = true;
+    let failed = false;
+    let sequence = 0;
+    const unsubscribes = scopes.map((scope, index) => onSnapshot(query(collection(db, collectionName), scope), snapshot => {
+        if (!active || failed) return;
+        postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
+        if (postsByScope.some(posts => posts === null)) return;
+        const posts = mergeUniquePosts(postsByScope.flatMap(posts => posts ?? [])
+            .filter(post => belongsToProfileActivity(post, collectionName, userId, username)));
+        const currentSequence = ++sequence;
+        void hydrateMissingRepostCopies(collectionName, posts).then(hydrated => {
+            if (active && !failed && currentSequence === sequence) callback(hydrated);
+        }).catch(error => {
+            if (active && !failed && currentSequence === sequence) onError?.(error);
+        });
+    }, error => {
+        if (!active || failed) return;
+        failed = true;
+        sequence += 1;
+        onError?.(error);
+    }));
+    return () => {
+        active = false;
+        sequence += 1;
+        unsubscribes.forEach(unsubscribe => unsubscribe());
+    };
 }
 
 function subscribeToHydratedFeed<T extends RepostablePost>(
@@ -847,28 +894,22 @@ class FirebaseStorage {
         return null;
     }
 
-    /** Bounded profile activity query with a username fallback for legacy posts. */
+    /** User-scoped read with a username fallback; sort before applying the requested limit. */
     async getUserDialogs(userId: string, username: string, resultLimit = 30): Promise<Dialog[]> {
         const safeLimit = Math.max(1, Math.min(resultLimit, 30));
         const [byUserId, byUsername] = await Promise.all([
             getDocs(query(
                 collection(db, "dialogs"),
                 where("userId", "==", userId),
-                orderBy("createdAt", "desc"),
-                firestoreLimit(safeLimit),
             )),
             getDocs(query(
                 collection(db, "dialogs"),
                 where("username", "==", username),
-                orderBy("createdAt", "desc"),
-                firestoreLimit(safeLimit),
             )),
         ]);
         const posts = [...byUserId.docs, ...byUsername.docs]
             .map(item => ({ id: item.id, ...item.data() } as Dialog))
-            .filter(post => post.isRetweet
-                ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
-                : post.userId === userId || (!post.userId && post.username === username));
+            .filter(post => belongsToProfileActivity(post, 'dialogs', userId, username));
         return hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, safeLimit));
     }
 
@@ -878,39 +919,7 @@ class FirebaseStorage {
         callback: (dialogs: Dialog[]) => void,
         onError?: (error: Error) => void,
     ): Unsubscribe {
-        // Keep the same bounded UID/legacy-username scopes as getUserDialogs,
-        // but keep retained profile activity current when a repost is undone
-        // from Home, a detail dialog, or another page.
-        const queries = [where('userId', '==', userId), where('username', '==', username)]
-            .map(scope => query(collection(db, 'dialogs'), scope, orderBy('createdAt', 'desc'), firestoreLimit(30)));
-        const postsByScope: Array<Dialog[] | null> = [null, null];
-        let active = true;
-        let failed = false;
-        let sequence = 0;
-        const unsubscribes = queries.map((feedQuery, index) => onSnapshot(feedQuery, snapshot => {
-            if (!active || failed) return;
-            postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Dialog));
-            if (postsByScope.some(posts => posts === null)) return;
-            const posts = postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
-                ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
-                : post.userId === userId || (!post.userId && post.username === username));
-            const currentSequence = ++sequence;
-            void hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, 30)).then(hydrated => {
-                if (active && !failed && currentSequence === sequence) callback(hydrated);
-            }).catch(error => {
-                if (active && !failed && currentSequence === sequence) onError?.(error);
-            });
-        }, error => {
-            if (!active) return;
-            failed = true;
-            sequence += 1;
-            onError?.(error);
-        }));
-        return () => {
-            active = false;
-            sequence += 1;
-            unsubscribes.forEach(unsubscribe => unsubscribe());
-        };
+        return subscribeToProfileActivity('dialogs', userId, username, callback, onError);
     }
 
     /** Older repost copies kept the author's UID, so the normal profile scopes miss them. */
@@ -922,8 +931,8 @@ class FirebaseStorage {
         onError?: (error: Error) => void,
     ): Unsubscribe {
         // Single-field equality queries use Firestore's automatic indexes. Legacy
-        // copies are sorted and capped after merging because they lack the newer
-        // reposter-owned userId needed by the bounded profile query.
+        // copies are sorted after merging because they lack the newer
+        // reposter-owned userId needed by the normal profile UID query.
         const scopes = [where('retweetedByUserId', '==', userId), where('retweetedByUsername', '==', username)];
         const postsByScope: Array<RepostablePost[] | null> = [null, null];
         let active = true;
@@ -934,7 +943,7 @@ class FirebaseStorage {
             if (postsByScope.some(posts => posts === null)) return;
             const raw = mergeUniquePosts(postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
                 && (post.retweetedByUserId === userId
-                    || (!post.retweetedByUserId && post.retweetedByUsername === username)))).slice(0, 30);
+                    || (!post.retweetedByUserId && post.retweetedByUsername === username))));
             const currentSequence = ++sequence;
             void hydrateMissingRepostCopies(collectionName, raw).then(posts => {
                 if (active && currentSequence === sequence) callback(posts);
@@ -2073,20 +2082,13 @@ class FirebaseStorage {
         const q = query(
             collection(db, "reviews"),
             where("userId", "==", userId),
-            orderBy("createdAt", "desc"),
-            firestoreLimit(30),
         );
         const snapshot = await getDocs(q);
         const rawReviews = snapshot.docs
             .map(doc => ({ id: doc.id, ...doc.data() } as Review))
-            .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
+            .filter(review => belongsToProfileActivity(review, 'reviews', userId));
         const reviews = await hydrateMissingRepostCopies('reviews', rawReviews);
-        // Sort in memory to avoid Firestore composite index requirement
-        return reviews.sort((a, b) => {
-            if (a.createdAt > b.createdAt) return -1;
-            if (a.createdAt < b.createdAt) return 1;
-            return 0;
-        });
+        return mergeUniquePosts(reviews);
     }
 
     async getUserReviewForMovie(userId: string, movieId: string, mediaType?: 'movie' | 'tv'): Promise<Review | null> {
@@ -2111,43 +2113,9 @@ class FirebaseStorage {
         userId: string,
         callback: (reviews: Review[]) => void,
         onError?: (error: Error) => void,
+        username?: string,
     ): Unsubscribe {
-        const q = query(
-            collection(db, "reviews"),
-            where("userId", "==", userId),
-            orderBy("createdAt", "desc"),
-            firestoreLimit(30),
-        );
-        let active = true;
-        let sequence = 0;
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            if (!active) return;
-            const currentSequence = ++sequence;
-            const rawReviews = snapshot.docs
-                .map(doc => ({ id: doc.id, ...doc.data() } as Review))
-                .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
-
-            void hydrateMissingRepostCopies('reviews', rawReviews).then((reviews) => {
-                if (!active || currentSequence !== sequence) return;
-                reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-                callback(reviews);
-            }).catch(error => {
-                if (!active || currentSequence !== sequence) return;
-                console.error('Failed to hydrate reposted reviews', error);
-                onError?.(error instanceof Error ? error : new Error('Failed to load reviews'));
-            });
-        }, (error) => {
-            if (!active) return;
-            sequence += 1;
-            console.warn('Review subscription is unavailable:', error);
-            onError?.(error);
-        });
-
-        return () => {
-            active = false;
-            sequence += 1;
-            unsubscribe();
-        };
+        return subscribeToProfileActivity('reviews', userId, username, callback, onError);
     }
 
     async getMovieReviews(movieId: string): Promise<Review[]> {

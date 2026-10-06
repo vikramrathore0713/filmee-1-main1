@@ -380,10 +380,11 @@ export default function ProfilePage() {
                 window.clearTimeout(timer);
                 setReviews(previous => isCurrent() ? r : previous);
                 setReviewsLoadStatus(previous => isCurrent() ? 'ready' : previous);
-            }, () => {
+            }, error => {
                 window.clearTimeout(timer);
+                if (isCurrent()) console.warn('Profile reviews are unavailable:', error);
                 setReviewsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
-            });
+            }, user.username);
             return () => {
                 active = false;
                 window.clearTimeout(timer);
@@ -1038,6 +1039,12 @@ export default function ProfilePage() {
                     {activeTab === 'activity' && (
                         <div>
                             {activityRepostError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{activityRepostError}</p>}
+                            {activityItems.length > 0 && (dialogsLoadStatus === 'unavailable' || reviewsLoadStatus === 'unavailable') && (
+                                <div role="status" className="mb-4 rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground">
+                                    <p>Some activity couldn't be loaded. Retry to load your reviews and Dialogs.</p>
+                                    <Button variant="outline" size="sm" className="mt-2" onClick={() => setDataVersion(value => value + 1)}>Retry activity</Button>
+                                </div>
+                            )}
                             {activityItems.length === 0 ? (
                                 <div className="border-b border-border/70 py-16 text-center">
                                     <Film className="mx-auto mb-3 h-10 w-10 text-muted-foreground/20" />
