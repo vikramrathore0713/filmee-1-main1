@@ -91,24 +91,29 @@ function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: numbe
     // Native verdict labels remain intact, including the longer One-time watch.
     while (size > 28) {
         ctx.font = `900 ${size}px ${FONT}`;
-        if (trackedTextWidth(ctx, text, size * 0.065) <= width - 48) break;
+        if (trackedTextWidth(ctx, text, size * 0.065) <= width - 64) break;
         size -= 1;
     }
     ctx.font = `900 ${size}px ${FONT}`;
     return { text, size, tracking: size * 0.065, width, height: 88 };
 }
 
-function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number, width: number) {
+function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number, width: number, color: string) {
     const badge = measureVerdictBadge(ctx, label, size, width);
-    // A flat editorial rating in FILMEE's native accent, without CTA ornament.
+    // Scale FILMEE's VerdictTag: tinted gradient, fine border, left accent rail,
+    // native foreground and uppercase Manrope. Only add a restrained accent glow.
+    ctx.save(); roundedRectPath(ctx, x, y, badge.width, badge.height, 14); ctx.clip();
+    const fill = ctx.createLinearGradient(x, y, x + badge.width, y);
+    fill.addColorStop(0, `${accent}1f`); fill.addColorStop(0.68, `${accent}0b`); fill.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fill; ctx.fillRect(x, y, badge.width, badge.height);
+    ctx.fillStyle = accent; roundedRectPath(ctx, x + 12, y + 12, 6, badge.height - 24, 3); ctx.fill(); ctx.restore();
     ctx.save(); ctx.shadowColor = `${accent}26`; ctx.shadowBlur = 18;
-    roundedRectPath(ctx, x, y, badge.width, badge.height, 28);
-    ctx.fillStyle = accent; ctx.fill(); ctx.restore();
-    ctx.fillStyle = PALETTE.light.ink; ctx.font = `900 ${badge.size}px ${FONT}`;
+    roundedRectPath(ctx, x, y, badge.width, badge.height, 14);
+    ctx.strokeStyle = `${accent}4a`; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    ctx.fillStyle = color; ctx.font = `900 ${badge.size}px ${FONT}`;
     const metrics = ctx.measureText(badge.text);
     const baseline = y + (badge.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-    const textX = x + (width - trackedTextWidth(ctx, badge.text, badge.tracking)) / 2;
-    drawTrackedText(ctx, badge.text, textX, baseline, badge.tracking); return badge;
+    drawTrackedText(ctx, badge.text, x + 36, baseline, badge.tracking); return badge;
 }
 
 function measureStarRating(size: number) {
@@ -249,7 +254,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     ctx.restore(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.strokeStyle = color.border; ctx.lineWidth = 2; ctx.stroke();
     drawTextBlock(ctx, title, infoX, poster.y, 800, color.ink); ctx.fillStyle = color.muted; ctx.font = `450 ${token.metadataSize}px ${FONT}`;
     ctx.fillText(metadata, infoX, metadataTop + token.metadataSize);
-    if (ratingBox) { if (usesStars) drawStarRating(ctx, review.rating, infoX + (infoWidth - ratingBox.width) / 2, ratingTop, ratingSize, theme); else drawVerdictBadge(ctx, verdictLabel, verdictAccent, infoX, ratingTop, ratingSize, infoWidth); }
+    if (ratingBox) { if (usesStars) drawStarRating(ctx, review.rating, infoX + (infoWidth - ratingBox.width) / 2, ratingTop, ratingSize, theme); else drawVerdictBadge(ctx, verdictLabel, verdictAccent, infoX, ratingTop, ratingSize, infoWidth, color.ink); }
     ctx.fillStyle = color.border; ctx.fillRect(token.margin, dividerY, width - token.margin * 2, 2); ctx.fillStyle = color.brand; ctx.fillRect(token.margin, dividerY, 24, 3);
     const avatar = { x: token.margin, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);
     drawTextBlock(ctx, author, avatar.x + avatar.width + 20, authorTop + Math.max(0, (token.avatarSize - author.height) / 2), 750, color.ink);

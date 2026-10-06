@@ -44,7 +44,7 @@ for (const format of ['square', 'story'] as const) {
                     const verdict = getReviewVerdictOption(rating);
                     const plan = createLayoutPlan(ctx, review, format, verdict?.label || '');
                     const { poster, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth } = plan;
-                    const fill = [...ctx.getImageData(Math.round(infoX + 16), Math.round(ratingTop + ratingBox!.height / 2), 1, 1).data].slice(0, 3);
+                    const fill = [...ctx.getImageData(Math.round(infoX + 15), Math.round(ratingTop + ratingBox!.height / 2), 1, 1).data].slice(0, 3);
                     results.push({ rating, words, poster, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoWidth, reviewWidth, fill,
                         accent: verdict?.accent, image: canvas.toDataURL() });
                 }
