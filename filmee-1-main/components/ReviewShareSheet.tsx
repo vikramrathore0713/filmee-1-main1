@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, Image as ImageIcon, Loader2, Send, Smartphone, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical, Send, Smartphone, Sparkles, X } from 'lucide-react';
 import type { Review } from '../types';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import {
@@ -27,7 +27,9 @@ type ShareStatus = 'idle' | 'working' | 'shared' | 'saved' | 'copied' | 'error';
 
 const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>> = {
     square: ImageIcon,
+    portrait: RectangleVertical,
     story: Smartphone,
+    landscape: RectangleHorizontal,
 };
 
 function saveBlob(blob: Blob, fileName: string) {
@@ -168,7 +170,10 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         }
     };
 
-    const previewAspect = format === 'square' ? 'aspect-square max-w-[18rem]' : 'aspect-[9/16] max-w-[12rem]';
+    const previewAspect = {
+        square: 'aspect-square max-w-[18rem]', portrait: 'aspect-[4/5] max-w-[16rem]',
+        story: 'aspect-[9/16] max-w-[12rem]', landscape: 'aspect-[16/9] max-w-[20rem]',
+    }[format];
     const successMessage = status === 'shared' ? 'Review card shared' : status === 'saved' ? 'Review card saved' : status === 'copied' ? 'Review link copied' : '';
 
     return (

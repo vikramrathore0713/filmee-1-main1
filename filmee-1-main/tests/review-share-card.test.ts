@@ -20,10 +20,12 @@ describe('review share formats', () => {
     } finally { document.documentElement.className = previous; }
   });
 
-  it('offers only the two responsive social exports at the intended dimensions', () => {
+  it('offers the four responsive social exports at the intended dimensions', () => {
     expect(REVIEW_SHARE_FORMATS).toEqual({
       square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
+      portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
       story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
+      landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
     });
   });
 
