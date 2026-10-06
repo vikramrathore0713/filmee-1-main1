@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { MovieTag } from '../types';
-import { TMDB_IMAGE_BASE } from '../mockDb';
+import { TMDB_BACKDROP_BASE, TMDB_IMAGE_BASE } from '../mockDb';
 import { searchTaggableTitles, type TaggableTitleResult } from '../services/taggableTitleSearch';
 
 const TMDB_THUMB_BASE = "https://image.tmdb.org/t/p/w92";
@@ -127,6 +127,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
             tagName: normalizeMovieTag(title),
             media_type: result.media_type as 'movie' | 'tv',
             poster: result.poster_path ? `${TMDB_IMAGE_BASE}${result.poster_path}` : undefined,
+            ...(result.backdrop_path ? { backdrop: `${TMDB_BACKDROP_BASE}${result.backdrop_path}` } : {}),
             year: year
         };
         onSelect(movieTag);

@@ -398,6 +398,7 @@ export function Modal({
   const isOpen = requestedOpen && routeVisible;
   const reducedMotion = useReducedMotion();
   const dragControls = useDragControls();
+  const [scrollLockReady, setScrollLockReady] = React.useState(false);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const finalScrollRestoreRef = React.useRef<(() => void) | undefined>(undefined);
   const layerRef = React.useRef(0);
@@ -448,8 +449,13 @@ export function Modal({
     window.addEventListener('popstate', handlePopState);
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     lockDocumentScroll();
+    // Acquire our shared route/dialog lock before Headless Dialog mounts. Its
+    // child layout effects otherwise lock the root first, and our snapshot can
+    // capture that temporary overflow or overlap its iOS touch suppression.
+    setScrollLockReady(true);
 
     return () => {
+      setScrollLockReady(false);
       window.removeEventListener('popstate', handlePopState);
       const stackIndex = modalHistoryStack.lastIndexOf(layer);
       if (stackIndex >= 0) modalHistoryStack.splice(stackIndex, 1);
@@ -480,7 +486,7 @@ export function Modal({
 
   return (
     <AnimatePresence onExitComplete={() => restoreAfterDialogCleanup(finalScrollRestoreRef.current)}>
-      {isOpen && (
+      {isOpen && scrollLockReady && (
         <HeadlessDialog
           static
           open={isOpen}

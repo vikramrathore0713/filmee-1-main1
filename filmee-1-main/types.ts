@@ -28,6 +28,7 @@ export interface MovieTag {
   displayTitle?: string; // Full display title with year (e.g., "Spider-Man: No Way Home (2021)")
   media_type: 'movie' | 'tv';
   poster?: string;
+  backdrop?: string;
   year?: string;        // Release year
 }
 
