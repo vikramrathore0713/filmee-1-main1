@@ -46,4 +46,5 @@ export const mockDb = {
     await add.click();
     await expect(remove).toBeEnabled();
     expect(await page.evaluate(() => (window as unknown as { __interestWrites: boolean[] }).__interestWrites)).toEqual([true, false, true]);
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
 });

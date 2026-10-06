@@ -3,34 +3,45 @@ import { expect, test, type Locator } from '@playwright/test';
 test.setTimeout(60_000);
 
 const dataModule = `
+import { publishRepostActivity } from '/utils/postActivityEvents.ts';
 export const DEFAULT_AVATAR = '/filmee-mark.svg';
 export const TMDB_IMAGE_BASE = ''; export const TMDB_BACKDROP_BASE = '';
 const params = new URLSearchParams(location.search);
 const type = params.get('type'); const own = params.get('own') === 'true';
-const viewer = { id:'member', username:'member', displayName:'Film fan', isProfileSetup:true, profileImageUrl:'/filmee-mark.svg' };
+const viewer = { id:'member', username:'member', displayName:'Film fan', isProfileSetup:true, profileImageUrl:'/filmee-mark.svg', lastHomeOpenedAt:'2026-10-01T00:00:00.000Z' };
 const post = { id:'original', userId:own ? 'member' : 'other', username:own ? 'member' : 'other', user:own ? 'Film fan' : 'Other fan',
  userUsername:own ? 'member' : 'other', userDisplayName:own ? 'Film fan' : 'Other fan', userAvatar:'/filmee-mark.svg',
  text:'Target post', movieId:'film', movieTitle:'A film', moviePoster:'/filmee-mark.svg', movieBackdrop:'/filmee-mark.svg', movieYear:'2026', rating:4,
  createdAt:'2026-10-01T00:00:00.000Z', likes:0, comments:0, reposts:1, repostedBy:['member'] };
 const sentinel = { ...post, id:'keep', text:'Keep this original', userId:'member', username:'member', user:'Film fan',
  userUsername:'member', userDisplayName:'Film fan', reposts:0, repostedBy:[] };
-let wrapper = { ...post, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
+let wrapper = { ...post, userId:'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
  retweetedByUsername:'member', createdAt:'2026-10-02T00:00:00.000Z' };
-const dialogListeners = new Set(), reviewListeners = new Set(), feedListeners = new Set();
+const dialogListeners = new Set(), reviewListeners = new Set(), feedDialogListeners = new Set(), feedReviewListeners = new Set();
 const clone = item => ({...item, repostedBy:[...item.repostedBy]});
-const profilePosts = () => [sentinel, ...(own ? [post] : []), ...(wrapper ? [wrapper] : [])].map(clone);
+let deleted = false;
+const filler = Array.from({length:params.has('paged') ? 30 : params.has('scrolled') ? 12 : 0}, (_, index) => ({ ...sentinel, userId:'filler-' + index, username:'filler' + index, userUsername:'filler' + index,
+ id:'filler-' + index, text:'Older community post ' + index, createdAt:'2026-10-03T00:' + String(59-index).padStart(2,'0') + ':00.000Z' }));
+const profilePosts = () => [sentinel, ...(own && !deleted ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
+const feedPosts = () => [...filler, sentinel, ...(!deleted && !params.has('sole') ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
+const livePosts = () => params.has('paged') ? feedPosts().slice(0,30) : feedPosts();
+const feedWindow = () => ({ cursor:livePosts().at(-1) ?? null, hasMore:params.has('paged') });
 const emit = () => {
  dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
  reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
- feedListeners.forEach(cb => cb([clone(post)]));
+ feedDialogListeners.forEach(cb => cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}));
+ feedReviewListeners.forEach(cb => cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}));
 };
 const toggle = async (id, enabled) => {
  window.__repostWrites = (window.__repostWrites || 0) + 1;
  if (window.__failUndo) { window.__failUndo = false; throw new Error('offline'); }
  await new Promise(resolve => setTimeout(resolve, params.has('slow') ? 450 : 40));
  post.repostedBy = enabled ? ['member'] : []; post.reposts = enabled ? 1 : 0;
- wrapper = enabled ? { ...post, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
- retweetedByUsername:'member', createdAt:'2026-10-02T00:00:00.000Z' } : null;
+ const changedAt = new Date().toISOString();
+ wrapper = enabled ? { ...post, userId:'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
+ retweetedByUsername:'member', createdAt:changedAt } : null;
+ publishRepostActivity({ collection:type === 'dialog' ? 'dialogs' : 'reviews', userId:viewer.id, username:viewer.username,
+ originalId:post.id, enabled, changedAt, repostedBy:post.repostedBy, repost:wrapper });
  emit();
 };
 export const mockDb = {
@@ -38,9 +49,15 @@ export const mockDb = {
  getUserDialogs:async () => type === 'dialog' ? profilePosts() : [],
  subscribeToUserDialogs:(_id,_name,cb) => { dialogListeners.add(cb); cb(type === 'dialog' ? profilePosts() : []); return () => dialogListeners.delete(cb); },
  subscribeToUserReviews:(_id,cb) => { reviewListeners.add(cb); cb(type === 'review' ? profilePosts() : []); return () => reviewListeners.delete(cb); },
- subscribeToDialogs:cb => { feedListeners.add(cb); cb([clone(post)]); return () => feedListeners.delete(cb); },
- subscribeToReviews:cb => { feedListeners.add(cb); cb([clone(post)]); return () => feedListeners.delete(cb); },
+ subscribeToDialogs:cb => { feedDialogListeners.add(cb); cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}); return () => feedDialogListeners.delete(cb); },
+ subscribeToReviews:cb => { feedReviewListeners.add(cb); cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}); return () => feedReviewListeners.delete(cb); },
+ getOlderFeedPage:async () => { window.__pageReads = (window.__pageReads || 0) + 1; const older = feedPosts().slice(30);
+   return { dialogs:type === 'dialog' ? older : [], reviews:type === 'review' ? older : [], dialogCursor:null, reviewCursor:null,
+     hasMoreDialogs:false, hasMoreReviews:false }; },
  toggleDialogRepost:toggle, toggleReviewRepost:toggle,
+ deleteReview:async () => { window.__deleteWrites = (window.__deleteWrites || 0) + 1;
+   if (window.__failDelete) { window.__failDelete = false; throw new Error('offline'); } deleted = true; emit(); },
+ updateUser:async () => {}, getUserMovies:async () => [], subscribeToNotifications:(_id,cb) => { cb(0); return () => {}; },
  getBadgeEligibleReviewCount:async () => 1, getBadgeEligibleReviewCounts:async () => ({}),
  subscribeToUserStats:(_name,_id,cb) => { cb({dialogsCount:1,reviewsCount:1,watchedCount:0,watchlistCount:0,followersCount:0,isPartial:false}); return () => {}; },
  subscribeToFollowers:(_id,cb) => { cb(0,[],true); return () => {}; }, getUserMovieInterests:async () => [], getUserPredictions:async () => [],
@@ -51,6 +68,10 @@ export const mockDb = {
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
     await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: dataModule }));
+    await page.route('**/services/authSessionService.ts*', route => route.fulfill({ contentType:'application/javascript', body:
+        `const viewer = { id:'member', username:'member', displayName:'Film fan', isProfileSetup:true, profileImageUrl:'/filmee-mark.svg', lastHomeOpenedAt:'2026-10-01T00:00:00.000Z' };
+        export const authSessionService = { getCachedUser:() => viewer, subscribe:cb => {cb(viewer); return () => {}; } };` }));
+    await page.route('**/api/tmdb*', route => route.fulfill({ json:{results:[],total_pages:1} }));
     await page.route('https://**/*', route => route.abort());
 });
 
@@ -78,7 +99,7 @@ for (const type of ['dialog', 'review']) for (const own of [false, true]) {
         expect(await page.evaluate(() => (window as any).__repostWrites)).toBe(1);
         await page.getByRole('button', { name: 'Go to feed', exact: true }).click();
         await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(1);
-        await expect(cards.getByRole('button', { name: 'Repost. 0 reposts' })).toBeEnabled();
+        await expect(cards.filter({ hasText:'Target post' }).getByRole('button', { name: 'Repost. 0 reposts' })).toBeEnabled();
         await page.getByRole('button', { name: 'Go to profile', exact: true }).click();
         await expect(cards).toHaveCount(own ? 2 : 1);
     });
@@ -118,6 +139,29 @@ for (const type of ['dialog', 'review']) {
         }
         expect(await page.evaluate(() => (window as any).__repostWrites)).toBe(4);
     });
+
+    test(`${type}: Undo removes a paginated repost outside Home's live window and retained Activity`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&sole=1&paged=1`);
+        const cards = page.getByRole('article');
+        await expect(cards).toHaveCount(2);
+        await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        const target = cards.filter({ hasText:'Target post' });
+        await expect.poll(async () => {
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            return target.count();
+        }).toBe(1);
+        await target.scrollIntoViewIfNeeded();
+        await undo(target);
+        await expect(target).toHaveCount(0);
+        await page.getByRole('button', { name:'Go to profile', exact:true }).click();
+        await expect(cards).toHaveCount(1);
+        await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        await expect(target).toHaveCount(0);
+        await expect(cards.filter({ hasText:'Keep this original' })).toHaveCount(1);
+        expect(await page.evaluate(() => (window as any).__pageReads)).toBe(1);
+    });
 }
 
 test('failed profile Undo keeps its activity and retries successfully', async ({ page }) => {
@@ -131,4 +175,59 @@ test('failed profile Undo keeps its activity and retries successfully', async ({
     await expect(cards).toHaveCount(2);
     await undo(target);
     await expect(cards).toHaveCount(1);
+});
+
+for (const type of ['dialog', 'review']) {
+    test(`${type}: Undo removes a sole repost from scrolled Home and retained Activity`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&sole=1&scrolled=1`);
+        const cards = page.getByRole('article');
+        await expect(cards).toHaveCount(2);
+        await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        const target = cards.filter({ hasText:'Target post' });
+        await expect(target).toHaveCount(1);
+        await target.scrollIntoViewIfNeeded();
+        expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(240);
+        await undo(target);
+        await expect(target).toHaveCount(0);
+        await expect(cards.filter({ hasText:'Keep this original' })).toHaveCount(1);
+        await page.getByRole('button', { name:'Go to profile', exact:true }).click();
+        await expect(cards).toHaveCount(1);
+        await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+        await expect(target).toHaveCount(0);
+        expect(await page.evaluate(() => (window as any).__repostWrites)).toBe(1);
+    });
+}
+
+test('Home review deletion removes own original and own repost from retained Activity; failure allows retry', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/profile-reposts.html?type=review&own=true&scrolled=1');
+    const cards = page.getByRole('article');
+    await expect(cards).toHaveCount(3);
+    await page.evaluate(() => { (window as any).__profileNode = document.getElementById('profile-name'); });
+    await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+    const target = cards.filter({ hasText:'Target post' });
+    await expect(target).toHaveCount(1);
+    await page.evaluate(() => { (window as any).__failDelete = true; });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        await expect(target).toHaveCount(1);
+        await target.scrollIntoViewIfNeeded();
+        await target.getByRole('button', { name:'More options', exact:true }).click();
+        await page.getByRole('menuitem', { name:'Delete', exact:true }).click();
+        await page.getByRole('dialog', { name:'Delete review?' }).getByRole('button', { name:'Delete', exact:true }).click();
+        if (!attempt) {
+            await expect(target).toHaveCount(1);
+            await expect(page.getByRole('alert').filter({ hasText:'Couldn’t delete this review.' })).toBeVisible();
+            await page.getByRole('button', { name:'Go to profile', exact:true }).click();
+            await expect(cards).toHaveCount(3);
+            await page.getByRole('button', { name:'Go to feed', exact:true }).click();
+        }
+    }
+    await expect(target).toHaveCount(0);
+    await page.getByRole('button', { name:'Go to profile', exact:true }).click();
+    await expect(cards).toHaveCount(1);
+    expect(await page.evaluate(() => (window as any).__profileNode === document.getElementById('profile-name'))).toBe(true);
+    await expect(cards.filter({ hasText:'Keep this original' })).toHaveCount(1);
+    expect(await page.evaluate(() => (window as any).__deleteWrites)).toBe(2);
 });

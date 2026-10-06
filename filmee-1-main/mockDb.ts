@@ -48,6 +48,7 @@ import {
 import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
 import { isFutureCalendarDate } from "./utils/dateUtils";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
+import { publishRepostActivity } from './utils/postActivityEvents';
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -868,7 +869,7 @@ class FirebaseStorage {
             .filter(post => post.isRetweet
                 ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
                 : post.userId === userId || (!post.userId && post.username === username));
-        return hydrateRepostCopies(mergeUniquePosts(posts).slice(0, safeLimit));
+        return hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, safeLimit));
     }
 
     subscribeToUserDialogs(
@@ -885,6 +886,7 @@ class FirebaseStorage {
         const postsByScope: Array<Dialog[] | null> = [null, null];
         let active = true;
         let failed = false;
+        let sequence = 0;
         const unsubscribes = queries.map((feedQuery, index) => onSnapshot(feedQuery, snapshot => {
             if (!active || failed) return;
             postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Dialog));
@@ -892,14 +894,21 @@ class FirebaseStorage {
             const posts = postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
                 ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
                 : post.userId === userId || (!post.userId && post.username === username));
-            callback(hydrateRepostCopies(mergeUniquePosts(posts).slice(0, 30)));
+            const currentSequence = ++sequence;
+            void hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, 30)).then(hydrated => {
+                if (active && !failed && currentSequence === sequence) callback(hydrated);
+            }).catch(error => {
+                if (active && !failed && currentSequence === sequence) onError?.(error);
+            });
         }, error => {
             if (!active) return;
             failed = true;
+            sequence += 1;
             onError?.(error);
         }));
         return () => {
             active = false;
+            sequence += 1;
             unsubscribes.forEach(unsubscribe => unsubscribe());
         };
     }
@@ -1198,6 +1207,8 @@ class FirebaseStorage {
                 reposts: newRepostedBy.length,
             });
 
+            const changedAt = new Date().toISOString();
+            let repost: Dialog | null = null;
             if (nextReposted) {
                 const repostData: Omit<Dialog, 'id'> = {
                     ...data,
@@ -1210,20 +1221,24 @@ class FirebaseStorage {
                     retweetedByUsername: currentUser.username,
                     retweetedByUserId: userId,
                     originalId,
-                    createdAt: new Date().toISOString(),
+                    createdAt: changedAt,
                     tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
                     reposts: newRepostedBy.length,
                     repostedBy: newRepostedBy,
                 };
                 transaction.set(repostRef, repostData);
+                repost = { ...repostData, id: repostRef.id };
                 legacyRefs.forEach(ref => transaction.delete(ref));
             } else {
                 transaction.delete(repostRef);
                 legacyRefs.forEach(ref => transaction.delete(ref));
             }
 
-            return { data, didAdd: nextReposted && !currentlyReposted };
+            return { data, didAdd: nextReposted && !currentlyReposted, nextReposted, changedAt, repost, newRepostedBy };
         });
+
+        publishRepostActivity({ collection: 'dialogs', userId, username: currentUser.username, originalId,
+            enabled: result.nextReposted, changedAt: result.changedAt, repostedBy: result.newRepostedBy, repost: result.repost });
 
         if (!result.didAdd) return;
         const data = result.data;
@@ -2192,6 +2207,8 @@ class FirebaseStorage {
                 reposts: newRepostedBy.length,
             });
 
+            const changedAt = new Date().toISOString();
+            let repost: Review | null = null;
             if (nextReposted) {
                 const repostData: Omit<Review, 'id'> = {
                     ...data,
@@ -2202,20 +2219,24 @@ class FirebaseStorage {
                     retweetedByUsername: currentUser.username,
                     retweetedByUserId: userId,
                     originalId,
-                    createdAt: new Date().toISOString(),
+                    createdAt: changedAt,
                     tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
                     reposts: newRepostedBy.length,
                     repostedBy: newRepostedBy,
                 };
                 transaction.set(repostRef, repostData);
+                repost = { ...repostData, id: repostRef.id };
                 legacyRefs.forEach(ref => transaction.delete(ref));
             } else {
                 transaction.delete(repostRef);
                 legacyRefs.forEach(ref => transaction.delete(ref));
             }
 
-            return { data, didAdd: nextReposted && !currentlyReposted };
+            return { data, didAdd: nextReposted && !currentlyReposted, nextReposted, changedAt, repost, newRepostedBy };
         });
+
+        publishRepostActivity({ collection: 'reviews', userId, username: currentUser.username, originalId,
+            enabled: result.nextReposted, changedAt: result.changedAt, repostedBy: result.newRepostedBy, repost: result.repost });
 
         if (!result.didAdd || result.data.userId === userId) return;
 

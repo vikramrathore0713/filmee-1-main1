@@ -71,3 +71,37 @@ testing an installed PWA on a physical iPhone.
    a failed operation should keep the repost available for retry.
 
 This branch remains a preview until separately approved for merging into main.
+
+## Follow-up: Home and Activity synchronization
+
+The same unmerged preview branch now keeps successful Repost/Undo changes current
+in Home's visible, live, pending, paged and retained rows. Only the current
+viewer's repost copies are removed. Own originals and other people's reposts
+remain. A successful Undo cutoff also rejects old wrappers arriving from an
+in-flight page read; a newer repost is allowed. Snapshot engagement remains
+authoritative, including later changes from another tab. Failed transactions
+publish no successful mutation event.
+
+Missing live rows are removed only when they fall within the next raw Firestore
+query boundary, or the query has no further rows. A row evicted by the 30-row
+limit remains available in paginated activity. An authoritative original's
+repostedBy membership can also confirm Undo for a viewer's paginated wrapper.
+
+Dialog Activity now resolves missing originals just as review Activity already
+did. Deleting an own original also removes its surviving repost copy from
+Activity. Older asynchronous hydration cannot restore a copy after Undo or
+deletion, or publish after subscription failure/disposal.
+
+Browser fixtures now mount the real Home page with retained Profile routing.
+They cover review deletion/failure/retry, original and wrapper Undo from details,
+repeated Home Repost/Undo, scrolled sole-wrapper removal, and paginated wrappers
+outside the live query window. All data is synthetic and external requests are
+blocked. Unit coverage also checks raw query boundaries, later remote
+engagement, newer reposts, account scoping and stale hydration.
+
+Existing indexed profile scopes and result limits are preserved: at most 30
+merged dialogs and 30 reviews. Historical wrappers stored under an author's UID
+outside the existing username fallback, and reviews missing userId, remain
+outside those profile queries. Supporting those historical cases comprehensively
+requires a separate query/index or migration decision. No data migration or
+Firestore index/rule deployment is part of this follow-up.

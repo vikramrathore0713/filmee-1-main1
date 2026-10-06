@@ -1,6 +1,6 @@
 import { useOpenReview } from '../components/ReviewNavigation';
-import { useRouteVisibleRef } from '../components/RouteVisibility';
-import React, { useEffect, useRef, useState } from 'react';
+import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -22,6 +22,7 @@ import {
 
 import { MovieCastRail } from '../components/movie-details/MovieCastRail';
 import { MovieInterestButton } from '../components/movie-details/MovieInterestButton';
+import { createMovieInterestBurst, MovieInterestTicket, type MovieInterestBurst } from '../components/movie-details/MovieInterestTicket';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
 import { MovieTrailerDialog } from '../components/movie-details/MovieTrailerDialog';
@@ -150,6 +151,7 @@ export default function MovieDetails() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const routeVisibleRef = useRouteVisibleRef();
+    const routeVisible = useRouteVisible();
     const openReviewPage = useOpenReview();
     const location = useLocation();
     const { user, loading: authLoading } = useAuth();
@@ -172,6 +174,9 @@ export default function MovieDetails() {
     useNetworkRevalidation(() => setRetryCount(count => count + 1));
     const { status: movieStatus, message: libraryMessage, toggle: toggleLibrary } = useMovieLibraryStatus(id, user?.id, !authLoading);
     const [interestState, setInterestState] = useState({ interested: false, count: 0 });
+    const [interestBurst, setInterestBurst] = useState<MovieInterestBurst | null>(null);
+    const interestBurstSequence = useRef(0);
+    const clearInterestBurst = useCallback(() => setInterestBurst(null), []);
     const interestSession = useRef({
         state: { interested: false, count: 0 },
         revision: 0,
@@ -188,6 +193,8 @@ export default function MovieDetails() {
     const [feedbackMessage, setFeedbackMessage] = useState('');
     const [experienceMovieId, setExperienceMovieId] = useState<string | null>(null);
     const hasExperience = !isTv && experienceMovieId === id;
+
+    useEffect(clearInterestBurst, [id, isTv, user?.id, routeVisible, clearInterestBurst]);
 
     useEffect(() => {
         setExperienceMovieId(null);
@@ -349,7 +356,7 @@ export default function MovieDetails() {
         setIsPredictionVaultOpen(true);
     };
 
-    const handleInterestAction = async () => {
+    const handleInterestAction = async (event: React.MouseEvent<HTMLButtonElement>) => {
         if (!details || authLoading || isTv) return;
         if (!user) {
             await promptForSignIn('follow upcoming movies');
@@ -357,6 +364,7 @@ export default function MovieDetails() {
         }
 
         const session = interestSession.current;
+        const origin = event.currentTarget;
         const previous = session.state;
         const nextInterested = !previous.interested;
         const revision = ++session.revision;
@@ -366,6 +374,7 @@ export default function MovieDetails() {
         };
         setInterestState(session.state);
         setFeedbackMessage('');
+        clearInterestBurst();
 
         try {
             await mockDb.setMovieInterest({
@@ -379,6 +388,9 @@ export default function MovieDetails() {
             }
             if (session.revision === revision) {
                 setFeedbackMessage(nextInterested ? 'Added to your interests' : 'Removed from your interests');
+                if (nextInterested && routeVisibleRef.current) {
+                    setInterestBurst(createMovieInterestBurst(origin, ++interestBurstSequence.current));
+                }
             }
         } catch (interestError) {
             console.error('Failed to update movie interest', interestError);
@@ -881,6 +893,10 @@ export default function MovieDetails() {
                     window.setTimeout(() => setShowPredictionToast(false), 3000);
                 }}
             />
+
+            {interestBurst && routeVisible ? (
+                <MovieInterestTicket key={interestBurst.id} burst={interestBurst} onComplete={clearInterestBurst} />
+            ) : null}
 
             {feedbackMessage ? (
                 <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-[var(--z-toast)] -translate-x-1/2 px-4" role="status" aria-live="polite">

@@ -5,7 +5,7 @@ interface MovieInterestButtonProps {
     count: number;
     interested: boolean;
     disabled?: boolean;
-    onClick: () => void;
+    onClick: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 export function MovieInterestButton({

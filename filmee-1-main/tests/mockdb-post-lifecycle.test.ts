@@ -95,7 +95,8 @@ describe('profile repost synchronization', () => {
         expect(publish).toHaveBeenCalledExactlyOnceWith([]);
     });
 
-    it('updates dialog activity after undo, retaining original and legacy own posts', () => {
+    it('updates dialog activity after undo, retaining original and legacy own posts', async () => {
+        firebase.getDoc.mockResolvedValue(document('original', original));
         const publish = vi.fn();
         const stop = mockDb.subscribeToUserDialogs('reposter', 'repostername', publish);
         const [byId, byUsername] = firebase.onSnapshot.mock.calls;
@@ -107,8 +108,10 @@ describe('profile repost synchronization', () => {
         deliverId(snapshot([copy, own]));
         expect(publish).not.toHaveBeenCalled(); // Wait for both existing query scopes.
         deliverUsername(snapshot([own, legacy, unrelated]));
+        await flush();
         expect(publish.mock.calls.at(-1)![0].map((post: Review) => post.id)).toEqual(['copy', 'own', 'legacy']);
         deliverId(snapshot([own]));
+        await flush();
         expect(publish.mock.calls.at(-1)![0].map((post: Review) => post.id)).toEqual(['own', 'legacy']);
         stop();
         publish.mockClear();
@@ -116,6 +119,41 @@ describe('profile repost synchronization', () => {
         deliverUsername(snapshot([copy]));
         expect(publish).not.toHaveBeenCalled();
         expect(firebase.onSnapshot.mock.results.every(result => result.value.mock.calls.length === 1)).toBe(true);
+    });
+
+    it('does not restore an undone dialog repost when older original hydration finishes late', async () => {
+        let resolveOriginal!: (value: ReturnType<typeof document>) => void;
+        firebase.getDoc.mockReturnValue(new Promise(resolve => { resolveOriginal = resolve; }));
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserDialogs('reposter', 'repostername', publish);
+        const [byId, byUsername] = firebase.onSnapshot.mock.calls;
+        (byId[1] as (value: unknown) => void)(snapshot([copy]));
+        (byUsername[1] as (value: unknown) => void)(snapshot([]));
+        (byId[1] as (value: unknown) => void)(snapshot([]));
+        await flush();
+        expect(publish).toHaveBeenCalledExactlyOnceWith([]);
+        resolveOriginal(document('original', original));
+        await flush();
+        expect(publish).toHaveBeenCalledExactlyOnceWith([]);
+        stop();
+    });
+
+    it.each(['dialogs', 'reviews'] as const)('deleting an own %s original also removes its surviving activity repost copy', async collection => {
+        const own = { ...original, userId: 'reposter', username: 'repostername' };
+        const publish = vi.fn();
+        const stop = collection === 'reviews'
+            ? mockDb.subscribeToUserReviews('reposter', publish)
+            : mockDb.subscribeToUserDialogs('reposter', 'repostername', publish);
+        const [primary, fallback] = firebase.onSnapshot.mock.calls;
+        if (fallback) (fallback[1] as (value: unknown) => void)(snapshot([]));
+        (primary[1] as (value: unknown) => void)(snapshot([copy, own]));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toHaveLength(2);
+        firebase.getDoc.mockResolvedValue(document('original', null));
+        (primary[1] as (value: unknown) => void)(snapshot([copy]));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toEqual([]);
+        stop();
     });
 
     it('does not publish stale dialog activity after one query has failed', () => {
@@ -181,10 +219,14 @@ describe.each(['dialogs', 'reviews'] as const)('%s existing repost writes', coll
     });
 
     it('propagates a rejected undo so the UI can keep the repost and offer retry', async () => {
+        const changed = vi.fn();
+        window.addEventListener('filmee:repost-updated', changed);
         firebase.getDoc.mockResolvedValue(document('original', original));
         firebase.getDocs.mockResolvedValue({ docs: [] });
         firebase.runTransaction.mockRejectedValue(new Error('permission-denied'));
         await expect(toggle('original', false)).rejects.toThrow('permission-denied');
+        expect(changed).not.toHaveBeenCalled();
+        window.removeEventListener('filmee:repost-updated', changed);
     });
 });
 
