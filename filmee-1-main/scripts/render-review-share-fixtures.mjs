@@ -21,7 +21,8 @@ for (const [name, svg] of Object.entries(art)) {
 
 const base = { id: 'qa', movieId: 'qa', movieTitle: 'Resident Evil', moviePoster: '', movieBackdrop: '/__review-share-qa/horror.svg', movieYear: 2002, rating: 3, userId: 'qa', userDisplayName: 'Alex Morgan', userUsername: 'alexmorgan', text: 'A relentless descent into the Hive. The atmosphere does more work than the scares, and that final image still lingers long after the credits.', createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [] };
 const fixtures = {
-    sample: { ...base, movieTitle: 'The Last Horizon', movieYear: 2026, movieBackdrop: '/__review-share-qa/horror.svg', moviePoster: '/__review-share-qa/poster.svg' },
+    reportedSpacing: { ...base, movieTitle: 'Drishyam: The Conclusion', movieYear: 2026, moviePoster: '/__review-share-qa/poster.svg', userUsername: 'iamharryghai', userDisplayName: 'Harry Ghai', text: 'Brilliant direction, keeps you hooked, no boring moments. Vijay Salgaonkar is the OP ! Jaideep Ahlawat shines tremendously in his scenes, what a command on his screen presence.' },
+    sample: { ...base, movieTitle: 'The Last Horizon', movieYear: 2026, movieBackdrop: '/__review-share-qa/horror.svg', moviePoster: '/__review-share-qa/poster.svg', text: 'A great adventure with a remarkably human heart. The film builds its world with care, letting the smallest conversations carry as much weight as its grandest images. I admired how confidently it moves between wonder and tenderness without losing sight of the people at its centre. Every quiet pause feels earned, every burst of colour purposeful. The performances make even the most improbable moments feel honest, and the final scene gives everything that came before it a new meaning. This is the kind of story that stays with you long after the screen goes dark.' },
     tmdbBackdrop: { ...base, movieBackdrop: 'https://image.tmdb.org/t/p/original/l5KvxFVOru3Qyf3dl2asNw5g1MD.jpg', moviePoster: '' },
     tmdbPoster: { ...base, movieBackdrop: '', moviePoster: 'https://image.tmdb.org/t/p/w780/1UKNef590A0ZaMnxsscIcWuK1Em.jpg' },
     realPoster: { ...base, movieBackdrop: '', moviePoster: 'https://image.tmdb.org/t/p/w780/1UKNef590A0ZaMnxsscIcWuK1Em.jpg' },
@@ -39,14 +40,17 @@ const fixtures = {
 
 let browser;
 try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
     const page = await browser.newPage();
-    await page.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
+    await page.goto(process.env.REVIEW_SHARE_QA_URL || 'http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
     for (const [name, review] of Object.entries(fixtures)) {
         for (const format of ['landscape', 'square', 'story']) {
             const base64 = await page.evaluate(async ({ review, format }) => {
-                const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+                const { createReviewShareImages } = await import('/utils/reviewShareCard.ts');
                 const texts = [];
+                let pageIndex = 0;
+                const originalBlob = HTMLCanvasElement.prototype.toBlob;
+                HTMLCanvasElement.prototype.toBlob = function(...args) { const result = originalBlob.apply(this, args); pageIndex++; return result; };
                 const original = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
                     const size = Number(this.font.match(/([\d.]+)px/)?.[1]);
@@ -56,29 +60,29 @@ try {
                         const left = this.textAlign === 'right' || this.textAlign === 'end'
                             ? x - measuredWidth
                             : this.textAlign === 'center' ? x - measuredWidth / 2 : x;
-                        texts.push({ text, size, weight: this.font.split(' ')[0], left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
+                        texts.push({ text, page: pageIndex, size, color: this.fillStyle, weight: this.font.startsWith('bold ') ? '700' : this.font.match(/^(\d{3}) /)?.[1] || '400', left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
                     }
                     return original.call(this, text, x, y, ...args);
                 };
-                let blob;
-                try { blob = await createReviewShareImage({ review, format, url: location.origin }); }
-                finally { CanvasRenderingContext2D.prototype.fillText = original; }
+                let blobs;
+                try { blobs = await createReviewShareImages({ review, format, url: location.origin }); }
+                finally { CanvasRenderingContext2D.prototype.fillText = original; HTMLCanvasElement.prototype.toBlob = originalBlob; }
                 for (const t of texts) {
                     if (t.left < 0 || t.right > t.width || t.top < 0 || t.bottom > t.height) throw new Error('Clipped text: ' + t.text);
                     if (format === 'story' && (t.top < 60 || t.bottom > 1800)) throw new Error('Unsafe Story text: ' + t.text);
                 }
-                const quote = texts.filter(t => t.weight === '450');
+                const quote = texts.filter(t => t.weight === '450' && t.text !== 'Reviewed recently' && !t.text.startsWith('Movie •'));
                 if (!quote.length) throw new Error('Review text missing');
                 const renderedReview = quote.map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedReview !== review.text.replace(/\s/g, '')) throw new Error('Review wording changed or truncated');
                 if (texts.some(t => t.text.includes('FULL REVIEW') || t.text.includes('…'))) throw new Error('Unexpected truncation treatment');
-                const renderedTitle = texts.filter(t => t.weight === '800').map(t => t.text).join('').replace(/\s/g, '');
-                if (renderedTitle !== review.movieTitle.toUpperCase().replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
+                const renderedTitle = texts.filter(t => t.page === 0 && t.weight === '800' && t.text !== 'FILMEE' && t.text !== '“' && t.left === texts.find(t => t.text.startsWith('Movie •')).left).map(t => t.text).join('').replace(/\s/g, '');
+                if (renderedTitle !== review.movieTitle.replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
                 if (!texts.some(t => t.text.startsWith('@'))) throw new Error('Reviewer handle missing');
-                return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });
+                return await Promise.all(blobs.map(blob => new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); })));
             }, { review, format });
-            await writeFile(path.join(outputDir, `${name}-${format}.png`), Buffer.from(base64, 'base64'));
-            console.log(`${name}-${format}.png`);
+            for (const [index, data] of base64.entries()) await writeFile(path.join(outputDir, `${name}-${format}${index ? `-${index + 1}` : ''}.png`), Buffer.from(data, 'base64'));
+            console.log(`${name}-${format}: ${base64.length} image(s)`);
         }
     }
     // Inspect the same exported pixels at a 360px phone display width.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseReviewShareArtworkSources,
+  getReviewShareTheme,
   REVIEW_SHARE_FORMATS,
   reviewShareFileName,
 } from '../utils/reviewShareCard';
@@ -11,11 +12,18 @@ const review = {
 } as Review;
 
 describe('review share formats', () => {
-  it('offers square, story, and landscape exports at the intended dimensions', () => {
+  it.each(['', 'dark', 'light'])('uses the app theme with dark as the default (%s)', className => {
+    const previous = document.documentElement.className;
+    try {
+      document.documentElement.className = className;
+      expect(getReviewShareTheme()).toBe(className === 'light' ? 'light' : 'dark');
+    } finally { document.documentElement.className = previous; }
+  });
+
+  it('offers only the two responsive social exports at the intended dimensions', () => {
     expect(REVIEW_SHARE_FORMATS).toEqual({
       square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
       story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
-      landscape: { label: 'Wide', detail: '16:9', width: 1600, height: 900 },
     });
   });
 
@@ -23,7 +31,7 @@ describe('review share formats', () => {
     expect(reviewShareFileName(review, 'square')).toBe('filmee-the-last-horizon-square.png');
   });
 
-  it('assigns different TMDB artwork to wide, square, and story cards when available', () => {
+  it('assigns poster artwork to square and story cards when available', () => {
     const artwork = chooseReviewShareArtworkSources({
       ...review,
       movieId: '42',
@@ -41,9 +49,8 @@ describe('review share formats', () => {
       ],
     });
 
-    expect(artwork.landscape.backdrop).toContain('/primary.jpg');
     expect(artwork.square.backdrop).toContain('/alternate-square.jpg');
-    expect(artwork.square.backdrop).not.toBe(artwork.landscape.backdrop);
+    expect(artwork.square.poster).toContain('/poster-alternate.jpg');
     expect(artwork.story.poster).toContain('/poster-primary.jpg');
   });
 
@@ -56,7 +63,6 @@ describe('review share formats', () => {
     } as Review;
     const artwork = chooseReviewShareArtworkSources(savedReview);
 
-    expect(artwork.landscape.backdrop).toBe(savedReview.movieBackdrop);
     expect(artwork.square.backdrop).toBe(savedReview.movieBackdrop);
     expect(artwork.story.poster).toBe(savedReview.moviePoster);
   });

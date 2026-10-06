@@ -2,9 +2,14 @@ import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
-import { drawReviewShareLayout } from './reviewShareLayout';
+import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 
-export type ReviewShareFormat = 'square' | 'story' | 'landscape';
+export type ReviewShareFormat = 'square' | 'story';
+export type ReviewShareTheme = 'dark' | 'light';
+
+export function getReviewShareTheme(): ReviewShareTheme {
+    return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+}
 
 export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     label: string;
@@ -14,7 +19,6 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
 }> = {
     square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
-    landscape: { label: 'Wide', detail: '16:9', width: 1600, height: 900 },
 };
 
 type LoadedImage = { image: HTMLImageElement; release: () => void };
@@ -83,14 +87,13 @@ export function chooseReviewShareArtworkSources(
 ): ReviewShareArtworkByFormat {
     const backdrops = uniqueSources(review.movieBackdrop, rankImages(images.backdrops || [], 'backdrop'), 'w1280');
     const posters = uniqueSources(review.moviePoster, rankImages(images.posters || [], 'poster'), 'w780');
-    const wideBackdrop = backdrops[0];
-    const squareBackdrop = backdrops.find((source) => (tmdbFilePath(source) || source) !== (tmdbFilePath(wideBackdrop) || wideBackdrop)) || wideBackdrop;
-    const storyPoster = posters[0];
+    const primaryBackdrop = backdrops[0];
+    const squareBackdrop = backdrops[1] || primaryBackdrop;
+    const primaryPoster = posters[0];
 
     return {
-        landscape: { backdrop: wideBackdrop, poster: posters[0] },
         square: { backdrop: squareBackdrop, poster: posters[1] || posters[0] },
-        story: { backdrop: backdrops[2] || squareBackdrop, poster: storyPoster },
+        story: { backdrop: primaryBackdrop, poster: primaryPoster },
     };
 }
 
@@ -125,7 +128,11 @@ function resolveImageSource(source: string, options: ImageLoadOptions) {
 }
 
 async function waitForImage(image: HTMLImageElement) {
-    if (image.complete && image.naturalWidth > 0) return;
+    if (image.complete) {
+        if (image.naturalWidth > 0) return;
+        // decode() may reject after the error event already fired.
+        throw new Error('Image could not be loaded.');
+    }
     await new Promise<void>((resolve, reject) => {
         image.addEventListener('load', () => resolve(), { once: true });
         image.addEventListener('error', () => reject(new Error('Image could not be loaded.')), { once: true });
@@ -187,16 +194,42 @@ async function loadFirstImage(sources: Array<string | undefined>, options: Image
     return null;
 }
 
-export async function createReviewShareImage({
+async function loadShareFonts() {
+    await Promise.all([
+        document.fonts?.load?.('450 42px Manrope'),
+        document.fonts?.load?.('750 28px Manrope'),
+        document.fonts?.load?.('800 58px Manrope'),
+        document.fonts?.load?.('900 25px Manrope'),
+        document.fonts?.ready,
+    ].filter(Boolean));
+}
+
+/** Selects the smallest readable canvas using the exact layout and loaded FILMEE font. */
+export async function getAutomaticReviewShareFormat(review: Review): Promise<ReviewShareFormat> {
+    await loadShareFonts();
+    const wordCount = review.text.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount > 100) return 'story';
+    const canvas = document.createElement('canvas');
+    canvas.width = REVIEW_SHARE_FORMATS.square.width;
+    canvas.height = REVIEW_SHARE_FORMATS.square.height;
+    const context = canvas.getContext('2d');
+    if (!context) return 'story';
+    const verdictLabel = review.ratingMode === 'stars' ? '' : getReviewVerdictOption(review.rating)?.label || '';
+    return reviewFitsShareFormat(context, review, 'square', verdictLabel) ? 'square' : 'story';
+}
+
+async function renderReviewShareImage({
     review,
     format,
     url,
     artwork,
+    theme = getReviewShareTheme(),
 }: {
     review: Review;
     format: ReviewShareFormat;
     url: string;
     artwork?: ReviewShareArtworkSource;
+    theme?: ReviewShareTheme;
 }): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
@@ -205,20 +238,13 @@ export async function createReviewShareImage({
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Image creation is unavailable on this device.');
 
-    await Promise.all([
-        document.fonts?.load?.('450 54px Manrope'),
-        document.fonts?.load?.('800 42px Manrope'),
-        document.fonts?.load?.('600 28px Manrope'),
-        document.fonts?.load?.('700 28px Manrope'),
-        document.fonts?.load?.('900 20px Manrope'),
-        document.fonts?.ready,
-    ].filter(Boolean));
+    await loadShareFonts();
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
-    const [backdropAsset, posterAsset, markAsset] = await Promise.all([
-        loadFirstImage([artwork?.backdrop, review.movieBackdrop], { tmdbArtwork: true }),
-        loadFirstImage([artwork?.poster, review.moviePoster], { tmdbArtwork: true }),
+    const [posterAsset, avatarAsset, markAsset] = await Promise.all([
+        loadFirstImage([review.moviePoster, artwork?.poster, review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
+        loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
     ]);
 
@@ -226,22 +252,27 @@ export async function createReviewShareImage({
 
     try {
         drawReviewShareLayout(context, review, format, accent, verdictLabel, {
-            backdrop: backdropAsset?.image || null,
             poster: posterAsset?.image || null,
+            avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
-        });
-
+        }, theme);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });
     } finally {
-        backdropAsset?.release();
         posterAsset?.release();
+        avatarAsset?.release();
         markAsset?.release();
     }
 }
 
-export function reviewShareFileName(review: Review, format: ReviewShareFormat) {
+type ReviewShareImageOptions = Parameters<typeof renderReviewShareImage>[0];
+
+export async function createReviewShareImage(options: ReviewShareImageOptions): Promise<Blob> {
+    return renderReviewShareImage(options);
+}
+
+export function reviewShareFileName(review: Review, format: ReviewShareFormat, page?: number) {
     const safeMovie = review.movieTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'movie';
-    return `filmee-${safeMovie}-${format}.png`;
+    return `filmee-${safeMovie}-${format}${page ? `-${page}` : ''}.png`;
 }
