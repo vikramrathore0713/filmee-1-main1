@@ -13,8 +13,8 @@ const PALETTE = {
     light: { background: '#ffffff', surface: '#f3f3f5', ink: '#1b1920', muted: '#625d69', border: 'rgba(35,28,38,0.12)', avatar: '#f3f3f5', brand: '#6743a6' },
 } as const;
 const TOKENS = {
-    square: { margin: 64, top: 64, posterRadius: 22, headerGap: 44, titleLines: 3, metadataSize: 27, dividerAfter: 30, avatarSize: 56, authorSize: 25, authorAfter: 25, bodySizes: [40, 36, 34], bodyLineRatio: 1.42, brandSize: 44, brandBottom: 58, reviewToBrand: 34 },
-    story: { margin: 72, top: 96, posterRadius: 26, headerGap: 48, titleLines: 4, metadataSize: 30, dividerAfter: 40, avatarSize: 62, authorSize: 28, authorAfter: 32, bodySizes: [42, 38, 36], bodyLineRatio: 1.43, brandSize: 48, brandBottom: 76, reviewToBrand: 48 },
+    square: { margin: 64, top: 64, posterRadius: 22, headerGap: 44, titleLines: 3, metadataSize: 27, dividerAfter: 30, avatarSize: 56, authorSize: 25, authorAfter: 25, bodySizes: [40, 36, 34], bodyLineRatio: 1.42, brandSize: 72, brandBottom: 58, reviewToBrand: 34 },
+    story: { margin: 72, top: 96, posterRadius: 26, headerGap: 48, titleLines: 4, metadataSize: 30, dividerAfter: 40, avatarSize: 62, authorSize: 28, authorAfter: 32, bodySizes: [42, 38, 36], bodyLineRatio: 1.43, brandSize: 72, brandBottom: 76, reviewToBrand: 48 },
 } as const;
 
 function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
@@ -91,11 +91,13 @@ function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: numbe
     // Native verdict labels remain intact, including the longer One-time watch.
     while (size > 28) {
         ctx.font = `900 ${size}px ${FONT}`;
-        if (trackedTextWidth(ctx, text, size * 0.065) <= width - 64) break;
+        if (trackedTextWidth(ctx, text, size * 0.065) <= width - 56) break;
         size -= 1;
     }
     ctx.font = `900 ${size}px ${FONT}`;
-    return { text, size, tracking: size * 0.065, width, height: 88 };
+    const tracking = size * 0.065;
+    const badgeWidth = Math.min(width, Math.ceil(trackedTextWidth(ctx, text, tracking) + 56));
+    return { text, size, tracking, width: badgeWidth, height: 88 };
 }
 
 function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number, width: number, color: string) {
@@ -104,12 +106,21 @@ function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y:
     // native foreground and uppercase Manrope. Only add a restrained accent glow.
     ctx.save(); roundedRectPath(ctx, x, y, badge.width, badge.height, 14); ctx.clip();
     const fill = ctx.createLinearGradient(x, y, x + badge.width, y);
-    fill.addColorStop(0, `${accent}1f`); fill.addColorStop(0.68, `${accent}0b`); fill.addColorStop(1, 'rgba(0,0,0,0)');
+    const dark = color === PALETTE.dark.ink;
+    const shade = (factor: number) => '#' + accent.slice(1).match(/.{2}/g)!.map(hex =>
+        Math.round(parseInt(hex, 16) * factor).toString(16).padStart(2, '0')).join('');
+    // Deeper native-accent tint, with light-mode ink kept on a light surface.
+    ctx.fillStyle = dark ? PALETTE.dark.background : PALETTE.light.surface;
+    ctx.fillRect(x, y, badge.width, badge.height);
+    fill.addColorStop(0, dark ? shade(0.18) : `${accent}2b`);
+    fill.addColorStop(1, dark ? shade(0.09) : `${accent}0d`);
     ctx.fillStyle = fill; ctx.fillRect(x, y, badge.width, badge.height);
-    ctx.fillStyle = accent; roundedRectPath(ctx, x + 12, y + 12, 6, badge.height - 24, 3); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.shadowColor = `${accent}26`; ctx.shadowBlur = 18;
+    ctx.restore();
+    ctx.save(); ctx.shadowColor = `${accent}55`; ctx.shadowBlur = 22;
     roundedRectPath(ctx, x, y, badge.width, badge.height, 14);
-    ctx.strokeStyle = `${accent}4a`; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = `${accent}99`; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    // Paint the native rail above the ambient glow to retain its exact accent.
+    ctx.fillStyle = accent; roundedRectPath(ctx, x + 12, y + 12, 6, badge.height - 24, 3); ctx.fill();
     ctx.fillStyle = color; ctx.font = `900 ${badge.size}px ${FONT}`;
     const metrics = ctx.measureText(badge.text);
     const baseline = y + (badge.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
@@ -167,7 +178,14 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     const brandTop = height - base.brandBottom - base.brandSize;
     // Reserve the largest approved type first; compact the header only as needed.
     const makePlan = (posterWidth: number) => {
+        const squareCompaction = story ? 0 : clamp((252 - posterWidth) / 100, 0, 1);
         const token = { ...base, posterWidth,
+            top: Math.round(base.top - squareCompaction * 40),
+            dividerAfter: Math.round(base.dividerAfter - squareCompaction * 10),
+            avatarSize: Math.round(base.avatarSize - squareCompaction * 12),
+            authorAfter: Math.round(base.authorAfter - squareCompaction * 9),
+            bodyLineRatio: base.bodyLineRatio - squareCompaction * 0.12,
+            reviewToBrand: Math.round(base.reviewToBrand - squareCompaction * 14),
             titleSizes: story ? [Math.round(70 - density * 12), 58, 50] : [54, 48, 44],
             ratingSize: 40, headerAfter: 24,
             bodySizes: story ? [preferredBodySize, 42, 38, 36] : [44, 40, 36, 34],
@@ -194,13 +212,13 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     };
     let plan = makePlan(preferredPosterWidth);
     // Keep the roomy header for short reviews; give longer text the same grid's space.
-    const minimumPosterWidth = story ? 248 : 208;
+    const minimumPosterWidth = story ? 248 : 152;
     while (!plan.body.complete && plan.poster.width > minimumPosterWidth) {
         plan = makePlan(Math.max(minimumPosterWidth, plan.poster.width - 8));
     }
     let truncated = false; let readMoreTop = 0;
     if (!plan.body.complete && truncate) {
-        const size = base.bodySizes.at(-1)!; const lineHeight = Math.round(size * base.bodyLineRatio); const readMoreHeight = 64;
+        const size = base.bodySizes.at(-1)!; const lineHeight = Math.round(size * plan.token.bodyLineRatio); const readMoreHeight = 64;
         const maxLines = Math.max(1, Math.floor((plan.maxReviewHeight - readMoreHeight) / lineHeight)); ctx.font = `450 ${size}px ${FONT}`;
         const text = truncateAtBoundary(ctx, review.text, reviewWidth, maxLines); const lines = wrapReviewShareText(ctx, text, reviewWidth).slice(0, maxLines);
         plan.body = { size, lineHeight, lines, height: lines.length * lineHeight, complete: false };

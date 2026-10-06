@@ -208,7 +208,7 @@ async function loadShareFonts() {
 export async function getAutomaticReviewShareFormat(review: Review): Promise<ReviewShareFormat> {
     await loadShareFonts();
     const wordCount = review.text.trim().split(/\s+/).filter(Boolean).length;
-    if (wordCount > 65) return 'story';
+    if (wordCount > 100) return 'story';
     const canvas = document.createElement('canvas');
     canvas.width = REVIEW_SHARE_FORMATS.square.width;
     canvas.height = REVIEW_SHARE_FORMATS.square.height;

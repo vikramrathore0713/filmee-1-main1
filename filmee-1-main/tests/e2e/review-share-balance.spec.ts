@@ -44,8 +44,16 @@ for (const format of ['square', 'story'] as const) {
                     const verdict = getReviewVerdictOption(rating);
                     const plan = createLayoutPlan(ctx, review, format, verdict?.label || '');
                     const { poster, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth } = plan;
+                    let labelWidth = 0;
+                    if (verdict) {
+                        const badge = ratingBox as { size: number; tracking: number; text: string };
+                        ctx.font = `900 ${badge.size}px "Manrope", "Inter", system-ui, sans-serif`;
+                        const characters = Array.from(badge.text);
+                        labelWidth = characters.reduce((sum, character) => sum + ctx.measureText(character).width, 0)
+                            + (characters.length - 1) * badge.tracking;
+                    }
                     const fill = [...ctx.getImageData(Math.round(infoX + 15), Math.round(ratingTop + ratingBox!.height / 2), 1, 1).data].slice(0, 3);
-                    results.push({ rating, words, poster, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoWidth, reviewWidth, fill,
+                    results.push({ rating, words, poster, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoWidth, reviewWidth, fill, labelWidth,
                         accent: verdict?.accent, image: canvas.toDataURL() });
                 }
                 return results;
@@ -60,7 +68,10 @@ for (const format of ['square', 'story'] as const) {
                 expect(result.words.some(word => word.text === '@filmfan' && word.top > result.dividerY)).toBe(true);
                 expect(result.words.some(word => word.text === 'SOCIAL CINEMA')).toBe(false);
                 if (result.rating !== 4.5) {
-                    expect(result.ratingBox!.width).toBe(result.infoWidth);
+                    expect(result.ratingBox!.width).toBeLessThanOrEqual(result.infoWidth);
+                    // No blank tail: just the native accent rail and label padding.
+                    expect(result.ratingBox!.width - result.labelWidth).toBeGreaterThanOrEqual(56);
+                    expect(result.ratingBox!.width - result.labelWidth).toBeLessThan(57);
                     expect(result.ratingBox!.height).toBeGreaterThanOrEqual(80);
                     expect(result.fill).toEqual(result.accent!.match(/[\da-f]{2}/gi)!.map(hex => parseInt(hex, 16)));
                 }
