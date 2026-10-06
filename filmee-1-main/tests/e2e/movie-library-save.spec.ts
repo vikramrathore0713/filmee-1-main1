@@ -39,7 +39,7 @@ export const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280';
 const viewer = { id: 'viewer', username: 'viewer', displayName: 'Library Tester', isProfileSetup: true };
 export const mockDb = {
     currentUser: viewer, getMe: async () => viewer, getUser: async () => viewer,
-    getUserByUsername: async () => viewer, getUserDialogs: async () => [],
+    getUserByUsername: async () => viewer, subscribeToUserDialogs: (_id, _username, callback) => { callback([]); return () => {}; },
     getUserMovieStatus: id => getLibraryStatus(viewer.id, id),
     setUserMovieStatus: (movie, status) => setLibraryStatus(viewer.id, movie, status),
     subscribeToUserMovies: subscribeToLibraryMovies,

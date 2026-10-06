@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     fetchTMDB: vi.fn(),
@@ -40,6 +40,9 @@ vi.mock('../components/NetworkProvider', () => ({ showAppConfirm: vi.fn() }));
 
 import MovieDetails from '../pages/MovieDetails';
 import { mockDb } from '../mockDb';
+import { RouteVisibility } from '../components/RouteVisibility';
+
+afterEach(() => document.querySelectorAll('[data-test-profile-interest-target]').forEach(element => element.remove()));
 
 function renderMovieDetails(path = '/movie/42', state?: unknown) {
     return render(
@@ -165,6 +168,94 @@ describe('MovieDetails release action availability', () => {
             id: '42', title: 'Future Film', release_date: '2999-09-29', media_type: 'movie',
         }), true));
         expect(screen.getByRole('button', { name: /Remove interest.*46 people are interested/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    function enableTicketGeometry() {
+        const target = document.createElement('span');
+        target.setAttribute('data-profile-interest-target', '');
+        target.setAttribute('data-test-profile-interest-target', '');
+        document.body.append(target);
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return this === target
+                ? { left: 800, top: 700, width: 40, height: 32 } as DOMRect
+                : { left: 100, top: 200, width: 200, height: 46 } as DOMRect;
+        });
+        return target;
+    }
+
+    it('pops a ticket after the latest add is confirmed and cancels it immediately on removal', async () => {
+        const target = enableTicketGeometry();
+        let confirm!: () => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve; }));
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        await act(async () => confirm());
+        expect(document.querySelector('[data-interest-burst]')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        await screen.findByText('Removed from your interests');
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        target.remove();
+    });
+
+    it('never animates rejected, superseded, or previous-title interest confirmations', async () => {
+        const target = enableTicketGeometry();
+        let confirmOld!: () => void;
+        let rejectRemove!: (error: Error) => void;
+        let confirmNext!: () => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        mocks.setMovieInterest
+            .mockReturnValueOnce(new Promise<void>(resolve => { confirmOld = resolve; }))
+            .mockReturnValueOnce(new Promise<void>((_resolve, reject) => { rejectRemove = reject; }))
+            .mockResolvedValueOnce(undefined)
+            .mockReturnValueOnce(new Promise<void>(resolve => { confirmNext = resolve; }));
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        await act(async () => confirmOld());
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        await act(async () => rejectRemove(new Error('permission denied')));
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        // The rejected removal restored the confirmed add; next click removes it.
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        await screen.findByText('Removed from your interests');
+        fireEvent.click(screen.getByRole('button', { name: /Mark as interested/i }));
+        fireEvent.click(screen.getByRole('link', { name: 'Another movie' }));
+        await waitFor(() => expect(mocks.getMovieInterestState).toHaveBeenCalledWith('99'));
+        await act(async () => confirmNext());
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        target.remove();
+    });
+
+    it('dismisses a ticket when its retained route is hidden and ignores confirmation while hidden', async () => {
+        const target = enableTicketGeometry();
+        let confirm!: () => void;
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        const view = (visible: boolean) => (
+            <RouteVisibility.Provider value={visible}>
+                <MemoryRouter initialEntries={['/movie/42']}>
+                    <Routes><Route path="/movie/:id" element={<MovieDetails />} /></Routes>
+                </MemoryRouter>
+            </RouteVisibility.Provider>
+        );
+        const { rerender } = render(view(true));
+        fireEvent.click(await screen.findByRole('button', { name: /Mark as interested.*45 people/i }));
+        await waitFor(() => expect(document.querySelector('[data-interest-burst]')).toBeInTheDocument());
+        rerender(view(false));
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        rerender(view(true));
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        await screen.findByText('Removed from your interests');
+        mocks.setMovieInterest.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve; }));
+        fireEvent.click(screen.getByRole('button', { name: /Mark as interested/i }));
+        rerender(view(false));
+        await act(async () => confirm());
+        rerender(view(true));
+        expect(document.querySelector('[data-interest-burst]')).toBeNull();
+        target.remove();
     });
 
     it('allows immediate add and remove while both server acknowledgements are pending', async () => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,23 @@ const renderCard = (props: Partial<GlassFeedCardProps> = {}) =>
       <GlassFeedCard {...baseProps} {...props} />
     </MemoryRouter>,
   );
+
+it.each(['default', 'home'] as const)('does not open the %s post when a disabled repost is tapped during Undo', async variant => {
+  let finishUndo!: () => void;
+  const onRetweet = vi.fn(() => new Promise<void>(resolve => { finishUndo = resolve; }));
+  const onOpen = vi.fn();
+  const user = userEvent.setup();
+  renderCard({ variant, isRetweeted: true, onRetweet, onClick: onOpen });
+  await user.click(screen.getByRole('button', { name: 'Remove repost. 4 reposts' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Undo repost' }));
+  const pending = screen.getByRole('button', { name: 'Repost. 3 reposts' });
+  expect(pending).toBeDisabled();
+  // Chromium can bubble a click from a disabled native button to its article.
+  fireEvent.click(pending);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(onRetweet).toHaveBeenCalledExactlyOnceWith(false);
+  await act(async () => finishUndo());
+});
 
 describe('Home double-tap liking', () => {
   it('likes once without opening the film, even during a pending request', async () => {
@@ -133,17 +150,24 @@ describe('Home double-tap liking', () => {
   });
 
   it('holds dialog navigation when the second finger lands near the timing boundary', async () => {
-    const onLike = vi.fn();
-    const onOpen = vi.fn();
-    renderCard({ variant: 'home', movie: undefined, onLike, onClick: onOpen });
-    const opinion = screen.getByText(baseProps.content);
-    fireEvent.click(opinion, { detail: 1, clientX: 120, clientY: 160 });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 620)); });
-    fireEvent(opinion, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 124, clientY: 164 }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
-    fireEvent.click(opinion, { detail: 1, clientX: 124, clientY: 164 });
-    expect(onLike).toHaveBeenCalledTimes(1);
-    expect(onOpen).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      const onLike = vi.fn();
+      const onOpen = vi.fn();
+      renderCard({ variant: 'home', movie: undefined, onLike, onClick: onOpen });
+      const opinion = screen.getByText(baseProps.content);
+      fireEvent.click(opinion, { detail: 1, clientX: 120, clientY: 160 });
+      await act(async () => { await vi.advanceTimersByTimeAsync(620); });
+      fireEvent(opinion, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 124, clientY: 164 }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(80); });
+      fireEvent.click(opinion, { detail: 1, clientX: 124, clientY: 164 });
+      expect(onLike).toHaveBeenCalledTimes(1);
+      expect(onOpen).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
   });
 });
 

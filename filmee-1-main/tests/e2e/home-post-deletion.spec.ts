@@ -10,7 +10,11 @@ const account = {
 const review = (page: Page, number: number) => page.getByRole('article').filter({ hasText: `Review number ${number}.` });
 
 async function confirmDelete(page: Page, number: number, screenshotPath?: string) {
-    await review(page, number).getByRole('button', { name: 'More options', exact: true }).click();
+    const trigger = review(page, number).getByRole('button', { name: 'More options', exact: true });
+    await trigger.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     if (screenshotPath) await page.screenshot({ path: screenshotPath });
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog', { name: 'Delete review?' }).getByRole('button', { name: 'Delete', exact: true }).click();

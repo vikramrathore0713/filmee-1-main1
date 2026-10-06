@@ -21,6 +21,7 @@ vi.mock('../mockDb', () => ({
     DEFAULT_AVATAR: '/avatar.png', TMDB_IMAGE_BASE: '', TMDB_BACKDROP_BASE: '',
     mockDb: {
         currentUser: viewer, getMe: async () => viewer, getUserDialogs: async () => [],
+        subscribeToUserDialogs: (_id: string, _username: string, callback: (value: unknown[]) => void) => { callback([]); return () => {}; },
         getUser: vi.fn(async () => ({ ...viewer, username: 'new-handle', displayName: 'Renamed Film fan' })),
         getUserByUsername: vi.fn(async () => null),
         getBadgeEligibleReviewCount: async () => reviews.length,
@@ -35,6 +36,10 @@ vi.mock('../mockDb', () => ({
             callback([{ id: 'watched', movieId: 'film', movie: { id: 'film', title: 'Saved watched film', media_type: 'movie' } }]);
             return () => {};
         },
+        subscribeToUserMovieInterests: vi.fn((_id: string, callback: (value: unknown[]) => void) => {
+            callback([]);
+            return () => {};
+        }),
         getUserPredictions: async () => [],
     },
 }));
@@ -43,6 +48,23 @@ vi.mock('../components/ProfileSettingsModal', () => ({ ProfileSettingsModal: () 
 vi.mock('../components/ComposeDialog', () => ({ ComposeDialog: () => null }));
 
 const renderProfile = () => render(<MemoryRouter initialEntries={['/profile']}><ProfilePage /></MemoryRouter>);
+
+it('updates interested movies while the profile remains mounted', async () => {
+    let publish!: (interests: unknown[]) => void;
+    vi.mocked(mockDb.subscribeToUserMovieInterests).mockImplementation((_id, callback) => {
+        publish = callback as typeof publish;
+        callback([]);
+        return () => {};
+    });
+    renderProfile();
+    await waitFor(() => expect(publish).toBeDefined());
+    await act(async () => publish([{ id: 'member_future_interest', userId: 'member', movieId: 'future',
+        status: 'interested', dateAdded: '2026-10-06T12:00:00.000Z',
+        movie: { id: 'future', title: 'Future Film', release_date: '2999-10-15' } }]));
+    expect(screen.getByRole('listitem', { name: /Open Future Film/ })).toBeVisible();
+    await act(async () => publish([]));
+    expect(screen.queryByRole('listitem', { name: /Open Future Film/ })).not.toBeInTheDocument();
+});
 
 it('keeps legacy television library entries on the TV route while handing off known title data', async () => {
     vi.spyOn(mockDb, 'subscribeToUserMovies').mockImplementation((_id, _status, publish) => {

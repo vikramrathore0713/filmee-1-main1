@@ -100,7 +100,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
                             {isActive && (
                                 <span className="absolute inset-x-[30%] top-0 h-px bg-primary lg:inset-y-[24%] lg:left-0 lg:right-auto lg:h-auto lg:w-px" aria-hidden="true" />
                             )}
-                            <span className={`relative grid h-8 w-10 place-items-center transition-[transform,color] duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
+                            <span data-profile-interest-target={item.path === '/profile' ? '' : undefined} className={`relative grid h-8 w-10 place-items-center transition-[transform,color] duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-105'} lg:h-9 lg:w-10`}>
                                 <Icon className="h-[1.5rem] w-[1.5rem]" active={isActive} aria-hidden="true" />
                                 {!!item.badge && (
                                     <span

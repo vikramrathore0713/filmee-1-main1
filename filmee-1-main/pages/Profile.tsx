@@ -74,6 +74,8 @@ export default function ProfilePage() {
     const [activeTab, setActiveTab] = useSessionViewState<ProfileTab>(`${viewKey}:tab`, "activity", isProfileTab);
     const [dialogs, setDialogs] = useState<Dialog[]>([]);
     const [reviews, setReviews] = useState<Review[]>([]);
+    const [legacyDialogs, setLegacyDialogs] = useState<Dialog[]>([]);
+    const [legacyReviews, setLegacyReviews] = useState<Review[]>([]);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [currentMovies, setMovies] = useState<UserMovie[]>([]);
     const [currentMoviesLoadStatus, setMoviesLoadStatus] = useState<ProfileLoadStatus>('loading');
@@ -157,6 +159,8 @@ export default function ProfilePage() {
         setStats(cachedStats(initialUser?.id));
         setDialogs([]);
         setReviews([]);
+        setLegacyDialogs([]);
+        setLegacyReviews([]);
         setFollowers([]);
         setMovies([]);
         libraryPages.current.clear();
@@ -179,19 +183,8 @@ export default function ProfilePage() {
         if (!isCurrent()) return;
 
         const loadProfileData = async (profileUser: User) => {
-            // Publish each independent result as soon as it settles. In
-            // particular, a slow badge or activity query must not hold back
-            // already-resolved watched/watchlist/follower aggregates.
-            const dialogsRequest = withDeadline(mockDb.getUserDialogs(profileUser.id, profileUser.username)).then(
-                (value) => {
-                    setDialogs(previous => isCurrent() ? value : previous);
-                    setDialogsLoadStatus(previous => isCurrent() ? 'ready' : previous);
-                },
-                (reason) => {
-                    console.warn('Profile dialogs are unavailable:', reason);
-                    setDialogsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
-                },
-            );
+            // Activity and aggregates publish through their own subscriptions;
+            // a slow badge lookup must not hold back the visible profile.
             const badgeRequest = withDeadline(mockDb.getBadgeEligibleReviewCount(profileUser.username)).then(
                 (value) => {
                     setBadgeEligibleCount(previous => isCurrent() ? value : previous);
@@ -201,7 +194,7 @@ export default function ProfilePage() {
                 },
             );
 
-            await Promise.all([dialogsRequest, badgeRequest]);
+            await badgeRequest;
         };
 
         // Guest mode: allow viewing public profiles without login
@@ -331,13 +324,43 @@ export default function ProfilePage() {
     }, [user, activeTab, dataVersion]);
 
     useEffect(() => {
-        if (!user || typeof mockDb.getUserMovieInterests !== 'function') return;
+        if (!user) return;
         let active = true;
-        void mockDb.getUserMovieInterests(user.id)
-            .then(interests => { if (active) setMovieInterests(interests); })
-            .catch(error => console.warn('Profile interests are unavailable:', error));
+        if (typeof mockDb.subscribeToUserMovieInterests === 'function') {
+            const unsubscribe = mockDb.subscribeToUserMovieInterests(user.id,
+                interests => { if (active) setMovieInterests(interests); },
+                error => { if (active) console.warn('Profile interests are unavailable:', error); });
+            return () => { active = false; unsubscribe(); };
+        }
+        // Browser fixtures that stub the older read API still exercise the rail.
+        if (typeof mockDb.getUserMovieInterests === 'function') {
+            void mockDb.getUserMovieInterests(user.id)
+                .then(interests => { if (active) setMovieInterests(interests); })
+                .catch(error => { if (active) console.warn('Profile interests are unavailable:', error); });
+        }
         return () => { active = false; };
     }, [user, dataVersion]);
+
+    useEffect(() => {
+        if (activeTab !== 'activity' || !user) return;
+        const routeGeneration = profileRouteGenerationRef.current;
+        let active = true;
+        const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+        setDialogsLoadStatus('loading');
+        const timer = window.setTimeout(() => { if (isCurrent()) setDialogsLoadStatus('unavailable'); }, 12_000);
+        const unsubscribe = mockDb.subscribeToUserDialogs(user.id, user.username, value => {
+            if (!isCurrent()) return;
+            window.clearTimeout(timer);
+            setDialogs(value);
+            setDialogsLoadStatus('ready');
+        }, error => {
+            if (!isCurrent()) return;
+            window.clearTimeout(timer);
+            console.warn('Profile dialogs are unavailable:', error);
+            setDialogsLoadStatus('unavailable');
+        });
+        return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
+    }, [activeTab, user, dataVersion]);
 
     useEffect(() => {
         if (activeTab === 'activity' && user) {
@@ -361,6 +384,20 @@ export default function ProfilePage() {
                 unsub();
             };
         }
+    }, [activeTab, user, dataVersion]);
+
+    useEffect(() => {
+        if (activeTab !== 'activity' || !user || typeof mockDb.subscribeToLegacyReposts !== 'function') return;
+        const routeGeneration = profileRouteGenerationRef.current;
+        let active = true;
+        const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+        const stopDialogs = mockDb.subscribeToLegacyReposts('dialogs', user.id, user.username, posts => {
+            if (isCurrent()) setLegacyDialogs(posts as Dialog[]);
+        }, error => console.warn('Older dialog reposts are unavailable:', error));
+        const stopReviews = mockDb.subscribeToLegacyReposts('reviews', user.id, user.username, posts => {
+            if (isCurrent()) setLegacyReviews(posts as Review[]);
+        }, error => console.warn('Older review reposts are unavailable:', error));
+        return () => { active = false; stopDialogs(); stopReviews(); };
     }, [activeTab, user, dataVersion]);
 
     useEffect(() => {
@@ -652,8 +689,10 @@ export default function ProfilePage() {
         | { type: 'dialog'; id: string; createdAt: string; payload: Dialog }
         | { type: 'review'; id: string; createdAt: string; payload: Review }
     > = [
-        ...dialogs.map((dialog) => ({ type: 'dialog' as const, id: dialog.id, createdAt: dialog.createdAt || '', payload: dialog })),
-        ...reviews.map((review) => ({ type: 'review' as const, id: review.id, createdAt: review.createdAt || '', payload: review })),
+        ...Array.from(new Map([...legacyDialogs, ...dialogs].map(dialog => [dialog.id, dialog])).values())
+            .map((dialog) => ({ type: 'dialog' as const, id: dialog.id, createdAt: dialog.createdAt || '', payload: dialog })),
+        ...Array.from(new Map([...legacyReviews, ...reviews].map(review => [review.id, review])).values())
+            .map((review) => ({ type: 'review' as const, id: review.id, createdAt: review.createdAt || '', payload: review })),
     ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     const visibleActivity = isGuest
@@ -997,11 +1036,9 @@ export default function ProfilePage() {
                                             predictionMovie={d.predictionMovie}
                                             onLike={isGuest ? undefined : async () => {
                                                 await mockDb.toggleDialogLike(d.id);
-                                                setDataVersion(v => v + 1);
                                             }}
                                             onRetweet={isGuest ? undefined : async (shouldRepost) => {
                                                 await mockDb.toggleDialogRepost(d.id, shouldRepost);
-                                                setDataVersion(v => v + 1);
                                             }}
                                             onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
                                             onUserClick={() => navigate(`/profile/${d.username}`)}

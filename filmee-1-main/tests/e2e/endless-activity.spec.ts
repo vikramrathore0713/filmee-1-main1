@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
                 return () => {};
             },
             getBadgeEligibleReviewCounts: async () => ({ filmfan: 75 }),
-            getUserDialogs: async () => [], getBadgeEligibleReviewCount: async () => 43,
+            subscribeToUserDialogs: (_id, _username, callback) => { callback([]); return () => {}; }, getBadgeEligibleReviewCount: async () => 43,
             subscribeToUserReviews: (_id, callback) => { callback(reviews.slice(0, 43)); return () => {}; },
             subscribeToUserStats: (_username, _id, callback) => {
                 callback({ dialogsCount: 0, reviewsCount: 43, watchedCount: 0, watchlistCount: 0, followersCount: 0, isPartial: false });

@@ -48,6 +48,7 @@ import {
 import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
 import { isFutureCalendarDate } from "./utils/dateUtils";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
+import { publishRepostActivity } from './utils/postActivityEvents';
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -868,7 +869,86 @@ class FirebaseStorage {
             .filter(post => post.isRetweet
                 ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
                 : post.userId === userId || (!post.userId && post.username === username));
-        return hydrateRepostCopies(mergeUniquePosts(posts).slice(0, safeLimit));
+        return hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, safeLimit));
+    }
+
+    subscribeToUserDialogs(
+        userId: string,
+        username: string,
+        callback: (dialogs: Dialog[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        // Keep the same bounded UID/legacy-username scopes as getUserDialogs,
+        // but keep retained profile activity current when a repost is undone
+        // from Home, a detail dialog, or another page.
+        const queries = [where('userId', '==', userId), where('username', '==', username)]
+            .map(scope => query(collection(db, 'dialogs'), scope, orderBy('createdAt', 'desc'), firestoreLimit(30)));
+        const postsByScope: Array<Dialog[] | null> = [null, null];
+        let active = true;
+        let failed = false;
+        let sequence = 0;
+        const unsubscribes = queries.map((feedQuery, index) => onSnapshot(feedQuery, snapshot => {
+            if (!active || failed) return;
+            postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Dialog));
+            if (postsByScope.some(posts => posts === null)) return;
+            const posts = postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
+                ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
+                : post.userId === userId || (!post.userId && post.username === username));
+            const currentSequence = ++sequence;
+            void hydrateMissingRepostCopies('dialogs', mergeUniquePosts(posts).slice(0, 30)).then(hydrated => {
+                if (active && !failed && currentSequence === sequence) callback(hydrated);
+            }).catch(error => {
+                if (active && !failed && currentSequence === sequence) onError?.(error);
+            });
+        }, error => {
+            if (!active) return;
+            failed = true;
+            sequence += 1;
+            onError?.(error);
+        }));
+        return () => {
+            active = false;
+            sequence += 1;
+            unsubscribes.forEach(unsubscribe => unsubscribe());
+        };
+    }
+
+    /** Older repost copies kept the author's UID, so the normal profile scopes miss them. */
+    subscribeToLegacyReposts(
+        collectionName: 'dialogs' | 'reviews',
+        userId: string,
+        username: string,
+        callback: (posts: (Dialog | Review)[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        // Single-field equality queries use Firestore's automatic indexes. Legacy
+        // copies are sorted and capped after merging because they lack the newer
+        // reposter-owned userId needed by the bounded profile query.
+        const scopes = [where('retweetedByUserId', '==', userId), where('retweetedByUsername', '==', username)];
+        const postsByScope: Array<RepostablePost[] | null> = [null, null];
+        let active = true;
+        let sequence = 0;
+        const unsubscribes = scopes.map((scope, index) => onSnapshot(query(collection(db, collectionName), scope), snapshot => {
+            if (!active) return;
+            postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as RepostablePost));
+            if (postsByScope.some(posts => posts === null)) return;
+            const raw = mergeUniquePosts(postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
+                && (post.retweetedByUserId === userId
+                    || (!post.retweetedByUserId && post.retweetedByUsername === username)))).slice(0, 30);
+            const currentSequence = ++sequence;
+            void hydrateMissingRepostCopies(collectionName, raw).then(posts => {
+                if (active && currentSequence === sequence) callback(posts);
+            }).catch(error => {
+                if (active && currentSequence === sequence) onError?.(error instanceof Error ? error : new Error('Legacy reposts unavailable'));
+            });
+        }, error => {
+            if (active) onError?.(error);
+        }));
+        return () => {
+            active = false;
+            sequence += 1;
+            unsubscribes.forEach(unsubscribe => unsubscribe());
+        };
     }
 
     subscribeToDialogs(callback: (dialogs: Dialog[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {
@@ -1165,6 +1245,8 @@ class FirebaseStorage {
                 reposts: newRepostedBy.length,
             });
 
+            const changedAt = new Date().toISOString();
+            let repost: Dialog | null = null;
             if (nextReposted) {
                 const repostData: Omit<Dialog, 'id'> = {
                     ...data,
@@ -1177,20 +1259,24 @@ class FirebaseStorage {
                     retweetedByUsername: currentUser.username,
                     retweetedByUserId: userId,
                     originalId,
-                    createdAt: new Date().toISOString(),
+                    createdAt: changedAt,
                     tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
                     reposts: newRepostedBy.length,
                     repostedBy: newRepostedBy,
                 };
                 transaction.set(repostRef, repostData);
+                repost = { ...repostData, id: repostRef.id };
                 legacyRefs.forEach(ref => transaction.delete(ref));
             } else {
                 transaction.delete(repostRef);
                 legacyRefs.forEach(ref => transaction.delete(ref));
             }
 
-            return { data, didAdd: nextReposted && !currentlyReposted };
+            return { data, didAdd: nextReposted && !currentlyReposted, nextReposted, changedAt, repost, newRepostedBy };
         });
+
+        publishRepostActivity({ collection: 'dialogs', userId, username: currentUser.username, originalId,
+            enabled: result.nextReposted, changedAt: result.changedAt, repostedBy: result.newRepostedBy, repost: result.repost });
 
         if (!result.didAdd) return;
         const data = result.data;
@@ -1706,6 +1792,22 @@ class FirebaseStorage {
             .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
     }
 
+    subscribeToUserMovieInterests(
+        userId: string,
+        callback: (interests: MovieInterest[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        return onSnapshot(query(collection(db, "user_movies"), where("userId", "==", userId)), snapshot => {
+            callback(snapshot.docs
+                .filter(interestDoc => {
+                    const data = interestDoc.data();
+                    return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
+                })
+                .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
+                .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)));
+        }, onError);
+    }
+
     // --- Follow System Methods ---
 
     async followUser(targetUserId: string): Promise<void> {
@@ -2017,26 +2119,33 @@ class FirebaseStorage {
             firestoreLimit(30),
         );
         let active = true;
+        let sequence = 0;
         const unsubscribe = onSnapshot(q, (snapshot) => {
+            if (!active) return;
+            const currentSequence = ++sequence;
             const rawReviews = snapshot.docs
                 .map(doc => ({ id: doc.id, ...doc.data() } as Review))
                 .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
 
             void hydrateMissingRepostCopies('reviews', rawReviews).then((reviews) => {
-                if (!active) return;
+                if (!active || currentSequence !== sequence) return;
                 reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
                 callback(reviews);
             }).catch(error => {
+                if (!active || currentSequence !== sequence) return;
                 console.error('Failed to hydrate reposted reviews', error);
                 onError?.(error instanceof Error ? error : new Error('Failed to load reviews'));
             });
         }, (error) => {
+            if (!active) return;
+            sequence += 1;
             console.warn('Review subscription is unavailable:', error);
             onError?.(error);
         });
 
         return () => {
             active = false;
+            sequence += 1;
             unsubscribe();
         };
     }
@@ -2152,6 +2261,8 @@ class FirebaseStorage {
                 reposts: newRepostedBy.length,
             });
 
+            const changedAt = new Date().toISOString();
+            let repost: Review | null = null;
             if (nextReposted) {
                 const repostData: Omit<Review, 'id'> = {
                     ...data,
@@ -2162,20 +2273,24 @@ class FirebaseStorage {
                     retweetedByUsername: currentUser.username,
                     retweetedByUserId: userId,
                     originalId,
-                    createdAt: new Date().toISOString(),
+                    createdAt: changedAt,
                     tmdbRefreshedAt: data.tmdbRefreshedAt || data.createdAt,
                     reposts: newRepostedBy.length,
                     repostedBy: newRepostedBy,
                 };
                 transaction.set(repostRef, repostData);
+                repost = { ...repostData, id: repostRef.id };
                 legacyRefs.forEach(ref => transaction.delete(ref));
             } else {
                 transaction.delete(repostRef);
                 legacyRefs.forEach(ref => transaction.delete(ref));
             }
 
-            return { data, didAdd: nextReposted && !currentlyReposted };
+            return { data, didAdd: nextReposted && !currentlyReposted, nextReposted, changedAt, repost, newRepostedBy };
         });
+
+        publishRepostActivity({ collection: 'reviews', userId, username: currentUser.username, originalId,
+            enabled: result.nextReposted, changedAt: result.changedAt, repostedBy: result.newRepostedBy, repost: result.repost });
 
         if (!result.didAdd || result.data.userId === userId) return;
 
