@@ -57,13 +57,15 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
                     const notch = pixel(ratingX + 2, ratingTop + ratingBox!.height / 2);
                     const surface = pixel(ratingX + 16, ratingTop + ratingBox!.height / 2);
-                    results.push({ rating, words, poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token, fill, labelWidth, width: canvas.width, height: canvas.height,
+                    results.push({ rating, words, poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token, fill, labelWidth, width: canvas.width, height: canvas.height,
                         accent: verdict?.accent || getStarRatingAccent(rating), notch, surface, image: canvas.toDataURL() });
                 }
                 return results;
             }, { base, format, theme });
             expect(new Set(results.map(result => result.ratingBox!.height)).size).toBe(1);
+            expect(new Set(results.map(result => result.ratingTop)).size).toBe(1);
             for (const result of results) {
+                if (format !== 'story') expect(result.ratingX).toBe(result.infoX);
                 expect(result.poster.width / result.poster.height).toBeCloseTo(600 / 960, 6);
                 expect(result.title.lines.length).toBeLessThanOrEqual(2);
                 expect(result.title.size).toBeGreaterThan(result.body.size);

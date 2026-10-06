@@ -240,7 +240,7 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
         const metadataTop = titleTop + title.height + 10;
         const ratingTop = stacked || horizontal ? metadataTop + token.metadataSize + 24 : anchoredRatingTop;
-        const ratingX = stacked || usesStars ? infoX + (infoWidth - (ratingBox?.width || 0)) / 2 : infoX;
+        const ratingX = stacked ? infoX + (infoWidth - (ratingBox?.width || 0)) / 2 : infoX;
         const dividerY = stacked || horizontal ? ratingTop + (ratingBox?.height || 0) + token.headerAfter : poster.y + poster.height + token.headerAfter;
         const authorX = horizontal ? infoX : token.margin;
         const authorTop = dividerY + token.dividerAfter;
