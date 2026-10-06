@@ -45,11 +45,25 @@ The entry bundle remains about **90.5 KB gzip**, compared with **90.4 KB** befor
 - Unchanged Functions suite: **15 tests passed**.
 - TypeScript, production build, PWA build/bundle budget, and whitespace checks: **passed**.
 - Production-built mobile check: normal first/return/offline visits, slow connection with 4× CPU throttling, and blocked storage at 320px: **passed**.
-- Browser suite and isolated unchanged-baseline failures: final results are recorded below before publication.
+- New UX browser journeys: **12 desktop/mobile Chromium checks passed**, covering bounded warming, known movie shell/revisits, storage failure, authentication, and review posting/failure/retry/live-feed opening.
+- Focused mobile WebKit: the initial 34-check run had **31 passed, 2 intentional Chromium-gesture skips, 1 timeout**. The timed-out dialog edit and the additional posting journey both passed on recheck: **33 distinct successful WebKit checks** in total.
+- Full Chromium sweep (438 checks): **376 passed, 32 intentional project-specific skips, 30 failed**. It is not an all-green browser suite. Of those failures, 14 are the unchanged UI/catalogue expectation cases across two projects; two were desktop touch-driver mistakes corrected in the tests; the remaining 14 interaction/timeout/scroll/frame cases passed relevant isolated or fresh-checkout rechecks described below. The original sweep's failed exit remains reported; shared-run timing/state reliability still needs CI observation.
+
+Browser failure investigation:
+
+| Observation | Check and outcome |
+| --- | --- |
+| Legacy Home loading-copy and Popular 44px-target assertions | Reproduced against unchanged `e8f633e` on a separate server. Current UI has different Home copy and 24px Popular controls; design was preserved. |
+| Landing autoplay/poster checks without catalogue fixtures | All three reproduced against unchanged `e8f633e`; the dev server has no successful live catalogue result. Existing unavailable state was preserved. |
+| Two desktop history tests invoked touchscreen input on a non-touch project | Corrected test input to mouse on desktop, keeping touch on mobile. Both history journeys passed on recheck in both projects; no navigation product code was changed. |
+| Double-tap, owner-approval, and long-typing timing failures | Relevant isolated Chromium rechecks passed; tight interaction/timeout assertions are sensitive to the shared runner. |
+| Review motion-frame sampling failed repeatedly on the long-running shared Vite server | Passed on unchanged baseline and on a fresh checkout/server of the exact published `ecf24e2` tree, in both desktop/mobile Chromium. Animation/transition source is unchanged. Continuous viewport coverage, review readiness, retained DOM, and exact reading position have separate passing checks. No physical-device frame-rate claim is made. |
+| Four narrow mobile review-return scroll assertions and one reduced-motion return assertion failed late in the shared-server sweep | Fresh-checkout rechecks passed all six dark/light 360/393/430px continuous-coverage/repeated-return cases, plus the reduced-motion case. Feed, image, navigation DOM identity and exact 270px return position were checked. The original sweep still reports those failures; no scroll/navigation architecture change was made to hide them. |
+| Three mobile double-Back/native-scroll/native-Back takeover cases failed in the shared-server sweep | Double-Back and native-scroll passed in a fresh checkout/server. Native-Back failed again before the initial review opened when run third in that group; both unchanged baseline and the individual exact-source recheck passed. Gesture/history source was preserved. This is an intermittent test/interaction limitation, not a claimed native-gesture fix. |
 
 The supported web TypeScript command is `npm run typecheck` (`tsconfig.web.json`). An additional unscoped `npx tsc --noEmit` includes native, Deno edge, admin scripts, and legacy test typing and reports missing environment packages and existing test typing errors in those unrelated targets; they were not rewritten in this audit.
 
-To repeat the built-app check: `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node scripts/audit-mobile-startup.mjs dist /tmp/filmee-mobile-startup`. It blocks external services, substitutes public catalogue responses, writes artifacts only to the output directory, and does not create production accounts/content.
+To repeat the built-app check: `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node scripts/audit-mobile-startup.mjs dist /tmp/filmee-mobile-startup`. It blocks external services and supplies empty catalogue results to exercise the existing unavailable-state path, writes artifacts only to the output directory, and does not create production accounts/content. Populated artwork/detail navigation is checked separately in the browser fixtures.
 
 ## NOT TOUCHED
 
