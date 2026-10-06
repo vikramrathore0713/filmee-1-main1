@@ -14,6 +14,7 @@ type TextBlock = { size: number; lineHeight: number; lines: string[]; height: nu
 
 // The reference uses plain, close-set sans typography and a quiet charcoal canvas.
 const FONT = 'Arial, "Helvetica Neue", sans-serif';
+const RATING_FONT = '"Manrope", "Inter", system-ui, sans-serif';
 const COLOR = { night: '#161616', ink: '#ededed', emphasis: '#ffffff', muted: '#b7b7b7' };
 
 function drawCover(ctx: Ctx, image: HTMLImageElement, box: Box) {
@@ -179,29 +180,40 @@ function drawPoster(ctx: Ctx, artwork: Artwork, box: Box) {
     ctx.restore();
 }
 
-function drawVerdictPill(ctx: Ctx, label: string, accent: string, box: Box, maxSize: number) {
+function measureVerdictBadge(ctx: Ctx, label: string, size: number) {
     const text = label.toUpperCase();
-    let size = maxSize;
-    let tracking = size * 0.22;
-    for (; size > 10; size--) {
-        tracking = size * 0.22;
-        ctx.font = `700 ${size}px ${FONT}`;
-        if (trackedTextWidth(ctx, text, tracking) <= box.width * 0.87) break;
-    }
+    const tracking = size * 0.075;
+    ctx.font = `900 ${size}px ${RATING_FONT}`;
+    return { text, tracking, width: trackedTextWidth(ctx, text, tracking) + 52, height: size + 28 };
+}
+
+function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number) {
+    const badge = measureVerdictBadge(ctx, label, size);
     ctx.save();
-    // A restrained halo underneath the solid, fully rounded reference pill.
-    ctx.shadowColor = `${accent}35`;
-    ctx.shadowBlur = box.height * 0.75;
-    ctx.shadowOffsetY = box.height * 0.24;
+    roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
+    ctx.clip();
+    const background = ctx.createLinearGradient(x, y, x + badge.width, y);
+    background.addColorStop(0, `${accent}30`);
+    background.addColorStop(0.68, `${accent}12`);
+    background.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = background;
+    ctx.fillRect(x, y, badge.width, badge.height);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(x + 1, y + 1, badge.width - 2, 1);
     ctx.fillStyle = accent;
-    roundedRectPath(ctx, box.x, box.y, box.width, box.height, box.height / 2);
+    roundedRectPath(ctx, x + 8, y + 7, 4, badge.height - 14, 2);
     ctx.fill();
     ctx.restore();
-    ctx.font = `700 ${size}px ${FONT}`;
-    ctx.fillStyle = '#17121c';
-    const metrics = ctx.measureText(text);
-    drawTrackedText(ctx, text, box.x + (box.width - trackedTextWidth(ctx, text, tracking)) / 2,
-        box.y + (box.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2, tracking);
+    roundedRectPath(ctx, x, y, badge.width, badge.height, 7);
+    ctx.strokeStyle = `${accent}80`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = COLOR.emphasis;
+    ctx.font = `900 ${size}px ${RATING_FONT}`;
+    const metrics = ctx.measureText(badge.text);
+    const baseline = y + (badge.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    drawTrackedText(ctx, badge.text, x + 24, baseline, badge.tracking);
+    return badge;
 }
 
 function drawAuthor(ctx: Ctx, review: Review, artwork: Artwork, x: number, top: number, width: number, size: number) {
@@ -246,13 +258,13 @@ export function drawReviewShareLayout(
     const poster = { x: margin, y: top, width: posterWidth, height: posterHeight };
     const headerX = margin + posterWidth + Math.round(width * (wide ? 0.045 : 0.052));
     const headerWidth = width - margin - headerX;
-    const pillHeight = Math.round(width * (wide ? 0.05 : 0.079));
+    const ratingHeight = Math.round(width * (wide ? 0.05 : 0.079));
     const headerHeight = wide ? Math.round(width * 0.17) : posterHeight;
-    const pillTop = top + headerHeight - pillHeight;
+    const ratingTop = top + headerHeight - ratingHeight;
     const metaSize = Math.round(width * (wide ? 0.025 : 0.034));
     const titleGap = Math.round(width * 0.026);
     const title = fitText(ctx, review.movieTitle, headerWidth,
-        Math.max(60, pillTop - top - metaSize * 1.3 - titleGap * 2),
+        Math.max(60, ratingTop - top - metaSize * 1.3 - titleGap * 2),
         Math.round(width * (wide ? 0.041 : 0.052)), 28, 700, 1.15);
     const metadata = `${review.mediaType === 'tv' ? 'TV series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
     const meta = fitText(ctx, metadata, headerWidth, metaSize * 1.4, metaSize, 18, 600, 1.2);
@@ -266,10 +278,12 @@ export function drawReviewShareLayout(
     drawTextBlock(ctx, meta, headerX, top + title.height + titleGap, 600, COLOR.muted);
     if (review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars')) {
         const starSize = Math.min(Math.round(width * 0.035), Math.floor(headerWidth / 6.5));
-        drawStarRating(ctx, review.rating, headerX, pillTop, starSize);
+        drawStarRating(ctx, review.rating, headerX, ratingTop, starSize);
     } else if (verdictLabel) {
-        drawVerdictPill(ctx, verdictLabel, verdictAccent,
-            { x: headerX, y: pillTop, width: headerWidth, height: pillHeight }, Math.round(width * 0.029));
+        let size = Math.round(width * 0.029);
+        while (size > 10 && measureVerdictBadge(ctx, verdictLabel, size).width > headerWidth - 3) size--;
+        const badge = measureVerdictBadge(ctx, verdictLabel, size);
+        drawVerdictBadge(ctx, verdictLabel, verdictAccent, headerX, top + headerHeight - badge.height, size);
     }
 
     const avatarSize = Math.round(width * (wide ? 0.052 : 0.085));

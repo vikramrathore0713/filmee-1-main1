@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const format of ['story', 'square', 'landscape'] as const) {
-    test(`${format} PNG has the reference header, actual avatar and complete review`, async ({ page }, testInfo) => {
+    test(`${format} PNG has the poster header, native verdict, actual avatar and complete review`, async ({ page }, testInfo) => {
         const result = await page.evaluate(async format => {
             const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
             const review = {
@@ -47,10 +47,16 @@ for (const format of ['story', 'square', 'landscape'] as const) {
                 const headerHeight = format === 'landscape' ? Math.round(width * 0.17) : posterWidth * 1.5;
                 const authorTop = top + headerHeight + Math.round(width * 0.043);
                 const authorX = format === 'landscape' ? margin + posterWidth + Math.round(width * 0.045) : margin;
+                const headerX = margin + posterWidth + Math.round(width * (format === 'landscape' ? 0.045 : 0.052));
+                const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
+                const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
                 return { width, height, records, review,
                     background: pixel(2, 2), poster: pixel(margin + posterWidth / 2, top + posterWidth * 0.75),
                     avatar: pixel(authorX + avatarSize / 2, authorTop + avatarSize / 2),
+                    verdictRail: pixel(headerX + 10, verdictCenter),
+                    verdictRight: pixel(width - margin - 10, verdictCenter),
+                    verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
         }, format);
@@ -60,8 +66,12 @@ for (const format of ['story', 'square', 'landscape'] as const) {
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.color === '#ededed');
         expect(text.map(record => record.text).join('').replace(/\s/g, '')).toBe(result.review.text.replace(/\s/g, ''));
-        const title = result.records.filter(record => record.color === '#ffffff' && record.top < result.authorTop);
+        const title = result.records.filter(record => record.color === '#ffffff' && /Arial/.test(record.font) && record.top < result.authorTop);
         expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
+        expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
+        expect(result.verdictText.every(record => record.color === '#ffffff')).toBe(true);
+        expect(result.verdictRail).toEqual([34, 211, 238]);
+        expect(result.verdictRight).toEqual([22, 22, 22]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
         expect(text.every(record => /Arial/.test(record.font) && record.top > result.authorTop)).toBe(true);

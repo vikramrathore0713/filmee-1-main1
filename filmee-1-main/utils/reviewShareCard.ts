@@ -214,6 +214,7 @@ export async function createReviewShareImage({
         document.fonts?.load?.('400 44px Arial'),
         document.fonts?.load?.('600 36px Arial'),
         document.fonts?.load?.('700 56px Arial'),
+        document.fonts?.load?.('900 32px Manrope'),
         document.fonts?.ready,
     ].filter(Boolean));
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);

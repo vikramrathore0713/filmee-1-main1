@@ -9,8 +9,10 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
 
 - Charcoal background; rounded portrait poster at upper left; original-cased movie
   title and movie/TV type plus year at upper right.
-- Solid, fully rounded verdict pill in the actual Filmee rating color, with spaced
-  uppercase lettering. Star reviews retain the real five-star/half-star rating.
+- Filmee's original compact verdict badge: translucent accent gradient, colored
+  left rail and border, subtly rounded corners and white Manrope uppercase text.
+  The badge fits its label rather than stretching across the header. Star reviews
+  retain the native five-star/half-star rating.
 - Circular reviewer photo and handle below the header, with the actual Filmee mark
   at the right. An unavailable photo uses a reviewer initial.
 - Plain sans typography, strong title/handle hierarchy and generously spaced review
@@ -22,7 +24,25 @@ approved repost, immediate Undo, complete Activity and ticket changes are preser
 - Broken image decoding now fails into the existing fallback instead of waiting
   indefinitely for a second image error event. Image object URLs are released.
 
-## Validation
+## Native rating correction validation
+
+The user requested the original app rating UI while retaining the new download
+layout. The correction restores the existing verdict badge drawing treatment and
+loads the native local Manrope font before export. Header fitting accounts for
+badge bounds; the poster, author row, body typography and default Story selection
+remain as described above.
+
+- **28 focused unit/component tests passed** for sharing, detail and native verdicts.
+- **18 browser checks passed**: six each in desktop Chromium, mobile Chromium and
+  iPhone WebKit. They check actual native accent pixels, white Manrope verdict
+  lettering, compact width, complete review text, posters/avatar pixels, all three
+  export sizes, initial Story selection, broken-avatar fallback and colored half-stars.
+- **42 PNGs passed** text bounds, complete wording, title/handle and Story safe-area
+  checks; Story and Wide samples were visually inspected.
+- TypeScript, production/PWA build, bundle budget and whitespace checks passed.
+  The corrected entry is **91.0 KB gzip**, with 68 JavaScript chunks.
+
+## Validation before the rating correction
 
 | Check | Result |
 | --- | --- |
