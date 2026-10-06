@@ -44,8 +44,9 @@ const emit = () => {
 };
 const toggle = async (id, enabled) => {
  window.__repostWrites = (window.__repostWrites || 0) + 1;
+ await new Promise(resolve => setTimeout(resolve, params.has('slowProfile') ? 2000 : params.has('slow') ? 450 : 40));
  if (window.__failUndo) { window.__failUndo = false; throw new Error('offline'); }
- await new Promise(resolve => setTimeout(resolve, params.has('slow') ? 450 : 40));
+ window.__repostCompleted = (window.__repostCompleted || 0) + 1;
  post.repostedBy = enabled ? ['member'] : []; post.reposts = enabled ? 1 : 0;
  const changedAt = new Date().toISOString();
  wrapper = enabled ? { ...post, userId:'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
@@ -118,6 +119,21 @@ for (const type of ['dialog', 'review']) for (const own of [false, true]) {
 }
 
 for (const type of ['dialog', 'review']) {
+    for (const own of [false, true]) {
+        test(`${type} own=${own}: Profile Undo hides its copy before the write finishes`, async ({ page }) => {
+            await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=${own}&slowProfile=1&lagActivity=1`);
+            const cards = page.getByRole('article');
+            const target = cards.filter({ hasText: 'Target post' });
+            await expect(target).toHaveCount(own ? 2 : 1);
+            await undo(target.last());
+            await expect(target).toHaveCount(own ? 1 : 0, { timeout: 800 });
+            expect(await page.evaluate(() => (window as any).__repostCompleted || 0)).toBe(0);
+            await expect.poll(() => page.evaluate(() => (window as any).__repostCompleted || 0)).toBe(1);
+            await page.evaluate(() => (window as any).__publishStaleActivity());
+            await expect(target).toHaveCount(own ? 1 : 0);
+        });
+    }
+
     test(`${type}: Home Undo clears retained Activity before its subscription catches up`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&lagActivity=1`);
         const cards = page.getByRole('article');
@@ -211,13 +227,14 @@ for (const type of ['dialog', 'review']) {
 }
 
 test('failed profile Undo keeps its activity and retries successfully', async ({ page }) => {
-    await page.goto('/tests/e2e/fixtures/profile-reposts.html?type=dialog&own=false');
+    await page.goto('/tests/e2e/fixtures/profile-reposts.html?type=dialog&own=false&slowProfile=1');
     const cards = page.getByRole('article');
     await expect(cards).toHaveCount(2);
     await page.evaluate(() => { (window as any).__failUndo = true; });
     const target = cards.filter({ hasText: 'Target post' });
     await undo(target);
-    await expect(target.getByRole('alert')).toContainText("Couldn't update repost");
+    await expect(target).toHaveCount(0, { timeout: 800 });
+    await expect(page.getByRole('alert')).toContainText("Couldn't update repost");
     await expect(cards).toHaveCount(2);
     await undo(target);
     await expect(cards).toHaveCount(1);

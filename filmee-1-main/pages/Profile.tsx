@@ -28,6 +28,7 @@ import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
 import { getCanonicalReviewId } from "../utils/reviewLinks";
 import { getRepostActivityUpdates, reconcileRepostActivity, subscribeToRepostActivity } from "../utils/postActivityEvents";
+import { isViewerOwnedRepost } from "../utils/feedDiversityUtils";
 import { GlassFeedCard } from "../components/GlassFeedCard";
 import { ActivityFeedLoader } from "../components/ActivityFeedLoader";
 import { TwitterXIcon } from "../components/SocialLinksModal";
@@ -77,6 +78,8 @@ export default function ProfilePage() {
     const [reviews, setReviews] = useState<Review[]>([]);
     const [legacyDialogs, setLegacyDialogs] = useState<Dialog[]>([]);
     const [legacyReviews, setLegacyReviews] = useState<Review[]>([]);
+    const [pendingRepostUndos, setPendingRepostUndos] = useState<Set<string>>(() => new Set());
+    const [activityRepostError, setActivityRepostError] = useState<string | null>(null);
     const [, refreshRepostActivity] = useReducer((version: number) => version + 1, 0);
     const [visibleActivityCount, setVisibleActivityCount] = useSessionViewState(`${viewKey}:activity-count`, ACTIVITY_BATCH_SIZE, isActivityCount);
     const [currentMovies, setMovies] = useState<UserMovie[]>([]);
@@ -163,6 +166,7 @@ export default function ProfilePage() {
         setReviews([]);
         setLegacyDialogs([]);
         setLegacyReviews([]);
+        setActivityRepostError(null);
         setFollowers([]);
         setMovies([]);
         libraryPages.current.clear();
@@ -591,6 +595,30 @@ export default function ProfilePage() {
         });
     };
 
+    const updateActivityRepost = async (
+        collection: 'dialogs' | 'reviews', post: Dialog | Review, shouldRepost: boolean, write: () => Promise<void>,
+    ) => {
+        if (shouldRepost || !isOwnProfile || !user || isGuest) return write();
+        const originalId = post.isRetweet && post.originalId ? post.originalId : post.id;
+        const pendingKey = `${user.id}:${collection}:${originalId}`;
+        setActivityRepostError(null);
+        setPendingRepostUndos(previous => new Set(previous).add(pendingKey));
+        try {
+            await write();
+        } catch (error) {
+            // The tapped repost card is hidden while the write runs, so its own
+            // error message cannot be seen if the request fails.
+            setActivityRepostError("Couldn't update repost. Please try again.");
+            throw error;
+        } finally {
+            setPendingRepostUndos(previous => {
+                const next = new Set(previous);
+                next.delete(pendingKey);
+                return next;
+            });
+        }
+    };
+
     const updateCommentCount = (contentType: ConversationContentType, contentId: string, delta: number) => {
         const updateCount = <T extends { id: string; comments?: number }>(item: T): T => (
             item.id === contentId
@@ -706,13 +734,17 @@ export default function ProfilePage() {
     const currentReviews = ownActivity
         ? reconcileRepostActivity(displayedReviews, getRepostActivityUpdates(user!.id, 'reviews'), activityViewer)
         : displayedReviews;
+    const visibleDialogs = currentDialogs.filter(post => !isViewerOwnedRepost(post, activityViewer)
+        || !pendingRepostUndos.has(`${user!.id}:dialogs:${post.originalId ?? post.id}`));
+    const visibleReviews = currentReviews.filter(post => !isViewerOwnedRepost(post, activityViewer)
+        || !pendingRepostUndos.has(`${user!.id}:reviews:${post.originalId ?? post.id}`));
     const activityItems: Array<
         | { type: 'dialog'; id: string; createdAt: string; payload: Dialog }
         | { type: 'review'; id: string; createdAt: string; payload: Review }
     > = [
-        ...currentDialogs
+        ...visibleDialogs
             .map((dialog) => ({ type: 'dialog' as const, id: dialog.id, createdAt: dialog.createdAt || '', payload: dialog })),
-        ...currentReviews
+        ...visibleReviews
             .map((review) => ({ type: 'review' as const, id: review.id, createdAt: review.createdAt || '', payload: review })),
     ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -1005,6 +1037,7 @@ export default function ProfilePage() {
                 >
                     {activeTab === 'activity' && (
                         <div>
+                            {activityRepostError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{activityRepostError}</p>}
                             {activityItems.length === 0 ? (
                                 <div className="border-b border-border/70 py-16 text-center">
                                     <Film className="mx-auto mb-3 h-10 w-10 text-muted-foreground/20" />
@@ -1059,7 +1092,8 @@ export default function ProfilePage() {
                                                 await mockDb.toggleDialogLike(d.id);
                                             }}
                                             onRetweet={isGuest ? undefined : async (shouldRepost) => {
-                                                await mockDb.toggleDialogRepost(d.id, shouldRepost);
+                                                await updateActivityRepost('dialogs', d, shouldRepost,
+                                                    () => mockDb.toggleDialogRepost(d.id, shouldRepost));
                                             }}
                                             onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
                                             onUserClick={() => navigate(`/profile/${d.username}`)}
@@ -1117,7 +1151,8 @@ export default function ProfilePage() {
                                         retweetedBy={r.retweetedByUsername || r.retweetedBy}
                                         isSpoiler={r.isSpoiler}
                                         onLike={isGuest ? undefined : async () => await mockDb.toggleReviewLike(getCanonicalReviewId(r))}
-                                        onRetweet={isGuest ? undefined : async (shouldRepost) => await mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost)}
+                                        onRetweet={isGuest ? undefined : async (shouldRepost) => await updateActivityRepost('reviews', r, shouldRepost,
+                                            () => mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost))}
                                         onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) }))}
                                         onUserClick={() => navigate(`/profile/${r.userUsername}`)}
                                         movieDetailPath={`/${r.mediaType || 'movie'}/${r.movieId}`}

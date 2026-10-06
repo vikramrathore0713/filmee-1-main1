@@ -120,6 +120,25 @@ describe.each(['dialogs', 'reviews'] as const)('profile %s reposts', collection 
         }
     });
 
+    it('hides the repost before its write finishes, even if Activity still has the old snapshot', async () => {
+        seed(collection, false);
+        let completeWrite!: () => void;
+        const toggle = collection === 'dialogs' ? mockDb.toggleDialogRepost : mockDb.toggleReviewRepost;
+        vi.mocked(toggle).mockImplementation(() => new Promise<void>(resolve => {
+            completeWrite = () => { undo(collection); resolve(); };
+        }));
+        const user = userEvent.setup();
+        renderProfile();
+        const card = await screen.findByRole('article');
+        await user.click(within(card).getByRole('button', { name: 'Remove repost. 1 reposts' }));
+        await user.click(within(card).getByRole('menuitem', { name: 'Undo repost' }));
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        await act(async () => publish(collection));
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        await act(async () => completeWrite());
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    });
+
     it('reflects Undo performed elsewhere while the profile stays mounted', async () => {
         seed(collection, false);
         renderProfile();
@@ -128,23 +147,27 @@ describe.each(['dialogs', 'reviews'] as const)('profile %s reposts', collection 
         expect(screen.queryByText(`Their ${collection}`)).not.toBeInTheDocument();
     });
 
-    it('keeps a failed Undo visible and allows retry', async () => {
+    it('restores a failed optimistic Undo and allows retry', async () => {
         seed(collection, false);
         const toggle = collection === 'dialogs' ? mockDb.toggleDialogRepost : mockDb.toggleReviewRepost;
-        vi.mocked(toggle).mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async () => undo(collection));
+        let failWrite!: () => void;
+        vi.mocked(toggle).mockImplementationOnce(() => new Promise<void>((_resolve, reject) => {
+            failWrite = () => reject(new Error('offline'));
+        })).mockImplementationOnce(async () => undo(collection));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const user = userEvent.setup();
         renderProfile();
         const card = await screen.findByRole('article');
-        for (let attempt = 0; attempt < 2; attempt++) {
-            await user.click(within(card).getByRole('button', { name: 'Remove repost. 1 reposts' }));
-            await user.click(within(card).getByRole('menuitem', { name: 'Undo repost' }));
-            if (!attempt) {
-                expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't update repost");
-                expect(card).toBeVisible();
-            }
-        }
+        await user.click(within(card).getByRole('button', { name: 'Remove repost. 1 reposts' }));
+        await user.click(within(card).getByRole('menuitem', { name: 'Undo repost' }));
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        await act(async () => failWrite());
+        expect(screen.getByRole('alert')).toHaveTextContent("Couldn't update repost");
+        const restoredCard = await screen.findByRole('article');
+        await user.click(within(restoredCard).getByRole('button', { name: 'Remove repost. 1 reposts' }));
+        await user.click(within(restoredCard).getByRole('menuitem', { name: 'Undo repost' }));
         await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(toggle).toHaveBeenCalledTimes(2);
     });
 });
