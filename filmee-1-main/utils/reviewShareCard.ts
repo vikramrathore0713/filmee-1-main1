@@ -125,7 +125,12 @@ function resolveImageSource(source: string, options: ImageLoadOptions) {
 }
 
 async function waitForImage(image: HTMLImageElement) {
-    if (image.complete && image.naturalWidth > 0) return;
+    if (image.complete) {
+        if (image.naturalWidth > 0) return;
+        // decode() may reject after the error event already fired. Do not wait
+        // forever for a second event when a profile photo is unavailable.
+        throw new Error('Image could not be loaded.');
+    }
     await new Promise<void>((resolve, reject) => {
         image.addEventListener('load', () => resolve(), { once: true });
         image.addEventListener('error', () => reject(new Error('Image could not be loaded.')), { once: true });
@@ -206,20 +211,19 @@ export async function createReviewShareImage({
     if (!context) throw new Error('Image creation is unavailable on this device.');
 
     await Promise.all([
-        document.fonts?.load?.('450 54px Manrope'),
-        document.fonts?.load?.('800 42px Manrope'),
-        document.fonts?.load?.('600 28px Manrope'),
-        document.fonts?.load?.('700 28px Manrope'),
-        document.fonts?.load?.('900 20px Manrope'),
+        document.fonts?.load?.('400 44px Arial'),
+        document.fonts?.load?.('600 36px Arial'),
+        document.fonts?.load?.('700 56px Arial'),
         document.fonts?.ready,
     ].filter(Boolean));
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
-    const [backdropAsset, posterAsset, markAsset] = await Promise.all([
+    const [backdropAsset, posterAsset, markAsset, avatarAsset] = await Promise.all([
         loadFirstImage([artwork?.backdrop, review.movieBackdrop], { tmdbArtwork: true }),
         loadFirstImage([artwork?.poster, review.moviePoster], { tmdbArtwork: true }),
         loadImage('/filmee-mark.svg'),
+        loadImage(review.userAvatar),
     ]);
 
     void url;
@@ -229,6 +233,7 @@ export async function createReviewShareImage({
             backdrop: backdropAsset?.image || null,
             poster: posterAsset?.image || null,
             mark: markAsset?.image || null,
+            avatar: avatarAsset?.image || null,
         });
 
         return await new Promise<Blob>((resolve, reject) => {
@@ -238,6 +243,7 @@ export async function createReviewShareImage({
         backdropAsset?.release();
         posterAsset?.release();
         markAsset?.release();
+        avatarAsset?.release();
     }
 }
 

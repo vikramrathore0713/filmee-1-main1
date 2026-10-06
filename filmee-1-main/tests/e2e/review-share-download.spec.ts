@@ -1,0 +1,100 @@
+import { expect, test } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+
+test.beforeEach(async ({ page }) => {
+    await page.route('https://**/*', route => route.abort());
+    await page.route('**/share-qa/poster.svg', route => route.fulfill({ contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#304365"/></svg>' }));
+    await page.route('**/share-qa/avatar.svg', route => route.fulfill({ contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#cb8052"/></svg>' }));
+    await page.goto('/tests/e2e/fixtures/review-share.html');
+});
+
+for (const format of ['story', 'square', 'landscape'] as const) {
+    test(`${format} PNG has the reference header, actual avatar and complete review`, async ({ page }, testInfo) => {
+        const result = await page.evaluate(async format => {
+            const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+            const review = {
+                id: 'download-qa', movieId: 'download-qa', movieTitle: 'The Last Horizon', movieYear: 2026,
+                moviePoster: '/share-qa/poster.svg', userAvatar: '/share-qa/avatar.svg',
+                userId: 'qa', userDisplayName: 'Alex Morgan', userUsername: 'alexmorgan', rating: 4,
+                text: 'A remarkable adventure with a human heart. Every quiet pause feels earned, and the final scene gives everything that came before it a new meaning.',
+                createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
+            };
+            const records: { text: string; color: string; font: string; x: number; top: number; bottom: number; right: number }[] = [];
+            const original = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
+                const metrics = this.measureText(text);
+                records.push({ text, x, color: String(this.fillStyle), font: this.font,
+                    top: y - metrics.actualBoundingBoxAscent, bottom: y + metrics.actualBoundingBoxDescent,
+                    right: x + metrics.width });
+                return original.call(this, text, x, y, ...args);
+            };
+            let blob: Blob;
+            try { blob = await createReviewShareImage({ review, format, url: location.origin }); }
+            finally { CanvasRenderingContext2D.prototype.fillText = original; }
+            const url = URL.createObjectURL(blob);
+            try {
+                const image = new Image(); image.src = url; await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+                const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
+                const width = canvas.width, height = canvas.height;
+                const margin = Math.round(width * (format === 'landscape' ? 0.05 : 0.063));
+                const top = Math.round(height * (format === 'story' ? 0.044 : 0.05));
+                const posterWidth = Math.round(width * (format === 'landscape' ? 0.24 : format === 'story' ? 0.275 : 0.22));
+                const avatarSize = Math.round(width * (format === 'landscape' ? 0.052 : 0.085));
+                const headerHeight = format === 'landscape' ? Math.round(width * 0.17) : posterWidth * 1.5;
+                const authorTop = top + headerHeight + Math.round(width * 0.043);
+                const authorX = format === 'landscape' ? margin + posterWidth + Math.round(width * 0.045) : margin;
+                const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+                return { width, height, records, review,
+                    background: pixel(2, 2), poster: pixel(margin + posterWidth / 2, top + posterWidth * 0.75),
+                    avatar: pixel(authorX + avatarSize / 2, authorTop + avatarSize / 2),
+                    image: canvas.toDataURL('image/png'), authorTop };
+            } finally { URL.revokeObjectURL(url); }
+        }, format);
+        expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : format === 'square' ? [1080, 1080] : [1600, 900]);
+        expect(result.background).toEqual([22, 22, 22]);
+        expect(result.poster).toEqual([48, 67, 101]);
+        expect(result.avatar).toEqual([203, 128, 82]);
+        const text = result.records.filter(record => record.color === '#ededed');
+        expect(text.map(record => record.text).join('').replace(/\s/g, '')).toBe(result.review.text.replace(/\s/g, ''));
+        const title = result.records.filter(record => record.color === '#ffffff' && record.top < result.authorTop);
+        expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
+        expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
+        expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
+        expect(text.every(record => /Arial/.test(record.font) && record.top > result.authorTop)).toBe(true);
+        for (const record of result.records) {
+            expect(record.x, record.text).toBeGreaterThanOrEqual(0);
+            expect(record.right, record.text).toBeLessThanOrEqual(result.width);
+            expect(record.top, record.text).toBeGreaterThanOrEqual(0);
+            expect(record.bottom, record.text).toBeLessThanOrEqual(result.height);
+        }
+        await writeFile(testInfo.outputPath(`reference-review-${format}.png`), Buffer.from(result.image.split(',')[1], 'base64'));
+    });
+}
+
+test('share sheet starts with the 9:16 download and preserves format selection', async ({ page }) => {
+    await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'Story' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('region', { name: 'Story share card preview' }).locator('img')).toBeVisible();
+    await page.getByRole('radio', { name: 'Square' }).click();
+    await expect(page.getByRole('radio', { name: 'Square' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('region', { name: 'Square share card preview' }).locator('img')).toBeVisible();
+});
+
+test('a broken profile photo falls back without blocking the PNG download', async ({ page }) => {
+    await page.route('**/share-qa/broken-avatar.png', route => route.fulfill({ contentType: 'image/png', body: 'invalid image' }));
+    const result = await page.evaluate(async () => {
+        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+        const blob = await createReviewShareImage({ format: 'story', url: location.origin, review: {
+            id: 'qa', movieId: 'qa', movieTitle: 'A film', moviePoster: '', userAvatar: '/share-qa/broken-avatar.png',
+            userId: 'qa', userDisplayName: 'Alex', userUsername: 'alex', rating: 4, text: 'Every frame earns its place.',
+            createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
+        } });
+        return { type: blob.type, size: blob.size };
+    });
+    expect(result.type).toBe('image/png');
+    expect(result.size).toBeGreaterThan(1000);
+});

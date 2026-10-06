@@ -21,7 +21,7 @@ for (const [name, svg] of Object.entries(art)) {
 
 const base = { id: 'qa', movieId: 'qa', movieTitle: 'Resident Evil', moviePoster: '', movieBackdrop: '/__review-share-qa/horror.svg', movieYear: 2002, rating: 3, userId: 'qa', userDisplayName: 'Alex Morgan', userUsername: 'alexmorgan', text: 'A relentless descent into the Hive. The atmosphere does more work than the scares, and that final image still lingers long after the credits.', createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [] };
 const fixtures = {
-    sample: { ...base, movieTitle: 'The Last Horizon', movieYear: 2026, movieBackdrop: '/__review-share-qa/horror.svg', moviePoster: '/__review-share-qa/poster.svg' },
+    sample: { ...base, movieTitle: 'The Last Horizon', movieYear: 2026, movieBackdrop: '/__review-share-qa/horror.svg', moviePoster: '/__review-share-qa/poster.svg', text: 'A great adventure with a remarkably human heart. The film builds its world with care, letting the smallest conversations carry as much weight as its grandest images. I admired how confidently it moves between wonder and tenderness without losing sight of the people at its centre. Every quiet pause feels earned, every burst of colour purposeful. The performances make even the most improbable moments feel honest, and the final scene gives everything that came before it a new meaning. This is the kind of story that stays with you long after the screen goes dark.' },
     tmdbBackdrop: { ...base, movieBackdrop: 'https://image.tmdb.org/t/p/original/l5KvxFVOru3Qyf3dl2asNw5g1MD.jpg', moviePoster: '' },
     tmdbPoster: { ...base, movieBackdrop: '', moviePoster: 'https://image.tmdb.org/t/p/w780/1UKNef590A0ZaMnxsscIcWuK1Em.jpg' },
     realPoster: { ...base, movieBackdrop: '', moviePoster: 'https://image.tmdb.org/t/p/w780/1UKNef590A0ZaMnxsscIcWuK1Em.jpg' },
@@ -39,9 +39,9 @@ const fixtures = {
 
 let browser;
 try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
     const page = await browser.newPage();
-    await page.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
+    await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded' });
     for (const [name, review] of Object.entries(fixtures)) {
         for (const format of ['landscape', 'square', 'story']) {
             const base64 = await page.evaluate(async ({ review, format }) => {
@@ -56,7 +56,7 @@ try {
                         const left = this.textAlign === 'right' || this.textAlign === 'end'
                             ? x - measuredWidth
                             : this.textAlign === 'center' ? x - measuredWidth / 2 : x;
-                        texts.push({ text, size, weight: this.font.split(' ')[0], left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
+                        texts.push({ text, size, color: this.fillStyle, weight: this.font.startsWith('bold ') ? '700' : this.font.match(/^(\d{3}) /)?.[1] || '400', left, right: left + measuredWidth, top: y - m.actualBoundingBoxAscent, bottom: y + m.actualBoundingBoxDescent, width: this.canvas.width, height: this.canvas.height });
                     }
                     return original.call(this, text, x, y, ...args);
                 };
@@ -67,13 +67,13 @@ try {
                     if (t.left < 0 || t.right > t.width || t.top < 0 || t.bottom > t.height) throw new Error('Clipped text: ' + t.text);
                     if (format === 'story' && (t.top < 60 || t.bottom > 1800)) throw new Error('Unsafe Story text: ' + t.text);
                 }
-                const quote = texts.filter(t => t.weight === '450');
+                const quote = texts.filter(t => t.weight === '400');
                 if (!quote.length) throw new Error('Review text missing');
                 const renderedReview = quote.map(t => t.text).join('').replace(/\s/g, '');
                 if (renderedReview !== review.text.replace(/\s/g, '')) throw new Error('Review wording changed or truncated');
                 if (texts.some(t => t.text.includes('FULL REVIEW') || t.text.includes('…'))) throw new Error('Unexpected truncation treatment');
-                const renderedTitle = texts.filter(t => t.weight === '800').map(t => t.text).join('').replace(/\s/g, '');
-                if (renderedTitle !== review.movieTitle.toUpperCase().replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
+                const renderedTitle = texts.filter(t => t.color === '#ffffff' && t.weight === '700' && t.top < (format === 'story' ? 520 : format === 'square' ? 400 : 210) && t.size > 15).map(t => t.text).join('').replace(/\s/g, '');
+                if (renderedTitle !== review.movieTitle.replace(/\s/g, '')) throw new Error('Movie title changed or truncated');
                 if (!texts.some(t => t.text.startsWith('@'))) throw new Error('Reviewer handle missing');
                 return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); });
             }, { review, format });

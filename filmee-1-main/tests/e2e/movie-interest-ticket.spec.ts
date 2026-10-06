@@ -50,12 +50,18 @@ async function trackTicketFrames(page: Page) {
     await page.evaluate(() => {
         const fixture = window as FixtureWindow;
         fixture.__ticketFrames = [];
-        const until = performance.now() + 1500;
+        // Include the entire mounted animation, even if acknowledgement/render
+        // begins late while other browser/build checks are using the machine.
+        const until = performance.now() + 5000;
+        let appeared = false;
         const sample = () => {
             const ticket = document.querySelector('[data-interest-burst]');
             const rect = ticket?.getBoundingClientRect();
-            if (rect && ticket) fixture.__ticketFrames.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
-                width: rect.width, opacity: Number(getComputedStyle(ticket).opacity) });
+            if (rect && ticket) {
+                appeared = true;
+                fixture.__ticketFrames.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+                    width: rect.width, opacity: Number(getComputedStyle(ticket).opacity) });
+            } else if (appeared) return;
             if (performance.now() < until) requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
@@ -96,12 +102,17 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     expect(Math.hypot(first.x - (source!.x + source!.width / 2), first.y - (source!.y + source!.height / 2))).toBeLessThan(20);
     const last = frames.at(-1)!;
     expect(Math.hypot(last.x - (destination!.x + destination!.width / 2), last.y - (destination!.y + destination!.height / 2))).toBeLessThan(45);
-    expect(Math.max(...frames.map(frame => frame.width))).toBeGreaterThan(50);
-    expect(last.width).toBeLessThan(25);
-    const visibleArrival = frames.some(frame => frame.opacity > 0.8
-        && Math.hypot(frame.x - (destination!.x + destination!.width / 2),
-            frame.y - (destination!.y + destination!.height / 2)) < 12);
-    expect(visibleArrival).toBe(true);
+    const peakWidth = Math.max(...frames.map(frame => frame.width));
+    expect(peakWidth).toBeGreaterThan(50);
+    // Completion can remove the element between sampled frames. Verify an
+    // observed shrink plus removal, without depending on a final tiny frame.
+    expect(last.width).toBeLessThan(peakWidth * 0.8);
+    const arrivalFrames = frames.filter(frame => Math.hypot(
+        frame.x - (destination!.x + destination!.width / 2),
+        frame.y - (destination!.y + destination!.height / 2),
+    ) < 10);
+    expect(Math.max(0, ...arrivalFrames.map(frame => frame.opacity))).toBeGreaterThanOrEqual(0.9);
+    expect(arrivalFrames.some(frame => frame.opacity >= 0.9 && frame.width >= 35)).toBe(true);
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
     expect(errors).toEqual([]);

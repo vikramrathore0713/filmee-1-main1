@@ -50,7 +50,7 @@ function isAppleMobileDevice() {
 }
 
 export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
-    const [format, setFormat] = useState<ReviewShareFormat>('square');
+    const [format, setFormat] = useState<ReviewShareFormat>('story');
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
