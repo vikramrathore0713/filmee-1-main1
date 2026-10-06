@@ -6,6 +6,7 @@ import { CloseIcon, PersonIcon, PosterIcon, SearchIcon } from "./CustomIcons";
 import { TMDB_IMAGE_BASE } from "../mockDb";
 import { User } from "../types";
 import { navigatePrimaryTab } from '../utils/primaryNavigation';
+import { openTitle } from '../utils/titleNavigation';
 
 interface GlassHeaderProps {
     searchQuery?: string;
@@ -87,7 +88,10 @@ export function GlassHeader({
 
     const handleMovieClick = (movie: any) => {
         const isTv = movie.media_type === "tv" || (movie.first_air_date && !movie.release_date);
-        navigate(`/${isTv ? "tv" : "movie"}/${movie.id}`);
+        openTitle(navigate, { id: String(movie.id), title: movie.title || movie.name,
+            poster: movie.poster_path ? `${TMDB_IMAGE_BASE}${movie.poster_path}` : '',
+            synopsis: movie.overview, release_date: isTv ? movie.first_air_date : movie.release_date,
+            media_type: isTv ? 'tv' : 'movie' });
         clearAllResults();
         if (isCollapsibleSearch) setIsSearchOpen(false);
     };

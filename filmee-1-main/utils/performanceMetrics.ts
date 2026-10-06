@@ -8,7 +8,7 @@ let reported = false;
 type AnalyticsParams = Record<string, string | number | boolean>;
 
 const sendEvent = async (name: string, params: AnalyticsParams) => {
-    if (!import.meta.env.PROD) return;
+    if (!import.meta.env.PROD || navigator.onLine === false) return;
     try {
         const analytics = await loadAnalytics();
         if (!analytics) return;

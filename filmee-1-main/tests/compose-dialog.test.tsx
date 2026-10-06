@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposeDialog } from "../components/ComposeDialog";
@@ -378,8 +378,10 @@ describe("ComposeDialog", () => {
     await user.type(screen.getByRole("textbox", { name: "Review text" }), "A landmark action film.");
     const form = screen.getByRole("button", { name: "Post review" }).closest("form");
     expect(form).not.toBeNull();
-    fireEvent.submit(form!);
-    fireEvent.submit(form!);
+    act(() => {
+      fireEvent.submit(form!);
+      fireEvent.submit(form!);
+    });
 
     await waitFor(() => expect(addReviewMock).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "Posting review" })).toBeDisabled();
@@ -404,5 +406,34 @@ describe("ComposeDialog", () => {
     expect(screen.queryByText("Filmee Dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Share with film lovers")).not.toBeInTheDocument();
     expect(screen.queryByText("Edit your post")).not.toBeInTheDocument();
+  });
+
+  it("blocks simultaneous dialog submits and preserves the writing for a failed-submit retry", async () => {
+    const user = userEvent.setup();
+    let rejectSubmit!: (error: Error) => void;
+    const onSubmit = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectSubmit = reject; }))
+      .mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(<ComposeDialog isOpen onClose={onClose} onSubmit={onSubmit} />);
+    await chooseDialog(user);
+    const textbox = screen.getByRole('textbox', { name: 'Post text' });
+    const writing = 'The opening stays with me.\n\nSo does the ending.';
+    fireEvent.change(textbox, { target: { value: writing } });
+    const form = textbox.closest('form')!;
+
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Posting dialog' })).toBeDisabled();
+
+    await act(async () => { rejectSubmit(new Error('Temporary connection failure')); });
+    expect(textbox).toHaveValue(writing);
+    expect(screen.getByRole('alert')).toHaveTextContent('Please try again');
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onSubmit.mock.calls[1][0]).toBe(writing);
   });
 });

@@ -2,6 +2,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../src/firebase';
 import type { User } from '../types';
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 
 type UserCallback = (user: User | null) => void;
 
@@ -15,19 +16,19 @@ let resolvedUser: User | null = null;
 
 function readCachedUser(): User | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = readLocalStorage(CACHE_KEY);
     if (!raw) return null;
     const cached = JSON.parse(raw) as User;
     return cached?.id ? cached : null;
   } catch {
-    localStorage.removeItem(CACHE_KEY);
+    removeLocalStorage(CACHE_KEY);
     return null;
   }
 }
 
 function persistUser(user: User | null) {
-  if (user) localStorage.setItem(CACHE_KEY, JSON.stringify(user));
-  else localStorage.removeItem(CACHE_KEY);
+  if (user) writeLocalStorage(CACHE_KEY, JSON.stringify(user));
+  else removeLocalStorage(CACHE_KEY);
 }
 
 async function loadProfile(

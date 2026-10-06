@@ -8,6 +8,7 @@ import { ThemeProvider } from '../../../components/ThemeContext';
 import { Layout } from '../../../components/Layout';
 import { ReviewRouteStack } from '../../../components/ReviewRouteStack';
 import Home from '../../../pages/Home';
+import Compose from '../../../pages/Compose';
 import { installVisualViewportCssVariableSync } from '../../../utils/visualViewport';
 import '../../../src/index.css';
 
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <React.StrictMode><AuthProvider><NetworkProvider><ThemeProvider><PwaProvider>
         <BrowserRouter><ReviewRouteStack>{location => <Routes location={location}><Route element={<Layout />}>
             <Route path="/home" element={<Home />} />
+            <Route path="/compose" element={<Compose />} />
         </Route></Routes>}</ReviewRouteStack></BrowserRouter>
     </PwaProvider></ThemeProvider></NetworkProvider></AuthProvider></React.StrictMode>,
 );

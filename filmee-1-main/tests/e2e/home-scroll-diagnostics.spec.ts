@@ -171,7 +171,7 @@ test('browser Back after real sign-in keeps the Home shell and reading position'
     await expect(post.getByRole('button', { name: 'Show less', exact: true })).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('repeated browser Back from a full-screen review cannot remount Home through old sign-in history', async ({ page }) => {
+test('repeated browser Back from a full-screen review cannot remount Home through old sign-in history', async ({ page, isMobile }) => {
     await signIn(page);
     const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
     await post.getByRole('button', { name: 'Show more', exact: true }).click();
@@ -186,7 +186,8 @@ test('repeated browser Back from a full-screen review cannot remount Home throug
         win.__historyBootId = win.__FILMEE_SCROLL_DEBUG__.bootId;
     });
     await page.waitForTimeout(350);
-    await page.touchscreen.tap(120, 400);
+    if (isMobile) await page.touchscreen.tap(120, 400);
+    else await page.mouse.click(120, 400);
     await expect(page.locator('[data-review-route-layer]')).toHaveAttribute('data-phase', 'open');
     await page.evaluate(() => (window as any).__FILMEE_SCROLL_DEBUG__.mark('before repeated browser Back from review'));
     // A second browser traversal while the review is closing exercises old
@@ -379,7 +380,7 @@ for (const standalone of [false, true]) {
     });
 }
 
-test('FILMEE Back and browser Back retain the same document and expanded feed', async ({ page }) => {
+test('FILMEE Back and browser Back retain the same document and expanded feed', async ({ page, isMobile }) => {
     await loadApp(page, false);
     await observeReviewReturns(page);
     const post = page.getByRole('article').filter({ hasText: 'Review number 4' });
@@ -388,7 +389,8 @@ test('FILMEE Back and browser Back retain the same document and expanded feed', 
     const documentToken = await page.evaluate(() => (window as any).__reviewReturnChecks.documentToken);
     for (const mode of ['appBack', 'browserBack'] as const) {
         const before = await page.evaluate(() => (window as any).__reviewReturnChecks);
-        await page.touchscreen.tap(120, 400);
+        if (isMobile) await page.touchscreen.tap(120, 400);
+        else await page.mouse.click(120, 400);
         const layer = page.locator('[data-review-route-layer]');
         await expect(layer).toHaveAttribute('data-phase', 'open');
         if (mode === 'appBack') await layer.getByRole('button', { name: 'Go back', exact: true }).click();

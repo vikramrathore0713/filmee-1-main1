@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
+import { openReviewTitle } from '../utils/titleNavigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
@@ -74,13 +75,25 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [expandedThreadIds, setExpandedThreadIds] = useState<Set<string>>(() => new Set());
+    const contentGenerationRef = useRef(0);
+    const commentsRequestRef = useRef(0);
+    const loadedReviewIdRef = useRef<string | null>(null);
     useScrollDiagnosticState('ReviewDetail', () => ({ reviewId: localReview?.id, isOpen, presentation, loading, commentsError,
         comments: comments.length, isSpoilerRevealed, isShareOpen, isLikePending, isRepostPending,
         repliesExpanded: [...expandedThreadIds].join('|'), conversationOpen: Boolean(conversationTarget),
         backdropFailed, posterFailed, reviewPropId: review?.id }));
 
     useEffect(() => {
+        ++contentGenerationRef.current;
         if (isOpen && review) {
+            const reviewId = getCanonicalReviewId(review);
+            if (loadedReviewIdRef.current !== reviewId) {
+                setComments([]);
+                setReviewAuthorReviewCount(0);
+                setCommentReviewCounts({});
+                setCommentUserBadges({});
+            }
+            loadedReviewIdRef.current = reviewId;
             setLocalReview(review);
             setIsSpoilerRevealed(!review.isSpoiler || wasSpoilerRevealed(getCanonicalReviewId(review)));
             likePendingRef.current = false;
@@ -101,6 +114,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                 setIsRetweeted(review.repostedBy?.includes(currentUserId) || false);
             }
         } else {
+            loadedReviewIdRef.current = null;
             setComments([]);
             setReviewAuthorReviewCount(0);
             setCommentReviewCounts({});
@@ -119,27 +133,36 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setCommentsError(false);
             setExpandedThreadIds(new Set());
         }
+        return () => {
+            ++contentGenerationRef.current;
+            ++commentsRequestRef.current;
+        };
     }, [isOpen, review]);
 
     const loadAuthorReviewCount = async (username: string) => {
         if (!username) return;
+        const generation = contentGenerationRef.current;
         try {
             const stats = await mockDb.getUserStats(username);
-            setReviewAuthorReviewCount(stats.reviewsCount || 0);
+            if (generation === contentGenerationRef.current) setReviewAuthorReviewCount(stats.reviewsCount || 0);
         } catch (e) {
             console.error('Failed to load author review count', e);
         }
     };
 
     const loadComments = async (id: string) => {
+        const generation = contentGenerationRef.current;
+        const request = ++commentsRequestRef.current;
+        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
         setLoading(true);
         setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
+            if (!isCurrent()) return;
             setComments(c);
 
             // Update local review comment count to match actual comments
-            setLocalReview(prev => prev ? { ...prev, comments: c.length } : null);
+            setLocalReview(prev => prev && getCanonicalReviewId(prev) === id ? { ...prev, comments: c.length } : prev);
 
             // Show comments immediately, then load badges in background
             setLoading(false);
@@ -152,6 +175,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                 uniqueUsernames.map(async (username) => {
                     try {
                         const stats = await mockDb.getUserStats(username);
+                        if (!isCurrent()) return;
                         counts[username] = stats.reviewsCount || 0;
                         // Fetch user profile to get their verification badge
                         const user = await mockDb.getUserByUsername(username);
@@ -161,9 +185,11 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                     }
                 })
             );
+            if (!isCurrent()) return;
             setCommentReviewCounts(counts);
             setCommentUserBadges(badges);
         } catch (e) {
+            if (!isCurrent()) return;
             console.error("Failed to load comments", e);
             setCommentsError(true);
             setLoading(false);
@@ -415,7 +441,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                             aria-label={`Open ${localReview.movieTitle} from poster`}
                                             className="pressable relative z-10 aspect-[2/3] w-full self-start overflow-hidden rounded-lg border border-border/80 bg-muted shadow-[0_16px_34px_rgba(0,0,0,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
                                             data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
-                                            onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                            onClick={() => openReviewTitle(navigate, localReview)}
                                         >
                                             {heroArtwork ? (
                                                 <motion.img
@@ -446,7 +472,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     aria-label={`View ${localReview.movieTitle} details`}
                                                     className="pressable line-clamp-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
                                                     data-detail-path={`/${localReview.mediaType || 'movie'}/${localReview.movieId}`}
-                                                    onClick={() => navigate(`/${localReview.mediaType || 'movie'}/${localReview.movieId}`)}
+                                                    onClick={() => openReviewTitle(navigate, localReview)}
                                                 >
                                                     {localReview.movieTitle}
                                                 </button>

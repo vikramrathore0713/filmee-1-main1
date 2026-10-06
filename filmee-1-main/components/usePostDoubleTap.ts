@@ -8,25 +8,26 @@ const SCROLL_THRESHOLD = 10;
 export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) => void) {
     const pending = useRef<{ timer: number; x: number; y: number; scrollX: number; scrollY: number; onSingleTap: () => void } | null>(null);
     const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+    const stopWatchingScroll = useRef<(() => void) | null>(null);
 
     const cancelPendingTap = () => {
         if (pending.current) window.clearTimeout(pending.current.timer);
         pending.current = null;
+        stopWatchingScroll.current?.();
+        stopWatchingScroll.current = null;
     };
 
-    useEffect(() => {
-        // A first tap followed by scrolling must not open a post mid-scroll.
-        // Ignore a queued scroll event if its movement finished before the tap.
+    useEffect(() => cancelPendingTap, []);
+
+    const watchPendingScroll = () => {
+        // Only the tapped card needs scroll cancellation; idle cards do no work.
         const onScroll = () => {
             const current = pending.current;
             if (current && (window.scrollX !== current.scrollX || window.scrollY !== current.scrollY)) cancelPendingTap();
         };
         window.addEventListener('scroll', onScroll, true);
-        return () => {
-            window.removeEventListener('scroll', onScroll, true);
-            cancelPendingTap();
-        };
-    }, []);
+        stopWatchingScroll.current = () => window.removeEventListener('scroll', onScroll, true);
+    };
 
     // The second pointer-down happens before its click. Extend the first tap
     // at that moment so its navigation cannot fire while the finger is still
@@ -47,7 +48,7 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
         window.clearTimeout(current.timer);
         current.timer = window.setTimeout(() => {
             if (pending.current !== current) return;
-            pending.current = null;
+            cancelPendingTap();
             current.onSingleTap();
         }, DOUBLE_TAP_WINDOW);
     };
@@ -85,6 +86,7 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
         }
 
         cancelPendingTap();
+        watchPendingScroll();
         pending.current = {
             x: event.clientX,
             y: event.clientY,
@@ -92,7 +94,7 @@ export function usePostDoubleTap(onDoubleTap: (event: MouseEvent<HTMLElement>) =
             scrollY: window.scrollY,
             onSingleTap,
             timer: window.setTimeout(() => {
-                pending.current = null;
+                cancelPendingTap();
                 onSingleTap();
             }, DOUBLE_TAP_WINDOW),
         };

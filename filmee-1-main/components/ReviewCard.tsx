@@ -6,6 +6,7 @@ import { mockDb } from '../mockDb';
 import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { GlassFeedCard } from './GlassFeedCard';
+import { openReviewTitle } from '../utils/titleNavigation';
 
 interface ReviewCardProps {
     key?: React.Key;
@@ -86,7 +87,7 @@ export function ReviewCard({
             onEdit={onEdit}
             onDelete={onDelete}
             onUserClick={() => navigate(`/profile/${review.userUsername}`)}
-            onMovieClick={() => navigate(`/${review.mediaType || 'movie'}/${review.movieId}`)}
+            onMovieClick={() => openReviewTitle(navigate, review)}
         />
     );
 }

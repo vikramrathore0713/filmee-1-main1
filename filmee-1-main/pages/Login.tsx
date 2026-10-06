@@ -1,5 +1,5 @@
 import { navigateBackOrHome } from '../utils/navigation';
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Button, Input } from "../components/ui";
 import { Logo } from "../components/Logo";
@@ -26,6 +26,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const requestPendingRef = useRef(false);
   const [artworkUrl, setArtworkUrl] = useState("");
 
   const handleReturnToLanding = () => {
@@ -53,6 +54,8 @@ export default function Login() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (requestPendingRef.current) return;
+    requestPendingRef.current = true;
     setError("");
     setIsLoading(true);
 
@@ -61,12 +64,14 @@ export default function Login() {
 
     if (!sanitizedIdentifier) {
       setError("Please enter your email or username");
+      requestPendingRef.current = false;
       setIsLoading(false);
       return;
     }
 
     if (!password) {
       setError("Please enter your password");
+      requestPendingRef.current = false;
       setIsLoading(false);
       return;
     }
@@ -82,12 +87,15 @@ export default function Login() {
     } catch (err: any) {
       setError(getUserFacingError(err, "We could not sign you in. Please try again."));
     } finally {
+      requestPendingRef.current = false;
       setIsLoading(false);
     }
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (requestPendingRef.current) return;
+    requestPendingRef.current = true;
     setError("");
     setResetMessage("");
     setIsLoading(true);
@@ -96,6 +104,7 @@ export default function Login() {
 
     if (!sanitizedEmail) {
       setError("Please enter your email");
+      requestPendingRef.current = false;
       setIsLoading(false);
       return;
     }
@@ -106,6 +115,7 @@ export default function Login() {
     } catch (err: any) {
       setError(getUserFacingError(err, "We could not send the reset email. Please try again."));
     } finally {
+      requestPendingRef.current = false;
       setIsLoading(false);
     }
   };

@@ -47,6 +47,7 @@ import {
 } from "./utils/profileStats";
 import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
 import { isFutureCalendarDate } from "./utils/dateUtils";
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -223,7 +224,7 @@ class FirebaseStorage {
 
     constructor() {
         // Initialize from local storage if available (Instant load)
-        const cached = localStorage.getItem('cachedUser');
+        const cached = readLocalStorage('cachedUser');
         if (cached) {
             try {
                 this.currentUser = JSON.parse(cached);
@@ -246,7 +247,7 @@ class FirebaseStorage {
                 // Firebase emits this after restoring local auth state, so null is a
                 // definitive signed-out session rather than a connectivity signal.
                 this.currentUser = null;
-                localStorage.removeItem('cachedUser');
+                removeLocalStorage('cachedUser');
                 this.notifyListeners();
             }
         });
@@ -284,7 +285,7 @@ class FirebaseStorage {
                 if (userData.isSuspended) {
                     console.warn("User is suspended:", uid);
                     this.currentUser = null;
-                    localStorage.removeItem('cachedUser');
+                    removeLocalStorage('cachedUser');
                     this.notifyListeners();
                     return null;
                 }
@@ -294,7 +295,7 @@ class FirebaseStorage {
                     id: uid,
                     isAdmin: isAdmin
                 };
-                localStorage.setItem('cachedUser', JSON.stringify(this.currentUser));
+                writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
                 this.notifyListeners();
                 return this.currentUser;
             }
@@ -350,7 +351,7 @@ class FirebaseStorage {
 
         await setDoc(doc(db, "users", uid), newUser);
         this.currentUser = newUser;
-        localStorage.setItem('cachedUser', JSON.stringify(newUser));
+        writeLocalStorage('cachedUser', JSON.stringify(newUser));
         this.notifyListeners();
         authSessionService.publishAuthenticatedProfile(newUser);
         return newUser;
@@ -360,7 +361,7 @@ class FirebaseStorage {
         const userId = this.currentUser?.id || auth.currentUser?.uid || null;
         await signOut(auth);
         this.currentUser = null;
-        localStorage.removeItem('cachedUser');
+        removeLocalStorage('cachedUser');
         // Clear home feed cache so new users don't see stale data
         const { homeFeedStore } = await import('./utils/homeFeedStore');
         const { draftStore } = await import('./utils/draftStore');
@@ -399,7 +400,7 @@ class FirebaseStorage {
         if (this.currentUser?.id === id) {
             this.currentUser = { ...this.currentUser, ...updates };
             updatedTargetUser = this.currentUser;
-            localStorage.setItem('cachedUser', JSON.stringify(this.currentUser));
+            writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
             this.notifyListeners();
             authSessionService.publishAuthenticatedProfile(this.currentUser);
         } else {
@@ -409,7 +410,7 @@ class FirebaseStorage {
 
             if (auth.currentUser.uid === id) {
                 this.currentUser = updatedTargetUser;
-                localStorage.setItem('cachedUser', JSON.stringify(updatedTargetUser));
+                writeLocalStorage('cachedUser', JSON.stringify(updatedTargetUser));
                 this.notifyListeners();
                 authSessionService.publishAuthenticatedProfile(updatedTargetUser);
             }
@@ -788,7 +789,7 @@ class FirebaseStorage {
         await user.delete();
 
         this.currentUser = null;
-        localStorage.removeItem('cachedUser');
+        removeLocalStorage('cachedUser');
         const { homeFeedStore } = await import('./utils/homeFeedStore');
         const { draftStore } = await import('./utils/draftStore');
         await homeFeedStore.clearCache(userId);
