@@ -23,22 +23,30 @@ let deleted = false;
 const filler = Array.from({length:params.has('paged') ? 30 : params.has('scrolled') ? 12 : 0}, (_, index) => ({ ...sentinel, userId:'filler-' + index, username:'filler' + index, userUsername:'filler' + index,
  id:'filler-' + index, text:'Older community post ' + index, createdAt:'2026-10-03T00:' + String(59-index).padStart(2,'0') + ':00.000Z' }));
 const profilePosts = () => [sentinel, ...(own && !deleted ? [post] : []), ...(!legacy && !deleted && wrapper ? [wrapper] : [])].map(clone);
+const staleProfilePosts = profilePosts();
+window.__publishStaleActivity = () => {
+ dialogListeners.forEach(cb => cb(type === 'dialog' ? staleProfilePosts : []));
+ reviewListeners.forEach(cb => cb(type === 'review' ? staleProfilePosts : []));
+};
 const legacyPosts = () => legacy && !deleted && wrapper ? [clone(wrapper)] : [];
 const feedPosts = () => [...filler, sentinel, ...(!deleted && !params.has('sole') ? [post] : []), ...(!deleted && wrapper ? [wrapper] : [])].map(clone);
 const livePosts = () => params.has('paged') ? feedPosts().slice(0,30) : feedPosts();
 const feedWindow = () => ({ cursor:livePosts().at(-1) ?? null, hasMore:params.has('paged') });
 const emit = () => {
- dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
- reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
- legacyDialogListeners.forEach(cb => cb(type === 'dialog' ? legacyPosts() : []));
- legacyReviewListeners.forEach(cb => cb(type === 'review' ? legacyPosts() : []));
+ if (!params.has('lagActivity')) {
+  dialogListeners.forEach(cb => cb(type === 'dialog' ? profilePosts() : []));
+  reviewListeners.forEach(cb => cb(type === 'review' ? profilePosts() : []));
+  legacyDialogListeners.forEach(cb => cb(type === 'dialog' ? legacyPosts() : []));
+  legacyReviewListeners.forEach(cb => cb(type === 'review' ? legacyPosts() : []));
+ }
  feedDialogListeners.forEach(cb => cb(type === 'dialog' ? livePosts() : [], type === 'dialog' ? feedWindow() : {cursor:null,hasMore:false}));
  feedReviewListeners.forEach(cb => cb(type === 'review' ? livePosts() : [], type === 'review' ? feedWindow() : {cursor:null,hasMore:false}));
 };
 const toggle = async (id, enabled) => {
  window.__repostWrites = (window.__repostWrites || 0) + 1;
+ await new Promise(resolve => setTimeout(resolve, params.has('slowProfile') ? 2000 : params.has('slow') ? 450 : 40));
  if (window.__failUndo) { window.__failUndo = false; throw new Error('offline'); }
- await new Promise(resolve => setTimeout(resolve, params.has('slow') ? 450 : 40));
+ window.__repostCompleted = (window.__repostCompleted || 0) + 1;
  post.repostedBy = enabled ? ['member'] : []; post.reposts = enabled ? 1 : 0;
  const changedAt = new Date().toISOString();
  wrapper = enabled ? { ...post, userId:'member', originalAuthorId:post.userId, id:'original_member', isRetweet:true, originalId:'original', retweetedByUserId:'member',
@@ -111,6 +119,36 @@ for (const type of ['dialog', 'review']) for (const own of [false, true]) {
 }
 
 for (const type of ['dialog', 'review']) {
+    for (const own of [false, true]) {
+        test(`${type} own=${own}: Profile Undo hides its copy before the write finishes`, async ({ page }) => {
+            await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=${own}&slowProfile=1&lagActivity=1`);
+            const cards = page.getByRole('article');
+            const target = cards.filter({ hasText: 'Target post' });
+            await expect(target).toHaveCount(own ? 2 : 1);
+            await undo(target.last());
+            await expect(target).toHaveCount(own ? 1 : 0, { timeout: 800 });
+            expect(await page.evaluate(() => (window as any).__repostCompleted || 0)).toBe(0);
+            await expect.poll(() => page.evaluate(() => (window as any).__repostCompleted || 0)).toBe(1);
+            await page.evaluate(() => (window as any).__publishStaleActivity());
+            await expect(target).toHaveCount(own ? 1 : 0);
+        });
+    }
+
+    test(`${type}: Home Undo clears retained Activity before its subscription catches up`, async ({ page }) => {
+        await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&own=false&lagActivity=1`);
+        const cards = page.getByRole('article');
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(1);
+        await page.getByRole('button', { name: 'Go to feed', exact: true }).click();
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', '/home');
+        const target = cards.filter({ hasText: 'Target post' });
+        await undo(target);
+        await expect(target.getByRole('button', { name: 'Repost. 0 reposts' })).toBeEnabled();
+        await page.getByRole('button', { name: 'Go to profile', exact: true }).click();
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(0, { timeout: 1_000 });
+        await page.evaluate(() => (window as any).__publishStaleActivity());
+        await expect(cards.filter({ hasText: 'Target post' })).toHaveCount(0);
+    });
+
     test(`${type}: older author-owned repost appears in Activity and disappears after Undo`, async ({ page }) => {
         await page.goto(`/tests/e2e/fixtures/profile-reposts.html?type=${type}&legacy=1`);
         const cards = page.getByRole('article');
@@ -189,13 +227,14 @@ for (const type of ['dialog', 'review']) {
 }
 
 test('failed profile Undo keeps its activity and retries successfully', async ({ page }) => {
-    await page.goto('/tests/e2e/fixtures/profile-reposts.html?type=dialog&own=false');
+    await page.goto('/tests/e2e/fixtures/profile-reposts.html?type=dialog&own=false&slowProfile=1');
     const cards = page.getByRole('article');
     await expect(cards).toHaveCount(2);
     await page.evaluate(() => { (window as any).__failUndo = true; });
     const target = cards.filter({ hasText: 'Target post' });
     await undo(target);
-    await expect(target.getByRole('alert')).toContainText("Couldn't update repost");
+    await expect(target).toHaveCount(0, { timeout: 800 });
+    await expect(page.getByRole('alert')).toContainText("Couldn't update repost");
     await expect(cards).toHaveCount(2);
     await undo(target);
     await expect(cards).toHaveCount(1);
