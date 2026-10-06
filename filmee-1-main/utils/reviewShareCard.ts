@@ -2,9 +2,9 @@ import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
-import { drawReviewShareLayout, getReviewSharePageCount } from './reviewShareLayout';
+import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 
-export type ReviewShareFormat = 'square' | 'story' | 'landscape';
+export type ReviewShareFormat = 'square' | 'story';
 export type ReviewShareTheme = 'dark' | 'light';
 
 export function getReviewShareTheme(): ReviewShareTheme {
@@ -19,7 +19,6 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
 }> = {
     square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
-    landscape: { label: 'Wide', detail: '16:9', width: 1600, height: 900 },
 };
 
 type LoadedImage = { image: HTMLImageElement; release: () => void };
@@ -88,14 +87,13 @@ export function chooseReviewShareArtworkSources(
 ): ReviewShareArtworkByFormat {
     const backdrops = uniqueSources(review.movieBackdrop, rankImages(images.backdrops || [], 'backdrop'), 'w1280');
     const posters = uniqueSources(review.moviePoster, rankImages(images.posters || [], 'poster'), 'w780');
-    const wideBackdrop = backdrops[0];
-    const squareBackdrop = backdrops.find((source) => (tmdbFilePath(source) || source) !== (tmdbFilePath(wideBackdrop) || wideBackdrop)) || wideBackdrop;
-    const storyPoster = posters[0];
+    const primaryBackdrop = backdrops[0];
+    const squareBackdrop = backdrops[1] || primaryBackdrop;
+    const primaryPoster = posters[0];
 
     return {
-        landscape: { backdrop: wideBackdrop, poster: posters[0] },
         square: { backdrop: squareBackdrop, poster: posters[1] || posters[0] },
-        story: { backdrop: backdrops[2] || squareBackdrop, poster: storyPoster },
+        story: { backdrop: primaryBackdrop, poster: primaryPoster },
     };
 }
 
@@ -196,21 +194,43 @@ async function loadFirstImage(sources: Array<string | undefined>, options: Image
     return null;
 }
 
-async function renderReviewShareImages({
+async function loadShareFonts() {
+    await Promise.all([
+        document.fonts?.load?.('450 42px Manrope'),
+        document.fonts?.load?.('750 28px Manrope'),
+        document.fonts?.load?.('800 58px Manrope'),
+        document.fonts?.load?.('900 25px Manrope'),
+        document.fonts?.ready,
+    ].filter(Boolean));
+}
+
+/** Selects the smallest readable canvas using the exact layout and loaded FILMEE font. */
+export async function getAutomaticReviewShareFormat(review: Review): Promise<ReviewShareFormat> {
+    await loadShareFonts();
+    const wordCount = review.text.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount > 65) return 'story';
+    const canvas = document.createElement('canvas');
+    canvas.width = REVIEW_SHARE_FORMATS.square.width;
+    canvas.height = REVIEW_SHARE_FORMATS.square.height;
+    const context = canvas.getContext('2d');
+    if (!context) return 'story';
+    const verdictLabel = review.ratingMode === 'stars' ? '' : getReviewVerdictOption(review.rating)?.label || '';
+    return reviewFitsShareFormat(context, review, 'square', verdictLabel) ? 'square' : 'story';
+}
+
+async function renderReviewShareImage({
     review,
     format,
     url,
     artwork,
     theme = getReviewShareTheme(),
-    allPages = false,
 }: {
     review: Review;
     format: ReviewShareFormat;
     url: string;
     artwork?: ReviewShareArtworkSource;
     theme?: ReviewShareTheme;
-    allPages?: boolean;
-}): Promise<Blob[]> {
+}): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
     canvas.width = dimensions.width;
@@ -218,14 +238,7 @@ async function renderReviewShareImages({
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Image creation is unavailable on this device.');
 
-    await Promise.all([
-        document.fonts?.load?.('450 54px Manrope'),
-        document.fonts?.load?.('800 42px Manrope'),
-        document.fonts?.load?.('600 28px Manrope'),
-        document.fonts?.load?.('700 28px Manrope'),
-        document.fonts?.load?.('900 20px Manrope'),
-        document.fonts?.ready,
-    ].filter(Boolean));
+    await loadShareFonts();
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
@@ -238,19 +251,14 @@ async function renderReviewShareImages({
     void url;
 
     try {
-        const count = allPages ? getReviewSharePageCount(context, review, format, verdictLabel) : 1;
-        const blobs: Blob[] = [];
-        for (let page = 0; page < count; page++) {
-            drawReviewShareLayout(context, review, format, accent, verdictLabel, {
-                poster: posterAsset?.image || null,
-                avatar: avatarAsset?.image || null,
-                mark: markAsset?.image || null,
-            }, theme, page);
-            blobs.push(await new Promise<Blob>((resolve, reject) => {
-                canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
-            }));
-        }
-        return blobs;
+        drawReviewShareLayout(context, review, format, accent, verdictLabel, {
+            poster: posterAsset?.image || null,
+            avatar: avatarAsset?.image || null,
+            mark: markAsset?.image || null,
+        }, theme);
+        return await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
+        });
     } finally {
         posterAsset?.release();
         avatarAsset?.release();
@@ -258,16 +266,10 @@ async function renderReviewShareImages({
     }
 }
 
-type ReviewShareImageOptions = Omit<Parameters<typeof renderReviewShareImages>[0], 'allPages'>;
+type ReviewShareImageOptions = Parameters<typeof renderReviewShareImage>[0];
 
-/** Single-page exports remain available to callers that only need the first image. */
 export async function createReviewShareImage(options: ReviewShareImageOptions): Promise<Blob> {
-    return (await renderReviewShareImages(options))[0];
-}
-
-/** Full wide reviews are paginated at a readable size; other formats remain one image. */
-export function createReviewShareImages(options: ReviewShareImageOptions): Promise<Blob[]> {
-    return renderReviewShareImages({ ...options, allPages: true });
+    return renderReviewShareImage(options);
 }
 
 export function reviewShareFileName(review: Review, format: ReviewShareFormat, page?: number) {

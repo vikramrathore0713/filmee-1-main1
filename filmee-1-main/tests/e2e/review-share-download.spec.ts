@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
 });
 
-for (const format of ['story', 'square', 'landscape'] as const) {
+for (const format of ['story', 'square'] as const) {
     test(`${format} PNG has the poster header, native verdict, actual avatar and complete review`, async ({ page }, testInfo) => {
         const result = await page.evaluate(async format => {
             const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
@@ -57,12 +57,11 @@ for (const format of ['story', 'square', 'landscape'] as const) {
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
                     verdictRail: pixel(verdictText[0].x - 14, verdictCenter),
-                    verdictRight: pixel(records.find(record => record.font.startsWith('450 ') && !record.text.startsWith('Movie'))!.x - 10 * width / 1080, records.find(record => record.font.startsWith('450 ') && !record.text.startsWith('Movie'))!.bottom),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
         }, format);
-        expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : format === 'square' ? [1080, 1080] : [1600, 900]);
+        expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : [1080, 1080]);
         expect(result.background).toEqual([9, 9, 11]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
@@ -74,7 +73,6 @@ for (const format of ['story', 'square', 'landscape'] as const) {
         expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
         expect(result.verdictText.every(record => record.color === '#f3efe8')).toBe(true);
         expect(result.verdictRail).toEqual([34, 211, 238]);
-        expect(result.verdictRight).toEqual([17, 16, 20]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
         expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
@@ -88,13 +86,42 @@ for (const format of ['story', 'square', 'landscape'] as const) {
     });
 }
 
-test('share sheet starts with the 9:16 download and preserves format selection', async ({ page }) => {
+test('light mode export uses FILMEE light surfaces and readable native ink', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
+        const colors: { text: string; color: string }[] = [];
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
+            colors.push({ text, color: String(this.fillStyle) });
+            return original.call(this, text, x, y, ...args);
+        };
+        let blob: Blob;
+        try {
+            blob = await createReviewShareImage({ format: 'square', theme: 'light', url: location.origin, review: {
+                id: 'light', movieId: 'light', movieTitle: 'A Film', moviePoster: '', movieYear: 2026,
+                userId: 'qa', userDisplayName: 'Alex', userUsername: 'alex', rating: 3,
+                text: 'A warm, memorable film with a beautiful ending.', createdAt: '', likes: 0,
+                likedBy: [], comments: 0, reposts: 0, repostedBy: [],
+            } });
+        } finally { CanvasRenderingContext2D.prototype.fillText = original; }
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!; context.drawImage(bitmap, 0, 0); bitmap.close();
+        return { background: [...context.getImageData(1, 1, 1, 1).data].slice(0, 3), colors };
+    });
+    expect(result.background).toEqual([255, 255, 255]);
+    expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#1b1920')).toBe(true);
+    expect(result.colors.map(record => record.text).join('')).toContain('FILMEE');
+});
+
+test('share sheet automatically starts with the smallest fitting format and preserves manual selection', async ({ page }) => {
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-    await expect(page.getByRole('radio', { name: 'Story' })).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('region', { name: 'Story share card preview' }).locator('img')).toBeVisible();
-    await page.getByRole('radio', { name: 'Square' }).click();
     await expect(page.getByRole('radio', { name: 'Square' })).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByRole('region', { name: 'Square share card preview' }).locator('img')).toBeVisible();
+    await expect(page.getByText('Square was selected from the rendered review length.')).toBeVisible();
+    await page.getByRole('radio', { name: 'Story' }).click();
+    await expect(page.getByRole('radio', { name: 'Story' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('region', { name: 'Story share card preview' }).locator('img')).toBeVisible();
 });
 
 test('a broken profile photo falls back without blocking the PNG download', async ({ page }) => {
