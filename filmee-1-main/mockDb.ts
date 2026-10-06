@@ -871,6 +871,39 @@ class FirebaseStorage {
         return hydrateRepostCopies(mergeUniquePosts(posts).slice(0, safeLimit));
     }
 
+    subscribeToUserDialogs(
+        userId: string,
+        username: string,
+        callback: (dialogs: Dialog[]) => void,
+        onError?: (error: Error) => void,
+    ): Unsubscribe {
+        // Keep the same bounded UID/legacy-username scopes as getUserDialogs,
+        // but keep retained profile activity current when a repost is undone
+        // from Home, a detail dialog, or another page.
+        const queries = [where('userId', '==', userId), where('username', '==', username)]
+            .map(scope => query(collection(db, 'dialogs'), scope, orderBy('createdAt', 'desc'), firestoreLimit(30)));
+        const postsByScope: Array<Dialog[] | null> = [null, null];
+        let active = true;
+        let failed = false;
+        const unsubscribes = queries.map((feedQuery, index) => onSnapshot(feedQuery, snapshot => {
+            if (!active || failed) return;
+            postsByScope[index] = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Dialog));
+            if (postsByScope.some(posts => posts === null)) return;
+            const posts = postsByScope.flatMap(posts => posts ?? []).filter(post => post.isRetweet
+                ? post.retweetedByUserId === userId || (!post.retweetedByUserId && post.retweetedByUsername === username)
+                : post.userId === userId || (!post.userId && post.username === username));
+            callback(hydrateRepostCopies(mergeUniquePosts(posts).slice(0, 30)));
+        }, error => {
+            if (!active) return;
+            failed = true;
+            onError?.(error);
+        }));
+        return () => {
+            active = false;
+            unsubscribes.forEach(unsubscribe => unsubscribe());
+        };
+    }
+
     subscribeToDialogs(callback: (dialogs: Dialog[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {
         const q = query(
             collection(db, "dialogs"),
@@ -2017,26 +2050,33 @@ class FirebaseStorage {
             firestoreLimit(30),
         );
         let active = true;
+        let sequence = 0;
         const unsubscribe = onSnapshot(q, (snapshot) => {
+            if (!active) return;
+            const currentSequence = ++sequence;
             const rawReviews = snapshot.docs
                 .map(doc => ({ id: doc.id, ...doc.data() } as Review))
                 .filter(review => !review.isRetweet || review.retweetedByUserId === userId);
 
             void hydrateMissingRepostCopies('reviews', rawReviews).then((reviews) => {
-                if (!active) return;
+                if (!active || currentSequence !== sequence) return;
                 reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
                 callback(reviews);
             }).catch(error => {
+                if (!active || currentSequence !== sequence) return;
                 console.error('Failed to hydrate reposted reviews', error);
                 onError?.(error instanceof Error ? error : new Error('Failed to load reviews'));
             });
         }, (error) => {
+            if (!active) return;
+            sequence += 1;
             console.warn('Review subscription is unavailable:', error);
             onError?.(error);
         });
 
         return () => {
             active = false;
+            sequence += 1;
             unsubscribe();
         };
     }

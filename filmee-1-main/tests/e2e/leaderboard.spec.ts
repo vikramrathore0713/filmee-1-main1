@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
           currentUser: account, getMe: async () => account, updateUser: async () => {}, getUserByUsername: async () => account,
           getUserMovies: async () => [], subscribeToUnreadNotificationCount: (_id, cb) => { cb(0); return () => {}; },
           subscribeToDialogs: cb => { cb([]); return () => {}; }, subscribeToReviews: cb => { cb([]); return () => {}; }, getBadgeEligibleReviewCounts: async () => ({}),
-          getUserDialogs: async () => [], getBadgeEligibleReviewCount: async () => 0, getUserMoviesByUserId: async () => [],
+          subscribeToUserDialogs: (_id, _username, callback) => { callback([]); return () => {}; }, getBadgeEligibleReviewCount: async () => 0, getUserMoviesByUserId: async () => [],
           subscribeToUserReviews: (_id, cb) => { cb([]); return () => {}; }, subscribeToUserMovies: (_id, _type, cb) => { cb([]); return () => {}; },
           getUserPredictions: async () => [], getUserStats: async () => ({ dialogsCount: 0, reviewsCount: 0, watchedCount: 0, watchlistCount: 0, followersCount: 0, isPartial: false }),
           subscribeToUserStats: (_name, _id, cb) => { cb({ dialogsCount: 0, reviewsCount: 0, watchedCount: 0, watchlistCount: 0, followersCount: 0, isPartial: false }); return () => {}; },

@@ -315,7 +315,12 @@ export function GlassFeedCard({
     ));
     const postGestureHandlers = {
         ...reviewPress,
-        onClick: (event: React.MouseEvent<HTMLElement>) => handlePostTap(event, () => handleCardClick(event)),
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+            // Disabled native controls can still bubble clicks to the article.
+            // Repeated taps on a pending action must not navigate into the post.
+            if (isExplicitControl(event.target)) { cancelPendingTap(); return; }
+            handlePostTap(event, () => handleCardClick(event));
+        },
         onPointerDownCapture: (event: React.PointerEvent<HTMLElement>) => {
             if (isExplicitControl(event.target)) cancelPendingTap();
             else holdPendingTap(event);

@@ -25,7 +25,7 @@ export const mockDb = {
   currentUser: viewer,
   getMe: async () => viewer,
   getUserByUsername: async () => subject,
-  getUserDialogs: async () => { window.__profileLoads = (window.__profileLoads || 0) + 1; return []; },
+  subscribeToUserDialogs: (_id, _username, callback) => { window.__profileLoads = (window.__profileLoads || 0) + 1; callback([]); return () => {}; },
   getUserStats: async () => ({ dialogsCount: 0, reviewsCount: 1, watchedCount: 12, watchlistCount: 4, followersCount: 18, isPartial: false }),
   subscribeToUserStats: (_username, _id, callback) => {
     const delayed = new URLSearchParams(location.search).has('delayed');

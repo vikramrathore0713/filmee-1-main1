@@ -179,19 +179,8 @@ export default function ProfilePage() {
         if (!isCurrent()) return;
 
         const loadProfileData = async (profileUser: User) => {
-            // Publish each independent result as soon as it settles. In
-            // particular, a slow badge or activity query must not hold back
-            // already-resolved watched/watchlist/follower aggregates.
-            const dialogsRequest = withDeadline(mockDb.getUserDialogs(profileUser.id, profileUser.username)).then(
-                (value) => {
-                    setDialogs(previous => isCurrent() ? value : previous);
-                    setDialogsLoadStatus(previous => isCurrent() ? 'ready' : previous);
-                },
-                (reason) => {
-                    console.warn('Profile dialogs are unavailable:', reason);
-                    setDialogsLoadStatus(previous => isCurrent() ? 'unavailable' : previous);
-                },
-            );
+            // Activity and aggregates publish through their own subscriptions;
+            // a slow badge lookup must not hold back the visible profile.
             const badgeRequest = withDeadline(mockDb.getBadgeEligibleReviewCount(profileUser.username)).then(
                 (value) => {
                     setBadgeEligibleCount(previous => isCurrent() ? value : previous);
@@ -201,7 +190,7 @@ export default function ProfilePage() {
                 },
             );
 
-            await Promise.all([dialogsRequest, badgeRequest]);
+            await badgeRequest;
         };
 
         // Guest mode: allow viewing public profiles without login
@@ -338,6 +327,27 @@ export default function ProfilePage() {
             .catch(error => console.warn('Profile interests are unavailable:', error));
         return () => { active = false; };
     }, [user, dataVersion]);
+
+    useEffect(() => {
+        if (activeTab !== 'activity' || !user) return;
+        const routeGeneration = profileRouteGenerationRef.current;
+        let active = true;
+        const isCurrent = () => active && routeGeneration === profileRouteGenerationRef.current;
+        setDialogsLoadStatus('loading');
+        const timer = window.setTimeout(() => { if (isCurrent()) setDialogsLoadStatus('unavailable'); }, 12_000);
+        const unsubscribe = mockDb.subscribeToUserDialogs(user.id, user.username, value => {
+            if (!isCurrent()) return;
+            window.clearTimeout(timer);
+            setDialogs(value);
+            setDialogsLoadStatus('ready');
+        }, error => {
+            if (!isCurrent()) return;
+            window.clearTimeout(timer);
+            console.warn('Profile dialogs are unavailable:', error);
+            setDialogsLoadStatus('unavailable');
+        });
+        return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
+    }, [activeTab, user, dataVersion]);
 
     useEffect(() => {
         if (activeTab === 'activity' && user) {
@@ -997,11 +1007,9 @@ export default function ProfilePage() {
                                             predictionMovie={d.predictionMovie}
                                             onLike={isGuest ? undefined : async () => {
                                                 await mockDb.toggleDialogLike(d.id);
-                                                setDataVersion(v => v + 1);
                                             }}
                                             onRetweet={isGuest ? undefined : async (shouldRepost) => {
                                                 await mockDb.toggleDialogRepost(d.id, shouldRepost);
-                                                setDataVersion(v => v + 1);
                                             }}
                                             onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
                                             onUserClick={() => navigate(`/profile/${d.username}`)}

@@ -7,6 +7,7 @@ const firebase = vi.hoisted(() => ({
     deleteDoc: vi.fn(),
     addDoc: vi.fn(),
     updateDoc: vi.fn(),
+    runTransaction: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -15,13 +16,13 @@ vi.mock('firebase/auth', () => ({
     sendPasswordResetEmail: vi.fn(), confirmPasswordReset: vi.fn(), verifyPasswordResetCode: vi.fn(),
 }));
 vi.mock('firebase/firestore', () => {
-    const reference = (...parts: unknown[]) => ({ parts });
+    const reference = (...parts: unknown[]) => ({ parts, id: String(parts.at(-1)) });
     return {
         collection: reference, doc: reference, query: reference, where: reference,
         orderBy: reference, limit: reference, startAfter: reference, documentId: () => '__name__',
         getDoc: firebase.getDoc, getDocs: firebase.getDocs, deleteDoc: firebase.deleteDoc,
         onSnapshot: firebase.onSnapshot, setDoc: vi.fn(), addDoc: firebase.addDoc, updateDoc: firebase.updateDoc,
-        getCountFromServer: vi.fn(), increment: vi.fn(), runTransaction: vi.fn(),
+        getCountFromServer: vi.fn(), increment: vi.fn(), runTransaction: firebase.runTransaction,
     };
 });
 vi.mock('../src/firebase', () => ({ auth: {}, db: {}, firebaseApp: {} }));
@@ -48,13 +49,143 @@ const copy = {
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
 beforeEach(() => {
-    firebase.onSnapshot.mockReset().mockReturnValue(vi.fn());
+    firebase.onSnapshot.mockReset().mockImplementation(() => vi.fn());
     firebase.getDoc.mockReset();
     firebase.getDocs.mockReset();
     firebase.deleteDoc.mockReset().mockResolvedValue(undefined);
     firebase.addDoc.mockReset().mockResolvedValue({ id: 'new-review' });
     firebase.updateDoc.mockReset().mockResolvedValue(undefined);
+    firebase.runTransaction.mockReset();
     mockDb.currentUser = { id: 'author', username: 'authorname' } as User;
+});
+
+describe('profile repost synchronization', () => {
+    it('does not restore an undone review repost when older hydration finishes late', async () => {
+        let resolveOriginal!: (value: ReturnType<typeof document>) => void;
+        firebase.getDoc.mockReturnValue(new Promise(resolve => { resolveOriginal = resolve; }));
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserReviews('reposter', publish);
+        const deliver = firebase.onSnapshot.mock.calls.at(-1)![1] as (value: unknown) => void;
+        deliver(snapshot([copy]));
+        deliver(snapshot([])); // Undo has removed the wrapper.
+        await flush();
+        expect(publish).toHaveBeenCalledExactlyOnceWith([]);
+        resolveOriginal(document('original', original));
+        await flush();
+        expect(publish).toHaveBeenCalledExactlyOnceWith([]);
+        stop();
+    });
+
+    it('ignores hydration errors from an older profile snapshot or a closed profile', async () => {
+        let rejectOriginal!: (reason: Error) => void;
+        firebase.getDoc.mockReturnValue(new Promise((_resolve, reject) => { rejectOriginal = reject; }));
+        const publish = vi.fn();
+        const error = vi.fn();
+        const stop = mockDb.subscribeToUserReviews('reposter', publish, error);
+        const deliver = firebase.onSnapshot.mock.calls.at(-1)![1] as (value: unknown) => void;
+        deliver(snapshot([copy]));
+        deliver(snapshot([]));
+        await flush();
+        rejectOriginal(new Error('old request failed'));
+        await flush();
+        expect(error).not.toHaveBeenCalled();
+        stop();
+        deliver(snapshot([original]));
+        await flush();
+        expect(publish).toHaveBeenCalledExactlyOnceWith([]);
+    });
+
+    it('updates dialog activity after undo, retaining original and legacy own posts', () => {
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserDialogs('reposter', 'repostername', publish);
+        const [byId, byUsername] = firebase.onSnapshot.mock.calls;
+        const own = { ...original, id: 'own', userId: 'reposter', username: 'repostername' };
+        const legacy = { ...own, id: 'legacy', userId: undefined };
+        const unrelated = { ...copy, id: 'someone-elses-repost', retweetedByUserId: 'someone-else' };
+        const deliverId = byId[1] as (value: unknown) => void;
+        const deliverUsername = byUsername[1] as (value: unknown) => void;
+        deliverId(snapshot([copy, own]));
+        expect(publish).not.toHaveBeenCalled(); // Wait for both existing query scopes.
+        deliverUsername(snapshot([own, legacy, unrelated]));
+        expect(publish.mock.calls.at(-1)![0].map((post: Review) => post.id)).toEqual(['copy', 'own', 'legacy']);
+        deliverId(snapshot([own]));
+        expect(publish.mock.calls.at(-1)![0].map((post: Review) => post.id)).toEqual(['own', 'legacy']);
+        stop();
+        publish.mockClear();
+        deliverId(snapshot([copy]));
+        deliverUsername(snapshot([copy]));
+        expect(publish).not.toHaveBeenCalled();
+        expect(firebase.onSnapshot.mock.results.every(result => result.value.mock.calls.length === 1)).toBe(true);
+    });
+
+    it('does not publish stale dialog activity after one query has failed', () => {
+        const publish = vi.fn();
+        const error = vi.fn();
+        const stop = mockDb.subscribeToUserDialogs('reposter', 'repostername', publish, error);
+        const [byId, byUsername] = firebase.onSnapshot.mock.calls;
+        (byId[1] as (value: unknown) => void)(snapshot([copy]));
+        (byUsername[2] as (error: Error) => void)(new Error('offline'));
+        (byId[1] as (value: unknown) => void)(snapshot([]));
+        expect(publish).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledTimes(1);
+        stop();
+        (byId[2] as (error: Error) => void)(new Error('closed'));
+        expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it('discards pending review hydration after a terminal subscription error', async () => {
+        let resolveOriginal!: (value: ReturnType<typeof document>) => void;
+        firebase.getDoc.mockReturnValue(new Promise(resolve => { resolveOriginal = resolve; }));
+        const publish = vi.fn();
+        const error = vi.fn();
+        const stop = mockDb.subscribeToUserReviews('reposter', publish, error);
+        const subscription = firebase.onSnapshot.mock.calls.at(-1)!;
+        (subscription[1] as (value: unknown) => void)(snapshot([copy]));
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        (subscription[2] as (error: Error) => void)(new Error('offline'));
+        resolveOriginal(document('original', original));
+        await flush();
+        expect(publish).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledTimes(1);
+        stop();
+    });
+});
+
+describe.each(['dialogs', 'reviews'] as const)('%s existing repost writes', collection => {
+    const toggle = (id: string, enabled: boolean) => collection === 'reviews'
+        ? mockDb.toggleReviewRepost(id, enabled) : mockDb.toggleDialogRepost(id, enabled);
+
+    it.each(['author', 'another-author'])('undo removes only wrappers, keeping the %s original and other reposters', async authorId => {
+        const post = { ...original, userId: authorId, repostedBy: ['author', 'another-reposter'], reposts: 2 };
+        const selected = { ...copy, originalId: 'original', retweetedByUserId: 'author' };
+        firebase.getDoc.mockResolvedValue(document('selected-copy', selected));
+        const legacyRef = { id: 'legacy-copy' };
+        firebase.getDocs.mockResolvedValue({ docs: [
+            { id: 'original_author', ref: { id: 'original_author' }, data: () => selected },
+            { id: 'legacy-copy', ref: legacyRef, data: () => ({ ...selected, retweetedByUserId: undefined, retweetedByUsername: 'authorname' }) },
+            { id: 'other-copy', ref: { id: 'other-copy' }, data: () => ({ ...selected, retweetedByUserId: 'another-reposter' }) },
+        ] });
+        const transaction = {
+            get: vi.fn(async (ref: { id: string }) => document(ref.id, ref.id === 'original' ? post : selected)),
+            update: vi.fn(), delete: vi.fn(), set: vi.fn(),
+        };
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation(transaction));
+
+        await toggle('selected-copy', false);
+        expect(transaction.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'original' }), {
+            repostedBy: ['another-reposter'], reposts: 1,
+        });
+        expect(transaction.delete.mock.calls.map(([ref]) => ref.id)).toEqual(['original_author', 'legacy-copy']);
+        expect(transaction.set).not.toHaveBeenCalled();
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+    });
+
+    it('propagates a rejected undo so the UI can keep the repost and offer retry', async () => {
+        firebase.getDoc.mockResolvedValue(document('original', original));
+        firebase.getDocs.mockResolvedValue({ docs: [] });
+        firebase.runTransaction.mockRejectedValue(new Error('permission-denied'));
+        await expect(toggle('original', false)).rejects.toThrow('permission-denied');
+    });
 });
 
 describe.each(['dialogs', 'reviews'] as const)('%s original/repost lifecycle', collection => {

@@ -21,6 +21,7 @@ vi.mock('../mockDb', () => ({
     DEFAULT_AVATAR: '/avatar.png', TMDB_IMAGE_BASE: '', TMDB_BACKDROP_BASE: '',
     mockDb: {
         currentUser: viewer, getMe: async () => viewer, getUserDialogs: async () => [],
+        subscribeToUserDialogs: (_id: string, _username: string, callback: (value: unknown[]) => void) => { callback([]); return () => {}; },
         getUser: vi.fn(async () => ({ ...viewer, username: 'new-handle', displayName: 'Renamed Film fan' })),
         getUserByUsername: vi.fn(async () => null),
         getBadgeEligibleReviewCount: async () => reviews.length,
