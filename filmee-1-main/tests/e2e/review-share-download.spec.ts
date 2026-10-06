@@ -53,10 +53,10 @@ for (const format of ['story', 'square'] as const) {
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
                 const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
-                return { width, height, records, review,
+                return { width, height, records, review, logo: images[2],
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
-                    verdictRail: pixel(posterBox.x + posterBox.width + (format === 'story' ? 48 : 44) + 15, verdictCenter),
+                    verdictRail: pixel(posterBox.x + posterBox.width + (format === 'story' ? 40 : 32) + 15, verdictCenter),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
@@ -75,6 +75,8 @@ for (const format of ['story', 'square'] as const) {
         expect(result.verdictRail).toEqual([34, 211, 238]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
+        expect(result.logo.width / 72).toBeGreaterThanOrEqual(0.85);
+        expect(result.logo.width / 72).toBeLessThanOrEqual(0.9);
         expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
         for (const record of result.records) {
             expect(record.x, record.text).toBeGreaterThanOrEqual(0);

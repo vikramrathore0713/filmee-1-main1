@@ -1,6 +1,7 @@
 import type { Review } from '../types';
 import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
+import { formatReviewShareDate } from './reviewShareDate';
 
 type Ctx = CanvasRenderingContext2D;
 type Artwork = { poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
@@ -13,8 +14,8 @@ const PALETTE = {
     light: { background: '#ffffff', surface: '#f3f3f5', ink: '#1b1920', muted: '#625d69', border: 'rgba(35,28,38,0.12)', avatar: '#f3f3f5', brand: '#6743a6' },
 } as const;
 const TOKENS = {
-    square: { margin: 64, top: 64, posterRadius: 22, headerGap: 44, titleLines: 3, metadataSize: 27, dividerAfter: 30, avatarSize: 56, authorSize: 25, authorAfter: 25, bodySizes: [40, 36, 34], bodyLineRatio: 1.42, brandSize: 72, brandBottom: 58, reviewToBrand: 34 },
-    story: { margin: 72, top: 96, posterRadius: 26, headerGap: 48, titleLines: 4, metadataSize: 30, dividerAfter: 40, avatarSize: 62, authorSize: 28, authorAfter: 32, bodySizes: [42, 38, 36], bodyLineRatio: 1.43, brandSize: 72, brandBottom: 76, reviewToBrand: 48 },
+    square: { margin: 64, top: 52, posterRadius: 22, headerGap: 32, titleLines: 3, metadataSize: 27, dividerAfter: 24, avatarSize: 56, authorSize: 25, authorAfter: 18, bodySizes: [40, 36, 34], bodyLineRatio: 1.42, brandSize: 63, brandBottom: 58, reviewToBrand: 30 },
+    story: { margin: 72, top: 96, posterRadius: 26, headerGap: 40, titleLines: 4, metadataSize: 30, dividerAfter: 28, avatarSize: 62, authorSize: 28, authorAfter: 22, bodySizes: [42, 38, 36], bodyLineRatio: 1.43, brandSize: 63, brandBottom: 76, reviewToBrand: 48 },
 } as const;
 
 function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
@@ -97,7 +98,7 @@ function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: numbe
     ctx.font = `900 ${size}px ${FONT}`;
     const tracking = size * 0.065;
     const badgeWidth = Math.min(width, Math.ceil(trackedTextWidth(ctx, text, tracking) + 56));
-    return { text, size, tracking, width: badgeWidth, height: 88 };
+    return { text, size, tracking, width: badgeWidth, height: 84 };
 }
 
 function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y: number, size: number, width: number, color: string) {
@@ -112,13 +113,13 @@ function drawVerdictBadge(ctx: Ctx, label: string, accent: string, x: number, y:
     // Deeper native-accent tint, with light-mode ink kept on a light surface.
     ctx.fillStyle = dark ? PALETTE.dark.background : PALETTE.light.surface;
     ctx.fillRect(x, y, badge.width, badge.height);
-    fill.addColorStop(0, dark ? shade(0.18) : `${accent}2b`);
-    fill.addColorStop(1, dark ? shade(0.09) : `${accent}0d`);
+    fill.addColorStop(0, dark ? shade(0.23) : `${accent}30`);
+    fill.addColorStop(1, dark ? shade(0.11) : `${accent}10`);
     ctx.fillStyle = fill; ctx.fillRect(x, y, badge.width, badge.height);
     ctx.restore();
-    ctx.save(); ctx.shadowColor = `${accent}55`; ctx.shadowBlur = 22;
+    ctx.save(); ctx.shadowColor = `${accent}55`; ctx.shadowBlur = 20;
     roundedRectPath(ctx, x, y, badge.width, badge.height, 14);
-    ctx.strokeStyle = `${accent}99`; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = `${accent}aa`; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
     // Paint the native rail above the ambient glow to retain its exact accent.
     ctx.fillStyle = accent; roundedRectPath(ctx, x + 12, y + 12, 6, badge.height - 24, 3); ctx.fill();
     ctx.fillStyle = color; ctx.font = `900 ${badge.size}px ${FONT}`;
@@ -171,24 +172,25 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     const measuredBody = blockAtSize(ctx, review.text, reviewWidth, 42, 450, base.bodyLineRatio);
     const density = clamp((measuredBody.height - 240) / 700, 0, 1);
     const story = format === 'story';
-    const preferredPosterWidth = story ? 344 - density * 96 : 252 - density * 40;
-    const preferredBodySize = story ? Math.round(56 - density * 14) : 44;
+    const preferredPosterWidth = story ? 344 - density * 96 : 278 - density * 66;
+    const preferredBodySize = story ? Math.round(58 - density * 16) : Math.round(46 - density * 6);
     const right = width - base.margin;
     const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
     const brandTop = height - base.brandBottom - base.brandSize;
+    const reviewDate = formatReviewShareDate(review);
     // Reserve the largest approved type first; compact the header only as needed.
     const makePlan = (posterWidth: number) => {
-        const squareCompaction = story ? 0 : clamp((252 - posterWidth) / 100, 0, 1);
+        const squareCompaction = story ? 0 : clamp((278 - posterWidth) / 126, 0, 1);
         const token = { ...base, posterWidth,
-            top: Math.round(base.top - squareCompaction * 40),
-            dividerAfter: Math.round(base.dividerAfter - squareCompaction * 10),
+            top: Math.round(base.top - squareCompaction * 28),
+            dividerAfter: Math.round(base.dividerAfter - squareCompaction * 8),
             avatarSize: Math.round(base.avatarSize - squareCompaction * 12),
-            authorAfter: Math.round(base.authorAfter - squareCompaction * 9),
+            authorAfter: Math.round(base.authorAfter - squareCompaction * 6),
             bodyLineRatio: base.bodyLineRatio - squareCompaction * 0.12,
-            reviewToBrand: Math.round(base.reviewToBrand - squareCompaction * 14),
-            titleSizes: story ? [Math.round(70 - density * 12), 58, 50] : [54, 48, 44],
-            ratingSize: 40, headerAfter: 24,
-            bodySizes: story ? [preferredBodySize, 42, 38, 36] : [44, 40, 36, 34],
+            reviewToBrand: Math.round(base.reviewToBrand - squareCompaction * 10),
+            titleSizes: story ? [Math.round(70 - density * 12), 58, 50] : [Math.round(58 - density * 4), 48, 44],
+            ratingSize: 38, headerAfter: 24, dateSize: story ? 24 : 22,
+            bodySizes: [preferredBodySize, ...(story ? [54, 50, 46, 42, 38, 36] : [44, 42, 40, 36, 34]).filter(size => size < preferredBodySize)],
         };
         const poster: Box = { x: token.margin, y: token.top, width: posterWidth, height: posterWidth * 16 / 9 };
         const infoX = poster.x + poster.width + token.headerGap; const infoWidth = right - infoX;
@@ -204,11 +206,21 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const authorTop = dividerY + token.dividerAfter;
         const authorWidth = reviewWidth - token.avatarSize - 20; const handle = `@${review.userUsername || 'filmee'}`;
         const author = fitFixedSizes(ctx, handle, authorWidth, token.avatarSize, [token.authorSize, token.authorSize - 2], 750, 1.15, 2);
-        const reviewTop = authorTop + token.avatarSize + token.authorAfter;
+        ctx.font = `750 ${author.size}px ${FONT}`;
+        const handleWidth = Math.max(...author.lines.map(line => ctx.measureText(line).width));
+        const dateText = reviewDate ? `· ${reviewDate}` : '';
+        ctx.font = `450 ${token.dateSize}px ${FONT}`;
+        const dateInline = Boolean(dateText && author.lines.length === 1 && handleWidth + 18 + ctx.measureText(dateText).width <= authorWidth);
+        const authorHeight = author.height + (dateText && !dateInline ? token.dateSize + 5 : 0);
+        const authorRowHeight = Math.max(token.avatarSize, authorHeight);
+        const authorTextTop = authorTop + Math.max(0, (authorRowHeight - authorHeight) / 2);
+        const dateX = token.margin + token.avatarSize + 20 + (dateInline ? handleWidth + 18 : 0);
+        const dateBaseline = authorTextTop + (dateInline ? author.size : author.height + 5 + token.dateSize);
+        const reviewTop = authorTop + authorRowHeight + token.authorAfter;
         const maxReviewHeight = Math.max(0, brandTop - token.reviewToBrand - reviewTop);
         const body = fitFixedSizes(ctx, review.text, reviewWidth, maxReviewHeight, token.bodySizes, 450, token.bodyLineRatio);
         return { token, width, height, right, poster, infoX, infoWidth, title, metadata, metadataTop, ratingTop, ratingSize,
-            usesStars, ratingBox, dividerY, authorTop, author, reviewTop, body, brandTop, reviewWidth, maxReviewHeight };
+            usesStars, ratingBox, dividerY, authorTop, author, authorRowHeight, authorTextTop, dateText, dateX, dateBaseline, reviewTop, body, brandTop, reviewWidth, maxReviewHeight };
     };
     let plan = makePlan(preferredPosterWidth);
     // Keep the roomy header for short reviews; give longer text the same grid's space.
@@ -226,12 +238,12 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     }
     // Shift the entire composition, never individual sections. Short Stories
     // sit lower with a larger header; full reviews naturally return to the top.
-    const contentBottom = truncated ? readMoreTop + 40 : plan.reviewTop + plan.body.height;
+    const contentBottom = truncated ? readMoreTop + 32 : plan.reviewTop + plan.body.height;
     const spare = Math.max(0, brandTop - base.reviewToBrand - contentBottom);
-    const offset = Math.round(spare * (story ? 0.72 : 0.22));
+    const offset = Math.round(spare * (story ? 0.82 : 0.55) * (1 - density));
     plan.poster.y += offset;
     plan.metadataTop += offset; plan.ratingTop += offset; plan.dividerY += offset;
-    plan.authorTop += offset; plan.reviewTop += offset;
+    plan.authorTop += offset; plan.authorTextTop += offset; plan.dateBaseline += offset; plan.reviewTop += offset;
     if (truncated) readMoreTop += offset;
     return { ...plan, truncated, readMoreTop, complete: plan.title.complete && plan.author.complete && plan.body.complete };
 }
@@ -260,7 +272,7 @@ function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, size: num
 
 export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, theme: ReviewShareTheme = 'dark') {
     const layout = createLayoutPlan(ctx, review, format, verdictLabel, true);
-    const { token, width, height, poster, infoX, infoWidth, title, metadata, metadataTop, ratingTop, ratingSize, usesStars, ratingBox, dividerY, authorTop, author, reviewTop, body, brandTop, truncated, readMoreTop } = layout;
+    const { token, width, height, poster, infoX, infoWidth, title, metadata, metadataTop, ratingTop, ratingSize, usesStars, ratingBox, dividerY, authorTop, author, authorTextTop, dateText, dateX, dateBaseline, reviewTop, body, brandTop, truncated, readMoreTop } = layout;
     const color = PALETTE[theme]; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
     const ambient = ctx.createRadialGradient(width * 0.92, 0, 0, width * 0.92, 0, format === 'square' ? 560 : 720);
     ambient.addColorStop(0, theme === 'dark' ? 'rgba(167,139,218,0.11)' : 'rgba(103,67,166,0.08)'); ambient.addColorStop(1, 'rgba(0,0,0,0)');
@@ -275,8 +287,10 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     if (ratingBox) { if (usesStars) drawStarRating(ctx, review.rating, infoX + (infoWidth - ratingBox.width) / 2, ratingTop, ratingSize, theme); else drawVerdictBadge(ctx, verdictLabel, verdictAccent, infoX, ratingTop, ratingSize, infoWidth, color.ink); }
     ctx.fillStyle = color.border; ctx.fillRect(token.margin, dividerY, width - token.margin * 2, 2); ctx.fillStyle = color.brand; ctx.fillRect(token.margin, dividerY, 24, 3);
     const avatar = { x: token.margin, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);
-    drawTextBlock(ctx, author, avatar.x + avatar.width + 20, authorTop + Math.max(0, (token.avatarSize - author.height) / 2), 750, color.ink);
+    const authorX = avatar.x + avatar.width + 20;
+    drawTextBlock(ctx, author, authorX, authorTextTop, 750, color.ink);
+    if (dateText) { ctx.fillStyle = color.muted; ctx.font = `450 ${token.dateSize}px ${FONT}`; ctx.fillText(dateText, dateX, dateBaseline); }
     drawTextBlock(ctx, body, token.margin, reviewTop, 450, color.ink);
-    if (truncated) { ctx.fillStyle = color.brand; ctx.font = `750 30px ${FONT}`; ctx.fillText('Read full review on FILMEE', token.margin, readMoreTop + 30); }
+    if (truncated) { ctx.fillStyle = color.muted; ctx.font = `650 26px ${FONT}`; ctx.fillText('Read full review on FILMEE', token.margin, readMoreTop + 26); }
     drawBrand(ctx, artwork, token.margin, brandTop, token.brandSize, theme);
 }

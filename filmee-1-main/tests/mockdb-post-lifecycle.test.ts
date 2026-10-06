@@ -342,6 +342,7 @@ describe.each(['dialogs', 'reviews'] as const)('%s original/repost lifecycle', c
         await flush();
 
         expect(firebase.getDoc).toHaveBeenCalledTimes(1);
+        if (collection === 'reviews') expect(publish.mock.calls[0][0][0]).toMatchObject({ createdAt: copy.createdAt, originalCreatedAt: original.createdAt });
         expect(publish.mock.calls[0][0]).toEqual([
             expect.objectContaining({ id: 'copy', text: 'Current content', userId: undefined, originalAuthorId: undefined, retweetedByUserId: 'reposter', createdAt: copy.createdAt }),
             expect.objectContaining({ id: 'copy-2', userId: undefined }),
@@ -357,6 +358,7 @@ describe.each(['dialogs', 'reviews'] as const)('%s original/repost lifecycle', c
 
         expect(firebase.getDoc).not.toHaveBeenCalled();
         expect(publish.mock.calls[0][0][0]).toMatchObject({ id: 'copy', userId: 'author', originalAuthorId: 'author', text: 'Current content' });
+        if (collection === 'reviews') expect(publish.mock.calls[0][0][0]).toMatchObject({ createdAt: copy.createdAt, originalCreatedAt: original.createdAt });
         stop();
     });
 
@@ -442,6 +444,21 @@ it('does not let a matching username override another review author’s UID', as
     firebase.getDoc.mockResolvedValue(document('original', { ...original, userId: 'someone-else' }));
     await expect(mockDb.deleteReview('original')).rejects.toThrow('Not authorized');
     expect(firebase.deleteDoc).not.toHaveBeenCalled();
+});
+
+it('retains the original review date on a newly created repost', async () => {
+    const post = { ...original, movieId: 'film', repostedBy: [], reposts: 0 };
+    firebase.getDoc.mockResolvedValue(document('original', post));
+    firebase.getDocs.mockResolvedValue({ docs: [] });
+    const transaction = {
+        get: vi.fn(async (ref: { id: string }) => document(ref.id, ref.id === 'original' ? post : null)),
+        update: vi.fn(), delete: vi.fn(), set: vi.fn(),
+    };
+    firebase.runTransaction.mockImplementation(async (_db, operation) => operation(transaction));
+    await mockDb.toggleReviewRepost('original', true);
+    const [, repost] = transaction.set.mock.calls[0];
+    expect(repost.originalCreatedAt).toBe(original.createdAt);
+    expect(repost.createdAt).not.toBe(original.createdAt);
 });
 
 describe('review rating persistence', () => {

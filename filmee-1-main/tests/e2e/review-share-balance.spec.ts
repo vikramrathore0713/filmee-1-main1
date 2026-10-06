@@ -6,7 +6,7 @@ const base = {
     id: 'balance', movieId: 'fixture', movieTitle: 'The Last Horizon', movieYear: 2026,
     moviePoster: '/balance/poster.svg', userAvatar: '/balance/avatar.svg',
     userId: 'fan', userDisplayName: 'Film fan', userUsername: 'filmfan', rating: 3,
-    text: short, createdAt: '', likes: 0, comments: 0, reposts: 0,
+    text: short, createdAt: '2023-10-07T12:00:00Z', likes: 0, comments: 0, reposts: 0,
 };
 
 test.beforeEach(async ({ page }) => {
@@ -60,12 +60,17 @@ for (const format of ['square', 'story'] as const) {
             }, { base, format, theme });
             for (const result of results) {
                 expect(result.ratingTop + result.ratingBox!.height).toBeCloseTo(result.poster.y + result.poster.height, 5);
-                expect(result.dividerY - result.poster.y - result.poster.height).toBe(24);
-                expect(result.authorTop - result.dividerY).toBeCloseTo(format === 'story' ? 40 : 30, 5);
+                expect(result.dividerY - result.poster.y - result.poster.height).toBeCloseTo(24, 5);
+                expect(result.authorTop - result.dividerY).toBeCloseTo(format === 'story' ? 28 : 24, 5);
                 expect(result.reviewTop).toBeGreaterThan(result.authorTop);
                 expect(result.body.size).toBeGreaterThanOrEqual(format === 'story' ? 36 : 34);
                 expect(result.reviewTop + result.body.height).toBeLessThan(result.brandTop - 32);
                 expect(result.words.some(word => word.text === '@filmfan' && word.top > result.dividerY)).toBe(true);
+                const date = result.words.find(word => word.text === '· 7 Oct 2023')!;
+                const handle = result.words.find(word => word.text === '@filmfan')!;
+                expect(date.x).toBeGreaterThan(handle.right);
+                expect(Math.abs(date.bottom - handle.bottom)).toBeLessThan(8);
+                expect(date.bottom).toBeLessThan(result.reviewTop);
                 expect(result.words.some(word => word.text === 'SOCIAL CINEMA')).toBe(false);
                 if (result.rating !== 4.5) {
                     expect(result.ratingBox!.width).toBeLessThanOrEqual(result.infoWidth);
@@ -89,6 +94,10 @@ for (const format of ['square', 'story'] as const) {
                     expect(result.reviewWidth / 1080).toBeLessThanOrEqual(0.88);
                     // The old short Story left over 800px below the review.
                     expect(result.brandTop - result.reviewTop - result.body.height).toBeLessThan(320);
+                } else {
+                    expect(result.poster.width / 252).toBeGreaterThanOrEqual(1.08);
+                    expect(result.poster.width / 252).toBeLessThanOrEqual(1.12);
+                    expect(result.brandTop - result.reviewTop - result.body.height).toBeLessThan(150);
                 }
                 await writeFile(info.outputPath(`${format}-${theme}-${result.rating}.png`), Buffer.from(result.image.split(',')[1], 'base64'));
             }
