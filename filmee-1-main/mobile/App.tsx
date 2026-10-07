@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -25,10 +25,14 @@ import {
   createDialog,
   login,
   logout,
+  deleteAccount,
   resetPassword,
   signup,
   subscribeAuth,
-  subscribeFeed
+  subscribeFeed,
+  sendSignupVerification,
+  refreshSignupVerification,
+  verificationCooldown
 } from "./src/firebase";
 import { TmdbMedia, fetchTMDB, mapTmdbItem } from "./src/tmdb";
 
@@ -496,6 +500,48 @@ function Shell({ user }: { user: FilmeeUser }) {
   );
 }
 
+function VerifyEmailScreen({ user }: { user: FilmeeUser }) {
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [remaining, setRemaining] = useState(verificationCooldown);
+  const [deleting, setDeleting] = useState(false);
+  const [password, setPassword] = useState('');
+  useEffect(() => {
+    const timer = setInterval(() => setRemaining(verificationCooldown()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const act = async (mode: 'check' | 'send' | 'logout' | 'delete') => {
+    if (pending.current) return;
+    pending.current = true; setBusy(true);
+    try {
+      if (mode === 'delete') {
+        const credential = password; setPassword('');
+        await deleteAccount(credential);
+      } else if (mode === 'logout') await logout();
+      else if (mode === 'check') {
+        if (!(await refreshSignupVerification())) Alert.alert('Not verified yet', 'Open the verification link in your email, then try again.');
+      } else {
+        await sendSignupVerification(); setRemaining(verificationCooldown());
+        Alert.alert('Email sent', 'Check your inbox and spam folder for the verification link.');
+      }
+    } catch (error: any) { Alert.alert('Please try again', error.message ?? 'We could not complete that request.'); }
+    finally { pending.current = false; setBusy(false); }
+  };
+  return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.screenTitle}>Verify your email</Text>
+    <Text style={styles.profileBio}>Verify {user.email} to continue. Open the link in your email, then return here. Check your spam folder if you do not see it.</Text>
+    <PrimaryButton label={busy ? 'Please wait…' : 'I have verified my email'} onPress={() => void act('check')} disabled={busy} />
+    <PrimaryButton label={remaining ? `Resend in ${remaining}s` : 'Send verification email'} onPress={() => void act('send')} disabled={busy || remaining > 0} />
+    <PrimaryButton label="Sign out" onPress={() => void act('logout')} disabled={busy} />
+    {deleting ? <View>
+      <Text style={styles.profileBio}>Permanently delete your account? This cannot be undone.</Text>
+      <TextInput accessibilityLabel="Confirm your password" placeholder="Confirm your password" placeholderTextColor={colors.muted} secureTextEntry autoCapitalize="none" value={password} onChangeText={setPassword} editable={!busy} style={styles.input} />
+      <PrimaryButton label="Permanently delete account" onPress={() => void act('delete')} disabled={busy || !password} />
+      <PrimaryButton label="Cancel" onPress={() => setDeleting(false)} disabled={busy} />
+    </View> : <PrimaryButton label="Delete account" onPress={() => setDeleting(true)} disabled={busy} />}
+  </ScrollView></SafeAreaView>;
+}
+
 export default function App() {
   const [user, setUser] = useState<FilmeeUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -528,7 +574,7 @@ export default function App() {
           <ActivityIndicator color={colors.accent} />
         </SafeAreaView>
       ) : user ? (
-        <Shell user={user} />
+        user.requiresEmailVerification && !user.emailVerified ? <VerifyEmailScreen user={user} /> : <Shell user={user} />
       ) : (
         <AuthScreen />
       )}

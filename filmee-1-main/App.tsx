@@ -1,6 +1,6 @@
 import { lazy, useEffect, type ReactNode } from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthenticatedRoute, AuthProvider } from './components/AuthProvider';
+import { AuthenticatedRoute, AuthProvider, EmailVerificationBoundary } from './components/AuthProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NetworkProvider, NetworkStatus } from './components/NetworkProvider';
 import {
@@ -27,6 +27,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const Popular = lazy(() => import('./pages/Videos'));
 const News = lazy(() => import('./pages/News'));
 const Notifications = lazy(() => import('./pages/Notifications'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Welcome = lazy(() => import('./pages/Welcome'));
@@ -118,13 +119,14 @@ function PublicFlow() {
 function AppRoutes() {
   const { user } = useAuth();
   useScrollDiagnosticState('AppRoutes', () => ({ accountKey: user?.id ?? 'guest', reviewStackKey: user?.id ?? 'guest', pathname: window.location.pathname }));
-  return <ReviewRouteStack key={user?.id ?? 'guest'}>{background => <MemberLandingBoundary location={background}>{location => (
+  return <EmailVerificationBoundary><ReviewRouteStack key={user?.id ?? 'guest'}>{background => <MemberLandingBoundary location={background}>{location => (
     <Routes location={location}>
       <Route element={<PublicFlow />}>
       <Route path="/" element={lazyPage('landing', <Landing />)} />
       <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
       <Route path="/login" element={lazyPage('login', <Login />)} />
       <Route path="/signup" element={lazyPage('signup', <Signup />)} />
+      <Route path="/verify-email" element={lazyPage('verify-email', <VerifyEmail />)} />
       <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
       </Route>
 
@@ -166,7 +168,7 @@ function AppRoutes() {
 
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
-  )}</MemberLandingBoundary>}</ReviewRouteStack>;
+  )}</MemberLandingBoundary>}</ReviewRouteStack></EmailVerificationBoundary>;
 }
 
 function App() {

@@ -83,3 +83,22 @@ test('deleting an eligible review decrements both the day and user totals', asyn
     assert.equal(writes[0].data.eligibleCount, 4);
     assert.equal(writes[1].data.badgeEligibleReviewCount, 4);
 });
+
+test('review cleanup cannot recreate badge records for a deleted or locked account', async () => {
+    for (const locked of [false, true]) {
+        const writes = [];
+        const bucketRef = { path: 'users/u1/badgeReviewDays/day' };
+        const userRef = { path: 'users/u1', collection: () => ({ doc: () => bucketRef }) };
+        const db = {
+            collection: () => ({ doc: () => userRef }),
+            runTransaction: async callback => callback({
+                get: async ref => ref === userRef
+                    ? { exists: locked, data: () => ({ accountDeletionPending: locked }) }
+                    : { exists: true, data: () => ({ rawCount: 4 }) },
+                set: (...args) => writes.push(args), delete: (...args) => writes.push(args),
+            }),
+        };
+        await updateBadgeStatsForReviewWrite({ db, before: { userId: 'u1', createdAt: '2026-10-07T00:00:00Z' }, after: null, FieldValue: { serverTimestamp: () => 'SERVER_TIME' }, logger: {} });
+        assert.deepEqual(writes, []);
+    }
+});

@@ -560,8 +560,8 @@ export default function ProfilePage() {
         setDataVersion(v => v + 1);
     };
 
-    const handleDeleteAccount = async () => {
-        await mockDb.deleteAccount();
+    const handleDeleteAccount = async (password: string) => {
+        await mockDb.deleteAccount(password);
         window.location.href = '/';
     };
 

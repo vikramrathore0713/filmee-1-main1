@@ -4,7 +4,14 @@ service cloud.firestore {
     
     // Helper function to check if user is authenticated
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/account_deletions/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountDeletionPending', false) == false
+        && (
+          request.auth.token.get('email_verified', false) == true ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('requiresEmailVerification', false) == false
+      );
     }
 
     // Helper function to check if user is the owner of the document
@@ -38,20 +45,28 @@ service cloud.firestore {
       allow delete: if isLeaderboardApprover();
     }
 
+    // Minimal deletion audit; only Admin SDK cleanup can write/read it.
+    match /account_deletions/{userId} {
+      allow read, write: if false;
+    }
+
     // Users collection
     // Read: Public (needed for profiles)
     // Write: Only the user themselves
     match /users/{userId} {
       allow read: if true;
-      allow create: if isOwner(userId)
-        && !request.resource.data.keys().hasAny(['badgeStatsUpdatedAt'])
+      allow create: if request.auth != null && request.auth.uid == userId
+        && !exists(/databases/$(database)/documents/account_deletions/$(userId))
+        && request.resource.data.requiresEmailVerification == true
+        && request.resource.data.email == request.auth.token.email
+        && !request.resource.data.keys().hasAny(['badgeStatsUpdatedAt', 'accountDeletionPending'])
         && (!request.resource.data.keys().hasAny(['isAdmin']) || request.resource.data.isAdmin == false)
         && (!request.resource.data.keys().hasAny(['isShadowBanned']) || request.resource.data.isShadowBanned == false)
         && (!request.resource.data.keys().hasAny(['badgeEligibleReviewCount'])
           || request.resource.data.badgeEligibleReviewCount == 0);
       allow update: if isOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned']);
+          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned', 'requiresEmailVerification', 'accountDeletionPending']);
       allow delete: if isOwner(userId);
 
       // Aggregated by a trusted review-write Cloud Function. Clients consume

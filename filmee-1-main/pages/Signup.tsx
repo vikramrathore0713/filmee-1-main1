@@ -161,14 +161,8 @@ export default function Signup() {
             requestPendingRef.current = true;
             setIsLoading(true);
             try {
-                // Check if email is already taken
-                const emailTaken = await mockDb.isEmailTaken(email);
-                if (emailTaken) {
-                    setError("This email is already registered. Please log in instead.");
-                    setIsLoading(false);
-                    return;
-                }
-
+                // Firebase Auth checks uniqueness when the account is created.
+                // A leftover Firestore profile is not an active login account.
                 // Auto-generate initial username based on name
                 const usernameStem = displayName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'moviefan';
                 const suggestedUsername = `${usernameStem}${Math.floor(100 + Math.random() * 900)}`;
@@ -181,7 +175,7 @@ export default function Signup() {
                 setError("");
                 setStep(2);
             } catch (err) {
-                console.error("Error checking email", err);
+                console.error("Error preparing signup", err);
                 setError("Failed to validate email. Please try again.");
             } finally {
                 requestPendingRef.current = false;
@@ -220,7 +214,7 @@ export default function Signup() {
                 email: formData.email.trim().toLowerCase(),
                 username,
             });
-            navigate("/home", { replace: true });
+            navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
             if (err.code === 'auth/email-already-in-use') {
@@ -327,7 +321,7 @@ export default function Signup() {
 
                         <Button type="submit" className="h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold !text-white shadow-none hover:!bg-[#9b7fd0]" disabled={isLoading || (step === 2 && (usernameAvailable === false || isCheckingUsername))} aria-busy={isLoading}>
                             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create profile and open Filmee')}
+                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create account')}
                         </Button>
                     </form>
 
