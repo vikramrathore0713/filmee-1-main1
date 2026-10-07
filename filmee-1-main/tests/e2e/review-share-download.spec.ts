@@ -27,8 +27,10 @@ for (const format of ['story', 'square'] as const) {
             const images: { x: number; y: number; width: number; height: number }[] = [];
             const originalImage = CanvasRenderingContext2D.prototype.drawImage;
             CanvasRenderingContext2D.prototype.drawImage = function(...args: any[]) {
-                const box = args.length === 9 ? args.slice(5) : args.slice(1);
-                images.push({ x: box[0], y: box[1], width: box[2], height: box[3] });
+                if (this.canvas.width > 500) {
+                    const box = args.length === 9 ? args.slice(5) : args.slice(1);
+                    images.push({ x: box[0], y: box[1], width: box[2], height: box[3] });
+                }
                 return originalImage.apply(this, args as any);
             };
             const original = CanvasRenderingContext2D.prototype.fillText;
@@ -50,12 +52,14 @@ for (const format of ['story', 'square'] as const) {
                 const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                 const plan = createLayoutPlan(ctx, review, format, 'This is cinema');
                 const width = canvas.width, height = canvas.height;
-                const [posterBox, avatarBox] = images;
+                const posterBox = images.find(box => box.width >= 300 && box.width < canvas.width)!;
+                const avatarBox = images.find(box => box.width === 60 && box.height === 60)!;
+                const logo = images.find(box => box.width === 54 && box.height === 54)!;
                 const authorTop = avatarBox.y;
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
                 const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
-                return { width, height, records, review, logo: images[2],
+                return { width, height, records, review, logo, posterTop: posterBox.y,
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
                     verdictRail: pixel(plan.ratingX + 24, verdictCenter),
@@ -64,7 +68,8 @@ for (const format of ['story', 'square'] as const) {
             } finally { URL.revokeObjectURL(url); }
         }, format);
         expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : [1080, 1080]);
-        expect(result.background).toEqual([11, 11, 13]);
+        expect(Math.max(...result.background)).toBeGreaterThan(22);
+        expect(result.background[2]).toBeGreaterThan(result.background[0]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
@@ -77,8 +82,8 @@ for (const format of ['story', 'square'] as const) {
         expect(result.verdictRail).toEqual([34, 211, 238]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
-        expect(result.logo.width / 72).toBeGreaterThanOrEqual(0.85);
-        expect(result.logo.width / 72).toBeLessThanOrEqual(0.9);
+        expect(result.logo.width).toBe(54);
+        expect(result.logo.y + result.logo.height).toBeLessThan(result.posterTop);
         expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
         for (const record of result.records) {
             expect(record.x, record.text).toBeGreaterThanOrEqual(0);
@@ -90,7 +95,7 @@ for (const format of ['story', 'square'] as const) {
     });
 }
 
-test('light mode export uses FILMEE light surfaces and readable native ink', async ({ page }) => {
+test('light app mode still exports Filmee near-black cards with readable native ink', async ({ page }) => {
     const result = await page.evaluate(async () => {
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
         const colors: { text: string; color: string }[] = [];
@@ -113,8 +118,8 @@ test('light mode export uses FILMEE light surfaces and readable native ink', asy
         const context = canvas.getContext('2d')!; context.drawImage(bitmap, 0, 0); bitmap.close();
         return { background: [...context.getImageData(1, 1, 1, 1).data].slice(0, 3), colors };
     });
-    expect(result.background).toEqual([255, 255, 255]);
-    expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#1b1920')).toBe(true);
+    expect(result.background).toEqual([11, 11, 13]);
+    expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#f3efe8')).toBe(true);
     expect(result.colors.map(record => record.text).join('')).toContain('FILMEE');
 });
 
