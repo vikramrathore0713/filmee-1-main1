@@ -19,6 +19,9 @@ import { showAppToast } from './NetworkProvider';
 import { usePostDoubleTap } from './usePostDoubleTap';
 import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
 import { useReviewCardPress } from './useReviewCardPress';
+import { useReviewPrefetch } from './useReviewPrefetch';
+import { haptic } from '../utils/haptics';
+import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { scrollDiagnosticsEnabled } from '../utils/scrollDiagnostics';
 import { fetchTaggedTitleBackdrop } from '../services/taggedTitleArtwork';
 import '../src/styles/home-community-refinement.css';
@@ -132,7 +135,8 @@ export function GlassFeedCard({
     const retweetPendingRef = React.useRef(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
     const homePostRef = React.useRef<HTMLElement>(null);
-    const reviewPress = useReviewCardPress(homePostRef, Boolean(movie && onClick));
+    const prepareReview = useReviewPrefetch(homePostRef, movie ? shareReview : undefined);
+    const reviewPress = useReviewCardPress(homePostRef, Boolean(movie && onClick), shareReview ? getCanonicalReviewId(shareReview) : id, prepareReview);
     const homeLikeRef = React.useRef<HTMLButtonElement>(null);
     const burstSequence = React.useRef(0);
     const [likeBurst, setLikeBurst] = React.useState<PostLikeBurst | null>(null);
@@ -252,6 +256,7 @@ export function GlassFeedCard({
         try {
             await onRetweet(nextIsRetweeted);
         } catch (error) {
+            haptic('error');
             console.error('Unable to update repost', error);
             setDisplayIsRetweeted(previousIsRetweeted);
             setDisplayRetweets(previousRetweets);
@@ -266,6 +271,7 @@ export function GlassFeedCard({
         if (!onLike || likePendingRef.current) return;
         const previousIsLiked = displayIsLiked;
         const previousLikes = displayLikes;
+        haptic('lightImpact');
         likePendingRef.current = true;
         setIsLikePending(true);
         setLikeError(null);
@@ -275,6 +281,7 @@ export function GlassFeedCard({
         try {
             await onLike();
         } catch (error) {
+            haptic('error');
             console.error('Unable to update like', error);
             setDisplayIsLiked(previousIsLiked);
             setDisplayLikes(previousLikes);
@@ -316,15 +323,29 @@ export function GlassFeedCard({
     ));
     const postGestureHandlers = {
         ...reviewPress,
+        onPointerEnter: prepareReview,
+        tabIndex: movie && onClick ? 0 : undefined,
+        onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+            if (event.target !== event.currentTarget || !movie || !onClick || !['Enter', ' '].includes(event.key)) return;
+            event.preventDefault();
+            handleCardClick(event as unknown as React.MouseEvent<HTMLElement>);
+        },
         onClick: (event: React.MouseEvent<HTMLElement>) => {
             // Disabled native controls can still bubble clicks to the article.
             // Repeated taps on a pending action must not navigate into the post.
             if (isExplicitControl(event.target)) { cancelPendingTap(); return; }
-            handlePostTap(event, () => handleCardClick(event));
+            // Review navigation cannot wait for the 650ms double-tap window.
+            if (movie && onClick) { cancelPendingTap(); handleCardClick(event); }
+            else handlePostTap(event, () => handleCardClick(event));
         },
         onPointerDownCapture: (event: React.PointerEvent<HTMLElement>) => {
             if (isExplicitControl(event.target)) cancelPendingTap();
-            else holdPendingTap(event);
+            else {
+                holdPendingTap(event);
+                // Native focus on a tall article can scroll its top into view.
+                // Establish the same focus without moving the retained feed.
+                if (movie && onClick && event.button === 0 && event.isPrimary !== false) event.currentTarget.focus({preventScroll:true});
+            }
             reviewPress.onPointerDownCapture(event);
         },
         onPointerMove: (event: React.PointerEvent<HTMLElement>) => {

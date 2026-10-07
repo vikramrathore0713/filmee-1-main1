@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import React from 'react';
 import { useTextareaCaretVisibility } from '../hooks/useTextareaCaretVisibility';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -99,9 +100,7 @@ export function ReviewComposerSurface({
     const handleVerdictChange = (value: ReviewVerdictValue) => {
         onRatingChange(value);
 
-        if (!prefersReducedMotion && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            navigator.vibrate(8);
-        }
+        haptic('selection');
     };
 
     const handlePromptClick = (prompt: ReviewPrompt) => {

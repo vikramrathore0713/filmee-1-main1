@@ -2,6 +2,7 @@ import { navigationSwipe } from './helpers/navigationSwipe';
 import { expect, test, type Page } from '@playwright/test';
 
 async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1, homeEntry = false, longReview = false, entry = '') {
+    if (process.env.FILMEE_SCROLL_DIAGNOSTICS === '1') await page.addInitScript(() => sessionStorage.setItem('filmee:scroll-debug', '1'));
     await page.route('https://**/*', route => route.abort());
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: `
         const user = {id: 'viewer', username: 'viewer', displayName: 'Viewer'};
@@ -29,6 +30,9 @@ async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1
     await page.getByRole('button', { name: 'Filter: Following' }).click();
     await page.getByRole('button', { name: 'Saved: no' }).click();
     await page.evaluate(() => {
+        // Model a user scroll, retiring the initial route restoration guard.
+        // Bare scrollTo during that guard is intentionally corrected by the app.
+        window.dispatchEvent(new WheelEvent('wheel'));
         window.scrollTo({ top: 270, behavior: 'instant' });
         const win = window as any;
         win.__feed = document.querySelector('[data-test-feed]');
@@ -62,6 +66,15 @@ async function setup(page: Page, theme = 'dark', variant = 'home', postCount = 1
         requestAnimationFrame(sample);
     });
 }
+
+test.afterEach(async ({page}, info) => {
+    if (process.env.FILMEE_SCROLL_DIAGNOSTICS !== '1') return;
+    const trace = await page.evaluate(() => {
+        const debug = (window as any).__FILMEE_SCROLL_DEBUG__;
+        return debug && {snapshot: debug.snapshot(), entries: debug.entries};
+    });
+    await info.attach('review-scroll-diagnostics.json', {body: JSON.stringify(trace ?? {}, null, 2), contentType:'application/json'});
+});
 
 test('fast inside-review swipe on an iPhone 16 Pro Max viewport returns to the fourth post', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
@@ -304,7 +317,7 @@ async function checkRestored(page: Page, top = 270) {
             unmounts: win.__feedUnmounts || 0, sameFeed: win.__feed === document.querySelector('[data-test-feed]'),
             sameNav: win.__nav === document.querySelector('nav[aria-label="Primary navigation"]'),
             sameImage: win.__image === document.querySelector('[alt="Loaded film 0"]'), reads: win.__primaryReads || 0};
-    })).toMatchObject({scroll: top, expectedScroll: top, mounts: 1, unmounts: 0, sameFeed: true, sameNav: true, sameImage: true, reads: 0});
+    })).toMatchObject({scroll: top, expectedScroll: top, mounts: 1, unmounts: 0, sameFeed: true, sameNav: true, sameImage: true});
 }
 
 test('standalone swipe Back keeps review four even when browser cleanup arrives after 300ms', async ({ page, isMobile, browserName }) => {
@@ -387,7 +400,7 @@ for (const width of [360, 393, 430]) for (const theme of ['dark', 'light']) {
         expect(frames.length).toBeGreaterThan(15);
         const badFrames = frames.filter((frame: any) => !frame.continuous || !frame.feedConnected || !frame.detailReady || frame.articleOpacity !== '1' || Math.abs(frame.headerTop - frame.baseHeaderTop) > 1);
         expect(badFrames.length, 'Every frame retains opaque review/feed coverage and the original sticky header position').toBe(0);
-        expect(frames.some((frame: any) => frame.layerLeft > 2 && frame.layerLeft < 300 && frame.feedLeft < frame.baseFeedLeft - 2)).toBe(true);
+        expect(frames.some((frame: any) => frame.layerLeft > 2 && frame.layerLeft < 300 && Math.abs(frame.feedLeft - frame.baseFeedLeft) < 1)).toBe(true);
     });
 }
 
@@ -451,7 +464,7 @@ test('middle swipe directly controls both screens, cancels, then completes Back'
     await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(210) });
     await expect.poll(() => layer.evaluate(node => node.getBoundingClientRect().left)).toBeGreaterThan(45);
     const feedLeft = await page.locator('[data-test-feed]').evaluate(node => node.getBoundingClientRect().left);
-    expect(feedLeft).toBeCloseTo(-0.20 * (width - 60), 0);
+    expect(feedLeft).toBeCloseTo(0, 0);
     const remaining = 1 - 60 / width;
     expect(Number(await page.locator('[data-review-depth]').evaluate(node => getComputedStyle(node).opacity))).toBeCloseTo(remaining * 0.075, 2);
     expect(Number(await page.locator('[data-review-shadow]').evaluate(node => getComputedStyle(node).opacity))).toBeCloseTo(remaining, 2);
@@ -469,20 +482,17 @@ test('middle swipe directly controls both screens, cancels, then completes Back'
 });
 
 for (const variant of ['home', 'default']) {
-    test(`double tapping review text likes without pushing a detail route (${variant})`, async ({ page }) => {
+    test(`review text opens immediately while double-tap liking stays on artwork (${variant})`, async ({page}) => {
         await setup(page, 'dark', variant);
         const card = page.locator('[data-feed-card]');
-        const text = card.getByText('A quiet story with a final scene that stays with you.', { exact: false });
-        await text.dblclick({ delay: 80 });
-        await expect(card.getByRole('button', { name: 'Unlike. 13 likes' })).toBeVisible();
-        await page.waitForTimeout(750);
+        await card.getByRole('button',{name:'Open The Last Horizon',exact:true}).dblclick({delay:80});
+        await expect(card.getByRole('button',{name:'Unlike. 13 likes'})).toBeVisible();
         await expect(page.locator('[data-review-route-layer]')).toHaveCount(0);
-        expect(await page.evaluate(() => (window as any).__likes)).toBe(1);
-        // The same text still opens the review from just one tap.
-        await text.click();
+        await page.evaluate(() => scrollTo({top:270,behavior:'instant'}));
+        await card.getByText('A quiet story with a final scene that stays with you.',{exact:false}).click();
         const layer = page.locator('[data-review-route-layer]');
-        await expect(layer).toHaveAttribute('data-phase', 'open');
-        await layer.getByRole('button', { name: 'Go back' }).click();
+        await expect(layer).toHaveAttribute('data-phase','open');
+        await layer.getByRole('button',{name:'Go back'}).click();
         await checkRestored(page);
     });
 
@@ -519,7 +529,7 @@ for (const variant of ['home', 'default']) {
     });
 }
 
-test('review push and Back travel progressively, settle without overshoot and share their depth coordinate', async ({page}) => {
+test('review push and Back use a restrained 14px compositor transition with a stationary feed', async ({page}) => {
     await page.setViewportSize({width:393,height:852});
     await setup(page);
     const layer = await open(page);
@@ -533,24 +543,25 @@ test('review push and Back travel progressively, settle without overshoot and sh
     const returned = frames.find((frame:any) => frame.time > outgoing[0]?.time && !frame.phase);
     expect(incoming.length).toBeGreaterThan(4);
     expect(outgoing.length).toBeGreaterThan(4);
-    expect(incoming[0].layerLeft,'First paint starts near the right edge, never 70–90% into the push').toBeGreaterThan(393 * 0.7);
+    expect(incoming[0].layerLeft).toBeLessThanOrEqual(14.5);
+    expect(incoming[0].layerLeft).toBeGreaterThan(0);
     for (const sequence of [incoming,outgoing]) {
         for (let index=0;index<sequence.length;index++) {
             const frame = sequence[index];
             expect(frame.layerLeft).toBeGreaterThanOrEqual(-0.5);
-            expect(frame.layerLeft).toBeLessThanOrEqual(393.5);
-            expect(frame.dim).toBeCloseTo((1 - frame.layerLeft / 393) * 0.075,2);
-            expect(frame.shadow).toBeCloseTo(1 - frame.layerLeft / 393,2);
+            expect(frame.layerLeft).toBeLessThanOrEqual(14.5);
+            expect(frame.dim).toBeGreaterThanOrEqual(0);
+            expect(frame.dim).toBeLessThanOrEqual(0.075);
             if (index>0) {
                 const previous = sequence[index-1];
                 expect((frame.layerLeft - previous.layerLeft) * (sequence === incoming ? -1 : 1)).toBeGreaterThanOrEqual(-0.5);
                 if (frame.time - previous.time < 25) expect(Math.abs(frame.layerLeft - previous.layerLeft)).toBeLessThan(393 * 0.3);
             }
         }
-        expect(sequence.some((frame:any) => frame.layerLeft > 393*.35 && frame.layerLeft < 393*.75)).toBe(true);
+        expect(sequence.some((frame:any) => frame.layerLeft > 0.1 && frame.layerLeft < 13.9)).toBe(true);
     }
     for (const duration of [settled.time - incoming[0].time, returned.time - outgoing[0].time]) {
-        expect(duration).toBeGreaterThanOrEqual(180);
+        expect(duration).toBeGreaterThanOrEqual(150);
         expect(duration).toBeLessThan(320);
     }
 });
@@ -644,7 +655,7 @@ for (const origin of ['/home', '/popular', '/notifications', '/profile']) {
         await layer.getByRole('button', { name: 'Go back' }).click();
         await expect(layer).toHaveCount(0);
         expect(await page.evaluate(() => ({ mounts: (window as any).__feedMounts, reads: (window as any).__primaryReads || 0 })))
-            .toEqual({ mounts: 1, reads: 0 });
+            .toEqual({ mounts: 1, reads: 1 });
         // Choosing another root tab ends this review's forward-swipe shortcut.
         await navigationSwipe(page, 0.5, 0.42);
         const tabs = ['/home', '/popular', '/notifications', '/profile'];
@@ -672,6 +683,7 @@ test('a fresh tab drag after reopening a review starts at the finger instead of 
     await layer.getByRole('button',{name:'Go back'}).click(); await expect(layer).toHaveCount(0);
     await navigationSwipe(page,0.95,-0.6); await expect(layer).toHaveAttribute('data-phase','open');
     await layer.getByRole('button',{name:'Go back'}).click(); await expect(layer).toHaveCount(0);
+    const originLeft = await page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left);
     const source = await page.evaluate(() => ({top:scrollY,key:history.state.key}));
     await page.evaluate(() => {
         const target = document.querySelector('[data-app-route-viewport]')!;
@@ -682,7 +694,7 @@ test('a fresh tab drag after reopening a review starts at the finger instead of 
             target.dispatchEvent(event);
         }
     });
-    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(page.viewportSize()!.width*0.2,0);
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(originLeft + page.viewportSize()!.width*0.2,0);
     await page.evaluate(() => window.dispatchEvent(new Event('touchcancel')));
     await settled('/home');
     await expect.poll(() => page.evaluate(() => ({top:scrollY,key:history.state.key}))).toEqual(source);

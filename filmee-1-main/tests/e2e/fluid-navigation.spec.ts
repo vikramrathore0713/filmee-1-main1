@@ -526,9 +526,10 @@ test('reversing direction during one drag swaps the preview and never strands ei
 
 test('a new finger during cancellation regrabs the page without resetting its position', async ({page}) => {
     await setup(page); await remember(page);
+    const originLeft = await page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left);
     await pageTouch(page, 'touchstart', 0.9);
     await pageTouch(page, 'touchmove', 0.65);
-    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(-page.viewportSize()!.width * 0.25, 0);
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(originLeft - page.viewportSize()!.width * 0.25, 0);
     const before = await page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left);
     // Regrab before the cancellation can advance, regardless of runner speed.
     await page.evaluate(() => {

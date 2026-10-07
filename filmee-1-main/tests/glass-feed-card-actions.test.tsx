@@ -104,8 +104,7 @@ describe('Home double-tap liking', () => {
     const onOpen = vi.fn();
     renderCard({ variant: 'home', onLike: vi.fn(), onClick: onOpen });
     fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
-    expect(onOpen).not.toHaveBeenCalled();
-    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('cancels queued dialog navigation when an explicit action is tapped', async () => {

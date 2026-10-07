@@ -35,15 +35,26 @@ describe('review and dialog tap arbitration', () => {
     const scrollCalls = () => add.mock.calls.filter(([type]) => type === 'scroll');
     expect(scrollCalls()).toHaveLength(0);
     fireEvent.click(screen.getByRole('article'), { detail: 1, clientX: 120, clientY: 160 });
-    expect(scrollCalls()).toHaveLength(1);
-    const listener = scrollCalls()[0][1];
-    await advance(750);
+    expect(scrollCalls()).toHaveLength(0);
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
   });
 
   for (const variant of ['home', 'default'] as const) {
-    for (const kind of ['review', 'dialog']) {
+    it(`opens ${variant} reviews immediately from text, padding and keyboard without a double-tap timer`, () => {
+      const onOpen = vi.fn();
+      const onLike = vi.fn();
+      renderCard({ variant, onLike, onClick: onOpen });
+      const card = screen.getByRole('article');
+      fireEvent.click(screen.getByText(baseProps.content), { detail: 1 });
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      fireEvent.click(card, { detail: 1 });
+      expect(onOpen).toHaveBeenCalledTimes(2);
+      fireEvent.keyDown(card, { key: 'Enter' });
+      expect(onOpen).toHaveBeenCalledTimes(3);
+      expect(onLike).not.toHaveBeenCalled();
+    });
+
+    for (const kind of ['dialog']) {
       for (const interval of [80, 600]) {
         it(`likes ${variant} ${kind} text at a ${interval}ms tap interval without opening it`, async () => {
           const onLike = vi.fn();
@@ -71,7 +82,7 @@ describe('review and dialog tap arbitration', () => {
         expect(onLike).not.toHaveBeenCalled();
       });
     }
-    for (const surface of ['artwork', 'profile', 'attached image', 'empty area']) {
+    for (const surface of ['artwork', 'profile', 'attached image']) {
       it(`likes the ${surface} of a ${variant} post without navigating or unliking on repetition`, async () => {
         const onLike = vi.fn();
         const onOpen = vi.fn();
@@ -96,7 +107,7 @@ describe('review and dialog tap arbitration', () => {
     for (const cancel of ['scroll', 'pointer movement', 'pointer cancellation', 'action pointer-down']) {
       it(`cancels a ${variant} post's queued open on ${cancel}`, async () => {
         const onOpen = vi.fn();
-        renderCard({ variant, onLike: vi.fn(), onClick: onOpen, onComment: vi.fn() });
+        renderCard({ variant, movie: undefined, onLike: vi.fn(), onClick: onOpen, onComment: vi.fn() });
         const text = screen.getByText(baseProps.content);
         fireEvent.click(text, { detail: 1, clientX: 100, clientY: 100 });
         if (cancel === 'scroll') {
@@ -116,7 +127,7 @@ describe('review and dialog tap arbitration', () => {
     it(`keeps a ${variant} double tap after an already completed scroll`, async () => {
       const onLike = vi.fn();
       const onOpen = vi.fn();
-      renderCard({ variant, onLike, onClick: onOpen });
+      renderCard({ variant, movie: undefined, onLike, onClick: onOpen });
       const text = screen.getByText(baseProps.content);
       fireEvent.click(text, { detail: 1, clientX: 100, clientY: 100 });
       fireEvent.scroll(window);

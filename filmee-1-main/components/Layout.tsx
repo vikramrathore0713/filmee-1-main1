@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useMotionValue, useTransform } from 'framer-motion';
-import { REVIEW_PARALLAX } from '../utils/reviewMotion';
+import { motion } from 'framer-motion';
 import { useReviewNavigation } from './ReviewNavigation';
 import { ScrollDiagnosticTools, useScrollDiagnosticState } from './ScrollDiagnostics';
 import { useLocation } from 'react-router-dom';
@@ -88,8 +87,6 @@ export const Layout = () => {
     const { isOnline } = useNetwork();
     const location = useLocation();
     const reviewNavigation = useReviewNavigation();
-    const idleProgress = useMotionValue(0);
-    const reviewBackgroundX = useTransform(reviewNavigation?.progress ?? idleProgress, value => `${value * -REVIEW_PARALLAX}%`);
     const [releaseNotificationMovie, setReleaseNotificationMovie] = useState<Movie | null>(null);
     const isImmersiveReview = location.pathname === '/review' || /^\/review\/[^/]+$/.test(location.pathname);
     const showNavigation = Boolean(user && !isImmersiveReview);
@@ -199,7 +196,6 @@ export const Layout = () => {
             <RouteAccessibility />
             <ScrollDiagnosticTools />
             <motion.div
-                style={reviewNavigation?.active ? { x: reviewBackgroundX } : undefined}
                 data-review-background={reviewNavigation?.active ? "true" : "false"}
                 inert={reviewNavigation?.active || undefined}
                 id="main-content"

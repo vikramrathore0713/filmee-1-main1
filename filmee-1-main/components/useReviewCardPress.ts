@@ -1,8 +1,10 @@
 import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
 import '../src/styles/review-card-press.css';
+import { beginReviewInteraction } from '../utils/reviewOpenPerformance';
+import { haptic } from '../utils/haptics';
 
 /** Pointer-down feedback without taking ownership of scrolling or child controls. */
-export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: boolean) {
+export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: boolean, reviewId?: string, prepare?: () => void) {
     const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
     const releaseFrame = useRef<number | null>(null);
     const release = () => {
@@ -21,6 +23,8 @@ export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: 
             release();
             pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
             event.currentTarget.setAttribute('data-review-pressed', 'true');
+            if (reviewId) beginReviewInteraction(reviewId);
+            prepare?.();
         },
         onPointerMove: (event: PointerEvent<HTMLElement>) => {
             const start = pointer.current;
@@ -28,7 +32,11 @@ export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: 
         },
         onPointerUp: () => {
             // Release the finger feedback while the tap gesture resolves.
-            if (pointer.current) releaseFrame.current = requestAnimationFrame(release);
+            if (pointer.current) {
+                // Pointer-down can start a scroll. Feedback belongs to a confirmed tap.
+                haptic('selection');
+                releaseFrame.current = requestAnimationFrame(release);
+            }
         },
         onPointerCancel: release,
         onPointerLeave: release,

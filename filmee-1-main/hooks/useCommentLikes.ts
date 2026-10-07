@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { mockDb } from '../mockDb';
 import type { Comment } from '../types';
@@ -26,6 +27,7 @@ export function useCommentLikes(
         pending.current.add(key);
         setPendingIds(ids => new Set(ids).add(comment.id));
         setError('');
+        haptic('lightImpact');
         const previouslyLiked = Boolean(comment.likedBy?.includes(userId));
         const desiredLiked = !previouslyLiked;
         const applyMembership = (item: Comment, liked: boolean): Comment => {
@@ -40,6 +42,7 @@ export function useCommentLikes(
                 setComments(items => items.map(item => item.id === comment.id ? { ...item, ...result } : item));
             }
         } catch (failure) {
+            haptic('error');
             console.error('Failed to like comment', failure);
             if (scopeRef.current === requestScope) {
                 setComments(items => items.map(item => item.id === comment.id ? applyMembership(item, previouslyLiked) : item));

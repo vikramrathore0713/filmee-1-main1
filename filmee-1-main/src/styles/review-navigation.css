@@ -44,5 +44,5 @@
 
 [data-review-background="true"] {
   pointer-events: none;
-  will-change: transform;
+  will-change: transform, opacity;
 }

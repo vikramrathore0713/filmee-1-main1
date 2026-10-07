@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Film, RefreshCw } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ReviewDetail } from '../components/ReviewDetail';
@@ -8,14 +8,15 @@ import type { Review } from '../types';
 import { navigateBackOrHome } from '../utils/navigation';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { getOriginalPostForAction } from '../utils/postOwnership';
-import { withDeadline } from '../utils/asyncRequest';
+import { getCachedReview, revalidateReview, rememberReview } from '../utils/reviewDetailCache';
+import { getReviewInteractionToken, markReviewStage } from '../utils/reviewOpenPerformance';
 import { useScrollDiagnosticState } from '../components/ScrollDiagnostics';
 
 type LoadState = 'loading' | 'ready' | 'unavailable';
 
 function ReviewPageHeader({ onBack }: { onBack: () => void }) {
     return (
-        <header className="sticky top-0 z-20 border-b border-border/60 bg-card/92 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 border-b border-border/60 bg-card">
             <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center px-3 pt-[var(--safe-area-top)] sm:px-5">
                 <Button variant="ghost" size="icon" onClick={onBack} aria-label="Go back" className="h-11 w-11 border-transparent bg-transparent shadow-none">
                     <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -41,8 +42,10 @@ export default function ReviewDetailPage({ requestedReviewId, initialReview, onB
     const reviewId = requestedReviewId ?? paramReviewId;
     const location = useLocation();
     const candidate = initialReview ?? (location.state?.reviewSeed as Review | undefined);
-    const seed = candidate && getCanonicalReviewId(candidate) === reviewId ? candidate : null;
+    const seed = useMemo(() => candidate && getCanonicalReviewId(candidate) === reviewId ? candidate : getCachedReview(reviewId), [candidate, reviewId]);
     const navigate = useNavigate();
+    const routing = useRef({ navigate, location });
+    routing.current = { navigate, location };
     const [review, setReview] = useState<Review | null>(seed);
     const [loadState, setLoadState] = useState<LoadState>(seed ? 'ready' : 'loading');
     const [retryKey, setRetryKey] = useState(0);
@@ -54,59 +57,65 @@ export default function ReviewDetailPage({ requestedReviewId, initialReview, onB
         navigateBackOrHome(navigate, mockDb.currentUser ? '/home' : '/');
     };
 
+    useLayoutEffect(() => {
+        if (!review || getCanonicalReviewId(review) !== reviewId) return;
+        const token = getReviewInteractionToken(reviewId);
+        // The second frame is an observable opportunity to paint, not a network milestone.
+        let second = 0;
+        const first = requestAnimationFrame(() => {
+            second = requestAnimationFrame(() => {
+                markReviewStage(reviewId, 'reviewShellPaint', token);
+                markReviewStage(reviewId, 'reviewInteractive', token);
+            });
+        });
+        return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+    }, [reviewId, Boolean(review)]);
+
     useEffect(() => {
         let cancelled = false;
-        const controller = new AbortController();
-
+        let second = 0;
+        const token = getReviewInteractionToken(reviewId);
         if (!reviewId.trim()) {
             setReview(null);
             setLoadState('unavailable');
-            return () => {
-                cancelled = true;
-            };
+            return;
         }
-
-        // The tapped feed already has the primary review. Secondary reads happen
-        // inside ReviewDetail; they must never clear this visible content.
-        if (seed) {
-            setReview(seed);
-            setLoadState('ready');
-            return () => { controller.abort(); };
-        }
-
-        setLoadState('loading');
-        setReview(null);
-
-        void withDeadline(mockDb.getReview(reviewId), { signal: controller.signal, timeoutMs: 12_000 }).then((loadedReview) => {
-            if (cancelled) return;
-            if (!loadedReview) {
-                setLoadState('unavailable');
-                return;
-            }
-
-            const canonicalId = getCanonicalReviewId(loadedReview);
-            if (canonicalId !== reviewId) {
-                navigate(`/review/${encodeURIComponent(canonicalId)}`, {
-                    replace: true,
-                    state: location.state?.reviewNavigation ? {
-                        ...location.state,
-                        reviewNavigation: { ...location.state.reviewNavigation, review: getOriginalPostForAction(loadedReview) },
-                    } : location.state,
-                });
-                return;
-            }
-
-            setReview(loadedReview);
-            setLoadState('ready');
-        }).catch(() => {
-            if (!cancelled) setLoadState('unavailable');
-        });
-
-        return () => {
-            cancelled = true;
-            controller.abort();
+        setReview(seed);
+        setLoadState(seed ? 'ready' : 'loading');
+        const update = () => {
+            void revalidateReview(reviewId, retryKey > 0).then(loadedReview => {
+                if (cancelled) return;
+                if (!loadedReview) { setReview(null); setLoadState('unavailable'); return; }
+                const canonicalId = getCanonicalReviewId(loadedReview);
+                if (canonicalId !== reviewId) {
+                    rememberReview(loadedReview, true);
+                    // A response during the outgoing animation must not undo Back.
+                    const { navigate, location } = routing.current;
+                    if (location.pathname !== `/review/${encodeURIComponent(reviewId)}`) return;
+                    navigate(`/review/${encodeURIComponent(canonicalId)}`, {
+                        replace: true,
+                        state: { ...location.state, reviewSeed: getOriginalPostForAction(loadedReview),
+                            ...(location.state?.reviewNavigation ? {
+                                reviewNavigation: { ...location.state.reviewNavigation, review: getOriginalPostForAction(loadedReview) },
+                            } : {}) },
+                    });
+                    return;
+                }
+                setReview(loadedReview);
+                setLoadState('ready');
+                markReviewStage(reviewId, 'reviewDataUpdated', token);
+            }).catch(() => {
+                // Offline or a failed revalidation cannot erase the review already shown.
+                if (!cancelled && !seed) setLoadState('unavailable');
+            });
         };
-    }, [navigate, retryKey, reviewId, seed]);
+        // Seeded navigation gets its first paint before secondary/database work begins.
+        const first = seed ? requestAnimationFrame(() => { second = requestAnimationFrame(update); }) : 0;
+        if (!seed) update();
+        return () => { cancelled = true; cancelAnimationFrame(first); cancelAnimationFrame(second); };
+    // Router callbacks change on POP while this outgoing layer is still mounted.
+    // They must not reset a refreshed review to its original feed seed.
+    }, [retryKey, reviewId, seed]);
 
     useEffect(() => {
         const previousTitle = document.title;
