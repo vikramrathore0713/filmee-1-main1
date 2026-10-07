@@ -30,9 +30,12 @@ export function getPosterGlow(image: HTMLImageElement | null, posterKey: string 
             }
             const winner = bins.reduce((best, bin) => bin.weight > best.weight ? bin : best);
             if (winner.count >= 24 && winner.brightness / winner.count <= 190) {
-                // Pull the hue toward neutral and keep the actual glow low-opacity.
-                const channel = (sum: number) => Math.round(Math.max(50, Math.min(125, 78 + (sum / winner.count - 78) * 0.42)));
-                glow = `${channel(winner.r)},${channel(winner.g)},${channel(winner.b)}`;
+                // Keep enough of the poster hue to make the wash visible while
+                // bounding every channel so bright artwork cannot wash out text.
+                const channels = [winner.r, winner.g, winner.b].map(sum => Math.max(42, Math.min(132, 72 + (sum / winner.count - 72) * 0.72)));
+                const average = channels.reduce((total, value) => total + value, 0) / channels.length;
+                const saturate = (value: number) => Math.round(Math.max(42, Math.min(146, average + (value - average) * 1.65)));
+                glow = `${saturate(channels[0])},${saturate(channels[1])},${saturate(channels[2])}`;
             }
         }
     } catch { /* A tainted or unreadable poster uses the plain near-black base. */ }

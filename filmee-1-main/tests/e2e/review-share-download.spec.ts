@@ -52,12 +52,14 @@ for (const format of ['story', 'square'] as const) {
                 const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
                 const plan = createLayoutPlan(ctx, review, format, 'This is cinema');
                 const width = canvas.width, height = canvas.height;
-                const [posterBox, avatarBox] = images;
+                const posterBox = images.find(box => box.width >= 300 && box.width < canvas.width)!;
+                const avatarBox = images.find(box => box.width === 60 && box.height === 60)!;
+                const logo = images.find(box => box.width === 54 && box.height === 54)!;
                 const authorTop = avatarBox.y;
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
                 const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
-                return { width, height, records, review, logo: images[2], posterTop: posterBox.y,
+                return { width, height, records, review, logo, posterTop: posterBox.y,
                     background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
                     verdictRail: pixel(plan.ratingX + 24, verdictCenter),
@@ -66,7 +68,8 @@ for (const format of ['story', 'square'] as const) {
             } finally { URL.revokeObjectURL(url); }
         }, format);
         expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : [1080, 1080]);
-        expect(result.background.every(channel => channel >= 11 && channel <= 22)).toBe(true);
+        expect(Math.max(...result.background)).toBeGreaterThan(22);
+        expect(result.background[2]).toBeGreaterThan(result.background[0]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));

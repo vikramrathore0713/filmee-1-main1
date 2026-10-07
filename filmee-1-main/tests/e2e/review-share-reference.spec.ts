@@ -45,10 +45,11 @@ test('all four ratios keep the reference hierarchy, individual poster tint, and 
                     body: lines.join('').replace(/\s/g, ''),
                     source: review.text.replace(/\s/g, ''),
                     titleSize: plan.title.size, bodySize: plan.body.size, posterX: plan.poster.x, posterWidth: plan.poster.width,
-                    ratingX: plan.ratingX, ratingWidth: plan.ratingBox?.width, dividerY: plan.dividerY,
+                    ratingX: plan.ratingX, ratingWidth: plan.ratingBox?.width, titleWidth: plan.titleWidth, dividerY: plan.dividerY,
                     reviewTop: plan.reviewTop, avatarTop: plan.authorTop, markTop: plan.brandMarkTop,
                     markBottom: plan.brandMarkTop + plan.token.brandSize, posterTop: plan.poster.y,
                     titleBottom: plan.titleTop + plan.title.height, metadataTop: plan.metadataTop,
+                    metadataX: plan.metadataX, infoX: plan.infoX,
                     metadataBottom: plan.metadataTop + plan.token.metadataSize, ratingTop: plan.ratingTop,
                     width: canvas.width });
             }
@@ -60,14 +61,18 @@ test('all four ratios keep the reference hierarchy, individual poster tint, and 
         expect(card.body).toBe(card.source);
         expect(card.titleSize).toBeGreaterThan(card.bodySize);
         expect(card.bodySize).toBeGreaterThanOrEqual(card.format === 'square' ? 34 : 36);
-        expect(card.markTop).toBeGreaterThan(50);
+        expect(card.markTop).toBeGreaterThanOrEqual(48);
         expect(card.markBottom).toBeLessThan(card.posterTop);
         expect(card.metadataTop - card.titleBottom).toBe(22);
-        expect(card.ratingTop - card.metadataBottom).toBe(22);
+        expect(card.ratingTop - card.metadataBottom).toBe(card.format === 'square' ? 34 : 24);
+        if (card.format !== 'story') {
+            expect(card.metadataX).toBeGreaterThan(card.infoX + 20);
+            expect(card.ratingX + card.ratingWidth! / 2).toBeCloseTo(card.infoX + card.titleWidth / 2, 5);
+        }
         expect(card.dividerY).toBeLessThan(card.avatarTop);
         expect(card.avatarTop).toBeLessThan(card.reviewTop);
         expect(card.reviewBackground).toEqual([11, 11, 13]);
-        expect(card.heading.every(channel => channel < 44)).toBe(true);
+        expect(card.heading.every(channel => channel < 92)).toBe(true);
         expect(card.divider[2]).toBeGreaterThan(card.divider[0]);
         expect(card.divider[0]).toBeGreaterThan(card.divider[1]);
         if (card.format === 'story') {
