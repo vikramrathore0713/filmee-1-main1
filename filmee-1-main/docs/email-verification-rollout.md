@@ -22,13 +22,16 @@ A read-only deployment check on October 7, 2026 returned HTTP 404 for the projec
 
 ## Deploy the backend separately
 
-Use the current `preview/email-verification` checkout. In a terminal in the directory containing `firebase.json`, install the function dependencies, sign in to the Firebase project owner's account, and deploy only the three affected functions:
+Use `preview/account-deletion-deploy`, created from main commit `c0979edb7b4c636da090a161bfd3232dd1f917e0`. A fresh anonymous callable check on October 7 confirmed that `deleteOwnAccount` still returns HTTP 404. The website code is already on main; the missing backend deployment is blocking user deletion.
+
+In a terminal in the directory containing `firebase.json`, sign in to the Firebase project owner's account and run the scoped deployment:
 
 ```sh
-npm ci --prefix functions
 npx firebase-tools login
-npx firebase-tools deploy --project filmee-1-61498837-5c8e4 --only "functions:deleteOwnAccount,functions:cleanupDeletedAuthAccount,functions:syncBadgeReviewStats"
+npm run deploy:account-deletion
 ```
+
+The command installs the locked function dependencies, runs the backend tests, deploys only `deleteOwnAccount`, `cleanupDeletedAuthAccount` and `syncBadgeReviewStats`, and checks the live callable. It fails if the endpoint is missing or does not reject an anonymous request with Firebase's `UNAUTHENTICATED` response. It does not send credentials or a target UID, and cannot delete an account. Run `npm run check:account-deletion` independently for a read-only endpoint check. This reachability check does not establish that authenticated cleanup succeeds; the disposable-account check below remains necessary.
 
 Confirm all three functions are shown in Firebase Console → Functions, then test a disposable account you own from the preview. A missing function must report unavailability, a wrong password must preserve the account, and successful deletion must remove the Auth user and its UID-owned profile. Also test deleting a separate disposable account from Authentication → Users and waiting for its Firestore profile to be cleaned. This deploy command does not publish the website to main or switch Firestore/Storage rules.
 
