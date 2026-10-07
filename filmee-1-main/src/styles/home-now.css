@@ -73,12 +73,9 @@
     stroke-width: 1.75;
   }
 
-  /* The projector's shorter drawing needs a larger canvas to match the other
-     icons visually. Compensate its stroke so it retains the same line weight. */
+  /* Keep the cinema projector's longer housing at the shared icon height. */
   .home-feed-header .home-header-experience > svg {
     width: 1.5rem;
-    height: 1.5rem;
-    stroke-width: 1.45;
   }
 
   @media (max-width: 639px) {
