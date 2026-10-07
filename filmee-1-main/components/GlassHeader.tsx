@@ -162,7 +162,7 @@ export function GlassHeader({
                 )}
 
                 {searchLeadingAction && (
-                    <div data-header-leading-actions className="ml-auto flex shrink-0 items-center">
+                    <div data-header-leading-actions className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
                         {searchLeadingAction}
                     </div>
                 )}
@@ -179,13 +179,13 @@ export function GlassHeader({
                                 type="button"
                                 onClick={() => setIsSearchOpen(true)}
                                 className={compact
-                                    ? 'grid h-11 w-11 place-items-center rounded-[8px] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted/60 hover:text-foreground active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda]'
+                                    ? 'home-header-search'
                                     : 'grid h-11 w-11 place-items-center rounded-full border border-border/80 bg-surface/75 text-muted-foreground shadow-sm transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/15 hover:bg-muted/75 hover:text-foreground active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background'}
                                 aria-label="Search titles or people"
                                 aria-controls="global-search"
                                 aria-expanded={false}
                             >
-                                <SearchIcon className="h-[1.15rem] w-[1.15rem]" />
+                                <SearchIcon className={compact ? undefined : "h-[1.15rem] w-[1.15rem]"} />
                             </button>
                         )}
 
@@ -363,7 +363,9 @@ export function GlassHeader({
                 )}
 
                 {actionButton && (
-                    <div className={`${performSearch ? "" : "ml-auto"} flex shrink-0 items-center gap-2 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-full [&>button]:!border-border/80 [&>button]:!bg-surface/75 [&>button]:!text-muted-foreground [&>button]:!shadow-sm [&>button:hover]:!border-foreground/15 [&>button:hover]:!bg-muted/75 [&>button:hover]:!text-foreground [&>button:focus-visible]:!ring-primary/30`}>
+                    <div className={compact
+                        ? `${performSearch ? "" : "ml-auto"} flex shrink-0 items-center gap-2`
+                        : `${performSearch ? "" : "ml-auto"} flex shrink-0 items-center gap-2 [&>button]:!h-11 [&>button]:!w-11 [&>button]:!rounded-full [&>button]:!border-border/80 [&>button]:!bg-surface/75 [&>button]:!text-muted-foreground [&>button]:!shadow-sm [&>button:hover]:!border-foreground/15 [&>button:hover]:!bg-muted/75 [&>button:hover]:!text-foreground [&>button:focus-visible]:!ring-primary/30`}>
                         {actionButton}
                     </div>
                 )}

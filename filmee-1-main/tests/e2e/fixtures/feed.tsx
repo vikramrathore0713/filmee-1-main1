@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { CalendarDays, Projector } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
+import { CinemaProjectorIcon } from '../../../components/CustomIcons';
 import { FeedPost } from '../../../components/FeedPost';
 import { AppHeader } from '../../../components/AppHeader';
 import { BottomNavigation } from '../../../components/BottomNavigation';
@@ -261,7 +262,7 @@ function Preview() {
     return <MemoryRouter initialEntries={['/home']}>
         <div className="app-shell filmee-home">
             <AppHeader compact searchPresentation="collapsible" searchQuery={query} setSearchQuery={setQuery} performSearch={event => event.preventDefault()} searchLeadingAction={
-                <button type="button" className="home-header-experience" data-home-tour-anchor="experience" aria-label="Open this week’s theatrical Experience guide"><Projector aria-hidden="true" /></button>
+                <button type="button" className="home-header-experience" data-home-tour-anchor="experience" aria-label="Open this week’s theatrical Experience guide"><CinemaProjectorIcon /></button>
             } actionButton={<>
                 <button type="button" className="home-header-action grid h-11 w-11 place-items-center rounded-md" aria-label="View upcoming releases"><CalendarDays className="h-5 w-5" /></button>
             </>} />

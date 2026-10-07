@@ -3,7 +3,8 @@ import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays, Projector, Trophy } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays, Trophy } from "lucide-react";
+import { CinemaProjectorIcon } from "../components/CustomIcons";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
@@ -1027,21 +1028,20 @@ export default function Home() {
             title="Experience"
             onClick={() => navigate('/experience')}
           >
-            <Projector aria-hidden="true" />
+            <CinemaProjectorIcon />
           </button>
           </>
         }
         actionButton={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="home-header-action rounded-md"
+          <button
+            type="button"
+            className="home-header-action"
             aria-label="View upcoming releases"
             title="Upcoming releases"
             onClick={() => setIsUpcomingOpen(true)}
           >
-            <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
-          </Button>
+            <CalendarDays aria-hidden="true" />
+          </button>
         }
       />
 
