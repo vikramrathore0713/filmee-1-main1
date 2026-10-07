@@ -1032,16 +1032,15 @@ export default function Home() {
           </>
         }
         actionButton={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="home-header-action rounded-md"
+          <button
+            type="button"
+            className="home-header-action"
             aria-label="View upcoming releases"
             title="Upcoming releases"
             onClick={() => setIsUpcomingOpen(true)}
           >
-            <CalendarDays className="h-5 w-5" strokeWidth={1.8} />
-          </Button>
+            <CalendarDays aria-hidden="true" />
+          </button>
         }
       />
 

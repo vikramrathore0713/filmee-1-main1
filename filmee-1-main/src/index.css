@@ -991,18 +991,6 @@
   padding-left: max(0.25rem, var(--safe-area-left));
 }
 
-.home-header-action {
-  color: var(--cinema-secondary, #aaa3ae) !important;
-  border-color: transparent !important;
-  background: transparent !important;
-}
-
-.home-header-action:hover {
-  border-color: transparent !important;
-  background: var(--cinema-hover, rgba(255, 255, 255, 0.05)) !important;
-  color: var(--cinema-ink, #f4efe7) !important;
-}
-
 /* Solid cinema dock: the active line carries hierarchy without floating controls. */
 .app-shell nav[aria-label="Primary navigation"] > div {
   background: var(--cinema-dock, #0a090c);

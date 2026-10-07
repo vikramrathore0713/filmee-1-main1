@@ -110,8 +110,8 @@ test('keeps the icon-only Experience beside search on a narrow phone and respect
     expect(experienceBounds.height).toBeGreaterThanOrEqual(44);
     expect(searchBounds.x - experienceBounds.x - experienceBounds.width).toBeCloseTo(8, 0);
     expect(experienceBounds.y).toBeCloseTo(searchBounds.y, 0);
-    expect(await experience.evaluate(element => getComputedStyle(element).color)).toBe('rgb(199, 173, 239)');
-    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('home-experience-glow');
+    expect(await experience.evaluate(element => getComputedStyle(element).color)).toBe(await search.evaluate(element => getComputedStyle(element).color));
+    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
     await page.screenshot({ path: testInfo.outputPath('home-header-experience.png') });
 
     await search.click();

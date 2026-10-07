@@ -27,15 +27,6 @@
   --feed-verdict-color: var(--foreground);
 }
 
-.light .home-header-experience::before {
-  box-shadow: 0 0 10px 4px rgba(103, 67, 166, 0.08);
-}
-
-.light .home-header-leaderboard:focus-visible,
-.light .home-header-experience:focus-visible {
-  outline-color: var(--primary);
-}
-
 .light .popular-filter[aria-pressed="true"] > span {
   background: var(--primary);
   border-color: var(--primary);
