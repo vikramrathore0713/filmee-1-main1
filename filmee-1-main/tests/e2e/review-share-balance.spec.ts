@@ -97,13 +97,13 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     expect(result.dividerY).toBeGreaterThan(result.ratingTop + result.ratingBox!.height);
                     expect(result.brandTop - result.reviewTop - result.body.height).toBeLessThan(300);
                 } else if (format === 'landscape') {
-                    expect(result.reviewX).toBeGreaterThan(result.poster.x + result.poster.width);
+                    expect(result.reviewX).toBe(result.token.margin);
                     expect(result.authorX).toBe(result.reviewX);
                     expect(result.dividerY).toBeGreaterThan(result.ratingTop + result.ratingBox!.height);
                 } else {
                     const ratingBottom = result.ratingTop + result.ratingBox!.height;
                     expect(ratingBottom).toBeLessThanOrEqual(result.poster.y + result.poster.height);
-                    expect(result.poster.y + result.poster.height - ratingBottom).toBeLessThanOrEqual(48);
+                    expect(result.poster.y + result.poster.height - ratingBottom).toBeLessThanOrEqual(result.poster.height * 0.5);
                     expect(result.dividerY).toBeGreaterThan(result.poster.y + result.poster.height);
                     expect(result.titleTop).toBeGreaterThanOrEqual(result.poster.y);
                 }

@@ -13,10 +13,10 @@ const PALETTE = {
     light: { background: '#ffffff', surface: '#f3f3f5', ink: '#1b1920', author: '#35303c', muted: '#625d69', border: 'rgba(35,28,38,0.12)', avatar: '#f3f3f5', brand: '#6743a6', continuation: '#72559a' },
 } as const;
 const TOKENS = {
-    square: { margin: 72, top: 64, minTop: 24, posterWidth: 278, minPosterHeight: 220, posterRadius: 16, headerGap: 40, titleSize: 76, metadataSize: 30, dividerAfter: 24, avatarSize: 56, authorSize: 30, authorAfter: 24, bodySize: 38, minBodySize: 34, bodyLineRatio: 1.42, brandSize: 63, brandBottom: 58, reviewToBrand: 30 },
-    portrait: { margin: 72, top: 80, minTop: 48, posterWidth: 312, minPosterHeight: 300, posterRadius: 16, headerGap: 40, titleSize: 72, metadataSize: 30, dividerAfter: 24, avatarSize: 60, authorSize: 30, authorAfter: 24, bodySize: 42, minBodySize: 36, bodyLineRatio: 1.42, brandSize: 63, brandBottom: 64, reviewToBrand: 40 },
-    story: { margin: 72, top: 80, minTop: 64, posterWidth: 512, minPosterHeight: 450, posterRadius: 18, headerGap: 40, titleSize: 68, metadataSize: 32, dividerAfter: 24, avatarSize: 60, authorSize: 32, authorAfter: 24, bodySize: 44, minBodySize: 36, bodyLineRatio: 1.43, brandSize: 63, brandBottom: 76, reviewToBrand: 48 },
-    landscape: { margin: 96, top: 72, minTop: 48, posterWidth: 420, minPosterHeight: 420, posterRadius: 18, headerGap: 56, titleSize: 76, metadataSize: 30, dividerAfter: 24, avatarSize: 60, authorSize: 30, authorAfter: 24, bodySize: 42, minBodySize: 36, bodyLineRatio: 1.42, brandSize: 63, brandBottom: 58, reviewToBrand: 40 },
+    square: { margin: 72, top: 158, minTop: 136, posterWidth: 380, minPosterHeight: 220, posterRadius: 16, headerGap: 32, titleSize: 74, metadataSize: 30, dividerAfter: 24, avatarSize: 56, authorSize: 30, authorAfter: 20, bodySize: 38, minBodySize: 34, bodyLineRatio: 1.42, brandSize: 54, brandBottom: 52, reviewToBrand: 26 },
+    portrait: { margin: 72, top: 170, minTop: 140, posterWidth: 380, minPosterHeight: 270, posterRadius: 16, headerGap: 38, titleSize: 74, metadataSize: 30, dividerAfter: 24, avatarSize: 60, authorSize: 30, authorAfter: 22, bodySize: 42, minBodySize: 36, bodyLineRatio: 1.42, brandSize: 54, brandBottom: 60, reviewToBrand: 32 },
+    story: { margin: 72, top: 166, minTop: 140, posterWidth: 600, minPosterHeight: 360, posterRadius: 18, headerGap: 40, titleSize: 74, metadataSize: 32, dividerAfter: 24, avatarSize: 60, authorSize: 32, authorAfter: 22, bodySize: 44, minBodySize: 36, bodyLineRatio: 1.43, brandSize: 54, brandBottom: 76, reviewToBrand: 36 },
+    landscape: { margin: 96, top: 166, minTop: 138, posterWidth: 318, minPosterHeight: 280, posterRadius: 18, headerGap: 56, titleSize: 84, metadataSize: 32, dividerAfter: 24, avatarSize: 60, authorSize: 30, authorAfter: 20, bodySize: 42, minBodySize: 36, bodyLineRatio: 1.42, brandSize: 54, brandBottom: 54, reviewToBrand: 24 },
 } as const;
 
 function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
@@ -204,14 +204,15 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     const base = TOKENS[format]; const { width, height } = ctx.canvas;
     const stacked = format === 'story'; const horizontal = format === 'landscape';
     const fullWidth = width - base.margin * 2;
-    const measuredWidth = horizontal ? fullWidth - base.posterWidth - base.headerGap : fullWidth;
+    const measuredWidth = fullWidth;
     const measuredBody = blockAtSize(ctx, review.text, measuredWidth, base.bodySize, 450, base.bodyLineRatio);
     const density = clamp((measuredBody.height - 240) / 700, 0, 1);
     const posterReduction = { square: 32, portrait: 48, story: 160, landscape: 72 }[format];
     const preferredPosterWidth = base.posterWidth - density * posterReduction;
     const preferredBodySize = Math.round(base.bodySize - density * (base.bodySize - Math.max(base.minBodySize, base.bodySize - 6)));
     const minimumPosterWidth = base.minPosterHeight * posterAspect;
-    const brandTop = height - base.brandBottom - base.brandSize;
+    // The wordmark belongs above the poster; this is the review's bottom limit.
+    const brandTop = height - base.brandBottom;
     const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
     const makePlan = (posterWidth: number) => {
         const compaction = clamp((base.posterWidth - posterWidth) / Math.max(1, base.posterWidth - minimumPosterWidth), 0, 1);
@@ -231,20 +232,20 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const infoWidth = width - token.margin - infoX;
         const ratingSize = usesStars ? Math.min(42, (infoWidth - 58) / 5.8 - 8) : token.ratingSize;
         const ratingBox = usesStars ? measureStarTicket(ratingSize) : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, ratingSize, infoWidth) : null;
-        const sideInset = format === 'square' ? 64 : 32;
-        const titleTop = stacked ? poster.y + poster.height + 32 : horizontal ? poster.y + 8 : poster.y + Math.min(sideInset * (1 - compaction), poster.height * 0.15);
-        const ratingTail = (format === 'square' ? 42 : 24) * (1 - compaction);
+        const sideInset = format === 'square' ? 126 : format === 'portrait' ? 112 : 100;
+        const titleTop = stacked ? poster.y + poster.height + 26 : poster.y + Math.min(sideInset * (1 - compaction * 0.55), poster.height * 0.25);
+        const ratingTail = 22 * (1 - compaction);
         const anchoredRatingTop = poster.y + poster.height - ratingTail - (ratingBox?.height || 0);
-        const titleHeight = stacked || horizontal ? Math.round(titleSize * 1.05) * 2 : anchoredRatingTop - titleTop - token.metadataSize - 34;
+        const titleHeight = stacked ? Math.round(titleSize * 1.05) * 2 : Math.max(Math.round(titleSize * 1.05), anchoredRatingTop - titleTop - token.metadataSize - 34);
         const title = fitMovieTitle(ctx, review.movieTitle, infoWidth, titleHeight, token.titleSizes);
         const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
-        const metadataTop = titleTop + title.height + 10;
-        const ratingTop = stacked || horizontal ? metadataTop + token.metadataSize + 24 : anchoredRatingTop;
+        const metadataTop = titleTop + title.height + 22;
+        const ratingTop = metadataTop + token.metadataSize + 22;
         const ratingX = stacked ? infoX + (infoWidth - (ratingBox?.width || 0)) / 2 : infoX;
-        const dividerY = stacked || horizontal ? ratingTop + (ratingBox?.height || 0) + token.headerAfter : poster.y + poster.height + token.headerAfter;
-        const authorX = horizontal ? infoX : token.margin;
+        const dividerY = Math.max(poster.y + poster.height, ratingTop + (ratingBox?.height || 0)) + token.headerAfter;
+        const authorX = token.margin;
         const authorTop = dividerY + token.dividerAfter;
-        const reviewX = authorX; const reviewWidth = horizontal ? infoWidth : fullWidth;
+        const reviewX = authorX; const reviewWidth = fullWidth;
         const authorWidth = reviewWidth - token.avatarSize - 20; const handle = `@${review.userUsername || 'filmee'}`;
         const author = fitFixedSizes(ctx, handle, authorWidth, token.avatarSize, [token.authorSize, token.authorSize - 2], 650, 1.15, 2);
         const authorRowHeight = Math.max(token.avatarSize, author.height);
@@ -270,13 +271,12 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         truncated = true; readMoreTop = plan.reviewTop + plan.body.height + 22;
     }
     const reviewBottom = truncated ? readMoreTop + 30 : plan.reviewTop + plan.body.height;
-    const contentBottom = horizontal ? Math.max(reviewBottom, plan.poster.y + plan.poster.height) : reviewBottom;
-    const spare = Math.max(0, brandTop - base.reviewToBrand - contentBottom);
-    const offset = Math.round(spare * (stacked ? 0.55 : horizontal ? 0.35 : 0.4) * (1 - density));
+    const spare = Math.max(0, brandTop - base.reviewToBrand - reviewBottom);
+    const offset = Math.round(Math.min(20, spare * 0.04) * (1 - density));
     plan.poster.y += offset; plan.titleTop += offset; plan.metadataTop += offset; plan.ratingTop += offset;
     plan.dividerY += offset; plan.authorTop += offset; plan.authorTextTop += offset; plan.reviewTop += offset;
     if (truncated) readMoreTop += offset;
-    return { ...plan, truncated, readMoreTop, complete: plan.author.complete && plan.body.complete };
+    return { ...plan, brandMarkTop: plan.poster.y - plan.token.brandSize - 24, truncated, readMoreTop, complete: plan.author.complete && plan.body.complete };
 }
 
 /** Uses the same measured composition as export, including paragraph and title height. */
@@ -301,13 +301,36 @@ function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, size: num
     ctx.fillStyle = gradient; drawTrackedText(ctx, 'FILMEE', wordX, top + size * 0.68, size * 0.08);
 }
 
-export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, theme: ReviewShareTheme = 'dark') {
+function brandWidth(ctx: Ctx, size: number) {
+    ctx.save(); ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`;
+    const width = size + 16 + trackedTextWidth(ctx, 'FILMEE', size * 0.08);
+    ctx.restore(); return width;
+}
+
+export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, _theme: ReviewShareTheme = 'dark', posterGlow: string | null = null) {
     const layout = createLayoutPlan(ctx, review, format, verdictLabel, true, artworkPosterAspect(artwork.poster));
-    const { token, width, height, poster, infoX, infoWidth, titleTop, title, metadata, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, brandTop, truncated, readMoreTop, stacked } = layout;
-    const color = PALETTE[theme]; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
-    const ambient = ctx.createRadialGradient(width * 0.92, 0, 0, width * 0.92, 0, format === 'square' ? 560 : 720);
-    ambient.addColorStop(0, theme === 'dark' ? 'rgba(167,139,218,0.035)' : 'rgba(103,67,166,0.035)'); ambient.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = ambient; ctx.fillRect(0, 0, width, height);
+    const { token, width, height, poster, infoX, infoWidth, titleTop, title, metadata, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
+    const theme: ReviewShareTheme = 'dark';
+    const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
+    if (posterGlow) {
+        const fadeBottom = dividerY - 18;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, width, fadeBottom); ctx.clip();
+        for (const [x, y, radius, strength] of [
+            [width * 0.65, poster.y + poster.height * 0.26, Math.max(width * 0.53, fadeBottom * 0.76), 0.25],
+            [width * 0.16, poster.y * 0.9, Math.max(width * 0.38, fadeBottom * 0.54), 0.095],
+        ]) {
+            const cloud = ctx.createRadialGradient(x, y, 0, x, y, radius);
+            cloud.addColorStop(0, `rgba(${posterGlow},${strength})`);
+            cloud.addColorStop(0.42, `rgba(${posterGlow},${strength * 0.46})`);
+            cloud.addColorStop(1, `rgba(${posterGlow},0)`);
+            ctx.fillStyle = cloud; ctx.fillRect(0, 0, width, fadeBottom);
+        }
+        const fade = ctx.createLinearGradient(0, fadeBottom - 170, 0, fadeBottom);
+        fade.addColorStop(0, 'rgba(11,11,13,0)'); fade.addColorStop(1, color.background);
+        ctx.fillStyle = fade; ctx.fillRect(0, fadeBottom - 170, width, 170);
+        ctx.restore();
+    }
     ctx.save(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.clip();
     if (artwork.poster) drawCover(ctx, artwork.poster, poster); else { ctx.fillStyle = color.surface; ctx.fillRect(poster.x, poster.y, poster.width, poster.height);
         const placeholder = fitFixedSizes(ctx, review.movieTitle, poster.width - 32, poster.height - 48, [25, 22, 19], 700, 1.25, 6);
@@ -324,10 +347,10 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
             drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ratingBox.height - row.height) / 2, ratingSize, theme);
         } else drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, color.ink);
     }
-    ctx.fillStyle = color.border; ctx.fillRect(dividerX, dividerY, width - token.margin - dividerX, 1); ctx.fillStyle = color.brand; ctx.fillRect(dividerX, dividerY, 24, 2);
+    ctx.fillStyle = 'rgba(167,139,218,0.78)'; ctx.fillRect(dividerX, dividerY, width - token.margin - dividerX, 1.5);
     const avatar = { x: authorX, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);
     drawTextBlock(ctx, author, avatar.x + avatar.width + 20, authorTextTop, 650, color.author);
     drawTextBlock(ctx, body, reviewX, reviewTop, 450, color.ink);
     if (truncated) { ctx.fillStyle = color.continuation; ctx.font = `600 24px ${FONT}`; ctx.fillText('Read full review on FILMEE', reviewX, readMoreTop + 24); }
-    drawBrand(ctx, artwork, token.margin, brandTop, token.brandSize, theme);
+    drawBrand(ctx, artwork, stacked ? (width - brandWidth(ctx, token.brandSize)) / 2 : poster.x, brandMarkTop, token.brandSize, theme);
 }

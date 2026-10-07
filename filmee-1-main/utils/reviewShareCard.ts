@@ -3,12 +3,14 @@ import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
 import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
+import { getPosterGlow } from './posterGlow';
 
 export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape';
 export type ReviewShareTheme = 'dark' | 'light';
 
 export function getReviewShareTheme(): ReviewShareTheme {
-    return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+    // Export cards keep the Filmee near-black treatment in either app theme.
+    return 'dark';
 }
 
 export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
@@ -23,7 +25,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
 };
 
-type LoadedImage = { image: HTMLImageElement; release: () => void };
+type LoadedImage = { image: HTMLImageElement; source: string; release: () => void };
 type ImageLoadOptions = { tmdbArtwork?: boolean };
 export type ReviewShareArtworkSource = { backdrop?: string; poster?: string };
 export type ReviewShareArtworkByFormat = Record<ReviewShareFormat, ReviewShareArtworkSource>;
@@ -178,7 +180,7 @@ async function loadImage(source?: string, options: ImageLoadOptions = {}): Promi
         image.src = objectUrl;
         await decodeImage(image);
         isLoaded = true;
-        return { image, release: () => URL.revokeObjectURL(objectUrl) };
+        return { image, source: resolvedSource, release: () => URL.revokeObjectURL(objectUrl) };
     } catch {
         return null;
     } finally {
@@ -259,7 +261,7 @@ async function renderReviewShareImage({
             poster: posterAsset?.image || null,
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
-        }, theme);
+        }, theme, getPosterGlow(posterAsset?.image || null, posterAsset?.source));
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });

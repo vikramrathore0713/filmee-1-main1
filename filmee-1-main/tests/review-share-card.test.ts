@@ -12,11 +12,11 @@ const review = {
 } as Review;
 
 describe('review share formats', () => {
-  it.each(['', 'dark', 'light'])('uses the app theme with dark as the default (%s)', className => {
+  it.each(['', 'dark', 'light'])('keeps exports on the Filmee near-black theme (%s)', className => {
     const previous = document.documentElement.className;
     try {
       document.documentElement.className = className;
-      expect(getReviewShareTheme()).toBe(className === 'light' ? 'light' : 'dark');
+      expect(getReviewShareTheme()).toBe('dark');
     } finally { document.documentElement.className = previous; }
   });
 
