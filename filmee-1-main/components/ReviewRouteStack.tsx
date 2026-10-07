@@ -8,8 +8,7 @@ import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
-import { backSwipeDirection, browserOwnsBackSwipe } from '../utils/backSwipeDirection';
-import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
+import { isNavigationSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
@@ -39,7 +38,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const [phase, setPhase] = useState<'opening' | 'open' | 'dragging' | 'settling'>('opening');
     const surface = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLElement | null>(null);
-    const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean } | null>(null);
+    const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean; middle: boolean; direction?: 'back' | 'forward' } | null>(null);
     const releaseVelocity = useRef(0);
     const backRequested = useRef<string | null>(null);
     const settle = useRef<ReturnType<typeof animate> | null>(null);
@@ -47,6 +46,19 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const state = location.state?.reviewNavigation as { session: string; background: Location; review?: Review } | undefined;
     const incoming = state?.session === session && /^\/review\/[^/]+$/.test(location.pathname)
         && !/^\/review\/[^/]+$/.test(state.background.pathname) ? state : null;
+    const visited = useRef({ entries: [location], index: 0 });
+    const timeline = visited.current;
+    if (timeline.entries[timeline.index]?.key !== location.key) {
+        const index = timeline.entries.findIndex(entry => entry.key === location.key);
+        if (navigationType === 'POP' && index >= 0) timeline.index = index;
+        else if (navigationType === 'PUSH') {
+            timeline.entries = [...timeline.entries.slice(0, timeline.index + 1), location];
+            timeline.index++;
+        } else if (navigationType === 'REPLACE') timeline.entries[timeline.index] = location;
+        else { timeline.entries = [location]; timeline.index = 0; }
+    }
+    const previousLocation = timeline.entries[timeline.index - 1];
+    const nextLocation = timeline.entries[timeline.index + 1];
 
     // Adjust before committing: neither the original route nor the exiting
     // detail may disappear for a render between a history change and an effect.
@@ -78,7 +90,8 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);
-    const context = useMemo(() => ({ active, progress, open, navigationType }), [active, progress, open, navigationType]);
+    const context = useMemo(() => ({ active, progress, open, navigationType, previousLocation, nextLocation }),
+        [active, progress, open, navigationType, previousLocation, nextLocation]);
     useScrollDiagnosticState('ReviewRouteStack', () => ({ pathname: location.pathname, routeKey: location.key,
         backgroundPath: layer?.background.pathname, backgroundKey: layer?.background.key, activeReviewId: layer?.review?.id,
         savedScroll: layer?.scroll, closing: layer?.closing, active, phase }));
@@ -153,18 +166,11 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             // Native form/media gestures and an existing text selection retain
             // their own horizontal interaction. Ordinary buttons still tap.
             const target = event.target;
-            if (target instanceof Element && target.closest('input, textarea, select, video, audio, [role="slider"], [contenteditable="true"], [data-swipe-back-ignore]')) return;
+            if (ownsHorizontalInteraction(target, node)) return;
             if (window.getSelection()?.type === 'Range') return;
             const touch = event.touches[0];
-            // Safari owns its screen-edge gesture. Starting our pan there can
-            // request Back while the browser is still handling the same swipe.
-            if (browserOwnsBackSwipe(touch.clientX, { userAgent: navigator.userAgent,
-                platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
-                standalone: isStandaloneDisplayMode() })) {
-                gesture.current = null;
-                return;
-            }
-            gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0, dragging: false };
+            gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0,
+                dragging: false, middle: isNavigationSwipeStart(touch.clientX, innerWidth) };
             recordScrollDiagnostic('REVIEW_GESTURE_START', { x: touch.clientX, y: touch.clientY });
             settle.current?.stop();
         };
@@ -176,34 +182,44 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             const touch = event.touches[0];
             const dx = touch.clientX - initial.x, dy = touch.clientY - initial.y;
             if (!initial.dragging && window.getSelection()?.type === 'Range') { gesture.current = null; return; }
-            if (!initial.dragging) {
-                const direction = backSwipeDirection(dx, dy);
+            if (!initial.direction) {
+                const direction = navigationSwipeDirection(dx, dy);
                 recordScrollDiagnostic('REVIEW_GESTURE_CLASSIFICATION', { dx, dy, direction, cancelable: event.cancelable });
                 // Once the browser owns scrolling, never turn a later/coalesced
                 // move into navigation. Retiring the gesture locks it as native.
                 if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
-                if (direction !== 'back') return;
+                if (direction === 'pending') return;
+                initial.direction = direction;
             }
-            if (!initial.dragging) setPhase('dragging');
-            initial.dragging = true;
+            if (event.cancelable) event.preventDefault();
+            if (!initial.middle) return;
+            if (initial.direction === 'back') {
+                if (!initial.dragging) setPhase('dragging');
+                initial.dragging = true;
+            }
             const now = performance.now();
             const elapsed = now - initial.lastTime;
             if (elapsed > 0) initial.velocity = (touch.clientX - initial.lastX) / elapsed * 1000;
             initial.lastX = touch.clientX;
             initial.lastTime = now;
-            // React's delegated touch listeners are passive. This native
-            // listener claims only confirmed horizontal navigation intent.
-            if (event.cancelable) event.preventDefault();
-            progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
+            if (initial.direction === 'back') progress.set(1 - Math.min(1, Math.max(0, dx / window.innerWidth)));
         };
         const end = (event: TouchEvent) => {
             if (event.touches.length > 0) { if (gesture.current) cancelSwipe(); return; }
             const initial = gesture.current;
-            if (!initial?.dragging) { gesture.current = null; return; }
+            if (!initial?.direction) { gesture.current = null; return; }
             // A completed pan must not become a compatibility click on Home or
             // a control after the outgoing surface disappears.
             if (event.cancelable) event.preventDefault();
             if (!currentEntry() || layer.closing) { gesture.current = null; return; }
+            if (!initial.middle) { gesture.current = null; return; }
+            if (initial.direction === 'forward') {
+                gesture.current = null;
+                const distance = initial.x - initial.lastX;
+                const velocity = performance.now() - initial.lastTime < 80 ? -initial.velocity : 0;
+                if (nextLocation && (distance > innerWidth * 0.35 || distance > 35 && velocity > 500)) navigate(1);
+                return;
+            }
             const distance = (1 - progress.get()) * window.innerWidth;
             const velocity = performance.now() - initial.lastTime < 80 ? initial.velocity : 0;
             recordScrollDiagnostic('REVIEW_GESTURE_RELEASE', { distance, velocity, progress: progress.get(),
@@ -225,7 +241,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             node.removeEventListener('touchend', end);
             node.removeEventListener('touchcancel', cancel);
         };
-    }, [layer, phase, progress, close, cancelSwipe]);
+    }, [layer, phase, progress, close, cancelSwipe, navigate, nextLocation]);
 
     return <ReviewNavigationContext.Provider value={context}>
         {children(layer?.background ?? location)}

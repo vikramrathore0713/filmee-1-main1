@@ -4,6 +4,8 @@
 .app-route-incoming { position: fixed; inset: 0; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; }
 .app-route-viewport[data-transition="moving"] .app-route-view,
 .app-route-viewport[data-transition="gesture"] .app-route-view { will-change: transform; }
-.app-back-edge { position: fixed; inset: 0 auto 0 0; width: 22px; z-index: 803; touch-action: pan-y pinch-zoom; }
+/* Prevent document-level horizontal history/refresh overscroll in supporting browsers. */
+html.app-navigation-document,
+html.app-navigation-document body { overscroll-behavior-x: none; }
 .app-public-route-viewport { display: contents; }
 .app-public-route-viewport > .app-route-view { min-height: 0; display: flex; flex-direction: column; flex: 1 0 auto; }

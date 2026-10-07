@@ -1,3 +1,4 @@
+import { navigationSwipe } from './helpers/navigationSwipe';
 import { expect, test, type Page } from '@playwright/test';
 
 async function setup(page: Page, publicFlow = false) {
@@ -194,7 +195,7 @@ test('Dialog shows its seeded post while replies are pending and returns to the 
     await restored(page);
 });
 
-test('detail edge Back controls motion, cancels, then retains the previous tab', async ({page,isMobile,browserName}) => {
+test('detail middle Back controls motion, cancels, then retains the previous tab', async ({page,isMobile,browserName}) => {
     test.skip(!isMobile || browserName !== 'chromium','Touch input uses the Chromium protocol.');
     await setup(page);
     await page.getByRole('button',{name:'Popular',exact:true}).click(); await settled(page,'/popular');
@@ -202,13 +203,13 @@ test('detail edge Back controls motion, cancels, then retains the previous tab',
     await page.getByRole('button',{name:'Open title details'}).click(); await settled(page,'/movie/42');
     const input = await page.context().newCDPSession(page);
     const move = (x:number) => [{x,y:300,id:1}];
-    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:move(10)});
-    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:move(70)});
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:move(150)});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:move(210)});
     await expect.poll(() => page.locator('[data-route-path="/movie/42"]').evaluate(node => node.getBoundingClientRect().left)).toBeGreaterThan(40);
     await page.waitForTimeout(180);
     await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await settled(page,'/movie/42');
-    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:move(10)});
-    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:move(230)});
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:move(150)});
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:move(370)});
     await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await settled(page,'/popular');
     await expect(page.getByRole('button',{name:'Tab: Series'})).toBeVisible();
 });
@@ -307,4 +308,138 @@ test('a hidden route closes its portaled dropdown while keeping the chosen langu
     await page.getByRole('button',{name:'Popular',exact:true}).click(); await settled(page,'/popular');
     await expect(page.getByRole('button',{name:'Movies language: Hindi'})).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+for (const height of [0.08, 0.5, 0.85]) {
+    test(`middle swipes cycle all primary tabs in both directions at ${height} screen height, excluding Create`, async ({ page }) => {
+        await setup(page); await remember(page);
+        const length = await page.evaluate(() => history.length);
+        for (const path of ['/popular', '/notifications', '/profile', '/home']) {
+            expect(await navigationSwipe(page, 0.5, -0.42, height)).toBe(true);
+            await settled(page, path);
+            await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeVisible();
+            if (path === '/popular') await page.getByRole('button', { name: 'Tab: Movies' }).click();
+        }
+        await restored(page);
+        for (const path of ['/profile', '/notifications', '/popular', '/home']) {
+            await navigationSwipe(page, 0.5, 0.42, height);
+            await settled(page, path);
+            if (path === '/popular') await expect(page.getByRole('button', { name: 'Tab: Series' })).toBeVisible();
+        }
+        await restored(page);
+        expect(await page.evaluate(() => history.length)).toBe(length);
+    });
+}
+
+test('left exclusion and cancelled page swipes do not navigate or reset the feed', async ({ page }) => {
+    await setup(page); await remember(page);
+    const key = await page.evaluate(() => history.state.key);
+    for (const [start, delta] of [[0.01, 0.6], [0.2, 0.6]]) {
+        expect(await navigationSwipe(page, start, delta)).toBe(true);
+        await restored(page);
+        expect(await page.evaluate(() => history.state.key)).toBe(key);
+    }
+    await navigationSwipe(page, 0.5, -0.1, 0.5, true);
+    await restored(page);
+});
+
+test('middle Back and Forward traverse nested details and preserve each page state', async ({ page }) => {
+    await setup(page); await remember(page);
+    await page.getByRole('button', { name: 'Open movie', exact: true }).click(); await settled(page, '/movie/42');
+    await page.getByRole('textbox', { name: 'Movie state' }).fill('Movie bookmark');
+    await page.getByRole('button', { name: 'Open person', exact: true }).click(); await settled(page, '/person/7');
+    await page.getByRole('textbox', { name: 'Person state' }).fill('Person bookmark');
+    await navigationSwipe(page, 0.5, 0.42); await settled(page, '/movie/42');
+    await expect(page.getByRole('textbox', { name: 'Movie state' })).toHaveValue('Movie bookmark');
+    await navigationSwipe(page, 0.5, 0.42); await restored(page);
+    await navigationSwipe(page, 0.5, -0.42); await settled(page, '/movie/42');
+    await expect(page.getByRole('textbox', { name: 'Movie state' })).toHaveValue('Movie bookmark');
+    await navigationSwipe(page, 0.5, -0.42); await settled(page, '/person/7');
+    await expect(page.getByRole('textbox', { name: 'Person state' })).toHaveValue('Person bookmark');
+});
+
+test('typing, horizontal rails and dialogs keep ownership of their gestures', async ({ page }) => {
+    await setup(page);
+    await settled(page, '/home');
+    const swipeControl = async (selector: string) => page.evaluate(selector => {
+        const target = document.querySelector(selector)!;
+        const send = (type: string, x: number) => {
+            const touch = { identifier: 1, target, clientX: x, clientY: 300 };
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                touches: { value: type === 'touchend' ? [] : [touch] }, changedTouches: { value: [touch] },
+            });
+            target.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        send('touchstart', innerWidth * 0.5);
+        const prevented = send('touchmove', innerWidth * 0.08);
+        send('touchend', innerWidth * 0.08);
+        return prevented;
+    }, selector);
+    expect(await swipeControl('input[aria-label="Post draft"]')).toBe(false);
+    await settled(page, '/home');
+    await page.evaluate(() => {
+        const rail = document.createElement('div'); rail.id = 'native-rail';
+        rail.style.cssText = 'width:100px;overflow-x:auto';
+        rail.innerHTML = '<span style="display:block;width:1000px">Films</span>';
+        document.querySelector('[data-test-feed]')!.append(rail);
+    });
+    expect(await swipeControl('#native-rail span')).toBe(false);
+    await settled(page, '/home');
+    await page.getByRole('button', { name: 'Open dialog', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Post conversation' }).getByText('Already available dialog text.')).toBeVisible();
+    const key = await page.evaluate(() => history.state.key);
+    await navigationSwipe(page, 0.5, -0.42);
+    expect(await page.evaluate(() => history.state.key)).toBe(key);
+    await expect(page.getByRole('dialog', { name: 'Post conversation' }).getByText('Already available dialog text.')).toBeVisible();
+    await settled(page, '/home');
+});
+
+test('real right-side touch swipes cycle tabs while the left side stays inactive', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await setup(page); await remember(page);
+    const input = await page.context().newCDPSession(page);
+    const width = page.viewportSize()!.width;
+    const gesture = async (start: number, end: number) => {
+        const points = (x: number) => [{ x, y: 300, id: 1 }];
+        await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(start) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(end) });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await page.evaluate(() => { (window as any).__documentToken = 'same-document'; });
+    for (const path of ['/home', '/popular', '/notifications', '/profile']) {
+        await settled(page, path);
+        const key = await page.evaluate(() => history.state.key);
+        await gesture(4, width * 0.8);
+        await settled(page, path);
+        expect(await page.evaluate(() => history.state.key)).toBe(key);
+        await gesture(width - 4, width * 0.2);
+    }
+    await restored(page);
+    await gesture(width * 0.5, width * 0.92);
+    await settled(page, '/profile');
+    expect(await page.evaluate(() => (window as any).__documentToken)).toBe('same-document');
+});
+
+test('a first-visit tab follows the finger from the right side, cancels cleanly and accepts a fast reverse flick', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await setup(page); await remember(page);
+    const input = await page.context().newCDPSession(page);
+    const width = page.viewportSize()!.width;
+    const points = (fraction: number) => [{x: width * fraction, y: 300, id: 1}];
+    const sourceKey = await page.evaluate(() => history.state.key);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(0.9)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(0.6)});
+    await expect(page.locator('[data-test-popular]')).toBeVisible();
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(-width * 0.3, 0);
+    expect(await page.locator('[data-route-path="/popular"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(width * 0.7, 0);
+    expect(await page.evaluate(() => history.state.key)).toBe(sourceKey);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
+    await restored(page);
+    await navigationSwipe(page, 0.95, -0.6); await settled(page, '/popular');
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(0.78)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(0.97)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await restored(page);
 });

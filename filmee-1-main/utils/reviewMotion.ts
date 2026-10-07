@@ -6,8 +6,8 @@ export function reviewSettle(current: number, target: 0 | 1, reduceMotion: boole
     const direction = Math.sign(target - current);
     return {
         type: 'spring' as const,
-        // A full push/Back takes 350ms. Gesture releases settle only the remaining distance.
-        duration: reduceMotion ? 0 : 0.18 + 0.17 * distance,
+        // A full push/Back takes 220ms; finger releases settle the remaining distance.
+        duration: reduceMotion ? 0 : 0.10 + 0.12 * distance,
         bounce: 0,
         // Carry the finger's velocity toward the destination, bounded below the
         // critical spring's overshoot limit. Cancelling reverses without rubber banding.

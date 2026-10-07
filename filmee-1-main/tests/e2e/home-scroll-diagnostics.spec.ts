@@ -437,7 +437,7 @@ for (const environment of [
     { name: 'iPhone installed PWA', standalone: true, apple: true, nativeEdge: false },
     { name: 'Android browser', standalone: false, apple: false, nativeEdge: false },
 ]) {
-    test(`review edge gesture ownership in ${environment.name} preserves the feed and document`, async ({ page, isMobile, browserName }, testInfo) => {
+    test(`review edge swipes are blocked in ${environment.name} without reloading`, async ({ page, isMobile, browserName }, testInfo) => {
         test.skip(!isMobile || browserName !== 'chromium');
         if (environment.apple) await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {
             configurable: true,
@@ -467,23 +467,21 @@ for (const environment of [
 
         const edge = await page.evaluate(() => (window as any).__reviewReturnChecks);
         await testInfo.attach('edge-touch-result.json', { body: JSON.stringify({ environment, edge }, null, 2), contentType: 'application/json' });
-        if (environment.nativeEdge) {
-            expect(edge.backCalls).toEqual([]);
-            expect(edge.touches.filter((event: any) => event.type === 'touchmove')).not.toHaveLength(0);
-            expect(edge.touches.every((event: any) => !event.prevented)).toBe(true);
-            await expect(page).toHaveURL(/\/home$/); // Chromium handles its own edge Back gesture.
-        } else {
-            expect(edge.backCalls).toEqual([-1]);
-        }
-        await expect(layer).toHaveCount(0);
-        await expect(post.getByRole('button', { name: 'Show less', exact: true })).toBeVisible();
-        await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
+        expect(edge.backCalls).toEqual([]);
+        expect(edge.touches.filter((event: any) => event.type === 'touchmove')).not.toHaveLength(0);
+        expect(edge.touches.filter((event: any) => event.type === 'touchmove').every((event: any) => event.prevented)).toBe(true);
+        await expect(layer).toHaveAttribute('data-phase', 'open');
+        await expect(page).toHaveURL(/\/review\//);
         const after = await page.evaluate(() => ({ checks: (window as any).__reviewReturnChecks,
             sameFeed: (window as any).__edgeFeed === document.querySelector('[data-feed-card]') }));
         expect(after.checks.documentToken).toBe(documentToken);
         expect(after.sameFeed).toBe(true);
-        expect(after.checks.popstates).toBe(1);
+        expect(after.checks.popstates).toBe(0);
         expect(after.checks.pagehides).toBe(0);
+        await layer.getByRole('button', { name: 'Go back' }).click();
+        await expect(layer).toHaveCount(0);
+        await expect(post.getByRole('button', { name: 'Show less', exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
         await testInfo.attach('edge-gesture-ownership.json', { body: JSON.stringify({ environment, edge, after }, null, 2), contentType: 'application/json' });
     });
 }
