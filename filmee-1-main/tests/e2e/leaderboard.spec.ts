@@ -82,7 +82,7 @@ test('Home trophy is beside Experience, fits a narrow phone and opens the leader
     const experience = page.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
     await expect(trophy).toBeVisible();
     const tb = (await trophy.boundingBox())!, eb = (await experience.boundingBox())!;
-    expect(tb.width).toBeGreaterThanOrEqual(44); expect(eb.x).toBeCloseTo(tb.x + tb.width, 0);
+    expect(tb.width).toBeGreaterThanOrEqual(44); expect(eb.x - tb.x - tb.width).toBeCloseTo(8, 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByRole('button', { name: 'Search titles or people' }).click();
     await expect(page.getByRole('combobox')).toBeFocused();

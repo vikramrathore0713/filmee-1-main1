@@ -162,7 +162,7 @@ export function GlassHeader({
                 )}
 
                 {searchLeadingAction && (
-                    <div data-header-leading-actions className="ml-auto flex shrink-0 items-center">
+                    <div data-header-leading-actions className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
                         {searchLeadingAction}
                     </div>
                 )}

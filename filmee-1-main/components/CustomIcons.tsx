@@ -144,13 +144,13 @@ export const SearchIcon: React.FC<IconProps> = ({ className }) => (
     </IconFrame>
 );
 
-/** A cinema projector with a tall, square housing sized like the trophy. */
+/** A narrow cinema projector housing with the trophy's full-height silhouette. */
 export const CinemaProjectorIcon: React.FC<IconProps> = ({ className }) => (
     <IconFrame className={className}>
         <g stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 2h14l4 4v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
-            <circle cx="8" cy="10.5" r="3.5" />
-            <path d="M15 8h4M15 11h4M15 14h4M5 20v2m14-2v2" />
+            <path d="M6 2h11l3 3v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+            <circle cx="10" cy="10.5" r="3.25" />
+            <path d="M15.5 8H17M15.5 11H17M15.5 14H17M7 20v2m10-2v2" />
         </g>
     </IconFrame>
 );
