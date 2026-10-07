@@ -443,3 +443,225 @@ test('a first-visit tab follows the finger from the right side, cancels cleanly 
     await input.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     await restored(page);
 });
+
+async function pageTouch(page: Page, type: string, x: number, target: 'page' | 'document' | 'window' = 'page') {
+    await page.evaluate(({type, x, target}) => {
+        const surface = document.querySelector('[data-app-route-viewport]')!;
+        const recipient = target === 'document' ? document : target === 'window' ? window : surface;
+        const point = {identifier: 1, target: surface, clientX: innerWidth * x, clientY: innerHeight * 0.5};
+        const event = new Event(type, {bubbles: true, cancelable: true});
+        Object.defineProperties(event, {touches: {value: /end|cancel/.test(type) ? [] : [point]}, changedTouches: {value: [point]}});
+        recipient.dispatchEvent(event);
+    }, {type, x, target});
+}
+
+for (const releaseTarget of ['document', 'window'] as const) {
+    test(`swipe release retargeted to ${releaseTarget} settles completely and unlocks the next swipe`, async ({page}) => {
+        await setup(page); await remember(page);
+        await pageTouch(page, 'touchstart', 0.9);
+        await pageTouch(page, 'touchmove', 0.45);
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'gesture');
+        await pageTouch(page, 'touchend', 0.45, releaseTarget);
+        await settled(page, '/popular');
+        await navigationSwipe(page, 0.5, 0.42); await restored(page);
+    });
+}
+
+test('a delayed first-visit chunk cannot leave a released swipe halfway or block the tab bar', async ({page}) => {
+    let release!: () => void;
+    const loading = new Promise<void>(resolve => {release = resolve;});
+    await page.route('**/fluid-destination.tsx*', async route => {await loading; await route.continue();});
+    try {
+        await setup(page); await remember(page);
+        await navigationSwipe(page, 0.95, -0.6);
+        await settled(page, '/popular');
+        await expect(page.getByRole('status').filter({hasText: 'Loading Filmee'})).toBeVisible();
+        await navigationSwipe(page, 0.95, -0.6); await settled(page, '/notifications');
+        await page.getByRole('button', {name:'Home', exact:true}).click(); await restored(page);
+    } finally {release();}
+});
+
+test('the full tab bar remains above both pages during a swipe', async ({page}) => {
+    await setup(page); await remember(page);
+    const navigation = page.getByRole('navigation', {name: 'Primary navigation'});
+    const before = await navigation.screenshot({animations:'disabled'});
+    await pageTouch(page, 'touchstart', 0.9);
+    await pageTouch(page, 'touchmove', 0.5);
+    await expect(page.locator('[data-test-popular]')).toBeVisible();
+    const profile = page.getByRole('button', {name:'Profile', exact:true});
+    expect(await profile.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width/2, box.y + box.height/2)?.closest('nav') === document.querySelector('nav[aria-label="Primary navigation"]');
+    })).toBe(true);
+    const after = await navigation.screenshot({animations:'disabled'});
+    const difference = await page.evaluate(async ([before, after]) => {
+        const pixels = async (base64: string) => {
+            const image = new Image(); image.src = `data:image/png;base64,${base64}`; await image.decode();
+            const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+            const context = canvas.getContext('2d')!; context.drawImage(image,0,0);
+            return context.getImageData(0,0,image.width,image.height).data;
+        };
+        const a = await pixels(before), b = await pixels(after);
+        if (a.length !== b.length) return 1;
+        let changed = 0;
+        for (let i=0;i<a.length;i+=4) if ([0,1,2].some(c => Math.abs(a[i+c]-b[i+c])>12)) changed++;
+        return changed / (a.length / 4);
+    }, [before.toString('base64'), after.toString('base64')]);
+    // Tolerate antialiasing differences, but reject a page painting over the bar.
+    expect(difference).toBeLessThan(0.01);
+    await pageTouch(page, 'touchcancel', 0.5); await restored(page);
+});
+
+test('reversing direction during one drag swaps the preview and never strands either page', async ({page}) => {
+    await setup(page); await remember(page);
+    await pageTouch(page, 'touchstart', 0.5);
+    await pageTouch(page, 'touchmove', 0.28);
+    await expect(page.locator('[data-test-popular]')).toBeVisible();
+    await pageTouch(page, 'touchmove', 0.9);
+    await expect(page.locator('[data-route-path="/profile"]')).toBeVisible();
+    await pageTouch(page, 'touchend', 0.9);
+    await settled(page, '/profile');
+    await navigationSwipe(page, 0.95, -0.6); await restored(page);
+});
+
+test('a new finger during cancellation regrabs the page without resetting its position', async ({page}) => {
+    await setup(page); await remember(page);
+    await pageTouch(page, 'touchstart', 0.9);
+    await pageTouch(page, 'touchmove', 0.65);
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(-page.viewportSize()!.width * 0.25, 0);
+    const before = await page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left);
+    // Regrab before the cancellation can advance, regardless of runner speed.
+    await page.evaluate(() => {
+        const target = document.querySelector('[data-app-route-viewport]')!;
+        for (const [type,x] of [['touchcancel',0.65],['touchstart',0.9]] as const) {
+            const point = {identifier:1,target,clientX:innerWidth*x,clientY:innerHeight*0.5};
+            const event = new Event(type,{bubbles:true,cancelable:true});
+            Object.defineProperties(event,{touches:{value:type==='touchcancel'?[]:[point]},changedTouches:{value:[point]}});
+            target.dispatchEvent(event);
+        }
+    });
+    await pageTouch(page, 'touchmove', 0.7);
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeLessThan(before - page.viewportSize()!.width * 0.1);
+    await pageTouch(page, 'touchmove', 0.3);
+    await pageTouch(page, 'touchend', 0.3);
+    await settled(page, '/popular');
+    await navigationSwipe(page, 0.5, 0.42); await restored(page);
+});
+
+test('rapid consecutive swipes take over the previous settle and keep their destinations in order', async ({page}) => {
+    await setup(page); await remember(page);
+    for (const path of ['/popular','/notifications','/profile','/home']) {
+        await navigationSwipe(page, 0.95, -0.6);
+        await expect(page).toHaveURL(new RegExp(`${path}$`));
+        // Deliberately start the next gesture without waiting for its animation.
+    }
+    await restored(page);
+    for (const path of ['/profile','/notifications','/popular','/home']) {
+        await navigationSwipe(page, 0.5, 0.42);
+        await expect(page).toHaveURL(new RegExp(`${path}$`));
+    }
+    await restored(page);
+});
+
+for (const interruption of ['touchcancel','pointercancel','blur','resize','pagehide','visibilitychange']) {
+    test(`${interruption} retires a partial swipe, restores scroll and allows a fresh gesture`, async ({page}) => {
+        await setup(page); await remember(page);
+        await pageTouch(page, 'touchstart', 0.9);
+        await pageTouch(page, 'touchmove', 0.65);
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','gesture');
+        if (interruption === 'touchcancel') await pageTouch(page, 'touchcancel', 0.65, 'document');
+        else await page.evaluate(interruption => {
+            if (interruption === 'pointercancel') window.dispatchEvent(new PointerEvent('pointercancel', {pointerType:'touch'}));
+            else if (interruption === 'visibilitychange') {
+                Object.defineProperty(document,'hidden',{value:true,configurable:true});
+                document.dispatchEvent(new Event('visibilitychange'));
+                delete (document as any).hidden;
+            } else window.dispatchEvent(new Event(interruption));
+        }, interruption);
+        await restored(page);
+        expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden');
+        await navigationSwipe(page,0.95,-0.6); await settled(page,'/popular');
+        await navigationSwipe(page,0.5,0.42); await restored(page);
+    });
+}
+
+test('pointer release recovers a missing touchend, and a child cannot swallow the normal release', async ({page}) => {
+    await setup(page); await remember(page);
+    await pageTouch(page,'touchstart',0.9);
+    await pageTouch(page,'touchmove',0.45);
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',clientX:innerWidth*0.45})));
+    await settled(page,'/popular');
+    await page.evaluate(() => document.querySelector('[data-app-route-viewport]')!.addEventListener('touchend', event => event.stopPropagation()));
+    await navigationSwipe(page,0.5,0.42); await restored(page);
+});
+
+test('coalesced rapid swipe releases retain every intent while the router catches up', async ({page}) => {
+    await setup(page); await remember(page);
+    const length = await page.evaluate(() => history.length);
+    await page.evaluate(() => {
+        const surface = document.querySelector('[data-app-route-viewport]')!;
+        for (let identifier=1;identifier<=4;identifier++) for (const [type, x] of [['touchstart',0.95],['touchmove',0.35],['touchend',0.35]] as const) {
+            const point = {identifier,target:surface,clientX:innerWidth*x,clientY:300};
+            const event = new Event(type,{bubbles:true,cancelable:true});
+            Object.defineProperties(event,{touches:{value:type==='touchend'?[]:[point]},changedTouches:{value:[point]}});
+            surface.dispatchEvent(event);
+        }
+    });
+    await expect(page).toHaveURL(/\/home$/);
+    await restored(page);
+    expect(await page.evaluate(() => history.length)).toBe(length);
+});
+
+test('real touch swipes can immediately continue both ways without waiting for the previous animation', async ({page,isMobile,browserName}) => {
+    test.skip(!isMobile || browserName!=='chromium','Actual touch input uses the Chromium protocol.');
+    await setup(page); await remember(page);
+    const input = await page.context().newCDPSession(page);
+    const width = page.viewportSize()!.width;
+    const touch = (x:number) => [{x:width*x,y:300,id:1}];
+    for (const [start,end,paths] of [[0.95,0.35,['/popular','/notifications','/profile','/home']], [0.5,0.92,['/profile','/notifications','/popular','/home']]] as const) {
+        for (const path of paths) {
+            await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touch(start)});
+            await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touch(end)});
+            await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            await expect(page).toHaveURL(new RegExp(`${path}$`));
+        }
+        await restored(page);
+    }
+});
+
+test('the final coalesced release point chooses the correct direction', async ({page}) => {
+    await setup(page); await remember(page);
+    await pageTouch(page,'touchstart',0.5);
+    await pageTouch(page,'touchmove',0.28);
+    await expect(page.locator('[data-test-popular]')).toBeVisible();
+    await pageTouch(page,'touchend',0.9);
+    await settled(page,'/profile');
+    await navigationSwipe(page,0.95,-0.6); await restored(page);
+});
+
+test('vertical reading can immediately take over a cancelled drag without a scroll lock', async ({page}) => {
+    await setup(page); await remember(page);
+    await pageTouch(page,'touchstart',0.9);
+    await pageTouch(page,'touchmove',0.65);
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','gesture');
+    await pageTouch(page,'touchcancel',0.65);
+    await pageTouch(page,'touchstart',0.8);
+    const prevented = await page.evaluate(() => {
+        const target = document.querySelector('[data-app-route-viewport]')!;
+        const point = {identifier:1,target,clientX:innerWidth*0.8,clientY:innerHeight*0.5-100};
+        const event = new Event('touchmove',{bubbles:true,cancelable:true});
+        Object.defineProperties(event,{touches:{value:[point]},changedTouches:{value:[point]}});
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+    });
+    expect(prevented).toBe(false);
+    await pageTouch(page,'touchend',0.8);
+    await restored(page);
+    expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden');
+    await page.evaluate(() => scrollTo({top:1100,behavior:'instant'}));
+    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => scrollY)).toBe(1100);
+    await navigationSwipe(page,0.95,-0.6); await settled(page,'/popular');
+    await navigationSwipe(page,0.5,0.42); await settled(page,'/home');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1100);
+});
