@@ -406,6 +406,64 @@ test('FILMEE Back and browser Back retain the same document and expanded feed', 
     }
 });
 
+test('ordinary review Back reveals the original Home frame without an exit or scroll write', async ({page}, info) => {
+    await loadApp(page, false);
+    const post = page.getByRole('article').filter({hasText:'Review number 4'});
+    await post.getByRole('button',{name:'Show more',exact:true}).click();
+    await page.evaluate(() => document.fonts.ready);
+    // Finish the user's expansion before establishing the frame they leave.
+    await page.waitForTimeout(350);
+    for (const mode of ['appBack','browserBack','keyboardBack'] as const) {
+        await page.evaluate(() => {
+            window.dispatchEvent(new WheelEvent('wheel'));
+            scrollTo({top:2000,behavior:'instant'});
+        });
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(2000);
+        await page.evaluate(() => {
+            const win = window as any;
+            const home = document.querySelector('.filmee-home')!;
+            const feed = document.querySelector('.home-stream')!;
+            const cards = Array.from(feed.querySelectorAll('[data-feed-card]'));
+            const images = Array.from(feed.querySelectorAll('img'));
+            const rect = (node:Element) => {const b=node.getBoundingClientRect();return {top:b.top,left:b.left,width:b.width,height:b.height};};
+            const frame = () => ({scroll:scrollY,home:home===document.querySelector('.filmee-home'),feed:feed===document.querySelector('.home-stream'),header:rect(home.querySelector('header')!),nav:rect(document.querySelector('nav[aria-label="Primary navigation"]')!),height:document.documentElement.scrollHeight,cards:cards.map(rect),images:images.map(node=>({same:node.isConnected,src:(node as HTMLImageElement).currentSrc,...rect(node)})),reads:{...win.__feedReads}});
+            win.__backFrame = frame();win.__backFrames=[];win.__backWrites=[];win.__watchBack=false;
+            const original = win.__originalScrollTo;
+            window.scrollTo = function(...args:any[]) {if(win.__watchBack)win.__backWrites.push(args);return Reflect.apply(original,window,args);};
+            win.__backSampler?.();
+            let raf=0;
+            const sample=()=>{
+                if(win.__watchBack)win.__backFrames.push({phase:document.querySelector('[data-review-route-layer]')?.getAttribute('data-phase'),frame:frame()});
+                raf=requestAnimationFrame(sample);
+            };
+            raf=requestAnimationFrame(sample);win.__backSampler=()=>cancelAnimationFrame(raf);
+        });
+        // Opening the exact card must not cause Playwright to scroll it into view.
+        await post.getByText('Review number 4',{exact:false}).first().evaluate(node => (node as HTMLElement).click());
+        const layer=page.locator('[data-review-route-layer]');
+        await expect(layer).toHaveAttribute('data-phase','open');
+        await page.evaluate(()=>{
+            const win=window as any;win.__backReads={...win.__feedReads};win.__watchBack=true;
+        });
+        if(mode==='appBack')await layer.getByRole('button',{name:'Go back',exact:true}).evaluate(node=>(node as HTMLElement).click());
+        else if(mode==='browserBack')await page.goBack();
+        else await page.keyboard.press('Escape');
+        await expect(layer).toHaveCount(0);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const result=await page.evaluate(()=>{
+            const win=window as any;win.__watchBack=false;win.__backSampler();
+            return {before:win.__backFrame,reads:win.__backReads,frames:win.__backFrames,writes:win.__backWrites};
+        });
+        await info.attach(`${mode}-feed-frames.json`,{body:JSON.stringify(result,null,2),contentType:'application/json'});
+        expect(result.frames.some((sample:any)=>sample.phase==='closing')).toBe(false);
+        const exposed=result.frames.filter((sample:any)=>!sample.phase);
+        expect(exposed.length).toBeGreaterThan(0);
+        for(const sample of exposed)expect(sample.frame).toEqual({...result.before,reads:result.reads});
+        expect(result.writes).toEqual([]);
+        await expect(post.getByRole('button',{name:'Show less',exact:true})).toBeVisible();
+    }
+});
+
 test('an interior app swipe requests one Back and preserves feed memory', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium');
     await loadApp(page, false);

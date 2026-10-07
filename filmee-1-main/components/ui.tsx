@@ -137,7 +137,7 @@ export function lockDocumentScroll({ fixBody = true }: { fixBody?: boolean } = {
   document.addEventListener('touchmove', preventBackgroundTouchMove, { passive: false });
 }
 
-export function unlockDocumentScroll() {
+export function unlockDocumentScroll({ restoreOnlyIfMoved = false }: { restoreOnlyIfMoved?: boolean } = {}) {
   recordScrollDiagnostic('DOCUMENT_UNLOCK', { depth: modalLockDepth, snapshotScroll: scrollLockSnapshot?.scrollY });
   modalLockDepth = Math.max(0, modalLockDepth - 1);
   if (modalLockDepth > 0 || !scrollLockSnapshot) return;
@@ -178,6 +178,9 @@ export function unlockDocumentScroll() {
     if (typeof window === 'undefined' || !root.isConnected
       || modalLockDepth || generation !== scrollLockGeneration || intent !== scrollIntentVersion
       || page !== window.location.href || entry !== window.history.state?.key) return;
+    // A retained review background already has the right document position.
+    // Avoid issuing a redundant scroll command during its pre-paint handoff.
+    if (restoreOnlyIfMoved && window.scrollY === snapshot.scrollY) return;
     const previousScrollBehavior = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
     window.scrollTo({ top: snapshot.scrollY, left: 0, behavior: 'auto' });

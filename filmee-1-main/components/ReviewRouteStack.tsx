@@ -44,6 +44,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const gesture = useRef<{ x: number; y: number; lastX: number; lastTime: number; velocity: number; dragging: boolean; middle: boolean; direction?: 'back' | 'forward' } | null>(null);
     const releaseVelocity = useRef(0);
     const backRequested = useRef<string | null>(null);
+    const swipeBackRequested = useRef(false);
     const settle = useRef<ReturnType<typeof animate> | null>(null);
     const scrollRestore = useRef<(() => void) | undefined>(undefined);
     const state = location.state?.reviewNavigation as { session: string; background: Location; review?: Review } | undefined;
@@ -68,7 +69,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     if (incoming && layer?.location.key !== location.key) {
         setLayer({ location, background: incoming.background, review: incoming.review, closing: false, scroll: getDocumentScrollPosition() });
     } else if (layer && !incoming && !layer.closing) {
-        setLayer({ ...layer, closing: true });
+        // Ordinary POP reveals the retained feed in this commit. Reversing the
+        // push leaves a translucent, shifted review frame before its removal.
+        setLayer(swipeBackRequested.current ? { ...layer, closing: true } : null);
     } else if (layer?.closing && incoming) {
         setLayer({ ...layer, closing: false });
     }
@@ -85,7 +88,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             state: { reviewNavigation: { session, background: location, review: typeof review === 'string' ? getCachedReview(review) ?? undefined : getOriginalPostForAction(review) } },
         });
     }, []);
-    const close = useCallback(() => {
+    const close = useCallback((fromSwipe = false) => {
         recordScrollDiagnostic('REVIEW_CLOSE_REQUEST', () => ({ reviewId: layer?.review?.id, layerKey: layer?.location.key,
             backgroundKey: layer?.background.key, savedScroll: layer?.scroll, closing: layer?.closing, stack: new Error().stack }));
         // WebKit can commit native history before React receives the POP. A
@@ -93,6 +96,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         if (!layer || layer.closing || backRequested.current === layer.location.key
             || (window.history.state?.key ?? 'default') !== layer.location.key) return;
         backRequested.current = layer.location.key;
+        swipeBackRequested.current = fromSwipe;
         navigate(-1);
     }, [layer, navigate]);
     const active = Boolean(layer);
@@ -115,11 +119,20 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         lockDocumentScroll({ fixBody: false });
         const scroll = layer!.scroll;
         return () => {
-            unlockDocumentScroll();
+            unlockDocumentScroll({ restoreOnlyIfMoved: true });
             if ((window.history.state?.key ?? 'default') === layer!.background.key) {
                 scrollRestore.current = restoreNavigationScroll(scroll, { untilInteraction: true });
             }
         };
+    }, [active]);
+
+    useLayoutEffect(() => {
+        if (active) return;
+        swipeBackRequested.current = false;
+        // The layer and background inertness are already removed. Focus is part
+        // of the same pre-paint handoff, never a later animation-frame callback.
+        if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+        trigger.current = null;
     }, [active]);
 
     useLayoutEffect(() => () => { scrollRestore.current?.(); }, []);
@@ -130,6 +143,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         settle.current?.stop();
         if (!layer.closing) {
             backRequested.current = null;
+            swipeBackRequested.current = false;
             travel.set(14);
             progress.set(0);
             setPhase('opening');
@@ -143,7 +157,6 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             clearTimeout(safety);
             if (!layer.closing) { setPhase('open'); return; }
             setLayer(null);
-            requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({ preventScroll: true }));
         };
         let nativeTransition: Animation | undefined;
         if (!reduceMotion && travel.get() <= 14 && surface.current?.animate) {
@@ -258,7 +271,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (progress.get() < 0.65 || (distance > 35 && velocity > 500)) {
                 gesture.current = null;
                 releaseVelocity.current = -velocity / window.innerWidth;
-                close();
+                close(true);
             } else cancelSwipe();
         };
         const cancel = () => { if (gesture.current) cancelSwipe(); };
