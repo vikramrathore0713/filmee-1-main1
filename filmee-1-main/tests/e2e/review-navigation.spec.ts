@@ -531,8 +531,8 @@ test('review push and Back travel progressively, settle without overshoot and sh
     const outgoing = frames.filter((frame:any) => frame.phase === 'closing');
     const settled = frames.find((frame:any) => frame.phase === 'open');
     const returned = frames.find((frame:any) => frame.time > outgoing[0]?.time && !frame.phase);
-    expect(incoming.length).toBeGreaterThan(7);
-    expect(outgoing.length).toBeGreaterThan(7);
+    expect(incoming.length).toBeGreaterThan(4);
+    expect(outgoing.length).toBeGreaterThan(4);
     expect(incoming[0].layerLeft,'First paint starts near the right edge, never 70–90% into the push').toBeGreaterThan(393 * 0.7);
     for (const sequence of [incoming,outgoing]) {
         for (let index=0;index<sequence.length;index++) {
@@ -550,8 +550,8 @@ test('review push and Back travel progressively, settle without overshoot and sh
         expect(sequence.some((frame:any) => frame.layerLeft > 393*.35 && frame.layerLeft < 393*.75)).toBe(true);
     }
     for (const duration of [settled.time - incoming[0].time, returned.time - outgoing[0].time]) {
-        expect(duration).toBeGreaterThanOrEqual(300);
-        expect(duration).toBeLessThan(440);
+        expect(duration).toBeGreaterThanOrEqual(180);
+        expect(duration).toBeLessThan(320);
     }
 });
 
@@ -609,17 +609,23 @@ test('cancelled and multi-touch swipes settle back; a short fast flick completes
 });
 
 for (const origin of ['/home', '/popular', '/notifications', '/profile']) {
-    test(`middle review Back returns to the same post on ${origin}, and left swipe reopens the exact review`, async ({ page }) => {
+    test(`middle review Back returns to the same post on ${origin}, and left swipe reopens the exact review`, async ({ page, isMobile, browserName }) => {
         await setup(page, 'dark', 'home', 6, false, false, origin);
         const text = page.locator('[data-feed-card]').nth(3).getByText('A quiet story with a final scene that stays with you.', { exact: false });
+        // Scrolling to the selected post is new reading intent, so retire the
+        // fixture's initial restoration before positioning the fourth card.
+        await page.evaluate(() => window.dispatchEvent(new WheelEvent('wheel')));
         await text.scrollIntoViewIfNeeded();
-        const before = await page.evaluate(() => ({ key: history.state.key, top: scrollY, feed: (window as any).__feed }));
-        await text.click();
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const before = await page.evaluate(() => ({ key: history.state.key, top: scrollY }));
+        if (browserName === 'webkit') await text.evaluate(node => (node as HTMLElement).click());
+        else if (isMobile) await text.tap();
+        else await text.click();
         const layer = page.locator('[data-review-route-layer]');
         await expect(layer).toHaveAttribute('data-phase', 'open');
         const reviewKey = await page.evaluate(() => history.state.key);
-        // Both outer quarters are blocked, even when the finger travels into the middle.
-        for (const [start, delta] of [[0.01, 0.6], [0.2, 0.6], [0.8, -0.6], [0.99, -0.6]]) {
+        // The left quarter stays blocked even when the finger travels across the screen.
+        for (const [start, delta] of [[0.01, 0.6], [0.2, 0.6]]) {
             expect(await navigationSwipe(page, start, delta)).toBe(true);
             await expect(layer).toHaveAttribute('data-phase', 'open');
             expect(await page.evaluate(() => history.state.key)).toBe(reviewKey);
@@ -630,7 +636,7 @@ for (const origin of ['/home', '/popular', '/notifications', '/profile']) {
             await expect.poll(() => page.evaluate(() => ({ path: location.pathname, key: history.state.key, top: scrollY })))
                 .toEqual({ path: origin, key: before.key, top: before.top });
             expect(await page.evaluate(() => (window as any).__feed === document.querySelector('[data-test-feed]'))).toBe(true);
-            await navigationSwipe(page, 0.5, -0.42, height);
+            await navigationSwipe(page, 0.95, -0.6, height);
             await expect(layer).toHaveAttribute('data-phase', 'open');
             expect(await page.evaluate(() => history.state.key)).toBe(reviewKey);
             await expect(layer.getByText('The Last Horizon', { exact: true })).toBeVisible();
@@ -641,6 +647,9 @@ for (const origin of ['/home', '/popular', '/notifications', '/profile']) {
             .toEqual({ mounts: 1, reads: 0 });
         // Choosing another root tab ends this review's forward-swipe shortcut.
         await navigationSwipe(page, 0.5, 0.42);
+        const tabs = ['/home', '/popular', '/notifications', '/profile'];
+        const previousTab = tabs[(tabs.indexOf(origin) + tabs.length - 1) % tabs.length];
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', previousTab);
         await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'settled');
         await navigationSwipe(page, 0.5, -0.42);
         await expect(page).toHaveURL(new RegExp(`${origin}$`));

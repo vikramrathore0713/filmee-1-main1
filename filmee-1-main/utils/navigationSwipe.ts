@@ -1,8 +1,8 @@
 export type NavigationSwipeDirection = 'pending' | 'back' | 'forward' | 'native';
 
-/** The middle half is available at every height; both outer quarters are excluded. */
-export function isMiddleSwipeStart(x: number, width: number) {
-    return width > 0 && x >= width * 0.25 && x <= width * 0.75;
+/** Leave the left quarter to reading; the rest is swipeable at every height. */
+export function isNavigationSwipeStart(x: number, width: number) {
+    return width > 0 && x >= width * 0.25 && x <= width;
 }
 
 export function navigationSwipeDirection(dx: number, dy: number): NavigationSwipeDirection {

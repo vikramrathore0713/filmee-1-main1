@@ -1,5 +1,5 @@
-import { Activity, Suspense, useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { UNSAFE_LocationContext, useLocation, useNavigate, useNavigationType, useOutlet, type Location, type NavigationType } from 'react-router-dom';
+import { Activity, Suspense, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { UNSAFE_LocationContext, UNSAFE_RouteContext, useLocation, useNavigate, useNavigationType, useRoutes, type Location, type NavigationType, type RouteObject } from 'react-router-dom';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
@@ -16,8 +16,15 @@ const ease = [0.32, 0.72, 0, 1] as const;
 const tabs = new Set(['/home', '/popular', '/profile', '/notifications', '/news', '/experience', '/leaderboard', '/search']);
 const transient = /^\/(?:compose|review|reply|reset-password)$/;
 interface Entry { id: string; location: Location; type: NavigationType; node: ReactNode; scroll: number }
-interface Transition { from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean }
+interface Transition { from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean; primarySwipe?: boolean }
 interface State { key: string; active: string; entries: Entry[]; transition: Transition | null }
+
+/** Match within the retained location, including a first visit during a drag.
+ * Using the same renderer before and after commit preserves the destination DOM.
+ */
+function RetainedPage({ routes }: { routes: RouteObject[] }) {
+    return useRoutes(routes);
+}
 
 function Ready({ destination, revision, onReady }: { destination: string; revision: string; onReady: (destination: string, revision: string) => void }) {
     useLayoutEffect(() => onReady(destination, revision), [destination, revision, onReady]);
@@ -41,7 +48,9 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     // Routes with an explicit background location report POP even on a PUSH.
     const reviewNavigation = useReviewNavigation();
     const type = reviewNavigation?.navigationType ?? routerType;
-    const outlet = useOutlet();
+    const routeContext = useContext(UNSAFE_RouteContext);
+    const routes = routeContext.matches[routeContext.matches.length - 1].route.children ?? [];
+    const outlet = <RetainedPage routes={routes} />;
     const navigate = useNavigate();
     const reduceMotion = useReducedMotion();
     const scrollScope = useId();
@@ -50,12 +59,15 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     const parallax = useTransform(progress, value => `${value * -24}%`);
     const backRight = useTransform(progress, value => `${value * 100}%`);
     const backParallax = useTransform(progress, value => `${(1 - value) * -24}%`);
+    const fullLeft = useTransform(progress, value => `${value * -100}%`);
+    const backFullLeft = useTransform(progress, value => `${(1 - value) * -100}%`);
     const positions = useRef(new Map<string, number>());
     const history = useRef<string[]>([location.pathname]);
     const containers = useRef(new Map<string, HTMLElement>());
     const animation = useRef<ReturnType<typeof animate> | null>(null);
     const viewport = useRef<HTMLDivElement>(null);
     const gestureCommit = useRef(false);
+    const swipe = useRef<{ to: string; back: boolean; primary: boolean; committed?: boolean } | null>(null);
     const restore = useRef<(() => void) | undefined>(undefined);
     const [state, setState] = useState<State>(() => ({ key: location.key, active: location.pathname,
         entries: [{id: location.pathname, location, type, node: outlet, scroll: 0}], transition: null }));
@@ -71,7 +83,9 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         const sameUrl = samePage && current.location.search === location.search && current.location.hash === location.hash;
         const scroll = sameUrl ? current.scroll : (type === 'POP' ? positions.current.get(location.key) : undefined) ?? target?.scroll ?? 0;
         const incoming: Entry = { id: location.pathname, location, type, node: outlet, scroll };
-        const back = type === 'POP' && history.current.includes(incoming.id);
+        const committedSwipe = swipe.current?.committed && swipe.current.to === incoming.id ? swipe.current : null;
+        if (!committedSwipe) { swipe.current = null; gestureCommit.current = false; }
+        const back = committedSwipe ? committedSwipe.back : type === 'POP' && history.current.includes(incoming.id);
         if (type === 'PUSH' && !samePage && history.current[history.current.length - 1] !== incoming.id) history.current.push(incoming.id);
         else if (type === 'REPLACE') history.current[history.current.length - 1] = incoming.id;
         else if (back) history.current = history.current.slice(0, history.current.lastIndexOf(incoming.id) + 1);
@@ -83,7 +97,9 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             entries.splice(index, 1);
         }
         setState({key: location.key, active: samePage ? incoming.id : state.active, entries,
-            transition: samePage ? null : {from: state.active, to: incoming.id, back, tab: tabs.has(current.id) && tabs.has(incoming.id), ready: false}});
+            transition: samePage ? null : {from: state.active, to: incoming.id, back,
+                tab: !committedSwipe && tabs.has(current.id) && tabs.has(incoming.id),
+                primarySwipe: committedSwipe?.primary, ready: false}});
     }
 
     const transition = state.transition;
@@ -102,6 +118,7 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         });
     }, []);
     const finished = useCallback(() => {
+        swipe.current = null;
         setState(completeTransition);
     }, []);
 
@@ -128,7 +145,7 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         if (!gestureCommit.current) progress.set(0);
         gestureCommit.current = false;
         animation.current?.stop();
-        animation.current = animate(progress, 1, {duration: reduceMotion || transition.tab ? 0 : 0.25, ease, onComplete: finished});
+        animation.current = animate(progress, 1, {duration: reduceMotion || transition.tab ? 0 : 0.1 + 0.12 * (1 - progress.get()), ease, onComplete: finished});
         return () => animation.current?.stop();
     }, [transition?.from, transition?.to, transition?.ready, transition?.preview, progress, reduceMotion, finished]);
 
@@ -141,7 +158,7 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         if (direction === 'forward' && adjacent && (!reviewBackground || reviewBackground.key === location.key)
             && !swipeTabDestination(adjacent.pathname, direction)) return { delta: 1, entry: adjacent.pathname };
         const tab = !publicFlow && swipeTabDestination(location.pathname, direction);
-        if (tab) return { path: tab };
+        if (tab) return { path: tab, entry: tab };
         return adjacent ? { delta: direction === 'back' ? -1 : 1, entry: adjacent.pathname } : undefined;
     };
     useNavigationSwipe(viewport, {
@@ -150,27 +167,34 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         navigate: direction => {
             const target = destination(direction);
             if (!target || (window.history.state?.key ?? 'default') !== location.key) return;
-            gestureCommit.current = Boolean(transition?.preview);
+            gestureCommit.current = Boolean(swipe.current);
+            swipe.current = { to: target.entry!, back: direction === 'back', primary: Boolean(target.path), committed: true };
             if (target.path) navigatePrimaryTab(navigate, location.pathname, target.path);
             else if (target.delta) navigate(target.delta);
         },
         onDrag: (direction, distance) => {
             const target = destination(direction);
-            // Keep tab switches atomic. Retained details follow the finger in both directions.
-            if (!target?.entry || !state.entries.some(entry => entry.id === target.entry)) return;
-            if (!transition) {
+            if (!target?.entry) return;
+            const cached = state.entries.some(entry => entry.id === target.entry);
+            if (!cached && !target.path) return;
+            if (!swipe.current) {
+                swipe.current = {to: target.entry, back: direction === 'back', primary: Boolean(target.path)};
                 state.entries.find(entry => entry.id === state.active)!.scroll = getDocumentScrollPosition();
-                setState(previous => ({...previous, transition: {from: previous.active, to: target.entry!,
-                    back: direction === 'back', tab: false, ready: false, preview: true}}));
+                setState(previous => ({...previous,
+                    entries: cached ? previous.entries : [...previous.entries, {id: target.entry!,
+                        location: {...location, pathname: target.entry!, search: '', hash: '', state: null, key: `swipe:${target.entry}`},
+                        type, node: <RetainedPage routes={routes} />, scroll: 0}],
+                    transition: {from: previous.active, to: target.entry!, back: direction === 'back',
+                        tab: false, primarySwipe: Boolean(target.path), ready: false, preview: true}}));
             }
             animation.current?.stop();
             progress.set(Math.max(0, Math.min(1, distance / innerWidth)));
         },
         onCancel: () => {
-            if (!transition?.preview) return;
+            if (!swipe.current || swipe.current.committed) return;
             animation.current?.stop();
-            animation.current = animate(progress, 0, {duration: reduceMotion ? 0 : 0.2, ease,
-                onComplete: () => setState(previous => ({...previous, transition: null}))});
+            animation.current = animate(progress, 0, {duration: reduceMotion ? 0 : 0.14, ease,
+                onComplete: () => { swipe.current = null; setState(previous => ({...previous, transition: null})); }});
         },
     });
 
@@ -189,17 +213,19 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             const sliding = Boolean(transition && !transition.tab);
             const visible = entry.id === state.active || Boolean(to && sliding);
             const fixed = Boolean(to && sliding);
-            const moving = transition?.ready;
-            const x = sliding ? transition!.back ? from ? moving ? backRight : 0 : backParallax : to ? right : moving ? parallax : 0 : 0;
+            const moving = transition?.ready || transition?.primarySwipe;
+            const x = sliding ? transition!.back
+                ? from ? moving ? backRight : 0 : transition!.primarySwipe ? backFullLeft : backParallax
+                : to ? right : moving ? transition!.primarySwipe ? fullLeft : parallax : 0 : 0;
             const inset = navigationInset && /^(?:\/(?:movie|tv|person)\/[^/]+|\/movie\/[^/]+\/experience)$/.test(entry.location.pathname);
             const content = <UNSAFE_LocationContext.Provider value={{location: entry.location, navigationType: entry.type}}>
-                <RouteVisibility.Provider value={visible && (!transition || to) && !reviewNavigation?.active}>
+                <RouteVisibility.Provider value={visible && (!transition || to && !transition.preview) && !reviewNavigation?.active}>
                     <motion.div key={entry.id} ref={node => { if (node) containers.current.set(entry.id, node); else containers.current.delete(entry.id); }}
                         className={`app-route-view${fixed ? ' app-route-incoming' : ''}${inset ? ' app-content-inset' : ''}`}
                         hidden={!visible} inert={!visible || Boolean(transition) || undefined}
                         style={{ x, zIndex: sliding ? transition!.back ? from ? 202 : 201 : to ? 202 : undefined : undefined}}
                         data-route-path={entry.id} data-modal-scroll={fixed || undefined}>
-                        <Suspense fallback={transition ? null : fallback}>
+                        <Suspense fallback={transition && !transition.primarySwipe ? null : fallback}>
                             {entry.node}
                             {to && <Ready key={`${state.key}:${transition?.preview ?? false}`} destination={entry.id} revision={state.key} onReady={ready} />}
                         </Suspense>

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isMiddleSwipeStart, navigationSwipeDirection, swipeTabDestination } from '../utils/navigationSwipe';
+import { isNavigationSwipeStart, navigationSwipeDirection, swipeTabDestination } from '../utils/navigationSwipe';
 
-describe('middle navigation gesture policy', () => {
-    it.each([360, 393, 440])('uses the middle half on a %dpx phone', width => {
-        for (const fraction of [0, 0.01, 0.249, 0.751, 0.99, 1]) expect(isMiddleSwipeStart(width * fraction, width)).toBe(false);
-        for (const fraction of [0.25, 0.5, 0.75]) expect(isMiddleSwipeStart(width * fraction, width)).toBe(true);
+describe('navigation gesture policy', () => {
+    it.each([360, 393, 440])('excludes the left quarter on a %dpx phone', width => {
+        for (const fraction of [-0.1, 0, 0.01, 0.249, 1.01]) expect(isNavigationSwipeStart(width * fraction, width)).toBe(false);
+        for (const fraction of [0.25, 0.5, 0.75, 0.99, 1]) expect(isNavigationSwipeStart(width * fraction, width)).toBe(true);
     });
     it.each([[2, 8], [60, -150], [102, -270], [20, 20], [-40, -80]])('leaves reading movement (%d, %d) native', (dx, dy) => {
         expect(navigationSwipeDirection(dx, dy)).toBe('native');

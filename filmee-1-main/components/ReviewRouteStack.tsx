@@ -8,7 +8,7 @@ import { getOriginalPostForAction } from '../utils/postOwnership';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
-import { isMiddleSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
+import { isNavigationSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
 import { ReviewNavigationContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
@@ -170,7 +170,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (window.getSelection()?.type === 'Range') return;
             const touch = event.touches[0];
             gesture.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastTime: performance.now(), velocity: 0,
-                dragging: false, middle: isMiddleSwipeStart(touch.clientX, innerWidth) };
+                dragging: false, middle: isNavigationSwipeStart(touch.clientX, innerWidth) };
             recordScrollDiagnostic('REVIEW_GESTURE_START', { x: touch.clientX, y: touch.clientY });
             settle.current?.stop();
         };

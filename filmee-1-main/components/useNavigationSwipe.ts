@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { isMiddleSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
+import { isNavigationSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
 
 /** Native non-passive listeners can cancel browser horizontal navigation without blocking reading. */
 export function useNavigationSwipe(surface: RefObject<HTMLElement | null>, options: {
@@ -14,7 +14,7 @@ export function useNavigationSwipe(surface: RefObject<HTMLElement | null>, optio
     useLayoutEffect(() => {
         const node = surface.current?.closest<HTMLElement>('.app-shell') ?? surface.current;
         if (!node) return;
-        let gesture: { x: number; y: number; middle: boolean; direction?: 'back' | 'forward'; lastX: number; lastTime: number; velocity: number } | null = null;
+        let gesture: { x: number; y: number; eligible: boolean; direction?: 'back' | 'forward'; lastX: number; lastTime: number; velocity: number } | null = null;
         const start = (event: TouchEvent) => {
             if (gesture) current.current.onCancel?.();
             gesture = null;
@@ -23,7 +23,7 @@ export function useNavigationSwipe(surface: RefObject<HTMLElement | null>, optio
                 || document.querySelector('[role="dialog"]') || window.getSelection()?.type === 'Range'
                 || ownsHorizontalInteraction(event.target, node)) return;
             const point = event.touches[0];
-            gesture = { x: point.clientX, y: point.clientY, middle: isMiddleSwipeStart(point.clientX, innerWidth),
+            gesture = { x: point.clientX, y: point.clientY, eligible: isNavigationSwipeStart(point.clientX, innerWidth),
                 lastX: point.clientX, lastTime: performance.now(), velocity: 0 };
         };
         const move = (event: TouchEvent) => {
@@ -44,7 +44,7 @@ export function useNavigationSwipe(surface: RefObject<HTMLElement | null>, optio
             if (elapsed > 0) gesture.velocity = (point.clientX - gesture.lastX) / elapsed;
             gesture.lastX = point.clientX;
             gesture.lastTime = now;
-            if (gesture.middle && current.current.canNavigate(gesture.direction)) {
+            if (gesture.eligible && current.current.canNavigate(gesture.direction)) {
                 current.current.onDrag?.(gesture.direction, dx * (gesture.direction === 'back' ? 1 : -1));
             }
         };
@@ -53,7 +53,7 @@ export function useNavigationSwipe(surface: RefObject<HTMLElement | null>, optio
             gesture = null;
             if (!swipe?.direction) return;
             if (event.cancelable) event.preventDefault();
-            if (!current.current.enabled || event.touches.length || !swipe.middle || !current.current.canNavigate(swipe.direction)) {
+            if (!current.current.enabled || event.touches.length || !swipe.eligible || !current.current.canNavigate(swipe.direction)) {
                 current.current.onCancel?.(); return;
             }
             const sign = swipe.direction === 'back' ? 1 : -1;

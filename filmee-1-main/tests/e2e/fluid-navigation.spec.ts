@@ -331,10 +331,10 @@ for (const height of [0.08, 0.5, 0.85]) {
     });
 }
 
-test('outer quarters, short and cancelled page swipes do not navigate or reset the feed', async ({ page }) => {
+test('left exclusion and cancelled page swipes do not navigate or reset the feed', async ({ page }) => {
     await setup(page); await remember(page);
     const key = await page.evaluate(() => history.state.key);
-    for (const [start, delta] of [[0.01, 0.6], [0.2, 0.6], [0.8, -0.6], [0.99, -0.6]]) {
+    for (const [start, delta] of [[0.01, 0.6], [0.2, 0.6]]) {
         expect(await navigationSwipe(page, start, delta)).toBe(true);
         await restored(page);
         expect(await page.evaluate(() => history.state.key)).toBe(key);
@@ -396,7 +396,7 @@ test('typing, horizontal rails and dialogs keep ownership of their gestures', as
     await settled(page, '/home');
 });
 
-test('real middle touch swipes cycle tabs while both screen edges stay inactive', async ({ page, isMobile, browserName }) => {
+test('real right-side touch swipes cycle tabs while the left side stays inactive', async ({ page, isMobile, browserName }) => {
     test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
     await setup(page); await remember(page);
     const input = await page.context().newCDPSession(page);
@@ -413,13 +413,33 @@ test('real middle touch swipes cycle tabs while both screen edges stay inactive'
         const key = await page.evaluate(() => history.state.key);
         await gesture(4, width * 0.8);
         await settled(page, path);
-        await gesture(width - 4, width * 0.2);
-        await settled(page, path);
         expect(await page.evaluate(() => history.state.key)).toBe(key);
-        await gesture(width * 0.5, width * 0.08);
+        await gesture(width - 4, width * 0.2);
     }
     await restored(page);
     await gesture(width * 0.5, width * 0.92);
     await settled(page, '/profile');
     expect(await page.evaluate(() => (window as any).__documentToken)).toBe('same-document');
+});
+
+test('a first-visit tab follows the finger from the right side, cancels cleanly and accepts a fast reverse flick', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'Real touch input uses the Chromium protocol.');
+    await setup(page); await remember(page);
+    const input = await page.context().newCDPSession(page);
+    const width = page.viewportSize()!.width;
+    const points = (fraction: number) => [{x: width * fraction, y: 300, id: 1}];
+    const sourceKey = await page.evaluate(() => history.state.key);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(0.9)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(0.6)});
+    await expect(page.locator('[data-test-popular]')).toBeVisible();
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(-width * 0.3, 0);
+    expect(await page.locator('[data-route-path="/popular"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(width * 0.7, 0);
+    expect(await page.evaluate(() => history.state.key)).toBe(sourceKey);
+    await input.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
+    await restored(page);
+    await navigationSwipe(page, 0.95, -0.6); await settled(page, '/popular');
+    await input.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: points(0.78)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: points(0.97)});
+    await input.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await restored(page);
 });
