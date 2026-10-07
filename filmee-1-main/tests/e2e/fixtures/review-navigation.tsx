@@ -65,6 +65,8 @@ function Fixture() {
     </Routes>}</ReviewRouteStack></BrowserRouter></NetworkProvider>;
 }
 document.documentElement.className = new URLSearchParams(location.search).get('theme') === 'light' ? '' : 'dark';
+const entry = new URLSearchParams(location.search).get('entry');
+if (entry) window.history.replaceState({ idx: 0, key: 'fixture-entry' }, '', `${entry}${location.search}`);
 if (new URLSearchParams(location.search).get('home') === '1') {
     const query = location.search;
     window.history.replaceState({ idx: 0, key: 'before-home' }, '', '/before-home');

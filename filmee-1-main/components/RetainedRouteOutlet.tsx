@@ -3,7 +3,9 @@ import { UNSAFE_LocationContext, useLocation, useNavigate, useNavigationType, us
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
-import { backSwipeDirection } from '../utils/backSwipeDirection';
+import { swipeTabDestination } from '../utils/navigationSwipe';
+import { navigatePrimaryTab } from '../utils/primaryNavigation';
+import { useNavigationSwipe } from './useNavigationSwipe';
 import { RouteVisibility } from './RouteVisibility';
 import { useReviewNavigation } from './ReviewNavigation';
 import { RouteScrollRestoration } from './RouteScrollRestoration';
@@ -52,9 +54,9 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     const history = useRef<string[]>([location.pathname]);
     const containers = useRef(new Map<string, HTMLElement>());
     const animation = useRef<ReturnType<typeof animate> | null>(null);
-    const gesture = useRef<{ x: number; y: number; time: number; dragging: boolean; to: string } | null>(null);
-    const restore = useRef<(() => void) | undefined>(undefined);
+    const viewport = useRef<HTMLDivElement>(null);
     const gestureCommit = useRef(false);
+    const restore = useRef<(() => void) | undefined>(undefined);
     const [state, setState] = useState<State>(() => ({ key: location.key, active: location.pathname,
         entries: [{id: location.pathname, location, type, node: outlet, scroll: 0}], transition: null }));
 
@@ -132,31 +134,52 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
 
     useLayoutEffect(() => () => { restore.current?.(); animation.current?.stop(); }, []);
 
-    const beginBack = (event: React.TouchEvent) => {
-        if (transition || event.touches.length !== 1 || history.current.length < 2 || document.querySelector('[role="dialog"]')) return;
-        const to = history.current[history.current.length - 2];
-        if (!state.entries.some(entry => entry.id === to)) return;
-        const point = event.touches[0];
-        // Touch-down is not navigation intent. Keep the document scroller and
-        // layout unchanged until a deliberate horizontal gesture is confirmed.
-        gesture.current = {x: point.clientX, y: point.clientY, time: performance.now(), dragging: false, to};
+    const destination = (direction: 'back' | 'forward') => {
+        const adjacent = direction === 'back' ? reviewNavigation?.previousLocation : reviewNavigation?.nextLocation;
+        const reviewBackground = adjacent?.state?.reviewNavigation?.background as Location | undefined;
+        // Forward after returning from a detail reopens that exact history entry.
+        if (direction === 'forward' && adjacent && (!reviewBackground || reviewBackground.key === location.key)
+            && !swipeTabDestination(adjacent.pathname, direction)) return { delta: 1, entry: adjacent.pathname };
+        const tab = !publicFlow && swipeTabDestination(location.pathname, direction);
+        if (tab) return { path: tab };
+        return adjacent ? { delta: direction === 'back' ? -1 : 1, entry: adjacent.pathname } : undefined;
     };
-    const finishGesture = (cancelled: boolean) => {
-        const start = gesture.current;
-        gesture.current = null;
-        if (!start?.dragging) return;
-        const distance = progress.get() * window.innerWidth;
-        if (!cancelled && start.dragging && (progress.get() > 0.35 || distance > 35 && distance / (performance.now() - start.time) > 0.5)) {
-            gestureCommit.current = true;
-            positions.current.set(location.key, state.entries.find(entry => entry.id === state.active)!.scroll);
-            navigate(-1);
-        } else {
+    useNavigationSwipe(viewport, {
+        enabled: (!transition || Boolean(transition.preview)) && !reviewNavigation?.active,
+        canNavigate: direction => Boolean(destination(direction)),
+        navigate: direction => {
+            const target = destination(direction);
+            if (!target || (window.history.state?.key ?? 'default') !== location.key) return;
+            gestureCommit.current = Boolean(transition?.preview);
+            if (target.path) navigatePrimaryTab(navigate, location.pathname, target.path);
+            else if (target.delta) navigate(target.delta);
+        },
+        onDrag: (direction, distance) => {
+            const target = destination(direction);
+            // Keep tab switches atomic. Retained details follow the finger in both directions.
+            if (!target?.entry || !state.entries.some(entry => entry.id === target.entry)) return;
+            if (!transition) {
+                state.entries.find(entry => entry.id === state.active)!.scroll = getDocumentScrollPosition();
+                setState(previous => ({...previous, transition: {from: previous.active, to: target.entry!,
+                    back: direction === 'back', tab: false, ready: false, preview: true}}));
+            }
+            animation.current?.stop();
+            progress.set(Math.max(0, Math.min(1, distance / innerWidth)));
+        },
+        onCancel: () => {
+            if (!transition?.preview) return;
+            animation.current?.stop();
             animation.current = animate(progress, 0, {duration: reduceMotion ? 0 : 0.2, ease,
                 onComplete: () => setState(previous => ({...previous, transition: null}))});
-        }
-    };
+        },
+    });
 
-    return <div className={`app-route-viewport${publicFlow ? ' app-public-route-viewport' : ''}`} data-app-route-viewport data-active-route={state.active} data-transition={transition ? transition.preview ? 'gesture' : transition.ready ? 'moving' : 'preparing' : 'settled'}>
+    useLayoutEffect(() => {
+        document.documentElement.classList.add('app-navigation-document');
+        return () => document.documentElement.classList.remove('app-navigation-document');
+    }, []);
+
+    return <div ref={viewport} className={`app-route-viewport${publicFlow ? ' app-public-route-viewport' : ''}`} data-app-route-viewport data-active-route={state.active} data-transition={transition ? transition.preview ? 'gesture' : transition.ready ? 'moving' : 'preparing' : 'settled'}>
         <UNSAFE_LocationContext.Provider value={{location: state.entries.find(entry => entry.id === state.active)!.location, navigationType: state.entries.find(entry => entry.id === state.active)!.type}}>
             <RouteScrollRestoration scope={scrollScope} />
         </UNSAFE_LocationContext.Provider>
@@ -185,21 +208,5 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             </UNSAFE_LocationContext.Provider>;
             return publicFlow ? <Activity key={entry.id} mode={visible ? 'visible' : 'hidden'}>{content}</Activity> : <div key={entry.id} style={{display: 'contents'}}>{content}</div>;
         })}
-        {!reviewNavigation?.active && !tabs.has(state.active) && history.current.length > 1 && <div className="app-back-edge" data-app-back-edge aria-hidden="true"
-            onTouchStart={beginBack} onTouchMove={event => {
-                const start = gesture.current, point = event.touches[0];
-                if (!start || !point) return;
-                if (event.touches.length !== 1) { finishGesture(true); return; }
-                const dx = point.clientX - start.x, dy = point.clientY - start.y;
-                if (!start.dragging) {
-                    const direction = backSwipeDirection(dx, dy);
-                    if (direction === 'native' || !event.cancelable) { gesture.current = null; return; }
-                    if (direction !== 'back') return;
-                    start.dragging = true;
-                    state.entries.find(entry => entry.id === state.active)!.scroll = getDocumentScrollPosition();
-                    setState(previous => ({...previous, transition: {from: previous.active, to: start.to, back: true, tab: false, ready: false, preview: true}}));
-                }
-                progress.set(Math.max(0, Math.min(1, dx / innerWidth)));
-            }} onTouchEnd={event => finishGesture(event.touches.length > 0)} onTouchCancel={() => finishGesture(true)} />}
     </div>;
 }
