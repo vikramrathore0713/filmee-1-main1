@@ -364,9 +364,11 @@ test('typing, horizontal rails and dialogs keep ownership of their gestures', as
     const swipeControl = async (selector: string) => page.evaluate(selector => {
         const target = document.querySelector(selector)!;
         const send = (type: string, x: number) => {
-            const touch = new Touch({ identifier: 1, target, clientX: x, clientY: 300 });
-            const event = new TouchEvent(type, { bubbles: true, cancelable: true,
-                touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] });
+            const touch = { identifier: 1, target, clientX: x, clientY: 300 };
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                touches: { value: type === 'touchend' ? [] : [touch] }, changedTouches: { value: [touch] },
+            });
             target.dispatchEvent(event);
             return event.defaultPrevented;
         };

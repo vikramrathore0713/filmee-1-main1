@@ -6,9 +6,14 @@ export async function navigationSwipe(page: Page, xFraction: number, deltaFracti
         const target = document.querySelector('[data-review-route-layer]') || document.querySelector('[data-app-route-viewport]')!;
         const x = innerWidth * xFraction, y = innerHeight * yFraction;
         const send = (type: string, clientX: number) => {
-            const touch = new Touch({ identifier: 1, target, clientX, clientY: y });
-            const event = new TouchEvent(type, { bubbles: true, cancelable: true,
-                touches: type === 'touchend' || type === 'touchcancel' ? [] : [touch], changedTouches: [touch] });
+            const touch = { identifier: 1, target, clientX, clientY: y };
+            // WebKit does not expose a constructible Touch. Supply the native
+            // listener's event fields without relying on that browser-only constructor.
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                touches: { value: type === 'touchend' || type === 'touchcancel' ? [] : [touch] },
+                changedTouches: { value: [touch] },
+            });
             target.dispatchEvent(event);
             return event.defaultPrevented;
         };
