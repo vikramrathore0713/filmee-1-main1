@@ -2009,16 +2009,10 @@ class FirebaseStorage {
     }
 
     async getReview(id: string): Promise<Review | null> {
-        try {
-            const docRef = doc(db, "reviews", id);
-            const docSnap = await getDoc(docRef);
-            if (docSnap.exists()) {
-                return { id: docSnap.id, ...docSnap.data() } as Review;
-            }
-        } catch (e) {
-            console.error("Error fetching review:", e);
-        }
-        return null;
+        // Missing content and a failed connection are different outcomes. A failed
+        // quiet revalidation must preserve the review already visible to the reader.
+        const docSnap = await getDoc(doc(db, "reviews", id));
+        return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } as Review : null;
     }
 
     subscribeToReviews(callback: (reviews: Review[], window?: LiveFeedWindow) => void, onError?: (error: Error) => void): Unsubscribe {

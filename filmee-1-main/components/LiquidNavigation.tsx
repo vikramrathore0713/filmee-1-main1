@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mockDb } from "../mockDb";
@@ -62,6 +63,7 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
     ], [unreadCount]);
 
     const handleNavigation = (item: NavigationItem) => {
+        if (location.pathname !== item.path) haptic('selection');
         navigatePrimaryTab(navigate, location.pathname, item.path);
     };
 

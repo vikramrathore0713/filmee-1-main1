@@ -484,7 +484,7 @@ export default function Home() {
       }
     };
 
-    handleNotificationNavigation();
+    void handleNotificationNavigation().catch(error => console.error('Unable to open linked post', error));
   }, [location]);
 
   useEffect(() => {

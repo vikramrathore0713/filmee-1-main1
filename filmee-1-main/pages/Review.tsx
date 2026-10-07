@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Loader2 } from 'lucide-react';
@@ -159,11 +160,13 @@ export default function Review() {
     const handleSubmit = async () => {
         if (submissionLockRef.current) return;
         if (!isValidReviewRating(rating, ratingMode)) {
+            haptic('error');
             setSubmitState('error');
             setErrorMessage('Choose a Filmee reaction or star rating.');
             return;
         }
         if (!text.trim()) {
+            haptic('error');
             setSubmitState('error');
             setErrorMessage('Add a few words about what stayed with you.');
             return;
@@ -206,11 +209,13 @@ export default function Review() {
             console.error('Failed to post review', error);
             submissionLockRef.current = false;
             setIsSubmitting(false);
+            haptic('error');
             setSubmitState('error');
             setErrorMessage('Your review could not be saved. Your draft is safe—please try again.');
             return;
         }
 
+        haptic('success');
         removeDraft(draftKey);
         navigateBackOrHome(navigate);
     };

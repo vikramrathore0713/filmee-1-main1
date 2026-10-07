@@ -3,7 +3,7 @@ import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
 import { openReviewTitle } from '../utils/titleNavigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
+import { MessageCircle, Heart, Repeat2, ArrowLeft, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
 import { Review, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
@@ -17,6 +17,8 @@ import { getReviewRatingAccent } from '../utils/reviewRating';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { ReviewShareSheet } from './ReviewShareSheet';
+import { haptic } from '../utils/haptics';
+import { getCachedReplies, loadReviewReplies, rememberReplies, rememberReview, loadReviewAuthor } from '../utils/reviewDetailCache';
 import {
     CommentAction,
     CommentActionDialog,
@@ -55,9 +57,11 @@ function ActionCount({ value, reduceMotion }: { value: number; reduceMotion: boo
 export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, presentation = 'modal' }: ReviewDetailProps) {
     const navigate = useNavigate();
     const prefersReducedMotion = useReducedMotion();
-    const [comments, setComments] = useState<Comment[]>([]);
+    const reviewId = review ? getCanonicalReviewId(review) : '';
+    const [comments, setComments] = useState<Comment[]>(() => getCachedReplies(reviewId) ?? []);
     const commentLikes = useCommentLikes(isOpen && review ? getCanonicalReviewId(review) : '', mockDb.currentUser?.id, setComments);
-    const [loading, setLoading] = useState(Boolean(isOpen && review));
+    const [loading, setLoading] = useState(Boolean(isOpen && review && !getCachedReplies(reviewId)));
+    const [showRepliesSkeleton, setShowRepliesSkeleton] = useState(false);
     const [commentsError, setCommentsError] = useState(false);
     const [localReview, setLocalReview] = useState<Review | null>(review);
     const [reviewAuthorReviewCount, setReviewAuthorReviewCount] = useState(0);
@@ -88,7 +92,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         if (isOpen && review) {
             const reviewId = getCanonicalReviewId(review);
             if (loadedReviewIdRef.current !== reviewId) {
-                setComments([]);
+                setComments(getCachedReplies(reviewId) ?? []);
                 setReviewAuthorReviewCount(0);
                 setCommentReviewCounts({});
                 setCommentUserBadges({});
@@ -105,14 +109,18 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setIsShareOpen(false);
             setCommentsError(false);
             setExpandedThreadIds(new Set());
-            loadComments(getCanonicalReviewId(review));
-            loadAuthorReviewCount(review.userUsername || '');
+            setIsRetweeted(Boolean(review.repostedBy?.includes(mockDb.currentUser?.id || '')));
+            // Start reads after the existing review has had an opportunity to paint.
+            let second = 0;
+            const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
+                void loadComments(reviewId);
+                void loadAuthorReviewCount(review.userUsername || '');
+            }); });
+            return () => {
+                cancelAnimationFrame(first); cancelAnimationFrame(second);
+                ++contentGenerationRef.current; ++commentsRequestRef.current;
+            };
 
-            // Initialize retweet state
-            const currentUserId = mockDb.currentUser?.id;
-            if (currentUserId) {
-                setIsRetweeted(review.repostedBy?.includes(currentUserId) || false);
-            }
         } else {
             loadedReviewIdRef.current = null;
             setComments([]);
@@ -137,28 +145,54 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             ++contentGenerationRef.current;
             ++commentsRequestRef.current;
         };
-    }, [isOpen, review]);
+    }, [isOpen, reviewId]);
+
+    // Background refreshes update content without restarting replies, spoiler or composer state.
+    useEffect(() => {
+        if (!review) return;
+        setLocalReview(previous => previous === review ? previous : previous && getCanonicalReviewId(previous) === reviewId ? {
+            ...review,
+            ...(likePendingRef.current ? { likes: previous.likes, likedBy: previous.likedBy } : {}),
+            ...(repostPendingRef.current ? { reposts: previous.reposts, repostedBy: previous.repostedBy } : {}),
+            comments: getCachedReplies(reviewId)?.length ?? review.comments,
+        } : review);
+        if (!repostPendingRef.current) setIsRetweeted(Boolean(review.repostedBy?.includes(mockDb.currentUser?.id || '')));
+    }, [review]);
+
+    useEffect(() => {
+        if (!loading || comments.length) { setShowRepliesSkeleton(false); return; }
+        const timer = window.setTimeout(() => setShowRepliesSkeleton(true), 200);
+        return () => clearTimeout(timer);
+    }, [loading, comments.length]);
+
+    useEffect(() => {
+        if (localReview) rememberReview(localReview);
+    }, [localReview]);
+    useEffect(() => {
+        if (loadedReviewIdRef.current === reviewId && !loading && !commentsError) rememberReplies(reviewId, comments);
+    }, [comments, loading, commentsError, reviewId]);
 
     const loadAuthorReviewCount = async (username: string) => {
         if (!username) return;
         const generation = contentGenerationRef.current;
         try {
-            const stats = await mockDb.getUserStats(username);
-            if (generation === contentGenerationRef.current) setReviewAuthorReviewCount(stats.reviewsCount || 0);
+            const author = await loadReviewAuthor(username);
+            if (generation === contentGenerationRef.current) setReviewAuthorReviewCount(author.reviewsCount);
         } catch (e) {
             console.error('Failed to load author review count', e);
         }
     };
 
-    const loadComments = async (id: string) => {
+    const loadComments = async (id: string, force = false) => {
         const generation = contentGenerationRef.current;
         const request = ++commentsRequestRef.current;
         const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
-        setLoading(true);
+        if (!getCachedReplies(id)?.length) setLoading(true);
         setCommentsError(false);
         try {
-            const c = await mockDb.getComments(id);
+            const c = await loadReviewReplies(id, force);
             if (!isCurrent()) return;
+            rememberReplies(id, c);
             setComments(c);
 
             // Update local review comment count to match actual comments
@@ -171,20 +205,19 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             const counts: Record<string, number> = {};
             const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
             const uniqueUsernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
-            await Promise.all(
-                uniqueUsernames.map(async (username) => {
+            // Four workers bound metadata reads even on a large reply thread.
+            let cursor = 0;
+            await Promise.all(Array.from({ length: Math.min(4, uniqueUsernames.length) }, async () => {
+                while (cursor < uniqueUsernames.length && isCurrent()) {
+                    const username = uniqueUsernames[cursor++];
                     try {
-                        const stats = await mockDb.getUserStats(username);
+                        const author = await loadReviewAuthor(username);
                         if (!isCurrent()) return;
-                        counts[username] = stats.reviewsCount || 0;
-                        // Fetch user profile to get their verification badge
-                        const user = await mockDb.getUserByUsername(username);
-                        badges[username] = user?.verificationBadge || null;
-                    } catch (e) {
-                        console.error(`Failed to load stats for ${username}`, e);
-                    }
-                })
-            );
+                        counts[username] = author.reviewsCount;
+                        badges[username] = author.badge;
+                    } catch { /* A missing badge must never hold back replies. */ }
+                }
+            }));
             if (!isCurrent()) return;
             setCommentReviewCounts(counts);
             setCommentUserBadges(badges);
@@ -242,6 +275,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             ? previousLikedBy.filter(id => id !== userId)
             : [...previousLikedBy, userId];
 
+        haptic('lightImpact');
         likePendingRef.current = true;
         setIsLikePending(true);
 
@@ -258,6 +292,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         try {
             await mockDb.toggleReviewLike(reviewId);
         } catch (error) {
+            haptic('error');
             console.error("Failed to toggle like", error);
             setLocalReview(prev => prev && getCanonicalReviewId(prev) === reviewId ? {
                 ...prev,
@@ -297,6 +332,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         try {
             await mockDb.toggleReviewRepost(reviewId, nextIsRetweeted);
         } catch (error) {
+            haptic('error');
             console.error("Failed to toggle retweet", error);
             setIsRetweeted(previousIsRetweeted);
             setLocalReview(prev => prev && getCanonicalReviewId(prev) === reviewId ? ({
@@ -367,8 +403,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             className={`review-detail-experience flex w-full flex-col ${presentation === 'modal' ? 'h-full' : 'min-h-dvh'}`}
             style={experienceStyle}
             data-review-presentation={presentation}
+            data-review-shell={canonicalReviewId}
         >
-            <header className={`review-detail-header z-30 shrink-0 border-b border-border/60 bg-card/92 text-foreground backdrop-blur-xl ${presentation === 'page' ? 'sticky top-0' : ''}`}>
+            <header className={`review-detail-header z-30 shrink-0 border-b border-border/60 bg-card text-foreground ${presentation === 'page' ? 'sticky top-0' : ''}`}>
                 <div className="mx-auto grid min-h-14 w-full max-w-3xl grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-3 pt-[var(--safe-area-top)] sm:px-5">
                     <Button
                         variant="ghost"
@@ -451,6 +488,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                                     data-review-hero
                                                     data-artwork-source={heroArtwork.source}
                                                     fetchPriority="high"
+                                                    decoding="async"
                                                     initial={false}
                                                     animate={{ opacity: 1 }}
                                                     transition={{ duration: prefersReducedMotion ? 0 : 0.24 }}
@@ -629,14 +667,21 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                             </div>
 
                             {loading ? (
-                                <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Loading conversation" /></div>
+                                <div className="min-h-24 px-6 py-5" role="status" aria-label="Loading conversation" aria-busy="true">
+                                    {showRepliesSkeleton && <div data-replies-skeleton className="space-y-5" aria-hidden="true">
+                                        {[0, 1].map(row => <div key={row} className="flex gap-3">
+                                            <span className="h-8 w-8 shrink-0 rounded-full bg-muted" />
+                                            <div className="flex-1 space-y-2"><div className="h-2.5 w-24 rounded bg-muted" /><div className="h-2.5 w-4/5 rounded bg-muted/60" /></div>
+                                        </div>)}
+                                    </div>}
+                                </div>
                             ) : commentsError ? (
                                 <div className="review-conversation-empty px-6 py-9 text-center" role="alert">
                                     <p className="text-sm font-extrabold text-foreground">Replies could not be loaded</p>
                                     <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
                                     <Button
                                         variant="ghost"
-                                        onClick={() => loadComments(canonicalReviewId)}
+                                        onClick={() => loadComments(canonicalReviewId, true)}
                                         className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary"
                                     >
                                         <RefreshCw className="h-4 w-4" aria-hidden="true" />

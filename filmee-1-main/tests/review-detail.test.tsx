@@ -1,3 +1,4 @@
+import { clearReviewDetailCache } from '../utils/reviewDetailCache';
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +80,7 @@ function renderDetail(overrides: Partial<Review> = {}) {
 
 describe("ReviewDetail", () => {
   beforeEach(() => {
+    clearReviewDetailCache();
     sessionStorage.clear();
     vi.clearAllMocks();
     dbMocks.getComments.mockResolvedValue([]);
@@ -95,6 +97,7 @@ describe("ReviewDetail", () => {
       ? new Promise<Comment[]>(resolve => { finishOld = resolve; })
       : Promise.resolve([]));
     const view = renderDetail();
+    await waitFor(() => expect(dbMocks.getComments).toHaveBeenCalledWith(review.id));
     const next = { ...review, id: 'new-review', movieTitle: 'New Film', text: 'New review writing' };
     view.rerender(<ReviewDetail isOpen review={next} onClose={view.onClose} />);
     await screen.findByText('No replies yet');
@@ -113,10 +116,11 @@ describe("ReviewDetail", () => {
     dbMocks.getComments.mockImplementationOnce(() => new Promise((_resolve, reject) => { failOld = reject; }))
       .mockResolvedValue([]);
     const view = render(<ReviewDetail isOpen review={review} onClose={vi.fn()} />);
+    await waitFor(() => expect(dbMocks.getComments).toHaveBeenCalledWith(review.id));
     view.rerender(<ReviewDetail isOpen={false} review={review} onClose={vi.fn()} />);
+    await act(async () => failOld(new Error('Old request failed')));
     view.rerender(<ReviewDetail isOpen review={review} onClose={vi.fn()} />);
     await screen.findByText('No replies yet');
-    await act(async () => failOld(new Error('Old request failed')));
 
     expect(screen.queryByText('Replies could not be loaded')).not.toBeInTheDocument();
     expect(screen.getByText('No replies yet')).toBeInTheDocument();
@@ -137,8 +141,22 @@ describe("ReviewDetail", () => {
     await screen.findByText('No replies yet');
     await act(async () => finishStats({ reviewsCount: 500 }));
 
-    expect(dbMocks.getUserByUsername).not.toHaveBeenCalledWith('olduser');
+    expect(dbMocks.getUserByUsername).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(next.text)).toBeInTheDocument();
     expect(screen.queryByText('Old reply')).not.toBeInTheDocument();
+  });
+
+  it('keeps replies and a revealed spoiler when the same review revalidates', async () => {
+    const user = userEvent.setup();
+    const original = { ...review, isSpoiler: true };
+    const view = render(<ReviewDetail isOpen review={original} onClose={vi.fn()} presentation="page" />);
+    await screen.findByText('No replies yet');
+    await user.click(screen.getByRole('button', { name: /Reveal spoiler/ }));
+    const updated = { ...original, text: 'Quietly refreshed review wording', likes: 2 };
+    view.rerender(<ReviewDetail isOpen review={updated} onClose={vi.fn()} presentation="page" />);
+    expect(await screen.findByText(updated.text)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reveal spoiler/ })).not.toBeInTheDocument();
+    expect(dbMocks.getComments).toHaveBeenCalledTimes(1);
   });
 
   it("renders a stable film summary beside an editorial review surface", async () => {

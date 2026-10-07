@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { Comment, ConversationReplyPosted, ConversationTarget } from '../types';
@@ -95,6 +96,7 @@ export function ConversationComposer({
             draftsRef.current.delete(submittedTargetKey);
             draftStore.remove(`reply:${submittedTargetKey}`);
             errorsRef.current.delete(submittedTargetKey);
+            haptic('success');
             onReplyPosted?.(comment, submittedTarget);
 
             if (activeTargetKeyRef.current === submittedTargetKey) {
@@ -103,6 +105,7 @@ export function ConversationComposer({
                 if (openSessionRef.current === submittedSession) closeAndRestoreFocus();
             }
         } catch (submitError) {
+            haptic('error');
             const message = 'Your reply could not be posted. Check your connection and try again.';
             onOptimisticCountChange?.(-1, submittedTarget);
             console.error('Failed to post reply', submitError);

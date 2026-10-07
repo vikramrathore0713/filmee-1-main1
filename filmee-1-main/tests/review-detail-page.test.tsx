@@ -1,3 +1,4 @@
+import { clearReviewDetailCache } from '../utils/reviewDetailCache';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,6 +55,7 @@ function renderPage(path: string, seed?: Review) {
 describe('ReviewDetailPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        clearReviewDetailCache();
     });
 
     it('loads a public review directly into the full-page presentation', async () => {
@@ -101,7 +103,7 @@ describe('ReviewDetailPage', () => {
         });
         expect(await screen.findByTestId('loaded-review')).toHaveTextContent('review-original');
         expect(dbMocks.getReview).toHaveBeenNthCalledWith(1, 'review-wrapper');
-        expect(dbMocks.getReview).toHaveBeenNthCalledWith(2, 'review-original');
+        expect(dbMocks.getReview).toHaveBeenCalledTimes(1);
     });
 
     it('shows a branded unavailable state for a missing review', async () => {
@@ -120,7 +122,7 @@ describe('ReviewDetailPage', () => {
             dbMocks.getReview.mockImplementation(() => new Promise(() => {}));
             renderPage('/review/stalled');
             expect(screen.getByText('Loading review')).toBeInTheDocument();
-            await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(12_001); });
             expect(screen.getByRole('heading', { name: 'Review unavailable' })).toBeVisible();
             expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
         } finally { vi.useRealTimers(); }

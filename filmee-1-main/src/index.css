@@ -749,7 +749,7 @@
     width: 106%;
     height: 106%;
     object-fit: cover;
-    filter: brightness(0.72) saturate(0.84) contrast(0.96) blur(0.65px);
+    /* The existing scrim provides contrast without filtering large images. */
   }
 
   .review-film-summary-backdrop::after {

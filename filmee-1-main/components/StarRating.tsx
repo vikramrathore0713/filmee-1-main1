@@ -1,3 +1,4 @@
+import { haptic } from '../utils/haptics';
 import React from 'react';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POLYGON } from '../utils/reviewRating';
 import '../src/styles/star-rating.css';
@@ -36,7 +37,6 @@ export function StarRatingInput({ value, onChange, disabled = false }: {
     const [dragging, setDragging] = React.useState(false);
     const pointerRef = React.useRef<number | null>(null);
     const valueRef = React.useRef(value);
-    const lastHapticRef = React.useRef(0);
     const hintId = React.useId();
     valueRef.current = value;
 
@@ -44,12 +44,7 @@ export function StarRatingInput({ value, onChange, disabled = false }: {
         if (disabled || next === valueRef.current) return;
         valueRef.current = next;
         onChange(next);
-        const now = Date.now();
-        if (now - lastHapticRef.current >= 40 && typeof navigator.vibrate === 'function'
-            && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            lastHapticRef.current = now;
-            try { navigator.vibrate(5); } catch { /* Haptics are a progressive enhancement. */ }
-        }
+        haptic('selection');
     };
 
     const selectAtPointer = (event: React.PointerEvent<HTMLDivElement>) => {

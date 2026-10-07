@@ -9,9 +9,10 @@ import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } f
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { reviewSettle } from '../utils/reviewMotion';
 import { isNavigationSwipeStart, navigationSwipeDirection, ownsHorizontalInteraction } from '../utils/navigationSwipe';
-import { ReviewNavigationContext } from './ReviewNavigation';
+import { ReviewNavigationContext, ReviewOpenContext } from './ReviewNavigation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { recordScrollDiagnostic } from '../utils/scrollDiagnostics';
+import { getCachedReview } from '../utils/reviewDetailCache';
 import '../src/styles/review-navigation.css';
 
 // History state from another document must use the normal deep-link route.
@@ -30,7 +31,9 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
     const navigate = useNavigate();
     const navigationType = useNavigationType();
     const progress = useMotionValue(0);
-    const x = useTransform(progress, value => `${(1 - value) * 100}%`);
+    const travel = useMotionValue(14);
+    const x = useTransform(() => (1 - progress.get()) * travel.get());
+    const opacity = useTransform(() => travel.get() > 14 ? 1 : 0.94 + progress.get() * 0.06);
     const dim = useTransform(progress, value => value * 0.075);
     const edgeDepth = useTransform(progress, value => value);
     const reduceMotion = useReducedMotion();
@@ -70,15 +73,18 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         setLayer({ ...layer, closing: false });
     }
 
+    const currentNavigation = useRef({ layer, location, navigate });
+    currentNavigation.current = { layer, location, navigate };
     const open = useCallback((review: Review | string) => {
+        const { layer, location, navigate } = currentNavigation.current;
         recordScrollDiagnostic('REVIEW_OPEN_REQUEST', () => ({ reviewId: typeof review === 'string' ? review : review.id,
             backgroundKey: location.key, layerActive: Boolean(layer), stack: new Error().stack }));
         if (layer) return;
         trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         navigate(typeof review === 'string' ? `/review/${encodeURIComponent(review)}` : getReviewPath(review), {
-            state: { reviewNavigation: { session, background: location, review: typeof review === 'string' ? undefined : getOriginalPostForAction(review) } },
+            state: { reviewNavigation: { session, background: location, review: typeof review === 'string' ? getCachedReview(review) ?? undefined : getOriginalPostForAction(review) } },
         });
-    }, [layer, location, navigate]);
+    }, []);
     const close = useCallback(() => {
         recordScrollDiagnostic('REVIEW_CLOSE_REQUEST', () => ({ reviewId: layer?.review?.id, layerKey: layer?.location.key,
             backgroundKey: layer?.background.key, savedScroll: layer?.scroll, closing: layer?.closing, stack: new Error().stack }));
@@ -124,20 +130,45 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         settle.current?.stop();
         if (!layer.closing) {
             backRequested.current = null;
+            travel.set(14);
+            progress.set(0);
             setPhase('opening');
             surface.current?.focus({ preventScroll: true });
         }
-        settle.current = animate(progress, layer.closing ? 0 : 1, {
-            ...reviewSettle(progress.get(), layer.closing ? 0 : 1, reduceMotion, releaseVelocity.current),
-            onComplete: () => {
-                if (!layer.closing) { setPhase('open'); return; }
-                setLayer(null);
-                // Unlock/restore first; focus must not scroll the retained feed.
-                requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({ preventScroll: true }));
-            },
-        });
+        const safety = window.setTimeout(() => {
+            progress.set(layer.closing ? 0 : 1);
+            if (layer.closing) setLayer(null); else setPhase('open');
+        }, reduceMotion ? 0 : 500);
+        const complete = () => {
+            clearTimeout(safety);
+            if (!layer.closing) { setPhase('open'); return; }
+            setLayer(null);
+            requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({ preventScroll: true }));
+        };
+        let nativeTransition: Animation | undefined;
+        if (!reduceMotion && travel.get() <= 14 && surface.current?.animate) {
+            // Browser compositor owns the ordinary push/Back. A busy JS frame
+            // cannot strand or stall the review's transform/opacity animation.
+            progress.set(layer.closing ? 0 : 1);
+            nativeTransition = surface.current.animate(layer.closing ? [
+                { transform: 'translateX(0px)', opacity: 1 },
+                { transform: 'translateX(14px)', opacity: 0.94 },
+            ] : [
+                { transform: 'translateX(14px)', opacity: 0.94 },
+                { transform: 'translateX(0px)', opacity: 1 },
+            ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+            nativeTransition.onfinish = complete;
+        } else {
+            // Interactive swipe Back retains its full-width finger coordinate.
+            settle.current = animate(progress, layer.closing ? 0 : 1, {
+                ...(travel.get() <= 14
+                    ? { duration: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] as const }
+                    : reviewSettle(progress.get(), layer.closing ? 0 : 1, reduceMotion, releaseVelocity.current)),
+                onComplete: complete,
+            });
+        }
         releaseVelocity.current = 0;
-        return () => { settle.current?.stop(); };
+        return () => { clearTimeout(safety); nativeTransition?.cancel(); settle.current?.stop(); };
     }, [layer?.location.key, layer?.closing, progress, reduceMotion]);
 
     const cancelSwipe = useCallback(() => {
@@ -150,7 +181,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         setPhase('settling');
         settle.current = animate(progress, 1, {
             ...reviewSettle(progress.get(), 1, reduceMotion, -velocity / window.innerWidth),
-            onComplete: () => setPhase('open'),
+            onComplete: () => { travel.set(14); setPhase('open'); },
         });
     }, [layer, progress, reduceMotion]);
 
@@ -194,7 +225,7 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
             if (event.cancelable) event.preventDefault();
             if (!initial.middle) return;
             if (initial.direction === 'back') {
-                if (!initial.dragging) setPhase('dragging');
+                if (!initial.dragging) { travel.set(window.innerWidth); setPhase('dragging'); }
                 initial.dragging = true;
             }
             const now = performance.now();
@@ -243,13 +274,13 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
         };
     }, [layer, phase, progress, close, cancelSwipe, navigate, nextLocation]);
 
-    return <ReviewNavigationContext.Provider value={context}>
+    return <ReviewOpenContext.Provider value={open}><ReviewNavigationContext.Provider value={context}>
         {children(layer?.background ?? location)}
         {layer && <motion.div className="review-background-dim" style={{ opacity: dim }} aria-hidden="true" data-review-depth />}
         {layer && <motion.div
             ref={surface}
             className="review-route-layer"
-            style={{ x }}
+            style={{ x, opacity }}
             data-review-route-layer
             data-phase={layer.closing ? 'closing' : phase}
             data-modal-scroll
@@ -277,5 +308,5 @@ export function ReviewRouteStack({ children }: { children: (location: Location) 
                     initialReview={layer.review} onBack={close} />
             </div>
         </motion.div>}
-    </ReviewNavigationContext.Provider>;
+    </ReviewNavigationContext.Provider></ReviewOpenContext.Provider>;
 }

@@ -13,12 +13,17 @@ interface VideoModalProps {
 
 export function VideoModal({ isOpen, onClose, videoUrl, startTime, endTime, initialTime = 0 }: VideoModalProps) {
     const videoRef = useRef<HTMLVideoElement>(null);
+    const [videoNode, setVideoNode] = useState<HTMLVideoElement | null>(null);
+    const captureVideo = React.useCallback((node: HTMLVideoElement | null) => {
+        videoRef.current = node;
+        setVideoNode(node);
+    }, []);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(false); // Default unmuted in fullscreen
     const [progress, setProgress] = useState(0);
 
     useEffect(() => {
-        const video = videoRef.current;
+        const video = videoNode;
         if (!video) return;
 
         if (isOpen) {
@@ -27,7 +32,7 @@ export function VideoModal({ isOpen, onClose, videoUrl, startTime, endTime, init
         } else {
             video.pause();
         }
-    }, [isOpen, initialTime]);
+    }, [isOpen, initialTime, videoNode]);
 
     const togglePlay = (e: React.SyntheticEvent) => {
         e.stopPropagation();
@@ -79,7 +84,7 @@ export function VideoModal({ isOpen, onClose, videoUrl, startTime, endTime, init
 
                 <div className="group relative flex flex-1 items-center justify-center">
                     <video
-                        ref={videoRef}
+                        ref={captureVideo}
                         src={videoUrl}
                         className="max-w-full max-h-full w-auto h-auto object-contain"
                         muted={isMuted}
