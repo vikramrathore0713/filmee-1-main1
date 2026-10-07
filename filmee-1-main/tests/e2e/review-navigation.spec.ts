@@ -529,7 +529,7 @@ for (const variant of ['home', 'default']) {
     });
 }
 
-test('review push and Back use a restrained 14px compositor transition with a stationary feed', async ({page}) => {
+test('review push keeps its restrained transition and ordinary Back has no outgoing frame', async ({page}) => {
     await page.setViewportSize({width:393,height:852});
     await setup(page);
     const layer = await open(page);
@@ -540,12 +540,11 @@ test('review push and Back use a restrained 14px compositor transition with a st
     const incoming = frames.filter((frame:any) => frame.phase === 'opening');
     const outgoing = frames.filter((frame:any) => frame.phase === 'closing');
     const settled = frames.find((frame:any) => frame.phase === 'open');
-    const returned = frames.find((frame:any) => frame.time > outgoing[0]?.time && !frame.phase);
     expect(incoming.length).toBeGreaterThan(4);
-    expect(outgoing.length).toBeGreaterThan(4);
+    expect(outgoing).toHaveLength(0);
     expect(incoming[0].layerLeft).toBeLessThanOrEqual(14.5);
     expect(incoming[0].layerLeft).toBeGreaterThan(0);
-    for (const sequence of [incoming,outgoing]) {
+    for (const sequence of [incoming]) {
         for (let index=0;index<sequence.length;index++) {
             const frame = sequence[index];
             expect(frame.layerLeft).toBeGreaterThanOrEqual(-0.5);
@@ -560,7 +559,7 @@ test('review push and Back use a restrained 14px compositor transition with a st
         }
         expect(sequence.some((frame:any) => frame.layerLeft > 0.1 && frame.layerLeft < 13.9)).toBe(true);
     }
-    for (const duration of [settled.time - incoming[0].time, returned.time - outgoing[0].time]) {
+    for (const duration of [settled.time - incoming[0].time]) {
         expect(duration).toBeGreaterThanOrEqual(150);
         expect(duration).toBeLessThan(320);
     }
