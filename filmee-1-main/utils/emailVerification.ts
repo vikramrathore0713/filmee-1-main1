@@ -10,3 +10,7 @@ export function withEmailVerification(profile: User, account: Pick<FirebaseUser,
 export function needsEmailVerification(profile: User | null): boolean {
     return profile?.requiresEmailVerification === true && profile.emailVerified !== true;
 }
+
+export function needsAccountAction(profile: User | null): boolean {
+    return profile?.accountDeletionPending === true || needsEmailVerification(profile);
+}

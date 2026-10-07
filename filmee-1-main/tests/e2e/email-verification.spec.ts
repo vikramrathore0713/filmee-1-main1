@@ -43,7 +43,7 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
             logout: async () => window.__publishFixture(null),
             deleteAccount: async password => {
                 window.__fixtureCalls.delete++;
-                if (window.__deleteUnavailable) throw { code: 'functions/not-found' };
+                if (window.__deleteUnavailable) throw { code: 'auth/network-request-failed' };
                 if (password !== 'correct-password') throw { code: 'auth/invalid-credential' };
                 window.__publishFixture(null);
             },
@@ -100,16 +100,32 @@ test('legacy members keep access and pending members can sign out', async ({ pag
 });
 
 
-test('a missing deletion function reports unavailability without pretending the account was deleted', async ({ page }) => {
+test('a deletion network failure preserves the account and supports retry', async ({ page }) => {
     await fixture(page); await page.goto('/verify-email');
     await page.evaluate(() => { (window as any).__deleteUnavailable = true; });
     await page.getByRole('button', { name: 'Delete account', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Delete account confirmation' });
     await dialog.getByLabel('Confirm your password').fill('correct-password');
     await dialog.getByRole('button', { name: 'Delete account', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('Account deletion is temporarily unavailable');
-    await expect(dialog.getByRole('alert')).toContainText('Your account has not been deleted');
+    await expect(dialog.getByRole('alert')).toContainText('Check your connection');
     expect(await page.evaluate(() => (window as any).__fixtureUser.id)).toBe(account.id);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('heading', { name: 'Verify your email.' })).toBeVisible();
+});
+
+test('interrupted deletion survives refresh and offers a password-confirmed retry without mounting member pages', async ({ page }) => {
+    await fixture(page); await page.goto('/verify-email');
+    await page.evaluate(() => { (window as any).__publishFixture({ ...(window as any).__fixtureUser, accountDeletionPending: true, emailVerified: true }); });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Finish deleting your account.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'I’ve verified my email' })).toHaveCount(0);
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/verify-email$/);
+    await expect(page.getByRole('heading', { name: 'Finish deleting your account.' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.home)).toBe(0);
+    await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete account confirmation' });
+    await dialog.getByLabel('Confirm your password').fill('correct-password');
+    await dialog.getByRole('button', { name: 'Delete account', exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
 });

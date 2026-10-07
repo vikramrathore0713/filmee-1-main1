@@ -6,6 +6,10 @@ export function getUserFacingError(error: unknown, fallback: string): string {
         ? String((error as ErrorWithCode).code).toLowerCase()
         : '';
 
+    if (code === 'media/unsupported-type') return 'Choose a JPG, PNG, WebP or GIF photo.';
+    if (code === 'media/too-large') return 'Choose a smaller photo, up to 10 MB.';
+    if (code === 'media/invalid-image') return 'We could not read this photo. Choose another image.';
+
     if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
         return 'That email or password does not match an account.';
     }

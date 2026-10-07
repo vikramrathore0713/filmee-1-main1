@@ -50,6 +50,8 @@ const editDialog = {
 
 const chooseDialog = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "Dialog" }));
+  expect(screen.getByRole('button', { name: 'Add photo' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add video' })).not.toBeInTheDocument();
 };
 
 const chooseReviewMovie = async (user: ReturnType<typeof userEvent.setup>) => {

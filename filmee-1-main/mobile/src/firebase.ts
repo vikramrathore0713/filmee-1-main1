@@ -3,6 +3,7 @@ import {
   Auth,
   User as FirebaseUser,
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   inMemoryPersistence,
   initializeAuth,
@@ -31,6 +32,8 @@ import {
   where
 } from "firebase/firestore";
 import { config } from "./config";
+import * as firestoreDeletionApi from 'firebase/firestore';
+import { cleanupOwnedAccount } from '../../shared/sparkAccountDeletion';
 
 export type FilmeeUser = {
   id: string;
@@ -43,6 +46,7 @@ export type FilmeeUser = {
   isAdmin?: boolean;
   requiresEmailVerification?: boolean;
   emailVerified?: boolean;
+  accountDeletionPending?: boolean;
 };
 
 export type FeedPost = {
@@ -82,7 +86,12 @@ function currentDate(value: any): string | undefined {
 
 async function profileFromFirebaseUser(firebaseUser: FirebaseUser): Promise<FilmeeUser | null> {
   const snap = await getDoc(doc(db, "users", firebaseUser.uid));
-  if (!snap.exists()) return null;
+  if (!snap.exists()) {
+    try {
+      const deletion = await getDoc(doc(db, 'account_deletions', firebaseUser.uid));
+      return deletion.exists() ? { id: firebaseUser.uid, username: '', displayName: 'Account deletion', email: firebaseUser.email ?? undefined, isProfileSetup: false, accountDeletionPending: true } : null;
+    } catch { return null; }
+  }
   const data = snap.data() as Omit<FilmeeUser, "id">;
   return { ...data, id: firebaseUser.uid, ...(data.requiresEmailVerification ? { emailVerified: firebaseUser.emailVerified === true } : {}) };
 }
@@ -200,9 +209,10 @@ export async function deleteAccount(password: string) {
   await reauthenticateWithCredential(account, EmailAuthProvider.credential(account.email, password));
   await account.getIdToken(true);
   if (auth.currentUser?.uid !== account.uid) throw new Error('Please sign in again.');
-  const { getFunctions, httpsCallable } = await import('firebase/functions');
-  const result = await httpsCallable<Record<string, never>, { deleted: boolean }>(getFunctions(app), 'deleteOwnAccount', { timeout: 540_000 })({});
-  if (!result.data.deleted) throw new Error('Deletion was not confirmed. Please try again.');
+  const assertCurrent = () => { if (auth.currentUser?.uid !== account.uid) throw new Error('Please sign in again.'); };
+  await cleanupOwnedAccount(db, account.uid, assertCurrent, firestoreDeletionApi);
+  assertCurrent();
+  await deleteUser(account);
   await logout();
 }
 

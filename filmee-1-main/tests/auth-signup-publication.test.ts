@@ -255,6 +255,25 @@ describe('signup auth profile publication', () => {
     expect(onUser).toHaveBeenLastCalledWith(null);
   });
 
+  it('restores a deletion recovery profile when cleanup removed the profile before Auth deletion completed', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'deleting-user' };
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => false });
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ requestedAt: 'server-time' }) });
+    const result = await authSessionService.getCurrentUser();
+    expect(result).toMatchObject({ id: 'deleting-user', accountDeletionPending: true });
+    expect(firebaseMocks.getDoc.mock.calls[1][0]).toMatchObject({ parts: [{}, 'account_deletions', 'deleting-user'] });
+  });
+
+  it('allows the sign-in profile loader to resume deletion when the Auth account still exists without its profile', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'deleting-user' };
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => false });
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => false });
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ requestedAt: 'server-time' }) });
+    const result = await mockDb.fetchUserProfile('deleting-user');
+    expect(result).toMatchObject({ id: 'deleting-user', accountDeletionPending: true });
+    expect(mockDb.currentUser).toEqual(result);
+  });
+
   it('does not overwrite the signed-in admin profile when updating another member', async () => {
     const admin = profile({ id: 'admin-1', username: 'admin', isAdmin: true, verificationBadge: null });
     const member = profile({ id: 'member-1', username: 'member', verificationBadge: null });

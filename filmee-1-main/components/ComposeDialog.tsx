@@ -11,7 +11,6 @@ import {
     Pause,
     Play,
     Send,
-    Video as VideoIcon,
     X,
 } from 'lucide-react';
 import { Button, Modal, ModalContent } from './ui';
@@ -850,7 +849,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                 </div>
 
                                 <p id="dialog-compose-hint" className="mt-2 text-xs leading-5 text-muted-foreground">
-                                    Add one photo or video. Use <span className="font-bold text-foreground">@</span> to tag a movie or series.
+                                    Add one photo. Use <span className="font-bold text-foreground">@</span> to tag a movie or series.
                                 </p>
 
                                 {movieTags.length > 0 && (
@@ -1014,26 +1013,6 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                 className="text-foreground hover:text-primary"
                             >
                                 <ImageIcon className="h-5 w-5" aria-hidden="true" />
-                            </Button>
-
-                            <input
-                                type="file"
-                                ref={videoInputRef}
-                                className="hidden"
-                                accept="video/*"
-                                onChange={handleVideoChange}
-                            />
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => videoInputRef.current?.click()}
-                                disabled={isUploading}
-                                title="Add video"
-                                aria-label="Add video"
-                                className="text-foreground hover:text-primary"
-                            >
-                                <VideoIcon className="h-5 w-5" aria-hidden="true" />
                             </Button>
 
                             <Button
