@@ -8,6 +8,10 @@ import {
   initializeAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  updateProfile,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut
 } from "firebase/auth";
@@ -37,6 +41,8 @@ export type FilmeeUser = {
   profileImageUrl?: string;
   isProfileSetup: boolean;
   isAdmin?: boolean;
+  requiresEmailVerification?: boolean;
+  emailVerified?: boolean;
 };
 
 export type FeedPost = {
@@ -78,22 +84,30 @@ async function profileFromFirebaseUser(firebaseUser: FirebaseUser): Promise<Film
   const snap = await getDoc(doc(db, "users", firebaseUser.uid));
   if (!snap.exists()) return null;
   const data = snap.data() as Omit<FilmeeUser, "id">;
-  return { ...data, id: firebaseUser.uid };
+  return { ...data, id: firebaseUser.uid, ...(data.requiresEmailVerification ? { emailVerified: firebaseUser.emailVerified === true } : {}) };
 }
 
+let authGeneration = 0;
+const profileListeners = new Set<(user: FilmeeUser | null) => void>();
+const publishProfile = (user: FilmeeUser) => { ++authGeneration; profileListeners.forEach(callback => callback(user)); };
+
 export function subscribeAuth(callback: (user: FilmeeUser | null) => void) {
-  return onAuthStateChanged(auth, async (firebaseUser) => {
+  profileListeners.add(callback);
+  const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const generation = ++authGeneration;
     if (!firebaseUser) {
       callback(null);
       return;
     }
 
     try {
-      callback(await profileFromFirebaseUser(firebaseUser));
+      const profile = await profileFromFirebaseUser(firebaseUser);
+      if (generation === authGeneration && auth.currentUser?.uid === firebaseUser.uid) callback(profile);
     } catch {
-      callback(null);
+      if (generation === authGeneration) callback(null);
     }
   });
+  return () => { ++authGeneration; profileListeners.delete(callback); unsubscribe(); };
 }
 
 export async function login(identifier: string, password: string) {
@@ -110,6 +124,7 @@ export async function login(identifier: string, password: string) {
   const credential = await signInWithEmailAndPassword(auth, email, password);
   const profile = await profileFromFirebaseUser(credential.user);
   if (!profile) throw new Error("User profile missing");
+  publishProfile(profile);
   return profile;
 }
 
@@ -121,20 +136,53 @@ export async function signup(displayName: string, username: string, email: strin
   const existing = await getDocs(usernameQuery);
   if (!existing.empty) throw new Error("Username taken");
 
-  const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const credential = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
   const user: FilmeeUser = {
     id: credential.user.uid,
     username: cleanUsername,
     displayName: displayName.trim() || cleanUsername,
-    email: email.trim(),
+    email: email.trim().toLowerCase(),
     bio: "",
     profileImageUrl: `https://api.dicebear.com/7.x/thumbs/png?seed=${encodeURIComponent(cleanUsername)}`,
     isProfileSetup: true,
+    requiresEmailVerification: true,
     isAdmin: false
   };
 
   await setDoc(doc(db, "users", credential.user.uid), user);
-  return user;
+  const pending = { ...user, emailVerified: credential.user.emailVerified === true };
+  publishProfile(pending);
+  try { await updateProfile(credential.user, { displayName: user.displayName }); } catch { /* Optional personalization. */ }
+  try { await sendSignupVerification(); } catch { /* Retry on the verification screen. */ }
+  return pending;
+}
+
+const verificationSentAt = new Map<string, number>();
+const verificationSends = new Map<string, Promise<void>>();
+export function verificationCooldown() {
+  const uid = auth.currentUser?.uid;
+  return uid ? Math.max(0, Math.ceil(((verificationSentAt.get(uid) || 0) + 60_000 - Date.now()) / 1000)) : 0;
+}
+export function sendSignupVerification(): Promise<void> {
+  const account = auth.currentUser;
+  if (!account) return Promise.reject(new Error('Please sign in again.'));
+  const existing = verificationSends.get(account.uid);
+  if (existing) return existing;
+  if (verificationCooldown()) return Promise.reject(new Error('Please wait before requesting another email.'));
+  const task = sendEmailVerification(account).then(() => { verificationSentAt.set(account.uid, Date.now()); }).finally(() => { verificationSends.delete(account.uid); });
+  verificationSends.set(account.uid, task);
+  return task;
+}
+export async function refreshSignupVerification(): Promise<boolean> {
+  const account = auth.currentUser;
+  if (!account) throw new Error('Please sign in again.');
+  await account.reload();
+  if (!account.emailVerified || auth.currentUser?.uid !== account.uid) return false;
+  await account.getIdToken(true);
+  const profile = await profileFromFirebaseUser(account);
+  if (!profile || auth.currentUser?.uid !== account.uid) return false;
+  publishProfile(profile);
+  return true;
 }
 
 export async function resetPassword(email: string) {
@@ -143,6 +191,19 @@ export async function resetPassword(email: string) {
 
 export async function logout() {
   await signOut(auth);
+}
+
+export async function deleteAccount(password: string) {
+  const account = auth.currentUser;
+  if (!account?.email) throw new Error('Please sign in again.');
+  if (!password) throw new Error('Enter your password to confirm deletion.');
+  await reauthenticateWithCredential(account, EmailAuthProvider.credential(account.email, password));
+  await account.getIdToken(true);
+  if (auth.currentUser?.uid !== account.uid) throw new Error('Please sign in again.');
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const result = await httpsCallable<Record<string, never>, { deleted: boolean }>(getFunctions(app), 'deleteOwnAccount', { timeout: 540_000 })({});
+  if (!result.data.deleted) throw new Error('Deletion was not confirmed. Please try again.');
+  await logout();
 }
 
 export async function createDialog(user: FilmeeUser, text: string) {

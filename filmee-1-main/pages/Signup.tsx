@@ -220,7 +220,7 @@ export default function Signup() {
                 email: formData.email.trim().toLowerCase(),
                 username,
             });
-            navigate("/home", { replace: true });
+            navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
             if (err.code === 'auth/email-already-in-use') {
@@ -327,7 +327,7 @@ export default function Signup() {
 
                         <Button type="submit" className="h-11 w-full rounded-[10px] border border-[#a78bda]/70 !bg-[#8d72c2] text-sm font-bold !text-white shadow-none hover:!bg-[#9b7fd0]" disabled={isLoading || (step === 2 && (usernameAvailable === false || isCheckingUsername))} aria-busy={isLoading}>
                             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create profile and open Filmee')}
+                            {isLoading ? (step === 1 ? 'Checking details' : 'Creating your profile') : (step === 1 ? 'Continue to profile' : 'Create account')}
                         </Button>
                     </form>
 

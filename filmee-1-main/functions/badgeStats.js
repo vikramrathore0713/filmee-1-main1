@@ -54,6 +54,8 @@ async function updateBadgeStatsForReviewWrite({ db, before, after, FieldValue, l
         const updatedAt = FieldValue.serverTimestamp();
 
         deltas.forEach(({ userId, day, delta }, index) => {
+            const userSnapshot = userSnapshots[userIds.indexOf(userId)];
+            if (!userSnapshot.exists || userSnapshot.data()?.accountDeletionPending) return;
             const snapshot = bucketSnapshots[index];
             const rawBefore = Math.max(0, Math.floor(Number(snapshot.data()?.rawCount) || 0));
             const rawAfter = Math.max(0, rawBefore + delta);
@@ -76,7 +78,7 @@ async function updateBadgeStatsForReviewWrite({ db, before, after, FieldValue, l
 
         let usersUpdated = 0;
         userSnapshots.forEach((snapshot, index) => {
-            if (!snapshot.exists) {
+            if (!snapshot.exists || snapshot.data()?.accountDeletionPending) {
                 logger.warn?.("Badge counter user is missing", { userId: userIds[index] });
                 return;
             }

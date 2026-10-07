@@ -1,0 +1,96 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { deleteOwnAccount } = require('./accountDeletion');
+class HttpsError extends Error {
+    constructor(code, message, details) { super(message); this.code = code; this.details = details; }
+}
+function fixture(seed = {}) {
+    const records = new Map(Object.entries({ 'users/owner': { username: 'filmfan', requiresEmailVerification: true }, ...seed }));
+    const events = [];
+    let failedPath;
+    const snapshot = path => ({ id: path.split('/').at(-1), ref: reference(path), exists: records.has(path), data: () => records.get(path) });
+    const reference = path => ({ path, set: async value => { records.set(path, value); events.push(`tombstone:${path}`); }, get: async () => snapshot(path), update: async value => {
+        events.push(`lock:${path}`); records.set(path, { ...records.get(path), ...value });
+    } });
+    function query(collection, field, value, size = 200, cursor = '') {
+        return {
+            limit: size => query(collection, field, value, size, cursor),
+            startAfter: document => query(collection, field, value, size, document.ref.path),
+            get: async () => {
+                const paths = [...records.keys()].sort().filter(path => path.startsWith(`${collection}/`) && path.split('/').length === 2 && path > cursor && records.get(path)[field] === value).slice(0, size);
+                return { empty: !paths.length, docs: paths.map(snapshot) };
+            },
+        };
+    }
+    const db = {
+        collection: collection => ({ doc: uid => reference(`${collection}/${uid}`), where: (field, op, value) => { assert.equal(op, '=='); return query(collection, field, value); } }),
+        recursiveDelete: async ref => {
+            events.push(`delete:${ref.path}`);
+            if (ref.path === failedPath) throw new Error('temporary cleanup failure');
+            for (const path of records.keys()) if (path === ref.path || path.startsWith(`${ref.path}/`)) records.delete(path);
+        },
+    };
+    let authDeleted = false;
+    const auth = { getUser: async uid => { assert.equal(uid, 'owner'); events.push('auth-check'); }, deleteUser: async uid => { assert.equal(uid, 'owner'); authDeleted = true; events.push('auth-delete'); } };
+    const bucket = { file: path => ({ delete: async options => { assert.equal(path, 'profile_images/owner.jpg'); assert.equal(options.ignoreNotFound, true); events.push('avatar-delete'); } }) };
+    const args = { context: { auth: { uid: 'owner', token: { auth_time: 1000, email_verified: false } } }, data: {}, db, auth, bucket, HttpsError, now: () => 1_100_000 };
+    return { args, records, events, get authDeleted() { return authDeleted; }, fail: path => { failedPath = path; } };
+}
+test('signed-out and stale sign-ins fail before touching account data', async () => {
+    for (const auth of [null, { uid: 'owner', token: { auth_time: 1 } }, { uid: 'owner', token: {} }]) {
+        const f = fixture(); f.args.context.auth = auth;
+        await assert.rejects(deleteOwnAccount(f.args), error => ['unauthenticated', 'failed-precondition'].includes(error.code));
+        assert.deepEqual(f.events, []); assert.equal(f.records.has('users/owner'), true);
+    }
+});
+test('a caller cannot select another user or pass deletion credentials to the function', async () => {
+    const f = fixture(); f.args.data = { uid: 'victim' };
+    await assert.rejects(deleteOwnAccount(f.args), { code: 'invalid-argument' }); assert.deepEqual(f.events, []);
+});
+test('unverified owners can delete themselves, including private sent notifications', async () => {
+    const f = fixture({
+        'user_movies/movie': { userId: 'owner' }, 'notifications/sent': { senderId: 'owner', recipientId: 'victim' },
+        'notifications/received': { senderId: 'victim', recipientId: 'owner' }, 'notifications/other': { senderId: 'victim', recipientId: 'third' },
+        'follows/inbound': { followerId: 'victim', followingId: 'owner' }, 'follows/outbound': { followerId: 'owner', followingId: 'victim' },
+        'predictions/own': { userId: 'owner' }, 'users/owner/badgeReviewDays/day': { rawCount: 1 }, 'users/victim': { username: 'victim' },
+    });
+    assert.deepEqual(await deleteOwnAccount(f.args), { deleted: true });
+    assert.deepEqual([...f.records.keys()].sort(), ['account_deletions/owner', 'notifications/other', 'users/victim']);
+    assert.equal(f.authDeleted, true);
+    assert.equal(f.events[0], 'auth-check'); assert.equal(f.events[1], 'tombstone:account_deletions/owner'); assert.equal(f.events[2], 'lock:users/owner'); assert.equal(f.events.at(-1), 'auth-delete');
+});
+test('deletes owned posts and their replies and reposts without deleting unrelated content', async () => {
+    const f = fixture({
+        'reviews/own': { userId: 'owner' }, 'reviews/other': { userId: 'victim' },
+        'comments/on-own': { userId: 'victim', dialogId: 'own' }, 'comments/own-reply': { userId: 'owner', dialogId: 'other' },
+        'comments/other-reply': { userId: 'victim', dialogId: 'other' }, 'reviews/wrapper': { userId: 'victim', originalId: 'own', isRetweet: true },
+        'dialogs/own-repost': { userId: 'victim', retweetedByUserId: 'owner', isRetweet: true },
+        'notifications/post': { postId: 'own' }, 'leaderboard_approvals/own': { userId: 'owner', reviewId: 'own' },
+    });
+    await deleteOwnAccount(f.args);
+    assert.deepEqual([...f.records.keys()].sort(), ['account_deletions/owner', 'comments/other-reply', 'reviews/other']);
+});
+test('a client-controlled or recycled username cannot authorize deleting unowned records', async () => {
+    const f = fixture({
+        'dialogs/legacy': { username: 'filmfan' }, 'dialogs/modern-other': { username: 'filmfan', userId: 'victim' },
+        'reviews/legacy': { userUsername: 'filmfan' }, 'reviews/modern-other': { userUsername: 'filmfan', userId: 'victim' },
+        'comments/legacy': { username: 'filmfan' }, 'comments/modern-other': { username: 'filmfan', userId: 'victim' },
+    });
+    await deleteOwnAccount(f.args);
+    assert.deepEqual([...f.records.keys()].sort(), ['account_deletions/owner', 'comments/legacy', 'comments/modern-other', 'dialogs/legacy', 'dialogs/modern-other', 'reviews/legacy', 'reviews/modern-other']);
+});
+test('cleanup spans multiple bounded pages without loading the whole account', async () => {
+    const seed = Object.fromEntries(Array.from({ length: 405 }, (_, index) => [`dialogs/${String(index).padStart(4, '0')}`, { userId: index < 200 ? 'victim' : 'owner' }]));
+    const f = fixture(seed); await deleteOwnAccount(f.args);
+    assert.equal(f.records.size, 201); assert.equal(f.records.has('dialogs/0404'), false);
+});
+test('failed cleanup keeps Auth and a deletion lock; retry finishes safely', async () => {
+    const f = fixture({ 'user_movies/a': { userId: 'owner' }, 'notifications/b': { senderId: 'owner' } });
+    f.fail('notifications/b'); await assert.rejects(deleteOwnAccount(f.args), /temporary cleanup failure/);
+    assert.equal(f.authDeleted, false); assert.equal(f.records.get('users/owner').accountDeletionPending, true);
+    assert.equal(f.records.has('user_movies/a'), false);
+    f.fail(undefined); await deleteOwnAccount(f.args); assert.equal(f.authDeleted, true); assert.deepEqual([...f.records.keys()], ['account_deletions/owner']);
+});
+test('a pending signup missing a profile can still remove its Auth identity', async () => {
+    const f = fixture(); f.records.delete('users/owner'); await deleteOwnAccount(f.args); assert.equal(f.authDeleted, true);
+});

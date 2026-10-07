@@ -5,6 +5,7 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { refreshPersistedTmdbMetadata } = require("./tmdbMetadataRefresh");
 const { aggregateNews } = require("./newsAggregation");
 const { updateBadgeStatsForReviewWrite } = require("./badgeStats");
+const { deleteOwnAccount } = require("./accountDeletion");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
@@ -19,6 +20,12 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 if (admin.apps.length === 0) {
     admin.initializeApp();
 }
+
+exports.deleteOwnAccount = functions.runWith({ timeoutSeconds: 540, memory: "256MB" })
+    .https.onCall((data, context) => deleteOwnAccount({
+        data, context, db: admin.firestore(), auth: admin.auth(),
+        bucket: admin.storage().bucket(), HttpsError: functions.https.HttpsError,
+    }));
 
 // Initialize Gemini
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);

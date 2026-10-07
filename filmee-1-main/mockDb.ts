@@ -1,3 +1,5 @@
+import { withEmailVerification } from './utils/emailVerification';
+import { sendVerificationEmail } from './services/emailVerificationService';
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
@@ -6,7 +8,8 @@ import {
     updateEmail,
     sendPasswordResetEmail,
     confirmPasswordReset,
-    verifyPasswordResetCode
+    verifyPasswordResetCode,
+    updateProfile
 } from "firebase/auth";
 import {
     collection,
@@ -275,7 +278,7 @@ class FirebaseStorage {
         const cached = readLocalStorage('cachedUser');
         if (cached) {
             try {
-                this.currentUser = JSON.parse(cached);
+                this.currentUser = withEmailVerification(JSON.parse(cached), auth.currentUser);
             } catch (e) {
                 // Error handled silently
             }
@@ -338,11 +341,11 @@ class FirebaseStorage {
                     return null;
                 }
 
-                this.currentUser = {
+                this.currentUser = withEmailVerification({
                     ...userData,
                     id: uid,
                     isAdmin: isAdmin
-                };
+                }, auth.currentUser);
                 writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
                 this.notifyListeners();
                 return this.currentUser;
@@ -382,27 +385,38 @@ class FirebaseStorage {
             if (!querySnapshot.empty) throw new Error("Username taken");
         }
 
-        const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+        const email = data.email.trim().toLowerCase();
+        const userCredential = await createUserWithEmailAndPassword(auth, email, data.password);
         const uid = userCredential.user.uid;
 
         const newUser: User = {
             id: uid,
             username: data.username || `user_${uid.substring(0, 5)}`,
             displayName: data.displayName || "New User",
-            email: data.email,
+            email,
             bio: data.bio || "",
             profileImageUrl: data.profileImageUrl || DEFAULT_AVATAR,
             isProfileSetup: true,
+            requiresEmailVerification: true,
             isAdmin: false,
             badgeEligibleReviewCount: 0,
         };
 
         await setDoc(doc(db, "users", uid), newUser);
-        this.currentUser = newUser;
-        writeLocalStorage('cachedUser', JSON.stringify(newUser));
+        const pendingProfile = withEmailVerification(newUser, userCredential.user);
+        this.currentUser = pendingProfile;
+        writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
         this.notifyListeners();
-        authSessionService.publishAuthenticatedProfile(newUser);
-        return newUser;
+        authSessionService.publishAuthenticatedProfile(this.currentUser);
+        // Email failure must not ask the user to register a second account. The
+        // verification screen lets them retry safely with their existing session.
+        try {
+            await updateProfile(userCredential.user, { displayName: newUser.displayName });
+        } catch { /* The verification link works even without a display name. */ }
+        try {
+            await sendVerificationEmail(userCredential.user);
+        } catch { /* Recover on Verify Email; never grant access on send failure. */ }
+        return pendingProfile;
     }
 
     async logout() {
@@ -794,55 +808,13 @@ class FirebaseStorage {
         }
     }
 
-    async deleteAccount(): Promise<void> {
-        if (!auth.currentUser || !this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
-        const user = auth.currentUser;
-
-        // 1. Delete User Movies
-        const moviesQ = query(collection(db, "user_movies"), where("userId", "==", userId));
-        const moviesSnap = await getDocs(moviesQ);
-        await Promise.all(moviesSnap.docs.map(d => deleteDoc(d.ref)));
-
-        // 2. Delete Dialogs
-        // Note: This leaves comments on these dialogs orphaned in the DB, but that's acceptable for now.
-        // Ideally we'd delete sub-collections or related comments too.
-        const dialogsQ = query(collection(db, "dialogs"), where("username", "==", this.currentUser.username));
-        const dialogsSnap = await getDocs(dialogsQ);
-        await Promise.all(dialogsSnap.docs.map(d => deleteDoc(d.ref)));
-
-        // 3. Delete Comments
-        const commentsQ = query(collection(db, "comments"), where("username", "==", this.currentUser.username));
-        const commentsSnap = await getDocs(commentsQ);
-        await Promise.all(commentsSnap.docs.map(d => deleteDoc(d.ref)));
-
-        // 4. Delete Notifications (received and sent)
-        const notifsRecQ = query(collection(db, "notifications"), where("recipientId", "==", userId));
-        const notifsRecSnap = await getDocs(notifsRecQ);
-        await Promise.all(notifsRecSnap.docs.map(d => deleteDoc(d.ref)));
-
-        const notifsSentQ = query(collection(db, "notifications"), where("senderId", "==", userId));
-        const notifsSentSnap = await getDocs(notifsSentQ);
-        await Promise.all(notifsSentSnap.docs.map(d => deleteDoc(d.ref)));
-
-        // 5. Delete User Reviews
-        const reviewsQ = query(collection(db, "reviews"), where("userId", "==", userId));
-        const reviewsSnap = await getDocs(reviewsQ);
-        await Promise.all(reviewsSnap.docs.map(d => deleteDoc(d.ref)));
-
-        // 6. Delete User Profile
-        await deleteDoc(doc(db, "users", userId));
-
-        // 6. Delete Auth Account
-        await user.delete();
-
-        this.currentUser = null;
-        removeLocalStorage('cachedUser');
-        const { homeFeedStore } = await import('./utils/homeFeedStore');
-        const { draftStore } = await import('./utils/draftStore');
-        await homeFeedStore.clearCache(userId);
-        draftStore.clearUser(userId);
-        this.notifyListeners();
+    async deleteAccount(password: string): Promise<void> {
+        const userId = auth.currentUser?.uid;
+        if (!userId) throw new Error("Not logged in");
+        const { deleteOwnAccount } = await import('./services/accountDeletionService');
+        await deleteOwnAccount(password);
+        // Only clear local state after the server confirms deletion.
+        await this.logout();
     }
 
     // --- Storage Methods ---

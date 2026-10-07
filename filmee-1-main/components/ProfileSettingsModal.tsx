@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Loader2, AlertTriangle, CheckCircle, XCircle, Sun, Moon, Copy, Download, Instagram } from 'lucide-react';
+import { X, Loader2, CheckCircle, XCircle, Sun, Moon, Copy, Download, Instagram } from 'lucide-react';
 import { TwitterXIcon } from './SocialLinksModal';
 import { Modal, ModalContent, Button } from './ui';
 import { User } from '../types';
+import { AccountDeletionDialog } from './AccountDeletionDialog';
 import { mockDb } from '../mockDb';
 import { useTheme } from './ThemeContext';
 import { usePwa } from './PwaProvider';
@@ -20,7 +21,7 @@ interface ProfileSettingsModalProps {
         instagramUrl: string,
         twitterUrl: string,
     ) => Promise<void>;
-    onDeleteAccount: () => Promise<void>;
+    onDeleteAccount: (password: string) => Promise<void>;
 }
 
 type SocialPlatform = 'instagram' | 'twitter';
@@ -195,18 +196,6 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
         }
     };
 
-    const handleDelete = async () => {
-        setIsLoading(true);
-        try {
-            await onDeleteAccount();
-            // No need to close, user will be redirected
-        } catch (err: any) {
-            setError(getUserFacingError(err, 'We could not delete your account. Please try again.'));
-            setIsLoading(false);
-            setShowDeleteConfirm(false);
-        }
-    };
-
     const handleInstall = async () => {
         setError('');
         try {
@@ -244,35 +233,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     };
 
     if (showDeleteConfirm) {
-        return (
-            <Modal isOpen={isOpen} onClose={() => setShowDeleteConfirm(false)} closeDisabled={isLoading} ariaLabel="Delete account confirmation" className="max-w-md w-full">
-                <ModalContent className={`p-6 border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#1e293b] border-slate-700'}`}>
-                    <div className="text-center space-y-4">
-                        <div className="mx-auto w-12 h-12 bg-red-900/20 rounded-full flex items-center justify-center">
-                            <AlertTriangle className="w-6 h-6 text-red-500" aria-hidden="true" />
-                        </div>
-                        <h3 className={`text-lg font-bold ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>Delete account?</h3>
-                        <p className={theme === 'light' ? 'text-slate-600' : 'text-slate-400'}>
-                            Your profile, posts, comments, reviews, movie lists, and notifications will be permanently removed. This cannot be undone.
-                        </p>
-                        <div className="flex gap-3 justify-center pt-2">
-                            <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={isLoading} className={`border-slate-700 ${theme === 'light' ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'}`}>
-                                Cancel
-                            </Button>
-                            <Button
-                                variant="destructive"
-                                onClick={handleDelete}
-                                disabled={isLoading}
-                                aria-busy={isLoading}
-                            >
-                                {isLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                                {isLoading ? 'Deleting account...' : 'Delete account'}
-                            </Button>
-                        </div>
-                    </div>
-                </ModalContent>
-            </Modal>
-        );
+        return <AccountDeletionDialog onClose={() => setShowDeleteConfirm(false)} onDelete={onDeleteAccount} />;
     }
 
     return (

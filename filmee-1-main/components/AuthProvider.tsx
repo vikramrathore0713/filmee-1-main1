@@ -5,6 +5,7 @@ import { authSessionService } from '../services/authSessionService';
 import { Loader2 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
+import { needsEmailVerification } from '../utils/emailVerification';
 import { scrollDiagnosticIdentity } from '../utils/scrollDiagnostics';
 
 interface AuthContextType {
@@ -55,6 +56,7 @@ export function AuthenticatedRoute() {
     );
   }
 
+  if (needsEmailVerification(user)) return <Navigate to="/verify-email" replace />;
   return <Outlet />;
 }
 
@@ -81,3 +83,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
+
+/** Covers public routes too: pending members cannot mount the app shell. */
+export function EmailVerificationBoundary({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (needsEmailVerification(user) && location.pathname !== '/verify-email') {
+    if (loading) return <AuthLoadingScreen />;
+    return <Navigate to="/verify-email" replace />;
+  }
+  return <>{children}</>;
+}

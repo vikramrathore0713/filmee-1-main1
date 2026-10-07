@@ -204,9 +204,10 @@ describe('dialog safety and accessible feedback', () => {
         await user.click(screen.getByRole('button', { name: 'Delete Account' }));
 
         expect(screen.getByRole('dialog', { name: 'Delete account confirmation' })).toBeInTheDocument();
-        expect(screen.getByText(/profile, posts, comments, reviews, movie lists, and notifications/i)).toBeInTheDocument();
+        expect(screen.getByText(/account, profile, posts, reviews, replies and movie lists/i)).toBeInTheDocument();
         expect(screen.queryByText(/all your data/i)).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument();
+        expect(screen.getByLabelText('Confirm your password')).toHaveAttribute('type', 'password');
+        expect(screen.getByRole('button', { name: 'Delete account' })).toBeDisabled();
     });
 
     it('ignores a stale username availability response', async () => {

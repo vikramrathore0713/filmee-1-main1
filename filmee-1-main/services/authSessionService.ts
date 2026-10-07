@@ -4,6 +4,8 @@ import { auth, db } from '../src/firebase';
 import type { User } from '../types';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 
+import { withEmailVerification } from '../utils/emailVerification';
+
 type UserCallback = (user: User | null) => void;
 
 const CACHE_KEY = 'cachedUser';
@@ -19,7 +21,7 @@ function readCachedUser(): User | null {
     const raw = readLocalStorage(CACHE_KEY);
     if (!raw) return null;
     const cached = JSON.parse(raw) as User;
-    return cached?.id ? cached : null;
+    return cached?.id ? withEmailVerification(cached, auth.currentUser) : null;
   } catch {
     removeLocalStorage(CACHE_KEY);
     return null;
@@ -41,7 +43,7 @@ async function loadProfile(
     const snapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
     if (!snapshot.exists()) return null;
 
-    const profile = { ...snapshot.data(), id: firebaseUser.uid } as User;
+    const profile = withEmailVerification({ ...snapshot.data(), id: firebaseUser.uid } as User, firebaseUser);
     if (profile.isSuspended) {
       if (shouldCommit()) persistUser(null);
       return null;
@@ -98,6 +100,7 @@ export const authSessionService = {
   publishAuthenticatedProfile(user: User): boolean {
     if (!user.id || auth.currentUser?.uid !== user.id) return false;
 
+    user = withEmailVerification(user, auth.currentUser);
     ++authLoadSequence;
 
     if (user.isSuspended) {

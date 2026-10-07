@@ -176,6 +176,8 @@ export interface User {
   bio?: string;
   profileImageUrl?: string;
   isProfileSetup: boolean;
+  requiresEmailVerification?: boolean; // Immutable signup policy; absent on legacy profiles
+  emailVerified?: boolean; // Derived from Firebase Auth, never authoritative in Firestore
   theme?: 'dark' | 'light'; // Theme preference
   isAdmin?: boolean;  // Added: Admin role
   isSuspended?: boolean; // Added: Suspended status
