@@ -433,9 +433,6 @@ function ProfileScreen({ user }: { user: FilmeeUser }) {
         >
           <Image source={{ uri: TMDB_LOGO_URL }} style={styles.tmdbLogo} resizeMode="contain" accessibilityLabel="TMDB" />
         </Pressable>
-        <Text style={styles.creditsNotice}>
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </Text>
       </View>
     </ScrollView>
   );
@@ -922,12 +919,6 @@ const styles = StyleSheet.create({
   tmdbLogo: {
     width: 92,
     height: 66
-  },
-  creditsNotice: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    maxWidth: 420
   },
   tabBar: {
     position: "absolute",

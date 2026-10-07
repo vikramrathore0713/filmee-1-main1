@@ -8,18 +8,18 @@ const phoneViewports = [
 ];
 
 for (const viewport of phoneViewports) {
-  test(`landing and credits fit ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`landing and legal footer fit ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/", { waitUntil: "commit", timeout: 60_000 });
     await expect(page.getByRole("heading", { name: "Movies are better together." })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.locator(".tmdb-attribution")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".public-entry-footer")).toBeVisible({ timeout: 30_000 });
     await page.evaluate(() => document.fonts.ready);
 
     const metrics = await page.evaluate(() => {
       const shell = document.querySelector<HTMLElement>("[data-landing-shell]");
-      const footer = document.querySelector<HTMLElement>(".tmdb-attribution");
+      const footer = document.querySelector<HTMLElement>(".public-entry-footer");
       return {
         documentClientHeight: document.documentElement.clientHeight,
         documentHeight: document.documentElement.scrollHeight,
