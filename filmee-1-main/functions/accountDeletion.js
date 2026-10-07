@@ -10,6 +10,14 @@ async function deleteOwnAccount({ context, data, db, auth, bucket, HttpsError, n
     }
     const uid = context.auth.uid;
     await auth.getUser(uid); // Validate the identity before touching any data.
+    await cleanupAccountData({ uid, db, bucket, now });
+    // Delete Auth only after cleanup succeeds. Auth's deletion trigger retries
+    // cleanup too, including deletions initiated from the Firebase console.
+    await auth.deleteUser(uid);
+    return { deleted: true };
+}
+
+async function cleanupAccountData({ uid, db, bucket, now = Date.now }) {
     // A minimal server-only UID tombstone blocks still-valid ID tokens from
     // recreating the profile after deletion. It also blocks activity on retries.
     await db.collection('account_deletions').doc(uid).set({ requestedAt: new Date(now()) }, { merge: true });
@@ -58,10 +66,19 @@ async function deleteOwnAccount({ context, data, db, auth, bucket, HttpsError, n
     // This is the canonical profile upload path, not an arbitrary URL supplied
     // by the client. External avatars and other people's images are untouched.
     await bucket.file(`profile_images/${uid}.jpg`).delete({ ignoreNotFound: true });
-    // Delete the Auth identity only once all data cleanup has succeeded.
-    // A failed cleanup leaves the signed-in identity available for a retry.
     await db.recursiveDelete(userRef);
-    await auth.deleteUser(uid);
-    return { deleted: true };
+    return { cleaned: true };
 }
-module.exports = { deleteOwnAccount };
+
+async function cleanupDeletedAuthAccount({ uid, db, auth, bucket, now = Date.now }) {
+    // Delayed/retried events must not delete a subsequently restored Auth UID.
+    // A newly registered account using the same email has a different UID.
+    try {
+        await auth.getUser(uid);
+        return { skipped: true };
+    } catch (error) {
+        if (error.code !== 'auth/user-not-found') throw error;
+    }
+    return cleanupAccountData({ uid, db, bucket, now });
+}
+module.exports = { deleteOwnAccount, cleanupDeletedAuthAccount };

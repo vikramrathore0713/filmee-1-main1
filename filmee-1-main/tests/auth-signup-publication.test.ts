@@ -38,6 +38,7 @@ const firebaseMocks = vi.hoisted(() => {
     updateDoc: vi.fn(),
     sendEmailVerification: vi.fn(),
     updateProfile: vi.fn(),
+    updateEmail: vi.fn(),
   };
 });
 
@@ -46,7 +47,7 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: vi.fn(),
   signOut: vi.fn(),
   onAuthStateChanged: firebaseMocks.onAuthStateChanged,
-  updateEmail: vi.fn(),
+  updateEmail: firebaseMocks.updateEmail,
   sendPasswordResetEmail: vi.fn(),
   confirmPasswordReset: vi.fn(),
   verifyPasswordResetCode: vi.fn(),
@@ -111,6 +112,7 @@ describe('signup auth profile publication', () => {
     firebaseMocks.createUserWithEmailAndPassword.mockReset();
     firebaseMocks.sendEmailVerification.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateProfile.mockReset().mockResolvedValue(undefined);
+    firebaseMocks.updateEmail.mockReset().mockResolvedValue(undefined);
     firebaseMocks.getDoc.mockReset();
     firebaseMocks.getDocs.mockReset();
     firebaseMocks.getDocs.mockResolvedValue({ empty: true, docs: [] });
@@ -181,6 +183,24 @@ describe('signup auth profile publication', () => {
     expect(firebaseMocks.createUserWithEmailAndPassword).toHaveBeenCalledWith(firebaseMocks.auth, 'new@example.com', 'password');
     expect(user.email).toBe('new@example.com');
     expect(firebaseMocks.setDoc.mock.calls[0][1].email).toBe(user.email);
+  });
+
+  it('lets Firebase Auth decide email changes even when an orphan Firestore profile exists', async () => {
+    const existingUser = profile();
+    firebaseMocks.auth.currentUser = { uid: existingUser.id };
+    mockDb.currentUser = existingUser;
+    firebaseMocks.getDocs.mockResolvedValue({ empty: false, docs: [{ id: 'deleted-auth-uid', data: () => ({ email: 'reusable@example.com' }) }] });
+    await mockDb.updateUserEmail(' REUSABLE@Example.com ');
+    expect(firebaseMocks.getDocs).not.toHaveBeenCalled();
+    expect(firebaseMocks.updateEmail).toHaveBeenCalledWith(firebaseMocks.auth.currentUser, 'reusable@example.com');
+    expect(firebaseMocks.updateDoc).toHaveBeenCalledWith(expect.anything(), { email: 'reusable@example.com' });
+  });
+
+  it('does not change the profile when Firebase rejects an email already used by an active Auth account', async () => {
+    const existingUser = profile(); firebaseMocks.auth.currentUser = { uid: existingUser.id }; mockDb.currentUser = existingUser;
+    firebaseMocks.updateEmail.mockRejectedValueOnce({ code: 'auth/email-already-in-use' });
+    await expect(mockDb.updateUserEmail('taken@example.com')).rejects.toMatchObject({ code: 'auth/email-already-in-use' });
+    expect(firebaseMocks.updateDoc).not.toHaveBeenCalled(); expect(mockDb.currentUser.email).toBe(existingUser.email);
   });
 
   it('publishes an own-profile update without letting an older read overwrite the cache', async () => {

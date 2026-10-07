@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { deleteOwnAccount } = require('./accountDeletion');
+const { deleteOwnAccount, cleanupDeletedAuthAccount } = require('./accountDeletion');
 class HttpsError extends Error {
     constructor(code, message, details) { super(message); this.code = code; this.details = details; }
 }
@@ -93,4 +93,38 @@ test('failed cleanup keeps Auth and a deletion lock; retry finishes safely', asy
 });
 test('a pending signup missing a profile can still remove its Auth identity', async () => {
     const f = fixture(); f.records.delete('users/owner'); await deleteOwnAccount(f.args); assert.equal(f.authDeleted, true);
+});
+
+
+test('Firebase console deletion cleans only the deleted UID, preserving a new account with the same email', async () => {
+    const f = fixture({
+        'users/new-uid': { username: 'newuser', email: 'same@example.com' },
+        'users/owner': { username: 'olduser', email: 'same@example.com' },
+        'reviews/old-review': { userId: 'owner' }, 'reviews/new-review': { userId: 'new-uid' },
+    });
+    f.args.auth.getUser = async () => { throw { code: 'auth/user-not-found' }; };
+    assert.deepEqual(await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' }), { cleaned: true });
+    assert.deepEqual([...f.records.keys()].sort(), ['account_deletions/owner', 'reviews/new-review', 'users/new-uid']);
+    assert.equal(f.authDeleted, false);
+});
+
+test('delayed Auth deletion events leave a restored active UID untouched', async () => {
+    const f = fixture();
+    assert.deepEqual(await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' }), { skipped: true });
+    assert.deepEqual(f.events, ['auth-check']); assert.equal(f.records.has('users/owner'), true);
+});
+
+test('Auth lookup outages retry instead of assuming an account is deleted', async () => {
+    const f = fixture(); f.args.auth.getUser = async () => { throw { code: 'auth/internal-error' }; };
+    await assert.rejects(cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' }), { code: 'auth/internal-error' });
+    assert.deepEqual(f.events, []); assert.equal(f.records.has('users/owner'), true);
+});
+
+test('console-deletion cleanup retries safely and tolerates an already-cleaned account', async () => {
+    const f = fixture({ 'notifications/sent': { senderId: 'owner', recipientId: 'victim' } });
+    f.args.auth.getUser = async () => { throw { code: 'auth/user-not-found' }; };
+    f.fail('notifications/sent'); await assert.rejects(cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' }), /temporary cleanup failure/);
+    f.fail(undefined); await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' });
+    await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' });
+    assert.deepEqual([...f.records.keys()], ['account_deletions/owner']);
 });

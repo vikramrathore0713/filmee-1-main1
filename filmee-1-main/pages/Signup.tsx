@@ -161,14 +161,8 @@ export default function Signup() {
             requestPendingRef.current = true;
             setIsLoading(true);
             try {
-                // Check if email is already taken
-                const emailTaken = await mockDb.isEmailTaken(email);
-                if (emailTaken) {
-                    setError("This email is already registered. Please log in instead.");
-                    setIsLoading(false);
-                    return;
-                }
-
+                // Firebase Auth checks uniqueness when the account is created.
+                // A leftover Firestore profile is not an active login account.
                 // Auto-generate initial username based on name
                 const usernameStem = displayName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'moviefan';
                 const suggestedUsername = `${usernameStem}${Math.floor(100 + Math.random() * 900)}`;
@@ -181,7 +175,7 @@ export default function Signup() {
                 setError("");
                 setStep(2);
             } catch (err) {
-                console.error("Error checking email", err);
+                console.error("Error preparing signup", err);
                 setError("Failed to validate email. Please try again.");
             } finally {
                 requestPendingRef.current = false;

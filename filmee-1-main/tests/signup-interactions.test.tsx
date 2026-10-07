@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Signup from '../pages/Signup';
 import { mockDb } from '../mockDb';
 
+const staleProfileCheck = vi.hoisted(() => vi.fn());
 vi.mock('../mockDb', () => ({ mockDb: {
-    isEmailTaken: vi.fn(), isUsernameTaken: vi.fn(), register: vi.fn(),
+    isEmailTaken: staleProfileCheck, isUsernameTaken: vi.fn(), register: vi.fn(),
 } }));
 vi.mock('../components/ImageCropperModal', () => ({ ImageCropperModal: () => null }));
 
@@ -19,23 +20,28 @@ function signup() {
 
 describe('signup request protection', () => {
     beforeEach(() => {
-        vi.mocked(mockDb.isEmailTaken).mockReset().mockResolvedValue(false);
+        staleProfileCheck.mockReset().mockResolvedValue(true);
         vi.mocked(mockDb.isUsernameTaken).mockReset().mockResolvedValue(false);
         vi.mocked(mockDb.register).mockReset();
     });
 
-    it('starts only one email check for repeated submits and preserves fields on a failed check', async () => {
-        let fail!: (error: Error) => void;
-        vi.mocked(mockDb.isEmailTaken).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    it('lets an email with a leftover Firestore profile reach signup without reserving the old account', async () => {
         const form = signup();
-        act(() => { fireEvent.submit(form); fireEvent.submit(form); });
-        expect(mockDb.isEmailTaken).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('button', { name: 'Checking details' })).toBeDisabled();
-        await act(async () => fail(new Error('Connection lost')));
-        expect(screen.getByLabelText('Email address')).toHaveValue('avery@example.test');
         await act(async () => fireEvent.submit(form));
-        expect(mockDb.isEmailTaken).toHaveBeenCalledTimes(2);
+        expect(staleProfileCheck).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Username')).toBeVisible();
+        expect(mockDb.register).not.toHaveBeenCalled();
+    });
+
+    it('still rejects an email Firebase Auth says belongs to an active account', async () => {
+        const form = signup();
+        await act(async () => fireEvent.submit(form));
+        fireEvent.change(screen.getByLabelText('Username'), { target: { name: 'username', value: 'avery' } });
+        vi.mocked(mockDb.register).mockRejectedValueOnce({ code: 'auth/email-already-in-use' });
+        await act(async () => fireEvent.submit(screen.getByLabelText('Username').closest('form')!));
+        expect(screen.getByRole('alert')).toHaveTextContent('This email is already registered');
+        expect(screen.getByLabelText('Username')).toHaveValue('avery');
+        expect(mockDb.register).toHaveBeenCalledTimes(1);
     });
 
     it('registers once for same-turn repeated submits and keeps the profile editable after rejection', async () => {

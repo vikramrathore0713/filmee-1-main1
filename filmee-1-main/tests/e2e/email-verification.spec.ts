@@ -8,7 +8,7 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
             sessionStorage.setItem('fixture-user', initial === 'guest' ? 'null' : JSON.stringify(initial === 'legacy' ? { ...account, requiresEmailVerification: false } : account));
         }
         (window as any).__fixtureUser = JSON.parse(sessionStorage.getItem('fixture-user') || 'null');
-        (window as any).__fixtureCalls = { register: 0, send: 0, check: 0, delete: 0, home: 0 };
+        (window as any).__fixtureCalls = { register: 0, send: 0, check: 0, delete: 0, home: 0, email: 0 };
     }, { account, initial });
     await page.route('https://**/*', route => route.abort());
     await page.route('**/services/authSessionService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -35,7 +35,7 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
     await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
         export const DEFAULT_AVATAR = '/filmee-mark.svg'; export const TMDB_IMAGE_BASE = ''; export const TMDB_BACKDROP_BASE = '';
         export const mockDb = new Proxy({
-            isEmailTaken: async () => false, isUsernameTaken: async () => false,
+            isEmailTaken: async () => { window.__fixtureCalls.email++; return true; }, isUsernameTaken: async () => false,
             register: async details => {
                 window.__fixtureCalls.register++;
                 const user = { ...${JSON.stringify(account)}, ...details }; window.__publishFixture(user); return user;
@@ -43,6 +43,7 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
             logout: async () => window.__publishFixture(null),
             deleteAccount: async password => {
                 window.__fixtureCalls.delete++;
+                if (window.__deleteUnavailable) throw { code: 'functions/not-found' };
                 if (password !== 'correct-password') throw { code: 'auth/invalid-credential' };
                 window.__publishFixture(null);
             },
@@ -58,6 +59,7 @@ test('new signup opens verification, survives refresh and cannot bypass it with 
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await expect(page).toHaveURL(/\/verify-email$/); await expect(page.getByRole('heading', { name: 'Verify your email.' })).toBeVisible();
     expect(await page.evaluate(() => (window as any).__fixtureCalls.register)).toBe(1);
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.email)).toBe(0);
     await page.reload(); await expect(page.getByRole('heading', { name: 'Verify your email.' })).toBeVisible();
     await page.goto('/movie/1'); await expect(page).toHaveURL(/\/verify-email$/);
     expect(await page.evaluate(() => (window as any).__fixtureCalls.home)).toBe(0);
@@ -95,4 +97,19 @@ test('legacy members keep access and pending members can sign out', async ({ pag
     await page.evaluate(account => { (window as any).__publishFixture(account); }, account);
     await expect(page).toHaveURL(/\/verify-email$/); await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
+});
+
+
+test('a missing deletion function reports unavailability without pretending the account was deleted', async ({ page }) => {
+    await fixture(page); await page.goto('/verify-email');
+    await page.evaluate(() => { (window as any).__deleteUnavailable = true; });
+    await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete account confirmation' });
+    await dialog.getByLabel('Confirm your password').fill('correct-password');
+    await dialog.getByRole('button', { name: 'Delete account', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Account deletion is temporarily unavailable');
+    await expect(dialog.getByRole('alert')).toContainText('Your account has not been deleted');
+    expect(await page.evaluate(() => (window as any).__fixtureUser.id)).toBe(account.id);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('heading', { name: 'Verify your email.' })).toBeVisible();
 });

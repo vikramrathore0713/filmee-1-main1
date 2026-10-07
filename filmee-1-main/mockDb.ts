@@ -525,12 +525,6 @@ class FirebaseStorage {
         return !querySnapshot.empty;
     }
 
-    async isEmailTaken(email: string): Promise<boolean> {
-        const q = query(collection(db, "users"), where("email", "==", email));
-        const querySnapshot = await getDocs(q);
-        return !querySnapshot.empty;
-    }
-
     async updateUserTheme(userId: string, theme: 'dark' | 'light'): Promise<void> {
         if (!auth.currentUser || auth.currentUser.uid !== userId) throw new Error("Unauthorized");
 
@@ -763,11 +757,9 @@ class FirebaseStorage {
     async updateUserEmail(newEmail: string): Promise<void> {
         if (!auth.currentUser) throw new Error("Not logged in");
 
-        // 1. Check if email is taken in Firestore
-        const isTaken = await this.isEmailTaken(newEmail);
-        if (isTaken) throw new Error("Email is already in use");
-
-        // 2. Update Firebase Auth Email
+        // Firebase Auth owns email uniqueness. A Firestore profile may remain
+        // after an operator deletes its Auth user and must not reserve an email.
+        newEmail = newEmail.trim().toLowerCase();
         try {
             await updateEmail(auth.currentUser, newEmail);
         } catch (error: any) {
@@ -777,7 +769,7 @@ class FirebaseStorage {
             throw error;
         }
 
-        // 3. Update Firestore User Profile
+        // Update the profile only after Firebase accepts the new email.
         await this.updateUser(auth.currentUser.uid, { email: newEmail });
     }
 

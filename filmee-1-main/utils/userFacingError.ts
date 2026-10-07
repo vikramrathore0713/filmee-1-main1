@@ -19,6 +19,7 @@ export function getUserFacingError(error: unknown, fallback: string): string {
     if (code.includes('unauthenticated')) return 'For security, sign in again before continuing.';
     if ((error as { details?: { reason?: string } } | null)?.details?.reason === 'requires-recent-login') return 'For security, sign in again before continuing.';
     if (code.includes('requires-recent-login')) return 'For security, sign in again before continuing.';
+    if (code === 'functions/not-found') return 'Account deletion is temporarily unavailable. Your account has not been deleted. Please try again later.';
     if (code.includes('permission-denied') || code.includes('unauthorized')) {
         return 'Your account does not have permission to do that.';
     }

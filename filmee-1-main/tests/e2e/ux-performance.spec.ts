@@ -85,7 +85,7 @@ test('release notification can close even when optional browser storage is full'
 });
 
 for (const flow of ['login','signup'] as const) {
-    test(`${flow} handles rapid submits and reaches Home using the existing forms`, async ({page}) => {
+    test(`${flow} handles rapid submits and reaches ${flow === 'login' ? 'Home' : 'verification'} using the existing forms`, async ({page}) => {
         const errors:string[]=[];
         page.on('pageerror',error=>errors.push(error.message));
         await page.route('https://**/*',route=>route.abort());
@@ -108,18 +108,19 @@ for (const flow of ['login','signup'] as const) {
             await page.getByLabel('Password',{exact:true}).fill('test-password');
             await page.getByRole('button',{name:'Continue to profile'}).click();
             await page.getByLabel('Username',{exact:true}).fill('avery');
-            await expect(page.getByRole('button',{name:'Create profile and open Filmee'})).toBeEnabled();
+            await expect(page.getByRole('button',{name:'Create account'})).toBeEnabled();
         } else {
             await page.getByLabel('Email or username').fill('avery');
             await page.getByLabel('Password',{exact:true}).fill('test-password');
         }
-        const submit=page.getByRole('button',{name:flow==='login'?'Sign in':'Create profile and open Filmee'});
+        const submit=page.getByRole('button',{name:flow==='login'?'Sign in':'Create account'});
         await submit.evaluate(button=>{ const form=button.closest('form')!;
             for(let tap=0;tap<5;tap++) form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); });
         await expect(page.getByRole('button',{name:flow==='login'?'Signing in':'Creating your profile'})).toBeDisabled();
         await expect.poll(()=>page.evaluate(key=>(window as any).__authRequests[key],flow==='login'?'login':'register')).toBe(1);
         await page.evaluate(()=>(window as any).__finishAuth());
-        await expect(page.getByRole('heading',{name:'Filmee Home'})).toBeVisible();
+        await expect(page.getByRole('heading',{name:flow === 'login' ? 'Filmee Home' : 'Verify your email'})).toBeVisible();
+        if (flow === 'signup') expect(await page.evaluate(() => (window as any).__authRequests.email)).toBe(0);
         expect(errors).toEqual([]);
     });
 }

@@ -51,7 +51,7 @@ function Fixture() {
     useEffect(() => { const reset = () => setScope('second-viewer'); window.addEventListener('test:account-change', reset); return () => window.removeEventListener('test:account-change', reset); }, []);
     return <NetworkProvider><BrowserRouter><ReviewRouteStack>{location => <Routes location={location}>
         <Route element={<RetainedRouteOutlet key={scope} publicFlow fallback={<p>Loading</p>} />}>
-            <Route path="/" element={<Landing />} /><Route path="/login" element={<Login />} /><Route path="/signup" element={<Signup />} />
+            <Route path="/" element={<Landing />} /><Route path="/login" element={<Login />} /><Route path="/signup" element={<Signup />} /><Route path="/verify-email" element={<h1>Verify your email</h1>} />
         </Route>
         <Route element={<Layout key={scope} />}>
             <Route path="/home" element={<Feed />} /><Route path="/popular" element={<Popular />} />

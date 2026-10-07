@@ -12,6 +12,26 @@ Deletion now reauthenticates with the current password and calls `deleteOwnAccou
 
 Legacy content without an immutable author UID is not deleted using a mutable username. A trusted ownership migration or support review is required for those records. Limited moderation/legal records and the minimal deletion audit are retained; other uploaded media with no trusted ownership path are not guessed from user-provided URLs. Cleanup is not one atomic transaction: if it fails partway, completed deletions remain permanent and the owner can retry. Contact support if an Auth failure after profile removal prevents restoring the account view.
 
+## Firebase console deletions and stale email checks
+
+Firebase Authentication and Firestore profiles are separate stores. Deleting a login in Authentication does not delete `users/{uid}` or its posts automatically. The old signup preflight treated any Firestore email match as an active Auth account, so an orphan profile could incorrectly reserve a deleted email. Signup and email changes now let Firebase Auth decide uniqueness; existing active Auth accounts still return `auth/email-already-in-use`. Reusing an email creates a new UID and does not inherit the old profile/content.
+
+The new `cleanupDeletedAuthAccount` Auth deletion trigger runs the same UID-based cleanup for console/API deletions and retries failures. It verifies that the UID no longer exists in Auth before cleaning it, so an old delayed event cannot wipe a restored UID. Cleanup is asynchronous. Deletions made before this trigger is deployed do not receive retroactive cleanup; their old Firestore records need a trusted operator cleanup using the old UID, not an email match. Avoid deleting a newly registered user's profile when both profiles share an email.
+
+A read-only deployment check on October 7, 2026 returned HTTP 404 for the project's `deleteOwnAccount` endpoint. Publishing or merging a Vercel website cannot create that endpoint. The frontend now reports that account deletion is temporarily unavailable when the callable is missing, preserving the account.
+
+## Deploy the backend separately
+
+Use the current `preview/email-verification` checkout. In a terminal in the directory containing `firebase.json`, install the function dependencies, sign in to the Firebase project owner's account, and deploy only the three affected functions:
+
+```sh
+npm ci --prefix functions
+npx firebase-tools login
+npx firebase-tools deploy --project filmee-1-61498837-5c8e4 --only "functions:deleteOwnAccount,functions:cleanupDeletedAuthAccount,functions:syncBadgeReviewStats"
+```
+
+Confirm all three functions are shown in Firebase Console → Functions, then test a disposable account you own from the preview. A missing function must report unavailability, a wrong password must preserve the account, and successful deletion must remove the Auth user and its UID-owned profile. Also test deleting a separate disposable account from Authentication → Users and waiting for its Firestore profile to be cleaned. This deploy command does not publish the website to main or switch Firestore/Storage rules.
+
 ## Deployment requirements
 
 A Vercel preview deploys the website only. It does **not** deploy Firebase functions, Firestore rules, Storage rules, or the mobile application. Until the callable is deployed, preview deletion cannot complete against the real project. Until rules are deployed, verification gating is enforced by the UI only.
@@ -23,7 +43,7 @@ This workspace has no configured Firebase deployment identity. Do not use an unr
    ```sh
    FIREBASE_EMULATORS_PATH=/tmp/filmee-verification-emulators npx firebase emulators:exec --only firestore,storage --project demo-filmee --config firebase.verification-tests.json 'node scripts/check-email-verification-rules.mjs'
    ```
-3. Configure the project owner's Firebase deployment identity. Deploy `functions:deleteOwnAccount` and `functions:syncBadgeReviewStats` first. Then test deletion from the preview using a disposable account you own.
+3. Configure the project owner's Firebase deployment identity. Deploy `functions:deleteOwnAccount`, `functions:cleanupDeletedAuthAccount` and `functions:syncBadgeReviewStats` first. Then test deletion from the preview using a disposable account you own.
 4. After preview approval, coordinate the approved client deployment and new Firestore/Storage rules. Old signup clients omit the required marker and will be rejected by the new create rule. Do not switch rules while only the old client is live. Firebase may prompt to grant the Storage service agent access to Firestore for the cross-service checks.
 5. Verify a real inbox: create a new account, receive Firebase's current template, confirm the link, return and check verification. Confirm refresh/deep links stay gated beforehand. Delete both a pending and a verified disposable account after checking the password failure path. Confirm established members still sign in normally.
 
