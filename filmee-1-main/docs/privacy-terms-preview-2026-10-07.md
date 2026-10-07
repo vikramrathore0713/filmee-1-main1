@@ -19,7 +19,10 @@ frame fix; this preview leaves those interactions intact.
   30-day grace period and indefinite deleted-content retention were not copied;
   the current implementation does not support those claims.
 - Terms cover eligibility, accounts, copyright and anti-piracy, conduct,
-  user content, moderation, availability, changes and Indian governing law.
+  user content, moderation, availability, changes and Canadian governing law,
+  preserving applicable Indian laws and mandatory local protections. Privacy
+  rights and copyright wording also cover Canada and India, reflecting Filmee's
+  Canadian base and international users.
   No unrelated company name or assumed Delhi-only jurisdiction is included.
 - Landing layout fills spare viewport space above the footer. Desktop sign-in
   and landing reserve room for the footer without overlap or added overflow.
@@ -34,9 +37,23 @@ frame fix; this preview leaves those interactions intact.
   preserved. Contact mail links and absence of obsolete/reference-brand and
   advertising copy were verified. Screenshots were inspected.
 - TypeScript passed.
-- Production build and PWA build contract passed: entry JavaScript 103.5 KB gzip,
+- Production build and PWA build contract passed: entry JavaScript 103.8 KB gzip,
   68 JavaScript chunks checked.
 - `git diff --check` passed.
 
 Browser checks ran locally. Physical devices were not used for this follow-up.
 The preview requires approval before merging to main.
+
+## Canada and India clarification
+
+An additional commit on this same unmerged branch identifies Filmee as Canadian.
+Both documents cover users in Canada, India and other countries. Privacy rights
+include applicable Canadian federal/provincial and Indian data protection law;
+copyright wording addresses both countries. Canadian governing law is paired
+with protection for applicable Indian laws and mandatory rights and local
+remedies wherever users live. No exclusive province or city is assumed.
+
+The 12 dialog interaction checks were repeated for the updated content, including
+assertions for Canadian and Indian privacy/law wording. TypeScript and the
+production/PWA build were repeated successfully. The earlier layout checks
+remain applicable; this follow-up changes policy text only.

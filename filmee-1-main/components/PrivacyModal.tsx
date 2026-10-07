@@ -22,7 +22,7 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     <p className="text-xs text-muted-foreground">Last updated: October 7, 2026</p>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">Introduction</h3>
-                        <p>Filmee ("we," "our," or "us") provides a social cinema platform through our website and applications (the "Platform"). This Privacy Policy explains how we collect, use, share and protect information when you use Filmee.</p>
+                        <p>Filmee ("we," "our," or "us") is a Canadian social cinema platform available to users in Canada, India and other countries through our website and applications (the "Platform"). This Privacy Policy explains how we collect, use, share and protect information when you use Filmee.</p>
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">Information we collect</h3>
@@ -72,7 +72,8 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">Your rights</h3>
-                        <p>Depending on applicable law, including applicable Indian data protection law, you may request access to, correction of or deletion of your personal information, or withdraw consent where processing relies on it. You can edit your profile and delete your content using available account controls. For other requests, email us. We may verify your identity and retain information when required by law. Withdrawing consent may affect our ability to provide some features.</p>
+                        <p>Your privacy rights depend on the laws that apply to you, including Canadian federal and provincial privacy laws and Indian data protection laws, where applicable. These may include access to, correction of or deletion of your personal information, withdrawal of consent where processing relies on it, and the right to raise a privacy concern with us or the relevant regulator. Nothing in this policy limits rights that applicable law guarantees you.</p>
+                        <p className="mt-2">You can edit your profile and delete your content using available account controls. For other requests, email us. We may verify your identity and retain information when required by law. Withdrawing consent may affect our ability to provide some features.</p>
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">Children's information</h3>

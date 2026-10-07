@@ -22,7 +22,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     <p className="text-xs text-muted-foreground">Last updated: October 7, 2026</p>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">1. Acceptance of terms</h3>
-                        <p>Welcome to Filmee. These Terms of Service ("Terms") govern your use of our website and applications (the "Platform"). By accessing or using Filmee, you agree to these Terms. If you do not agree, please do not use the Platform.</p>
+                        <p>Welcome to Filmee, a Canadian social cinema platform for users in Canada, India and other countries. These Terms of Service ("Terms") govern your use of our website and applications (the "Platform"). By accessing or using Filmee, you agree to these Terms. If you do not agree, please do not use the Platform.</p>
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">2. Description of service</h3>
@@ -35,7 +35,7 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">4. Content and intellectual property</h3>
-                        <p>Movie titles, artwork, posters, logos and other third-party materials belong to their respective owners. Filmee does not claim ownership of them. They are displayed for identification, information, criticism and discussion through authorized sources or as otherwise permitted by law. Any reliance on fair dealing, including Section 52 of the Indian Copyright Act, 1957, is subject to its applicable conditions; these Terms do not grant permission to use someone else's work.</p>
+                        <p>Movie titles, artwork, posters, logos and other third-party materials belong to their respective owners. Filmee does not claim ownership of them. They are displayed for identification, information, criticism and discussion through authorized sources or as otherwise permitted by law. Any reliance on fair dealing under Canada's Copyright Act or India's Copyright Act, 1957, is subject to the conditions of the applicable law; these Terms do not grant permission to use someone else's work.</p>
                         <p className="mt-2">Filmee's original branding, design and software belong to Filmee or its licensors. You may use the Platform for its intended features, but may not misuse our branding or copy protected materials without permission or a lawful basis.</p>
                         <p className="mt-2">Filmee does not promote or support piracy. Do not upload pirated works, share links to unauthorized downloads or streams, or use the Platform to facilitate copyright infringement. Use legitimate cinemas, streaming services and distributors.</p>
                     </section>
@@ -77,7 +77,8 @@ export function TermsModal({ isOpen, onClose }: TermsModalProps) {
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">11. Governing law and disputes</h3>
-                        <p>These Terms are governed by the laws of India, subject to any mandatory rights under applicable law. Please contact us first about a dispute so we can try to resolve it. Disputes that cannot be resolved will be handled by courts with competent jurisdiction under applicable law.</p>
+                        <p>Filmee is based in Canada. These Terms are governed by applicable Canadian law, including federal and relevant provincial or territorial law. If you use Filmee in India, applicable Indian laws and mandatory consumer and data protection rights also remain protected. Nothing in these Terms removes mandatory rights or legal protections in the country where you live.</p>
+                        <p className="mt-2">Please contact us first about a dispute so we can try to resolve it. Disputes that cannot be resolved will be handled by courts with competent jurisdiction under applicable law. These Terms do not require users to give up a local court or regulatory remedy available to them by law.</p>
                     </section>
                     <section>
                         <h3 className="mb-2 text-lg font-semibold text-foreground">12. Contact us</h3>
