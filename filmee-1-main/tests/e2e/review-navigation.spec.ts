@@ -656,3 +656,34 @@ for (const origin of ['/home', '/popular', '/notifications', '/profile']) {
         await expect(layer).toHaveCount(0);
     });
 }
+
+test('a fresh tab drag after reopening a review starts at the finger instead of an old completed slide', async ({page}) => {
+    await setup(page,'dark','home',1,true);
+    const settled = async (path: string) => {
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route',path);
+        await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
+    };
+    await navigationSwipe(page,0.95,-0.6); await settled('/popular');
+    await navigationSwipe(page,0.5,0.42); await settled('/home');
+    const text = page.locator('[data-route-path="/home"] [data-feed-card]').getByText('A quiet story with a final scene that stays with you.',{exact:false});
+    await text.evaluate(node => (node as HTMLElement).click());
+    const layer = page.locator('[data-review-route-layer]');
+    await expect(layer).toHaveAttribute('data-phase','open');
+    await layer.getByRole('button',{name:'Go back'}).click(); await expect(layer).toHaveCount(0);
+    await navigationSwipe(page,0.95,-0.6); await expect(layer).toHaveAttribute('data-phase','open');
+    await layer.getByRole('button',{name:'Go back'}).click(); await expect(layer).toHaveCount(0);
+    const source = await page.evaluate(() => ({top:scrollY,key:history.state.key}));
+    await page.evaluate(() => {
+        const target = document.querySelector('[data-app-route-viewport]')!;
+        for (const [type,x] of [['touchstart',0.5],['touchmove',0.7]] as const) {
+            const point = {identifier:1,target,clientX:innerWidth*x,clientY:300};
+            const event = new Event(type,{bubbles:true,cancelable:true});
+            Object.defineProperties(event,{touches:{value:[point]},changedTouches:{value:[point]}});
+            target.dispatchEvent(event);
+        }
+    });
+    await expect.poll(() => page.locator('[data-route-path="/home"]').evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(page.viewportSize()!.width*0.2,0);
+    await page.evaluate(() => window.dispatchEvent(new Event('touchcancel')));
+    await settled('/home');
+    await expect.poll(() => page.evaluate(() => ({top:scrollY,key:history.state.key}))).toEqual(source);
+});

@@ -1,6 +1,8 @@
 import { Activity, Suspense, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { UNSAFE_LocationContext, UNSAFE_RouteContext, useLocation, useNavigate, useNavigationType, useRoutes, type Location, type NavigationType, type RouteObject } from 'react-router-dom';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
+import { flushSync } from 'react-dom';
+import { reviewSettle } from '../utils/reviewMotion';
 import { getDocumentScrollPosition, lockDocumentScroll, unlockDocumentScroll } from './ui';
 import { restoreNavigationScroll } from '../utils/restoreNavigationScroll';
 import { swipeTabDestination } from '../utils/navigationSwipe';
@@ -12,11 +14,10 @@ import { RouteScrollRestoration } from './RouteScrollRestoration';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import '../src/styles/app-navigation.css';
 
-const ease = [0.32, 0.72, 0, 1] as const;
 const tabs = new Set(['/home', '/popular', '/profile', '/notifications', '/news', '/experience', '/leaderboard', '/search']);
 const transient = /^\/(?:compose|review|reply|reset-password)$/;
 interface Entry { id: string; location: Location; type: NavigationType; node: ReactNode; scroll: number }
-interface Transition { from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean; primarySwipe?: boolean }
+interface Transition { id: number; from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean; primarySwipe?: boolean }
 interface State { key: string; active: string; entries: Entry[]; transition: Transition | null }
 
 /** Match within the retained location, including a first visit during a drag.
@@ -26,8 +27,8 @@ function RetainedPage({ routes }: { routes: RouteObject[] }) {
     return useRoutes(routes);
 }
 
-function Ready({ destination, revision, onReady }: { destination: string; revision: string; onReady: (destination: string, revision: string) => void }) {
-    useLayoutEffect(() => onReady(destination, revision), [destination, revision, onReady]);
+function Ready({ destination, revision, token, onReady }: { destination: string; revision: string; token: number; onReady: (destination: string, revision: string, token: number) => void }) {
+    useLayoutEffect(() => onReady(destination, revision, token), [destination, revision, token, onReady]);
     return null;
 }
 
@@ -65,9 +66,12 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
     const history = useRef<string[]>([location.pathname]);
     const containers = useRef(new Map<string, HTMLElement>());
     const animation = useRef<ReturnType<typeof animate> | null>(null);
+    const revision = useRef(0);
+    const releaseVelocity = useRef(0);
     const viewport = useRef<HTMLDivElement>(null);
     const gestureCommit = useRef(false);
     const swipe = useRef<{ to: string; back: boolean; primary: boolean; committed?: boolean } | null>(null);
+    const queuedSwipe = useRef<{key: string; intents: {direction: 'back' | 'forward'; velocity: number}[]} | null>(null);
     const restore = useRef<(() => void) | undefined>(undefined);
     const [state, setState] = useState<State>(() => ({ key: location.key, active: location.pathname,
         entries: [{id: location.pathname, location, type, node: outlet, scroll: 0}], transition: null }));
@@ -97,7 +101,7 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             entries.splice(index, 1);
         }
         setState({key: location.key, active: samePage ? incoming.id : state.active, entries,
-            transition: samePage ? null : {from: state.active, to: incoming.id, back,
+            transition: samePage ? null : {id: ++revision.current, from: state.active, to: incoming.id, back,
                 tab: !committedSwipe && tabs.has(current.id) && tabs.has(incoming.id),
                 primarySwipe: committedSwipe?.primary, ready: false}});
     }
@@ -107,9 +111,9 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         active: state.active, currentKey: state.key, transitionFrom: transition?.from, transitionTo: transition?.to,
         transitionTab: transition?.tab, transitionReady: transition?.ready, transitionPreview: transition?.preview,
         retainedKeys: state.entries.map(entry => `${entry.id}:${entry.location.key}:${entry.scroll}`).join('|') }));
-    const ready = useCallback((destination: string, revision: string) => {
+    const ready = useCallback((destination: string, revision: string, token: number) => {
         setState(previous => {
-            if (!previous.transition || previous.transition.to !== destination || previous.key !== revision || previous.transition.ready) return previous;
+            if (!previous.transition || previous.transition.id !== token || previous.transition.to !== destination || previous.key !== revision || previous.transition.ready) return previous;
             // Tabs use one document scroller and swap before paint. A zero-time
             // slide still creates an offscreen fixed layer and another RAF,
             // changing sticky-header/scroll geometry during the handoff.
@@ -117,7 +121,8 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
             return {...previous, transition: {...previous.transition, ready: true}};
         });
     }, []);
-    const finished = useCallback(() => {
+    const finished = useCallback((expected?: number) => {
+        if (expected !== undefined && revision.current !== expected) return;
         swipe.current = null;
         setState(completeTransition);
     }, []);
@@ -145,11 +150,47 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         if (!gestureCommit.current) progress.set(0);
         gestureCommit.current = false;
         animation.current?.stop();
-        animation.current = animate(progress, 1, {duration: reduceMotion || transition.tab ? 0 : 0.1 + 0.12 * (1 - progress.get()), ease, onComplete: finished});
-        return () => animation.current?.stop();
-    }, [transition?.from, transition?.to, transition?.ready, transition?.preview, progress, reduceMotion, finished]);
+        const id = transition.id;
+        const motion = reviewSettle(progress.get(), 1, reduceMotion || transition.tab, releaseVelocity.current);
+        releaseVelocity.current = 0;
+        const controls = animate(progress, 1, {...motion, onComplete: () => finished(id)});
+        animation.current = controls;
+        // A browser/animation interruption must never leave inert pages or a
+        // document scroll lock behind. The normal spring completes first.
+        const safety = window.setTimeout(() => { if (revision.current === id) { progress.set(1); finished(id); } }, motion.duration * 1000 + 250);
+        return () => { clearTimeout(safety); controls.stop(); if (animation.current === controls) animation.current = null; };
+    }, [transition?.id, transition?.ready, transition?.preview, progress, reduceMotion, finished]);
 
     useLayoutEffect(() => () => { restore.current?.(); animation.current?.stop(); }, []);
+
+    useLayoutEffect(() => {
+        const queued = queuedSwipe.current;
+        if (!queued) return;
+        if (queued.key !== location.key) {
+            if ((window.history.state?.key ?? 'default') === location.key) queuedSwipe.current = null;
+            return;
+        }
+        const intent = queued.intents[0];
+        const target = swipeTabDestination(location.pathname, intent.direction);
+        if (!target) { queuedSwipe.current = null; return; }
+        animation.current?.stop();
+        progress.set(1);
+        finished();
+        // BrowserRouter commits location with startTransition. If the next
+        // finger arrives before that commit, carry its intent through the
+        // handoff instead of rejecting it against the old router key.
+        const next = window.setTimeout(() => {
+            if (queuedSwipe.current !== queued || (window.history.state?.key ?? 'default') !== queued.key) return;
+            queued.intents.shift();
+            gestureCommit.current = false;
+            releaseVelocity.current = intent.velocity * 1000 / (viewport.current?.clientWidth || innerWidth);
+            swipe.current = {to: target, back: intent.direction === 'back', primary: true, committed: true};
+            navigatePrimaryTab(navigate, location.pathname, target);
+            if (queued.intents.length) queued.key = window.history.state?.key ?? 'default';
+            else queuedSwipe.current = null;
+        }, 0);
+        return () => clearTimeout(next);
+    }, [location.key, location.pathname, navigate, progress, finished]);
 
     const destination = (direction: 'back' | 'forward') => {
         const adjacent = direction === 'back' ? reviewNavigation?.previousLocation : reviewNavigation?.nextLocation;
@@ -162,39 +203,92 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
         return adjacent ? { delta: direction === 'back' ? -1 : 1, entry: adjacent.pathname } : undefined;
     };
     useNavigationSwipe(viewport, {
-        enabled: (!transition || Boolean(transition.preview)) && !reviewNavigation?.active,
+        enabled: (!transition || Boolean(transition.preview) || Boolean(transition.primarySwipe)) && !reviewNavigation?.active,
         canNavigate: direction => Boolean(destination(direction)),
-        navigate: direction => {
+        onStart: () => {
+            if (queuedSwipe.current || (window.history.state?.key ?? 'default') !== location.key) return 0;
+            animation.current?.stop();
+            if (!transition && (!swipe.current || swipe.current.committed)) {
+                // Overlay reviews keep their background router key. Discard
+                // their old swipe metadata before a new page gesture begins.
+                swipe.current = null;
+                gestureCommit.current = false;
+                return 0;
+            }
+            if (swipe.current?.committed && transition?.primarySwipe) {
+                // Finish the previous handoff before accepting another finger,
+                // so rapid swipes start from the destination rather than being lost.
+                progress.set(1);
+                flushSync(() => finished());
+                return 0;
+            }
+            return swipe.current && !swipe.current.committed ? progress.get() * (viewport.current?.clientWidth || innerWidth) * (swipe.current.back ? 1 : -1) : 0;
+        },
+        navigate: (direction, velocity) => {
+            const key = window.history.state?.key ?? 'default';
+            if (queuedSwipe.current?.key === key) { queuedSwipe.current.intents.push({direction, velocity}); return; }
+            if (key !== location.key) {
+                if (swipe.current?.committed && swipe.current.primary && swipeTabDestination(window.location.pathname, direction)) {
+                    queuedSwipe.current = {key, intents: [{direction, velocity}]};
+                }
+                return;
+            }
             const target = destination(direction);
-            if (!target || (window.history.state?.key ?? 'default') !== location.key) return;
+            if (!target) return;
             gestureCommit.current = Boolean(swipe.current);
+            releaseVelocity.current = velocity * 1000 / (viewport.current?.clientWidth || innerWidth);
             swipe.current = { to: target.entry!, back: direction === 'back', primary: Boolean(target.path), committed: true };
             if (target.path) navigatePrimaryTab(navigate, location.pathname, target.path);
             else if (target.delta) navigate(target.delta);
         },
-        onDrag: (direction, distance) => {
+        onDrag: (direction, distance, velocity) => {
+            if (queuedSwipe.current || (window.history.state?.key ?? 'default') !== location.key) return;
             const target = destination(direction);
             if (!target?.entry) return;
             const cached = state.entries.some(entry => entry.id === target.entry);
             if (!cached && !target.path) return;
-            if (!swipe.current) {
+            if (!swipe.current || swipe.current.to !== target.entry || swipe.current.back !== (direction === 'back')) {
+                if (!swipe.current) {
+                    const source = state.entries.find(entry => entry.id === state.active)!;
+                    source.scroll = getDocumentScrollPosition();
+                    positions.current.set(source.location.key, source.scroll);
+                }
                 swipe.current = {to: target.entry, back: direction === 'back', primary: Boolean(target.path)};
-                state.entries.find(entry => entry.id === state.active)!.scroll = getDocumentScrollPosition();
+                const id = ++revision.current;
                 setState(previous => ({...previous,
                     entries: cached ? previous.entries : [...previous.entries, {id: target.entry!,
                         location: {...location, pathname: target.entry!, search: '', hash: '', state: null, key: `swipe:${target.entry}`},
                         type, node: <RetainedPage routes={routes} />, scroll: 0}],
-                    transition: {from: previous.active, to: target.entry!, back: direction === 'back',
+                    transition: {id, from: previous.active, to: target.entry!, back: direction === 'back',
                         tab: false, primarySwipe: Boolean(target.path), ready: false, preview: true}}));
             }
             animation.current?.stop();
-            progress.set(Math.max(0, Math.min(1, distance / innerWidth)));
+            const width = viewport.current?.clientWidth || innerWidth;
+            releaseVelocity.current = velocity * 1000 / width;
+            progress.set(Math.max(0, Math.min(1, distance / width)));
         },
-        onCancel: () => {
+        onCancel: (interrupted, reading) => {
+            if (interrupted) queuedSwipe.current = null;
+            if (interrupted && transition) {
+                animation.current?.stop();
+                if (!transition.preview) { progress.set(1); flushSync(() => finished()); return; }
+                progress.set(0);
+                swipe.current = null;
+                flushSync(() => setState(previous => ({...previous, transition: null})));
+                // This finger is asking to scroll now. Do not install a new
+                // restoration guard that would pull it back to the old bookmark.
+                if (reading) restore.current?.();
+                return;
+            }
             if (!swipe.current || swipe.current.committed) return;
             animation.current?.stop();
-            animation.current = animate(progress, 0, {duration: reduceMotion ? 0 : 0.14, ease,
-                onComplete: () => { swipe.current = null; setState(previous => ({...previous, transition: null})); }});
+            const id = revision.current;
+            animation.current = animate(progress, 0, {...reviewSettle(progress.get(), 0, reduceMotion),
+                onComplete: () => {
+                    if (revision.current !== id) return;
+                    swipe.current = null;
+                    setState(previous => previous.transition?.id === id ? {...previous, transition: null} : previous);
+                }});
         },
     });
 
@@ -222,13 +316,17 @@ export function RetainedRouteOutlet({ fallback, publicFlow = false, navigationIn
                 <RouteVisibility.Provider value={visible && (!transition || to && !transition.preview) && !reviewNavigation?.active}>
                     <motion.div key={entry.id} ref={node => { if (node) containers.current.set(entry.id, node); else containers.current.delete(entry.id); }}
                         className={`app-route-view${fixed ? ' app-route-incoming' : ''}${inset ? ' app-content-inset' : ''}`}
-                        hidden={!visible} inert={!visible || Boolean(transition) || undefined}
-                        style={{ x, zIndex: sliding ? transition!.back ? from ? 202 : 201 : to ? 202 : undefined : undefined}}
+                        hidden={!visible} inert={!visible || Boolean(transition && (!transition.preview || to)) || undefined}
+                        style={{ x, left: fixed && transition?.primarySwipe ? viewport.current?.getBoundingClientRect().left ?? 0 : undefined,
+                            zIndex: sliding ? transition!.primarySwipe ? to ? 2 : 1 : transition!.back ? from ? 202 : 201 : to ? 202 : undefined : undefined}}
                         data-route-path={entry.id} data-modal-scroll={fixed || undefined}>
                         <Suspense fallback={transition && !transition.primarySwipe ? null : fallback}>
                             {entry.node}
-                            {to && <Ready key={`${state.key}:${transition?.preview ?? false}`} destination={entry.id} revision={state.key} onReady={ready} />}
+                            {to && !transition?.primarySwipe && <Ready key={`${state.key}:${transition?.id}`} destination={entry.id} revision={state.key} token={transition!.id} onReady={ready} />}
                         </Suspense>
+                        {/* A tab's chunk/data may still be loading. Complete its
+                            physical handoff to a full-page fallback, never a frozen split. */}
+                        {to && transition?.primarySwipe && <Ready key={`${state.key}:${transition.id}`} destination={entry.id} revision={state.key} token={transition.id} onReady={ready} />}
                     </motion.div>
                 </RouteVisibility.Provider>
             </UNSAFE_LocationContext.Provider>;
