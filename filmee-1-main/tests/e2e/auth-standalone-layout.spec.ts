@@ -17,17 +17,18 @@ test.describe('standalone sign-in viewport', () => {
     { name: 'large iPhone', width: 430, height: 932 },
     { name: 'short iPhone', width: 375, height: 667 },
   ]) {
-    test(`${viewport.name} keeps form and the quiet data credit in the first viewport`, async ({ page }) => {
+    test(`${viewport.name} keeps form and the legal controls in the first viewport`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto('/login', { waitUntil: 'domcontentloaded' });
 
       await expect(page.getByRole('heading', { name: 'Sign in to Filmee.' })).toBeVisible();
-      await expect(page.getByRole('contentinfo', { name: 'Movie data credit' })).toContainText('Filmee is not endorsed or certified by TMDB.');
+      await expect(page.getByRole('contentinfo', { name: 'Legal information' })).toContainText('Privacy Policy');
+      await expect(page.getByRole('contentinfo', { name: 'Legal information' })).toContainText('Terms of Service');
 
       const measurements = await page.evaluate(() => {
         const card = document.querySelector<HTMLElement>('.auth-login-card');
-        const footer = document.querySelector<HTMLElement>('.tmdb-attribution');
-        const credit = document.querySelector<HTMLElement>('.tmdb-attribution__content');
+        const footer = document.querySelector<HTMLElement>('.public-entry-footer');
+        const credit = document.querySelector<HTMLElement>('.public-entry-footer__content');
         if (!card || !footer || !credit) throw new Error('Missing auth layout surfaces');
         const cardBox = card.getBoundingClientRect();
         const footerBox = footer.getBoundingClientRect();

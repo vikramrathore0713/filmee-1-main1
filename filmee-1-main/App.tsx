@@ -8,7 +8,7 @@ import {
   StandaloneHistoryFallback,
 } from './components/PwaProvider';
 import { ThemeProvider } from './components/ThemeContext';
-import { TmdbAttribution } from './components/TmdbAttribution';
+import { PublicEntryFooter } from './components/PublicEntryFooter';
 
 // Review entry is prepared with the shell, so tapping never suspends the outgoing feed.
 import ReviewDetailPage from './pages/ReviewDetailPage';
@@ -182,7 +182,7 @@ function App() {
                 <StandaloneHistoryFallback />
                 <AppRoutes />
                 <NetworkStatus />
-                <TmdbAttribution />
+                <PublicEntryFooter />
               </Router>
             </PwaProvider>
           </ThemeProvider>

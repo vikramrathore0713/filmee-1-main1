@@ -247,7 +247,7 @@
   }
 
   @media (max-width: 63.999rem) {
-    /* Keep the privacy control at the viewport bottom without covering the
+    /* Keep the legal controls at the viewport bottom without covering the
      * landing actions. Short screens can still grow and scroll naturally. */
     html.landing-document,
     body.landing-document {
@@ -270,7 +270,7 @@
       min-height: 0;
     }
 
-    body.landing-document .tmdb-attribution,
+    body.landing-document .public-entry-footer,
     body.landing-document footer[aria-labelledby="data-credits-heading"] {
       flex: 0 0 auto;
     }
@@ -301,7 +301,7 @@
       width: 100%;
     }
 
-    body.landing-document .tmdb-attribution,
+    body.landing-document .public-entry-footer,
     body.landing-document footer[aria-labelledby="data-credits-heading"] {
       flex: 0 0 auto;
       padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
@@ -326,8 +326,8 @@
   }
 
   @media (max-width: 63.999rem) {
-    /* Public auth routes and the data credit share one viewport column. Let
-     * the auth surface absorb spare canvas so no empty strip follows the credit. */
+    /* Public auth routes and legal controls share one viewport column. Let
+     * the auth surface absorb spare canvas so no empty strip follows the footer. */
     body.auth-document-canvas,
     body.auth-document-canvas #root {
       min-height: var(--visual-viewport-height, 100dvh);
@@ -343,7 +343,7 @@
       min-height: 0;
     }
 
-    body.auth-document-canvas .tmdb-attribution,
+    body.auth-document-canvas .public-entry-footer,
     body.auth-document-canvas footer[aria-labelledby="data-credits-heading"] {
       flex: 0 0 auto;
     }
@@ -385,12 +385,12 @@
       margin-top: 0.375rem !important;
     }
 
-    body.auth-login-document .tmdb-attribution,
+    body.auth-login-document .public-entry-footer,
     body.auth-login-document footer[aria-labelledby="data-credits-heading"] {
       padding: 0.25rem 0.75rem env(safe-area-inset-bottom) !important;
     }
 
-    body.auth-login-document .tmdb-attribution__content,
+    body.auth-login-document .public-entry-footer__content,
     body.auth-login-document footer[aria-labelledby="data-credits-heading"] > div {
       flex-direction: row;
       justify-content: space-between;
@@ -398,21 +398,21 @@
       text-align: left;
     }
 
-    body.auth-login-document .tmdb-attribution__copy p,
+    body.auth-login-document .public-entry-footer__copy p,
     body.auth-login-document footer[aria-labelledby="data-credits-heading"] p {
       margin-top: 0.125rem;
       font-size: 0.625rem;
       line-height: 0.875rem;
     }
 
-    body.auth-login-document .tmdb-attribution__link,
+    body.auth-login-document .public-entry-footer__link,
     body.auth-login-document footer[aria-labelledby="data-credits-heading"] a {
       min-height: 2.75rem;
       flex: 0 0 auto;
       padding: 0.25rem;
     }
 
-    body.auth-login-document .tmdb-attribution__logo,
+    body.auth-login-document .public-entry-footer__logo,
     body.auth-login-document footer[aria-labelledby="data-credits-heading"] img {
       width: 4.5rem;
     }
