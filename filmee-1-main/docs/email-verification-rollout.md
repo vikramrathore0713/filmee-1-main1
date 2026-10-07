@@ -33,20 +33,22 @@ npm run deploy:account-deletion
 
 The command installs the locked function dependencies, runs the backend tests, deploys only `deleteOwnAccount`, `cleanupDeletedAuthAccount` and `syncBadgeReviewStats`, and checks the live callable. It fails if the endpoint is missing or does not reject an anonymous request with Firebase's `UNAUTHENTICATED` response. It does not send credentials or a target UID, and cannot delete an account. Run `npm run check:account-deletion` independently for a read-only endpoint check. This reachability check does not establish that authenticated cleanup succeeds; the disposable-account check below remains necessary.
 
+The owner connected Firebase successfully on October 7 and project access was verified. The scoped deployment then failed before uploading the functions: Google reported that billing account `189206881970` is not open and refused to enable `cloudscheduler.googleapis.com`. This number is the Firebase project number. Firebase's CLI discovers the existing scheduler export while analyzing the default codebase even with the three-function deployment filter. Reactivate/link the project's billing account and ensure the Firebase Blaze plan is active, then retry the scoped command. Billing configuration must be completed by the owner; the deployment attempt did not create the deletion callable. Only the existing `tmdbProxy` function was listed before this attempt.
+
 Confirm all three functions are shown in Firebase Console → Functions, then test a disposable account you own from the preview. A missing function must report unavailability, a wrong password must preserve the account, and successful deletion must remove the Auth user and its UID-owned profile. Also test deleting a separate disposable account from Authentication → Users and waiting for its Firestore profile to be cleaned. This deploy command does not publish the website to main or switch Firestore/Storage rules.
 
 ## Deployment requirements
 
 A Vercel preview deploys the website only. It does **not** deploy Firebase functions, Firestore rules, Storage rules, or the mobile application. Until the callable is deployed, preview deletion cannot complete against the real project. Until rules are deployed, verification gating is enforced by the UI only.
 
-This workspace has no configured Firebase deployment identity. Do not use an unrelated account. Keep this as a draft preview until the Firebase deployment setup and server-rule validation are resolved. Production changes require the owner's approved rollout.
+The owner-provided Firebase login is now configured in this workspace; GitHub commits and preview publishing use `vikramrathore0713`. Keep this as a draft preview until billing, deployment and live deletion validation are resolved. Production client and rules changes require the owner's approved rollout.
 
-1. Allow `storage.googleapis.com` in this managed environment's network configuration so Firebase CLI can download the Firestore and Storage emulator binaries. The current proxy returns `403 Domain forbidden`; no rules-emulator result is claimed.
+1. The earlier rules-emulator download was blocked by network policy. This deployment follow-up did not rerun the emulator check; no new rules-emulator result is claimed.
 2. Run the isolated demo-project check (it refuses production hosts):
    ```sh
    FIREBASE_EMULATORS_PATH=/tmp/filmee-verification-emulators npx firebase emulators:exec --only firestore,storage --project demo-filmee --config firebase.verification-tests.json 'node scripts/check-email-verification-rules.mjs'
    ```
-3. Configure the project owner's Firebase deployment identity. Deploy `functions:deleteOwnAccount`, `functions:cleanupDeletedAuthAccount` and `functions:syncBadgeReviewStats` first. Then test deletion from the preview using a disposable account you own.
+3. Reactivate/link the project's billing account, then run `npm run deploy:account-deletion` using the connected Firebase owner identity. Then test deletion from the preview using a disposable account you own.
 4. After preview approval, coordinate the approved client deployment and new Firestore/Storage rules. Old signup clients omit the required marker and will be rejected by the new create rule. Do not switch rules while only the old client is live. Firebase may prompt to grant the Storage service agent access to Firestore for the cross-service checks.
 5. Verify a real inbox: create a new account, receive Firebase's current template, confirm the link, return and check verification. Confirm refresh/deep links stay gated beforehand. Delete both a pending and a verified disposable account after checking the password failure path. Confirm established members still sign in normally.
 
