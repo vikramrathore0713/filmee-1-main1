@@ -227,7 +227,7 @@
   .auth-shell--login {
     display: flex;
     flex-direction: column;
-    min-height: calc(var(--visual-viewport-height, 100svh) - 1.25rem);
+    min-height: calc(var(--visual-viewport-height, 100svh) - 2.875rem);
   }
 
   .auth-shell--login .auth-login-main {
@@ -247,8 +247,8 @@
   }
 
   @media (max-width: 63.999rem) {
-    /* Keep the landing surface content-sized so its quiet data credit follows
-     * the poster rail directly instead of being pushed to the viewport edge. */
+    /* Keep the privacy control at the viewport bottom without covering the
+     * landing actions. Short screens can still grow and scroll naturally. */
     html.landing-document,
     body.landing-document {
       min-height: var(--visual-viewport-height, 100dvh);
@@ -260,12 +260,13 @@
     }
 
     body.landing-document #root {
-      display: block;
-      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: var(--visual-viewport-height, 100dvh);
     }
 
     body.landing-document [data-landing-shell] {
-      flex: none;
+      flex: 1 0 auto;
       min-height: 0;
     }
 
@@ -292,7 +293,7 @@
       display: flex;
       flex: 1 0 auto;
       flex-direction: column;
-      min-height: calc(var(--visual-viewport-height, 100dvh) - 1.5rem);
+      min-height: calc(var(--visual-viewport-height, 100dvh) - 3.5rem);
     }
 
     body.landing-document [data-landing-main] {
