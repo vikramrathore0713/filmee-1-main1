@@ -9,142 +9,85 @@ interface TermsModalProps {
 
 export function TermsModal({ isOpen, onClose }: TermsModalProps) {
     return (
-        <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Terms and Conditions">
+        <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Terms of Service">
             <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-border bg-card text-foreground">
-
-                {/* Header */}
-                <div className="p-4 border-b border-border flex items-center justify-between bg-muted/40">
-                    <h2 className="text-xl font-bold text-foreground">Terms and Conditions</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="p-2 hover:bg-muted rounded-full transition-colors text-muted-foreground hover:text-foreground"
-                        aria-label="Close terms and conditions"
-                    >
-                        <X className="w-5 h-5" />
+                <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/40 px-5 py-3">
+                    <h2 className="text-xl font-bold text-foreground">Terms of Service</h2>
+                    <button type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Close terms of service">
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 text-foreground/80 space-y-6 text-sm leading-relaxed">
-                    <p className="text-muted-foreground text-xs">Last updated: December 2nd, 2025</p>
-
-                    <p>
-                        Please read these Terms and Conditions ("Terms", "Terms and Conditions") carefully before using the FILMEE mobile application (the "Service") operated by FILMEE ("us", "we", or "our").
-                    </p>
-
-                    <p>
-                        Your access to and use of the Service is conditioned on your acceptance of and compliance with these Terms. These Terms apply to all visitors, users, and others who access or use the Service.
-                    </p>
-
-                    <p>
-                        By accessing or using the Service you agree to be bound by these Terms. If you disagree with any part of the terms, then you may not access the Service.
-                    </p>
-
+                <div data-terms-content className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5 text-sm leading-relaxed text-foreground/80 sm:p-6">
+                    <p className="text-xs text-muted-foreground">Last updated: October 7, 2026</p>
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">1. Accounts</h3>
-                        <p>
-                            When you create an account with FILMEE, you must provide us with information that is accurate, complete, and current at all times. Failure to do so constitutes a breach of the Terms, which may result in immediate termination of your account on our Service.
-                        </p>
-                        <p className="mt-2">
-                            You are responsible for safeguarding the password that you use to access the Service and for any activities or actions under your password, whether your password is with our Service or a third-party service.
-                        </p>
-                        <p className="mt-2">
-                            You agree not to disclose your password to any third party. You must notify us immediately upon becoming aware of any breach of security or unauthorized use of your account.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">1. Acceptance of terms</h3>
+                        <p>Welcome to Filmee, a Canadian social cinema platform for users in Canada, India and other countries. These Terms of Service ("Terms") govern your use of our website and applications (the "Platform"). By accessing or using Filmee, you agree to these Terms. If you do not agree, please do not use the Platform.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">2. Intellectual Property</h3>
-                        <p>
-                            The Service and its original content (excluding Content provided by users), features, and functionality are and will remain the exclusive property of FILMEE and its licensors. The Service is protected by copyright, trademark, and other laws of both the Canada and foreign countries. Our trademarks and trade dress may not be used in connection with any product or service without the prior written consent of FILMEE.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">2. Description of service</h3>
+                        <p>Filmee is a social cinema platform for discovering films and shows, keeping a cinema journal, writing reviews, building movie lists and collections, and discussing entertainment with other members. Information and opinions on Filmee are provided for discovery, commentary and discussion.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">3. Links To Other Web Sites</h3>
-                        <p>
-                            Our Service may contain links to third-party web sites or services that are not owned or controlled by FILMEE.
-                        </p>
-                        <p className="mt-2">
-                            FILMEE has no control over, and assumes no responsibility for, the content, privacy policies, or practices of any third-party web sites or services. You further acknowledge and agree that FILMEE shall not be responsible or liable, directly or indirectly, for any damage or loss caused or alleged to be caused by or in connection with the use of or reliance on any such content, goods, or services available on or through any such web sites or services.
-                        </p>
-                        <p className="mt-2">
-                            We strongly advise you to read the terms and conditions and privacy policies of any third-party web sites or services that you visit.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">3. Accounts and eligibility</h3>
+                        <p>You must be at least 18 years old, or have consent from your parent or legal guardian and meet any minimum age required by applicable law. By using Filmee, you confirm that you meet these requirements.</p>
+                        <p className="mt-2">Provide accurate account information, keep your login credentials secure and do not impersonate others. You are responsible for activity on your account. Contact us promptly if you suspect unauthorized access.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">4. Termination</h3>
-                        <p>
-                            We may terminate or suspend access to our Service immediately, without prior notice or liability, for any reason whatsoever, including without limitation if you breach the Terms.
-                        </p>
-                        <p className="mt-2">
-                            All provisions of the Terms which by their nature should survive termination shall survive termination, including, without limitation, ownership provisions, warranty disclaimers, indemnity, and limitations of liability.
-                        </p>
-                        <p className="mt-2">
-                            Upon termination, your right to use the Service will immediately cease. If you wish to terminate your account, you may simply discontinue using the Service.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">4. Content and intellectual property</h3>
+                        <p>Movie titles, artwork, posters, logos and other third-party materials belong to their respective owners. Filmee does not claim ownership of them. They are displayed for identification, information, criticism and discussion through authorized sources or as otherwise permitted by law. Any reliance on fair dealing under Canada's Copyright Act or India's Copyright Act, 1957, is subject to the conditions of the applicable law; these Terms do not grant permission to use someone else's work.</p>
+                        <p className="mt-2">Filmee's original branding, design and software belong to Filmee or its licensors. You may use the Platform for its intended features, but may not misuse our branding or copy protected materials without permission or a lawful basis.</p>
+                        <p className="mt-2">Filmee does not promote or support piracy. Do not upload pirated works, share links to unauthorized downloads or streams, or use the Platform to facilitate copyright infringement. Use legitimate cinemas, streaming services and distributors.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">5. Limitation of Liability</h3>
-                        <p>
-                            In no event shall FILMEE, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages, including without limitation, loss of profits, data, use, goodwill, or other intangible losses, resulting from (i) your access to or use of or inability to access or use the Service; (ii) any conduct or content of any third party on the Service; (iii) any content obtained from the Service; and (iv) unauthorized access, use, or alteration of your transmissions or content, whether based on warranty, contract, tort (including negligence), or any other legal theory, whether or not we have been informed of the possibility of such damage, and even if a remedy set forth herein is found to have failed of its essential purpose.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">5. User conduct</h3>
+                        <p>Use Filmee lawfully and respect other members. You must not:</p>
+                        <ul className="mt-2 list-disc space-y-1 pl-5">
+                            <li>Post illegal content or infringe another person's privacy or intellectual property rights.</li>
+                            <li>Harass, threaten or abuse others, promote violence or post hate speech.</li>
+                            <li>Share pirated content or links to unauthorized copies.</li>
+                            <li>Post spam, engage in fraud, impersonate others or manipulate engagement.</li>
+                            <li>Bypass security controls, access accounts without authorization or disrupt the Platform.</li>
+                            <li>Violate applicable community rules or moderation instructions.</li>
+                        </ul>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">6. Disclaimer</h3>
-                        <p>
-                            Your use of the Service is at your sole risk. The Service is provided on an "AS IS" and "AS AVAILABLE" basis. The Service is provided without warranties of any kind, whether express or implied, including, but not limited to, implied warranties of merchantability, fitness for a particular purpose, non-infringement, or course of performance.
-                        </p>
-                        <p className="mt-2">
-                            FILMEE does not warrant that a) the Service will function uninterrupted, secure, or available at any particular time or location; b) any errors or defects will be corrected; c) the Service is free of viruses or other harmful components; or d) the results of using the Service will meet your requirements.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">6. User-generated content</h3>
+                        <p>You are responsible for reviews, posts, replies, images and other content you submit. You must own it or have the rights needed to share it, and it must comply with these Terms and applicable law.</p>
+                        <p className="mt-2">You retain ownership of your content. By submitting it, you give Filmee a non-exclusive, worldwide, royalty-free license to store, reproduce, display and distribute it as needed to operate the Platform and its sharing features. This does not transfer ownership to us. Deletion and any limited retention are described in our Privacy Policy.</p>
+                        <p className="mt-2">Members' opinions are their own. We do not endorse every review or guarantee the accuracy of user-submitted content.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">7. Governing Law</h3>
-                        <p>
-                            These Terms shall be governed and construed in accordance with the laws of Canada, without regard to its conflict of law provisions.
-                        </p>
-                        <p className="mt-2">
-                            Our failure to enforce any right or provision of these Terms will not be considered a waiver of those rights. If any provision of these Terms is held to be invalid or unenforceable by a court, the remaining provisions of these Terms will remain in effect. These Terms constitute the entire agreement between us regarding our Service, and supersede and replace any prior agreements we might have between us regarding the Service.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">7. Moderation and account restrictions</h3>
+                        <p>We may remove content or temporarily or permanently restrict accounts for illegal activity, abuse, spam, security threats or violations of these Terms. Urgent action may be taken without advance warning. Deleting content does not prevent investigation of a reported violation.</p>
+                        <p className="mt-2">You can update your profile or delete your account through available account controls, or contact us for help. We may retain limited records when necessary for legal compliance, security or investigating abuse, subject to applicable law and our Privacy Policy. To question a moderation decision, email us.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">8. Changes</h3>
-                        <p>
-                            We reserve the right, at our sole discretion, to modify or replace these Terms at any time. If a revision is material we will try to provide at least 30 days notice prior to any new terms taking effect. What constitutes a material change will be determined at our sole discretion.
-                        </p>
-                        <p className="mt-2">
-                            By continuing to access or use our Service after those revisions become effective, you agree to be bound by the revised terms. If you do not agree to the new terms, please stop using the Service.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">8. Third-party services</h3>
+                        <p>Movie data, external links and embedded media may be provided by third parties. Their own terms and privacy policies apply when you use their services. Filmee does not control third-party availability or content.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">9. Contact Us</h3>
-                        <p>
-                            If you have any questions about these Terms, please contact us:
-                        </p>
-                        <p className="mt-2">
-                            By email: teamfilmee@gmail.com
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">9. Availability and liability</h3>
+                        <p>Filmee is provided on an "as is" and "as available" basis to the extent permitted by law. We work to maintain the Platform but cannot guarantee uninterrupted access, error-free information or complete security. Features may change or become unavailable.</p>
+                        <p className="mt-2">To the extent permitted by law, Filmee is not liable for indirect or consequential losses arising from your use of the Platform. Nothing in these Terms excludes liability or limits consumer rights that cannot lawfully be excluded or limited.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">10. Changes to these terms</h3>
+                        <p>We may update these Terms to reflect changes in Filmee, business practices or legal requirements. Revised Terms will be published with an updated date, and we will provide notice where required by law. Continued use after the revised Terms take effect means you accept them. If you do not agree, stop using the Platform.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">11. Governing law and disputes</h3>
+                        <p>Filmee is based in Canada. These Terms are governed by applicable Canadian law, including federal and relevant provincial or territorial law. If you use Filmee in India, applicable Indian laws and mandatory consumer and data protection rights also remain protected. Nothing in these Terms removes mandatory rights or legal protections in the country where you live.</p>
+                        <p className="mt-2">Please contact us first about a dispute so we can try to resolve it. Disputes that cannot be resolved will be handled by courts with competent jurisdiction under applicable law. These Terms do not require users to give up a local court or regulatory remedy available to them by law.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">12. Contact us</h3>
+                        <p>For questions about these Terms, copyright concerns or account issues, contact the Filmee team at <a href="mailto:teamfilmee@gmail.com" className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">teamfilmee@gmail.com</a>.</p>
                     </section>
                 </div>
 
-                {/* Footer */}
-                <div className="p-4 border-t border-border bg-muted/40 flex justify-end">
-                    <Button
-                        type="button"
-                        onClick={onClose}
-                        variant="outline"
-                        className="border-border bg-muted text-foreground hover:bg-muted/75 font-bold rounded-full px-8"
-                    >
-                        Back to Sign Up
-                    </Button>
+                <div className="flex shrink-0 justify-end border-t border-border bg-muted/40 p-4">
+                    <Button type="button" onClick={onClose} variant="outline" className="min-h-11 rounded-full border-border px-8">Done</Button>
                 </div>
             </ModalContent>
         </Modal>

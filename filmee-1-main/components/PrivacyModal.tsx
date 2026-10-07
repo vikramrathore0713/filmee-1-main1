@@ -11,174 +11,86 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
     return (
         <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl" ariaLabel="Privacy Policy">
             <ModalContent className="flex max-h-[min(86dvh,var(--visual-viewport-height))] w-full flex-col overflow-hidden border-border bg-card text-foreground">
-
-                {/* Header */}
-                <div className="p-4 border-b border-border flex items-center justify-between bg-muted/40">
+                <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/40 px-5 py-3">
                     <h2 className="text-xl font-bold text-foreground">Privacy Policy</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="p-2 hover:bg-muted rounded-full transition-colors text-muted-foreground hover:text-foreground"
-                        aria-label="Close privacy policy"
-                    >
-                        <X className="w-5 h-5" />
+                    <button type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Close privacy policy">
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 text-foreground/80 space-y-6 text-sm leading-relaxed">
-                    <p className="text-muted-foreground text-xs">Last updated: December 2nd, 2025</p>
-
-                    <p>
-                        FILMEE operates the FILMEE mobile application (the "Service").
-                    </p>
-
-                    <p>
-                        This page informs you of our policies regarding the collection, use, and disclosure of Personal Information when you use our Service.
-                    </p>
-
-                    <p>
-                        We use your data to provide and improve the Service. By using the Service, you agree to the collection and use of information in accordance with this policy.
-                    </p>
-
+                <div data-privacy-policy-content className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5 text-sm leading-relaxed text-foreground/80 sm:p-6">
+                    <p className="text-xs text-muted-foreground">Last updated: October 7, 2026</p>
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">1. Information Collection And Use</h3>
-                        <p>
-                            We collect several different types of information for various purposes to provide and improve our Service to you.
-                        </p>
-                        <h4 className="text-foreground font-medium mt-4 mb-2">Types of Data Collected</h4>
-                        <h5 className="text-slate-200 font-medium mt-2 mb-1">Personal Data</h5>
-                        <p>
-                            While using our Service, we may ask you to provide us with certain personally identifiable information that can be used to contact or identify you ("Personal Data"). Personally identifiable information may include, but is not limited to:
-                        </p>
-                        <ul className="list-disc pl-5 mt-2 space-y-1">
-                            <li>Email address</li>
-                            <li>First name and last name</li>
-                            <li>Cookies and Usage Data</li>
-                        </ul>
-
-                        <h5 className="text-slate-200 font-medium mt-4 mb-1">Usage Data</h5>
-                        <p>
-                            When you access the Service by or through a mobile device, we may collect certain information automatically, including, but not limited to, the type of mobile device you use, your mobile device unique ID, the IP address of your mobile device, your mobile operating system, the type of mobile Internet browser you use, unique device identifiers and other diagnostic data ("Usage Data").
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Introduction</h3>
+                        <p>Filmee ("we," "our," or "us") is a Canadian social cinema platform available to users in Canada, India and other countries through our website and applications (the "Platform"). This Privacy Policy explains how we collect, use, share and protect information when you use Filmee.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">2. Use of Data</h3>
-                        <p>FILMEE uses the collected data for various purposes:</p>
-                        <ul className="list-disc pl-5 mt-2 space-y-1">
-                            <li>To provide and maintain the Service</li>
-                            <li>To notify you about changes to our Service</li>
-                            <li>To allow you to participate in interactive features of our Service when you choose to do so</li>
-                            <li>To provide customer care and support</li>
-                            <li>To provide analysis or valuable information so that we can improve the Service</li>
-                            <li>To monitor the usage of the Service</li>
-                            <li>To detect, prevent and address technical issues</li>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Information we collect</h3>
+                        <ul className="list-disc space-y-2 pl-5">
+                            <li><strong className="text-foreground">Account information:</strong> Your email address, display name, username and authentication information. You may also provide a profile photo and biography. Authentication credentials are managed through Firebase Authentication.</li>
+                            <li><strong className="text-foreground">Content and activity:</strong> Reviews, posts, replies, uploaded images, ratings, movie lists and collections, along with likes, reposts, follows and reports you submit.</li>
+                            <li><strong className="text-foreground">Technical information:</strong> Information such as browser or device type, IP address, service logs, usage and performance measurements needed to operate, secure and improve the Platform.</li>
                         </ul>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">3. Transfer Of Data</h3>
-                        <p>
-                            Your information, including Personal Data, may be transferred to — and maintained on — computers located outside of your state, province, country, or other governmental jurisdiction where the data protection laws may differ than those from your jurisdiction.
-                        </p>
-                        <p className="mt-2">
-                            If you are located outside Canada and choose to provide information to us, please note that we transfer the data, including Personal Data, to Canada and process it there.
-                        </p>
-                        <p className="mt-2">
-                            Your consent to this Privacy Policy followed by your submission of such information represents your agreement to that transfer.
-                        </p>
-                        <p className="mt-2">
-                            FILMEE will take all steps reasonably necessary to ensure that your data is treated securely and in accordance with this Privacy Policy and no transfer of your Personal Data will take place to an organization or a country unless there are adequate controls in place including the security of your data and other personal information.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Cookies and local storage</h3>
+                        <p>We use cookies and similar browser storage to keep you signed in, remember preferences, save drafts and cache content so Filmee loads quickly. Google Analytics, provided through Firebase, helps us understand usage and performance. You can manage cookies and stored data through your browser settings; restricting them may affect sign-in or other features.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">4. Disclosure Of Data</h3>
-                        <h4 className="text-foreground font-medium mt-2 mb-2">Legal Requirements</h4>
-                        <p>
-                            FILMEE may disclose your Personal Data in the good faith belief that such action is necessary to:
-                        </p>
-                        <ul className="list-disc pl-5 mt-2 space-y-1">
-                            <li>To comply with a legal obligation</li>
-                            <li>To protect and defend the rights or property of FILMEE</li>
-                            <li>To prevent or investigate possible wrongdoing in connection with the Service</li>
-                            <li>To protect the personal safety of users of the Service or the public</li>
-                            <li>To protect against legal liability</li>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">How we use your information</h3>
+                        <ul className="list-disc space-y-1 pl-5">
+                            <li>Create and manage your account, authenticate you and provide Platform features.</li>
+                            <li>Display your profile and content, connect you with other members and provide notifications.</li>
+                            <li>Respond to support requests and communicate about your account or service changes.</li>
+                            <li>Improve reliability, performance and the experience of using Filmee.</li>
+                            <li>Prevent abuse, investigate reports, enforce Platform rules and meet legal obligations.</li>
                         </ul>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">5. Security Of Data</h3>
-                        <p>
-                            The security of your data is important to us, but remember that no method of transmission over the Internet, or method of electronic storage is 100% secure. While we strive to use commercially acceptable means to protect your Personal Data, we cannot guarantee its absolute security.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Public content and sharing</h3>
+                        <p>Your username, display name, profile photo, biography and content you publish may be visible to other members and visitors. Other people may copy or share public content. Your account email and authentication credentials are not part of your public profile.</p>
+                        <p className="mt-2">We do not sell your personal information. We share information with service providers as needed to operate Filmee, when you ask us to, when required by law or legal process, or when necessary to protect the rights, safety and security of Filmee and its users.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">6. Service Providers</h3>
-                        <p>
-                            We may employ third party companies and individuals to facilitate our Service ("Service Providers"), to provide the Service on our behalf, to perform Service-related services or to assist us in analyzing how our Service is used.
-                        </p>
-                        <p className="mt-2">
-                            These third parties have access to your Personal Data only to perform these tasks on our behalf and are obligated not to disclose or use it for any other purpose.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Third-party services</h3>
+                        <p>Filmee uses Google Firebase for authentication, database services, uploaded media and analytics, and Vercel for website hosting and delivery. Movie information and artwork are supplied by The Movie Database (TMDB). These providers may process technical information or the data necessary to deliver their services under their own privacy policies.</p>
+                        <p className="mt-2">External links and embedded media may connect you to services operated by others. Their privacy policies apply when you use those services.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">7. Links To Other Sites</h3>
-                        <p>
-                            Our Service may contain links to other sites that are not operated by us. If you click on a third party link, you will be directed to that third party's site. We strongly advise you to review the Privacy Policy of every site you visit.
-                        </p>
-                        <p className="mt-2">
-                            We have no control over and assume no responsibility for the content, privacy policies or practices of any third party sites or services.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Content deletion and retention</h3>
+                        <p>We keep information for as long as needed to provide Filmee and fulfill the purposes described in this policy. Deleting a review, post or reply removes it from the Platform. Copies shared by others may remain outside our control. Some related information may be retained where needed for security, resolving reports, legal obligations or in service backups, rather than being removed immediately.</p>
+                        <p className="mt-2">Deleting content does not prevent us from investigating reported abuse or taking action for violations of Platform rules.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">8. Children's Privacy</h3>
-                        <p>
-                            Our Service does not address anyone under the age of 13 ("Children").
-                        </p>
-                        <p className="mt-2">
-                            We do not knowingly collect personally identifiable information from anyone under the age of 13. If you are a parent or guardian and you are aware that your Children has provided us with Personal Data, please contact us. If we become aware that we have collected Personal Data from children without verification of parental consent, we take steps to remove that information from our servers.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Account deletion</h3>
+                        <p>You can delete your account through your profile settings or contact <a href="mailto:teamfilmee@gmail.com" className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">teamfilmee@gmail.com</a> for help or a deletion request. We may need to verify that you own the account before acting on a request.</p>
+                        <p className="mt-2">Deleting your account removes your sign-in account, profile and reviews. Limited information may remain where necessary for legal or security purposes or in backups. Contact us about any remaining information you want removed.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">9. Changes To This Privacy Policy</h3>
-                        <p>
-                            We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page.
-                        </p>
-                        <p className="mt-2">
-                            We will let you know via email and/or a prominent notice on our Service, prior to the change becoming effective and update the "effective date" at the top of this Privacy Policy.
-                        </p>
-                        <p className="mt-2">
-                            You are advised to review this Privacy Policy periodically for any changes. Changes to this Privacy Policy are effective when they are posted on this page.
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Data storage and security</h3>
+                        <p>We use authentication, access controls and other technical safeguards to protect information against unauthorized access, alteration or disclosure. No internet transmission or electronic storage system is completely secure. Our service providers may process or store information in countries other than your own.</p>
                     </section>
-
                     <section>
-                        <h3 className="text-foreground font-semibold text-lg mb-2">10. Contact Us</h3>
-                        <p>
-                            If you have any questions about this Privacy Policy, please contact us:
-                        </p>
-                        <p className="mt-2">
-                            By email: teamfilmee@gmail.com
-                        </p>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Your rights</h3>
+                        <p>Your privacy rights depend on the laws that apply to you, including Canadian federal and provincial privacy laws and Indian data protection laws, where applicable. These may include access to, correction of or deletion of your personal information, withdrawal of consent where processing relies on it, and the right to raise a privacy concern with us or the relevant regulator. Nothing in this policy limits rights that applicable law guarantees you.</p>
+                        <p className="mt-2">You can edit your profile and delete your content using available account controls. For other requests, email us. We may verify your identity and retain information when required by law. Withdrawing consent may affect our ability to provide some features.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Children's information</h3>
+                        <p>If you believe a child has provided personal information without the consent required by applicable law, please contact us so we can investigate and take appropriate action.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Changes to this policy</h3>
+                        <p>We may update this policy as Filmee evolves. We will publish the revised policy and update the date above. Where required, we will notify you of material changes.</p>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-lg font-semibold text-foreground">Contact us</h3>
+                        <p>For questions, concerns or requests about this policy or your personal information, contact the Filmee team at <a href="mailto:teamfilmee@gmail.com" className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">teamfilmee@gmail.com</a>.</p>
                     </section>
                 </div>
 
-                {/* Footer */}
-                <div className="p-4 border-t border-border bg-muted/40 flex justify-end">
-                    <Button
-                        type="button"
-                        onClick={onClose}
-                        variant="outline"
-                        className="border-border bg-muted text-foreground hover:bg-muted/75 font-bold rounded-full px-8"
-                    >
-                        Back to Sign Up
-                    </Button>
+                <div className="flex shrink-0 justify-end border-t border-border bg-muted/40 p-4">
+                    <Button type="button" onClick={onClose} variant="outline" className="min-h-11 rounded-full border-border px-8">Done</Button>
                 </div>
             </ModalContent>
         </Modal>
