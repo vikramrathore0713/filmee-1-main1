@@ -41,7 +41,18 @@ async function loadProfile(
 
   try {
     const snapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
-    if (!snapshot.exists()) return null;
+    if (!snapshot.exists()) {
+      // Auth deletion can fail after profile cleanup. Preserve a recovery screen
+      // across refresh/sign-in instead of stranding an account with no profile.
+      try {
+        const deletion = await getDoc(doc(db, 'account_deletions', firebaseUser.uid));
+        if (deletion.exists()) return {
+          id: firebaseUser.uid, username: '', displayName: 'Account deletion',
+          email: firebaseUser.email ?? undefined, isProfileSetup: false, accountDeletionPending: true,
+        };
+      } catch { /* A missing marker or older rules cannot attest deletion state. */ }
+      return null;
+    }
 
     const profile = withEmailVerification({ ...snapshot.data(), id: firebaseUser.uid } as User, firebaseUser);
     if (profile.isSuspended) {

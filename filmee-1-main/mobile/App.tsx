@@ -528,10 +528,12 @@ function VerifyEmailScreen({ user }: { user: FilmeeUser }) {
     finally { pending.current = false; setBusy(false); }
   };
   return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.screenTitle}>Verify your email</Text>
+    <Text style={styles.screenTitle}>{user.accountDeletionPending ? 'Finish deleting your account' : 'Verify your email'}</Text>
+    {user.accountDeletionPending ? <Text style={styles.profileBio}>Your deletion started but did not finish. Confirm your password again to complete it. Data already removed cannot be restored.</Text> : <>
     <Text style={styles.profileBio}>Verify {user.email} to continue. Open the link in your email, then return here. Check your spam folder if you do not see it.</Text>
     <PrimaryButton label={busy ? 'Please wait…' : 'I have verified my email'} onPress={() => void act('check')} disabled={busy} />
     <PrimaryButton label={remaining ? `Resend in ${remaining}s` : 'Send verification email'} onPress={() => void act('send')} disabled={busy || remaining > 0} />
+    </>}
     <PrimaryButton label="Sign out" onPress={() => void act('logout')} disabled={busy} />
     {deleting ? <View>
       <Text style={styles.profileBio}>Permanently delete your account? This cannot be undone.</Text>
@@ -574,7 +576,7 @@ export default function App() {
           <ActivityIndicator color={colors.accent} />
         </SafeAreaView>
       ) : user ? (
-        user.requiresEmailVerification && !user.emailVerified ? <VerifyEmailScreen user={user} /> : <Shell user={user} />
+        user.accountDeletionPending || (user.requiresEmailVerification && !user.emailVerified) ? <VerifyEmailScreen user={user} /> : <Shell user={user} />
       ) : (
         <AuthScreen />
       )}

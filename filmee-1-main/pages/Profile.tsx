@@ -510,11 +510,9 @@ export default function ProfilePage() {
             // Create a File object from the Blob
             const file = new File([blob], "profile.jpg", { type: "image/jpeg" });
 
-            // Keep one avatar object per account. Timestamped filenames leave
-            // every previous crop in Storage and eventually exhaust its quota.
+            // The upload service stores a compressed image on Spark Firestore.
             const downloadUrl = await mockDb.uploadImage(file, `profile_images/${user.id}.jpg`);
-            // The object URL remains stable after an overwrite, so version the
-            // displayed URL to make clients fetch the newly saved crop.
+            // Version the displayed crop for clients holding an older avatar.
             const profileImageUrl = `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
 
             // Update User Profile

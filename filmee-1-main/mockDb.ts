@@ -33,7 +33,7 @@ import {
     runTransaction
 } from "firebase/firestore";
 import type { Query } from 'firebase/firestore';
-import { auth, db, firebaseApp } from "./src/firebase";
+import { auth, db } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
 import { User, Dialog, Movie, UserMovie, MovieInterest, Review, ReviewRatingMode, Notification, Comment, Follow, Report, Prediction } from "./types";
 import { getReviewRatingLabel, isValidReviewRating } from './utils/reviewRating';
@@ -349,6 +349,16 @@ class FirebaseStorage {
                 writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
                 this.notifyListeners();
                 return this.currentUser;
+            }
+            if (auth.currentUser?.uid === uid) {
+                const recovery = await authSessionService.getCurrentUser();
+                if (recovery?.accountDeletionPending && recovery.id === uid && auth.currentUser?.uid === uid) {
+                    this.currentUser = recovery;
+                    writeLocalStorage('cachedUser', JSON.stringify(recovery));
+                    this.notifyListeners();
+                    authSessionService.publishAuthenticatedProfile(recovery);
+                    return recovery;
+                }
             }
         } catch (e) {
             // Error handled silently
@@ -805,30 +815,15 @@ class FirebaseStorage {
         if (!userId) throw new Error("Not logged in");
         const { deleteOwnAccount } = await import('./services/accountDeletionService');
         await deleteOwnAccount(password);
-        // Only clear local state after the server confirms deletion.
+        // Only clear local state after Firebase Auth confirms deletion.
         await this.logout();
     }
 
     // --- Storage Methods ---
 
     async uploadImage(file: File, path: string): Promise<string> {
-        // Fix for "Posting..." stuck issue: Ensure auth state is synced for Storage
-        if (!auth.currentUser) {
-            await auth.authStateReady();
-            if (!auth.currentUser) throw new Error("Not authenticated for upload");
-        }
-
-        // Storage is needed only by upload flows, so keep its SDK out of the
-        // authentication/home-feed startup chunk.
-        const { getStorage, ref, uploadBytesResumable, getDownloadURL } = await import("firebase/storage");
-        const storageRef = ref(getStorage(firebaseApp), path);
-        // Use uploadBytesResumable instead of uploadBytes for better reliability
-        const metadata = { contentType: file.type };
-        // Wait for upload to complete properly
-        const snapshot = await uploadBytesResumable(storageRef, file, metadata);
-        // Ensure we get the download URL properly
-        const downloadURL = await getDownloadURL(snapshot.ref);
-        return downloadURL;
+        const { uploadSparkImage } = await import('./services/sparkMediaService');
+        return uploadSparkImage(file, path);
     }
 
     // --- Dialog Methods ---

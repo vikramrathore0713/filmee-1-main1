@@ -7,7 +7,7 @@ import { AccountDeletionDialog } from '../components/AccountDeletionDialog';
 import { Button } from '../components/ui';
 import { useAuth } from '../components/AuthProvider';
 import { mockDb } from '../mockDb';
-import { needsEmailVerification } from '../utils/emailVerification';
+import { needsAccountAction } from '../utils/emailVerification';
 import { getUserFacingError } from '../utils/userFacingError';
 import { checkEmailVerification, sendVerificationEmail, verificationEmailWasSent, verificationResendSeconds } from '../services/emailVerificationService';
 
@@ -44,14 +44,15 @@ export default function VerifyEmail() {
         finally { pending.current = false; setBusy(null); }
     };
     if (!loading && !user) return <Navigate to="/login" replace />;
-    if (user && !needsEmailVerification(user)) return <Navigate to="/home" replace />;
+    if (user && !needsAccountAction(user)) return <Navigate to="/home" replace />;
 
     return <AuthShell className="flex min-h-svh items-center justify-center px-5 py-10">
         <main className="w-full max-w-md" aria-labelledby="verify-email-heading">
             <Logo size="h-9" className="text-base text-white" />
             <section className="mt-6 rounded-2xl border border-white/10 bg-[#121016] p-6 sm:p-8">
                 <Mail className="mb-5 h-7 w-7 text-[#b8a4ff]" aria-hidden="true" />
-                <h1 id="verify-email-heading" className="text-3xl font-semibold tracking-tight">Verify your email.</h1>
+                <h1 id="verify-email-heading" className="text-3xl font-semibold tracking-tight">{user?.accountDeletionPending ? 'Finish deleting your account.' : 'Verify your email.'}</h1>
+                {user?.accountDeletionPending ? <p className="mt-3 text-sm leading-6 text-slate-400">Your deletion started but did not finish. Confirm your password again to complete it. Data already removed cannot be restored.</p> : <>
                 <p className="mt-3 text-sm leading-6 text-slate-400">{sent ? 'We sent a verification link to' : 'Verify your email address to continue with Filmee.'}</p>
                 <p className="mt-1 break-all text-sm font-semibold text-slate-200">{user?.email}</p>
                 <p className="mt-4 text-sm leading-6 text-slate-400">Open the link in your email, then return here. Check your spam folder if you don’t see it.</p>
@@ -63,6 +64,7 @@ export default function VerifyEmail() {
                 <button type="button" disabled={Boolean(busy) || seconds > 0 || loading} onClick={() => void act('send')} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-sm text-[#b8a4ff] underline underline-offset-4 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">
                     {busy === 'send' ? 'Sending…' : seconds > 0 ? `Resend in ${seconds}s` : sent ? 'Resend verification email' : 'Send verification email'}
                 </button>
+                </>}
                 <button type="button" disabled={Boolean(busy)} onClick={() => void act('logout')} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl border-t border-white/10 text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
                 <button type="button" disabled={Boolean(busy)} onClick={() => setDeleting(true)} className="mt-2 min-h-11 w-full rounded-xl text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">Delete account</button>
             </section>
