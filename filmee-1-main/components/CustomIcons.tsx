@@ -7,13 +7,12 @@ export interface IconProps {
 
 interface IconFrameProps extends IconProps {
     children: React.ReactNode;
-    viewBox?: string;
 }
 
-function IconFrame({ className, children, viewBox = "0 0 24 24" }: IconFrameProps) {
+function IconFrame({ className, children }: IconFrameProps) {
     return (
         <svg
-            viewBox={viewBox}
+            viewBox="0 0 24 24"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
             className={className}
@@ -145,13 +144,13 @@ export const SearchIcon: React.FC<IconProps> = ({ className }) => (
     </IconFrame>
 );
 
-/** A cinema projector with an elongated housing and a full-height silhouette. */
+/** A cinema projector with a tall, square housing sized like the trophy. */
 export const CinemaProjectorIcon: React.FC<IconProps> = ({ className }) => (
-    <IconFrame className={className} viewBox="0 0 28 24">
+    <IconFrame className={className}>
         <g stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 7h17l5 4v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
-            <circle cx="9" cy="13.5" r="3.25" />
-            <path d="M17 12h5M17 15h5M5 20v2m18-2v2M9 2v2M4 3.5l1.5 1M14 3.5l-1.5 1" />
+            <path d="M4 2h14l4 4v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+            <circle cx="8" cy="10.5" r="3.5" />
+            <path d="M15 8h4M15 11h4M15 14h4M5 20v2m14-2v2" />
         </g>
     </IconFrame>
 );

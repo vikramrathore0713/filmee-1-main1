@@ -73,11 +73,6 @@
     stroke-width: 1.75;
   }
 
-  /* Keep the cinema projector's longer housing at the shared icon height. */
-  .home-feed-header .home-header-experience > svg {
-    width: 1.5rem;
-  }
-
   @media (max-width: 639px) {
     .home-feed-header[data-search-open="true"] [data-header-wordmark],
     .home-feed-header[data-search-open="true"] [data-header-leading-actions] { display: none; }
