@@ -372,6 +372,24 @@ describe("ReviewDetail", () => {
     );
   });
 
+  it("accepts rapid like/unlike taps while a review save is pending", async () => {
+    const finishes: (() => void)[] = [];
+    dbMocks.toggleReviewLike.mockImplementation(() => new Promise<void>(resolve => finishes.push(resolve)));
+    renderDetail();
+    const like = await screen.findByRole('button', { name: 'Like. 1 likes' });
+    for (let i = 0; i < 20; i++) {
+      fireEvent.click(like);
+      expect(like).toBeEnabled();
+      expect(like).toHaveAttribute('aria-label', i % 2 === 0 ? 'Unlike. 2 likes' : 'Like. 1 likes');
+    }
+    expect(dbMocks.toggleReviewLike).toHaveBeenCalledTimes(1);
+    await act(async () => finishes.shift()!());
+    expect(dbMocks.toggleReviewLike).toHaveBeenCalledTimes(2);
+    await act(async () => finishes.shift()!());
+    expect(like).toHaveAttribute('aria-label', 'Like. 1 likes');
+    expect(like).toHaveAttribute('aria-busy', 'false');
+  });
+
   it("copies the canonical review link when native sharing is unavailable", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);

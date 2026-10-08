@@ -424,23 +424,30 @@ describe("GlassFeedCard spoiler and action behavior", () => {
     expect(repostButton).not.toHaveTextContent('0');
   });
 
-  it("updates likes immediately, locks repeated taps, and accepts the server acknowledgement", async () => {
-    let finishLike!: () => void;
-    const onLike = vi.fn(() => new Promise<void>(resolve => { finishLike = resolve; }));
-    const { rerender } = renderCard({ isLiked: false, onLike });
-
+  it.each(['default', 'home'] as const)("accepts rapid alternating taps on the %s card and saves their final state", async variant => {
+    const finishes: (() => void)[] = [];
+    const onLike = vi.fn(() => new Promise<void>(resolve => finishes.push(resolve)));
+    const onOpen = vi.fn();
+    renderCard({ variant, isLiked: false, onLike, onClick: onOpen });
     const button = screen.getByRole('button', { name: 'Like. 7 likes' });
+    for (let i = 0; i < 50; i++) {
+      fireEvent.click(button);
+      expect(button).toBeEnabled();
+      expect(button).toHaveAttribute('aria-pressed', String(i % 2 === 0));
+      expect(button).toHaveAttribute('aria-label', i % 2 === 0 ? 'Unlike. 8 likes' : 'Like. 7 likes');
+    }
+    expect(onLike).toHaveBeenCalledTimes(1);
+    await act(async () => finishes.shift()!());
+    expect(onLike).toHaveBeenCalledTimes(2);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    // More taps during the queued unlike are still accepted.
     fireEvent.click(button);
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => finishes.shift()!());
+    expect(onLike).toHaveBeenCalledTimes(3);
+    await act(async () => finishes.shift()!());
     expect(button).toHaveAttribute('aria-label', 'Unlike. 8 likes');
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
-    expect(onLike).toHaveBeenCalledOnce();
-
-    await act(async () => finishLike());
-    rerender(<MemoryRouter><GlassFeedCard {...baseProps} isLiked onLike={onLike} stats={{ ...baseProps.stats, likes: 8 }} /></MemoryRouter>);
-    expect(button).toHaveTextContent('8');
-    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-busy', 'false');
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("rolls back a failed like and announces the error", async () => {

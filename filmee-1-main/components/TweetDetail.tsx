@@ -1,3 +1,4 @@
+import { usePostLike } from '../hooks/usePostLike';
 import React, { useState, useEffect } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, Loader2, Play, Volume2, VolumeX, Maximize2, RefreshCw } from 'lucide-react';
@@ -35,9 +36,14 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const [tweetAuthorReviewCount, setTweetAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
-    const [isLiked, setIsLiked] = useState(() => tweet?.likedBy?.includes(mockDb.currentUser?.id || '') || false);
-    const [isLikePending, setIsLikePending] = useState(false);
-    const likePendingRef = React.useRef(false);
+    const { isLiked, likes: displayLikes, isPending: isLikePending, toggle: toggleLike } = usePostLike(
+        `${isOpen ? tweet?.id || '' : ''}:${mockDb.currentUser?.id || ''}`,
+        Boolean(localTweet?.likedBy?.includes(mockDb.currentUser?.id || '')), localTweet?.likes || 0,
+        () => mockDb.toggleDialogLike(localTweet!.id), error => {
+            console.error('Failed to toggle like', error);
+            showAppToast('Your like could not be saved. Please try again.', 'error');
+        },
+    );
     const contentGenerationRef = React.useRef(0);
     const commentsRequestRef = React.useRef(0);
     const [isRetweeted, setIsRetweeted] = useState(() => tweet?.repostedBy?.includes(mockDb.currentUser?.id || '') || false);
@@ -120,12 +126,9 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                 // Initialize interaction states only on fresh load
                 const currentUserId = mockDb.currentUser?.id;
                 if (currentUserId) {
-                    setIsLiked(tweet.likedBy?.includes(currentUserId) || false);
                     setIsRetweeted(tweet.repostedBy?.includes(currentUserId) || false);
                 }
                 repostPendingRef.current = false;
-                likePendingRef.current = false;
-                setIsLikePending(false);
                 setIsRepostPending(false);
             }
         } else if (!isOpen) {
@@ -134,9 +137,6 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             setTweetAuthorReviewCount(0);
             setCommentReviewCounts({});
             setCommentUserBadges({});
-            setIsLiked(false);
-            likePendingRef.current = false;
-            setIsLikePending(false);
             setIsRetweeted(false);
             repostPendingRef.current = false;
             setIsRepostPending(false);
@@ -234,54 +234,14 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
-    const handleLike = async (e: React.MouseEvent) => {
+    const handleLike = (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!localTweet || likePendingRef.current) return;
-
-        const dialogId = localTweet.id;
-        const generation = contentGenerationRef.current;
-        const isCurrent = () => generation === contentGenerationRef.current;
-        const userId = mockDb.currentUser?.id || '';
-        if (!userId) {
+        if (!localTweet) return;
+        if (!mockDb.currentUser?.id) {
             showAppToast('Sign in to like this dialog.', 'info');
             return;
         }
-        const previousIsLiked = isLiked;
-        const previousLikedBy = [...(localTweet.likedBy || [])];
-        const previousLikes = localTweet.likes || 0;
-        likePendingRef.current = true;
-        setIsLikePending(true);
-
-        // Optimistic update
-        const newIsLiked = !isLiked;
-        setIsLiked(newIsLiked);
-        setLocalTweet(prev => prev?.id === dialogId ? ({
-            ...prev,
-            likes: (prev.likes || 0) + (newIsLiked ? 1 : -1),
-            likedBy: newIsLiked
-                ? [...(prev.likedBy || []).filter(id => id !== userId), userId]
-                : (prev.likedBy || []).filter(id => id !== userId)
-        }) : prev);
-
-        try {
-            await mockDb.toggleDialogLike(dialogId);
-        } catch (error) {
-            if (!isCurrent()) return;
-            console.error("Failed to toggle like", error);
-            // Revert on error
-            setIsLiked(previousIsLiked);
-            setLocalTweet(prev => prev?.id === dialogId ? ({
-                ...prev,
-                likes: previousLikes,
-                likedBy: previousLikedBy,
-            }) : prev);
-            showAppToast('Your like could not be saved. Please try again.', 'error');
-        } finally {
-            if (isCurrent()) {
-                likePendingRef.current = false;
-                setIsLikePending(false);
-            }
-        }
+        toggleLike();
     };
 
     const handleRetweet = async () => {
@@ -479,15 +439,14 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                             </RepostMenu>
                             <button
                                 type="button"
-                                aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localTweet.likes || 0} likes`}
+                                aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
                                 aria-pressed={isLiked}
                                 aria-busy={isLikePending}
-                                disabled={isLikePending}
                                 className={`pressable flex h-11 min-w-[4.75rem] items-center justify-center gap-2 rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                 onClick={handleLike}
                             >
                                 <Heart className={`h-[18px] w-[18px] ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
-                                <span className="text-xs font-extrabold tabular-nums">{localTweet.likes || 0}</span>
+                                <span className="text-xs font-extrabold tabular-nums">{displayLikes}</span>
                             </button>
                         </div>
                     </article>

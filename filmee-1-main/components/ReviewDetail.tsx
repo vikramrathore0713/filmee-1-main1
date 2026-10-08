@@ -1,3 +1,5 @@
+import { usePostLike } from '../hooks/usePostLike';
+import { showAppToast } from './NetworkProvider';
 import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
@@ -69,11 +71,17 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isRetweeted, setIsRetweeted] = useState(Boolean(review?.repostedBy?.includes(mockDb.currentUser?.id || '')));
     const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(Boolean(review && (!review.isSpoiler || wasSpoilerRevealed(getCanonicalReviewId(review)))));
-    const [isLikePending, setIsLikePending] = useState(false);
     const [isRepostPending, setIsRepostPending] = useState(false);
     const [backdropFailed, setBackdropFailed] = useState(false);
     const [posterFailed, setPosterFailed] = useState(false);
-    const likePendingRef = useRef(false);
+    const { isLiked, likes: displayLikes, isPending: isLikePending, toggle: toggleLike } = usePostLike(
+        `${isOpen ? reviewId : ''}:${mockDb.currentUser?.id || ''}`,
+        Boolean(localReview?.likedBy?.includes(mockDb.currentUser?.id || '')), localReview?.likes || 0,
+        () => mockDb.toggleReviewLike(getCanonicalReviewId(localReview!)), error => {
+            console.error('Failed to toggle like', error);
+            showAppToast('Your like could not be saved. Please try again.', 'error');
+        },
+    );
     const repostPendingRef = useRef(false);
     const [conversationTarget, setConversationTarget] = useState<ConversationTarget | null>(null);
     const [commentAction, setCommentAction] = useState<CommentAction>(null);
@@ -100,9 +108,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             loadedReviewIdRef.current = reviewId;
             setLocalReview(review);
             setIsSpoilerRevealed(!review.isSpoiler || wasSpoilerRevealed(getCanonicalReviewId(review)));
-            likePendingRef.current = false;
             repostPendingRef.current = false;
-            setIsLikePending(false);
             setIsRepostPending(false);
             setBackdropFailed(false);
             setPosterFailed(false);
@@ -129,9 +135,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             setCommentUserBadges({});
             setIsRetweeted(false);
             setIsSpoilerRevealed(false);
-            likePendingRef.current = false;
             repostPendingRef.current = false;
-            setIsLikePending(false);
             setIsRepostPending(false);
             setBackdropFailed(false);
             setPosterFailed(false);
@@ -152,7 +156,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         if (!review) return;
         setLocalReview(previous => previous === review ? previous : previous && getCanonicalReviewId(previous) === reviewId ? {
             ...review,
-            ...(likePendingRef.current ? { likes: previous.likes, likedBy: previous.likedBy } : {}),
             ...(repostPendingRef.current ? { reposts: previous.reposts, repostedBy: previous.repostedBy } : {}),
             comments: getCachedReplies(reviewId)?.length ?? review.comments,
         } : review);
@@ -262,47 +265,10 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         }
     };
 
-    const handleLike = async (e: React.MouseEvent) => {
+    const handleLike = (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!localReview || likePendingRef.current || !requireSignedIn()) return;
-
-        const reviewId = getCanonicalReviewId(localReview);
-        const previousLikedBy = [...(localReview.likedBy || [])];
-        const previousLikes = localReview.likes || 0;
-        const userId = mockDb.currentUser?.id || '';
-        const wasLiked = previousLikedBy.includes(userId);
-        const nextLikedBy = wasLiked
-            ? previousLikedBy.filter(id => id !== userId)
-            : [...previousLikedBy, userId];
-
-        haptic('lightImpact');
-        likePendingRef.current = true;
-        setIsLikePending(true);
-
-        // Optimistic update
-        setLocalReview(prev => {
-            if (!prev || getCanonicalReviewId(prev) !== reviewId) return prev;
-            return {
-                ...prev,
-                likedBy: nextLikedBy,
-                likes: nextLikedBy.length
-            };
-        });
-
-        try {
-            await mockDb.toggleReviewLike(reviewId);
-        } catch (error) {
-            haptic('error');
-            console.error("Failed to toggle like", error);
-            setLocalReview(prev => prev && getCanonicalReviewId(prev) === reviewId ? {
-                ...prev,
-                likedBy: previousLikedBy,
-                likes: previousLikes
-            } : prev);
-        } finally {
-            likePendingRef.current = false;
-            setIsLikePending(false);
-        }
+        if (!localReview || !requireSignedIn()) return;
+        toggleLike();
     };
 
     const handleRetweet = async () => {
@@ -377,7 +343,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     };
 
     if (!isOpen || !localReview) return null;
-    const isLiked = localReview.likedBy?.includes(mockDb.currentUser?.id || '') || false;
     const posterUrl = localReview.moviePoster?.trim() || '';
     const backdropUrl = localReview.movieBackdrop?.trim() || '';
     const heroArtwork = !posterFailed && posterUrl
@@ -623,10 +588,9 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
 
                             <motion.button
                                 type="button"
-                                aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${localReview.likes || 0} likes`}
+                                aria-label={`${isLiked ? 'Unlike' : 'Like'}. ${displayLikes} likes`}
                                 aria-pressed={isLiked}
                                 aria-busy={isLikePending}
-                                disabled={isLikePending}
                                 className={`group/action flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-wait disabled:opacity-70 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                 whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                                 onClick={handleLike}
@@ -635,7 +599,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                     <Heart className={`h-[17px] w-[17px] ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
                                 </motion.span>
                                 <span className="text-xs font-extrabold">{isLiked ? 'Liked' : 'Like'}</span>
-                                <ActionCount value={localReview.likes || 0} reduceMotion={!!prefersReducedMotion} />
+                                <ActionCount value={displayLikes} reduceMotion={!!prefersReducedMotion} />
                             </motion.button>
                         </div>
 

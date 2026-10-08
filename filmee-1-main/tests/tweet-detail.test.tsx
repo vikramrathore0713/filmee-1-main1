@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -77,9 +77,9 @@ describe('TweetDetail conversation layout', () => {
         render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
         try {
             const like = await screen.findByRole('button', { name: 'Like. 2 likes' });
-            await user.dblClick(like);
+            await user.click(like);
             expect(dbMocks.toggleDialogLike).toHaveBeenCalledOnce();
-            expect(like).toBeDisabled();
+            expect(like).toBeEnabled();
             expect(like).toHaveAttribute('aria-busy', 'true');
             expect(like).toHaveAttribute('aria-pressed', 'true');
 
@@ -112,11 +112,30 @@ describe('TweetDetail conversation layout', () => {
         const nextLike = await screen.findByRole('button', { name: 'Like. 10 likes' });
         await user.click(nextLike);
         await act(async () => failOld(new Error('Old request failed')));
-        expect(nextLike).toBeDisabled();
+        expect(nextLike).toBeEnabled();
+        expect(nextLike).toHaveAttribute('aria-busy', 'true');
         expect(nextLike).toHaveAttribute('aria-label', 'Unlike. 11 likes');
         await act(async () => finishNew());
         expect(nextLike).toBeEnabled();
         expect(nextLike).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('accepts rapid like/unlike taps while a dialog save is pending', async () => {
+        const finishes: (() => void)[] = [];
+        dbMocks.toggleDialogLike.mockImplementation(() => new Promise<void>(resolve => finishes.push(resolve)));
+        render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        const like = await screen.findByRole('button', { name: 'Like. 2 likes' });
+        for (let i = 0; i < 20; i++) {
+            fireEvent.click(like);
+            expect(like).toBeEnabled();
+            expect(like).toHaveAttribute('aria-label', i % 2 === 0 ? 'Unlike. 3 likes' : 'Like. 2 likes');
+        }
+        expect(dbMocks.toggleDialogLike).toHaveBeenCalledTimes(1);
+        await act(async () => finishes.shift()!());
+        expect(dbMocks.toggleDialogLike).toHaveBeenCalledTimes(2);
+        await act(async () => finishes.shift()!());
+        expect(like).toHaveAttribute('aria-label', 'Like. 2 likes');
+        expect(like).toHaveAttribute('aria-busy', 'false');
     });
 
     it('ignores replies from a previously opened dialog', async () => {
