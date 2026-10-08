@@ -302,6 +302,7 @@ function ReleaseRow({ release, interestCount, onOpen }: {
     return (
         <button
             type="button"
+            data-poster-pressable
             onClick={() => onOpen(release)}
             aria-label={`Open ${release.title}, releasing ${date.accessible}`}
             className="group flex min-h-[104px] w-full items-stretch gap-3 rounded-2xl border border-transparent bg-muted/35 p-2 text-left transition-colors hover:border-border hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"

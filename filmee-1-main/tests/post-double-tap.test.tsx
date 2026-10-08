@@ -82,16 +82,14 @@ describe('review and dialog tap arbitration', () => {
         expect(onLike).not.toHaveBeenCalled();
       });
     }
-    for (const surface of ['artwork', 'profile', 'attached image']) {
+    for (const surface of ['profile', 'attached image']) {
       it(`likes the ${surface} of a ${variant} post without navigating or unliking on repetition`, async () => {
         const onLike = vi.fn();
         const onOpen = vi.fn();
         const onMovieClick = vi.fn();
         const onUserClick = vi.fn();
         renderCard({ variant, image: 'attachment.jpg', movie: surface === 'attached image' ? undefined : baseProps.movie, onLike, onClick: onOpen, onMovieClick, onUserClick });
-        const target = surface === 'artwork' ? screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` })
-          : surface === 'profile' ? screen.getByText('@avery')
-          : surface === 'attached image' ? screen.getByAltText('Post content') : screen.getByRole('article');
+        const target = surface === 'profile' ? screen.getByText('@avery') : screen.getByAltText('Post content');
         for (let repeat = 0; repeat < 2; repeat++) {
           fireEvent.click(target, { detail: 1, clientX: 100, clientY: 100 });
           await advance(500);
@@ -136,6 +134,16 @@ describe('review and dialog tap arbitration', () => {
       await advance(750);
       expect(onLike).toHaveBeenCalledTimes(1);
       expect(onOpen).not.toHaveBeenCalled();
+    });
+    it(`opens ${variant} movie posters immediately without waiting for the like timer`, async () => {
+      const onMovieClick = vi.fn();
+      const onLike = vi.fn();
+      renderCard({ variant, onLike, onMovieClick });
+      fireEvent.click(screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` }), { detail: 1 });
+      expect(onMovieClick).toHaveBeenCalledTimes(1);
+      await advance(750);
+      expect(onMovieClick).toHaveBeenCalledTimes(1);
+      expect(onLike).not.toHaveBeenCalled();
     });
     it(`keeps keyboard movie activation immediate for ${variant} posts`, () => {
       const onMovieClick = vi.fn();

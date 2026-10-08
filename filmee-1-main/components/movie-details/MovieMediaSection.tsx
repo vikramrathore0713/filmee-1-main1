@@ -243,6 +243,7 @@ export function MovieMediaSection({
                                     key={photo.id ?? `${photo.imageUrl}-${index}`}
                                     type="button"
                                     className={`${className} focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+                                    data-poster-pressable={photo.kind === 'poster' || (!photo.kind && photo.orientation === 'portrait') || undefined}
                                     onClick={() => onSelectPhoto(photo, index)}
                                     aria-label={`Open ${photo.alt || `photo ${index + 1}`}`}
                                 >

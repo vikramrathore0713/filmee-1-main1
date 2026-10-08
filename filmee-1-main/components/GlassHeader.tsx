@@ -331,8 +331,9 @@ export function GlassHeader({
                                                     id={`global-search-option-${optionIndex}`}
                                                     role="option"
                                                     aria-selected={activeSuggestionIndex === optionIndex}
-                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,color,transform] duration-150 hover:bg-muted active:scale-[0.99] ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
+                                                    className={`flex min-h-16 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[background-color,color,transform] duration-150 hover:bg-muted ${activeSuggestionIndex === optionIndex ? "bg-muted" : ""}`}
                                                     onMouseEnter={() => setActiveSuggestionIndex(optionIndex)}
+                                                    data-poster-pressable
                                                     onClick={() => handleMovieClick({
                                                         ...movie,
                                                         media_type: movie.media_type || (movie.first_air_date ? "tv" : "movie"),

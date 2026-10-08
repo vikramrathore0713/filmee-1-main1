@@ -1206,6 +1206,7 @@ export default function ProfilePage() {
                                     data-detail-path={`/${m.movie.media_type === 'tv' ? 'tv' : 'movie'}/${m.movie.id}`}
                                     initial={false}
                                     animate={{ opacity: 1, scale: 1 }}
+                                    data-poster-pressable
                                     className="pressable poster-depth group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card"
                                     onClick={() => {
                                         const isTv = m.movie.media_type === 'tv' || (m.movie.first_air_date && !m.movie.release_date);

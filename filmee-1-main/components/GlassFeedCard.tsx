@@ -383,12 +383,13 @@ export function GlassFeedCard({
         const artwork = hasMovieContext ? (
             <button
                 type="button"
-                className="home-chapter-art post-double-tap-target group"
+                data-poster-pressable
+                className="home-chapter-art group"
                 data-home-artwork={chapterBackdrop ? 'backdrop' : 'poster'}
                 aria-label={`Open ${chapterTitle}`}
-                onClick={event => { event.stopPropagation(); handlePostTap(event, () => onMovieClick?.()); }}
+                onClick={event => { event.stopPropagation(); cancelPendingTap(); onMovieClick?.(); }}
                 data-detail-path={movieDetailPath}
-                disabled={!onMovieClick && !onLike}
+                disabled={!onMovieClick}
             >
                 <ImageWithFallback
                     src={chapterArtwork}
@@ -831,8 +832,9 @@ export function GlassFeedCard({
                                         <button
                                             type="button"
                                             aria-label={`Open ${movie.title}`}
-                                            className="feed-movie-link post-double-tap-target pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                            onClick={(e) => { e.stopPropagation(); handlePostTap(e, () => onMovieClick?.()); }}
+                                            data-poster-pressable
+                                            className="feed-movie-link pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                            onClick={(e) => { e.stopPropagation(); cancelPendingTap(); onMovieClick?.(); }}
                                             data-detail-path={movieDetailPath}
                                         >
                                             <FilmPoster

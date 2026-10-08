@@ -29,12 +29,11 @@ function ExperienceSkeleton() {
 }
 
 function ExperienceMovieCard({ movie, onOpen }: { movie: WeeklyExperienceMovie; onOpen: () => void }) {
-    const reducedMotion = useReducedMotion();
     return (
         <motion.button
             type="button"
+            data-poster-pressable
             onClick={onOpen}
-            whileTap={reducedMotion ? undefined : { scale: 0.985, opacity: 0.92 }}
             transition={{ duration: 0.12 }}
             className="group min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bda] focus-visible:ring-offset-4 focus-visible:ring-offset-background"
             aria-label={`View presentation details for ${movie.title}`}

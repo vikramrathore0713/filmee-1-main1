@@ -85,6 +85,7 @@ function FilmSequence({
           key={`${duplicate ? "duplicate" : "original"}-${movie.id}`}
           type="button"
           tabIndex={duplicate ? -1 : 0}
+          data-poster-pressable
           onClick={(event) => onPosterClick(event, movie)}
           aria-label={duplicate ? undefined : `Open ${movie.title}`}
           className="landing-poster-card group relative aspect-[2/3] h-auto w-[clamp(8.25rem,37vw,10rem)] shrink-0 overflow-hidden rounded-[0.9rem] bg-[#17151c] text-left shadow-[0_12px_28px_rgba(0,0,0,0.3)] outline-none ring-1 ring-white/[0.09] transition-[box-shadow,transform,ring-color] duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(0,0,0,0.4)] hover:ring-[#b8a4ff]/35 focus-visible:ring-2 focus-visible:ring-[#b8a4ff] lg:w-[clamp(10.5rem,12vw,12rem)] lg:rounded-[1.1rem] [@media(max-height:700px)]:w-[6.75rem] [@media(max-height:540px)]:!w-[5.5rem]"

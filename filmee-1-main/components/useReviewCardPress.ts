@@ -2,6 +2,7 @@ import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
 import '../src/styles/review-card-press.css';
 import { beginReviewInteraction } from '../utils/reviewOpenPerformance';
 import { haptic } from '../utils/haptics';
+import { PRESS_MOVE_TOLERANCE } from '../utils/posterPressFeedback';
 
 /** Pointer-down feedback without taking ownership of scrolling or child controls. */
 export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: boolean, reviewId?: string, prepare?: () => void) {
@@ -28,7 +29,7 @@ export function useReviewCardPress(ref: RefObject<HTMLElement | null>, enabled: 
         },
         onPointerMove: (event: PointerEvent<HTMLElement>) => {
             const start = pointer.current;
-            if (start && (event.pointerId !== start.id || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8)) release();
+            if (start && (event.pointerId !== start.id || Math.hypot(event.clientX - start.x, event.clientY - start.y) > PRESS_MOVE_TOLERANCE)) release();
         },
         onPointerUp: () => {
             // Release the finger feedback while the tap gesture resolves.

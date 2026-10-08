@@ -203,6 +203,7 @@ export default function PersonDetails() {
                                 {knownFor.map((item: any) => (
                                     <Link
                                         key={item.id}
+                                        data-poster-pressable
                                         to={`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
                                         className="pressable group w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                                     >

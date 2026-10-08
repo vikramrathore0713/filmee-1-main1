@@ -29,6 +29,7 @@ export function ProfileInterestRail({ interests, onOpenMovie }: ProfileInterestR
                             role="listitem"
                             onClick={() => onOpenMovie(String(movie.id))}
                             aria-label={`Open ${movie.title}${releaseDate ? `, releases ${releaseDate}` : ''}`}
+                            data-poster-pressable
                             className="profile-interest-card pressable shrink-0 snap-start outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
                             <ImageWithFallback

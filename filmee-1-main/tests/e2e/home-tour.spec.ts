@@ -39,7 +39,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/home-review-share.html');
 });
 
-test('connects the Create and Experience instructions and hands off to real install guidance', async ({ page }, testInfo) => {
+test('connects the Create and Box Office instructions and hands off to real install guidance', async ({ page }, testInfo) => {
     const next = page.getByRole('button', { name: 'Next', exact: true });
     await expect(page.getByRole('heading', { name: 'Search films, series, and people' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(0);
@@ -62,14 +62,11 @@ test('connects the Create and Experience instructions and hands off to real inst
     await page.screenshot({ path: testInfo.outputPath('onboarding-create.png') });
 
     await next.click();
-    await expect(page.getByRole('heading', { name: 'Find the best way to watch' })).toBeVisible();
-    await expect(page.getByText(/best screen and sound format.*before booking/)).toBeVisible();
-    await expect(page.locator('[data-home-tour-spotlight="experience"]')).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'Explore Box Office' })).toBeVisible();
+    await expect(page.getByText(/Box Office icon to track film collections/)).toBeVisible();
+    await expect(page.locator('[data-home-tour-spotlight="box-office"]')).toBeInViewport();
     await next.click();
     await next.click();
-    await expect(page.getByRole('heading', { name: 'Add Filmee to your home screen' })).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Add Filmee', exact: true }).click();
     await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(1);
     await expect(page.getByRole('heading', { name: 'Add Filmee to your phone.' })).toBeVisible();
@@ -84,8 +81,8 @@ test('connects the Create and Experience instructions and hands off to real inst
 
 test('lets a new member finish the tutorial before receiving automatic returning-user install help', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Search films, series, and people' })).toBeVisible();
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await page.getByRole('button', { name: 'Later', exact: true }).click();
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip app tour', exact: true }).click();
     await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(0);
     await page.reload();
@@ -95,31 +92,31 @@ test('lets a new member finish the tutorial before receiving automatic returning
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(mobile ? 1 : 0);
 });
 
-test('keeps the icon-only Experience beside search on a narrow phone and respects reduced motion', async ({ page }, testInfo) => {
+test('keeps the icon-only Box Office beside search on a narrow phone and respects reduced motion', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.getByRole('button', { name: 'Skip app tour' }).click();
-    const experience = page.getByRole('button', { name: 'Open this week’s theatrical Experience guide' });
+    const boxOffice = page.getByRole('button', { name: 'Box Office', exact: true });
     const search = page.getByRole('button', { name: 'Search titles or people' });
-    await expect(experience).toHaveCount(1);
+    await expect(boxOffice).toHaveCount(1);
     await expect(page.locator('header')).toContainText('FILMEE');
-    await expect(experience).toHaveText('');
-    expect(await experience.evaluate(element => element.closest('header') !== null)).toBe(true);
-    const experienceBounds = (await experience.boundingBox())!;
+    await expect(boxOffice).toHaveText('');
+    expect(await boxOffice.evaluate(element => element.closest('header') !== null)).toBe(true);
+    const boxOfficeBounds = (await boxOffice.boundingBox())!;
     const searchBounds = (await search.boundingBox())!;
-    expect(experienceBounds.width).toBeGreaterThanOrEqual(44);
-    expect(experienceBounds.height).toBeGreaterThanOrEqual(44);
-    expect(searchBounds.x - experienceBounds.x - experienceBounds.width).toBeCloseTo(8, 0);
-    expect(experienceBounds.y).toBeCloseTo(searchBounds.y, 0);
-    expect(await experience.evaluate(element => getComputedStyle(element).color)).toBe(await search.evaluate(element => getComputedStyle(element).color));
-    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
-    await page.screenshot({ path: testInfo.outputPath('home-header-experience.png') });
+    expect(boxOfficeBounds.width).toBeGreaterThanOrEqual(44);
+    expect(boxOfficeBounds.height).toBeGreaterThanOrEqual(44);
+    expect(searchBounds.x - boxOfficeBounds.x - boxOfficeBounds.width).toBeCloseTo(8, 0);
+    expect(boxOfficeBounds.y).toBeCloseTo(searchBounds.y, 0);
+    expect(await boxOffice.evaluate(element => getComputedStyle(element).color)).toBe(await search.evaluate(element => getComputedStyle(element).color));
+    expect(await boxOffice.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+    await page.screenshot({ path: testInfo.outputPath('home-header-box-office.png') });
 
     await search.click();
     await expect(page.getByRole('combobox')).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.getByRole('button', { name: 'Close search' }).click();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    expect(await experience.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
-    await experience.click();
-    await expect(page).toHaveURL(/\/experience$/);
+    expect(await boxOffice.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+    await boxOffice.click();
+    await expect(page).toHaveURL(/\/box-office$/);
 });

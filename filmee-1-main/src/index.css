@@ -640,7 +640,7 @@
     transition: transform var(--filmee-motion-fast) cubic-bezier(0.2, 0.8, 0.2, 1), filter var(--filmee-motion-fast) ease, background-color var(--filmee-motion-fast) ease, color var(--filmee-motion-fast) ease, border-color var(--filmee-motion-fast) ease, box-shadow var(--filmee-motion-fast) ease;
   }
 
-  .pressable:active {
+  .pressable:not([data-poster-pressable]):active {
     transform: scale(0.965);
   }
 

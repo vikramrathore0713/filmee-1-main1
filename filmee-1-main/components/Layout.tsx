@@ -100,9 +100,10 @@ export const Layout = () => {
         const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
         const prefetchPrimaryRoutes = () => {
             if (connection?.saveData || !user) return;
-            // Prepare two likely next actions; leave the rest to actual intent.
+            // Warm common routes before the first tap; title data still waits for intent.
             prefetchRoute('Search');
             prefetchRoute('Create');
+            prefetchRoute('Movie');
         };
         const idleWindow = window as Window & {
             requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;

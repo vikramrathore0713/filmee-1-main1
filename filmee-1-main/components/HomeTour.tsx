@@ -42,7 +42,7 @@ const STEPS: TourStep[] = [
         anchor: 'box-office',
         eyebrow: 'Follow the numbers',
         title: 'Explore Box Office',
-        description: 'See verified collection totals and daily figures, starting with our 2026 pilot film.',
+        description: 'Tap the Box Office icon to track film collections, explore day-wise India Net figures, and check available advance bookings.',
         placement: 'below',
         icon: DollarSign,
     },
@@ -71,7 +71,7 @@ const readViewport = (): HomeTourRect => ({
 });
 
 export function HomeTour({ onFinish }: { onFinish: () => void }) {
-    const { installState, isStandalone, requestInstall, showInstallHelp } = usePwa();
+    const { installState, isStandalone, showInstallHelp } = usePwa();
     const [stepIndex, setStepIndex] = useState(0);
     const [anchorRect, setAnchorRect] = useState<HomeTourRect | null>(null);
     const [viewport, setViewport] = useState(readViewport);
@@ -161,10 +161,17 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
     }, [onFinish]);
 
     const goNext = () => {
-        if (!isLastStep) return setStepIndex((current) => current + 1);
-        if (isInstalled) return onFinish();
-        // Invoke the native prompt within the tap handler so the browser retains user activation.
-        void requestInstall().catch(showInstallHelp);
+        if (!isLastStep) {
+            // Hand off directly to the shared, full-size installation panel.
+            // Finishing first removes this tour's focus trap and spotlight.
+            if (stepIndex === STEPS.length - 2 && !isInstalled) {
+                onFinish();
+                showInstallHelp();
+                return;
+            }
+            setStepIndex((current) => current + 1);
+            return;
+        }
         onFinish();
     };
     const pointerOffset = anchorRect
@@ -197,7 +204,6 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
                     </div>
                     <h2 id="home-tour-title" tabIndex={-1} className="mt-3 text-xl font-extrabold tracking-[-0.035em] outline-none">{isLastStep && isInstalled ? 'Filmee is ready on your home screen' : step.title}</h2>
                     <p id="home-tour-description" className="mt-2 text-sm leading-6 text-foreground/80">{isLastStep && isInstalled ? 'Open the Filmee icon whenever you want to catch up with your cinema club.' : step.description}</p>
-                    {isLastStep && !isInstalled && <p className="mt-3 text-xs leading-5 text-muted-foreground">On iPhone, use Safari’s Share menu and Add to Home Screen. On Android, use Install app or Add to Home screen in your browser menu.</p>}
                     <div className="mt-5 flex items-center justify-between gap-3">
                         <span className="text-xs font-bold text-muted-foreground">{stepIndex + 1} of {STEPS.length}</span>
                         <div className="flex items-center gap-2">
