@@ -28,7 +28,7 @@ function MovieHeader({ movie }: { movie: BoxOfficeMovie }) {
     </div>{movie.source.filmeeMovieId && <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-active:translate-x-0.5" />}</>;
     const classes = 'group -mx-2 flex min-h-28 items-center gap-3 rounded-2xl px-2 py-2 text-left outline-none transition-colors hover:bg-secondary/55 active:bg-secondary focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none sm:gap-4';
     return movie.source.filmeeMovieId
-        ? <Link to={`/movie/${movie.source.filmeeMovieId}`} aria-label={`Open movie details for ${boxOfficeTitle(movie)}`} className={classes}>{body}</Link>
+        ? <Link data-poster-pressable to={`/movie/${movie.source.filmeeMovieId}`} aria-label={`Open movie details for ${boxOfficeTitle(movie)}`} className={classes}>{body}</Link>
         : <div className={classes}>{body}</div>;
 }
 

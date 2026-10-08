@@ -262,8 +262,9 @@ export default function SearchPage() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: reducedMotion ? 0 : 0.15, delay: reducedMotion ? 0 : Math.min(i, 4) * 0.02 }}
                   onClick={() => handleItemClick(item)}
+                  data-poster-pressable={item.media_type !== 'person' || undefined}
                   data-detail-path={`/${item.media_type === 'person' ? 'person' : item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`}
-                  className={`group flex min-w-0 text-left transition-transform ease-out [transition-duration:120ms] active:scale-[0.985] ${item.media_type === 'person' ? 'col-span-full items-center gap-4 rounded-xl border border-border bg-card p-3 sm:p-4' : 'h-full flex-col'}`}
+                  className={`group flex min-w-0 text-left transition-transform ease-out [transition-duration:120ms] ${item.media_type === 'person' ? 'active:scale-[0.985]' : ''} ${item.media_type === 'person' ? 'col-span-full items-center gap-4 rounded-xl border border-border bg-card p-3 sm:p-4' : 'h-full flex-col'}`}
                   aria-label={`Open ${item.title}${item.media_type === 'person' ? ' profile' : ' details'}`}
                 >
                   <span className={`relative block overflow-hidden rounded-xl ${item.media_type === 'person' ? 'h-20 w-16 shrink-0 sm:h-24 sm:w-20' : 'aspect-[2/3] w-full'} border border-border/70 bg-muted shadow-[0_8px_24px_rgba(0,0,0,0.08)] transition-[transform,border-color,box-shadow] duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/20 group-hover:shadow-[0_12px_30px_rgba(0,0,0,0.14)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background`}>

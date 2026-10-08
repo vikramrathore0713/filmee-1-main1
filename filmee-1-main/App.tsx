@@ -9,6 +9,7 @@ import {
 } from './components/PwaProvider';
 import { ThemeProvider } from './components/ThemeContext';
 import { PublicEntryFooter } from './components/PublicEntryFooter';
+import { PosterPressFeedback } from './components/PosterPressFeedback';
 
 // Review entry is prepared with the shell, so tapping never suspends the outgoing feed.
 import ReviewDetailPage from './pages/ReviewDetailPage';
@@ -184,6 +185,7 @@ function App() {
             <PwaProvider>
               <Router>
                 <ScrollDiagnosticRouter />
+                <PosterPressFeedback />
                 <StandaloneHistoryFallback />
                 <AppRoutes />
                 <NetworkStatus />

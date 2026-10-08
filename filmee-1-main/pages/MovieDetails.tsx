@@ -842,6 +842,7 @@ export default function MovieDetails() {
                                         <button
                                             key={`${routeType}-${recommendation.id}`}
                                             type="button"
+                                            data-poster-pressable
                                             onClick={() => navigate(`/${routeType}/${recommendation.id}`)}
                                             className="pressable group w-[112px] shrink-0 snap-start rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-[132px]"
                                             aria-label={`View ${recommendationTitle}`}

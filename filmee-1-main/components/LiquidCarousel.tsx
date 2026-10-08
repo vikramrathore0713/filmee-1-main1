@@ -341,7 +341,8 @@ export function LiquidCarousel({
                             aria-label={`Open ${movie.title}`}
                             aria-hidden={!isActive}
                             tabIndex={isActive ? 0 : -1}
-                            className="filmstrip-slide pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] active:!scale-[0.99] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
+                            data-poster-pressable
+                            className="filmstrip-slide pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
                             onClick={(event) => handleMovieClick(event, movie)}
                             onPointerDown={handlePointerDown}
                             onPointerMove={handlePointerMove}
@@ -349,7 +350,6 @@ export function LiquidCarousel({
                             onPointerCancel={(event) => finishPointerGesture(event, true)}
                             onFocus={() => setIsMovieFocused(true)}
                             onBlur={() => setIsMovieFocused(false)}
-                            whileTap={{ scale: 0.99 }}
                         >
                             {isActive && backdropSource && (
                                 <span className="filmstrip-backdrop" aria-hidden="true">

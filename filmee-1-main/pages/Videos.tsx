@@ -64,16 +64,15 @@ function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
   interestCount?: number;
 }) {
   const mediaLabel = item.mediaType === "tv" ? "Series" : "Movie";
-  const reduceMotion = useReducedMotion();
 
   return (
     <article className="popular-title" data-rank={item.rank}>
       <motion.button
         type="button"
         onClick={onOpen}
+        data-poster-pressable
         data-detail-path={`/${item.mediaType}/${item.id}`}
         className="popular-poster-button"
-        whileTap={reduceMotion ? undefined : { scale: 0.985 }}
         transition={{ duration: 0.12 }}
         aria-label={`Open ${item.title}, ${mediaLabel.toLowerCase()} details`}
       >

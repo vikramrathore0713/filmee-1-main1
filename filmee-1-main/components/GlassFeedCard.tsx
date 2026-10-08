@@ -383,6 +383,7 @@ export function GlassFeedCard({
         const artwork = hasMovieContext ? (
             <button
                 type="button"
+                data-poster-pressable
                 className="home-chapter-art post-double-tap-target group"
                 data-home-artwork={chapterBackdrop ? 'backdrop' : 'poster'}
                 aria-label={`Open ${chapterTitle}`}
@@ -831,6 +832,7 @@ export function GlassFeedCard({
                                         <button
                                             type="button"
                                             aria-label={`Open ${movie.title}`}
+                                            data-poster-pressable
                                             className="feed-movie-link post-double-tap-target pressable flex w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                             onClick={(e) => { e.stopPropagation(); handlePostTap(e, () => onMovieClick?.()); }}
                                             data-detail-path={movieDetailPath}

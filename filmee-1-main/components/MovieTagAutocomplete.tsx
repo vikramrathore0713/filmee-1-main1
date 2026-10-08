@@ -163,6 +163,7 @@ export function MovieTagAutocomplete({ query, onSelect, onClose }: MovieTagAutoc
                             <button
                                 type="button"
                                 key={`${result.media_type}-${result.id}`}
+                                data-poster-pressable
                                 onClick={() => handleSelect(result)}
                                 className="w-full flex items-center gap-3 p-2 hover:bg-muted transition-colors text-left"
                             >
