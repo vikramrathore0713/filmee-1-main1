@@ -21,6 +21,7 @@ import { PostLikeHeart, type PostLikeBurst } from './PostLikeHeart';
 import { useReviewCardPress } from './useReviewCardPress';
 import { useReviewPrefetch } from './useReviewPrefetch';
 import { haptic } from '../utils/haptics';
+import { usePostLike } from '../hooks/usePostLike';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { scrollDiagnosticsEnabled } from '../utils/scrollDiagnostics';
 import { fetchTaggedTitleBackdrop } from '../services/taggedTitleArtwork';
@@ -123,15 +124,11 @@ export function GlassFeedCard({
     const [isReportModalOpen, setIsReportModalOpen] = React.useState(false);
     const [isShareOpen, setIsShareOpen] = React.useState(false);
     const [isRevealed, setIsRevealed] = React.useState(false);
-    const [isLikePending, setIsLikePending] = React.useState(false);
-    const [displayIsLiked, setDisplayIsLiked] = React.useState(Boolean(isLiked));
-    const [displayLikes, setDisplayLikes] = React.useState(stats.likes);
     const [likeError, setLikeError] = React.useState<string | null>(null);
     const [isRetweetPending, setIsRetweetPending] = React.useState(false);
     const [displayIsRetweeted, setDisplayIsRetweeted] = React.useState(Boolean(isRetweeted));
     const [displayRetweets, setDisplayRetweets] = React.useState(stats.retweets);
     const [repostError, setRepostError] = React.useState<string | null>(null);
-    const likePendingRef = React.useRef(false);
     const retweetPendingRef = React.useRef(false);
     const videoRef = React.useRef<HTMLVideoElement>(null);
     const homePostRef = React.useRef<HTMLElement>(null);
@@ -148,12 +145,6 @@ export function GlassFeedCard({
         : isRetweet && retweetedBy
             ? `${retweetedBy} reposted`
             : null;
-
-    React.useEffect(() => {
-        if (likePendingRef.current) return;
-        setDisplayIsLiked(Boolean(isLiked));
-        setDisplayLikes(stats.likes);
-    }, [isLiked, stats.likes]);
 
     React.useEffect(() => {
         if (retweetPendingRef.current) return;
@@ -267,29 +258,16 @@ export function GlassFeedCard({
         }
     };
 
-    const toggleLike = async () => {
-        if (!onLike || likePendingRef.current) return;
-        const previousIsLiked = displayIsLiked;
-        const previousLikes = displayLikes;
-        haptic('lightImpact');
-        likePendingRef.current = true;
-        setIsLikePending(true);
-        setLikeError(null);
-        setDisplayIsLiked(!previousIsLiked);
-        setDisplayLikes(Math.max(0, previousLikes + (previousIsLiked ? -1 : 1)));
-
-        try {
-            await onLike();
-        } catch (error) {
-            haptic('error');
+    const { isLiked: displayIsLiked, likes: displayLikes, isPending: isLikePending, toggle: queueLike } = usePostLike(
+        id, Boolean(isLiked), stats.likes, () => onLike?.(), error => {
             console.error('Unable to update like', error);
-            setDisplayIsLiked(previousIsLiked);
-            setDisplayLikes(previousLikes);
             setLikeError("Couldn't update like. Please try again.");
-        } finally {
-            likePendingRef.current = false;
-            setIsLikePending(false);
-        }
+        },
+    );
+    const toggleLike = () => {
+        if (!onLike) return;
+        setLikeError(null);
+        queueLike();
     };
 
     const handleLike = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -486,7 +464,7 @@ export function GlassFeedCard({
                     aria-pressed={displayIsLiked}
                     aria-busy={isLikePending}
                     onClick={handleLike}
-                    disabled={!onLike || isLikePending}
+                    disabled={!onLike}
                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                     className={displayIsLiked ? 'is-liked' : ''}
                 >
@@ -995,7 +973,7 @@ export function GlassFeedCard({
                             aria-pressed={displayIsLiked}
                             aria-busy={isLikePending}
                             onClick={handleLike}
-                            disabled={!onLike || isLikePending}
+                            disabled={!onLike}
                             whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                             className={`feed-action hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary ${displayIsLiked ? 'text-rose-700 dark:text-rose-400' : 'hover:text-foreground'}`}
                         >

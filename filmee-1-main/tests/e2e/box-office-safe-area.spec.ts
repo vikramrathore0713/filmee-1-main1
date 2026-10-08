@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 const cases = [
     { name: 'notched iPhone PWA', width: 390, height: 844, top: 59, bottom: 34, side: 0, font: 16, standalone: true },
     { name: 'compact iPhone PWA', width: 320, height: 740, top: 20, bottom: 0, side: 0, font: 16, standalone: true },
+    { name: '375px iPhone PWA', width: 375, height: 812, top: 44, bottom: 34, side: 0, font: 16, standalone: true },
+    { name: '430px iPhone PWA', width: 430, height: 932, top: 59, bottom: 34, side: 0, font: 16, standalone: true },
     { name: 'landscape PWA', width: 844, height: 390, top: 0, bottom: 21, side: 59, font: 16, standalone: true },
     { name: 'larger text PWA', width: 320, height: 740, top: 59, bottom: 34, side: 0, font: 24, standalone: true },
     { name: 'ordinary mobile browser', width: 390, height: 844, top: 0, bottom: 0, side: 0, font: 16, standalone: false },
