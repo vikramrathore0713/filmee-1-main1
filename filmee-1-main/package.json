@@ -21,12 +21,16 @@
     "migrate-avatars": "npx tsx scripts/migrateAvatars.ts",
     "test:comment-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-comment-rules.mjs\"",
     "test:library-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-library-saves.mjs\"",
-    "test:leaderboard-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-leaderboard-rules.mjs\""
+    "test:leaderboard-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-leaderboard-rules.mjs\"",
+    "test:box-office": "vitest run --config vitest.box-office.config.ts",
+    "import:box-office": "node scripts/import-box-office.mjs"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.9",
     "@tailwindcss/postcss": "^4.1.17",
+    "cheerio": "^1.2.0",
     "firebase": "^12.6.0",
+    "firebase-admin": "^14.5.0",
     "framer-motion": "^12.23.24",
     "lucide-react": "^0.554.0",
     "react": "^19.2.0",

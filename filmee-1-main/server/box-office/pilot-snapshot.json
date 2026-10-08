@@ -1,0 +1,1148 @@
+{
+  "source": {
+    "id": "sacnilk-drishyam-conclusion-2026",
+    "sourceName": "Sacnilk",
+    "sourceMovieId": "14121",
+    "canonicalUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026",
+    "verifiedTitle": "Drishyam 3: The Conclusion",
+    "releaseYear": 2026,
+    "releaseDate": "2026-10-02",
+    "filmeeMovieId": "1269325",
+    "tmdbId": 1269325,
+    "posterPath": "/67FsF2kpgEZ1T5Qos4adgqm9dLf.jpg",
+    "lastSuccessfulFetch": "2026-10-08T01:53:07.396Z",
+    "sourceUpdatedAt": "2026-10-02T00:00:00+00:00"
+  },
+  "records": [
+    {
+      "id": "sacnilk|14121|to-date|worldwide|all|worldwide_gross|cumulative",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": null,
+      "reportingPeriod": "to-date",
+      "releaseDay": null,
+      "territory": "worldwide",
+      "language": "all",
+      "currency": "INR",
+      "metric": "worldwide_gross",
+      "scope": "cumulative",
+      "amount": 366.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|to-date|India|all|india_net|cumulative",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": null,
+      "reportingPeriod": "to-date",
+      "releaseDay": null,
+      "territory": "India",
+      "language": "all",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "cumulative",
+      "amount": 232.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|to-date|India|all|india_gross|cumulative",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": null,
+      "reportingPeriod": "to-date",
+      "releaseDay": null,
+      "territory": "India",
+      "language": "all",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "cumulative",
+      "amount": 279,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|to-date|overseas|all|overseas_gross|cumulative",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": null,
+      "reportingPeriod": "to-date",
+      "releaseDay": null,
+      "territory": "overseas",
+      "language": "all",
+      "currency": "INR",
+      "metric": "overseas_gross",
+      "scope": "cumulative",
+      "amount": 87.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-02",
+      "reportingPeriod": "2026-10-02",
+      "releaseDay": 1,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 62,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_1",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-03",
+      "reportingPeriod": "2026-10-03",
+      "releaseDay": 2,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 53.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_2",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-04",
+      "reportingPeriod": "2026-10-04",
+      "releaseDay": 3,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 61,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_3",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-05",
+      "reportingPeriod": "2026-10-05",
+      "releaseDay": 4,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 21,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_4",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-06",
+      "reportingPeriod": "2026-10-06",
+      "releaseDay": 5,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 19.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_5",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|india_net|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-07",
+      "reportingPeriod": "2026-10-07",
+      "releaseDay": 6,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_net",
+      "scope": "daily",
+      "amount": 15.5,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_6",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-02",
+      "reportingPeriod": "2026-10-02",
+      "releaseDay": 1,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 74.4,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_1",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-03",
+      "reportingPeriod": "2026-10-03",
+      "releaseDay": 2,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 64.2,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_2",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-04",
+      "reportingPeriod": "2026-10-04",
+      "releaseDay": 3,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 73.2,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_3",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-05",
+      "reportingPeriod": "2026-10-05",
+      "releaseDay": 4,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 25.2,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_4",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-06",
+      "reportingPeriod": "2026-10-06",
+      "releaseDay": 5,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 23.4,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_5",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|india_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-07",
+      "reportingPeriod": "2026-10-07",
+      "releaseDay": 6,
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "india_gross",
+      "scope": "daily",
+      "amount": 18.6,
+      "unit": "crore",
+      "status": null,
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_6",
+      "importedAt": "2026-10-08T01:53:06.949Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-01|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-01",
+      "reportingPeriod": "2026-10-01",
+      "releaseDay": null,
+      "periodLabel": "Premiere",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 0.031776,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 6,
+      "tickets": 1101,
+      "shows": 84,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-02",
+      "reportingPeriod": "2026-10-02",
+      "releaseDay": 1,
+      "periodLabel": "Day 1",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 31.6460136,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 25,
+      "tickets": 882211,
+      "shows": 16125,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-03",
+      "reportingPeriod": "2026-10-03",
+      "releaseDay": 2,
+      "periodLabel": "Day 2",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 25.8146304,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 19,
+      "tickets": 702239,
+      "shows": 17226,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-04",
+      "reportingPeriod": "2026-10-04",
+      "releaseDay": 3,
+      "periodLabel": "Day 3",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 30.1982888,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 22,
+      "tickets": 851011,
+      "shows": 17700,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-05",
+      "reportingPeriod": "2026-10-05",
+      "releaseDay": 4,
+      "periodLabel": "Day 4",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 9.035873,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 9,
+      "tickets": 327899,
+      "shows": 16632,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-06",
+      "reportingPeriod": "2026-10-06",
+      "releaseDay": 5,
+      "periodLabel": "Day 5",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 9.2148539,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 10,
+      "tickets": 336402,
+      "shows": 16486,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-07",
+      "reportingPeriod": "2026-10-07",
+      "releaseDay": 6,
+      "periodLabel": "Day 6",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 8.026283,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 9,
+      "tickets": 302488,
+      "shows": 16488,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-08|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-08",
+      "reportingPeriod": "2026-10-08",
+      "releaseDay": 7,
+      "periodLabel": "Day 7",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 7.1567452,
+      "unit": "crore",
+      "status": "final",
+      "sourceStatus": "Final (6:00 AM)",
+      "occupancyPercent": 8,
+      "tickets": 278266,
+      "shows": 16217,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-09|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-09",
+      "reportingPeriod": "2026-10-09",
+      "releaseDay": 8,
+      "periodLabel": "Day 8",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 4.7483107,
+      "unit": "crore",
+      "status": null,
+      "sourceStatus": "Open (7:00 AM)",
+      "occupancyPercent": 7,
+      "tickets": 132081,
+      "shows": 8665,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-10|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-10",
+      "reportingPeriod": "2026-10-10",
+      "releaseDay": 9,
+      "periodLabel": "Day 9",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 4.9737651,
+      "unit": "crore",
+      "status": null,
+      "sourceStatus": "Open (7:00 AM)",
+      "occupancyPercent": 7,
+      "tickets": 135725,
+      "shows": 8244,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-11|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-11",
+      "reportingPeriod": "2026-10-11",
+      "releaseDay": 10,
+      "periodLabel": "Day 10",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 4.3026963,
+      "unit": "crore",
+      "status": null,
+      "sourceStatus": "Open (7:00 AM)",
+      "occupancyPercent": 6,
+      "tickets": 119472,
+      "shows": 8106,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-12|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-12",
+      "reportingPeriod": "2026-10-12",
+      "releaseDay": 11,
+      "periodLabel": "Day 11",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 0.1180873,
+      "unit": "crore",
+      "status": null,
+      "sourceStatus": "Open (7:00 AM)",
+      "occupancyPercent": 5,
+      "tickets": 6313,
+      "shows": 454,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-13|India|hindi|advance_booking_gross|daily",
+      "movieId": "sacnilk-drishyam-conclusion-2026",
+      "collectionDate": "2026-10-13",
+      "reportingPeriod": "2026-10-13",
+      "releaseDay": 12,
+      "periodLabel": "Day 12",
+      "territory": "India",
+      "language": "hindi",
+      "currency": "INR",
+      "metric": "advance_booking_gross",
+      "scope": "daily",
+      "amount": 0.085596,
+      "unit": "crore",
+      "status": null,
+      "sourceStatus": "Open (7:00 AM)",
+      "occupancyPercent": 4,
+      "tickets": 3977,
+      "shows": 412,
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live",
+      "importedAt": "2026-10-08T01:53:07.395Z"
+    }
+  ],
+  "lastCheckedAt": "2026-10-08T01:53:07.396Z",
+  "lastFailure": null,
+  "failureCount": 0,
+  "nextAttemptAt": null,
+  "history": [
+    {
+      "id": "sacnilk|14121|to-date|worldwide|all|worldwide_gross|cumulative",
+      "oldAmount": null,
+      "newAmount": 366.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 366.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026"
+    },
+    {
+      "id": "sacnilk|14121|to-date|India|all|india_net|cumulative",
+      "oldAmount": null,
+      "newAmount": 232.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 232.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026"
+    },
+    {
+      "id": "sacnilk|14121|to-date|India|all|india_gross|cumulative",
+      "oldAmount": null,
+      "newAmount": 279,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 279
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026"
+    },
+    {
+      "id": "sacnilk|14121|to-date|overseas|all|overseas_gross|cumulative",
+      "oldAmount": null,
+      "newAmount": 87.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 87.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/movie/drishyam_3_hindi_2026"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 62,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 62
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_1"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 53.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 53.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_2"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 61,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 61
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_3"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 21,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 21
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_4"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 19.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 19.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_5"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|india_net|daily",
+      "oldAmount": null,
+      "newAmount": 15.5,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 15.5
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_6"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 74.4,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 74.4
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_1"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 64.2,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 64.2
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_2"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 73.2,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 73.2
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_3"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 25.2,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 25.2
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_4"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 23.4,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 23.4
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_5"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|india_gross|daily",
+      "oldAmount": null,
+      "newAmount": 18.6,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 18.6
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/quicknews/drishyam_3_hindi_2026_Box_Office_Collection_Day_6"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-01|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 0.031776,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 0.031776
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 6
+        },
+        "tickets": {
+          "before": null,
+          "after": 1101
+        },
+        "shows": {
+          "before": null,
+          "after": 84
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-02|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 31.6460136,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 31.6460136
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 25
+        },
+        "tickets": {
+          "before": null,
+          "after": 882211
+        },
+        "shows": {
+          "before": null,
+          "after": 16125
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-03|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 25.8146304,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 25.8146304
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 19
+        },
+        "tickets": {
+          "before": null,
+          "after": 702239
+        },
+        "shows": {
+          "before": null,
+          "after": 17226
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-04|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 30.1982888,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 30.1982888
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 22
+        },
+        "tickets": {
+          "before": null,
+          "after": 851011
+        },
+        "shows": {
+          "before": null,
+          "after": 17700
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-05|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 9.035873,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 9.035873
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 9
+        },
+        "tickets": {
+          "before": null,
+          "after": 327899
+        },
+        "shows": {
+          "before": null,
+          "after": 16632
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-06|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 9.2148539,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 9.2148539
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 10
+        },
+        "tickets": {
+          "before": null,
+          "after": 336402
+        },
+        "shows": {
+          "before": null,
+          "after": 16486
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-07|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 8.026283,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 8.026283
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 9
+        },
+        "tickets": {
+          "before": null,
+          "after": 302488
+        },
+        "shows": {
+          "before": null,
+          "after": 16488
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-08|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 7.1567452,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 7.1567452
+        },
+        "status": {
+          "before": null,
+          "after": "final"
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 8
+        },
+        "tickets": {
+          "before": null,
+          "after": 278266
+        },
+        "shows": {
+          "before": null,
+          "after": 16217
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-09|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 4.7483107,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 4.7483107
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 7
+        },
+        "tickets": {
+          "before": null,
+          "after": 132081
+        },
+        "shows": {
+          "before": null,
+          "after": 8665
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-10|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 4.9737651,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 4.9737651
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 7
+        },
+        "tickets": {
+          "before": null,
+          "after": 135725
+        },
+        "shows": {
+          "before": null,
+          "after": 8244
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-11|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 4.3026963,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 4.3026963
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 6
+        },
+        "tickets": {
+          "before": null,
+          "after": 119472
+        },
+        "shows": {
+          "before": null,
+          "after": 8106
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-12|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 0.1180873,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 0.1180873
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 5
+        },
+        "tickets": {
+          "before": null,
+          "after": 6313
+        },
+        "shows": {
+          "before": null,
+          "after": 454
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    },
+    {
+      "id": "sacnilk|14121|2026-10-13|India|hindi|advance_booking_gross|daily",
+      "oldAmount": null,
+      "newAmount": 0.085596,
+      "changedFields": {
+        "amount": {
+          "before": null,
+          "after": 0.085596
+        },
+        "occupancyPercent": {
+          "before": null,
+          "after": 4
+        },
+        "tickets": {
+          "before": null,
+          "after": 3977
+        },
+        "shows": {
+          "before": null,
+          "after": 412
+        }
+      },
+      "changedAt": "2026-10-08T01:53:07.396Z",
+      "sourceUrl": "https://www.sacnilk.com/livetracker/drishyam_3_hindi_2026_Advance-Booking-Live"
+    }
+  ],
+  "lease": null
+}

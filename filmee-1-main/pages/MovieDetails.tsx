@@ -5,6 +5,7 @@ import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
+    Banknote,
     Bookmark,
     CircleCheckBig,
     ChevronDown,
@@ -603,6 +604,7 @@ export default function MovieDetails() {
                 </div>
             </section>
 
+            {!isTv && id === '1269325' && <LinkBoxOffice navigate={navigate} />}
             <section className="border-b border-border bg-background" aria-label="Movie actions">
                 <div className={`mx-auto grid max-w-2xl px-2 py-1.5 ${trailer ? (hasExperience ? 'grid-cols-5' : 'grid-cols-4') : (hasExperience ? 'grid-cols-4' : 'grid-cols-3')}`}>
                     <ActionButton
@@ -915,3 +917,5 @@ export default function MovieDetails() {
         </div>
     );
 }
+
+function LinkBoxOffice({navigate}:{navigate:ReturnType<typeof useNavigate>}) { return <button onClick={()=>navigate('/box-office/sacnilk-drishyam-conclusion-2026')} className="mx-auto my-3 flex w-[calc(100%-2rem)] max-w-xl items-center gap-3 rounded-xl border border-border bg-card p-4 text-sm font-semibold text-foreground"><Banknote size={20} className="text-primary"/>Box Office<span className="ml-auto text-primary">View collections →</span></button>; }

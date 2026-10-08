@@ -31,6 +31,7 @@ const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Welcome = lazy(() => import('./pages/Welcome'));
+const BoxOffice = lazy(() => import('./pages/BoxOffice'));
 const MovieDetails = lazy(() => import('./pages/MovieDetails'));
 const PersonDetails = lazy(() => import('./pages/PersonDetails'));
 const Compose = lazy(() => import('./pages/Compose'));
@@ -142,6 +143,8 @@ function AppRoutes() {
         <Route path="/profile/:username" element={lazyPage('profile', <Profile />, true)} />
         <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />
         <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
+        <Route path="/box-office" element={lazyPage('box-office', <BoxOffice />, true)} />
+        <Route path="/box-office/:sourceId" element={lazyPage('box-office-detail', <BoxOffice />, true)} />
         <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
         <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />
         <Route path="/tv/:id" element={lazyPage('show', <MovieDetails />, true)} />

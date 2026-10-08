@@ -1,0 +1,31 @@
+name: Refresh Filmee box office
+on:
+  schedule:
+    # Off the hour to reduce GitHub's peak scheduling delays. Schedules only
+    # run from default main after the preview is approved and merged.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: filmee-box-office-pilot
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request short-lived identity and refresh the pilot
+        env:
+          # Preview remains isolated from publication on main.
+          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity=$(curl --fail --silent --show-error --max-time 15 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-box-office" | jq -r '.value')
+          echo "::add-mask::$identity"
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $identity" "$IMPORT_URL"
