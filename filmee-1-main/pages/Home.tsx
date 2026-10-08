@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Trophy } from "lucide-react";
-import { CinemaProjectorIcon } from "../components/CustomIcons";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
+import { BoxOfficeButton } from "../components/BoxOfficeButton";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
@@ -1020,16 +1020,7 @@ export default function Home() {
           <button type="button" className="home-header-leaderboard" aria-label="Open leaderboard" title="Leaderboard" onClick={() => navigate('/leaderboard')}>
             <Trophy aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="home-header-experience"
-            data-home-tour-anchor="experience"
-            aria-label="Open this week’s theatrical Experience guide"
-            title="Experience"
-            onClick={() => navigate('/experience')}
-          >
-            <CinemaProjectorIcon />
-          </button>
+          <BoxOfficeButton />
           </>
         }
         actionButton={

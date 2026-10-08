@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Compass, Projector, Search, Smartphone, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Compass, DollarSign, Search, Smartphone, Sparkles, X } from 'lucide-react';
 import { Button } from './ui';
 import { usePwa } from './PwaProvider';
 import { positionHomeTourCard, type HomeTourRect } from '../utils/homeTour';
@@ -39,12 +39,12 @@ const STEPS: TourStep[] = [
         icon: Sparkles,
     },
     {
-        anchor: 'experience',
-        eyebrow: 'Make your next cinema trip count',
-        title: 'Find the best way to watch',
-        description: 'Experience is your weekly cinema guide. Check the best screen and sound format for each film before booking your tickets.',
+        anchor: 'box-office',
+        eyebrow: 'Follow the numbers',
+        title: 'Explore Box Office',
+        description: 'See verified collection totals and daily figures, starting with our 2026 pilot film.',
         placement: 'below',
-        icon: Projector,
+        icon: DollarSign,
     },
     {
         anchor: 'home',

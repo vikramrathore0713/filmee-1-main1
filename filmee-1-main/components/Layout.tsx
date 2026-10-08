@@ -17,6 +17,7 @@ import { readLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Home: () => import('../pages/Home'),
+    'Indian Box Office': () => import('../pages/BoxOffice'),
     News: () => import('../pages/News'),
     Search: () => import('../pages/Search'),
     Popular: () => import('../pages/Videos'),
@@ -37,6 +38,7 @@ function prefetchRoute(label: string | null) {
 
 function getRouteLabel(pathname: string) {
     if (pathname === '/home') return 'Home';
+    if (pathname.startsWith('/box-office')) return 'Indian Box Office';
     if (pathname === '/search') return 'Search';
     if (pathname === '/experience') return 'Experience';
     if (pathname === '/leaderboard') return 'Leaderboard';
