@@ -9,7 +9,12 @@ export interface BoxOfficeMovie {
 export const BOX_OFFICE_LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'] as const;
 export async function fetchBoxOffice(signal?:AbortSignal,language='Hindi',movie?:string):Promise<BoxOfficeMovie[]> {
  const res=await fetch(`/api/box-office?language=${encodeURIComponent(language)}${movie ? '&movie='+encodeURIComponent(movie) : ''}`,{signal});if(!res.ok) throw new Error('Box office unavailable');
- return (await res.json()).movies;
+ return sortBoxOfficeMovies((await res.json()).movies);
 }
 export function crore(amount:number|undefined) {return amount===undefined ? 'Unavailable' : `₹${new Intl.NumberFormat('en-IN',{maximumFractionDigits:20}).format(amount)} cr`;}
 export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {return movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all')?.amount;}
+
+export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=new Date().toISOString().slice(0,10)) {
+ const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 2 : date<=today ? 0 : 1;};
+ return [...movies].sort((a,b)=>group(a)-group(b) || (group(a)===0 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)===1 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || a.source.verifiedTitle.localeCompare(b.source.verifiedTitle));
+}

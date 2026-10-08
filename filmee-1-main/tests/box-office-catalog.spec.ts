@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {readFileSync} from 'node:fs';
+import {sortBoxOfficeMovies} from '../services/boxOfficeService';
 import {describe,it,expect,vi} from 'vitest';
 import {parseCatalogCards,fetchLanguageCatalog,LANGUAGES} from '../server/box-office/catalog-source.js';
 import {mergeCatalog,ingestCatalog} from '../server/box-office/catalog-store.js';
@@ -19,4 +20,9 @@ it('catalogue job locks concurrent runs and retains valid data on failed fetch',
  let data=structuredClone(snapshot.catalogs.Hindi);const ref={get:async()=>({data:()=>structuredClone(data)})};const db={doc:()=>ref,runTransaction:async(fn:any)=>fn({get:ref.get,set:(_r:any,next:any)=>{data=structuredClone(next);}})};
  const records=structuredClone(data.movies);let release:any;const pending=new Promise(r=>release=r);const fetcher=vi.fn(async()=>{await pending;throw new Error('Source markup changed');});
  const running=ingestCatalog(db,'Hindi',false,fetcher,async()=>null);const rejected=expect(running).rejects.toThrow('markup changed');await vi.waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());await expect(ingestCatalog(db,'Hindi',false,fetcher,async()=>null)).rejects.toThrow('locked');release();await rejected;expect(data.movies).toEqual(records);expect(data.lastFailure.message).toBe('Source markup changed');expect(data.lastSuccessfulFetch).toBe(snapshot.catalogs.Hindi.lastSuccessfulFetch);
+});
+
+it('orders released films newest first, then forthcoming and unknown dates',()=>{
+ const base=snapshot.catalogs.Hindi.movies[0];const film=(title:string,date:string|null)=>({...base,source:{...base.source,verifiedTitle:title,releaseDate:date}});
+ const input=[film('January','2026-01-01'),film('Undated',null),film('Future','2026-12-01'),film('New','2026-10-08'),film('September','2026-09-01')];const sorted=sortBoxOfficeMovies(input as any,'2026-10-08');expect(sorted.map(m=>m.source.verifiedTitle)).toEqual(['New','September','January','Future','Undated']);expect(input[0].source.verifiedTitle).toBe('January');
 });
