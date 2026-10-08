@@ -131,3 +131,27 @@ test('feed and carousel artwork use the same full-surface press feedback', async
     }
     await expect(page.locator('[data-opens]')).toHaveText('3');
 });
+
+for (const standalone of [false, true]) {
+    test(`feed movie activation runs within the click event (${standalone ? 'PWA' : 'browser'})`, async ({ page, isMobile }) => {
+        await open(page, standalone);
+        for (const variant of ['default', 'home']) {
+            const poster = page.getByRole('button', { name: `Open ${variant} film`, exact: true });
+            await poster.scrollIntoViewIfNeeded();
+            // Record whether React commits the open before the next task. A
+            // double-tap timeout would still be pending at that point.
+            await poster.evaluate(element => {
+                element.addEventListener('click', () => {
+                    setTimeout(() => {
+                        (window as any).__openedOnNextTask = document.querySelector('[data-opens]')?.textContent;
+                    }, 0);
+                }, { once: true });
+            });
+            if (isMobile) await poster.tap();
+            else await poster.click();
+            const expected = variant === 'default' ? '1' : '2';
+            await expect.poll(() => page.evaluate(() => (window as any).__openedOnNextTask)).toBe(expected);
+            await expect(page.locator('[data-opens]')).toHaveText(expected);
+        }
+    });
+}

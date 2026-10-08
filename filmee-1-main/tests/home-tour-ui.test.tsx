@@ -21,7 +21,7 @@ import { HomeTour } from '../components/HomeTour';
 function app(onFinish = vi.fn()) {
     return <>
         <button data-home-tour-anchor="search">Search</button>
-        <button data-home-tour-anchor="experience">Experience</button>
+        <button data-home-tour-anchor="box-office">Box Office</button>
         <button data-home-tour-anchor="compose" hidden>Obsolete hidden Create</button>
         <nav>
             <button data-home-tour-anchor="home">Home</button>
@@ -36,6 +36,7 @@ describe('first-user home tutorial', () => {
     beforeEach(() => {
         pwa.installed = false;
         pwa.requestInstall.mockClear();
+        pwa.showInstallHelp.mockClear();
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
             if (this.hidden) return DOMRect.fromRect({ width: 0, height: 0 });
             if (this.hasAttribute('data-home-tour-card')) return DOMRect.fromRect({ height: 270, width: 384 });
@@ -58,19 +59,17 @@ describe('first-user home tutorial', () => {
         expect(document.querySelector('[data-home-tour-pointer]')).toBeInTheDocument();
     });
 
-    it('explains Experience and ends with a working app-install action', () => {
+    it('explains the Box Office icon and opens the shared install panel directly', () => {
         const onFinish = vi.fn();
         render(app(onFinish));
         for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-        expect(screen.getByRole('heading', { name: 'Find the best way to watch' })).toBeVisible();
-        expect(screen.getByText(/best screen and sound format.*before booking/)).toBeVisible();
-        expect(document.querySelector('[data-home-tour-spotlight="experience"]')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Explore Box Office' })).toBeVisible();
+        expect(screen.getByText(/Box Office icon to track film collections/)).toBeVisible();
+        expect(document.querySelector('[data-home-tour-spotlight="box-office"]')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Next' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-        expect(screen.getByRole('heading', { name: 'Add Filmee to your home screen' })).toBeVisible();
-        expect(screen.getByText(/Safari’s Share menu/)).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: 'Add Filmee' }));
-        expect(pwa.requestInstall).toHaveBeenCalledOnce();
+        expect(pwa.showInstallHelp).toHaveBeenCalledOnce();
+        expect(pwa.requestInstall).not.toHaveBeenCalled();
         expect(onFinish).toHaveBeenCalledOnce();
     });
 

@@ -32,7 +32,7 @@ function Fixture() {
                 user={{ name: 'Film viewer', username: 'viewer', avatar: '/filmee-mark.svg' }}
                 content="Full Review interaction remains separate from movie navigation." timestamp="Now"
                 movie={{ title: `${variant} film`, poster: '/filmee-mark.svg', year: 2026, rating: 4 }}
-                stats={{ likes: 0, retweets: 0, comments: 0 }} onMovieClick={open} />)}
+                stats={{ likes: 0, retweets: 0, comments: 0 }} onMovieClick={open} onLike={async () => undefined} />)}
             <div className="h-[100vh]" aria-hidden="true" />
         </main>
     </>;

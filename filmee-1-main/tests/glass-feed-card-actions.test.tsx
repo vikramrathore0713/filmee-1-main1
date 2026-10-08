@@ -73,8 +73,8 @@ describe('Home double-tap liking', () => {
     let finishLike!: () => void;
     const onLike = vi.fn(() => new Promise<void>(resolve => { finishLike = resolve; }));
     const onMovieClick = vi.fn();
-    renderCard({ variant: 'home', onLike, onMovieClick });
-    const art = screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` });
+    renderCard({ variant: 'home', movie: undefined, onLike, onMovieClick });
+    const art = screen.getByText(baseProps.content);
     const doubleTap = () => {
       fireEvent.click(art, { detail: 1, clientX: 100, clientY: 100 });
       fireEvent.click(art, { detail: 2, clientX: 100, clientY: 100 });
@@ -92,8 +92,8 @@ describe('Home double-tap liking', () => {
   it('rolls back a failed double-tap like', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onLike = vi.fn().mockRejectedValue(new Error('offline'));
-    renderCard({ variant: 'home', onLike });
-    const art = screen.getByRole('button', { name: `Open ${baseProps.movie?.title}` });
+    renderCard({ variant: 'home', movie: undefined, onLike });
+    const art = screen.getByText(baseProps.content);
     fireEvent.click(art, { detail: 1 });
     fireEvent.click(art, { detail: 2 });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Like. 7 likes' })).toHaveAttribute('aria-pressed', 'false'));
