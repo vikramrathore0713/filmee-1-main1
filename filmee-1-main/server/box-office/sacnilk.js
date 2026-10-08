@@ -68,24 +68,25 @@ export function parsePilot(html, sourceUrl, importedAt) {
   if (new Set(records.map(r=>r.id)).size !== records.length) throw new Error('Duplicate source rows');
   return { source: { id:'sacnilk-drishyam-conclusion-2026', sourceName:'Sacnilk', sourceMovieId:id ? String(id) : null, canonicalUrl:sourceUrl, verifiedTitle:movie.name, releaseYear:2026, releaseDate:movie.datePublished, filmeeMovieId:null, tmdbId:null, posterPath:null, lastSuccessfulFetch:importedAt, sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null }, records };
 }
-async function fetchPage(url, fetcher) {
+async function fetchPage(url, fetcher, deadline) {
   for (let attempt=0; attempt<2; attempt++) {
     try {
-      const response=await fetcher(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'FILMEE-BoxOffice/1.0 (authorized pilot import)','Accept':'text/html'}});
+      const response=await fetcher(url,{signal:AbortSignal.any([AbortSignal.timeout(12000),deadline]),headers:{'User-Agent':'FILMEE-BoxOffice/1.0 (authorized pilot import)','Accept':'text/html'}});
       if (!response.ok) throw new Error(`Source HTTP ${response.status}`);
       const html=await response.text(); if(html.length>2_000_000) throw new Error('Source too large'); return html;
-    } catch(e) { if(attempt===1) throw e; await new Promise(r=>setTimeout(r,500)); }
+    } catch(e) { if(attempt===1 || deadline.aborted) throw e; await new Promise(r=>setTimeout(r,500)); }
   }
 }
 export async function fetchPilot(fetcher=fetch) {
-  const url=discoverPilot(await fetchPage(LISTING_URL,fetcher));
+  const deadline=AbortSignal.timeout(40000);
+  const url=discoverPilot(await fetchPage(LISTING_URL,fetcher,deadline));
   if(new URL(url).origin !== 'https://www.sacnilk.com') throw new Error('Unexpected source host');
-  const html=await fetchPage(url,fetcher);
+  const html=await fetchPage(url,fetcher,deadline);
   const result=parsePilot(html,url,new Date().toISOString());
   const $=load(html);const link=$('a[href]').toArray().map(el=>$(el).attr('href')).find(href=>/^\/livetracker\/[^/]+_Advance-Booking-Live$/.test(href));
   if(link) {
     const advanceUrl=new URL(link,url).href;
-    result.records.push(...parseAdvance(await fetchPage(advanceUrl,fetcher),advanceUrl,new Date().toISOString(),result.source));
+    result.records.push(...parseAdvance(await fetchPage(advanceUrl,fetcher,deadline),advanceUrl,new Date().toISOString(),result.source));
     result.source.lastSuccessfulFetch=new Date().toISOString();
   }
   return result;

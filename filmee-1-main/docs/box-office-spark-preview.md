@@ -32,7 +32,7 @@ On first backend access with credentials, an atomic transaction seeds the verifi
 
 POST ingestion accepts a short-lived signed GitHub Actions OIDC identity, restricted to our exact repository, workflow, main/preview branch, audience, issuer and schedule/manual-dispatch event. The server validates the RSA signature using the issuer's keys; pull-request refs and forged/expired tokens are rejected. An optional server-only BOX_OFFICE_INGEST_SECRET of at least 32 characters permits operator testing; it is not needed for the hourly workflow and must never enter client env variables.
 
-Firestore transaction leases prevent overlapping jobs. Source requests have timeouts, a size limit and at most two attempts with a short delay. After failure, jobs back off for 15, 30, then 60 minutes (capped); valid amounts are preserved. Reads use short Vercel CDN caching to reduce Firestore reads. Costs depend on overall project use, but this feature introduces no paid service and the pilot's hourly writes are a small fraction of Spark's allowance.
+Firestore transaction leases prevent overlapping jobs. Source requests have a forty-second overall deadline, per-request timeouts, a size limit and at most two attempts with a short delay. After failure, jobs back off for 15, 30, then 60 minutes (capped); valid amounts are preserved. Reads use short Vercel CDN caching to reduce Firestore reads. Costs depend on overall project use, but this feature introduces no paid service and the pilot's hourly writes are a small fraction of Spark's allowance.
 
 ## Hourly refresh (user's revised cadence)
 
@@ -51,3 +51,5 @@ Before approval, manual workflow dispatch on the preview can test the job if Git
 ## Validation
 
 Focused server checks cover exact discovery/title/year, units and precision, source totals and daily figures, missing fields, deterministic identity/idempotence, corrected figures and occupancy, bounded history, lease concurrency, failure retention/backoff, bounded retries, protected writes and signed OIDC restrictions. Browser checks cover the actual banknote control, native navigation, real imported totals, chart/table content, missing-value and unavailable/retry states, home scroll/mount preservation, and 320px layout including expanded booking observations. Build/type validation also runs. Physical Safari is not available in this workspace.
+
+Confirmed local validation: 16 focused backend checks, 12 browser checks (6 desktop Chromium and 6 mobile Chromium), web type checking and production build/budget checks passed. Preview deployed successfully through Vercel. Initial import timestamp: 2026-10-08T01:53:07.396Z. Deployed Firestore verification awaits preview deployment-protection access; the hourly workflow awaits approval into default main and its first scheduled execution.
