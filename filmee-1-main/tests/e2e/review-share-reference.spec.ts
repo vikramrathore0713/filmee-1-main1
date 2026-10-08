@@ -49,7 +49,7 @@ test('all four ratios keep the reference hierarchy, individual poster tint, and 
                     reviewTop: plan.reviewTop, avatarTop: plan.authorTop, markTop: plan.brandMarkTop,
                     markBottom: plan.brandMarkTop + plan.token.brandSize, posterTop: plan.poster.y,
                     titleBottom: plan.titleTop + plan.title.height, metadataTop: plan.metadataTop,
-                    metadataX: plan.metadataX, infoX: plan.infoX,
+                    metadataX: plan.metadataX, infoX: plan.infoX, infoWidth: plan.infoWidth,
                     metadataBottom: plan.metadataTop + plan.token.metadataSize, ratingTop: plan.ratingTop,
                     width: canvas.width });
             }
@@ -67,7 +67,7 @@ test('all four ratios keep the reference hierarchy, individual poster tint, and 
         expect(card.ratingTop - card.metadataBottom).toBe(card.format === 'square' ? 34 : 24);
         if (card.format !== 'story') {
             expect(card.metadataX).toBeGreaterThan(card.infoX + 20);
-            expect(card.ratingX + card.ratingWidth! / 2).toBeCloseTo(card.infoX + card.titleWidth / 2, 5);
+            expect(card.ratingX + card.ratingWidth! / 2).toBeCloseTo(card.infoX + card.infoWidth / 2, 5);
         }
         expect(card.dividerY).toBeLessThan(card.avatarTop);
         expect(card.avatarTop).toBeLessThan(card.reviewTop);
