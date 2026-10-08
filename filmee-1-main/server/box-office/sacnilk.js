@@ -73,7 +73,7 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
     if(chartRows.length && values.length===chartRows.length) values.forEach((v,i) => { if (!Number.isFinite(v) || v < 0) throw new Error('Invalid gross chart'); const r=chartRows[i]; add('india_gross','India',r.language,'daily',v,r.collectionDate,r.releaseDay,r.sourceUrl); });
   }
   if (new Set(records.map(r=>r.id)).size !== records.length) throw new Error('Duplicate source rows');
-  return { source: { ...expected,id:movieId, sourceName:'Sacnilk', sourceMovieId:id ? String(id) : null, canonicalUrl:sourceUrl, verifiedTitle:movie.name, releaseYear:2026, releaseDate:movie.datePublished, filmeeMovieId:null, tmdbId:null, posterPath:null, lastSuccessfulFetch:importedAt,lastDetailSuccessfulFetch:importedAt, sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null }, records };
+  return { source: { ...expected,id:movieId, sourceName:'Sacnilk', sourceMovieId:id ? String(id) : null, canonicalUrl:sourceUrl, verifiedTitle:movie.name, releaseYear:2026, releaseDate:movie.datePublished, filmeeMovieId:null, tmdbId:null, posterPath:null, lastSuccessfulFetch:importedAt,lastDetailSuccessfulFetch:importedAt, identityEvidence:{director:movie.director?.name || null,cast:(Array.isArray(movie.actor) ? movie.actor : movie.actor ? [movie.actor] : []).map(actor=>actor.name).filter(Boolean).slice(0,20)}, sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null }, records };
 }
 export function parsePilot(html,url,at) {return parseSourceMovie(html,url,at,{id:'sacnilk-drishyam-conclusion-2026',verifiedTitle:PILOT_TITLE});}
 export async function fetchPage(url, fetcher, deadline) {

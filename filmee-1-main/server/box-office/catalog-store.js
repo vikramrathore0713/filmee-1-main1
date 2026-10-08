@@ -1,3 +1,4 @@
+import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
 import {refreshDetail} from './detail-refresh.js';
 import {randomUUID} from 'node:crypto';
 import snapshot from './catalog-snapshot.json' with {type:'json'};
@@ -16,6 +17,7 @@ export async function readCatalog(db,language){
  const seed=snapshot.catalogs[language];if(!db)return {...seed,storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
+ if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
  return {...stored,storage:'firestore'};
 }
 export async function readMovie(db,id,language){
@@ -23,8 +25,9 @@ export async function readMovie(db,id,language){
  if(!summary&&!seed)return null;
  let detail=seed;
  if(db){const ref=db.doc(`box_office_movies/${id}`);detail=(await ref.get()).data();if(!detail?.source&&seed)detail=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});}
+ if(db && detail?.source && seed?.source && upgradedSource(detail.source,seed.source)!==detail.source){const ref=db.doc(`box_office_movies/${id}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
  const data=detail||summary;const records=new Map((data.records||[]).map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
- return {...data,records:[...records.values()],source:{...data.source,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||null},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
+ return {...data,records:[...records.values()],source:{...upgradedSource(data.source,summary?.source),lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||null},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
 }
 export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;const seed=Object.values(snapshot.details).find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
 export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchLanguageCatalog,refresh=refreshDetail){
