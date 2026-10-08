@@ -19,19 +19,23 @@ export function discoverPilot(html) {
   if (urls.size !== 1) throw new Error('Pilot title missing or ambiguous in source listing');
   return [...urls][0];
 }
-export function parsePilot(html, sourceUrl, importedAt) {
+export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
   const $ = load(html);
   const graph = $('script[type="application/ld+json"]').toArray().flatMap(el => {
     try { const j = JSON.parse($(el).text()); return j['@graph'] || [j]; } catch { return []; }
   });
   const movie = graph.find(j => j['@type'] === 'Movie');
-  if (movie?.name !== PILOT_TITLE || !/^2026-\d{2}-\d{2}$/.test(movie?.datePublished || '')) throw new Error('Source movie title or 2026 release year not verified');
+  if (!movie?.name || expected?.verifiedTitle===PILOT_TITLE && movie.name!==PILOT_TITLE || !/^2026-\d{2}-\d{2}$/.test(movie?.datePublished || '')) throw new Error('Source movie title or 2026 release year not verified');
   if ($('link[rel="canonical"]').attr('href') !== sourceUrl) throw new Error('Canonical URL mismatch');
   const id = JSON.parse($('#ratingWidgetConfig').text() || '{}').targets?.movie?.fields?.movie_id;
+  if(expected?.sourceMovieId && id && String(id)!==expected.sourceMovieId) throw new Error('Source movie ID mismatch');
+  const movieId=expected?.id || 'sacnilk-drishyam-conclusion-2026';
   const records = [];
   const add = (metric, territory, language, scope, amount, period = 'to-date', releaseDay = null, url = sourceUrl) => {
     const key = ['sacnilk', id || sourceUrl.split('/').pop(), period, territory, language, metric, scope].join('|');
-    records.push({ id: key, movieId: 'sacnilk-drishyam-conclusion-2026', collectionDate: period === 'to-date' ? null : period, reportingPeriod: period, releaseDay, territory, language, currency: 'INR', metric, scope, amount, unit: 'crore', status: null, sourceUrl: url, importedAt });
+    const existing=records.find(r=>r.id===key);
+    if(existing){if(existing.amount!==amount || existing.releaseDay!==releaseDay)throw new Error('Conflicting duplicate source rows');return;}
+    records.push({ id: key, movieId, collectionDate: period === 'to-date' ? null : period, reportingPeriod: period, releaseDay, territory, language, currency: 'INR', metric, scope, amount, unit: 'crore', status: null, sourceUrl: url, importedAt });
   };
   for (const [label, metric, territory] of [['Worldwide','worldwide_gross','worldwide'], ['India Net','india_net','India'], ['India Gross','india_gross','India'], ['Overseas','overseas_gross','overseas']]) {
     const candidates = $('div').filter((_, el) => $(el).children().length === 0 && text($(el).text()) === label);
@@ -47,7 +51,7 @@ export function parsePilot(html, sourceUrl, importedAt) {
   // Each version's explicit source rows stay separate from all-language totals.
   $('.dw-days').each((_, list) => {
     const heading = text($(list).closest('section').find('h2').first().text());
-    const language = heading.match(/([A-Za-z]+) Version - Daily Net Collection/)?.[1];
+    const language = heading.match(/([A-Za-z]+) Version - Daily Net Collection/)?.[1] || (/All Languages?|All India/i.test(heading) ? 'all' : null);
     if (!language) throw new Error('Daily table language label changed');
     $(list).find('a.dw-day').each((__, row) => {
       const day = Number($(row).attr('data-day')); const dateLabel = text($(row).find('.dw-dt').text());
@@ -62,13 +66,17 @@ export function parsePilot(html, sourceUrl, importedAt) {
   const dailyNet = records.filter(r => r.scope === 'daily');
   if (gross) {
     const values = JSON.parse(gross[1]);
-    if (values.length !== dailyNet.length) throw new Error('Daily chart row count changed');
-    values.forEach((v,i) => { if (!Number.isFinite(v) || v < 0) throw new Error('Invalid gross chart'); const r=dailyNet[i]; add('india_gross','India',r.language,'daily',v,r.collectionDate,r.releaseDay,r.sourceUrl); });
+    const candidates=dailyNet.filter(r=>r.language==='all');
+    const chartRows=candidates.length ? candidates : [...new Set(dailyNet.map(r=>r.language))].length===1 ? dailyNet : [];
+    // Gross charts sometimes include days outside the rendered net table.
+    // Without explicit date alignment, omit them rather than guess a mapping.
+    if(chartRows.length && values.length===chartRows.length) values.forEach((v,i) => { if (!Number.isFinite(v) || v < 0) throw new Error('Invalid gross chart'); const r=chartRows[i]; add('india_gross','India',r.language,'daily',v,r.collectionDate,r.releaseDay,r.sourceUrl); });
   }
   if (new Set(records.map(r=>r.id)).size !== records.length) throw new Error('Duplicate source rows');
-  return { source: { id:'sacnilk-drishyam-conclusion-2026', sourceName:'Sacnilk', sourceMovieId:id ? String(id) : null, canonicalUrl:sourceUrl, verifiedTitle:movie.name, releaseYear:2026, releaseDate:movie.datePublished, filmeeMovieId:null, tmdbId:null, posterPath:null, lastSuccessfulFetch:importedAt, sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null }, records };
+  return { source: { ...expected,id:movieId, sourceName:'Sacnilk', sourceMovieId:id ? String(id) : null, canonicalUrl:sourceUrl, verifiedTitle:movie.name, releaseYear:2026, releaseDate:movie.datePublished, filmeeMovieId:null, tmdbId:null, posterPath:null, lastSuccessfulFetch:importedAt,lastDetailSuccessfulFetch:importedAt, sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null }, records };
 }
-async function fetchPage(url, fetcher, deadline) {
+export function parsePilot(html,url,at) {return parseSourceMovie(html,url,at,{id:'sacnilk-drishyam-conclusion-2026',verifiedTitle:PILOT_TITLE});}
+export async function fetchPage(url, fetcher, deadline) {
   for (let attempt=0; attempt<2; attempt++) {
     try {
       const response=await fetcher(url,{signal:AbortSignal.any([AbortSignal.timeout(12000),deadline]),headers:{'User-Agent':'FILMEE-BoxOffice/1.0 (authorized pilot import)','Accept':'text/html'}});

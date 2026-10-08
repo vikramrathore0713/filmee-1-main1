@@ -1,0 +1,47 @@
+import {refreshDetail} from './detail-refresh.js';
+import {randomUUID} from 'node:crypto';
+import snapshot from './catalog-snapshot.json' with {type:'json'};
+import {applyImport,failureState} from './store.js';
+import {fetchLanguageCatalog,LANGUAGES} from './catalog-source.js';
+const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
+export function mergeCatalog(previous,incoming,now){
+ const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
+ const movies=incoming.movies.map(m=>{const old=before.get(m.source.id);const merged=applyImport(old,m,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};return merged;});
+ // Retain previously verified 2026 entries if the source removes an archive row.
+ for(const old of before.values())if(!movies.some(m=>m.source.id===old.source.id))movies.push(old);
+ return {...previous,...incoming,movies,lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
+}
+export async function readCatalog(db,language){
+ if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
+ const seed=snapshot.catalogs[language];if(!db)return {...seed,storage:'verified-snapshot'};
+ const ref=refFor(db,language);let stored=(await ref.get()).data();
+ if(!stored?.movies)stored=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
+ return {...stored,storage:'firestore'};
+}
+export async function readMovie(db,id,language){
+ const seed=snapshot.details[id];const catalog=await readCatalog(db,language);const summary=catalog.movies?.find(m=>m.source.id===id) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
+ if(!summary&&!seed)return null;
+ let detail=seed;
+ if(db){const ref=db.doc(`box_office_movies/${id}`);detail=(await ref.get()).data();if(!detail?.source&&seed)detail=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});}
+ const data=detail||summary;const records=new Map((data.records||[]).map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
+ return {...data,records:[...records.values()],source:{...data.source,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||null},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
+}
+export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;const seed=Object.values(snapshot.details).find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchLanguageCatalog,refresh=refreshDetail){
+ const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
+ await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data()||snapshot.catalogs[language];if(old.lease?.expiresAt>Date.now()||old.nextAttemptAt>now)throw new Error('Import locked or backing off');tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});});
+ try{const incoming=await fetchCatalog(language);
+ const previous=(await ref.get()).data();
+ // Rotate three detail pages per language, prioritising new / recently released
+ // films. Detail freshness is explicitly separate from hourly headline totals.
+ const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
+ const candidates=[...enriched.movies].sort((a,b)=>{
+  const rank=m=>!m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
+  return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));
+ }).slice(0,3);
+ const refreshed=await Promise.all(candidates.map(m=>refresh(db,m)));
+ for(const source of refreshed)if(source){const m=incoming.movies.find(m=>m.source.id===source.id);if(m)m.source={...source,lastSuccessfulFetch:m.source.lastSuccessfulFetch};}
+if(scheduled)incoming.lastScheduledImportAt=incoming.lastSuccessfulFetch;
+ await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token!==token)throw new Error('Lease lost');const next=mergeCatalog(old,incoming,new Date().toISOString());if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');tx.set(ref,next);});return incoming;
+ }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
+}

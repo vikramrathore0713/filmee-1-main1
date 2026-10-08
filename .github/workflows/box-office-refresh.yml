@@ -9,14 +9,14 @@ permissions:
   contents: read
   id-token: write
 concurrency:
-  group: filmee-box-office-pilot
+  group: filmee-box-office-2026
   cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Request short-lived identity and refresh the pilot
+      - name: Request short-lived identity and refresh six language catalogues
         env:
           # Preview remains isolated from publication on main.
           IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
@@ -27,5 +27,14 @@ jobs:
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-box-office" | jq -r '.value')
           echo "::add-mask::$identity"
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            -X POST -H "Authorization: Bearer $identity" "$IMPORT_URL"
+          failed=0
+          pids=()
+          for language in Hindi Tamil Telugu Kannada Malayalam English; do
+            curl --fail-with-body --silent --show-error --max-time 65 \
+              -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Compass, Banknote, Search, Smartphone, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Compass, DollarSign, Search, Smartphone, Sparkles, X } from 'lucide-react';
 import { Button } from './ui';
 import { usePwa } from './PwaProvider';
 import { positionHomeTourCard, type HomeTourRect } from '../utils/homeTour';
@@ -44,7 +44,7 @@ const STEPS: TourStep[] = [
         title: 'Explore Box Office',
         description: 'See verified collection totals and daily figures, starting with our 2026 pilot film.',
         placement: 'below',
-        icon: Banknote,
+        icon: DollarSign,
     },
     {
         anchor: 'home',
