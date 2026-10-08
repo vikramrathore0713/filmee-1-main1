@@ -107,6 +107,7 @@ function drawTrackedText(ctx: Ctx, text: string, x: number, baseline: number, tr
 }
 
 function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: number) {
+    ctx.letterSpacing = '0px';
     const text = label.toUpperCase();
     const trackingRatio = text === 'ONE-TIME WATCH' ? 0.065 : 0.055;
     // Native verdict labels remain intact, including the longer One-time watch.
@@ -135,12 +136,13 @@ function ticketPath(ctx: Ctx, x: number, y: number, width: number, height: numbe
 
 function drawRatingTicket(ctx: Ctx, accent: string, x: number, y: number, width: number, height: number) {
     ctx.save(); ticketPath(ctx, x, y, width, height); ctx.clip();
-    // A translucent ten-percent tint keeps the native rail luminous and restrained.
+    // A solid dark surface protects every verdict and star from poster brightness.
+    ctx.fillStyle = '#0b1015'; ctx.fillRect(x, y, width, height);
     ctx.fillStyle = `${accent}18`; ctx.fillRect(x, y, width, height);
     ctx.restore();
     ctx.save(); ctx.shadowColor = `${accent}18`; ctx.shadowBlur = 10;
     ticketPath(ctx, x, y, width, height);
-    ctx.strokeStyle = `${accent}99`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = `${accent}e6`; ctx.lineWidth = 1.75; ctx.stroke(); ctx.restore();
     // Paint the native rail above the ambient glow to retain its exact accent.
     ctx.fillStyle = accent; roundedRectPath(ctx, x + 22, y + 12, 4, height - 24, 2); ctx.fill();
 }
@@ -174,7 +176,7 @@ function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: nu
         }); ctx.closePath(); };
         ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = row.starSize * 1.25 / 24; path();
         ctx.fillStyle = theme === 'light' ? 'rgba(27,25,32,0.04)' : 'rgba(243,239,232,0.06)'; ctx.fill();
-        ctx.strokeStyle = theme === 'light' ? 'rgba(98,93,105,0.45)' : 'rgba(170,163,174,0.45)'; ctx.stroke();
+        ctx.strokeStyle = theme === 'light' ? 'rgba(98,93,105,0.70)' : '#a69fad'; ctx.stroke();
         const fill = Math.min(1, Math.max(0, rating - index));
         if (fill > 0) { if (fill < 1) { ctx.beginPath(); ctx.rect(left - 2, top - row.starSize, row.starSize * fill + 2, row.starSize * 3); ctx.clip(); }
             path(); ctx.fillStyle = accent; ctx.strokeStyle = accent; ctx.fill(); ctx.stroke(); }
@@ -198,15 +200,38 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 function fitMovieTitle(ctx: Ctx, text: string, width: number, maxHeight: number, sizes: number[]) {
     ctx.save(); ctx.letterSpacing = '-0.8px';
-    let title = fitFixedSizes(ctx, text, width, maxHeight, sizes, 800, 1.05, 2);
+    const words = text.trim().split(/\s+/);
+    // Keep short titles at the approved scale. Two-line titles use a quieter
+    // size and the most balanced word boundary that fits the available column.
+    const maxTwoLineSize = Math.round(sizes[0] * 0.82);
+    for (const size of sizes) {
+        const candidate = blockAtSize(ctx, text, width, size, 800, 1.05, -0.8);
+        if (candidate.lines.length === 1 && candidate.height <= maxHeight) {
+            ctx.restore(); return candidate;
+        }
+        if (size > maxTwoLineSize || candidate.lineHeight * 2 > maxHeight) continue;
+        let best: { lines: string[]; difference: number } | null = null;
+        for (let split = 1; split < words.length; split++) {
+            const lines = [words.slice(0, split).join(' '), words.slice(split).join(' ')];
+            const widths = lines.map(line => ctx.measureText(line).width);
+            if (widths.some(lineWidth => lineWidth > width)) continue;
+            const difference = Math.abs(widths[0] - widths[1]);
+            if (!best || difference < best.difference) best = { lines, difference };
+        }
+        if (best) {
+            ctx.restore();
+            return { ...candidate, lines: best.lines, offsets: [0, candidate.lineHeight], height: candidate.lineHeight * 2 };
+        }
+    }
+    let title = fitFixedSizes(ctx, text, width, maxHeight, sizes, 800, 1.05, 2, -0.8);
     if (!title.complete) {
         const maxLines = Math.max(1, Math.min(2, Math.floor(maxHeight / title.lineHeight)));
         ctx.font = `800 ${title.size}px ${FONT}`;
-        const words = text.trim().split(/\s+/); let kept = words.length;
+        let kept = words.length;
         while (kept > 1 && wrapReviewShareText(ctx, `${words.slice(0, kept).join(' ')}…`, width).length > maxLines) kept--;
         let fitted = words.slice(0, kept).join(' ');
         while (fitted && wrapReviewShareText(ctx, `${fitted}…`, width).length > maxLines) fitted = fitted.slice(0, -1);
-        title = blockAtSize(ctx, `${fitted}…`, width, title.size, 800, 1.05);
+        title = blockAtSize(ctx, `${fitted}…`, width, title.size, 800, 1.05, -0.8);
     }
     ctx.restore(); return title;
 }
@@ -236,7 +261,7 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
             authorAfter: Math.round(base.authorAfter - compaction * 2),
             bodyLineRatio: Math.max(1.35, base.bodyLineRatio - compaction * 0.07),
             reviewToBrand: Math.round(base.reviewToBrand - compaction * 4),
-            titleSizes: Array.from({ length: 8 }, (_, index) => titleSize - index * 8).filter(size => size >= 44),
+            titleSizes: Array.from({ length: Math.floor((titleSize - 44) / 2) + 1 }, (_, index) => titleSize - index * 2),
             ratingSize: format === 'square' ? 36 : 38, headerAfter: Math.round((format === 'square' ? 34 : 30) - compaction * 4),
             bodySizes: Array.from({ length: preferredBodySize - base.minBodySize + 1 }, (_, index) => preferredBodySize - index),
         };
@@ -245,12 +270,14 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const infoWidth = width - token.margin - infoX;
         const ratingSize = usesStars ? Math.min(42, (infoWidth - 58) / 5.8 - 8) : token.ratingSize;
         const ratingBox = usesStars ? measureStarTicket(ratingSize) : verdictLabel ? measureVerdictBadge(ctx, verdictLabel, ratingSize, infoWidth) : null;
-        const sideInset = format === 'square' ? 88 : format === 'portrait' ? 88 : 90;
-        const titleTop = stacked ? poster.y + poster.height + 26 : poster.y + Math.min(sideInset * (1 - compaction * 0.55), poster.height * 0.25);
-        const ratingTail = 22 * (1 - compaction);
-        const anchoredRatingTop = poster.y + poster.height - ratingTail - (ratingBox?.height || 0);
-        const titleHeight = stacked ? Math.round(titleSize * 1.05) * 2 : Math.max(Math.round(titleSize * 1.05), anchoredRatingTop - titleTop - token.metadataSize - 34);
+        const ratingGap = format === 'square' ? 34 : 24;
+        const headerSpacing = 22 + token.metadataSize + ratingGap + (ratingBox?.height || 0);
+        const titleHeight = stacked ? Math.round(titleSize * 1.05) * 2 : Math.max(Math.round(titleSize * 1.05), poster.height - headerSpacing - 32);
         const title = fitMovieTitle(ctx, review.movieTitle, infoWidth, titleHeight, token.titleSizes);
+        const headerHeight = title.height + headerSpacing;
+        const titleTop = stacked ? poster.y + poster.height + 26
+            : poster.y + Math.max(16, (poster.height - headerHeight) / 2 - poster.height * 0.07);
+        const headerCenterX = infoX + infoWidth / 2;
         const metadata = `${review.mediaType === 'tv' ? 'TV Series' : 'Movie'}${review.movieYear ? ` • ${review.movieYear}` : ''}`;
         ctx.save();
         ctx.font = `800 ${title.size}px ${FONT}`; ctx.letterSpacing = '-0.8px';
@@ -259,16 +286,9 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const metadataWidth = ctx.measureText(metadata).width;
         ctx.restore();
         const metadataTop = titleTop + title.height + 22;
-        const centeredBelowTitle = (itemWidth: number) => clamp(
-            infoX + (titleWidth - itemWidth) / 2,
-            infoX,
-            infoX + infoWidth - itemWidth,
-        );
-        const metadataX = stacked ? infoX + (infoWidth - metadataWidth) / 2 : centeredBelowTitle(metadataWidth);
-        const ratingTop = metadataTop + token.metadataSize + (format === 'square' ? 34 : 24);
-        const ratingX = stacked
-            ? infoX + (infoWidth - (ratingBox?.width || 0)) / 2
-            : centeredBelowTitle(ratingBox?.width || 0);
+        const metadataX = headerCenterX - metadataWidth / 2;
+        const ratingTop = metadataTop + token.metadataSize + ratingGap;
+        const ratingX = headerCenterX - (ratingBox?.width || 0) / 2;
         const dividerY = Math.max(poster.y + poster.height, ratingTop + (ratingBox?.height || 0)) + token.headerAfter;
         const authorX = token.margin;
         const authorTop = dividerY + token.dividerAfter;
@@ -280,7 +300,7 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
         const reviewTop = authorTop + authorRowHeight + token.authorAfter;
         const maxReviewHeight = Math.max(0, brandTop - token.reviewToBrand - reviewTop);
         const body = fitFixedSizes(ctx, review.text, reviewWidth, maxReviewHeight, token.bodySizes, 450, token.bodyLineRatio, Number.POSITIVE_INFINITY, REVIEW_TRACKING);
-        return { token, width, height, poster, infoX, infoWidth, titleWidth, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize,
+        return { token, width, height, poster, infoX, infoWidth, headerCenterX, titleWidth, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize,
             usesStars, ratingBox, dividerX: authorX, dividerY, authorX, authorTop, author, authorRowHeight, authorTextTop,
             reviewX, reviewTop, body, brandTop, reviewWidth, maxReviewHeight, stacked, horizontal };
     };
@@ -320,6 +340,7 @@ function drawAvatar(ctx: Ctx, review: Review, artwork: Artwork, box: Box, color:
 }
 
 function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, size: number, theme: ReviewShareTheme) {
+    ctx.letterSpacing = '0px';
     if (artwork.mark) ctx.drawImage(artwork.mark, x, top, size, size); else { ctx.fillStyle = '#8b6dc4'; roundedRectPath(ctx, x, top + size * 0.25, size * 0.62, size * 0.62, size * 0.12); ctx.fill();
         ctx.fillStyle = theme === 'dark' ? '#f3efe8' : '#ffffff'; roundedRectPath(ctx, x + size * 0.32, top, size * 0.62, size * 0.62, size * 0.12); ctx.fill(); }
     const wordX = x + size + 16; ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`;
@@ -329,34 +350,22 @@ function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, size: num
 }
 
 function brandWidth(ctx: Ctx, size: number) {
-    ctx.save(); ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`;
+    ctx.save(); ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`; ctx.letterSpacing = '0px';
     const width = size + 16 + trackedTextWidth(ctx, 'FILMEE', size * 0.08);
     ctx.restore(); return width;
 }
 
 export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, _theme: ReviewShareTheme = 'dark', posterGlow: string | null = null) {
     const layout = createLayoutPlan(ctx, review, format, verdictLabel);
-    const { token, width, height, poster, infoX, infoWidth, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
+    const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
     const theme: ReviewShareTheme = 'dark';
     const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
     if (posterGlow) {
         const fadeBottom = dividerY - 18;
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, width, fadeBottom); ctx.clip();
-        if (artwork.poster) {
-            ctx.save();
-            ctx.filter = `blur(${Math.round(width * 0.085)}px) saturate(0.68) brightness(0.5)`;
-            ctx.globalAlpha = 0.32;
-            drawCover(ctx, artwork.poster, {
-                x: -width * 0.14,
-                y: -fadeBottom * 0.18,
-                width: width * 1.28,
-                height: fadeBottom * 1.22,
-            });
-            ctx.restore();
-            ctx.fillStyle = 'rgba(11,11,13,0.26)';
-            ctx.fillRect(0, 0, width, fadeBottom);
-        }
+        // Gradients contain color only; no enlarged artwork or browser-specific
+        // canvas filter can leak recognizable figures behind the header.
         const atmosphere = ctx.createLinearGradient(0, 0, 0, fadeBottom);
         atmosphere.addColorStop(0, `rgba(${posterGlow},0.18)`);
         atmosphere.addColorStop(0.42, `rgba(${posterGlow},0.12)`);
@@ -364,7 +373,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
         atmosphere.addColorStop(1, `rgba(${posterGlow},0)`);
         ctx.fillStyle = atmosphere; ctx.fillRect(0, 0, width, fadeBottom);
         for (const [x, y, radius, strength] of [
-            [width * 0.58, poster.y + poster.height * 0.12, Math.max(width * 0.42, fadeBottom * 0.66), 0.72],
+            [width * 0.58, poster.y + poster.height * 0.12, Math.max(width * 0.42, fadeBottom * 0.66), 0.60],
             [width * 0.10, poster.y * 0.74, Math.max(width * 0.48, fadeBottom * 0.62), 0.18],
         ]) {
             const cloud = ctx.createRadialGradient(x, y, 0, x, y, radius);
@@ -384,8 +393,8 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
         drawTextBlock(ctx, placeholder, poster.x + 16, poster.y + (poster.height - placeholder.height) / 2, 700, color.muted); }
     ctx.restore(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.strokeStyle = color.border; ctx.lineWidth = 1; ctx.stroke();
     ctx.save(); ctx.fillStyle = color.ink; ctx.font = `800 ${title.size}px ${FONT}`; ctx.letterSpacing = '-0.8px';
-    title.lines.forEach((line, index) => ctx.fillText(line, stacked ? infoX + (infoWidth - ctx.measureText(line).width) / 2 : infoX, titleTop + title.size + index * title.lineHeight)); ctx.restore();
-    ctx.fillStyle = color.muted; ctx.font = `450 ${token.metadataSize}px ${FONT}`;
+    title.lines.forEach((line, index) => ctx.fillText(line, headerCenterX - ctx.measureText(line).width / 2, titleTop + title.size + index * title.lineHeight)); ctx.restore();
+    ctx.fillStyle = color.muted; ctx.font = `450 ${token.metadataSize}px ${FONT}`; ctx.letterSpacing = '0px';
     ctx.fillText(metadata, metadataX, metadataTop + token.metadataSize);
     if (ratingBox) {
         if (usesStars) {
