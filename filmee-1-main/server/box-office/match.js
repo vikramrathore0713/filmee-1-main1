@@ -1,3 +1,4 @@
+import {reviewedTitleAlias} from './title-aliases.js';
 export const MATCH_VERSION=2;
 const empty=()=>({filmeeMovieId:null,tmdbId:null,posterPath:null});
 export const normalize=value=>String(value||'').normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu,'$1').toLowerCase().replace(/&/g,' and ').replace(/[’']/g,'').replace(/[^\p{L}\p{N}\p{M}]+/gu,' ').trim().replace(/\s+/g,' ');
@@ -24,8 +25,9 @@ export function titleSimilarity(left,right){
 }
 const daysApart=(a,b)=>a&&b?Math.abs(Date.parse(a)-Date.parse(b))/86400000:Infinity;
 export function candidateEvidence(source,candidate){
+ const reviewed=reviewedTitleAlias(source);
  const aliases=[candidate.title,candidate.original_title,...(candidate.alternative_titles?.titles||[]).map(t=>t.title)];
- const similarity=Math.max(0,...aliases.map(t=>titleSimilarity(source.verifiedTitle,t)));
+ const similarity=Math.max(0,...aliases.map(t=>titleSimilarity(source.verifiedTitle,t)),reviewed?.tmdbId===candidate.id ? titleSimilarity(reviewed.filmeeTitle,candidate.title) : 0);
  if(similarity<.88 || !candidate.id)return null;
  const globalDate=candidate.release_date?.slice(0,10)||null;
  const indiaDates=(candidate.release_dates?.results||[]).filter(r=>r.iso_3166_1==='IN').flatMap(r=>r.release_dates||[]).map(r=>r.release_date?.slice(0,10)).filter(Boolean);
@@ -38,7 +40,8 @@ export function candidateEvidence(source,candidate){
  const exactDate=!!source.releaseDate && globalDate===source.releaseDate;
  const short=normalize(cleaned(source.verifiedTitle)).length<8;
  let method=null;
- if(indiaDate && (similarity>=.94 || similarity>=.92 && director && cast>=1))method='title-and-india-release';
+ if(reviewed?.tmdbId===candidate.id){if(!sameYear || !(exactDate || indiaDate) || !director || cast<2)return null;method='reviewed-title-alias-and-credits';}
+ else if(indiaDate && (similarity>=.94 || similarity>=.92 && director && cast>=1))method='title-and-india-release';
  else if(sameYear && exactDate && similarity>=.94)method='title-and-release';
  else if(sameYear && source.releaseDate && daysApart(globalDate,source.releaseDate)<=14 && similarity>=.92 && (director||cast>=2))method='title-release-and-credits';
  else if(sameYear && similarity>=.94 && director && cast>=2)method='title-year-director-and-cast';
@@ -55,10 +58,11 @@ export async function matchMovie(source,signal,fetcher=fetch){
  const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000);
  async function request(path,params={}){const url=new URL('https://api.themoviedb.org/3'+path);url.searchParams.set('api_key',key);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));const r=await fetcher(url,{signal:AbortSignal.any([deadline,AbortSignal.timeout(5000)])});if(!r.ok)throw new Error('TMDB match unavailable');return r.json();}
  const seen=new Set();const verified=[];
- const attempts=queries(source.verifiedTitle).map(query=>({query,year:source.releaseYear}));attempts.push({query:queries(source.verifiedTitle)[0]});
+ const reviewed=reviewedTitleAlias(source);
+ const attempts=[...(reviewed ? [reviewed.filmeeTitle] : []),...queries(source.verifiedTitle)].map(query=>({query,year:source.releaseYear}));attempts.push({query:queries(source.verifiedTitle)[0]});
  for(const params of attempts){
   const data=await request('/search/movie',params);
-  const candidates=(data.results||[]).filter(c=>!seen.has(c.id)&&Math.max(titleSimilarity(source.verifiedTitle,c.title),titleSimilarity(source.verifiedTitle,c.original_title))>=.88).sort((a,b)=>titleSimilarity(source.verifiedTitle,b.title)-titleSimilarity(source.verifiedTitle,a.title)).slice(0,3);
+  const candidates=(data.results||[]).filter(c=>!seen.has(c.id)&&(reviewed?.tmdbId===c.id || Math.max(titleSimilarity(source.verifiedTitle,c.title),titleSimilarity(source.verifiedTitle,c.original_title))>=.88)).sort((a,b)=>titleSimilarity(source.verifiedTitle,b.title)-titleSimilarity(source.verifiedTitle,a.title)).slice(0,3);
   for(const c of candidates){seen.add(c.id);let evidence=candidateEvidence(source,c);let record=c;
    // Release calendars, alternative titles and credits corroborate fuzzy names.
    if(!evidence || evidence.titleSimilarity<1){record=await request(`/movie/${c.id}`,{append_to_response:'release_dates,credits,alternative_titles'});evidence=candidateEvidence(source,record);}

@@ -1,3 +1,4 @@
+import {boxOfficePath} from '../utils/boxOfficeIds.js';
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -922,5 +923,5 @@ function LinkBoxOffice({navigate,movieId}:{navigate:ReturnType<typeof useNavigat
  const [sourceId,setSourceId]=useState<string|null>(null);
  useEffect(()=>{const c=new AbortController();setSourceId(null);fetch(`/api/box-office?tmdb=${encodeURIComponent(movieId)}`,{signal:c.signal}).then(r=>r.ok?r.json():null).then(d=>{if(!c.signal.aborted)setSourceId(d?.sourceId || null);}).catch(()=>{});return()=>c.abort();},[movieId]);
  if(!sourceId)return null;
- return <button onClick={()=>navigate(`/box-office/${sourceId}`)} className="mx-auto my-3 flex w-[calc(100%-2rem)] max-w-xl items-center gap-3 rounded-xl border border-border bg-card p-4 text-sm font-semibold text-foreground"><DollarSign size={20} className="text-primary"/>Box Office<span className="ml-auto text-primary">View collections →</span></button>;
+ return <button onClick={()=>navigate(boxOfficePath(sourceId))} className="mx-auto my-3 flex w-[calc(100%-2rem)] max-w-xl items-center gap-3 rounded-xl border border-border bg-card p-4 text-sm font-semibold text-foreground"><DollarSign size={20} className="text-primary"/>Box Office<span className="ml-auto text-primary">View collections →</span></button>;
 }
