@@ -177,7 +177,7 @@ export default function Login() {
         initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="auth-login-main relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-5 sm:pt-[min(40vw,20rem)] lg:min-h-[calc(100svh-3rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"
+        className="auth-login-main relative z-10 mx-auto grid w-full max-w-[92rem] items-start px-4 pb-2 pt-[clamp(10.5rem,52vw,13rem)] sm:px-8 sm:pb-5 sm:pt-[min(40vw,20rem)] lg:min-h-[calc(100svh-3rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,25rem)] lg:items-center lg:gap-12 lg:px-12 lg:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,calc(env(safe-area-inset-top)+4rem))] xl:gap-20 xl:px-20"
       >
         <div className="hidden self-end pb-3 lg:block" aria-hidden="true">
           <div className="h-px w-16 bg-gradient-to-r from-[#b8a4ff] to-transparent" />

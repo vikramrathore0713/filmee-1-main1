@@ -207,7 +207,7 @@
 @layer components {
   html.auth-document-canvas,
   body.auth-document-canvas {
-    background: #080d18 !important;
+    background: #0b0a0f !important;
     overscroll-behavior-y: none;
   }
 
@@ -221,7 +221,7 @@
     min-height: 100vh;
     min-height: 100svh;
     overflow-x: clip;
-    background: #080d18;
+    background: #0b0a0f;
   }
 
   .auth-shell--login {
@@ -251,7 +251,8 @@
   html.landing-document,
   body.landing-document {
     min-height: 100dvh;
-    background: #080d18;
+    background: #0b0a0f;
+    transition: none;
   }
 
   @media (min-width: 64rem) and (max-height: 43.75rem) {
@@ -289,6 +290,17 @@
       min-height: 0;
     }
 
+    /* Artwork, form and legal links keep their natural spacing in both browser
+     * and installed mode. Extra viewport height belongs to the canvas beneath
+     * them, rather than an auto margin above the sign-in form. */
+    body.auth-login-document .auth-shell--login {
+      flex: 0 0 auto;
+    }
+
+    .auth-shell--login .auth-login-main {
+      margin-top: 0;
+    }
+
     body.auth-document-canvas .public-entry-footer,
     body.auth-document-canvas footer[aria-labelledby="data-credits-heading"] {
       flex: 0 0 auto;
@@ -316,7 +328,7 @@
 
     body.auth-login-document .auth-login-main {
       padding-top: max(7rem, calc(env(safe-area-inset-top) + 4rem)) !important;
-      padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
+      padding-bottom: 0.25rem !important;
     }
 
     body.auth-login-document .auth-login-card {

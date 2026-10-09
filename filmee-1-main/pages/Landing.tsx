@@ -23,7 +23,16 @@ export default function LandingPage() {
   const reduceMotion = useReducedMotion();
   const shellRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const documentElements = [document.documentElement, document.body];
+    documentElements.forEach((element) => element.classList.add("landing-document"));
+
+    return () => {
+      documentElements.forEach((element) => element.classList.remove("landing-document"));
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     const shell = shellRef.current;
     const main = shell?.querySelector<HTMLElement>("[data-landing-main]");
     const rail = shell?.querySelector<HTMLElement>(".landing-poster-rail");
@@ -47,11 +56,13 @@ export default function LandingPage() {
         resetArtwork();
         return;
       }
-      // Allocate the measured remainder to artwork only. Measuring the current
-      // layout also handles real iOS fonts and resizing an already enlarged strip.
+      // Measure dimensions, never the footer's document position. During Back
+      // navigation this route is a fixed incoming layer while the outgoing auth
+      // page still occupies the document; its footer position includes that page.
+      // Intrinsic heights stay stable through the handoff and cached reactivation.
       const originalHeight = rail.getBoundingClientRect().height;
       const minimumHeight = Number.parseFloat(getComputedStyle(rail).minHeight) || originalHeight;
-      const contentHeight = footer.getBoundingClientRect().bottom + window.scrollY;
+      const contentHeight = shell.getBoundingClientRect().height + footer.getBoundingClientRect().height;
       const artworkHeight = Math.max(minimumHeight, originalHeight + viewportHeight - contentHeight);
       main.style.setProperty("--landing-artwork-height", `${artworkHeight}px`);
       main.setAttribute("data-artwork-fit", "true");
@@ -66,7 +77,9 @@ export default function LandingPage() {
     window.addEventListener("resize", schedule);
     window.visualViewport?.addEventListener("resize", schedule);
     void document.fonts.ready.then(schedule);
-    schedule();
+    // Activity restores cached public pages during Back navigation. Fit the
+    // posters before that first paint rather than showing their reset CSS size.
+    measure();
     return () => {
       disposed = true;
       window.cancelAnimationFrame(frame);
@@ -74,15 +87,6 @@ export default function LandingPage() {
       window.removeEventListener("resize", schedule);
       window.visualViewport?.removeEventListener("resize", schedule);
       resetArtwork();
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const documentElements = [document.documentElement, document.body];
-    documentElements.forEach((element) => element.classList.add("landing-document"));
-
-    return () => {
-      documentElements.forEach((element) => element.classList.remove("landing-document"));
     };
   }, []);
 
@@ -152,15 +156,15 @@ export default function LandingPage() {
       className="dark relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[#0b0a0f] text-[#f4efe5] selection:bg-[#b8a4ff]/30 selection:text-white"
     >
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(184,164,255,0.14)_0%,rgba(126,102,190,0.05)_38%,transparent_72%)] lg:hidden"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-[radial-gradient(ellipse_at_50%_100%,rgba(184,164,255,0.14)_0%,rgba(126,102,190,0.05)_38%,transparent_72%)] [mask-image:linear-gradient(to_bottom,black_60%,transparent)] lg:hidden"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_72%_40%,rgba(184,164,255,0.12)_0%,rgba(126,102,190,0.045)_34%,transparent_68%)] lg:block"
+        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_72%_40%,rgba(184,164,255,0.12)_0%,rgba(126,102,190,0.045)_34%,transparent_68%)] [mask-image:linear-gradient(to_bottom,black_60%,transparent)] lg:block"
         aria-hidden="true"
       />
 
-      <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] border-b border-white/[0.06] bg-[#0b0a0f]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
+      <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] bg-[#0b0a0f]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
         <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
           <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f4efe5] sm:text-base [@media(max-height:540px)]:text-[15px]" />
         </div>
@@ -246,13 +250,13 @@ export default function LandingPage() {
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  className="aspect-video w-full rounded-xl border border-white/[0.1] object-cover shadow-[0_16px_34px_rgba(0,0,0,0.34)]"
+                  className="aspect-video w-full rounded-xl border border-white/[0.1] object-cover"
                 />
               ))
             : Array.from({ length: 2 }, (_, index) => (
                 <span
                   key={`landscape-shelf-placeholder-${index}`}
-                  className="aspect-video w-full rounded-xl border border-white/[0.1] bg-gradient-to-br from-[#b9a4ff] via-[#6552ac] to-[#182338] shadow-[0_16px_34px_rgba(0,0,0,0.3)]"
+                  className="aspect-video w-full rounded-xl border border-white/[0.1] bg-gradient-to-br from-[#b9a4ff] via-[#6552ac] to-[#182338]"
                 />
               ))}
         </div>

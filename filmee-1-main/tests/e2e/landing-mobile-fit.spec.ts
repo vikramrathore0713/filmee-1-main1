@@ -171,3 +171,48 @@ test("standalone artwork fills the idle iOS canvas despite a stale browser-chrom
   await expect.poll(async () => (await measureLanding(page)).footerBottom).toBeCloseTo(852, 0);
   expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
 });
+
+test("standalone landing keeps its poster size after animated sign-in and signup round trips", async ({ page, browserName }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 393, height: 852 });
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
+  }
+  await openLanding(page, true);
+  const viewport = page.locator('[data-app-route-viewport]');
+  await expect(viewport).toHaveAttribute('data-transition', 'settled');
+  await expect.poll(async () => (await measureLanding(page)).footerBottom).toBeCloseTo(852, 0);
+  const initialHeight = await page.locator('.landing-poster-rail').evaluate(element => element.clientHeight);
+  const canvasColors = await page.evaluate(() => [
+    document.body, document.querySelector<HTMLElement>('[data-landing-shell]')!,
+    document.querySelector<HTMLElement>('.public-entry-footer')!,
+  ].map(element => getComputedStyle(element).backgroundColor));
+  expect(canvasColors).toEqual(['rgb(11, 10, 15)', 'rgb(11, 10, 15)', 'rgb(11, 10, 15)']);
+  await expect(page.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCSS('text-decoration-line', 'none');
+
+  for (const action of ['Sign in', 'Create account', 'Sign in']) {
+    await page.getByRole('button', { name: action, exact: true }).click();
+    await expect(page.getByRole('heading', { name: action === 'Sign in' ? 'Sign in to Filmee.' : 'Create your account.' })).toBeVisible();
+    await expect(viewport).toHaveAttribute('data-transition', 'settled');
+    const returningHeights = page.evaluate(async () => {
+      const heights: number[] = [];
+      const viewport = document.querySelector<HTMLElement>('[data-app-route-viewport]')!;
+      const landing = document.querySelector<HTMLElement>('[data-route-path="/"]')!;
+      while (viewport.dataset.activeRoute !== '/' || viewport.dataset.transition !== 'settled') {
+        if (!landing.hidden) heights.push(landing.querySelector<HTMLElement>('.landing-poster-rail')!.clientHeight);
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return heights;
+    });
+    await page.getByRole('button', { name: 'Back to landing page', exact: true }).click();
+    const heights = await returningHeights;
+    expect(heights.length).toBeGreaterThan(0);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(initialHeight - 1);
+    await expect(viewport).toHaveAttribute('data-transition', 'settled');
+    await expect(page.getByRole('heading', { name: 'Movies are better together.' })).toBeVisible();
+    await expect.poll(async () => (await measureLanding(page)).footerBottom).toBeCloseTo(852, 0);
+    expect(await page.locator('.landing-poster-rail').evaluate(element => element.clientHeight)).toBeCloseTo(initialHeight, 0);
+    expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
+  }
+});
