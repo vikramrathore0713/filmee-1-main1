@@ -104,7 +104,7 @@ test("home-indicator safe area stays below legal links without increasing the im
   test.skip(browserName !== "chromium", "CDP safe-area emulation requires Chromium; WebKit covers both document modes separately.");
   await page.setViewportSize({ width: 390, height: 844 });
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setSafeAreaInsets", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
   await openLanding(page, true);
   const metrics = await measureLanding(page);
   expect(metrics.safeAreaBelow).toBeCloseTo(34, 0);
