@@ -14,6 +14,7 @@ export function useCommentLikes(
     const scopeRef = useRef(activeScope);
     scopeRef.current = activeScope;
     const pending = useRef(new Set<string>());
+    const intents = useRef(new Map<string, { liked: boolean; acknowledged: boolean }>());
     useEffect(() => {
         setPendingIds(new Set());
         setError('');
@@ -30,6 +31,8 @@ export function useCommentLikes(
         haptic('lightImpact');
         const previouslyLiked = Boolean(comment.likedBy?.includes(userId));
         const desiredLiked = !previouslyLiked;
+        const intent = { liked: desiredLiked, acknowledged: false };
+        intents.current.set(key, intent);
         const applyMembership = (item: Comment, liked: boolean): Comment => {
             const others = (item.likedBy || []).filter(id => id !== userId);
             const likedBy = liked ? [...others, userId] : others;
@@ -38,7 +41,7 @@ export function useCommentLikes(
         setComments(items => items.map(item => item.id === comment.id ? applyMembership(item, desiredLiked) : item));
         try {
             const result = await mockDb.toggleCommentLike(comment.id, desiredLiked);
-            if (scopeRef.current === requestScope && result) {
+            if (scopeRef.current === requestScope && result && !intent.acknowledged) {
                 setComments(items => items.map(item => item.id === comment.id ? { ...item, ...result } : item));
             }
         } catch (failure) {
@@ -50,6 +53,7 @@ export function useCommentLikes(
             }
         } finally {
             pending.current.delete(key);
+            intents.current.delete(key);
             if (scopeRef.current === requestScope) setPendingIds(ids => {
                 const next = new Set(ids);
                 next.delete(comment.id);
@@ -57,5 +61,13 @@ export function useCommentLikes(
             });
         }
     };
-    return { toggle, pendingIds, error };
+    const mergeSnapshot = (items: Comment[]) => items.map(item => {
+        const intent = intents.current.get(`${activeScope}:${item.id}`);
+        if (!intent || !userId) return item;
+        if (Boolean(item.likedBy?.includes(userId)) === intent.liked) intent.acknowledged = true;
+        const others = (item.likedBy || []).filter(id => id !== userId);
+        const likedBy = intent.liked ? [...others, userId] : others;
+        return { ...item, likedBy, likes: likedBy.length };
+    });
+    return { toggle, pendingIds, error, mergeSnapshot };
 }

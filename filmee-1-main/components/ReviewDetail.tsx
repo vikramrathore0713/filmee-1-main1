@@ -1,3 +1,5 @@
+import { useCommentMutations } from '../hooks/useCommentMutations';
+import { useLiveConversation } from '../hooks/useLiveConversation';
 import { usePostLike } from '../hooks/usePostLike';
 import { showAppToast } from './NetworkProvider';
 import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
@@ -62,6 +64,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const reviewId = review ? getCanonicalReviewId(review) : '';
     const [comments, setComments] = useState<Comment[]>(() => getCachedReplies(reviewId) ?? []);
     const commentLikes = useCommentLikes(isOpen && review ? getCanonicalReviewId(review) : '', mockDb.currentUser?.id, setComments);
+    const commentMutations = useCommentMutations(`${isOpen ? reviewId : ''}:${mockDb.currentUser?.id || ''}`, setComments);
     const [loading, setLoading] = useState(Boolean(isOpen && review && !getCachedReplies(reviewId)));
     const [showRepliesSkeleton, setShowRepliesSkeleton] = useState(false);
     const [commentsError, setCommentsError] = useState(false);
@@ -90,6 +93,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const contentGenerationRef = useRef(0);
     const commentsRequestRef = useRef(0);
     const loadedReviewIdRef = useRef<string | null>(null);
+    const livePostIdRef = useRef<string | null>(null);
     useScrollDiagnosticState('ReviewDetail', () => ({ reviewId: localReview?.id, isOpen, presentation, loading, commentsError,
         comments: comments.length, isSpoilerRevealed, isShareOpen, isLikePending, isRepostPending,
         repliesExpanded: [...expandedThreadIds].join('|'), conversationOpen: Boolean(conversationTarget),
@@ -97,6 +101,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
 
     useEffect(() => {
         ++contentGenerationRef.current;
+        livePostIdRef.current = null;
         if (isOpen && review) {
             const reviewId = getCanonicalReviewId(review);
             if (loadedReviewIdRef.current !== reviewId) {
@@ -153,11 +158,11 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
 
     // Background refreshes update content without restarting replies, spoiler or composer state.
     useEffect(() => {
-        if (!review) return;
+        if (!review || livePostIdRef.current === reviewId) return;
         setLocalReview(previous => previous === review ? previous : previous && getCanonicalReviewId(previous) === reviewId ? {
             ...review,
             ...(repostPendingRef.current ? { reposts: previous.reposts, repostedBy: previous.repostedBy } : {}),
-            comments: getCachedReplies(reviewId)?.length ?? review.comments,
+            comments: previous.comments,
         } : review);
         if (!repostPendingRef.current) setIsRetweeted(Boolean(review.repostedBy?.includes(mockDb.currentUser?.id || '')));
     }, [review]);
@@ -171,9 +176,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     useEffect(() => {
         if (localReview) rememberReview(localReview);
     }, [localReview]);
-    useEffect(() => {
-        if (loadedReviewIdRef.current === reviewId && !loading && !commentsError) rememberReplies(reviewId, comments);
-    }, [comments, loading, commentsError, reviewId]);
 
     const loadAuthorReviewCount = async (username: string) => {
         if (!username) return;
@@ -186,6 +188,38 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         }
     };
 
+    const acceptComments = async (id: string, c: Comment[]) => {
+        const generation = contentGenerationRef.current;
+        const request = ++commentsRequestRef.current;
+        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
+        const next = commentMutations.mergeSnapshot(commentLikes.mergeSnapshot(c));
+        rememberReplies(id, c);
+        setComments(next);
+        setLocalReview(prev => prev && getCanonicalReviewId(prev) === id ? { ...prev, comments: next.length } : prev);
+        setLoading(false);
+        setCommentsError(false);
+        // Load review counts and verification badges in background (no loading spinner)
+        const counts: Record<string, number> = {};
+        const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
+        const uniqueUsernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
+        // Four workers bound metadata reads even on a large reply thread.
+        let cursor = 0;
+        await Promise.all(Array.from({ length: Math.min(4, uniqueUsernames.length) }, async () => {
+            while (cursor < uniqueUsernames.length && isCurrent()) {
+                const username = uniqueUsernames[cursor++];
+                try {
+                    const author = await loadReviewAuthor(username);
+                    if (!isCurrent()) return;
+                    counts[username] = author.reviewsCount;
+                    badges[username] = author.badge;
+                } catch { /* A missing badge must never hold back replies. */ }
+            }
+        }));
+        if (!isCurrent()) return;
+        setCommentReviewCounts(counts);
+        setCommentUserBadges(badges);
+    };
+
     const loadComments = async (id: string, force = false) => {
         const generation = contentGenerationRef.current;
         const request = ++commentsRequestRef.current;
@@ -194,43 +228,29 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         setCommentsError(false);
         try {
             const c = await loadReviewReplies(id, force);
-            if (!isCurrent()) return;
-            rememberReplies(id, c);
-            setComments(c);
-
-            // Update local review comment count to match actual comments
-            setLocalReview(prev => prev && getCanonicalReviewId(prev) === id ? { ...prev, comments: c.length } : prev);
-
-            // Show comments immediately, then load badges in background
-            setLoading(false);
-
-            // Load review counts and verification badges in background (no loading spinner)
-            const counts: Record<string, number> = {};
-            const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
-            const uniqueUsernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
-            // Four workers bound metadata reads even on a large reply thread.
-            let cursor = 0;
-            await Promise.all(Array.from({ length: Math.min(4, uniqueUsernames.length) }, async () => {
-                while (cursor < uniqueUsernames.length && isCurrent()) {
-                    const username = uniqueUsernames[cursor++];
-                    try {
-                        const author = await loadReviewAuthor(username);
-                        if (!isCurrent()) return;
-                        counts[username] = author.reviewsCount;
-                        badges[username] = author.badge;
-                    } catch { /* A missing badge must never hold back replies. */ }
-                }
-            }));
-            if (!isCurrent()) return;
-            setCommentReviewCounts(counts);
-            setCommentUserBadges(badges);
+            if (isCurrent()) await acceptComments(id, c);
         } catch (e) {
             if (!isCurrent()) return;
-            console.error("Failed to load comments", e);
+            console.error('Failed to load comments', e);
             setCommentsError(true);
             setLoading(false);
         }
     };
+
+    const retryLive = useLiveConversation(isOpen ? reviewId : '', 'review', mockDb.currentUser?.id,
+        c => { void acceptComments(reviewId, c); },
+        post => {
+            const next = post as Review;
+            livePostIdRef.current = reviewId;
+            setLocalReview(previous => previous && getCanonicalReviewId(previous) === reviewId ? {
+                ...next,
+                comments: previous.comments,
+                ...(repostPendingRef.current ? { reposts: previous.reposts, repostedBy: previous.repostedBy } : {}),
+            } : previous);
+            if (!repostPendingRef.current) setIsRetweeted(Boolean(next.repostedBy?.includes(mockDb.currentUser?.id || '')));
+        },
+        () => { setCommentsError(true); setLoading(false); },
+    );
 
     const requireSignedIn = () => {
         if (mockDb.currentUser) return true;
@@ -238,31 +258,16 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         return false;
     };
 
-    const handleEditComment = async (comment: Comment, newText: string) => {
-        if (newText === comment.text) return;
-        setComments((items) => items.map((item) => item.id === comment.id ? { ...item, text: newText } : item));
-        try {
-            await mockDb.updateComment(comment.id, newText);
-        } catch (error) {
-            setComments((items) => items.map((item) => item.id === comment.id ? comment : item));
-            throw error;
-        }
-    };
+    const handleEditComment = (comment: Comment, text: string) => commentMutations.edit(comment, text);
 
     const handleDeleteComment = async (comment: Comment) => {
         if (!localReview) return;
-        const previousComments = comments;
-        setComments((items) => items.filter((item) => item.id !== comment.id));
-        setLocalReview((item) => item ? { ...item, comments: Math.max(0, (item.comments || 0) - 1) } : item);
-        onCommentCountChange?.(getCanonicalReviewId(localReview), -1);
-        try {
-            await mockDb.deleteComment(comment.id, getCanonicalReviewId(localReview));
-        } catch (error) {
-            setComments(previousComments);
-            setLocalReview((item) => item ? { ...item, comments: (item.comments || 0) + 1 } : item);
-            onCommentCountChange?.(getCanonicalReviewId(localReview), 1);
-            throw error;
-        }
+        const id = getCanonicalReviewId(localReview);
+        await commentMutations.remove(comment, id, delta => {
+            setLocalReview(item => item && getCanonicalReviewId(item) === id
+                ? { ...item, comments: Math.max(0, (item.comments || 0) + delta) } : item);
+            onCommentCountChange?.(id, delta);
+        });
     };
 
     const handleLike = (e: React.MouseEvent) => {
@@ -640,13 +645,13 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                         </div>)}
                                     </div>}
                                 </div>
-                            ) : commentsError ? (
+                            ) : commentsError && comments.length === 0 ? (
                                 <div className="review-conversation-empty px-6 py-9 text-center" role="alert">
                                     <p className="text-sm font-extrabold text-foreground">Replies could not be loaded</p>
                                     <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
                                     <Button
                                         variant="ghost"
-                                        onClick={() => loadComments(canonicalReviewId, true)}
+                                        onClick={() => { retryLive(); void loadComments(canonicalReviewId, true); }}
                                         className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary"
                                     >
                                         <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -660,6 +665,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                 </div>
                             ) : (
                                 <>
+                                    {commentsError && <div role="alert" className="mb-3 px-4 text-sm text-destructive">Live replies could not be refreshed. <Button variant="ghost" onClick={retryLive}>Try again</Button></div>}
                                     {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
                                     <ConversationThreadList
                                         comments={comments}

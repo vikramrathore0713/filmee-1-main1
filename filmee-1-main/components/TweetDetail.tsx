@@ -1,3 +1,6 @@
+import { useCommentMutations } from '../hooks/useCommentMutations';
+import { useLiveConversation } from '../hooks/useLiveConversation';
+import { loadReviewAuthor } from '../utils/reviewDetailCache';
 import { usePostLike } from '../hooks/usePostLike';
 import React, { useState, useEffect } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
@@ -30,6 +33,7 @@ interface TweetDetailProps {
 export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
     const [comments, setComments] = useState<Comment[]>([]);
     const commentLikes = useCommentLikes(isOpen ? tweet?.id || '' : '', mockDb.currentUser?.id, setComments);
+    const commentMutations = useCommentMutations(`${isOpen ? tweet?.id || '' : ''}:${mockDb.currentUser?.id || ''}`, setComments);
     const [loading, setLoading] = useState(Boolean(isOpen && tweet));
     const [commentsError, setCommentsError] = useState(false);
     const [localTweet, setLocalTweet] = useState<Dialog | null>(tweet);
@@ -164,6 +168,35 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
+    const acceptComments = async (id: string, c: Comment[]) => {
+        const generation = contentGenerationRef.current;
+        const request = ++commentsRequestRef.current;
+        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
+        const next = commentMutations.mergeSnapshot(commentLikes.mergeSnapshot(c));
+        setComments(next);
+        setLocalTweet(previous => previous?.id === id ? { ...previous, comments: next.length } : previous);
+        setLoading(false);
+        setCommentsError(false);
+        const counts: Record<string, number> = {};
+        const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
+        const usernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
+        let cursor = 0;
+        await Promise.all(Array.from({ length: Math.min(4, usernames.length) }, async () => {
+            while (cursor < usernames.length && isCurrent()) {
+                const username = usernames[cursor++];
+                try {
+                    const author = await loadReviewAuthor(username);
+                    if (!isCurrent()) return;
+                    counts[username] = author.reviewsCount;
+                    badges[username] = author.badge;
+                } catch { /* Metadata never delays a conversation. */ }
+            }
+        }));
+        if (!isCurrent()) return;
+        setCommentReviewCounts(counts);
+        setCommentUserBadges(badges);
+    };
+
     const loadComments = async (id: string) => {
         const generation = contentGenerationRef.current;
         const request = ++commentsRequestRef.current;
@@ -172,66 +205,39 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
-            if (!isCurrent()) return;
-            setComments(c);
-
-            // Show comments immediately, then load badges in background
-            setLoading(false);
-
-            // Load review counts and verification badges in background (no loading spinner)
-            const counts: Record<string, number> = {};
-            const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
-            const uniqueUsernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
-            await Promise.all(
-                uniqueUsernames.map(async (username) => {
-                    try {
-                        const stats = await mockDb.getUserStats(username);
-                        if (!isCurrent()) return;
-                        counts[username] = stats.reviewsCount || 0;
-                        // Fetch user profile to get their verification badge
-                        const user = await mockDb.getUserByUsername(username);
-                        badges[username] = user?.verificationBadge || null;
-                    } catch (e) {
-                        console.error(`Failed to load stats for ${username}`, e);
-                    }
-                })
-            );
-            if (!isCurrent()) return;
-            setCommentReviewCounts(counts);
-            setCommentUserBadges(badges);
+            if (isCurrent()) await acceptComments(id, c);
         } catch (e) {
             if (!isCurrent()) return;
-            console.error("Failed to load comments", e);
+            console.error('Failed to load comments', e);
             setCommentsError(true);
             setLoading(false);
         }
     };
 
-    const handleEditComment = async (comment: Comment, newText: string) => {
-        if (newText === comment.text) return;
-        setComments((items) => items.map((item) => item.id === comment.id ? { ...item, text: newText } : item));
-        try {
-            await mockDb.updateComment(comment.id, newText);
-        } catch (error) {
-            setComments((items) => items.map((item) => item.id === comment.id ? comment : item));
-            throw error;
-        }
-    };
+    const retryLive = useLiveConversation(isOpen ? tweet?.id || '' : '', 'dialog', mockDb.currentUser?.id,
+        c => { void acceptComments(tweet!.id, c); },
+        post => {
+            const next = post as Dialog;
+            setLocalTweet(previous => previous?.id === next.id ? {
+                ...next,
+                comments: previous.comments,
+                ...(repostPendingRef.current ? { reposts: previous.reposts, repostedBy: previous.repostedBy } : {}),
+            } : previous);
+            if (!repostPendingRef.current) setIsRetweeted(Boolean(next.repostedBy?.includes(mockDb.currentUser?.id || '')));
+        },
+        () => { setCommentsError(true); setLoading(false); },
+    );
+
+    const handleEditComment = (comment: Comment, text: string) => commentMutations.edit(comment, text);
 
     const handleDeleteComment = async (comment: Comment) => {
         if (!localTweet) return;
-        const previousComments = comments;
-        setComments((items) => items.filter((item) => item.id !== comment.id));
-        setLocalTweet((item) => item ? { ...item, comments: Math.max(0, (item.comments || 0) - 1) } : item);
-        onCommentCountChange?.(localTweet.id, -1);
-        try {
-            await mockDb.deleteComment(comment.id, localTweet.id);
-        } catch (error) {
-            setComments(previousComments);
-            setLocalTweet((item) => item ? { ...item, comments: (item.comments || 0) + 1 } : item);
-            onCommentCountChange?.(localTweet.id, 1);
-            throw error;
-        }
+        const id = localTweet.id;
+        await commentMutations.remove(comment, id, delta => {
+            setLocalTweet(item => item && item.id === id
+                ? { ...item, comments: Math.max(0, (item.comments || 0) + delta) } : item);
+            onCommentCountChange?.(id, delta);
+        });
     };
 
     const handleLike = (e: React.MouseEvent) => {
@@ -459,11 +465,11 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                         </div>
                         {loading ? (
                             <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Loading replies" /></div>
-                        ) : commentsError ? (
+                        ) : commentsError && comments.length === 0 ? (
                             <div className="px-6 py-10 text-center" role="alert">
                                 <p className="font-extrabold text-foreground">Replies could not be loaded</p>
                                 <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
-                                <Button variant="ghost" onClick={() => loadComments(localTweet.id)} className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary">
+                                <Button variant="ghost" onClick={() => { retryLive(); void loadComments(localTweet.id); }} className="mt-3 min-h-11 gap-2 rounded-xl px-4 text-primary">
                                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                                     Try again
                                 </Button>
@@ -472,6 +478,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                             <div className="px-6 py-12 text-center"><p className="font-extrabold text-foreground">Start the conversation</p><p className="mt-1 text-sm text-muted-foreground">Be the first to share a thoughtful reply.</p></div>
                         ) : (
                             <>
+                                {commentsError && <div role="alert" className="mb-3 px-4 text-sm text-destructive">Live replies could not be refreshed. <Button variant="ghost" onClick={retryLive}>Try again</Button></div>}
                                 {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
                                 <ConversationThreadList
                                     comments={comments}

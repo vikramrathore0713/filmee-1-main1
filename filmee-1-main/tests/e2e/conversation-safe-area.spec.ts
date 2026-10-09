@@ -26,6 +26,8 @@ test.beforeEach(async ({ page, isMobile }) => {
             user: 'Reader', username: 'reader', userAvatar: '/filmee-mark.svg', text: 'Reply ' + (index + 1) + ': A scene worth discussing. '.repeat(6),
             createdAt: new Date(Date.parse('2026-10-03T00:00:00Z') + index * 60000).toISOString(), likes: 0, likedBy: []}));
         export const mockDb = {currentUser: account, getComments: async () => comments,
+            subscribeToComments: (_id, callback) => { callback(comments); return () => {}; },
+            subscribeToConversationPost: (_type, _id, callback) => { callback(null); return () => {}; },
             getUserStats: async () => ({reviewsCount: 0}), getUserByUsername: async () => account};
     ` }));
 });

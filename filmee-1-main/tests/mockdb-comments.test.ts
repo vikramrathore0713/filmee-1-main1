@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '../types';
-const firebase = vi.hoisted(() => ({ getDoc: vi.fn(), getDocs: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(), runTransaction: vi.fn() }));
+const firebase = vi.hoisted(() => ({ getDoc: vi.fn(), getDocFromServer: vi.fn(), getDocs: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(), runTransaction: vi.fn(), onSnapshot: vi.fn(() => vi.fn()) }));
 vi.mock('firebase/auth', () => ({
     createUserWithEmailAndPassword: vi.fn(), signInWithEmailAndPassword: vi.fn(), signOut: vi.fn(),
     onAuthStateChanged: vi.fn(() => vi.fn()), updateEmail: vi.fn(), sendPasswordResetEmail: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock('firebase/firestore', () => {
             ? { parts: [(parts[0] as { parts: unknown[] }).parts[0], (parts[0] as { parts: unknown[] }).parts[1], 'new-comment'], id: 'new-comment' }
             : { parts, id: String(parts.at(-1)) }, query: reference, where: reference, orderBy: reference,
         limit: reference, startAfter: reference, documentId: () => '__name__',
-        ...firebase, onSnapshot: vi.fn(() => vi.fn()), deleteDoc: vi.fn(),
+        ...firebase, deleteDoc: vi.fn(),
         getCountFromServer: vi.fn(), increment: (value: number) => ({ increment: value }),
     };
 });
@@ -220,12 +220,97 @@ describe('transactional post likes', () => {
         rootType = type;
         const update = vi.fn();
         firebase.runTransaction.mockImplementation(async (_db, operation) => {
-            await operation({ get: async () => snapshot('post', { ...post, likedBy: ['deleted', 'other'] }), update });
-            return operation({ get: async () => snapshot('post', { ...post, likedBy: ['other'] }), update });
+            await operation({ get: async () => snapshot('post', { ...post, likedBy: ['deleted', 'other'] }), update, set: vi.fn() });
+            return operation({ get: async () => snapshot('post', { ...post, likedBy: ['other'] }), update, set: vi.fn() });
         });
         if (type === 'dialogs') await mockDb.toggleDialogLike('post');
         else await mockDb.toggleReviewLike('post');
         expect(update).toHaveBeenLastCalledWith(expect.anything(), { likedBy: ['other', 'sender'], likes: 2 });
         expect(firebase.updateDoc).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('live conversation sources', () => {
+    it('streams a thread with a single equality query, canonical IDs and errors', () => {
+        const receive = vi.fn(); const fail = vi.fn(); const stop = vi.fn();
+        firebase.onSnapshot.mockReturnValueOnce(stop);
+        expect(mockDb.subscribeToComments('old-review', receive, fail)).toBe(stop);
+        const [source, next, error] = firebase.onSnapshot.mock.calls.at(-1)! as unknown as [{ parts: unknown[] }, (value: unknown) => void, typeof fail];
+        expect(source.parts[1]).toEqual({ parts: ['dialogId', '==', 'old-review'] });
+        next({ docs: [snapshot('canonical', { id: 'old-id', text: 'Reply' })] });
+        expect(receive).toHaveBeenCalledWith([expect.objectContaining({ id: 'canonical', text: 'Reply' })]);
+        error(new Error('Disconnected')); expect(fail).toHaveBeenCalledOnce();
+    });
+    it.each(['review', 'dialog'] as const)('streams canonical %s likes and handles post removal', type => {
+        const receive = vi.fn();
+        mockDb.subscribeToConversationPost(type, 'post', receive, vi.fn());
+        const [ref, next] = firebase.onSnapshot.mock.calls.at(-1)! as unknown as [{ parts: unknown[] }, (value: unknown) => void];
+        expect(ref.parts.slice(1)).toEqual([type === 'review' ? 'reviews' : 'dialogs', 'post']);
+        next(snapshot('post', { id: 'old-id', likes: 3 }));
+        expect(receive).toHaveBeenLastCalledWith({ id: 'post', likes: 3 });
+        next(snapshot('post', null)); expect(receive).toHaveBeenLastCalledWith(null);
+    });
+});
+
+describe('post like notification commits', () => {
+    it.each(['dialogs', 'reviews'])('commits the %s like and alert together using a captured sender', async type => {
+        rootType = type;
+        const transaction = { get: vi.fn(async (ref: { parts: unknown[] }) => snapshot(String(ref.parts[2]),
+            ref.parts[1] === 'users' ? { username: 'owner' } : { ...post, text: 'Post', movieTitle: 'Movie', likedBy: [] })),
+            update: vi.fn(), set: vi.fn() };
+        firebase.runTransaction.mockImplementation(async (_db, operation) => {
+            mockDb.currentUser = { id: 'other-session', username: 'other' } as User;
+            return operation(transaction);
+        });
+        const result = await (type === 'reviews' ? mockDb.toggleReviewLike('post') : mockDb.toggleDialogLike('post'));
+        expect(result).toEqual({ likes: 1, likedBy: ['sender'] });
+        expect(transaction.update).toHaveBeenCalledWith(expect.anything(), result);
+        expect(transaction.set).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ recipientId: 'post-owner',
+            senderId: 'sender', senderName: 'Sender', postId: 'post', contentType: type === 'reviews' ? 'review' : 'dialog' }));
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+        expect(Math.max(...transaction.get.mock.invocationCallOrder)).toBeLessThan(transaction.update.mock.invocationCallOrder[0]);
+    });
+    it('does not send an alert for an unlike, self-like, or unavailable legacy owner', async () => {
+        const set = vi.fn();
+        let data = { ...post, likedBy: ['sender'], movieTitle: 'Movie' };
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation({
+            get: async (ref: { parts: unknown[] }) => snapshot(String(ref.parts[2]), ref.parts[1] === 'users' ? null : data),
+            update: vi.fn(), set,
+        }));
+        await mockDb.toggleReviewLike('post'); expect(set).not.toHaveBeenCalled();
+        data = { ...data, userId: 'sender', likedBy: [] };
+        await mockDb.toggleReviewLike('post'); expect(set).not.toHaveBeenCalled();
+        data = { ...data, userId: 'gone-user', likedBy: [] };
+        await mockDb.toggleReviewLike('post'); expect(set).not.toHaveBeenCalled();
+    });
+    it('sends comment alerts without reading the post a second time', async () => {
+        await mockDb.addComment('post', 'Reply', 'parent');
+        await settleNotices(2);
+        expect(firebase.getDoc.mock.calls.filter(([ref]) => ['dialogs', 'reviews'].includes(ref.parts[1]))).toHaveLength(2);
+    });
+});
+
+
+describe('reaction retries preserve intent', () => {
+    it.each(['review', 'comment'])('keeps both users and one stable alert ID after a stale %s transaction', async type => {
+        let attempt = 0;
+        const set = vi.fn(); const update = vi.fn();
+        const base = { ...post, userId: 'post-owner', dialogId: 'post', likedBy: [], likes: 0, text: 'Comment', movieTitle: 'Movie' };
+        const latest = { ...base, likedBy: ['other'], likes: 1 };
+        const get = vi.fn(async (ref: { parts: unknown[] }) => snapshot(String(ref.parts[2]),
+            ref.parts[1] === 'users' ? { username: 'owner' } : ref.parts[1] === 'dialogs' ? null : attempt === 1 ? base : latest));
+        firebase.getDocFromServer.mockResolvedValue(snapshot('post', latest));
+        firebase.runTransaction.mockImplementation(async (_db, operation) => {
+            attempt++;
+            const result = await operation({ get, set, update });
+            if (attempt === 1) throw Object.assign(new Error('Stale reaction'), { code: 'permission-denied' });
+            return result;
+        });
+        const result = type === 'review' ? await mockDb.toggleReviewLike('post') : await mockDb.toggleCommentLike('comment', true);
+        expect(result).toEqual({ likedBy: ['other', 'sender'], likes: 2 });
+        expect(set).toHaveBeenCalledTimes(2);
+        expect(set.mock.calls[0][0]).toBe(set.mock.calls[1][0]);
+        expect(firebase.getDocFromServer).toHaveBeenCalledOnce();
     });
 });

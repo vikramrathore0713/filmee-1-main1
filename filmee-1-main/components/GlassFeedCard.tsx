@@ -75,7 +75,7 @@ interface GlassFeedCardProps {
         title: string;
         poster?: string;
     };
-    onLike?: () => void | Promise<void>;
+    onLike?: () => unknown | Promise<unknown>;
     onRetweet?: (shouldRepost: boolean) => void | Promise<void>;
     onComment?: () => void;
     onUserClick?: () => void;

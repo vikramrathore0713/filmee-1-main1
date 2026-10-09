@@ -14,6 +14,8 @@ const dbMocks = vi.hoisted(() => ({
         profileImageUrl: 'viewer.jpg',
     },
     getComments: vi.fn(),
+    subscribeToComments: vi.fn(() => vi.fn()),
+    subscribeToConversationPost: vi.fn(() => vi.fn()),
     getUserStats: vi.fn(),
     getUserByUsername: vi.fn(),
     toggleDialogLike: vi.fn(),
