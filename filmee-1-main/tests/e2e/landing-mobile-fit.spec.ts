@@ -159,3 +159,15 @@ test("standalone artwork follows screen resizing and orientation without retaini
     expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
   }
 });
+
+test("standalone artwork fills the idle iOS canvas despite a stale browser-chrome shortfall", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => {
+    if (window.visualViewport) Object.defineProperty(window.visualViewport, "height", {
+      configurable: true, get: () => window.innerHeight - 80,
+    });
+  });
+  await openLanding(page, true);
+  await expect.poll(async () => (await measureLanding(page)).footerBottom).toBeCloseTo(852, 0);
+  expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
+});

@@ -7,6 +7,7 @@ import { LandingPosterRail } from "../components/LandingPosterRail";
 import { Button } from "../components/ui";
 import { mockDb } from "../mockDb";
 import { isStandaloneDisplayMode } from "../utils/pwaLaunch";
+import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 import {
   getCurrentMovieShowcase,
   getInitialMovieShowcase,
@@ -37,7 +38,11 @@ export default function LandingPage() {
     };
     const measure = () => {
       frame = 0;
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      // Reuse the app's iOS idle-viewport normalization: Home Screen mode can
+      // temporarily report a visual viewport shortened by old browser chrome.
+      syncVisualViewportCssVariables();
+      const viewportPixels = document.documentElement.style.getPropertyValue("--visual-viewport-height");
+      const viewportHeight = viewportPixels.endsWith("px") ? Number.parseFloat(viewportPixels) : window.innerHeight;
       if (window.innerWidth >= 1024 || window.innerWidth > viewportHeight) {
         resetArtwork();
         return;
