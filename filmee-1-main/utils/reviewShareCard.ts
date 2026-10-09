@@ -120,6 +120,17 @@ export function getReviewShareArtworkSources(review: Review): Promise<ReviewShar
 }
 
 function resolveImageSource(source: string, options: ImageLoadOptions) {
+    // Legacy uploads are stored inline on profiles and review snapshots. They
+    // are valid canvas sources too; keep the same byte limit as fetched images.
+    if (/^data:/i.test(source)) {
+        const comma = source.indexOf(',');
+        if (comma < 0 || !/^data:image\/(?:jpeg|png|webp|gif|avif);base64$/i.test(source.slice(0, comma))
+            || source.length - comma - 1 > Math.ceil(MAX_SHARE_IMAGE_BYTES / 3) * 4
+            || !/^[A-Za-z0-9+/]+={0,2}$/.test(source.slice(comma + 1))) {
+            throw new Error('Unsupported image source.');
+        }
+        return source;
+    }
     // Older reviews may contain only the TMDB file path. Browser previews can
     // still render those paths in some contexts, but canvas export cannot.
     if (options.tmdbArtwork && /^\/[a-zA-Z0-9_-]+\.(?:avif|jpe?g|png|webp)$/i.test(source)) {

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical, Send, Smartphone, Sparkles, X } from 'lucide-react';
 import type { Review } from '../types';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
+import { resolveReviewShareAuthor } from '../services/reviewShareAuthor';
 import {
     createReviewShareImage,
     getAutomaticReviewShareFormat,
@@ -59,6 +60,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewError, setPreviewError] = useState(false);
     const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
+    const [preparedShare, setPreparedShare] = useState<{ source: Review; review: Review } | null>(null);
     const imageActionLockRef = useRef(false);
 
     useEffect(() => {
@@ -76,6 +78,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             ? { ...review, text: `${review.userDisplayName} marked this review as containing spoilers. Open it on FILMEE when you're ready.` }
             : review
     ), [isSpoilerRevealed, review]);
+    const preparedReview = preparedShare?.source === shareableReview ? preparedShare.review : null;
 
     useEffect(() => {
         if (!isOpen) {
@@ -83,29 +86,32 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             setErrorMessage('');
             setArtworkByFormat(null);
             setAutomaticFormat(null);
+            setPreparedShare(null);
             return;
         }
         let cancelled = false;
         void Promise.all([
             getReviewShareArtworkSources(shareableReview),
             getAutomaticReviewShareFormat(shareableReview),
-        ]).then(([artwork, selectedFormat]) => {
+            resolveReviewShareAuthor(shareableReview),
+        ]).then(([artwork, selectedFormat, resolvedReview]) => {
             if (cancelled) return;
             setArtworkByFormat(artwork);
             setAutomaticFormat(selectedFormat);
             setFormat(selectedFormat);
+            setPreparedShare({ source: shareableReview, review: resolvedReview });
         });
         return () => { cancelled = true; };
     }, [isOpen, shareableReview]);
 
     useEffect(() => {
-        if (!isOpen || !artworkByFormat) return undefined;
-        let cancelled = false;
-        let objectUrl = '';
         setPreviewUrl('');
         setPreviewError(false);
+        if (!isOpen || !artworkByFormat || !preparedReview) return undefined;
+        let cancelled = false;
+        let objectUrl = '';
         void createReviewShareImage({
-            review: shareableReview,
+            review: preparedReview,
             format,
             theme,
             url: canonicalUrl,
@@ -119,17 +125,17 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [artworkByFormat, canonicalUrl, format, isOpen, shareableReview, theme]);
+    }, [artworkByFormat, canonicalUrl, format, isOpen, preparedReview, theme]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
-        if (imageActionLockRef.current || status === 'working') return;
+        if (imageActionLockRef.current || status === 'working' || !preparedReview) return;
         imageActionLockRef.current = true;
         setStatus('working');
         setErrorMessage('');
         try {
             const artwork = artworkByFormat || await getReviewShareArtworkSources(shareableReview);
             const blob = await createReviewShareImage({
-                review: shareableReview,
+                review: preparedReview,
                 format,
                 theme: getReviewShareTheme(),
                 url: canonicalUrl,
@@ -219,11 +225,11 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
 
                 <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-3 pt-3 sm:px-5 sm:pb-4">
                     <div className="grid grid-cols-[1fr_auto] gap-2">
-                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat} className="min-h-12 gap-2 rounded-xl">
-                            {status === 'working' || !artworkByFormat ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-                            {status === 'working' || !artworkByFormat ? 'Preparing artwork' : 'Share image'}
+                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat || !preparedReview} className="min-h-12 gap-2 rounded-xl">
+                            {status === 'working' || !artworkByFormat || !preparedReview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+                            {status === 'working' || !artworkByFormat || !preparedReview ? 'Preparing artwork' : 'Share image'}
                         </Button>
-                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat} aria-label="Save review image" className="h-12 w-12 rounded-xl"><Download className="h-4 w-4" aria-hidden="true" /></Button>
+                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat || !preparedReview} aria-label="Save review image" className="h-12 w-12 rounded-xl"><Download className="h-4 w-4" aria-hidden="true" /></Button>
                     </div>
                     <button type="button" onClick={handleCopyLink} className="pressable mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold text-muted-foreground hover:bg-muted/55 hover:text-foreground">
                         {status === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
