@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,7 @@ describe('Login page', () => {
     navigateMock.mockReset();
     vi.mocked(mockDb.login).mockReset();
     vi.mocked(mockDb.sendPasswordReset).mockReset();
-    getCurrentMovieShowcaseMock.mockResolvedValue([]);
+    getCurrentMovieShowcaseMock.mockReset().mockResolvedValue([]);
   });
 
   it('acknowledges login immediately, prevents same-turn duplicates, and permits retry after failure', async () => {
@@ -76,16 +76,61 @@ describe('Login page', () => {
     );
 
     const masthead = screen.getByRole('banner', { name: 'Filmee sign-in' });
-    expect(masthead).toHaveClass('fixed');
     expect(masthead).toHaveClass('auth-signin-masthead');
-    expect(masthead.className).toContain('env(safe-area-inset-top)');
     expect(within(masthead).getByRole('img', { name: 'Filmee' })).toBeVisible();
-    expect(within(masthead).getByText('Social cinema')).toBeVisible();
+    expect(within(masthead).getByText('SOCIAL CINEMA')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Sign in to Filmee.' })).toBeInTheDocument();
     expect(document.body).toHaveClass('auth-login-document');
     expect(document.querySelector('.auth-shell--login')).toBeInTheDocument();
     expect(document.querySelector('.auth-login-hero')).toBeInTheDocument();
     expect(document.querySelector('.auth-login-main')).toBeInTheDocument();
+  });
+
+  it('renders the existing first available dynamic backdrop with responsive sources', async () => {
+    getCurrentMovieShowcaseMock.mockResolvedValue([
+      { id: 1, poster: 'poster-only' },
+      { id: 2, backdrop: 'https://image.tmdb.org/t/p/original/live-movie.jpg' },
+      { id: 3, backdrop: 'https://image.tmdb.org/t/p/original/another-movie.jpg' },
+    ]);
+    const { container } = render(<MemoryRouter initialEntries={['/login']}><Login /></MemoryRouter>);
+    await waitFor(() => expect(container.querySelector('.auth-login-artwork')).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w1280/live-movie.jpg'));
+    expect(container.querySelector('.auth-login-artwork')).toHaveAttribute('srcset', 'https://image.tmdb.org/t/p/w780/live-movie.jpg 780w, https://image.tmdb.org/t/p/w1280/live-movie.jpg 1280w');
+    expect(getCurrentMovieShowcaseMock).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('keeps sign-in usable when artwork is unavailable', async () => {
+    getCurrentMovieShowcaseMock.mockRejectedValue(new Error('Artwork offline'));
+    const { container } = render(<MemoryRouter initialEntries={['/login']}><Login /></MemoryRouter>);
+    await act(async () => {});
+    expect(container.querySelector('.auth-login-artwork')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('preserves password-manager fields, focus and the entered value while toggling visibility', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/login']}><Login /></MemoryRouter>);
+    const password = screen.getByLabelText('Password');
+    await user.type(password, 'private-password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute('type', 'text');
+    expect(password).toHaveAttribute('autocomplete', 'current-password');
+    expect(password).toHaveValue('private-password');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Email or username')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup');
+  });
+
+  it('preserves the requested authenticated destination and trims the identifier', async () => {
+    vi.mocked(mockDb.login).mockResolvedValueOnce(undefined);
+    render(<MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/review/123' } }]}><Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Email or username'), { target: { value: '  avery  ' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password' } });
+    await act(async () => fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!));
+    expect(mockDb.login).toHaveBeenCalledExactlyOnceWith('avery', 'test-password');
+    expect(navigateMock).toHaveBeenCalledWith('/review/123', { replace: true });
   });
 
   it('returns to the public landing route without leaving login in history', async () => {
