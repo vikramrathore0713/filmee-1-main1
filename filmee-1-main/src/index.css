@@ -251,7 +251,7 @@
   html.landing-document,
   body.landing-document {
     min-height: 100dvh;
-    background: #0b0a0f;
+    background: #080d18;
   }
 
   @media (min-width: 64rem) and (max-height: 43.75rem) {
