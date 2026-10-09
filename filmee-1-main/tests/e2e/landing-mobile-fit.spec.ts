@@ -9,11 +9,12 @@ async function openLanding(page: Page, standalone: boolean) {
     Object.defineProperty(navigator, "standalone", { configurable: true, value: installed });
     // Stable catalogue data; exercise the real page without external accounts or APIs.
     const artwork = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="%236552ac"/></svg>';
+    const backdrop = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="%234d4569"/></svg>';
     const cache = JSON.stringify({
       cachedAt: new Date().toISOString(),
       movies: Array.from({ length: 6 }, (_, index) => ({
         id: index + 1, title: `Layout film ${index + 1}`, poster: artwork,
-        backdrop: artwork, releaseDate: "2026-10-01", status: "recent",
+        backdrop, releaseDate: "2026-10-01", status: "recent",
       })),
     });
     localStorage.setItem("filmee:current-movie-showcase:v2:last-good:US", cache);
@@ -49,36 +50,58 @@ async function measureLanding(page: Page) {
       shellScrollHeight: shell.scrollHeight,
       documentWidth: document.documentElement.scrollWidth,
       viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      documentHeight: document.documentElement.scrollHeight,
+      footerBottom: footer.getBoundingClientRect().bottom,
     };
   });
 }
 
 for (const standalone of [false, true]) {
   for (const viewport of [
-    { width: 375, height: 667 },
-    { width: 375, height: 812 },
-    { width: 390, height: 844 },
-    { width: 430, height: 932 },
-    { width: 844, height: 390 },
-    { width: 1440, height: 900 },
+    { width: 320, height: 568, top: 20, bottom: 0 },
+    { width: 375, height: 667, top: 20, bottom: 0 },
+    { width: 375, height: 812, top: 50, bottom: 34 },
+    { width: 390, height: 844, top: 59, bottom: 34 },
+    { width: 393, height: 852, top: 59, bottom: 34 },
+    { width: 430, height: 932, top: 59, bottom: 34 },
+    { width: 568, height: 320, top: 0, bottom: 0 },
+    { width: 844, height: 390, top: 0, bottom: 21, left: 44, right: 44 },
+    { width: 1440, height: 900, top: 0, bottom: 0 },
   ]) {
-    test(`${standalone ? "standalone" : "browser"} footer follows content at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      await page.setViewportSize(viewport);
+    test(`${standalone ? "standalone" : "browser"} full landing fits one screen at ${viewport.width}x${viewport.height}`, async ({ page, browserName }) => {
+      // Chromium emulates the actual CSS env() insets. Headless WebKit has no
+      // iPhone hardware insets, so reserve their combined height from its canvas.
+      const reservedHeight = standalone && browserName === "webkit" ? viewport.top + viewport.bottom : 0;
+      await page.setViewportSize({ width: viewport.width, height: viewport.height - reservedHeight });
+      if (standalone && browserName === "chromium") {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {
+          top: viewport.top, bottom: viewport.bottom,
+          left: "left" in viewport ? viewport.left : 0,
+          right: "right" in viewport ? viewport.right : 0,
+        } });
+      }
       await openLanding(page, standalone);
       for (const height of [viewport.height, viewport.height + 120]) {
-        await page.setViewportSize({ ...viewport, height });
+        await page.setViewportSize({ width: viewport.width, height: height - reservedHeight });
         await expect.poll(async () => (await measureLanding(page)).gap).toBeGreaterThanOrEqual(24);
         const metrics = await measureLanding(page);
         const shelf = page.locator("[data-landing-secondary]");
-        if (await shelf.isVisible()) {
+        if (viewport.width < 1024) {
+          await expect(shelf).toBeVisible();
           const posters = shelf.locator("img");
           await expect(posters).toHaveCount(2);
           for (const poster of await posters.all()) {
             const box = await poster.boundingBox();
-            expect(box!.width / box!.height).toBeCloseTo(9 / 16, 2);
+            expect(box!.width / box!.height).toBeCloseTo(16 / 9, 2);
+            await expect.poll(() => poster.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1600);
           }
         }
         expect(metrics.gap).toBeLessThanOrEqual(32);
+        expect(metrics.documentHeight).toBeLessThanOrEqual(metrics.viewportHeight + 1);
+        expect(metrics.footerBottom).toBeLessThanOrEqual(metrics.viewportHeight + 1);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
         expect(metrics.controlGap).toBeGreaterThanOrEqual(24);
         expect(metrics.controlGap).toBeLessThanOrEqual(32);
         expect(metrics.footerTop - metrics.shellBottom).toBeCloseTo(0, 0);
@@ -88,7 +111,7 @@ for (const standalone of [false, true]) {
     });
   }
 
-  test(`${standalone ? "standalone" : "browser"} short screens scroll naturally to legal links`, async ({ page }) => {
+  test(`${standalone ? "standalone" : "browser"} extremely short windows retain accessible legal links`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 360 });
     await openLanding(page, standalone);
     await page.getByRole("button", { name: "Terms of Service", exact: true }).scrollIntoViewIfNeeded();
