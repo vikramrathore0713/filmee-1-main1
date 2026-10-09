@@ -170,7 +170,7 @@ const resetMemory = () => {
 };
 
 export const homeFeedStore = {
-    /** Load one account's last safe timeline before opening network listeners. */
+    /** Restore one account's safe timeline without overwriting newer live activity. */
     hydrate: async (userId: string): Promise<HomeFeedSnapshot | null> => {
         const navigation = homeFeedStore.getNavigationSnapshot(userId);
         if (navigation) return navigation;
@@ -183,6 +183,9 @@ export const homeFeedStore = {
         resetMemory();
 
         const record = await runTransaction<CachedFeedV1>('readonly', (store) => store.get(userId));
+        if (activeUserId !== userId) return null;
+        // Live listeners may have saved newer activity while IndexedDB opened.
+        if (cachedSavedAt && cachedSavedAt + CACHE_TTL_MS > Date.now()) return homeFeedStore.getFeed();
         if (!record || record.version !== CACHE_VERSION || record.expiresAt <= Date.now()) {
             if (record) void runTransaction('readwrite', (store) => store.delete(userId));
             return null;

@@ -1,6 +1,7 @@
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisibleRef } from '../components/RouteVisibility';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { subscribeWithFeedRecovery } from '../utils/feedSubscription';
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Trophy } from "lucide-react";
@@ -91,8 +92,10 @@ export default function Home() {
 
   // Initialize from cache if available
   const cachedNavigation = homeFeedStore.getNavigationSnapshot(user?.id);
-  const cachedData = cachedNavigation ?? homeFeedStore.getFeed();
-  const hasCachedData = homeFeedStore.hasCachedData();
+  const cacheMetadata = homeFeedStore.getCacheMetadata();
+  const cachedData = cachedNavigation ?? (cacheMetadata.userId === user?.id && (cacheMetadata.expiresAt ?? 0) > Date.now()
+    ? homeFeedStore.getFeed() : { feed: [], dialogs: [], reviews: [], savedAt: null });
+  const hasCachedData = cachedData.feed.length > 0;
 
   const [feed, setFeed] = useState<FeedItem[]>(cachedData.feed);
   const [visibleFeedCount, setVisibleFeedCount] = useState(cachedNavigation?.visibleFeedCount ?? FEED_BATCH_SIZE);
@@ -190,10 +193,11 @@ export default function Home() {
   const deletedDialogsRef = React.useRef(initialDeletedPosts.dialogs);
   const deletedReviewsRef = React.useRef(initialDeletedPosts.reviews);
   const deletionPromisesRef = React.useRef(new Map<string, Promise<void>>());
+  const receivedDialogsRef = React.useRef(false);
+  const receivedReviewsRef = React.useRef(false);
   const acceptedDialogsRef = React.useRef(false);
   const acceptedReviewsRef = React.useRef(false);
   const isNearTopRef = React.useRef(true);
-  const hydratedCacheRef = React.useRef(false);
   const lastRevalidationAtRef = React.useRef(0);
   const feedRequestGenerationRef = React.useRef(0);
   useEffect(() => {
@@ -263,14 +267,21 @@ export default function Home() {
 
   useEffect(() => {
     recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'start' });
-    const checkAuth = async () => {
-      const user = await mockDb.getMe();
-      recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'getMe resolved', userId: user?.id });
-      if (!user) navigate('/');
-      else {
+    if (!user) return;
+    let active = true;
+    const startFeed = async () => {
+        if (homeFeedStore.getCacheMetadata().userId !== user.id) {
+          setRealDialogs([]);
+          setRealReviews([]);
+          setFeed([]);
+          setCachedSavedAt(null);
+          setLoading(true);
+        }
         setCanPersistFeed(false);
         acceptedDialogsRef.current = false;
         acceptedReviewsRef.current = false;
+        receivedDialogsRef.current = false;
+        receivedReviewsRef.current = false;
         liveDialogsRef.current = [];
         liveReviewsRef.current = [];
         newestDialogCreatedAtRef.current = '';
@@ -286,12 +297,6 @@ export default function Home() {
         dialogsPagedRef.current = false;
         reviewsPagedRef.current = false;
         setNewPostCount(0);
-        const restored = await homeFeedStore.hydrate(user.id);
-        recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'cache hydrated', restored: Boolean(restored), cachedCount: restored?.feed.length });
-        homeFeedStore.setActiveUser(user.id);
-        const deletedPosts = homeFeedStore.getDeletedPostIds(user.id);
-        deletedDialogsRef.current = deletedPosts.dialogs;
-        deletedReviewsRef.current = deletedPosts.reviews;
         const navigation = homeFeedStore.getNavigationSnapshot(user.id);
         if (navigation) {
           pagedDialogsRef.current = reconcileRepostActivity(navigation.pagedDialogs, dialogRepostUpdatesRef.current, { userId: user.id, username: user.username });
@@ -304,36 +309,37 @@ export default function Home() {
           setHasMoreDialogs(navigation.hasMoreDialogs);
           setHasMoreReviews(navigation.hasMoreReviews);
         }
-        hydratedCacheRef.current = Boolean(restored);
+        // Session pagination must be restored before synchronous live callbacks.
+        // AuthenticatedRoute already resolved this account. Network listeners
+        // and trends need not wait for another profile check or IndexedDB.
+        setError(false);
+        setFeedUserId(user.id);
+        void loadData();
+        const restored = await homeFeedStore.hydrate(user.id);
+        if (!active) return;
+        recordScrollDiagnostic('HOME_AUTH_EFFECT', { stage: 'cache hydrated', restored: Boolean(restored), cachedCount: restored?.feed.length });
+        homeFeedStore.setActiveUser(user.id);
+        const deletedPosts = homeFeedStore.getDeletedPostIds(user.id);
+        deletedDialogsRef.current = deletedPosts.dialogs;
+        deletedReviewsRef.current = deletedPosts.reviews;
         if (restored) {
           const viewerIdentity = { userId: user.id, username: user.username };
           const restoredDialogs = reconcileRepostActivity(restored.dialogs, dialogRepostUpdatesRef.current, viewerIdentity);
           const restoredReviews = reconcileRepostActivity(restored.reviews, reviewRepostUpdatesRef.current, viewerIdentity);
-          setRealDialogs(restoredDialogs);
-          setRealReviews(restoredReviews);
-          setFeed(buildHomeFeed(restoredDialogs, restoredReviews, {
-            userId: user.id,
-            username: user.username,
-          }));
+          if (!receivedDialogsRef.current) setRealDialogs(restoredDialogs);
+          if (!receivedReviewsRef.current) setRealReviews(restoredReviews);
+          if (!receivedDialogsRef.current && !receivedReviewsRef.current) {
+            setFeed(buildHomeFeed(restoredDialogs, restoredReviews, { userId: user.id, username: user.username }));
+          }
           setCachedSavedAt(restored.savedAt);
-          setLoading(false);
-        } else {
-          // `homeFeedStore` keeps a tiny in-memory mirror for fast remounts. If
-          // this account has no valid record, clear the rendered mirror before
-          // opening listeners so a rapid account switch cannot flash another
-          // account's activity while the first network snapshot is pending.
-          setRealDialogs([]);
-          setRealReviews([]);
-          setFeed([]);
-          setCachedSavedAt(null);
-          setLoading(true);
+          if (restored.feed.length > 0) setLoading(false);
         }
-        setFeedUserId(user.id);
-        loadData();
-      }
     };
-    checkAuth();
-  }, []);
+    void startFeed().catch(error => {
+      if (active) console.warn('Saved activity could not be restored', error);
+    });
+    return () => { active = false; };
+  }, [user?.id]);
 
   // Scroll persistence: save scroll position on scroll events (not just unmount)
   // This is necessary because the scroll position gets reset before unmount cleanup runs
@@ -554,54 +560,39 @@ export default function Home() {
     if (!feedUserId) return;
     recordScrollDiagnostic('HOME_SUBSCRIBE', { feedRetryKey, feedUserId, viewerId: feedViewer.userId, username: feedViewer.username });
 
-    // Track if we've received the first real data from subscriptions
-    let hasReceivedDialogs = false;
-    let hasReceivedReviews = false;
     let dialogsSettled = false;
     let reviewsSettled = false;
-    let failedSources = 0;
+    let dialogsFailed = false;
+    let reviewsFailed = false;
     let active = true;
 
     const settleSource = (source: 'dialogs' | 'reviews', failed = false) => {
       if (!active) return;
-      recordScrollDiagnostic('HOME_QUERY_SETTLED', { source, failed, dialogsSettled, reviewsSettled, failedSources,
-        cachedDataAvailable: homeFeedStore.hasCachedData() });
-      if (!failed) {
-        setError(false);
-        if (hasReceivedDialogs && hasReceivedReviews) setCanPersistFeed(true);
-      }
-      if (source === 'dialogs') {
-        if (dialogsSettled) return;
-        dialogsSettled = true;
-      } else {
-        if (reviewsSettled) return;
-        reviewsSettled = true;
-      }
-
-      if (failed) failedSources += 1;
-
-      if (dialogsSettled && reviewsSettled) {
-        window.clearTimeout(initialSnapshotTimeout);
-        setLoading(false);
-        if (failedSources === 0 || (!hydratedCacheRef.current && failedSources < 2)) {
-          setCanPersistFeed(true);
-        }
-        // Keep any cached feed usable if the network is temporarily unavailable.
-        setError(failedSources === 2 && !homeFeedStore.hasCachedData());
+      if (source === 'dialogs') { dialogsSettled = true; dialogsFailed = failed; }
+      else { reviewsSettled = true; reviewsFailed = failed; }
+      const hasPosts = liveDialogsRef.current.length > 0 || liveReviewsRef.current.length > 0
+        || visibleDialogsRef.current.length > 0 || visibleReviewsRef.current.length > 0;
+      // Paint a useful source immediately. Empty-state decisions still wait for
+      // both sources, and a late success clears an earlier connection failure.
+      if (hasPosts || (dialogsSettled && reviewsSettled)) setLoading(false);
+      setError(!hasPosts && dialogsSettled && reviewsSettled && (dialogsFailed || reviewsFailed));
+      if (acceptedDialogsRef.current && acceptedReviewsRef.current && !dialogsFailed && !reviewsFailed) {
+        setCanPersistFeed(true);
       }
     };
 
-    const initialSnapshotTimeout = window.setTimeout(() => {
-      settleSource('dialogs', true);
-      settleSource('reviews', true);
-    }, 12_000);
+    type DialogSnapshot = { snapshot: Dialog[]; window?: import('../mockDb').LiveFeedWindow };
+    type ReviewSnapshot = { snapshot: Review[]; window?: import('../mockDb').LiveFeedWindow };
+    const unsub1 = subscribeWithFeedRecovery<DialogSnapshot>(
+      (next, fail) => mockDb.subscribeToDialogs((snapshot, window) => next({ snapshot, window }), fail),
+      ({ snapshot, window }) => {
 
-    const unsub1 = mockDb.subscribeToDialogs((snapshot, window) => {
       if (!active) return;
       recordScrollDiagnostic('HOME_SNAPSHOT', () => ({ source: 'dialogs', count: snapshot.length, ids: snapshot.map(post => post.id) }));
       const dialogs = reconcileRepostActivity(withoutDeletedHomePosts(snapshot, deletedDialogsRef.current), dialogRepostUpdatesRef.current, feedViewer);
       const firstNetworkSnapshot = !acceptedDialogsRef.current;
-      const missing = firstNetworkSnapshot ? [] : getConfirmedMissingHomePosts(liveDialogsRef.current, dialogs,
+      receivedDialogsRef.current = true;
+      const missing = firstNetworkSnapshot || window?.hydrating ? [] : getConfirmedMissingHomePosts(liveDialogsRef.current, dialogs,
         window?.cursor ?? snapshot.at(-1) ?? null, window?.hasMore ?? snapshot.length === 30);
       pagedDialogsRef.current = withoutMissingHomePosts(pagedDialogsRef.current, missing);
       pagedDialogsRef.current = withoutUnrepostedViewerCopies(pagedDialogsRef.current, dialogs, feedViewer);
@@ -612,9 +603,11 @@ export default function Home() {
       pendingDialogsRef.current = withoutUnrepostedViewerCopies(pendingDialogsRef.current, dialogs, feedViewer);
       newestDialogCreatedAtRef.current = snapshot.reduce((newest, post) => post.createdAt > newest ? post.createdAt : newest, newestDialogCreatedAtRef.current);
       liveDialogsRef.current = dialogs;
-      acceptedDialogsRef.current = true;
+      if (!window?.hydrating) acceptedDialogsRef.current = true;
 
-      if (firstNetworkSnapshot || isNearTopRef.current) {
+      if (window?.hydrating) {
+        setRealDialogs(current => mergeFeedSource(current, dialogs));
+      } else if (firstNetworkSnapshot || isNearTopRef.current) {
         setRealDialogs(mergeFeedSource(dialogs, pagedDialogsRef.current));
         if (isNearTopRef.current && (pendingDialogsRef.current.length > 0 || pendingReviewsRef.current.length > 0)) {
           revealLatestPosts(false);
@@ -632,16 +625,18 @@ export default function Home() {
         } : null);
         setHasMoreDialogs(window?.hasMore ?? snapshot.length === 30);
       }
-      hasReceivedDialogs = true;
       settleSource('dialogs');
-    }, () => settleSource('dialogs', true));
+    }, () => settleSource('dialogs', true), { isReady: value => !value.window?.hydrating });
 
-    const unsub2 = mockDb.subscribeToReviews((snapshot, window) => {
+    const unsub2 = subscribeWithFeedRecovery<ReviewSnapshot>(
+      (next, fail) => mockDb.subscribeToReviews((snapshot, window) => next({ snapshot, window }), fail),
+      ({ snapshot, window }) => {
       if (!active) return;
       recordScrollDiagnostic('HOME_SNAPSHOT', () => ({ source: 'reviews', count: snapshot.length, ids: snapshot.map(post => post.id) }));
       const reviews = reconcileRepostActivity(withoutDeletedHomePosts(snapshot, deletedReviewsRef.current), reviewRepostUpdatesRef.current, feedViewer);
       const firstNetworkSnapshot = !acceptedReviewsRef.current;
-      const missing = firstNetworkSnapshot ? [] : getConfirmedMissingHomePosts(liveReviewsRef.current, reviews,
+      receivedReviewsRef.current = true;
+      const missing = firstNetworkSnapshot || window?.hydrating ? [] : getConfirmedMissingHomePosts(liveReviewsRef.current, reviews,
         window?.cursor ?? snapshot.at(-1) ?? null, window?.hasMore ?? snapshot.length === 30);
       pagedReviewsRef.current = withoutMissingHomePosts(pagedReviewsRef.current, missing);
       pagedReviewsRef.current = withoutUnrepostedViewerCopies(pagedReviewsRef.current, reviews, feedViewer);
@@ -652,9 +647,11 @@ export default function Home() {
       pendingReviewsRef.current = withoutUnrepostedViewerCopies(pendingReviewsRef.current, reviews, feedViewer);
       newestReviewCreatedAtRef.current = snapshot.reduce((newest, post) => post.createdAt > newest ? post.createdAt : newest, newestReviewCreatedAtRef.current);
       liveReviewsRef.current = reviews;
-      acceptedReviewsRef.current = true;
+      if (!window?.hydrating) acceptedReviewsRef.current = true;
 
-      if (firstNetworkSnapshot || isNearTopRef.current) {
+      if (window?.hydrating) {
+        setRealReviews(current => mergeFeedSource(current, reviews));
+      } else if (firstNetworkSnapshot || isNearTopRef.current) {
         setRealReviews(mergeFeedSource(reviews, pagedReviewsRef.current));
         if (isNearTopRef.current && (pendingDialogsRef.current.length > 0 || pendingReviewsRef.current.length > 0)) {
           revealLatestPosts(false);
@@ -672,11 +669,10 @@ export default function Home() {
         } : null);
         setHasMoreReviews(window?.hasMore ?? snapshot.length === 30);
       }
-      hasReceivedReviews = true;
       settleSource('reviews');
-    }, () => settleSource('reviews', true));
+    }, () => settleSource('reviews', true), { isReady: value => !value.window?.hydrating });
 
-    return () => { recordScrollDiagnostic('HOME_UNSUBSCRIBE', { feedRetryKey, feedUserId }); active = false; window.clearTimeout(initialSnapshotTimeout); unsub1(); unsub2(); };
+    return () => { recordScrollDiagnostic('HOME_UNSUBSCRIBE', { feedRetryKey, feedUserId }); active = false; unsub1(); unsub2(); };
   }, [feedRetryKey, feedUserId, feedViewer]);
 
   useEffect(() => {

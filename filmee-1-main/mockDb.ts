@@ -73,6 +73,8 @@ export interface FeedPageCursor {
 export interface LiveFeedWindow {
     cursor: FeedPageCursor | null;
     hasMore: boolean;
+    /** Known originals can render while missing repost originals are resolved. */
+    hydrating?: boolean;
 }
 
 export interface PaginatedFeedResult {
@@ -247,11 +249,20 @@ function subscribeToHydratedFeed<T extends RepostablePost>(
     const unsubscribe = onSnapshot(feedQuery, snapshot => {
         const currentSequence = ++sequence;
         const posts = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
+        if (!active) return;
+        const window = { cursor: cursorFromPost(posts.at(-1)), hasMore: posts.length === HOME_REALTIME_LIMIT };
+        const originalIds = new Set(posts.filter(post => !post.isRetweet).map(post => post.id));
+        const needsHydration = posts.some(post => post.isRetweet && post.originalId && !originalIds.has(post.originalId));
+        const ready = hydrateRepostCopies(posts).filter(post => !post.isRetweet || !post.originalId || originalIds.has(post.originalId));
+        if (!needsHydration) {
+            callback(ready, window);
+            return;
+        }
+        // Never let a secondary original lookup hold back authoritative posts.
+        // Unverified reposts stay hidden so deleted originals cannot reappear.
+        if (ready.length > 0) callback(ready, { ...window, hydrating: true });
         void hydrateMissingRepostCopies(collectionName, posts).then(hydrated => {
-            if (active && currentSequence === sequence) callback(hydrated, {
-                cursor: cursorFromPost(posts.at(-1)),
-                hasMore: posts.length === HOME_REALTIME_LIMIT,
-            });
+            if (active && currentSequence === sequence) callback(hydrated, window);
         }).catch(error => {
             if (!active || currentSequence !== sequence) return;
             console.error(`Failed to resolve ${collectionName} feed:`, error);

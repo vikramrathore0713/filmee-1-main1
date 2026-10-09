@@ -126,6 +126,18 @@ describe("homeFeedStore account-scoped retention", () => {
     expect(homeFeedStore.getNavigationSnapshot("alice")).toBeNull();
   });
 
+  it("keeps newer live posts when an older IndexedDB read resolves late", async () => {
+    const { homeFeedStore } = await import("../utils/homeFeedStore");
+    homeFeedStore.setActiveUser("alice");
+    homeFeedStore.saveFeed([], content("old", 1, Date.now()) as never, []);
+    await flushIndexedDb();
+    homeFeedStore.setActiveUser(null);
+    const pending = homeFeedStore.hydrate("alice");
+    homeFeedStore.saveFeed([], content("fresh", 1, Date.now()) as never, []);
+    expect((await pending)?.dialogs[0].id).toBe("fresh-0");
+    expect(homeFeedStore.getFeed().dialogs[0].id).toBe("fresh-0");
+  });
+
   it("clears only the selected account record", async () => {
     const { homeFeedStore } = await import("../utils/homeFeedStore");
 
