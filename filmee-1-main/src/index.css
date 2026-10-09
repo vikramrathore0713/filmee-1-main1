@@ -979,3 +979,83 @@
     display: none;
   }
 }
+
+@layer components {
+  /* Narrow phones can wrap the description onto an extra line. Reduce only
+   * the film strip at these sizes, retaining poster proportions and text size. */
+  @media (max-width: 23.5rem) and (min-height: 43.751rem) and (max-height: 53.125rem) and (orientation: portrait) {
+    body.landing-document .landing-poster-rail {
+      height: 12.5rem !important;
+    }
+
+    body.landing-document .landing-poster-card {
+      width: min(37vw, 8rem) !important;
+    }
+  }
+
+  /* Use the existing compact type and artwork sizes on the smallest iPhones,
+   * leaving the two wide images, account actions and legal links visible. */
+  @media (max-width: 63.999rem) and (max-height: 38.75rem) and (orientation: portrait) {
+    body.landing-document [data-landing-main] {
+      gap: 0.25rem !important;
+      padding-top: 0.25rem !important;
+    }
+
+    body.landing-document .landing-poster-rail {
+      height: 8.75rem !important;
+    }
+
+    body.landing-document .landing-poster-card {
+      width: 5.5rem !important;
+    }
+
+    body.landing-document .landing-heading {
+      font-size: 2.1rem !important;
+    }
+
+    body.landing-document .landing-heading + p {
+      margin-top: 0.375rem !important;
+      font-size: 0.75rem !important;
+      line-height: 1rem !important;
+    }
+
+    body.landing-document .landing-heading + p + div {
+      margin-top: 0.5rem !important;
+    }
+  }
+
+  /* Landscape phones place the intro beside both image rows instead of
+   * stacking them beyond the screen. Everything remains in document flow. */
+  @media (max-width: 63.999rem) and (max-height: 33.75rem) and (orientation: landscape) {
+    body.landing-document [data-landing-main] {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      grid-template-areas: "posters intro" "secondary intro";
+      column-gap: 1rem !important;
+      padding-left: max(1rem, env(safe-area-inset-left)) !important;
+      padding-right: max(1rem, env(safe-area-inset-right)) !important;
+    }
+
+    body.landing-document [data-landing-shell] > header > div {
+      padding-left: max(1rem, env(safe-area-inset-left)) !important;
+      padding-right: max(1rem, env(safe-area-inset-right)) !important;
+    }
+
+    body.landing-document .landing-poster-rail {
+      grid-area: posters;
+      height: 7.5rem !important;
+    }
+
+    body.landing-document .landing-poster-card {
+      width: calc(14rem / 3) !important;
+    }
+
+    body.landing-document [data-landing-main] > section:not(.landing-poster-rail) {
+      grid-area: intro;
+    }
+
+    body.landing-document [data-landing-secondary] {
+      grid-area: secondary;
+    }
+  }
+
+}

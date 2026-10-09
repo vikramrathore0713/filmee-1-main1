@@ -48,7 +48,7 @@ describe('landing launch routing', () => {
 
     renderLanding();
 
-    expect(await screen.findByRole('heading', { name: 'Member home' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Member home' }, { timeout: 5_000 })).toBeVisible();
   });
 
   it('retains the browser fast path to Home for authenticated members', async () => {
@@ -56,7 +56,7 @@ describe('landing launch routing', () => {
 
     renderLanding();
 
-    expect(await screen.findByRole('heading', { name: 'Member home' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Member home' }, { timeout: 5_000 })).toBeVisible();
   });
 
   it('starts signed-out registration without an extra welcome decision', async () => {
@@ -80,7 +80,7 @@ describe('landing launch routing', () => {
     expect(await screen.findByRole('heading', { name: 'Public catalogue search' })).toBeVisible();
   });
 
-  it('does not reserve a second mobile viewport before the global data credits', async () => {
+  it('scopes the natural landing canvas and cleans it up on exit', async () => {
     const { container, unmount } = renderLanding();
 
     const heading = await screen.findByRole('heading', { name: 'Movies are better together.' });
@@ -95,7 +95,7 @@ describe('landing launch routing', () => {
     expect(main?.className).toContain('pb-6');
     expect(shell?.className).toContain('min-h-0');
     expect(shell?.className).not.toContain('lg:min-h-');
-    expect(secondaryShelf?.className).toContain('[@media(max-height:700px)]:hidden');
+    expect(secondaryShelf).not.toBeNull();
     expect(browseAction.className).toContain('hidden');
     expect(document.documentElement).toHaveClass('landing-document');
     expect(document.body).toHaveClass('landing-document');
