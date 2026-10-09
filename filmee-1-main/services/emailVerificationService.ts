@@ -12,6 +12,10 @@ export function verificationResendSeconds(uid: string, now = Date.now()): number
     return Math.max(0, Math.min(60, Math.ceil((sent + COOLDOWN - now) / 1000)));
 }
 
+export function verificationEmailIsSending(uid: string): boolean {
+    return sending.has(uid);
+}
+
 export function verificationEmailWasSent(uid: string): boolean {
     return Number(readLocalStorage(key(uid)) || 0) > 0;
 }

@@ -9,7 +9,7 @@ import { useAuth } from '../components/AuthProvider';
 import { mockDb } from '../mockDb';
 import { needsAccountAction } from '../utils/emailVerification';
 import { getUserFacingError } from '../utils/userFacingError';
-import { checkEmailVerification, sendVerificationEmail, verificationEmailWasSent, verificationResendSeconds } from '../services/emailVerificationService';
+import { checkEmailVerification, sendVerificationEmail, verificationEmailIsSending, verificationEmailWasSent, verificationResendSeconds } from '../services/emailVerificationService';
 
 export default function VerifyEmail() {
     const { user, loading } = useAuth();
@@ -18,11 +18,12 @@ export default function VerifyEmail() {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [seconds, setSeconds] = useState(0);
+    const [sending, setSending] = useState(false);
     const [sent, setSent] = useState(false);
     const [deleting, setDeleting] = useState(false);
     useEffect(() => {
         if (!user) return;
-        const tick = () => { setSeconds(verificationResendSeconds(user.id)); setSent(verificationEmailWasSent(user.id)); };
+        const tick = () => { setSeconds(verificationResendSeconds(user.id)); setSent(verificationEmailWasSent(user.id)); setSending(verificationEmailIsSending(user.id)); };
         tick();
         const timer = window.setInterval(tick, 1000);
         return () => window.clearInterval(timer);
@@ -53,7 +54,7 @@ export default function VerifyEmail() {
                 <Mail className="mb-5 h-7 w-7 text-[#b8a4ff]" aria-hidden="true" />
                 <h1 id="verify-email-heading" className="text-3xl font-semibold tracking-tight">{user?.accountDeletionPending ? 'Finish deleting your account.' : 'Verify your email.'}</h1>
                 {user?.accountDeletionPending ? <p className="mt-3 text-sm leading-6 text-slate-400">Your deletion started but did not finish. Confirm your password again to complete it. Data already removed cannot be restored.</p> : <>
-                <p className="mt-3 text-sm leading-6 text-slate-400">{sent ? 'We sent a verification link to' : 'Verify your email address to continue with Filmee.'}</p>
+                <p className="mt-3 text-sm leading-6 text-slate-400">{sending ? 'Your account is created. Sending a verification link to' : sent ? 'We sent a verification link to' : 'Verify your email address to continue with Filmee.'}</p>
                 <p className="mt-1 break-all text-sm font-semibold text-slate-200">{user?.email}</p>
                 <p className="mt-4 text-sm leading-6 text-slate-400">Open the link in your email, then return here. Check your spam folder if you don’t see it.</p>
                 {message && <p role="status" className="mt-4 text-sm text-slate-300">{message}</p>}
@@ -61,14 +62,14 @@ export default function VerifyEmail() {
                 <Button type="button" disabled={Boolean(busy) || loading} onClick={() => void act('check')} className="mt-6 min-h-11 w-full rounded-xl !bg-[#8d72c2] !text-white">
                     {busy === 'check' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />} I’ve verified my email
                 </Button>
-                <button type="button" disabled={Boolean(busy) || seconds > 0 || loading} onClick={() => void act('send')} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-sm text-[#b8a4ff] underline underline-offset-4 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">
-                    {busy === 'send' ? 'Sending…' : seconds > 0 ? `Resend in ${seconds}s` : sent ? 'Resend verification email' : 'Send verification email'}
+                <button type="button" disabled={Boolean(busy) || sending || seconds > 0 || loading} onClick={() => void act('send')} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-sm text-[#b8a4ff] underline underline-offset-4 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">
+                    {busy === 'send' || sending ? 'Sending…' : seconds > 0 ? `Resend in ${seconds}s` : sent ? 'Resend verification email' : 'Send verification email'}
                 </button>
                 </>}
                 <button type="button" disabled={Boolean(busy)} onClick={() => void act('logout')} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl border-t border-white/10 text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
                 <button type="button" disabled={Boolean(busy)} onClick={() => setDeleting(true)} className="mt-2 min-h-11 w-full rounded-xl text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">Delete account</button>
             </section>
-            {deleting && <AccountDeletionDialog onClose={() => setDeleting(false)} onDelete={password => mockDb.deleteAccount(password)} />}
+            {deleting && <AccountDeletionDialog onClose={() => setDeleting(false)} onDelete={(password, onProgress) => mockDb.deleteAccount(password, onProgress)} />}
         </main>
     </AuthShell>;
 }

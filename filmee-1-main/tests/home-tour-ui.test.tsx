@@ -6,6 +6,7 @@ const pwa = vi.hoisted(() => ({
     requestInstall: vi.fn(async () => undefined),
     showInstallHelp: vi.fn(),
     installed: false,
+    acknowledgeInstallHelp: vi.fn(),
 }));
 vi.mock('../components/PwaProvider', () => ({
     usePwa: () => ({
@@ -13,6 +14,7 @@ vi.mock('../components/PwaProvider', () => ({
         isStandalone: pwa.installed,
         requestInstall: pwa.requestInstall,
         showInstallHelp: pwa.showInstallHelp,
+        acknowledgeInstallHelp: pwa.acknowledgeInstallHelp,
     }),
 }));
 
@@ -37,6 +39,7 @@ describe('first-user home tutorial', () => {
         pwa.installed = false;
         pwa.requestInstall.mockClear();
         pwa.showInstallHelp.mockClear();
+        pwa.acknowledgeInstallHelp.mockClear();
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
             if (this.hidden) return DOMRect.fromRect({ width: 0, height: 0 });
             if (this.hasAttribute('data-home-tour-card')) return DOMRect.fromRect({ height: 270, width: 384 });
@@ -59,7 +62,7 @@ describe('first-user home tutorial', () => {
         expect(document.querySelector('[data-home-tour-pointer]')).toBeInTheDocument();
     });
 
-    it('explains the Box Office icon and opens the shared install panel directly', () => {
+    it('explains Box Office and ends with optional illustrated phone installation', () => {
         const onFinish = vi.fn();
         render(app(onFinish));
         for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -68,7 +71,16 @@ describe('first-user home tutorial', () => {
         expect(document.querySelector('[data-home-tour-spotlight="box-office"]')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Next' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-        expect(pwa.showInstallHelp).toHaveBeenCalledOnce();
+        expect(onFinish).not.toHaveBeenCalled();
+        expect(screen.getByText('6 of 6')).toBeVisible();
+        expect(screen.getByRole('heading', { name: 'Add Filmee to your home screen' })).toBeVisible();
+        expect(screen.getByRole('figure', { name: 'Installation preview' })).toBeVisible();
+        expect(screen.getByRole('list', { name: 'iPhone and iPad steps' })).toHaveTextContent('Add to Home Screen');
+        fireEvent.click(screen.getByRole('button', { name: 'Android', exact: true }));
+        expect(screen.getByRole('list', { name: 'Android steps' })).toHaveTextContent('Install app');
+        fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+        expect(pwa.acknowledgeInstallHelp).toHaveBeenCalledOnce();
+        expect(pwa.showInstallHelp).not.toHaveBeenCalled();
         expect(pwa.requestInstall).not.toHaveBeenCalled();
         expect(onFinish).toHaveBeenCalledOnce();
     });
@@ -78,6 +90,7 @@ describe('first-user home tutorial', () => {
         const onFinish = vi.fn();
         render(app(onFinish));
         for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+        expect(screen.getByRole('list', { name: 'iPhone and iPad steps' })).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Start exploring' }));
         expect(onFinish).toHaveBeenCalledOnce();
         expect(pwa.requestInstall).not.toHaveBeenCalled();

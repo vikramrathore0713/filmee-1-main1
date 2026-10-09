@@ -42,6 +42,18 @@ describe('signup request protection', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('This email is already registered');
         expect(screen.getByLabelText('Username')).toHaveValue('avery');
         expect(mockDb.register).toHaveBeenCalledTimes(1);
+        expect(mockDb.isUsernameTaken).not.toHaveBeenCalled();
+    });
+
+    it('keeps the profile editable when the authoritative signup lookup finds a newly taken username', async () => {
+        const form = signup();
+        await act(async () => fireEvent.submit(form));
+        fireEvent.change(screen.getByLabelText('Username'), { target: { name: 'username', value: 'avery' } });
+        vi.mocked(mockDb.register).mockRejectedValueOnce({ code: 'signup/username-taken' });
+        await act(async () => fireEvent.submit(screen.getByLabelText('Username').closest('form')!));
+        expect(screen.getByRole('alert')).toHaveTextContent('That username was just taken');
+        expect(screen.getByLabelText('Username')).toHaveValue('avery');
+        expect(mockDb.isUsernameTaken).not.toHaveBeenCalled();
     });
 
     it('registers once for same-turn repeated submits and keeps the profile editable after rejection', async () => {

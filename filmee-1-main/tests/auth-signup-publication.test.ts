@@ -174,6 +174,39 @@ describe('signup auth profile publication', () => {
     expect(mockDb.currentUser).toEqual(user);
   });
 
+  it('returns after saving the profile while slow Auth metadata and email requests run independently', async () => {
+    const account = { uid: 'slow-optional-requests', emailVerified: false };
+    firebaseMocks.createUserWithEmailAndPassword.mockImplementation(async () => {
+      firebaseMocks.auth.currentUser = account; return { user: account };
+    });
+    let finishDisplayName!: () => void;
+    let finishEmail!: () => void;
+    firebaseMocks.updateProfile.mockImplementationOnce(() => new Promise<void>(resolve => { finishDisplayName = resolve; }));
+    firebaseMocks.sendEmailVerification.mockImplementationOnce(() => new Promise<void>(resolve => { finishEmail = resolve; }));
+    const user = await mockDb.register({ email: 'new@example.com', password: 'password', username: 'newuser' });
+    expect(user.id).toBe(account.uid);
+    expect(firebaseMocks.setDoc).toHaveBeenCalledOnce();
+    expect(firebaseMocks.getDocs).toHaveBeenCalledOnce();
+    expect(firebaseMocks.updateProfile).toHaveBeenCalledOnce();
+    // Email delivery starts even while the display-name request is unresolved.
+    expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledOnce();
+    expect(mockDb.currentUser).toEqual(user);
+    finishDisplayName(); finishEmail();
+    await Promise.resolve(); await Promise.resolve();
+  });
+
+  it('does not publish signup success or send mail before the required profile write succeeds', async () => {
+    const account = { uid: 'failed-profile-write', emailVerified: false };
+    firebaseMocks.createUserWithEmailAndPassword.mockImplementation(async () => {
+      firebaseMocks.auth.currentUser = account; return { user: account };
+    });
+    firebaseMocks.setDoc.mockRejectedValueOnce(new Error('profile write unavailable'));
+    await expect(mockDb.register({ email: 'new@example.com', password: 'password', username: 'newuser' })).rejects.toThrow('profile write unavailable');
+    expect(mockDb.currentUser).toBeNull();
+    expect(firebaseMocks.sendEmailVerification).not.toHaveBeenCalled();
+    expect(firebaseMocks.updateProfile).not.toHaveBeenCalled();
+  });
+
   it('stores the same normalized email Firebase uses for the new profile rule', async () => {
     const account = { uid: 'normalized-email', emailVerified: false };
     firebaseMocks.createUserWithEmailAndPassword.mockImplementation(async () => {

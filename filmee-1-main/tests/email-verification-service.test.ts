@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/firebase', () => ({ auth: mocks.auth }));
 vi.mock('firebase/auth', () => ({ sendEmailVerification: mocks.send }));
 vi.mock('../services/authSessionService', () => ({ authSessionService: { getCurrentUser: mocks.getProfile, publishAuthenticatedProfile: mocks.publish } }));
-import { checkEmailVerification, sendVerificationEmail, verificationResendSeconds, verificationEmailWasSent } from '../services/emailVerificationService';
+import { checkEmailVerification, sendVerificationEmail, verificationResendSeconds, verificationEmailWasSent, verificationEmailIsSending } from '../services/emailVerificationService';
 import { withEmailVerification, needsEmailVerification } from '../utils/emailVerification';
 import type { User } from '../types';
 const profile = { id: 'new', username: 'member', requiresEmailVerification: true, emailVerified: true } as User;
@@ -32,6 +32,20 @@ describe('trusted email verification', () => {
         expect(mocks.send).toHaveBeenCalledTimes(1); expect(mocks.send).toHaveBeenCalledWith(mocks.account);
         expect(verificationEmailWasSent('new')).toBe(true); expect(verificationResendSeconds('new')).toBe(60);
         await expect(sendVerificationEmail()).rejects.toThrow('Please wait');
+    });
+    it('exposes initial delivery progress and clears it after failure so the screen can offer retry', async () => {
+        let reject!: (error: Error) => void;
+        mocks.send.mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }));
+        const task = sendVerificationEmail();
+        expect(verificationEmailIsSending('new')).toBe(true);
+        expect(verificationEmailIsSending('another-user')).toBe(false);
+        expect(sendVerificationEmail()).toBe(task);
+        reject(new Error('unavailable'));
+        await expect(task).rejects.toThrow('unavailable');
+        expect(verificationEmailIsSending('new')).toBe(false);
+        expect(verificationResendSeconds('new')).toBe(0);
+        await sendVerificationEmail();
+        expect(verificationEmailWasSent('new')).toBe(true);
     });
     it('permits recovery after an email delivery failure', async () => {
         mocks.send.mockRejectedValueOnce(new Error('unavailable'));

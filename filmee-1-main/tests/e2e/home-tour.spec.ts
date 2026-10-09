@@ -39,7 +39,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/home-review-share.html');
 });
 
-test('connects the Create and Box Office instructions and hands off to real install guidance', async ({ page }, testInfo) => {
+test('connects Create and Box Office then shows installation as the final tutorial step', async ({ page }, testInfo) => {
     const next = page.getByRole('button', { name: 'Next', exact: true });
     await expect(page.getByRole('heading', { name: 'Search films, series, and people' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(0);
@@ -67,11 +67,21 @@ test('connects the Create and Box Office instructions and hands off to real inst
     await expect(page.locator('[data-home-tour-spotlight="box-office"]')).toBeInViewport();
     await next.click();
     await next.click();
+    await expect(page.locator('[data-home-tour-step="install"]')).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: 'Add Filmee to your home screen' })).toBeVisible();
+    await expect(page.getByText('6 of 6')).toBeInViewport();
+    await expect(page.getByRole('figure', { name: 'Installation preview' })).toBeVisible();
+    const android = await page.evaluate(() => /Android/.test(navigator.userAgent));
+    await expect(page.getByRole('list', { name: android ? 'Android steps' : 'iPhone and iPad steps' })).toBeVisible();
+    await page.getByRole('button', { name: 'iPhone / iPad', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'iPhone and iPad steps' })).toContainText('Open as Web App');
+    await page.screenshot({ path: testInfo.outputPath('onboarding-install-iphone.png') });
+    await page.getByRole('button', { name: 'Android', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Android steps' })).toContainText('Install app');
+    await page.screenshot({ path: testInfo.outputPath('onboarding-install-android.png') });
+    await expect(page.getByRole('button', { name: 'Not now', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'Not now', exact: true }).click();
     await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(1);
-    await expect(page.getByRole('heading', { name: 'Add Filmee to your phone.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Got it', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Got it', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Install Filmee' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
@@ -119,4 +129,50 @@ test('keeps the icon-only Box Office beside search on a narrow phone and respect
     expect(await boxOffice.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
     await boxOffice.click();
     await expect(page).toHaveURL(/\/box-office$/);
+});
+
+
+test('keeps the final install guide scrollable and its optional dismissal visible on a short phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Not now', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'iPhone / iPad', exact: true }).click();
+    const last = page.getByRole('list', { name: 'iPhone and iPad steps' }).locator('li').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(last).toContainText('Open as Web App');
+    await expect(page.getByRole('button', { name: 'Not now', exact: true })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.getByRole('button', { name: 'Not now', exact: true }).click();
+    await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
+});
+
+
+test('keeps install instructions in the final tutorial step even when launched as an installed app', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+    await page.evaluate(() => localStorage.removeItem('home-tour-test-visit'));
+    await page.reload();
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Add Filmee to your home screen' })).toBeVisible();
+    await expect(page.getByRole('list', { name: /steps/ })).toBeVisible();
+    await expect(page.getByText(/You’re using the app already/)).toBeVisible();
+    await page.getByRole('button', { name: 'Start exploring', exact: true }).click();
+    await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
+});
+
+test('offers the native install action when the browser makes it available', async ({ page }) => {
+    await page.evaluate(() => {
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        Object.assign(event, {
+            prompt: async () => { (window as any).__installCalls = ((window as any).__installCalls || 0) + 1; },
+            userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+        });
+        window.dispatchEvent(event);
+    });
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Install Filmee', exact: true }).click();
+    expect(await page.evaluate(() => (window as any).__installCalls)).toBe(1);
+    await expect(page.getByText(/You’re using the app already/)).toBeVisible();
+    await page.getByRole('button', { name: 'Start exploring', exact: true }).click();
+    await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
 });

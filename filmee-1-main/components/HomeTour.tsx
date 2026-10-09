@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Compass, DollarSign, Search, Smartphone, Sparkles, X } from 'lucide-react';
 import { Button } from './ui';
 import { usePwa } from './PwaProvider';
+import { PwaInstallInstructions } from './PwaInstallInstructions';
 import { positionHomeTourCard, type HomeTourRect } from '../utils/homeTour';
 
 type TourStep = {
@@ -71,7 +72,9 @@ const readViewport = (): HomeTourRect => ({
 });
 
 export function HomeTour({ onFinish }: { onFinish: () => void }) {
-    const { installState, isStandalone, showInstallHelp } = usePwa();
+    const { installState, isStandalone, requestInstall, acknowledgeInstallHelp } = usePwa();
+    const [installError, setInstallError] = useState('');
+    const [installPending, setInstallPending] = useState(false);
     const [stepIndex, setStepIndex] = useState(0);
     const [anchorRect, setAnchorRect] = useState<HomeTourRect | null>(null);
     const [viewport, setViewport] = useState(readViewport);
@@ -80,6 +83,10 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
     const step = STEPS[stepIndex];
     const isLastStep = stepIndex === STEPS.length - 1;
     const isInstalled = isStandalone || installState === 'installed';
+    const finish = () => {
+        if (isLastStep) acknowledgeInstallHelp();
+        onFinish();
+    };
     const Icon = step.icon;
     const position = positionHomeTourCard(anchorRect, cardHeight, viewport, step.placement);
 
@@ -141,7 +148,10 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') onFinish();
+            if (event.key === 'Escape') {
+                if (isLastStep) acknowledgeInstallHelp();
+                onFinish();
+            }
             if (event.key !== 'Tab') return;
             const buttons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
             const first = buttons[0];
@@ -158,21 +168,21 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [onFinish]);
+    }, [onFinish, isLastStep, acknowledgeInstallHelp]);
 
     const goNext = () => {
         if (!isLastStep) {
-            // Hand off directly to the shared, full-size installation panel.
-            // Finishing first removes this tour's focus trap and spotlight.
-            if (stepIndex === STEPS.length - 2 && !isInstalled) {
-                onFinish();
-                showInstallHelp();
-                return;
-            }
             setStepIndex((current) => current + 1);
             return;
         }
-        onFinish();
+        finish();
+    };
+    const install = async () => {
+        if (installPending) return;
+        setInstallPending(true); setInstallError('');
+        try { await requestInstall(); }
+        catch { setInstallError('Use the steps below to add Filmee from your browser menu.'); }
+        finally { setInstallPending(false); }
     };
     const pointerOffset = anchorRect
         ? Math.max(20, Math.min(position.width - 28, anchorRect.left + anchorRect.width / 2 - position.left - 8))
@@ -188,30 +198,37 @@ export function HomeTour({ onFinish }: { onFinish: () => void }) {
                     aria-hidden="true"
                 />
             ) : <div className="absolute inset-0 bg-[#03060e]/75" aria-hidden="true" />}
-            <section ref={panelRef} className="fixed rounded-[1.35rem] border border-border bg-card text-foreground shadow-[0_24px_72px_rgba(0,0,0,0.48)] backdrop-blur-xl" style={{ top: position.top, left: position.left, width: position.width }} data-home-tour-card>
+            <section ref={panelRef} className="fixed flex flex-col rounded-[1.35rem] border border-border bg-card text-foreground shadow-[0_24px_72px_rgba(0,0,0,0.48)] backdrop-blur-xl" style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }} data-home-tour-card>
                 {anchorRect && position.placement !== 'center' && (
                     <span className={`absolute h-3.5 w-3.5 rotate-45 border-border bg-card ${position.placement === 'above' ? '-bottom-[7px] border-b border-r' : position.placement === 'below' ? '-top-[7px] border-l border-t' : '-left-[7px] border-b border-l'}`} style={position.placement === 'right' ? { top: Math.max(20, Math.min(cardHeight - 28, anchorRect.top + anchorRect.height / 2 - position.top - 8)) } : { left: pointerOffset }} data-home-tour-pointer aria-hidden="true" />
                 )}
-                <div className="overflow-y-auto overscroll-contain p-5" style={{ maxHeight: position.maxHeight }}>
+                <div className="min-h-0 overflow-y-auto overscroll-contain p-5">
                     <div className="flex items-start justify-between gap-4">
                         <div className="flex items-center gap-2 text-cyan-700 dark:text-cinema-cyan">
                             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span className="text-[10px] font-black uppercase tracking-[0.16em]">{step.eyebrow}</span>
                         </div>
-                        <button type="button" onClick={onFinish} className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground/80 hover:bg-muted hover:text-foreground" aria-label="Skip app tour">
+                        <button type="button" onClick={finish} className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground/80 hover:bg-muted hover:text-foreground" aria-label="Skip app tour">
                             <X className="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
-                    <h2 id="home-tour-title" tabIndex={-1} className="mt-3 text-xl font-extrabold tracking-[-0.035em] outline-none">{isLastStep && isInstalled ? 'Filmee is ready on your home screen' : step.title}</h2>
-                    <p id="home-tour-description" className="mt-2 text-sm leading-6 text-foreground/80">{isLastStep && isInstalled ? 'Open the Filmee icon whenever you want to catch up with your cinema club.' : step.description}</p>
-                    <div className="mt-5 flex items-center justify-between gap-3">
-                        <span className="text-xs font-bold text-muted-foreground">{stepIndex + 1} of {STEPS.length}</span>
-                        <div className="flex items-center gap-2">
-                            <button type="button" onClick={onFinish} className="h-10 rounded-xl px-3 text-xs font-extrabold text-foreground/80 hover:bg-muted hover:text-foreground">{isLastStep ? 'Later' : 'Skip'}</button>
-                            <Button type="button" onClick={goNext} className="h-10 rounded-xl px-4 text-xs font-extrabold">
-                                {isLastStep ? isInstalled ? 'Start exploring' : 'Add Filmee' : 'Next'} <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
-                            </Button>
-                        </div>
+                    <h2 id="home-tour-title" tabIndex={-1} className="mt-3 text-xl font-extrabold tracking-[-0.035em] outline-none">{step.title}</h2>
+                    <p id="home-tour-description" className="mt-2 text-sm leading-6 text-foreground/80">{step.description}</p>
+                    {isLastStep && <>
+                        {isInstalled && <p className="mt-2 text-xs leading-5 text-muted-foreground">You’re using the app already. Here’s how to add Filmee on another phone.</p>}
+                        <PwaInstallInstructions />
+                        <p className="mt-3 text-xs leading-5 text-muted-foreground">Your choice: install now or keep using Filmee in your browser. Find these steps anytime in Settings.</p>
+                        {installState === 'prompt-ready' && !isInstalled && <Button type="button" disabled={installPending} onClick={() => void install()} className="mt-3 min-h-11 w-full rounded-xl">{installPending ? 'Opening install…' : 'Install Filmee'}</Button>}
+                        {installError && <p role="alert" className="mt-2 text-xs text-muted-foreground">{installError}</p>}
+                    </>}
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-5">
+                    <span className="text-xs font-bold text-muted-foreground">{stepIndex + 1} of {STEPS.length}</span>
+                    <div className="flex items-center gap-2">
+                        <button type="button" onClick={finish} className="h-10 rounded-xl px-3 text-xs font-extrabold text-foreground/80 hover:bg-muted hover:text-foreground">{isLastStep ? 'Not now' : 'Skip'}</button>
+                        <Button type="button" onClick={goNext} className="h-10 rounded-xl px-4 text-xs font-extrabold">
+                            {isLastStep ? 'Start exploring' : 'Next'} <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
+                        </Button>
                     </div>
                 </div>
             </section>

@@ -18,10 +18,20 @@ describe('account deletion authorization', () => {
         expect(mocks.credential).toHaveBeenCalledWith('owner@example.com', 'password');
         expect(mocks.reauthenticate).toHaveBeenCalledWith(mocks.account, 'credential');
         expect(mocks.account.getIdToken).toHaveBeenCalledWith(true);
-        expect(mocks.cleanup).toHaveBeenCalledWith({}, 'owner', expect.any(Function));
+        expect(mocks.cleanup).toHaveBeenCalledWith({}, 'owner', expect.any(Function), expect.any(Function));
         expect(mocks.remove).toHaveBeenCalledWith(mocks.account);
         expect(mocks.reauthenticate.mock.invocationCallOrder[0]).toBeLessThan(mocks.cleanup.mock.invocationCallOrder[0]);
         expect(mocks.cleanup.mock.invocationCallOrder[0]).toBeLessThan(mocks.remove.mock.invocationCallOrder[0]);
+    });
+    it('reports progress for confirmation, cleanup and the final Auth removal', async () => {
+        const progress = vi.fn();
+        mocks.cleanup.mockImplementationOnce(async (_db, _uid, _assertCurrent, onProgress) => {
+            onProgress('Removing your lists and connections…');
+        });
+        await deleteOwnAccount('password', progress);
+        expect(progress.mock.calls.map(call => call[0])).toEqual([
+            'Confirming your password…', 'Removing your lists and connections…', 'Finishing account deletion…',
+        ]);
     });
     it('does not start cleanup with a wrong password or missing session', async () => {
         mocks.reauthenticate.mockRejectedValueOnce(new Error('wrong password'));

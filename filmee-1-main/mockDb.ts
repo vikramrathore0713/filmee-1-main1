@@ -392,7 +392,7 @@ class FirebaseStorage {
         if (data.username) {
             const q = query(collection(db, "users"), where("username", "==", data.username));
             const querySnapshot = await getDocs(q);
-            if (!querySnapshot.empty) throw new Error("Username taken");
+            if (!querySnapshot.empty) throw Object.assign(new Error("Username taken"), { code: "signup/username-taken" });
         }
 
         const email = data.email.trim().toLowerCase();
@@ -413,19 +413,16 @@ class FirebaseStorage {
         };
 
         await setDoc(doc(db, "users", uid), newUser);
+        // The Firestore profile above is required. These independent Auth requests
+        // must not keep the signup form busy or delay one another. The verification
+        // screen shows delivery progress and safely retries a failed send.
+        void updateProfile(userCredential.user, { displayName: newUser.displayName }).catch(() => {});
+        void sendVerificationEmail(userCredential.user).catch(() => {});
         const pendingProfile = withEmailVerification(newUser, userCredential.user);
         this.currentUser = pendingProfile;
         writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
         this.notifyListeners();
         authSessionService.publishAuthenticatedProfile(this.currentUser);
-        // Email failure must not ask the user to register a second account. The
-        // verification screen lets them retry safely with their existing session.
-        try {
-            await updateProfile(userCredential.user, { displayName: newUser.displayName });
-        } catch { /* The verification link works even without a display name. */ }
-        try {
-            await sendVerificationEmail(userCredential.user);
-        } catch { /* Recover on Verify Email; never grant access on send failure. */ }
         return pendingProfile;
     }
 
@@ -810,11 +807,11 @@ class FirebaseStorage {
         }
     }
 
-    async deleteAccount(password: string): Promise<void> {
+    async deleteAccount(password: string, onProgress?: (message: string) => void): Promise<void> {
         const userId = auth.currentUser?.uid;
         if (!userId) throw new Error("Not logged in");
         const { deleteOwnAccount } = await import('./services/accountDeletionService');
-        await deleteOwnAccount(password);
+        await deleteOwnAccount(password, onProgress);
         // Only clear local state after Firebase Auth confirms deletion.
         await this.logout();
     }

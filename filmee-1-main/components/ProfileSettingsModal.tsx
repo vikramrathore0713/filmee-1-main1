@@ -21,7 +21,7 @@ interface ProfileSettingsModalProps {
         instagramUrl: string,
         twitterUrl: string,
     ) => Promise<void>;
-    onDeleteAccount: (password: string) => Promise<void>;
+    onDeleteAccount: (password: string, onProgress: (message: string) => void) => Promise<void>;
 }
 
 type SocialPlatform = 'instagram' | 'twitter';
