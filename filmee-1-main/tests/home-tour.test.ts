@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_TOUR_INACTIVITY_MS, positionHomeTourCard, shouldShowHomeTour } from '../utils/homeTour';
+import { HOME_TOUR_INACTIVITY_MS, insetHomeTourViewport, positionHomeTourCard, shouldShowHomeTour } from '../utils/homeTour';
 
 describe('home tour eligibility', () => {
     const now = Date.UTC(2026, 8, 1);
@@ -49,5 +49,23 @@ describe('home tour positioning', () => {
         expect(position.maxHeight).toBe(300);
         expect(position.top).toBe(12);
         expect(position.top + position.maxHeight).toBe(create.top - 18);
+    });
+
+    it('centers a bounded installation guide between the iOS status bar and home indicator', () => {
+        const usable = insetHomeTourViewport(mobile, { top: 59, bottom: 34, left: 0, right: 0 });
+        const position = positionHomeTourCard(null, 1200, usable, 'below', Math.min(600, usable.height * 0.82));
+        expect(position.maxHeight).toBe(600);
+        expect(position.top).toBeGreaterThan(59 + 12);
+        expect(position.top + position.maxHeight).toBeLessThan(844 - 34 - 12);
+        expect(position.top + position.maxHeight / 2).toBe(usable.top + usable.height / 2);
+    });
+
+    it('reserves landscape side insets and follows a shifted visual viewport', () => {
+        const usable = insetHomeTourViewport({ top: 28, left: 0, width: 844, height: 330 }, { top: 0, bottom: 21, left: 59, right: 59 });
+        const position = positionHomeTourCard(null, 900, usable, 'below', usable.height * 0.82);
+        expect(position.left).toBeGreaterThanOrEqual(59 + 12);
+        expect(position.left + position.width).toBeLessThanOrEqual(844 - 59 - 12);
+        expect(position.top).toBeGreaterThan(28 + 12);
+        expect(position.top + position.maxHeight).toBeLessThan(28 + 330 - 21 - 12);
     });
 });

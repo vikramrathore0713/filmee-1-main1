@@ -96,6 +96,15 @@ describe('LiquidCarousel', () => {
         });
     });
 
+    it('tries each fallback once when the real slide and loop copy fail together', () => {
+        const { container } = renderCarousel([baseMovie, secondMovie]);
+        const copies = container.querySelectorAll('img[src="/first-poster.jpg"]');
+        expect(copies).toHaveLength(2);
+        act(() => copies.forEach(image => fireEvent.error(image)));
+        expect(container.querySelectorAll('img[src="/first-fallback.jpg"]')).toHaveLength(2);
+        expect(container.querySelector('.filmstrip-poster img[src="/first-backdrop.jpg"]')).not.toBeInTheDocument();
+    });
+
     it('renders a compact full-pill filmstrip while exposing only the active slide by role', () => {
         const { container } = renderCarousel([baseMovie, secondMovie]);
 
@@ -141,14 +150,14 @@ describe('LiquidCarousel', () => {
             const secondSlide = screen.getByRole('button', { name: 'Open Second Feature' });
             expect(within(secondSlide).getByText('2/2')).toBeInTheDocument();
 
-            fireEvent.mouseEnter(carousel);
+            fireEvent.pointerEnter(carousel, { pointerType: 'mouse' });
             expect(carousel).toHaveAttribute('data-autoplay', 'paused');
             expect(screen.getByLabelText('Movie 2 of 2')).toHaveAttribute('aria-live', 'polite');
 
             act(() => vi.advanceTimersByTime(3800));
             expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
 
-            fireEvent.mouseLeave(carousel);
+            fireEvent.pointerLeave(carousel, { pointerType: 'mouse' });
             expect(carousel).toHaveAttribute('data-autoplay', 'running');
 
             act(() => vi.advanceTimersByTime(3800));
@@ -226,6 +235,29 @@ describe('LiquidCarousel', () => {
         fireEvent.click(activeMovie);
         expect(onMovieClick).toHaveBeenCalledOnce();
         expect(onMovieClick).toHaveBeenCalledWith(secondMovie);
+    });
+
+    it('owns horizontal gestures and resumes autoplay after a touch is cancelled', () => {
+        renderCarousel([baseMovie, secondMovie]);
+        const carousel = screen.getByRole('region', { name: 'Trending movies' });
+        const film = screen.getByRole('button', { name: 'Open First Feature' });
+        expect(carousel).toHaveAttribute('data-navigation-swipe-ignore');
+        expect(film).toHaveStyle({ touchAction: 'pan-y pinch-zoom' });
+        fireEvent.pointerDown(film, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 180, clientY: 30 });
+        expect(carousel).toHaveAttribute('data-autoplay', 'paused');
+        fireEvent.pointerCancel(film, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 180, clientY: 30 });
+        expect(carousel).toHaveAttribute('data-autoplay', 'running');
+        expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
+    });
+
+    it('locks vertical gestures to page scrolling instead of changing films', () => {
+        renderCarousel([baseMovie, secondMovie]);
+        const film = screen.getByRole('button', { name: 'Open First Feature' });
+        fireEvent.pointerDown(film, { pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: 180, clientY: 30 });
+        fireEvent.pointerMove(film, { pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: 182, clientY: 70 });
+        // A diagonal finish does not steal a gesture already locked vertically.
+        fireEvent.pointerUp(film, { pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: 280, clientY: 75 });
+        expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
     });
 
     it('keeps loading and error states compact and retries after an error', () => {

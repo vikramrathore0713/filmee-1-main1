@@ -35,7 +35,9 @@ interface PointerGesture {
     pointerId: number;
     startX: number;
     startY: number;
+    startOffset: number;
     dragged: boolean;
+    axis: "pending" | "horizontal" | "vertical";
 }
 
 const DRAG_THRESHOLD = 8;
@@ -86,7 +88,10 @@ export function LiquidCarousel({
     onMovieClick,
 }: LiquidCarouselProps) {
     const navigate = useNavigate();
-    const [currentIndex, setCurrentIndex] = useState(0);
+    // The two hidden end slides let the reel wrap one frame at a time.
+    const [currentIndex, setCurrentIndex] = useState(1);
+    const [dragOffset, setDragOffset] = useState(0);
+    const [isResettingLoop, setIsResettingLoop] = useState(false);
     const [posterAttempts, setPosterAttempts] = useState<Record<string, number>>({});
     const [isHovered, setIsHovered] = useState(false);
     const [isMovieFocused, setIsMovieFocused] = useState(false);
@@ -95,16 +100,33 @@ export function LiquidCarousel({
     const [isInView, setIsInView] = useState(true);
     const prefersReducedMotion = useReducedMotion();
     const regionRef = useRef<HTMLDivElement | null>(null);
+    const trackRef = useRef<HTMLDivElement | null>(null);
     const gestureRef = useRef<PointerGesture | null>(null);
     const suppressClickRef = useRef(false);
     const suppressResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         setCurrentIndex((index) => {
-            if (movies.length === 0) return 0;
-            return Math.min(index, movies.length - 1);
+            return Math.max(1, Math.min(index, movies.length));
         });
     }, [movies.length]);
+
+    useEffect(() => {
+        if (!isResettingLoop) return;
+        const frame = requestAnimationFrame(() => setIsResettingLoop(false));
+        return () => cancelAnimationFrame(frame);
+    }, [isResettingLoop]);
+
+    const settleLoop = () => {
+        if (movies.length < 2 || (currentIndex !== 0 && currentIndex !== movies.length + 1)) return;
+        setIsResettingLoop(true);
+        setCurrentIndex(currentIndex === 0 ? movies.length : 1);
+    };
+
+    // Reduced motion has no transitionend event, but still supports manual wrapping.
+    useEffect(() => {
+        if (prefersReducedMotion) settleLoop();
+    }, [currentIndex, movies.length, prefersReducedMotion]);
 
     useEffect(() => () => {
         if (suppressResetTimerRef.current) clearTimeout(suppressResetTimerRef.current);
@@ -126,6 +148,13 @@ export function LiquidCarousel({
         return () => observer.disconnect();
     }, [error, isLoading, movies.length]);
 
+    useEffect(() => {
+        if (!isMovieFocused || isPointerEngaged) return;
+        const activeSlide = regionRef.current?.querySelector<HTMLButtonElement>('button[aria-hidden="false"]');
+        // Keyboard activation must follow the current film, including a loop rebase.
+        if (activeSlide && document.activeElement !== activeSlide) activeSlide.focus({ preventScroll: true });
+    }, [currentIndex, isMovieFocused, isPointerEngaged]);
+
     const isInteractionPaused = isHovered || isMovieFocused || isPointerEngaged;
     const isAutoplayRunning = movies.length > 1
         && !isLoading
@@ -139,19 +168,19 @@ export function LiquidCarousel({
         if (!isAutoplayRunning) return;
 
         const timer = window.setTimeout(() => {
-            setCurrentIndex((index) => (index + 1) % movies.length);
+            setCurrentIndex((index) => index >= movies.length + 1 ? 2 : index + 1);
         }, REEL_ADVANCE_MS);
         return () => window.clearTimeout(timer);
     }, [currentIndex, isAutoplayRunning, movies.length]);
 
     const handleNext = () => {
         if (movies.length < 2) return;
-        setCurrentIndex((index) => (index + 1) % movies.length);
+        setCurrentIndex((index) => index >= movies.length + 1 ? 2 : index + 1);
     };
 
     const handlePrevious = () => {
         if (movies.length < 2) return;
-        setCurrentIndex((index) => (index - 1 + movies.length) % movies.length);
+        setCurrentIndex((index) => index <= 0 ? movies.length - 1 : index - 1);
     };
 
     const markClickAsSuppressed = () => {
@@ -165,17 +194,35 @@ export function LiquidCarousel({
     const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
         if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
 
+        // A second swipe can interrupt the loop transition before transitionend.
+        // Rebase its duplicate to the matching real slide before following the finger.
+        const width = regionRef.current?.getBoundingClientRect().width || 320;
+        const physicalIndex = movies.length > 1 ? currentIndex : 0;
+        let startOffset = 0;
+        if (trackRef.current && typeof DOMMatrixReadOnly !== "undefined") {
+            // Freeze a running snap where it is, so touching it never shifts the
+            // card out from under the finger or cancels a legitimate artwork tap.
+            startOffset = new DOMMatrixReadOnly(getComputedStyle(trackRef.current).transform).m41 + physicalIndex * width;
+        }
+        settleLoop();
+        setDragOffset(startOffset);
+        // A touch must not acquire desktop hover/focus pauses after it ends.
+        if (event.pointerType !== "mouse") {
+            setIsHovered(false);
+            setIsMovieFocused(false);
+        }
         setIsPointerEngaged(true);
         suppressClickRef.current = false;
         gestureRef.current = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
+            startOffset,
             dragged: false,
+            axis: "pending",
         };
-        if (typeof event.currentTarget.setPointerCapture === "function") {
-            event.currentTarget.setPointerCapture(event.pointerId);
-        }
+        // Touch already has implicit capture; capture mouse drags outside the strip.
+        if (event.pointerType === "mouse") event.currentTarget.setPointerCapture?.(event.pointerId);
     };
 
     const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -184,8 +231,14 @@ export function LiquidCarousel({
 
         const deltaX = event.clientX - gesture.startX;
         const deltaY = event.clientY - gesture.startY;
-        if (Math.abs(deltaX) >= DRAG_THRESHOLD && Math.abs(deltaX) > Math.abs(deltaY)) {
+        if (gesture.axis === "pending" && Math.max(Math.abs(deltaX), Math.abs(deltaY)) >= DRAG_THRESHOLD) {
+            gesture.axis = Math.abs(deltaX) > Math.abs(deltaY) ? "horizontal" : "vertical";
+        }
+        if (gesture.axis === "horizontal") {
             gesture.dragged = true;
+            const width = regionRef.current?.getBoundingClientRect().width || 320;
+            // Keep a single swipe on the adjacent film, including at either loop edge.
+            if (movies.length > 1) setDragOffset(Math.max(-width, Math.min(width, gesture.startOffset + deltaX)));
         }
     };
 
@@ -198,7 +251,7 @@ export function LiquidCarousel({
 
         const deltaX = event.clientX - gesture.startX;
         const deltaY = event.clientY - gesture.startY;
-        const isHorizontalGesture = Math.abs(deltaX) > Math.abs(deltaY);
+        const isHorizontalGesture = gesture.axis !== "vertical" && Math.abs(deltaX) > Math.abs(deltaY);
         const dragged = gesture.dragged || (isHorizontalGesture && Math.abs(deltaX) >= DRAG_THRESHOLD);
 
         if (dragged) markClickAsSuppressed();
@@ -212,6 +265,7 @@ export function LiquidCarousel({
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
         gestureRef.current = null;
+        setDragOffset(0);
         setIsPointerEngaged(false);
     };
 
@@ -276,7 +330,9 @@ export function LiquidCarousel({
 
     // Effects run after render, so guard synchronously when refreshed results
     // contain fewer movies than the previous result set.
-    const activeIndex = Math.min(currentIndex, movies.length - 1);
+    const reelIndex = movies.length > 1 ? Math.min(currentIndex, movies.length + 1) : 0;
+    const activeIndex = movies.length > 1 ? ((reelIndex - 1) % movies.length + movies.length) % movies.length : 0;
+    const reelMovies = movies.length > 1 ? [movies[movies.length - 1], ...movies, movies[0]] : movies;
     const currentMovie = movies[activeIndex];
 
     const handleMovieClick = (event: React.MouseEvent<HTMLButtonElement>, movie: CarouselMovie) => {
@@ -296,11 +352,12 @@ export function LiquidCarousel({
             media_type: movie.media_type === 'tv' ? 'tv' : 'movie' });
     };
 
-    const handlePosterError = (movieKey: string) => {
-        setPosterAttempts((attempts) => ({
-            ...attempts,
-            [movieKey]: (attempts[movieKey] ?? 0) + 1,
-        }));
+    const handlePosterError = (movieKey: string, failedAttempt: number) => {
+        setPosterAttempts((attempts) => {
+            // Both loop copies can fail the same source in one render.
+            if ((attempts[movieKey] ?? 0) !== failedAttempt) return attempts;
+            return { ...attempts, [movieKey]: failedAttempt + 1 };
+        });
     };
 
     return (
@@ -311,16 +368,24 @@ export function LiquidCarousel({
             aria-roledescription="carousel"
             aria-label={showTrendingLabel ? "Trending movies" : "Movie carousel"}
             data-autoplay={isAutoplayRunning ? "running" : "paused"}
+            data-navigation-swipe-ignore
+            style={{ touchAction: "pan-y pinch-zoom" }}
             onKeyDown={handleKeyDown}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsHovered(true); }}
+            onPointerLeave={(event) => { if (event.pointerType === "mouse") setIsHovered(false); }}
         >
-            <motion.div
-                className="absolute inset-y-0 left-0 flex w-full"
-                animate={{ x: `-${activeIndex * 100}%` }}
-                transition={{ duration: prefersReducedMotion ? 0.01 : 0.38, ease: [0.22, 1, 0.36, 1] }}
+            <div
+                ref={trackRef}
+                className="filmstrip-track absolute inset-y-0 left-0 flex w-full"
+                style={{
+                    transform: `translateX(calc(-${reelIndex * 100}% + ${dragOffset}px))`,
+                    transition: isPointerEngaged || isResettingLoop || prefersReducedMotion
+                        ? "none" : "transform 380ms cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
+                onTransitionEnd={(event) => { if (event.target === event.currentTarget) settleLoop(); }}
             >
-                {movies.map((movie, index) => {
+                {reelMovies.map((movie, reelPosition) => {
+                    const index = movies.length > 1 ? (reelPosition - 1 + movies.length) % movies.length : 0;
                     const movieKey = String(movie.id);
                     const posterCandidates = Array.from(new Set(
                         [movie.poster, movie.image, movie.backdrop]
@@ -332,26 +397,29 @@ export function LiquidCarousel({
                     const releaseMeta = movie.isUpcoming ? compactDate : movie.year ? String(movie.year) : compactDate;
                     const score = movie.isUpcoming ? null : getMovieScore(movie.rating);
                     const filmeeReviewCount = Math.max(0, movie.filmeeReviewCount ?? 0);
-                    const isActive = index === activeIndex;
+                    const isActive = reelPosition === reelIndex;
+                    const isNeighbor = movies.length > 1 && Math.abs(reelPosition - reelIndex) === 1;
 
                     return (
                         <motion.button
-                            key={movieKey}
+                            key={`${movieKey}-${reelPosition}`}
                             type="button"
                             aria-label={`Open ${movie.title}`}
                             aria-hidden={!isActive}
                             tabIndex={isActive ? 0 : -1}
                             data-poster-pressable
+                            style={{ touchAction: "pan-y pinch-zoom", userSelect: "none" }}
                             className="filmstrip-slide pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
                             onClick={(event) => handleMovieClick(event, movie)}
                             onPointerDown={handlePointerDown}
                             onPointerMove={handlePointerMove}
                             onPointerUp={(event) => finishPointerGesture(event)}
                             onPointerCancel={(event) => finishPointerGesture(event, true)}
-                            onFocus={() => setIsMovieFocused(true)}
+                            onLostPointerCapture={(event) => finishPointerGesture(event, true)}
+                            onFocus={() => { if (!gestureRef.current) setIsMovieFocused(true); }}
                             onBlur={() => setIsMovieFocused(false)}
                         >
-                            {isActive && backdropSource && (
+                            {(isActive || (isPointerEngaged && isNeighbor)) && backdropSource && (
                                 <span className="filmstrip-backdrop" aria-hidden="true">
                                     <ImageWithFallback
                                         src={backdropSource}
@@ -377,7 +445,7 @@ export function LiquidCarousel({
                                             className="h-full w-full object-cover"
                                             loading={index < 2 ? "eager" : "lazy"}
                                             draggable={false}
-                                            onError={() => handlePosterError(movieKey)}
+                                            onError={() => handlePosterError(movieKey, posterAttempts[movieKey] ?? 0)}
                                         />
                                     ) : (
                                         <span className="grid h-full w-full place-items-center text-muted-foreground">
@@ -428,7 +496,7 @@ export function LiquidCarousel({
                         </motion.button>
                     );
                 })}
-            </motion.div>
+            </div>
 
             <span className="sr-only" aria-live={isAutoplayRunning ? "off" : "polite"} aria-label={`Movie ${activeIndex + 1} of ${movies.length}`}>
                 {currentMovie.title}, movie {activeIndex + 1} of {movies.length}
