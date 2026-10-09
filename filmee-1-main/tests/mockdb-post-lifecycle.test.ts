@@ -349,6 +349,34 @@ describe.each(['dialogs', 'reviews'] as const)('%s original/repost lifecycle', c
         stop();
     });
 
+    it('publishes ready originals before an unrelated repost lookup completes', async () => {
+        let resolveOriginal!: (value: ReturnType<typeof document>) => void;
+        firebase.getDoc.mockReturnValue(new Promise(resolve => { resolveOriginal = resolve; }));
+        const publish = vi.fn();
+        const stop = subscribe(publish);
+        const pendingCopy = { ...copy, originalId: 'older-original' };
+        next()(snapshot([original, pendingCopy]));
+        expect(publish.mock.calls[0][0]).toEqual([original]);
+        expect(publish.mock.calls[0][1]).toMatchObject({ hydrating: true, cursor: { id: 'copy', createdAt: copy.createdAt } });
+        resolveOriginal(document('older-original', { ...original, id: 'older-original' }));
+        await flush();
+        expect(publish.mock.calls.at(-1)![0]).toHaveLength(2);
+        expect(publish.mock.calls.at(-1)![0][1]).toMatchObject({ id:'copy', userId:'author', text:'Current content' });
+        expect(publish.mock.calls.at(-1)![1].hydrating).toBeUndefined();
+        stop();
+    });
+
+    it('does not suppress ready originals when a secondary lookup fails', async () => {
+        firebase.getDoc.mockRejectedValue(new Error('Unavailable'));
+        const publish = vi.fn(), fail = vi.fn();
+        const stop = collection === 'reviews' ? mockDb.subscribeToReviews(publish, fail) : mockDb.subscribeToDialogs(publish, fail);
+        next()(snapshot([original, { ...copy, originalId:'older-original' }]));
+        await flush();
+        expect(publish.mock.calls[0][0]).toEqual([original]);
+        expect(fail).toHaveBeenCalledOnce();
+        stop();
+    });
+
     it('uses an in-window original’s authoritative identity without another read', async () => {
         const publish = vi.fn();
         const stop = subscribe(publish);

@@ -8,7 +8,7 @@ import { PwaInstallInstructions, isAppleMobileBrowser } from './PwaInstallInstru
 import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
 import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
-import { hasUnsavedComposerWork } from '../utils/pwaUpdate';
+import { canApplyBrowserUpdate, hasBlockingUpdateWork } from '../utils/pwaUpdate';
 
 export { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 
@@ -205,7 +205,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [installState, showInstallHelp]);
 
     const reloadUpdate = useCallback(() => {
-        if (hasUnsavedComposerWork()) {
+        if (hasBlockingUpdateWork()) {
             setReloadBlocked(true);
             return;
         }
@@ -234,9 +234,45 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [needRefresh]);
 
     useEffect(() => {
+        if (!needRefresh || isStandalone) return;
+        let attempted = false;
+        let frame: number | null = null;
+        const applyWhenSafe = () => {
+            frame = null;
+            if (attempted || !navigator.onLine || document.visibilityState !== 'visible' || !canApplyBrowserUpdate()) return;
+            attempted = true;
+            emitPwaEvent('updated');
+            // Keep the manual prompt available if activation fails.
+            void updateServiceWorker(true).catch(error => console.warn('[PWA] Browser update could not activate', error));
+        };
+        const schedule = () => {
+            if (frame === null && !attempted) frame = requestAnimationFrame(applyWhenSafe);
+        };
+        const observer = new MutationObserver(schedule);
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+        document.addEventListener('input', schedule);
+        document.addEventListener('change', schedule);
+        document.addEventListener('focusout', schedule);
+        document.addEventListener('visibilitychange', schedule);
+        window.addEventListener('pageshow', schedule);
+        window.addEventListener('online', schedule);
+        schedule();
+        return () => {
+            if (frame !== null) cancelAnimationFrame(frame);
+            observer.disconnect();
+            document.removeEventListener('input', schedule);
+            document.removeEventListener('change', schedule);
+            document.removeEventListener('focusout', schedule);
+            document.removeEventListener('visibilitychange', schedule);
+            window.removeEventListener('pageshow', schedule);
+            window.removeEventListener('online', schedule);
+        };
+    }, [needRefresh, isStandalone, updateServiceWorker]);
+
+    useEffect(() => {
         if (!reloadBlocked) return;
         const timer = window.setInterval(() => {
-            if (!hasUnsavedComposerWork()) setReloadBlocked(false);
+            if (!hasBlockingUpdateWork()) setReloadBlocked(false);
         }, 750);
         return () => window.clearInterval(timer);
     }, [reloadBlocked]);
@@ -306,7 +342,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-extrabold text-foreground">Update ready</p>
                         <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                            {reloadBlocked ? 'Finish or close your draft before reloading.' : 'Reload for the newest Filmee experience.'}
+                            {reloadBlocked ? 'Finish your current work before reloading.' : 'Reload for the newest Filmee experience.'}
                         </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
