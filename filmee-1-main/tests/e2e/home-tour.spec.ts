@@ -176,3 +176,72 @@ test('offers the native install action when the browser makes it available', asy
     await page.getByRole('button', { name: 'Start exploring', exact: true }).click();
     await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
 });
+
+for (const phone of [
+    { name: 'notched portrait PWA', width: 393, height: 852, insets: { top: 59, bottom: 34, left: 0, right: 0 }, fontSize: 16 },
+    { name: 'short phone with larger text', width: 360, height: 640, insets: { top: 59, bottom: 34, left: 0, right: 0 }, fontSize: 20 },
+    { name: 'notched landscape PWA', width: 852, height: 393, insets: { top: 0, bottom: 21, left: 59, right: 59 }, fontSize: 16 },
+]) {
+    test(`bounds the install tutorial and keeps dismissal fixed on ${phone.name}`, async ({ page, browserName }, testInfo) => {
+        test.skip(browserName !== 'chromium', 'Actual CSS safe-area emulation requires CDP.');
+        await page.setViewportSize({ width: phone.width, height: phone.height });
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: phone.insets });
+        await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+        await page.evaluate(() => localStorage.removeItem('home-tour-test-visit'));
+        await page.reload();
+        await page.addStyleTag({ content: `:root { font-size: ${phone.fontSize}px; }` });
+        for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+        const card = page.locator('[data-home-tour-card]');
+        const close = page.getByRole('button', { name: 'Skip app tour', exact: true });
+        const later = page.getByRole('button', { name: 'Not now', exact: true });
+        const start = page.getByRole('button', { name: 'Start exploring', exact: true });
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await expect(later).toBeInViewport({ ratio: 1 });
+        await expect(start).toBeInViewport({ ratio: 1 });
+        const bounds = (await card.boundingBox())!;
+        expect(bounds.y).toBeGreaterThan(phone.insets.top + 12);
+        expect(bounds.y + bounds.height).toBeLessThan(phone.height - phone.insets.bottom - 12);
+        expect(bounds.x).toBeGreaterThanOrEqual(phone.insets.left + 12);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(phone.width - phone.insets.right - 12);
+        expect(bounds.height).toBeLessThanOrEqual(600.5);
+        await page.screenshot({ path: testInfo.outputPath('install-safe-area-start.png') });
+        const closeBefore = (await close.boundingBox())!;
+        const laterBefore = (await later.boundingBox())!;
+        const content = page.locator('[data-home-tour-content]');
+        expect(await content.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+        const last = page.getByRole('list', { name: /steps/ }).locator('li').last();
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        expect((await close.boundingBox())!.y).toBeCloseTo(closeBefore.y, 0);
+        expect((await later.boundingBox())!.y).toBeCloseTo(laterBefore.y, 0);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await expect(start).toBeInViewport({ ratio: 1 });
+        expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath('install-safe-area-scrolled.png') });
+        await close.click();
+        await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
+    });
+}
+
+test('repositions the install guide when the visible viewport shrinks and shifts', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.evaluate(() => {
+        Object.defineProperties(window.visualViewport!, {
+            height: { configurable: true, value: 430 },
+            offsetTop: { configurable: true, value: 30 },
+        });
+        window.visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    await expect.poll(async () => {
+        const bounds = (await page.locator('[data-home-tour-card]').boundingBox())!;
+        return bounds.y >= 42 && bounds.y + bounds.height <= 448;
+    }).toBe(true);
+    const close = (await page.getByRole('button', { name: 'Skip app tour', exact: true }).boundingBox())!;
+    const later = (await page.getByRole('button', { name: 'Not now', exact: true }).boundingBox())!;
+    expect(close.y).toBeGreaterThan(30);
+    expect(later.y + later.height).toBeLessThan(460);
+    await page.getByRole('button', { name: 'Not now', exact: true }).click();
+    await expect(page.locator('[data-home-tour-step]')).toHaveCount(0);
+});

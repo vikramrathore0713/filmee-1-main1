@@ -10,6 +10,17 @@ export function shouldShowHomeTour(lastHomeOpenedAt?: string, now = Date.now()) 
 
 export type HomeTourRect = { top: number; left: number; width: number; height: number };
 export type HomeTourPlacement = 'above' | 'below' | 'right' | 'center';
+export type HomeTourInsets = { top: number; right: number; bottom: number; left: number };
+
+/** Reserve the notch/status bar and home indicator, including standalone iOS. */
+export function insetHomeTourViewport(viewport: HomeTourRect, insets: HomeTourInsets): HomeTourRect {
+    return {
+        top: viewport.top + insets.top,
+        left: viewport.left + insets.left,
+        width: Math.max(0, viewport.width - insets.left - insets.right),
+        height: Math.max(0, viewport.height - insets.top - insets.bottom),
+    };
+}
 
 /** Keep a tour card beside its target, including bottom navigation and the desktop rail. */
 export function positionHomeTourCard(
@@ -17,6 +28,7 @@ export function positionHomeTourCard(
     cardHeight: number,
     viewport: HomeTourRect,
     preferred: 'above' | 'below',
+    centeredMaxHeight = Number.POSITIVE_INFINITY,
 ) {
     const margin = 12;
     const gap = 18;
@@ -28,11 +40,12 @@ export function positionHomeTourCard(
     const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
     if (!anchor) {
-        const maxHeight = viewport.height - margin * 2;
+        const maxHeight = Math.max(0, Math.min(viewport.height - margin * 2, centeredMaxHeight));
+        const height = Math.min(cardHeight, maxHeight);
         return {
             placement: 'center' as HomeTourPlacement,
             left: viewport.left + (viewport.width - width) / 2,
-            top: minTop + Math.max(0, (maxHeight - cardHeight) / 2),
+            top: viewport.top + (viewport.height - height) / 2,
             width,
             maxHeight,
         };

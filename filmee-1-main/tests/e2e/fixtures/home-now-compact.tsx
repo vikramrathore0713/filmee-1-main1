@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HomeNowStage } from '../../../components/HomeNowStage';
 import type { CarouselMovie } from '../../../components/LiquidCarousel';
 import '../../../src/index.css';
+import { installPosterPressFeedback } from '../../../utils/posterPressFeedback';
+installPosterPressFeedback(document);
 
 const params = new URLSearchParams(location.search);
 document.documentElement.className = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -24,7 +26,7 @@ function Carousel() {
     return <div className="app-shell filmee-home">
         <main className="home-layout mx-auto max-w-[74rem]">
             <HomeNowStage movies={movies} isLoading={loading} />
-            <section className="home-stream"><div className="home-stream-heading"><h2>From your community</h2></div></section>
+            <section className="home-stream" style={params.has('scroll') ? { minHeight: '180vh' } : undefined}><div className="home-stream-heading"><h2>From your community</h2></div></section>
         </main>
         {loading && <button type="button" onClick={() => setLoading(false)}>Show titles</button>}
     </div>;
