@@ -246,66 +246,12 @@
     top: 1.75rem;
   }
 
-  @media (max-width: 63.999rem) {
-    /* Keep the legal controls at the viewport bottom without covering the
-     * landing actions. Short screens can still grow and scroll naturally. */
-    html.landing-document,
-    body.landing-document {
-      min-height: var(--visual-viewport-height, 100dvh);
-    }
-
-    html.landing-document,
-    body.landing-document {
-      background: #080d18;
-    }
-
-    body.landing-document #root {
-      display: flex;
-      flex-direction: column;
-      min-height: var(--visual-viewport-height, 100dvh);
-    }
-
-    body.landing-document [data-landing-shell] {
-      flex: 1 0 auto;
-      min-height: 0;
-    }
-
-    body.landing-document .public-entry-footer,
-    body.landing-document footer[aria-labelledby="data-credits-heading"] {
-      flex: 0 0 auto;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    html.landing-document,
-    body.landing-document,
-    body.landing-document #root {
-      min-height: var(--visual-viewport-height, 100dvh);
-      background: #080d18;
-    }
-
-    body.landing-document #root {
-      display: flex;
-      flex-direction: column;
-    }
-
-    body.landing-document [data-landing-shell] {
-      display: flex;
-      flex: 1 0 auto;
-      flex-direction: column;
-      min-height: calc(var(--visual-viewport-height, 100dvh) - 3.5rem);
-    }
-
-    body.landing-document [data-landing-main] {
-      flex: 1 1 auto;
-      width: 100%;
-    }
-
-    body.landing-document .public-entry-footer,
-    body.landing-document footer[aria-labelledby="data-credits-heading"] {
-      flex: 0 0 auto;
-      padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
-    }
+  /* Fill the canvas, not the content: the landing shell and legal footer stay
+   * in document flow, so a taller standalone viewport cannot stretch their gap. */
+  html.landing-document,
+  body.landing-document {
+    min-height: 100dvh;
+    background: #080d18;
   }
 
   @media (min-width: 64rem) and (max-height: 43.75rem) {
