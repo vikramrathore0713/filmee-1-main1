@@ -85,7 +85,7 @@ export default function LandingPage() {
     if (!checkingAuth) navigate("/signup");
   };
 
-  const landscapeShelfMovies =
+  const portraitShelfMovies =
     showcaseMovies.length >= 5 ? showcaseMovies.slice(3, 5) : showcaseMovies.slice(0, 2);
 
   return (
@@ -180,21 +180,21 @@ export default function LandingPage() {
           className="order-3 mx-auto grid w-full max-w-md grid-cols-2 gap-2 lg:hidden [@media(max-height:700px)]:hidden"
           aria-hidden="true"
         >
-          {landscapeShelfMovies.length > 0
-            ? landscapeShelfMovies.map((movie) => (
+          {portraitShelfMovies.length > 0
+            ? portraitShelfMovies.map((movie) => (
                 <img
                   key={`landscape-shelf-${movie.id}`}
-                  src={movie.backdrop || movie.poster}
+                  src={movie.poster}
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  className="aspect-video w-full rounded-xl border border-white/[0.1] object-cover shadow-[0_16px_34px_rgba(0,0,0,0.34)]"
+                  className="aspect-[9/16] w-full rounded-xl border border-white/[0.1] object-cover shadow-[0_16px_34px_rgba(0,0,0,0.34)]"
                 />
               ))
             : Array.from({ length: 2 }, (_, index) => (
                 <span
                   key={`landscape-shelf-placeholder-${index}`}
-                  className="aspect-video w-full rounded-xl border border-white/[0.1] bg-gradient-to-br from-[#b9a4ff] via-[#6552ac] to-[#182338] shadow-[0_16px_34px_rgba(0,0,0,0.3)]"
+                  className="aspect-[9/16] w-full rounded-xl border border-white/[0.1] bg-gradient-to-br from-[#b9a4ff] via-[#6552ac] to-[#182338] shadow-[0_16px_34px_rgba(0,0,0,0.3)]"
                 />
               ))}
         </div>

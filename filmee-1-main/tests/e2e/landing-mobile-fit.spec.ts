@@ -69,6 +69,15 @@ for (const standalone of [false, true]) {
         await page.setViewportSize({ ...viewport, height });
         await expect.poll(async () => (await measureLanding(page)).gap).toBeGreaterThanOrEqual(24);
         const metrics = await measureLanding(page);
+        const shelf = page.locator("[data-landing-secondary]");
+        if (await shelf.isVisible()) {
+          const posters = shelf.locator("img");
+          await expect(posters).toHaveCount(2);
+          for (const poster of await posters.all()) {
+            const box = await poster.boundingBox();
+            expect(box!.width / box!.height).toBeCloseTo(9 / 16, 2);
+          }
+        }
         expect(metrics.gap).toBeLessThanOrEqual(32);
         expect(metrics.controlGap).toBeGreaterThanOrEqual(24);
         expect(metrics.controlGap).toBeLessThanOrEqual(32);
@@ -85,9 +94,9 @@ for (const standalone of [false, true]) {
     await page.getByRole("button", { name: "Terms of Service", exact: true }).scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Terms of Service", exact: true }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Terms of Service", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Close terms of service", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Terms of Service", exact: true })).toHaveCount(0);
   });
 }
 
