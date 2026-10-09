@@ -1,4 +1,5 @@
 import { fetchTMDB } from "./tmdbService";
+import { fetchTrendingMovies } from "./trendingMovieService";
 
 export interface ShowcaseMovie {
   id: number;
@@ -289,4 +290,42 @@ export const getCurrentMovieShowcase = async (
 
   console.warn("Current movie showcase unavailable; no fresh cached TMDB data remains.");
   return STATIC_FALLBACK;
+};
+
+const getLandingCacheKeys = () => {
+  const keys = getCacheKeys();
+  return {
+    cacheKey: `${keys.cacheKey}:regional-mix`,
+    lastGoodCacheKey: `${keys.lastGoodCacheKey}:regional-mix`,
+  };
+};
+
+/** Keep the landing's regional mix separate from sign-in/welcome artwork. */
+export const getInitialLandingMovieShowcase = (): ShowcaseMovie[] => {
+  const { cacheKey, lastGoodCacheKey } = getLandingCacheKeys();
+  return readCache(cacheKey) ?? readCache(lastGoodCacheKey) ?? getInitialMovieShowcase();
+};
+
+export const getLandingMovieShowcase = async (options: MovieShowcaseOptions = {}): Promise<ShowcaseMovie[]> => {
+  const { cacheKey, lastGoodCacheKey } = getLandingCacheKeys();
+  const cached = readCache(cacheKey);
+  if (cached && !options.refresh) return cached;
+  try {
+    // Reuse the current Indian/Hollywood trending mix, covering every Indian
+    // film industry by country of origin rather than the browser's language.
+    const trends = await fetchTrendingMovies(options.signal);
+    const movies: ShowcaseMovie[] = trends.flatMap((movie) => movie.releaseDate && Number.isFinite(Number(movie.id)) ? [{
+      id: Number(movie.id), title: movie.title, poster: movie.poster, backdrop: movie.backdrop,
+      releaseDate: movie.releaseDate, rating: movie.rating,
+      status: movie.isUpcoming ? "upcoming" as const : "recent" as const,
+    }] : []);
+    if (movies.length) {
+      writeCache(cacheKey, movies);
+      writeCache(lastGoodCacheKey, movies);
+      return movies;
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+  }
+  return readCache(lastGoodCacheKey) ?? getCurrentMovieShowcase(options);
 };

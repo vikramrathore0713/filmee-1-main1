@@ -101,6 +101,10 @@ for (const standalone of [false, true]) {
         expect(metrics.gap).toBeLessThanOrEqual(32);
         expect(metrics.documentHeight).toBeLessThanOrEqual(metrics.viewportHeight + 1);
         expect(metrics.footerBottom).toBeLessThanOrEqual(metrics.viewportHeight + 1);
+        if (standalone && viewport.width < 1024 && viewport.width < height - reservedHeight) {
+          await expect.poll(async () => (await measureLanding(page)).footerBottom)
+            .toBeCloseTo(metrics.viewportHeight, 0);
+        }
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
         expect(metrics.controlGap).toBeGreaterThanOrEqual(24);
         expect(metrics.controlGap).toBeLessThanOrEqual(32);
@@ -133,4 +137,37 @@ test("home-indicator safe area stays below legal links without increasing the im
   expect(metrics.safeAreaBelow).toBeCloseTo(34, 0);
   expect(metrics.gap).toBeGreaterThanOrEqual(24);
   expect(metrics.controlGap).toBeLessThanOrEqual(32);
+});
+
+test("standalone artwork follows screen resizing and orientation without retaining excess height", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await openLanding(page, true);
+  for (const viewport of [
+    { width: 430, height: 932 }, { width: 375, height: 812 },
+    { width: 320, height: 568 }, { width: 844, height: 390 },
+    { width: 393, height: 852 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await measureLanding(page)).footerBottom)
+      .toBeLessThanOrEqual(viewport.height + 1);
+    if (viewport.width < viewport.height) {
+      await expect.poll(async () => (await measureLanding(page)).footerBottom)
+        .toBeCloseTo(viewport.height, 0);
+      const poster = await page.locator('.landing-poster-card').first().boundingBox();
+      expect(poster!.width / poster!.height).toBeCloseTo(2 / 3, 2);
+    }
+    expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
+  }
+});
+
+test("standalone artwork fills the idle iOS canvas despite a stale browser-chrome shortfall", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => {
+    if (window.visualViewport) Object.defineProperty(window.visualViewport, "height", {
+      configurable: true, get: () => window.innerHeight - 80,
+    });
+  });
+  await openLanding(page, true);
+  await expect.poll(async () => (await measureLanding(page)).footerBottom).toBeCloseTo(852, 0);
+  expect((await measureLanding(page)).gap).toBeCloseTo(24, 0);
 });

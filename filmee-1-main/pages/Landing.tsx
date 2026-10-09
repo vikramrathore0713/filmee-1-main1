@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Clapperboard, Loader2, LogIn } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -6,9 +6,11 @@ import { Logo } from "../components/Logo";
 import { LandingPosterRail } from "../components/LandingPosterRail";
 import { Button } from "../components/ui";
 import { mockDb } from "../mockDb";
+import { isStandaloneDisplayMode } from "../utils/pwaLaunch";
+import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 import {
-  getCurrentMovieShowcase,
-  getInitialMovieShowcase,
+  getLandingMovieShowcase,
+  getInitialLandingMovieShowcase,
   type ShowcaseMovie,
 } from "../services/movieCatalogService";
 
@@ -16,9 +18,64 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialMovieShowcase);
+  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialLandingMovieShowcase);
   const [showcaseLoading, setShowcaseLoading] = useState(true);
   const reduceMotion = useReducedMotion();
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const shell = shellRef.current;
+    const main = shell?.querySelector<HTMLElement>("[data-landing-main]");
+    const rail = shell?.querySelector<HTMLElement>(".landing-poster-rail");
+    const footer = document.querySelector<HTMLElement>(".public-entry-footer");
+    if (!shell || !main || !rail || !footer || !isStandaloneDisplayMode()) return;
+
+    let frame = 0;
+    let disposed = false;
+    const resetArtwork = () => {
+      main.removeAttribute("data-artwork-fit");
+      main.style.removeProperty("--landing-artwork-height");
+    };
+    const measure = () => {
+      frame = 0;
+      // Reuse the app's iOS idle-viewport normalization: Home Screen mode can
+      // temporarily report a visual viewport shortened by old browser chrome.
+      syncVisualViewportCssVariables();
+      const viewportPixels = document.documentElement.style.getPropertyValue("--visual-viewport-height");
+      const viewportHeight = viewportPixels.endsWith("px") ? Number.parseFloat(viewportPixels) : window.innerHeight;
+      if (window.innerWidth >= 1024 || window.innerWidth > viewportHeight) {
+        resetArtwork();
+        return;
+      }
+      // Allocate the measured remainder to artwork only. Measuring the current
+      // layout also handles real iOS fonts and resizing an already enlarged strip.
+      const originalHeight = rail.getBoundingClientRect().height;
+      const minimumHeight = Number.parseFloat(getComputedStyle(rail).minHeight) || originalHeight;
+      const contentHeight = footer.getBoundingClientRect().bottom + window.scrollY;
+      const artworkHeight = Math.max(minimumHeight, originalHeight + viewportHeight - contentHeight);
+      main.style.setProperty("--landing-artwork-height", `${artworkHeight}px`);
+      main.setAttribute("data-artwork-fit", "true");
+    };
+    const schedule = () => {
+      if (!disposed && !frame) frame = window.requestAnimationFrame(measure);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(main);
+    observer.observe(shell.querySelector("header")!);
+    observer.observe(footer);
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    void document.fonts.ready.then(schedule);
+    schedule();
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      resetArtwork();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const documentElements = [document.documentElement, document.body];
@@ -65,7 +122,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getCurrentMovieShowcase({ signal: controller.signal, refresh: true })
+    getLandingMovieShowcase({ signal: controller.signal, refresh: true })
       .then((movies) => {
         if (!controller.signal.aborted) setShowcaseMovies(movies);
       })
@@ -90,6 +147,7 @@ export default function LandingPage() {
 
   return (
     <div
+      ref={shellRef}
       data-landing-shell
       className="dark relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[#0b0a0f] text-[#f4efe5] selection:bg-[#b8a4ff]/30 selection:text-white"
     >

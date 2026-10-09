@@ -981,6 +981,17 @@
 }
 
 @layer components {
+  /* Only standalone portrait artwork absorbs spare canvas. The text, lower
+   * backdrops and legal footer retain their natural sizes and spacing. */
+  body.landing-document [data-artwork-fit] .landing-poster-rail {
+    height: var(--landing-artwork-height) !important;
+    min-height: 8.75rem;
+  }
+
+  body.landing-document [data-artwork-fit] .landing-poster-card {
+    width: calc((var(--landing-artwork-height) - 0.5rem) * 2 / 3) !important;
+  }
+
   /* Narrow phones can wrap the description onto an extra line. Reduce only
    * the film strip at these sizes, retaining poster proportions and text size. */
   @media (max-width: 23.5rem) and (min-height: 43.751rem) and (max-height: 53.125rem) and (orientation: portrait) {
