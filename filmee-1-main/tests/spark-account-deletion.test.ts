@@ -22,7 +22,7 @@ function fixture() {
 
 afterEach(() => vi.useRealTimers());
 describe('account deletion cleanup scheduling', () => {
-    it('finishes empty-account queries in four latency rounds instead of fourteen', async () => {
+    it('finishes empty-account queries in four latency rounds while cleaning reactions too', async () => {
         vi.useFakeTimers();
         const { sdk, cleanup, deleted } = fixture();
         sdk.getDocsFromServer.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(empty), 3000)));
@@ -31,7 +31,7 @@ describe('account deletion cleanup scheduling', () => {
         const task = cleanup(progress);
         await vi.runAllTimersAsync();
         await task;
-        expect(sdk.getDocsFromServer).toHaveBeenCalledTimes(14);
+        expect(sdk.getDocsFromServer).toHaveBeenCalledTimes(19);
         expect(Date.now() - start).toBe(12_000);
         expect(deleted).toEqual(['users/owner']);
         expect(progress.mock.calls.map(call => call[0])).toEqual([

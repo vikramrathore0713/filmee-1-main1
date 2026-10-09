@@ -25,12 +25,12 @@ test.beforeEach(async ({ page }, info) => {
                 createdAt: '2026-07-13T00:00:00Z', read: true }];
         const listeners = new Set();
         const badges = new Set();
-        const profiles = new Map();
+        const profiles = new Map([['rohan', { id: 'rohan', displayName: 'Rohan', username: 'rohan' }], ['test', { id: 'test', displayName: 'test', username: 'test' }], ['ava', { id: 'ava', displayName: 'Ava', username: 'ava' }]]);
         const profileCallbacks = new Map();
 
         const unreadCount = () => 1 + rows.filter(row => !row.read).length; // One unseen older unread row remains.
         const emit = () => { listeners.forEach(callback => callback([...rows])); badges.forEach(callback => callback(unreadCount())); };
-        window.__receiptFixture = { attempts: [], rename: () => { const profile = { id: 'rohan', displayName: 'Rohan Updated', username: 'new-rohan', profileImageUrl: '/filmee-mark.svg' }; profiles.set('rohan', profile); profileCallbacks.get('rohan')?.forEach(callback => callback(profile)); }, allowRetry: () => { window.__receiptFailure = ''; },
+        window.__receiptFixture = { attempts: [], removeSender: (id, pending = false) => { const profile = pending ? { ...profiles.get(id), accountDeletionPending: true } : null; profiles.set(id, profile); profileCallbacks.get(id)?.forEach(callback => callback(profile)); }, rename: () => { const profile = { id: 'rohan', displayName: 'Rohan Updated', username: 'new-rohan', profileImageUrl: '/filmee-mark.svg' }; profiles.set('rohan', profile); profileCallbacks.get('rohan')?.forEach(callback => callback(profile)); }, allowRetry: () => { window.__receiptFailure = ''; },
             incoming: () => { rows.unshift({ ...rows[0], id: 'notice-incoming', senderName: 'Ava', senderId: 'ava', read: false }); emit(); } };
         let failedOnce = false;
         export const mockDb = {
@@ -122,4 +122,16 @@ test('historical notifications update a renamed sender and use their permanent a
     await expect(avatar.locator('img')).toHaveAttribute('src', '/filmee-mark.svg');
     await avatar.click();
     await expect(page).toHaveURL(/\/user\/rohan$/);
+});
+
+
+test('deleted and deleting senders disappear from historical activity and leave a clear empty state', async ({ page }) => {
+    await page.evaluate(() => (window as any).__receiptFixture.removeSender('rohan', true));
+    await expect(page.getByText('Rohan', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('test', { exact: true })).toBeVisible();
+    await page.evaluate(() => (window as any).__receiptFixture.removeSender('test'));
+    await expect(page.getByText('test', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'No notifications', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Earlier', exact: true })).toHaveCount(0);
 });

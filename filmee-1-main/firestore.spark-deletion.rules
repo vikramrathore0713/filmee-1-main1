@@ -59,7 +59,66 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/reviews/$(postId)).data.get('userId', '') == request.auth.uid)
       );
     }
+    function actorCanReceiveActivity(userId) {
+      return userId is string && userId != ''
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && !exists(/databases/$(database)/documents/account_deletions/$(userId));
+    }
+    function postOwnerActive(data) {
+      let owner = data.get('userId', '');
+      return owner == '' || !exists(/databases/$(database)/documents/account_deletions/$(owner));
+    }
+    function postAcceptsActivity(postId) {
+      return postId is string && postId != '' && (
+        (exists(/databases/$(database)/documents/dialogs/$(postId))
+          && postOwnerActive(get(/databases/$(database)/documents/dialogs/$(postId)).data)) ||
+        (exists(/databases/$(database)/documents/reviews/$(postId))
+          && postOwnerActive(get(/databases/$(database)/documents/reviews/$(postId)).data)));
+    }
+    // A deleting account may remove only its own reaction, never another actor.
+    function editsPostContent() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments', 'lastDeletedCommentId']);
+    }
+    function changesOwnReaction(arrayField, countField) {
+      let oldActors = resource.data.get(arrayField, []);
+      let newActors = request.resource.data.get(arrayField, []);
+      return oldActors is list && newActors is list
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([arrayField, countField])
+        && request.resource.data.get(countField, -1) == newActors.size()
+        && newActors.size() == newActors.toSet().size()
+        && newActors.toSet().difference(oldActors.toSet()).hasOnly([request.auth.uid])
+        // Unchanged membership also permits idempotent repost retries.
+        && oldActors.toSet().difference(newActors.toSet()).hasOnly([request.auth.uid]);
+    }
+    function removesOwnReaction(arrayField, countField) {
+      let oldActors = resource.data.get(arrayField, []);
+      let newActors = request.resource.data.get(arrayField, []);
+      return oldActors is list && newActors is list
+        && request.auth.uid in oldActors
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([arrayField, countField])
+        && newActors == oldActors.removeAll([request.auth.uid])
+        && request.resource.data.get(countField, -1) == newActors.size();
+    }
+    // The parent counter can change only with this caller's comment deletion
+    // in the SAME atomic commit. The comment ID is also an idempotency proof.
+    function removesOwnedComment(postId) {
+      let removedId = request.resource.data.get('lastDeletedCommentId', '');
+      let oldCount = resource.data.get('comments', 0);
+      return removedId is string && removedId != '' && oldCount is int
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'lastDeletedCommentId'])
+        && exists(/databases/$(database)/documents/comments/$(removedId))
+        && get(/databases/$(database)/documents/comments/$(removedId)).data.get('userId', '') == request.auth.uid
+        && get(/databases/$(database)/documents/comments/$(removedId)).data.get('dialogId', '') == postId
+        && !existsAfter(/databases/$(database)/documents/comments/$(removedId))
+        && request.resource.data.comments == (oldCount > 0 ? oldCount - 1 : 0);
+    }
     match /account_deletions/{userId} {
+      // Read-only capability probe; no document needs to be created.
+      match /cleanupCapabilities/{capability} {
+        allow get: if request.auth != null && request.auth.uid == userId && capability == 'activity-v2';
+        allow list, create, update, delete: if false;
+      }
       allow get: if request.auth != null && request.auth.uid == userId;
       allow list, update, delete: if false;
       allow create: if hasRecentSignIn() && request.auth.uid == userId
@@ -135,6 +194,7 @@ service cloud.firestore {
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.followingId is string
         && request.resource.data.followingId != request.auth.uid
+        && actorCanReceiveActivity(request.resource.data.followingId)
         && followId == request.auth.uid + '_' + request.resource.data.followingId;
       allow update: if false;
       allow delete: if (isAuthenticated() && resource.data.followerId == request.auth.uid)
@@ -149,13 +209,16 @@ service cloud.firestore {
     match /dialogs/{dialogId} {
       allow read: if true;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid ||
-        (!resource.data.keys().hasAny(['userId'])
-          && resource.data.username == currentUsername()) ||
+      allow update: if isAuthenticated() && postOwnerActive(resource.data) && (
+        ((resource.data.userId == request.auth.uid ||
+          (!resource.data.keys().hasAny(['userId']) && resource.data.username == currentUsername()))
+          && editsPostContent()) ||
         // Allow others to update only specific fields (likes, reposts, comments)
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
+        (changesOwnReaction('likedBy', 'likes') || changesOwnReaction('repostedBy', 'reposts') || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments']))
       );
+      allow update: if (isAuthenticated() || isDeletingAccount()) && removesOwnedComment(dialogId);
+      allow update: if isDeletingAccount() && (
+        removesOwnReaction('likedBy', 'likes') || removesOwnReaction('repostedBy', 'reposts'));
       allow delete: if isDeletingAccount() && (
         resource.data.get('userId', '') == request.auth.uid ||
         (resource.data.get('isRetweet', false) == true && resource.data.get('retweetedByUserId', '') == request.auth.uid) ||
@@ -175,14 +238,18 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow read: if true;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      allow update: if isAuthenticated() && (
+      allow update: if isAuthenticated() && postOwnerActive(resource.data) && (
         ((resource.data.userId == request.auth.uid
           || (!resource.data.keys().hasAny(['userId'])
             && resource.data.userUsername == currentUsername()))
           && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['userId', 'createdAt', 'isRetweet', 'originalId', 'originalAuthorId', 'retweetedByUserId'])) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likes', 'repostedBy', 'reposts', 'comments'])
+            .hasAny(['userId', 'createdAt', 'isRetweet', 'originalId', 'originalAuthorId', 'retweetedByUserId'])
+          && editsPostContent()) ||
+        (changesOwnReaction('likedBy', 'likes') || changesOwnReaction('repostedBy', 'reposts') || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments']))
       );
+      allow update: if (isAuthenticated() || isDeletingAccount()) && removesOwnedComment(reviewId);
+      allow update: if isDeletingAccount() && (
+        removesOwnReaction('likedBy', 'likes') || removesOwnReaction('repostedBy', 'reposts'));
       allow delete: if isDeletingAccount() && (
         resource.data.get('userId', '') == request.auth.uid ||
         (resource.data.get('isRetweet', false) == true && resource.data.get('retweetedByUserId', '') == request.auth.uid) ||
@@ -214,11 +281,13 @@ service cloud.firestore {
           ((request.auth.uid in oldLikes) != (request.auth.uid in newLikes));
       }
       allow read: if true;
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid
+        && postAcceptsActivity(request.resource.data.get('dialogId', ''));
       allow update: if isAuthenticated() && (
         (isCommentAuthor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])) ||
         changesOwnLike()
       );
+      allow update: if isDeletingAccount() && removesOwnReaction('likedBy', 'likes');
       allow delete: if (isAuthenticated() && resource.data.userId == request.auth.uid)
         || (isDeletingAccount() && (resource.data.get('userId', '') == request.auth.uid || ownsDeletedPost(resource.data.get('dialogId', ''))));
     }
@@ -229,10 +298,15 @@ service cloud.firestore {
     // Update/Delete: Recipient only (marking read or deleting)
     match /notifications/{notificationId} {
       allow read: if (isAuthenticated() && resource.data.recipientId == request.auth.uid)
-        || (isDeletingAccount() && (resource.data.recipientId == request.auth.uid || resource.data.get('senderId', '') == request.auth.uid));
-      allow create: if isAuthenticated(); // Senders create notifications
+        || (isDeletingAccount() && (resource.data.recipientId == request.auth.uid || resource.data.get('senderId', '') == request.auth.uid || ownsDeletedPost(resource.data.get('postId', ''))));
+      allow create: if isAuthenticated()
+        && request.resource.data.get('senderId', '') == request.auth.uid
+        && actorCanReceiveActivity(request.resource.data.get('recipientId', ''))
+        && ((request.resource.data.get('type', '') == 'follow' && request.resource.data.get('postId', '') == '') || postAcceptsActivity(request.resource.data.get('postId', '')))
+        && (!request.resource.data.keys().hasAny(['commentId'])
+          || exists(/databases/$(database)/documents/comments/$(request.resource.data.commentId)));
       allow update, delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
-      allow delete: if isDeletingAccount() && (resource.data.recipientId == request.auth.uid || resource.data.get('senderId', '') == request.auth.uid);
+      allow delete: if isDeletingAccount() && (resource.data.recipientId == request.auth.uid || resource.data.get('senderId', '') == request.auth.uid || ownsDeletedPost(resource.data.get('postId', '')));
     }
 
     // Reports

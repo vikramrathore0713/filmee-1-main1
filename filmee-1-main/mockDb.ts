@@ -52,6 +52,8 @@ import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibrar
 import { isFutureCalendarDate } from "./utils/dateUtils";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
 import { publishRepostActivity } from './utils/postActivityEvents';
+import { deleteCommentWithCount } from './shared/commentLifecycle';
+import { watchNotificationActors } from './utils/notificationActivity';
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -1112,25 +1114,18 @@ class FirebaseStorage {
         const userId = this.currentUser.id;
         const ref = doc(db, "dialogs", dialogId);
 
-        // Transaction or simple get/update. Simple get/update is fine for this scale.
-        const snap = await getDoc(ref);
-        if (!snap.exists()) return;
-
-        const data = snap.data() as Dialog;
-        const likedBy = data.likedBy || [];
-        const alreadyLiked = likedBy.includes(userId);
-
-        let newLikedBy;
-        if (alreadyLiked) {
-            newLikedBy = likedBy.filter(id => id !== userId);
-        } else {
-            newLikedBy = [...likedBy, userId];
-        }
-
-        await updateDoc(ref, {
-            likedBy: newLikedBy,
-            likes: newLikedBy.length
+        const result = await runTransaction(db, async transaction => {
+            const snap = await transaction.get(ref);
+            if (!snap.exists()) return null;
+            const data = snap.data() as Dialog;
+            const likedBy = data.likedBy || [];
+            const alreadyLiked = likedBy.includes(userId);
+            const remaining = alreadyLiked ? likedBy.filter(id => id !== userId) : [...likedBy, userId];
+            transaction.update(ref, { likedBy: remaining, likes: remaining.length });
+            return { data, alreadyLiked };
         });
+        if (!result) return;
+        const { data, alreadyLiked } = result;
 
         // Create Notification if liked
         if (!alreadyLiked) {
@@ -1381,7 +1376,25 @@ class FirebaseStorage {
             where("dialogId", "==", dialogId)
         );
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Comment));
+        const comments = querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Comment));
+        if (this.currentUser) void (async () => {
+            // Repair old deletion counters without delaying the visible thread.
+            const dialogRef = doc(db, 'dialogs', dialogId);
+            const dialog = await getDoc(dialogRef);
+            const postRef = dialog.exists() ? dialogRef : doc(db, 'reviews', dialogId);
+            const before = dialog.exists() ? dialog : await getDoc(postRef);
+            if (!before.exists() || before.data().comments === comments.length) return;
+            // Read after the baseline. Atomic creates/deletes racing this repair
+            // change the count and prevent an older read overwriting them.
+            const currentReplies = await getDocs(q);
+            await runTransaction(db, async transaction => {
+                const current = await transaction.get(postRef);
+                if (current.exists() && current.data().comments === before.data().comments) {
+                    transaction.update(postRef, { comments: currentReplies.docs.length });
+                }
+            });
+        })().catch(error => console.error('Failed to reconcile reply count', error));
+        return comments;
     }
 
     async addComment(dialogId: string, text: string, parentId?: string): Promise<Comment> {
@@ -1389,13 +1402,6 @@ class FirebaseStorage {
 
         const author = this.currentUser;
         let parent: Comment | undefined;
-        if (parentId) {
-            const parentSnap = await getDoc(doc(db, "comments", parentId));
-            if (!parentSnap.exists() || parentSnap.data().dialogId !== dialogId) {
-                throw new Error("The comment you are replying to is no longer available");
-            }
-            parent = { ...parentSnap.data(), id: parentSnap.id } as Comment;
-        }
 
         const commentData = {
             dialogId,
@@ -1410,10 +1416,25 @@ class FirebaseStorage {
             likedBy: []
         };
 
-        const docRef = await addDoc(collection(db, "comments"), commentData);
+        const docRef = doc(collection(db, 'comments'));
+        // The reply and its parent count commit together. Account deletion can
+        // never remove a reply whose background increment arrives afterward.
+        await runTransaction(db, async transaction => {
+            const dialog = await transaction.get(doc(db, 'dialogs', dialogId));
+            const post = dialog.exists() ? dialog : await transaction.get(doc(db, 'reviews', dialogId));
+            if (!post.exists()) throw new Error('This post is no longer available');
+            if (parentId) {
+                const parentSnap = await transaction.get(doc(db, 'comments', parentId));
+                if (!parentSnap.exists() || parentSnap.data().dialogId !== dialogId) {
+                    throw new Error('The comment you are replying to is no longer available');
+                }
+                parent = { ...parentSnap.data(), id: parentSnap.id } as Comment;
+            }
+            transaction.set(docRef, commentData);
+            transaction.update(post.ref, { comments: increment(1) });
+        });
 
-        // The reply is durable as soon as addDoc resolves. Counter and notification
-        // maintenance should not keep the composer spinning or turn a successful post
+        // Notification delivery should not keep the composer spinning or turn a successful post
         // into a visible failure (and a duplicate-producing retry).
         void this.syncCommentSideEffects(dialogId, text, author, docRef.id, parent).catch((error) => {
             console.error("Failed to sync comment metadata", error);
@@ -1439,8 +1460,7 @@ class FirebaseStorage {
             return users.empty ? '' : users.docs[0].id;
         };
         const post = postSnap.data();
-        // A failed counter update or legacy username lookup must not suppress replies.
-        const operations: Array<() => Promise<unknown>> = [() => updateDoc(postRef, { comments: increment(1) })];
+        const operations: Array<() => Promise<unknown>> = [];
         const recipients = new Map<string, boolean>();
         const owners = await Promise.allSettled([
             resolveUserId(post.userId, contentType === 'dialog' ? post.username : post.userUsername),
@@ -1475,23 +1495,8 @@ class FirebaseStorage {
     }
 
     async deleteComment(commentId: string, dialogId: string): Promise<void> {
-        await deleteDoc(doc(db, "comments", commentId));
-
-        // Decrement comment count
-        const dialogRef = doc(db, "dialogs", dialogId);
-        const dialogSnap = await getDoc(dialogRef);
-        if (dialogSnap.exists()) {
-            const currentComments = dialogSnap.data().comments || 0;
-            await updateDoc(dialogRef, { comments: Math.max(0, currentComments - 1) });
-        } else {
-            // Check reviews
-            const reviewRef = doc(db, "reviews", dialogId);
-            const reviewSnap = await getDoc(reviewRef);
-            if (reviewSnap.exists()) {
-                const currentComments = reviewSnap.data().comments || 0;
-                await updateDoc(reviewRef, { comments: Math.max(0, currentComments - 1) });
-            }
-        }
+        if (!this.currentUser) throw new Error('Not logged in');
+        await deleteCommentWithCount(db, commentId, { doc, runTransaction }, this.currentUser.id);
     }
 
     async toggleCommentLike(commentId: string, desiredLiked?: boolean): Promise<Pick<Comment, 'likedBy' | 'likes'>> {
@@ -2100,20 +2105,19 @@ class FirebaseStorage {
             if (!snap.exists()) return;
             data = snap.data() as Review;
         }
-        const likedBy = data.likedBy || [];
-        const alreadyLiked = likedBy.includes(userId);
-
-        let newLikedBy;
-        if (alreadyLiked) {
-            newLikedBy = likedBy.filter(id => id !== userId);
-        } else {
-            newLikedBy = [...likedBy, userId];
-        }
-
-        await updateDoc(ref, {
-            likedBy: newLikedBy,
-            likes: newLikedBy.length
+        const result = await runTransaction(db, async transaction => {
+            const current = await transaction.get(ref);
+            if (!current.exists()) return null;
+            const data = current.data() as Review;
+            const likedBy = data.likedBy || [];
+            const alreadyLiked = likedBy.includes(userId);
+            const remaining = alreadyLiked ? likedBy.filter(id => id !== userId) : [...likedBy, userId];
+            transaction.update(ref, { likedBy: remaining, likes: remaining.length });
+            return { data, alreadyLiked };
         });
+        if (!result) return;
+        data = result.data;
+        const alreadyLiked = result.alreadyLiked;
 
         // Notify review owner if liked
         if (!alreadyLiked && data.userId !== userId) {
@@ -2633,15 +2637,17 @@ class FirebaseStorage {
     }
 
     subscribeToUnreadNotificationCount(userId: string, callback: (count: number) => void): Unsubscribe {
+        const actors = watchNotificationActors((id, receive) => this.subscribeToUser(id, receive), rows => callback(rows.length));
         const unreadQuery = query(
             collection(db, "notifications"),
             where("recipientId", "==", userId),
             where("read", "==", false),
             firestoreLimit(30),
         );
-        return onSnapshot(unreadQuery, (snapshot) => callback(snapshot.size), (error) => {
+        const unsubscribe = onSnapshot(unreadQuery, (snapshot) => actors.update(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Notification))), (error) => {
             console.error("Unread notification subscription failed:", error);
         });
+        return () => { unsubscribe(); actors.dispose(); };
     }
 
     async markNotificationsAsRead(userId: string, notifications: readonly Notification[]): Promise<void> {

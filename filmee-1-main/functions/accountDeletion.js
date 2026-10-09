@@ -27,7 +27,7 @@ async function cleanupAccountData({ uid, db, bucket, now = Date.now }) {
 
     // Bounded pages, including skipped legacy matches, avoid loading a whole
     // account into memory. Completed deletions are safe to retry on failure.
-    async function removeMatches(collection, field, value, accepts = () => true, beforeDelete) {
+    async function removeMatches(collection, field, value, accepts = () => true, beforeDelete, remove) {
         let cursor;
         while (true) {
             let query = db.collection(collection).where(field, '==', value).limit(200);
@@ -37,7 +37,8 @@ async function cleanupAccountData({ uid, db, bucket, now = Date.now }) {
             for (const document of page.docs) {
                 if (!accepts(document.data())) continue;
                 if (beforeDelete) await beforeDelete(document);
-                await db.recursiveDelete(document.ref);
+                if (remove) await remove(document);
+                else await db.recursiveDelete(document.ref);
             }
             cursor = page.docs[page.docs.length - 1];
         }
@@ -54,7 +55,38 @@ async function cleanupAccountData({ uid, db, bucket, now = Date.now }) {
         await removeMatches(kind, 'userId', uid, undefined, removePostReferences);
         await removeMatches(kind, 'retweetedByUserId', uid);
     }
-    await removeMatches('comments', 'userId', uid);
+    await removeMatches('comments', 'userId', uid, undefined, undefined, async document => {
+        await db.runTransaction(async transaction => {
+            const comment = await transaction.get(document.ref);
+            if (!comment.exists || comment.data().userId !== uid) return;
+            const postId = comment.data().dialogId;
+            let post;
+            if (typeof postId === 'string' && postId) {
+                const dialog = await transaction.get(db.collection('dialogs').doc(postId));
+                post = dialog.exists ? dialog : await transaction.get(db.collection('reviews').doc(postId));
+            }
+            if (post?.exists) transaction.update(post.ref, {
+                comments: Math.max(0, (Number(post.data().comments) || 0) - 1), lastDeletedCommentId: document.id,
+            });
+            transaction.delete(document.ref);
+        });
+    });
+    // Arrays carry immutable UIDs; keep other members' reactions unchanged.
+    for (const collection of ['dialogs', 'reviews', 'comments']) {
+        for (const [field, count] of collection === 'comments'
+            ? [['likedBy', 'likes']] : [['likedBy', 'likes'], ['repostedBy', 'reposts']]) {
+            while (true) {
+                const page = await db.collection(collection).where(field, 'array-contains', uid).limit(100).get();
+                if (page.empty) break;
+                for (const document of page.docs) await db.runTransaction(async transaction => {
+                    const current = await transaction.get(document.ref);
+                    if (!current.exists || !current.data()[field]?.includes(uid)) return;
+                    const remaining = current.data()[field].filter(id => id !== uid);
+                    transaction.update(document.ref, { [field]: remaining, [count]: remaining.length });
+                });
+            }
+        }
+    }
     // Legacy records without an immutable UID cannot be safely assigned using
     // a client-editable username. Handle those through a trusted migration.
     for (const [collection, field] of [

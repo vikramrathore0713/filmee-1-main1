@@ -22,9 +22,11 @@ function client(uid, age = 0, verified = false) {
     return db;
 }
 async function seed(path, data) {
-    const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key,
-        typeof value === 'boolean' ? { booleanValue: value } : { stringValue: value },
-    ]));
+    const encode = value => typeof value === 'boolean' ? { booleanValue: value }
+        : typeof value === 'number' ? { integerValue: String(value) }
+        : Array.isArray(value) ? { arrayValue: { values: value.map(encode) } }
+        : { stringValue: value };
+    const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encode(value)]));
     const response = await fetch(`http://${host}/v1/projects/${projectId}/databases/(default)/documents/${path}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
         body: JSON.stringify({ fields }),
@@ -44,6 +46,10 @@ try {
     await seed('users/stale', profile('stale'));
     await seed('users/fresh', profile('fresh'));
     await seed('users/new-member', profile('new-member'));
+    const capability = doc(owner, 'account_deletions', 'owner', 'cleanupCapabilities', 'activity-v2');
+    assert.equal((await getDoc(capability)).exists(), false);
+    await denied(getDoc(doc(other, 'account_deletions', 'owner', 'cleanupCapabilities', 'activity-v2')));
+    await denied(setDoc(capability, { enabled: true }));
     const newPhoto = doc(newMember, 'media', '223c38f6-30f6-4f44-a8e0-82fe6f4f4ed1');
     await setDoc(newPhoto, { ownerId: 'new-member', contentType: 'image/png', data: 'iVBORw0KGgo=', kind: 'avatar', createdAt: serverTimestamp() });
     assert.equal((await getDoc(newPhoto)).exists(), true);
@@ -66,9 +72,9 @@ try {
     await denied(deleteDoc(doc(owner, 'predictions', 'not-owned')));
 
     const retained = {
-        'reviews/other-review': { userId: 'other' },
+        'reviews/other-review': { userId: 'other', comments: 2, likedBy: ['owner', 'other'], likes: 2, repostedBy: ['owner', 'other'], reposts: 2 },
         'dialogs/legacy-without-uid': { username: 'owner' },
-        'comments/other-reply': { userId: 'other', dialogId: 'other-review' },
+        'comments/other-reply': { userId: 'other', dialogId: 'other-review', likedBy: ['owner', 'other'], likes: 2 },
         'notifications/unrelated': { senderId: 'other', recipientId: 'third' },
         'follows/unrelated': { followerId: 'other', followingId: 'third' },
         'predictions/other-prediction': { userId: 'other' },
@@ -82,6 +88,7 @@ try {
         'dialogs/own-repost': { userId: 'other', retweetedByUserId: 'owner', isRetweet: true },
         'comments/on-own-post': { userId: 'other', dialogId: 'own-post' },
         'comments/own-comment': { userId: 'owner', dialogId: 'other-review' },
+        'notifications/on-owned-post': { senderId: 'other', recipientId: 'third', postId: 'own-post' },
         'notifications/sent': { senderId: 'owner', recipientId: 'other' },
         'notifications/received': { senderId: 'other', recipientId: 'owner' },
         'notifications/self': { senderId: 'owner', recipientId: 'owner' },
@@ -109,6 +116,20 @@ try {
     await denied(getDoc(doc(owner, 'notifications', 'unrelated')));
     await denied(getDocs(query(collection(owner, 'follows'), where('followerId', '==', 'other'))));
     await denied(getDocs(collection(owner, 'users', 'other', 'badgeReviewDays')));
+    // Even deletion mode cannot remove another member's reaction, fabricate
+    // a comment deletion proof, or decrement a parent in a separate write.
+    const retainedReview = doc(owner, 'reviews', 'other-review');
+    await denied(updateDoc(retainedReview, { likedBy: [], likes: 0 }));
+    await denied(updateDoc(retainedReview, { likedBy: ['other'], likes: 99 }));
+    await denied(updateDoc(retainedReview, { repostedBy: [], reposts: 0 }));
+    await denied(updateDoc(retainedReview, { comments: 1, lastDeletedCommentId: 'own-comment' }));
+    await denied(updateDoc(retainedReview, { comments: 1, lastDeletedCommentId: 'other-reply' }));
+    await denied(updateDoc(doc(owner, 'comments', 'other-reply'), { likedBy: [], likes: 0 }));
+    // Late activity cannot be sent as a deleted actor or to a deleted recipient.
+    await denied(setDoc(doc(other, 'notifications', 'late-as-owner'), { senderId: 'owner', recipientId: 'other' }));
+    await denied(setDoc(doc(other, 'notifications', 'late-to-owner'), { senderId: 'other', recipientId: 'owner' }));
+    await denied(setDoc(doc(other, 'notifications', 'late-on-post'), { senderId: 'other', recipientId: 'other', postId: 'own-post' }));
+    await denied(setDoc(doc(other, 'comments', 'late-on-post'), { userId: 'other', dialogId: 'own-post' }));
     await cleanupOwnedAccount(owner, 'owner', () => {}, firestore);
     for (const path of Object.keys(owned)) {
         const response = await fetch(`http://${host}/v1/projects/${projectId}/databases/(default)/documents/${path}`, { headers: { Authorization: 'Bearer owner' } });
@@ -118,6 +139,17 @@ try {
         const response = await fetch(`http://${host}/v1/projects/${projectId}/databases/(default)/documents/${path}`, { headers: { Authorization: 'Bearer owner' } });
         assert.equal(response.status, 200, `Unrelated data was removed: ${path}`);
     }
+    // The post owner cannot use the content-edit permission to restore a
+    // deleted UID from an older in-flight like request.
+    await denied(updateDoc(doc(other, 'reviews', 'other-review'), { likedBy: ['owner', 'other'], likes: 2 }));
+    await denied(updateDoc(doc(other, 'reviews', 'other-review'), { repostedBy: ['owner', 'other'], reposts: 2 }));
+    const reviewAfter = (await getDoc(retainedReview)).data();
+    assert.equal(reviewAfter.comments, 1);
+    assert.deepEqual(reviewAfter.likedBy, ['other']);
+    assert.equal(reviewAfter.likes, 1);
+    assert.deepEqual(reviewAfter.repostedBy, ['other']);
+    assert.equal(reviewAfter.reposts, 1);
+    assert.deepEqual((await getDoc(doc(owner, 'comments', 'other-reply'))).data().likedBy, ['other']);
     assert.equal((await getDoc(doc(owner, 'users', 'owner'))).exists(), false);
     assert.equal((await getDoc(doc(owner, 'account_deletions', 'owner'))).exists(), true);
     await denied(setDoc(doc(owner, 'users', 'owner'), profile('owner')));

@@ -13,11 +13,13 @@ export function useNotificationSenders(notifications: Notification[]) {
         }));
         return () => { active = false; subscriptions.forEach(unsubscribe => unsubscribe()); };
     }, [senderIds]);
-    return useMemo(() => notifications.map(notification => {
+    return useMemo(() => notifications.flatMap(notification => {
         const profile = profiles[notification.senderId];
-        return profile ? {
+        // Undefined is still loading; null is an authoritative missing profile.
+        if (profile === null || profile?.accountDeletionPending) return [];
+        return [profile ? {
             ...notification, senderName: profile.displayName,
             senderUsername: profile.username, senderAvatar: profile.profileImageUrl,
-        } : notification;
+        } : notification];
     }), [notifications, profiles]);
 }

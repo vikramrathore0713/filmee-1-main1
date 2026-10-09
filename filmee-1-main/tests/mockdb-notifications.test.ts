@@ -82,8 +82,8 @@ describe('notification read receipts', () => {
             { kind: 'where', parts: ['read', '==', false] },
             { kind: 'limit', parts: [30] },
         ]);
-        const callback = (firebase.onSnapshot.mock.calls[0] as unknown[])[1] as (value: { size: number }) => void;
-        callback({ size: 3 });
+        const callback = (firebase.onSnapshot.mock.calls[0] as unknown[])[1] as (value: { docs: unknown[] }) => void;
+        callback({ docs: [1, 2, 3].map(id => ({ id: String(id), data: () => notification() })) });
         expect(receive).toHaveBeenCalledWith(3);
     });
 
@@ -97,5 +97,30 @@ describe('notification read receipts', () => {
         const callback = (firebase.onSnapshot.mock.calls[0] as unknown[])[1] as (value: unknown) => void;
         callback(snapshot);
         expect(receive).toHaveBeenCalledWith([expect.objectContaining({ id: 'real-document-id' })]);
+    });
+
+    it('updates the unread badge when a sender starts deleting, even if old alert documents remain', () => {
+        let feed!: (value: unknown) => void;
+        const profiles = new Map<string, (value: unknown) => void>();
+        const stops: Array<ReturnType<typeof vi.fn>> = [];
+        firebase.onSnapshot.mockImplementation((ref: { parts: unknown[] }, callback: (value: unknown) => void) => {
+            if (ref.parts[1] === 'users') profiles.set(String(ref.parts[2]), callback);
+            else feed = callback;
+            const stop = vi.fn(); stops.push(stop); return stop;
+        });
+        const receive = vi.fn();
+        const unsubscribe = mockDb.subscribeToUnreadNotificationCount('viewer', receive);
+        feed({ docs: [
+            { id: 'one', data: () => notification({ senderId: 'deleted' }) },
+            { id: 'two', data: () => notification({ senderId: 'deleted' }) },
+            { id: 'three', data: () => notification({ senderId: 'other' }) },
+        ] });
+        expect(receive).toHaveBeenLastCalledWith(3);
+        profiles.get('deleted')!({ id: 'deleted', exists: () => true, data: () => ({ accountDeletionPending: true }) });
+        expect(receive).toHaveBeenLastCalledWith(1);
+        profiles.get('deleted')!({ id: 'deleted', exists: () => false });
+        expect(receive).toHaveBeenLastCalledWith(1);
+        unsubscribe();
+        expect(stops.every(stop => stop.mock.calls.length === 1)).toBe(true);
     });
 });

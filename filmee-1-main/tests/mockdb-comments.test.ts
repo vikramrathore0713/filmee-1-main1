@@ -9,7 +9,9 @@ vi.mock('firebase/auth', () => ({
 vi.mock('firebase/firestore', () => {
     const reference = (...parts: unknown[]) => ({ parts });
     return {
-        collection: reference, doc: reference, query: reference, where: reference, orderBy: reference,
+        collection: reference, doc: (...parts: unknown[]) => parts.length === 1
+            ? { parts: [(parts[0] as { parts: unknown[] }).parts[0], (parts[0] as { parts: unknown[] }).parts[1], 'new-comment'], id: 'new-comment' }
+            : { parts, id: String(parts.at(-1)) }, query: reference, where: reference, orderBy: reference,
         limit: reference, startAfter: reference, documentId: () => '__name__',
         ...firebase, onSnapshot: vi.fn(() => vi.fn()), deleteDoc: vi.fn(),
         getCountFromServer: vi.fn(), increment: (value: number) => ({ increment: value }),
@@ -17,8 +19,8 @@ vi.mock('firebase/firestore', () => {
 });
 vi.mock('../src/firebase', () => ({ auth: {}, db: {}, firebaseApp: {} }));
 import { mockDb } from '../mockDb';
-const snapshot = (id: string, data: Record<string, unknown> | null) => ({ id, exists: () => data !== null, data: () => data });
-const post = { userId: 'post-owner', userUsername: 'owner', username: 'owner' };
+const snapshot = (id: string, data: Record<string, unknown> | null, collection = rootType) => ({ id, ref: { parts: [{}, collection, id] }, exists: () => data !== null, data: () => data });
+const post = { comments: 0, userId: 'post-owner', userUsername: 'owner', username: 'owner' };
 const parent = { dialogId: 'post', userId: 'comment-owner', username: 'commenter' };
 let rootType: string;
 let parentData: Record<string, unknown>;
@@ -31,6 +33,9 @@ beforeEach(() => {
         return snapshot(String(id), collection === 'comments' ? parentData : collection === rootType ? post : null);
     });
     firebase.getDocs.mockResolvedValue({ empty: true, docs: [] });
+    firebase.runTransaction.mockImplementation(async (_db, operation) => operation({
+        get: firebase.getDoc, update: vi.fn(), set: vi.fn(), delete: vi.fn(),
+    }));
     firebase.addDoc.mockResolvedValue({ id: 'new-comment' });
     firebase.setDoc.mockResolvedValue(undefined); firebase.updateDoc.mockResolvedValue(undefined);
 });
@@ -60,11 +65,19 @@ describe('comment replies', () => {
         expect(notices()[0].data.recipientId).toBe('post-owner');
         expect(notices()[0].data.parentCommentId).toBeUndefined();
     });
-    it('sends replies even if updating the post counter fails, without failing the durable comment', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        firebase.updateDoc.mockRejectedValue(new Error('permission-denied'));
-        await expect(mockDb.addComment('post', 'Reply', 'parent')).resolves.toMatchObject({ id: 'new-comment' });
-        await settleNotices(2);
+    it('rejects a failed atomic reply commit without sending phantom notifications', async () => {
+        firebase.runTransaction.mockRejectedValue(new Error('permission-denied'));
+        await expect(mockDb.addComment('post', 'Reply', 'parent')).rejects.toThrow('permission-denied');
+        expect(firebase.setDoc).not.toHaveBeenCalled();
+        expect(firebase.addDoc).not.toHaveBeenCalled();
+    });
+    it('creates the reply and increments its parent count in the same transaction', async () => {
+        const transaction = { get: firebase.getDoc, set: vi.fn(), update: vi.fn() };
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation(transaction));
+        await mockDb.addComment('post', 'Reply');
+        expect(transaction.set).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'new-comment' }), expect.objectContaining({ dialogId: 'post' }));
+        expect(transaction.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), { comments: { increment: 1 } });
+        expect(firebase.updateDoc).not.toHaveBeenCalled();
     });
     it('supports legacy comment usernames when the userId is missing', async () => {
         delete parentData.userId;
@@ -113,7 +126,7 @@ describe('transactional comment likes', () => {
         }));
         if (!parentId) expect(transaction.set.mock.calls[0][1]).not.toHaveProperty('parentCommentId');
         expect(transaction.set.mock.calls[0][1].recipientId).not.toBe('post-owner');
-        expect(transaction.set.mock.calls[0][0].parts[0].parts[1]).toBe('notifications');
+        expect(transaction.set.mock.calls[0][0].parts[1]).toBe('notifications');
         expect(transaction.get.mock.invocationCallOrder.at(-1)).toBeLessThan(transaction.update.mock.invocationCallOrder[0]);
         expect(firebase.addDoc).not.toHaveBeenCalled();
         expect(firebase.setDoc).not.toHaveBeenCalled();
@@ -179,5 +192,40 @@ describe('transactional comment likes', () => {
     it('uses the canonical Firestore comment ID even if a document stores an old ID', async () => {
         firebase.getDocs.mockResolvedValue({ docs: [snapshot('canonical', { id: 'stale', text: 'Comment' })] });
         expect((await mockDb.getComments('post'))[0].id).toBe('canonical');
+    });
+});
+
+describe('reply counter reconciliation', () => {
+    it('repairs a legacy phantom count without blocking the empty thread', async () => {
+        const update = vi.fn();
+        firebase.getDoc.mockImplementation(async (ref: { parts: unknown[] }) => snapshot('post', ref.parts[1] === 'reviews' ? { ...post, comments: 1 } : null));
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation({ get: firebase.getDoc, update }));
+        expect(await mockDb.getComments('post')).toEqual([]);
+        await vi.waitFor(() => expect(update).toHaveBeenCalledWith(expect.anything(), { comments: 0 }));
+    });
+    it('lets a concurrent atomic comment write win over an older reconciliation read', async () => {
+        const update = vi.fn();
+        firebase.getDoc.mockImplementation(async (ref: { parts: unknown[] }) => snapshot('post', ref.parts[1] === 'reviews' ? { ...post, comments: 1 } : null));
+        firebase.runTransaction.mockImplementation(async (_db, operation) => operation({
+            get: async () => snapshot('post', { ...post, comments: 2 }), update,
+        }));
+        await mockDb.getComments('post');
+        await vi.waitFor(() => expect(firebase.runTransaction).toHaveBeenCalledOnce());
+        expect(update).not.toHaveBeenCalled();
+    });
+});
+
+describe('transactional post likes', () => {
+    it.each(['dialogs', 'reviews'])('does not restore a deleted actor when liking %s during cleanup', async type => {
+        rootType = type;
+        const update = vi.fn();
+        firebase.runTransaction.mockImplementation(async (_db, operation) => {
+            await operation({ get: async () => snapshot('post', { ...post, likedBy: ['deleted', 'other'] }), update });
+            return operation({ get: async () => snapshot('post', { ...post, likedBy: ['other'] }), update });
+        });
+        if (type === 'dialogs') await mockDb.toggleDialogLike('post');
+        else await mockDb.toggleReviewLike('post');
+        expect(update).toHaveBeenLastCalledWith(expect.anything(), { likedBy: ['other', 'sender'], likes: 2 });
+        expect(firebase.updateDoc).not.toHaveBeenCalled();
     });
 });
