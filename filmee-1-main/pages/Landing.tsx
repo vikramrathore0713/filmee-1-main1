@@ -9,8 +9,8 @@ import { mockDb } from "../mockDb";
 import { isStandaloneDisplayMode } from "../utils/pwaLaunch";
 import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 import {
-  getCurrentMovieShowcase,
-  getInitialMovieShowcase,
+  getLandingMovieShowcase,
+  getInitialLandingMovieShowcase,
   type ShowcaseMovie,
 } from "../services/movieCatalogService";
 
@@ -18,7 +18,7 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialMovieShowcase);
+  const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialLandingMovieShowcase);
   const [showcaseLoading, setShowcaseLoading] = useState(true);
   const reduceMotion = useReducedMotion();
   const shellRef = useRef<HTMLDivElement>(null);
@@ -122,7 +122,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getCurrentMovieShowcase({ signal: controller.signal, refresh: true })
+    getLandingMovieShowcase({ signal: controller.signal, refresh: true })
       .then((movies) => {
         if (!controller.signal.aborted) setShowcaseMovies(movies);
       })

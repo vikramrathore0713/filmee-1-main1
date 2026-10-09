@@ -17,8 +17,8 @@ vi.mock('../components/LandingPosterRail', () => ({
 }));
 
 vi.mock('../services/movieCatalogService', () => ({
-    getInitialMovieShowcase: () => [],
-    getCurrentMovieShowcase: () => Promise.resolve([]),
+    getInitialLandingMovieShowcase: () => [],
+    getLandingMovieShowcase: () => Promise.resolve([]),
 }));
 
 import Landing from '../pages/Landing';
