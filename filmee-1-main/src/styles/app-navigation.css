@@ -9,3 +9,8 @@ html.app-navigation-document,
 html.app-navigation-document body { overscroll-behavior-x: none; }
 .app-public-route-viewport { display: contents; }
 .app-public-route-viewport > .app-route-view { min-height: 0; display: flex; flex-direction: column; flex: 1 0 auto; }
+/* Keep the retained sign-in wrapper in content flow too; otherwise it moves
+ * the legal footer away from the form even when the auth shell stops growing. */
+@media (max-width: 63.999rem) {
+  body.auth-login-document .app-public-route-viewport > .app-route-view { flex: 0 0 auto; }
+}

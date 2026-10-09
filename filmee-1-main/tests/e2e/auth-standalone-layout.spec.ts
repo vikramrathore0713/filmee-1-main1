@@ -26,6 +26,7 @@ test.describe('standalone sign-in viewport', () => {
       await expect(page.getByRole('contentinfo', { name: 'Legal information' })).toContainText('Terms of Service');
 
       const measurements = await page.evaluate(() => {
+        const hero = document.querySelector<HTMLElement>('.auth-login-hero')!;
         const card = document.querySelector<HTMLElement>('.auth-login-card');
         const footer = document.querySelector<HTMLElement>('.public-entry-footer');
         const credit = document.querySelector<HTMLElement>('.public-entry-footer__content');
@@ -33,6 +34,7 @@ test.describe('standalone sign-in viewport', () => {
         const cardBox = card.getBoundingClientRect();
         const footerBox = footer.getBoundingClientRect();
         return {
+          artworkGap: cardBox.top - hero.getBoundingClientRect().bottom,
           cardBottom: cardBox.bottom,
           footerTop: footerBox.top,
           footerBottom: footerBox.bottom,
@@ -44,6 +46,7 @@ test.describe('standalone sign-in viewport', () => {
         };
       });
 
+      expect(measurements.artworkGap).toBeLessThanOrEqual(24);
       expect(measurements.footerTop - measurements.cardBottom).toBeLessThan(100);
       expect(measurements.footerBottom).toBeLessThanOrEqual(measurements.viewportHeight + 2);
       expect(measurements.footerBottom - measurements.creditBottom).toBeLessThanOrEqual(2);
@@ -51,4 +54,37 @@ test.describe('standalone sign-in viewport', () => {
       expect(measurements.bodyScrollHeight).toBeLessThanOrEqual(measurements.bodyClientHeight + 2);
     });
   }
+
+  test('taller standalone canvas does not add space between the artwork, form and legal links', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Sign in to Filmee.' })).toBeVisible();
+    const measure = () => page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>('.auth-login-card')!.getBoundingClientRect();
+      const footer = document.querySelector<HTMLElement>('.public-entry-footer')!.getBoundingClientRect();
+      return { cardTop: card.top, footerGap: footer.top - card.bottom };
+    });
+    const before = await measure();
+    await page.setViewportSize({ width: 393, height: 972 });
+    const after = await measure();
+    expect(after.cardTop).toBeCloseTo(before.cardTop, 0);
+    expect(after.footerGap).toBeCloseTo(before.footerGap, 0);
+  });
+
+  test('home-indicator inset stays below legal links instead of separating the form and footer', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Safe-area emulation uses CDP.');
+    await page.setViewportSize({ width: 393, height: 852 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Sign in to Filmee.' })).toBeVisible();
+    const measurements = await page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>('.auth-login-card')!.getBoundingClientRect();
+      const footer = document.querySelector<HTMLElement>('.public-entry-footer')!.getBoundingClientRect();
+      const links = document.querySelector<HTMLElement>('.public-entry-footer__content')!.getBoundingClientRect();
+      return { gap: footer.top - card.bottom, bottomInset: footer.bottom - links.bottom };
+    });
+    expect(measurements.gap).toBeCloseTo(8, 0);
+    expect(measurements.bottomInset).toBeCloseTo(34, 0);
+  });
 });

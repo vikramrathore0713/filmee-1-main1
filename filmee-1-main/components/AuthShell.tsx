@@ -43,7 +43,7 @@ export function AuthShell({ children, className = "", layout = "default" }: Auth
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_18%_-8%,rgba(184,164,255,0.12),transparent_34%),linear-gradient(180deg,#0b0a0f_0%,#0d0c12_100%)]"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_18%_-8%,rgba(184,164,255,0.12),transparent_34%)]"
       />
       {children}
     </div>

@@ -16,7 +16,7 @@ describe('public entry footer placement', () => {
     'keeps the legal controls on public entry route %s',
     (pathname) => {
       renderFooter(pathname);
-      expect(screen.getByRole('contentinfo', { name: 'Legal information' })).toHaveClass('bg-transparent');
+      expect(screen.getByRole('contentinfo', { name: 'Legal information' })).toHaveClass('bg-[#0b0a0f]');
       expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeVisible();
       expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeVisible();
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
