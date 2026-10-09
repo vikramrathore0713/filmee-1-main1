@@ -1,13 +1,24 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const navigationMocks = vi.hoisted(() => ({
+    authUser: null as { id: string } | null,
     emitScrollToTop: vi.fn(),
     getMe: vi.fn(),
     subscribeToUnreadNotificationCount: vi.fn(),
 }));
+
+vi.mock('../components/AuthProvider', async () => {
+    const React = await import('react');
+    const Context = React.createContext({ user: null as { id: string } | null });
+    return {
+        useAuth: () => React.useContext(Context),
+        AuthProvider: ({ children }: { children: React.ReactNode }) => React.createElement(Context.Provider,
+            { value: { user: navigationMocks.authUser } }, children),
+    };
+});
 
 vi.mock('../mockDb', () => ({
     mockDb: {
@@ -21,6 +32,7 @@ vi.mock('../utils/homeFeedStore', () => ({
 }));
 
 import { LiquidNavigation } from '../components/LiquidNavigation';
+import { AuthProvider } from '../components/AuthProvider';
 
 function CurrentPath() {
     const location = useLocation();
@@ -30,10 +42,30 @@ function CurrentPath() {
 
 describe('primary navigation density', () => {
     beforeEach(() => {
+        navigationMocks.authUser = null;
         navigationMocks.emitScrollToTop.mockReset();
         navigationMocks.getMe.mockReset();
         navigationMocks.getMe.mockResolvedValue(null);
         navigationMocks.subscribeToUnreadNotificationCount.mockReset();
+    });
+
+    it('switches the unread subscription with the account and ignores old callbacks', () => {
+        const listeners: Array<(count: number) => void> = [];
+        const stops: Array<ReturnType<typeof vi.fn>> = [];
+        navigationMocks.subscribeToUnreadNotificationCount.mockImplementation((_id, receive) => {
+            const stop = vi.fn(); listeners.push(receive); stops.push(stop); return stop;
+        });
+        navigationMocks.authUser = { id: 'harry' };
+        const tree = () => <MemoryRouter><AuthProvider><LiquidNavigation /></AuthProvider></MemoryRouter>;
+        const view = render(tree());
+        act(() => listeners[0](3));
+        expect(screen.getByRole('button', { name: 'Notifications, 3 unread notifications' })).toBeVisible();
+        navigationMocks.authUser = { id: 'raj' }; view.rerender(tree());
+        expect(stops[0]).toHaveBeenCalledOnce();
+        expect(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+        act(() => { listeners[0](9); listeners[1](1); });
+        expect(screen.getByRole('button', { name: 'Notifications, 1 unread notification' })).toBeVisible();
+        expect(navigationMocks.subscribeToUnreadNotificationCount.mock.calls.map(call => call[0])).toEqual(['harry', 'raj']);
     });
 
     it('keeps the persistent bar to the five essential destinations', () => {

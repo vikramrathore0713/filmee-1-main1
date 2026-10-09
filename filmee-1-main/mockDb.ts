@@ -1,3 +1,6 @@
+import { commitActivity } from './shared/activityTransaction';
+import { deliverActivity } from './utils/activityDelivery';
+import { subscribeWithSessionRecovery } from './utils/sessionSubscription';
 import { withEmailVerification } from './utils/emailVerification';
 import { sendVerificationEmail } from './services/emailVerificationService';
 import {
@@ -15,6 +18,7 @@ import {
     collection,
     doc,
     getDoc,
+    getDocFromServer,
     getDocs,
     setDoc,
     addDoc,
@@ -32,7 +36,7 @@ import {
     increment,
     runTransaction
 } from "firebase/firestore";
-import type { Query } from 'firebase/firestore';
+import type { Query, DocumentReference } from 'firebase/firestore';
 import { auth, db } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
 import { User, Dialog, Movie, UserMovie, MovieInterest, Review, ReviewRatingMode, Notification, Comment, Follow, Report, Prediction } from "./types";
@@ -1120,58 +1124,71 @@ class FirebaseStorage {
         return { id: snap.id, ...snap.data() } as Dialog;
     }
 
-    async toggleDialogLike(dialogId: string): Promise<void> {
+    async toggleDialogLike(dialogId: string): Promise<{ likedBy: string[]; likes: number } | undefined> {
+        return this.togglePostLike('dialog', dialogId);
+    }
+
+    private async togglePostLike(contentType: 'dialog' | 'review', postId: string): Promise<{ likedBy: string[]; likes: number } | undefined> {
         if (!this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
-        const ref = doc(db, "dialogs", dialogId);
-
-        const result = await runTransaction(db, async transaction => {
-            const snap = await transaction.get(ref);
-            if (!snap.exists()) return null;
-            const data = snap.data() as Dialog;
-            const likedBy = data.likedBy || [];
-            const alreadyLiked = likedBy.includes(userId);
-            const remaining = alreadyLiked ? likedBy.filter(id => id !== userId) : [...likedBy, userId];
-            transaction.update(ref, { likedBy: remaining, likes: remaining.length });
-            return { data, alreadyLiked };
-        });
-        if (!result) return;
-        const { data, alreadyLiked } = result;
-
-        // Create Notification if liked
-        if (!alreadyLiked) {
-            console.log('[mockDb] Creating like notification for dialog:', { dialogId, userId, ownerId: data.userId, ownerUsername: data.username });
-
-            let recipientId = data.userId || "";
-
-            // Fallback: Look up by username if userId is missing (legacy data)
-            if (!recipientId && data.username) {
-                const user = await this.getUserByUsername(data.username);
-                if (user) recipientId = user.id;
+        const author = this.currentUser;
+        const collectionName = contentType === 'dialog' ? 'dialogs' : 'reviews';
+        const notificationRef = doc(collection(db, 'notifications'));
+        let ref = doc(db, collectionName, postId);
+        let baseline: string | undefined;
+        let intendedLike: boolean | undefined;
+        return commitActivity(() => runTransaction(db, async transaction => {
+            ref = doc(db, collectionName, postId);
+            let snap = await transaction.get(ref);
+            if (!snap.exists()) throw new Error('This post is no longer available');
+            let data = snap.data();
+            if (data.isRetweet && data.originalId) {
+                ref = doc(db, collectionName, data.originalId);
+                snap = await transaction.get(ref);
+                if (!snap.exists()) throw new Error('This post is no longer available');
+                data = snap.data();
             }
-
-            if (recipientId && recipientId !== userId) {
-                try {
-                    const notification: Omit<Notification, "id"> = {
-                        recipientId: recipientId,
-                        senderId: userId,
-                        senderName: this.currentUser.displayName,
-                        senderUsername: this.currentUser.username,
-                        senderAvatar: this.currentUser.profileImageUrl,
-                        type: 'like',
-                        postId: dialogId,
-                        contentType: 'dialog',
-                        postText: data.text.substring(0, 50),
-                        createdAt: new Date().toISOString(),
-                        read: false
-                    };
-                    await addDoc(collection(db, "notifications"), notification);
-                    console.log('[mockDb] Dialog like notification created');
-                } catch (error) {
-                    console.error('[mockDb] Failed to create dialog like notification:', error);
+            const likedBy = [...new Set<string>(data.likedBy || [])];
+            baseline = JSON.stringify([...(data.likedBy || [])].sort());
+            const alreadyLiked = likedBy.includes(author.id);
+            intendedLike ??= !alreadyLiked;
+            const remaining = intendedLike ? [...likedBy.filter(id => id !== author.id), author.id] : likedBy.filter(id => id !== author.id);
+            if (alreadyLiked === intendedLike) return { likedBy: remaining, likes: remaining.length };
+            let recipientId = data.userId;
+            if (!alreadyLiked && !recipientId) {
+                const username = contentType === 'dialog' ? data.username : data.userUsername;
+                if (username) {
+                    const users = await getDocs(query(collection(db, 'users'), where('username', '==', username)));
+                    recipientId = users.docs[0]?.id;
                 }
             }
-        }
+            if (!alreadyLiked && recipientId && recipientId !== author.id) {
+                const recipient = await transaction.get(doc(db, 'users', recipientId));
+                if (!recipient.exists() || recipient.data().accountDeletionPending) recipientId = undefined;
+            }
+            transaction.update(ref, { likedBy: remaining, likes: remaining.length });
+            if (!alreadyLiked && recipientId && recipientId !== author.id) {
+                // A stable reference survives transaction retries. The like and alert
+                // become visible in the same commit, including for legacy owners.
+                transaction.set(notificationRef, {
+                    recipientId, senderId: author.id, senderName: author.displayName || author.username || 'Film fan',
+                    ...(author.username ? { senderUsername: author.username } : {}),
+                    ...(author.profileImageUrl ? { senderAvatar: author.profileImageUrl } : {}),
+                    type: 'like', postId: snap.id, contentType,
+                    postText: contentType === 'dialog' ? (data.text || '').substring(0, 50)
+                        : `liked your review of ${data.movieTitle}`,
+                    createdAt: new Date().toISOString(), read: false,
+                });
+            }
+            return { likedBy: remaining, likes: remaining.length };
+        }), () => this.hasConcurrentReaction(ref, baseline));
+    }
+
+    private async hasConcurrentReaction(ref: DocumentReference, baseline: string | undefined): Promise<boolean> {
+        if (baseline === undefined) return false;
+        try {
+            const fresh = await getDocFromServer(ref);
+            return fresh.exists() && JSON.stringify([...(fresh.data().likedBy || [])].sort()) !== baseline;
+        } catch { return false; }
     }
 
     async toggleDialogRepost(dialogId: string, shouldRepost?: boolean): Promise<void> {
@@ -1381,6 +1398,21 @@ class FirebaseStorage {
 
     // --- Comment Methods ---
 
+    subscribeToComments(postId: string, callback: (comments: Comment[]) => void, onError: (error: Error) => void): Unsubscribe {
+        // One equality filter works for old and new threads without a new composite index.
+        const source = query(collection(db, 'comments'), where('dialogId', '==', postId));
+        return onSnapshot(source, snapshot => {
+            callback(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Comment)));
+        }, onError);
+    }
+
+    subscribeToConversationPost(type: 'dialog' | 'review', postId: string,
+        callback: (post: Dialog | Review | null) => void, onError: (error: Error) => void): Unsubscribe {
+        return onSnapshot(doc(db, type === 'dialog' ? 'dialogs' : 'reviews', postId), snapshot => {
+            callback(snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } as Dialog | Review : null);
+        }, onError);
+    }
+
     async getComments(dialogId: string): Promise<Comment[]> {
         const q = query(
             collection(db, "comments"),
@@ -1413,6 +1445,8 @@ class FirebaseStorage {
 
         const author = this.currentUser;
         let parent: Comment | undefined;
+        let postData: Record<string, any> = {};
+        let contentType: 'dialog' | 'review' = 'review';
 
         const commentData = {
             dialogId,
@@ -1434,6 +1468,8 @@ class FirebaseStorage {
             const dialog = await transaction.get(doc(db, 'dialogs', dialogId));
             const post = dialog.exists() ? dialog : await transaction.get(doc(db, 'reviews', dialogId));
             if (!post.exists()) throw new Error('This post is no longer available');
+            postData = post.data();
+            contentType = dialog.exists() ? 'dialog' : 'review';
             if (parentId) {
                 const parentSnap = await transaction.get(doc(db, 'comments', parentId));
                 if (!parentSnap.exists() || parentSnap.data().dialogId !== dialogId) {
@@ -1447,7 +1483,7 @@ class FirebaseStorage {
 
         // Notification delivery should not keep the composer spinning or turn a successful post
         // into a visible failure (and a duplicate-producing retry).
-        void this.syncCommentSideEffects(dialogId, text, author, docRef.id, parent).catch((error) => {
+        void this.syncCommentSideEffects(dialogId, text, author, docRef.id, postData, contentType, parent).catch((error) => {
             console.error("Failed to sync comment metadata", error);
         });
 
@@ -1455,22 +1491,17 @@ class FirebaseStorage {
     }
 
     private async syncCommentSideEffects(
-        postId: string, text: string, author: User, commentId: string, parent?: Comment,
+        postId: string, text: string, author: User, commentId: string,
+        post: Record<string, any>, contentType: 'dialog' | 'review', parent?: Comment,
     ): Promise<void> {
-        const dialogRef = doc(db, "dialogs", postId);
-        const dialogSnap = await getDoc(dialogRef);
-        const contentType = dialogSnap.exists() ? 'dialog' : 'review';
-        const postRef = contentType === 'dialog' ? dialogRef : doc(db, "reviews", postId);
-        const postSnap = contentType === 'dialog' ? dialogSnap : await getDoc(postRef);
-        if (!postSnap.exists()) return;
-
+        // Reuse the post and parent already validated by the successful transaction;
+        // no extra post reads stand between a committed reply and its alerts.
         const resolveUserId = async (userId?: string, username?: string): Promise<string> => {
             if (userId) return userId;
             if (!username) return '';
             const users = await getDocs(query(collection(db, "users"), where("username", "==", username)));
             return users.empty ? '' : users.docs[0].id;
         };
-        const post = postSnap.data();
         const operations: Array<() => Promise<unknown>> = [];
         const recipients = new Map<string, boolean>();
         const owners = await Promise.allSettled([
@@ -1486,13 +1517,17 @@ class FirebaseStorage {
         });
         for (const [recipientId, isParentAuthor] of recipients) {
             const notification: Omit<Notification, "id"> = {
-                recipientId, senderId: author.id, senderName: author.displayName,
-                senderUsername: author.username, senderAvatar: author.profileImageUrl,
+                recipientId, senderId: author.id, senderName: author.displayName || author.username || 'Film fan',
+                ...(author.username ? { senderUsername: author.username } : {}),
+                ...(author.profileImageUrl ? { senderAvatar: author.profileImageUrl } : {}),
                 type: 'comment', postId, contentType, commentId,
                 ...(isParentAuthor && parent ? { parentCommentId: parent.id } : {}),
                 postText: text.substring(0, 50), createdAt: new Date().toISOString(), read: false,
             };
-            operations.push(() => setDoc(doc(db, "notifications", `comment_${commentId}_${recipientId}`), notification));
+            operations.push(() => deliverActivity(
+                () => setDoc(doc(db, "notifications", `comment_${commentId}_${recipientId}`), notification),
+                () => this.currentUser?.id === author.id,
+            ));
         }
         const results = await Promise.allSettled(operations.map(operation => operation()));
         results.forEach(result => {
@@ -1517,13 +1552,17 @@ class FirebaseStorage {
         const ref = doc(db, "comments", commentId);
         // Allocate once: transaction retries must use the same notification document.
         const notificationRef = doc(collection(db, "notifications"));
-        return runTransaction(db, async transaction => {
+        let baseline: string | undefined;
+        let intendedLike = desiredLiked;
+        return commitActivity(() => runTransaction(db, async transaction => {
             const snap = await transaction.get(ref);
             if (!snap.exists()) throw new Error("Comment not found");
             const comment = snap.data();
             const likedBy = [...new Set<string>(comment.likedBy || [])];
+            baseline = JSON.stringify([...(comment.likedBy || [])].sort());
             const wasLiked = likedBy.includes(userId);
-            const shouldLike = desiredLiked ?? !wasLiked;
+            intendedLike ??= !wasLiked;
+            const shouldLike = intendedLike;
             const nextLikedBy = shouldLike ? [...likedBy.filter(id => id !== userId), userId]
                 : likedBy.filter(id => id !== userId);
             const result = { likedBy: nextLikedBy, likes: nextLikedBy.length };
@@ -1558,7 +1597,7 @@ class FirebaseStorage {
             transaction.update(ref, result);
             if (notification) transaction.set(notificationRef, notification);
             return result;
-        });
+        }), () => this.hasConcurrentReaction(ref, baseline));
     }
 
 
@@ -2099,60 +2138,8 @@ class FirebaseStorage {
         });
     }
 
-    async toggleReviewLike(reviewId: string): Promise<void> {
-        if (!this.currentUser) throw new Error("Not logged in");
-        const userId = this.currentUser.id;
-        let targetReviewId = reviewId;
-        let ref = doc(db, "reviews", targetReviewId);
-
-        let snap = await getDoc(ref);
-        if (!snap.exists()) return;
-
-        let data = snap.data() as Review;
-        if (data.isRetweet && data.originalId) {
-            targetReviewId = data.originalId;
-            ref = doc(db, "reviews", targetReviewId);
-            snap = await getDoc(ref);
-            if (!snap.exists()) return;
-            data = snap.data() as Review;
-        }
-        const result = await runTransaction(db, async transaction => {
-            const current = await transaction.get(ref);
-            if (!current.exists()) return null;
-            const data = current.data() as Review;
-            const likedBy = data.likedBy || [];
-            const alreadyLiked = likedBy.includes(userId);
-            const remaining = alreadyLiked ? likedBy.filter(id => id !== userId) : [...likedBy, userId];
-            transaction.update(ref, { likedBy: remaining, likes: remaining.length });
-            return { data, alreadyLiked };
-        });
-        if (!result) return;
-        data = result.data;
-        const alreadyLiked = result.alreadyLiked;
-
-        // Notify review owner if liked
-        if (!alreadyLiked && data.userId !== userId) {
-            console.log('[mockDb] Creating like notification for review:', { reviewId: targetReviewId, userId, ownerId: data.userId });
-            try {
-                const notification: Omit<Notification, "id"> = {
-                    recipientId: data.userId,
-                    senderId: userId,
-                    senderName: this.currentUser.displayName,
-                    senderUsername: this.currentUser.username,
-                    senderAvatar: this.currentUser.profileImageUrl,
-                    type: 'like',
-                    postId: targetReviewId,
-                    contentType: 'review',
-                    postText: `liked your review of ${data.movieTitle}`,
-                    createdAt: new Date().toISOString(),
-                    read: false
-                };
-                const docRef = await addDoc(collection(db, "notifications"), notification);
-                console.log('[mockDb] Like notification created successfully:', docRef.id);
-            } catch (error) {
-                console.error('[mockDb] Failed to create like notification:', error);
-            }
-        }
+    async toggleReviewLike(reviewId: string): Promise<{ likedBy: string[]; likes: number } | undefined> {
+        return this.togglePostLike('review', reviewId);
     }
 
     async toggleReviewRepost(reviewId: string, shouldRepost?: boolean): Promise<void> {
@@ -2633,7 +2620,7 @@ class FirebaseStorage {
         };
     }
 
-    subscribeToNotifications(userId: string, callback: (n: Notification[]) => void): Unsubscribe {
+    subscribeToNotifications(userId: string, callback: (n: Notification[]) => void, onError?: (error: Error) => void): Unsubscribe {
         const q = query(
             collection(db, "notifications"),
             where("recipientId", "==", userId),
@@ -2644,21 +2631,22 @@ class FirebaseStorage {
         return onSnapshot(q, (snapshot) => {
             const notifications = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Notification));
             callback(notifications);
-        });
+        }, onError);
     }
 
     subscribeToUnreadNotificationCount(userId: string, callback: (count: number) => void): Unsubscribe {
-        const actors = watchNotificationActors((id, receive) => this.subscribeToUser(id, receive), rows => callback(rows.length));
-        const unreadQuery = query(
-            collection(db, "notifications"),
-            where("recipientId", "==", userId),
-            where("read", "==", false),
-            firestoreLimit(30),
-        );
-        const unsubscribe = onSnapshot(unreadQuery, (snapshot) => actors.update(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Notification))), (error) => {
-            console.error("Unread notification subscription failed:", error);
-        });
-        return () => { unsubscribe(); actors.dispose(); };
+        return subscribeWithSessionRecovery<number>((next, fail) => {
+            const actors = watchNotificationActors((id, receive) => this.subscribeToUser(id, receive), rows => next(rows.length));
+            const unreadQuery = query(
+                collection(db, 'notifications'),
+                where('recipientId', '==', userId),
+                where('read', '==', false),
+                firestoreLimit(30),
+            );
+            const unsubscribe = onSnapshot(unreadQuery,
+                snapshot => actors.update(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Notification))), fail);
+            return () => { unsubscribe(); actors.dispose(); };
+        }, callback, error => console.error('Unread notification subscription failed:', error));
     }
 
     async markNotificationsAsRead(userId: string, notifications: readonly Notification[]): Promise<void> {

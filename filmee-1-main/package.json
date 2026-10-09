@@ -23,7 +23,8 @@
     "test:library-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-library-saves.mjs\"",
     "test:leaderboard-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-leaderboard-rules.mjs\"",
     "test:box-office": "vitest run --config vitest.box-office.config.ts",
-    "import:box-office": "node scripts/import-box-office.mjs"
+    "import:box-office": "node scripts/import-box-office.mjs",
+    "test:conversation-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.spark-deletion.json \"node scripts/check-live-conversations.mjs\""
   },
   "dependencies": {
     "@headlessui/react": "^2.2.9",

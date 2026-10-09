@@ -2,6 +2,7 @@ import { haptic } from '../utils/haptics';
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mockDb } from "../mockDb";
+import { useAuth } from './AuthProvider';
 import { Bell, CirclePlus, CircleUserRound, Clapperboard, House, type LucideProps } from "lucide-react";
 import { navigatePrimaryTab } from '../utils/primaryNavigation';
 
@@ -25,15 +26,16 @@ interface NavigationItem {
 export const LiquidNavigation = React.memo(function LiquidNavigation() {
     const location = useLocation();
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [unreadCount, setUnreadCount] = useState(0);
 
     useEffect(() => {
         let disposed = false;
         let unsubscribe: (() => void) | undefined;
 
-        const subscribe = async () => {
+        setUnreadCount(0);
+        const subscribe = () => {
             try {
-                const user = await mockDb.getMe();
                 if (!user || disposed) return;
 
                 unsubscribe = mockDb.subscribeToUnreadNotificationCount(user.id, (count) => {
@@ -46,13 +48,13 @@ export const LiquidNavigation = React.memo(function LiquidNavigation() {
             }
         };
 
-        void subscribe();
+        subscribe();
 
         return () => {
             disposed = true;
             unsubscribe?.();
         };
-    }, []);
+    }, [user?.id]);
 
     const navItems = useMemo<NavigationItem[]>(() => [
         { path: "/home", icon: HomeIcon, label: "Home" },

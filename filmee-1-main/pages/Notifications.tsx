@@ -1,3 +1,4 @@
+import { subscribeWithSessionRecovery } from '../utils/sessionSubscription';
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
@@ -132,7 +133,7 @@ export default function Notifications() {
     notificationsRef.current = notifications;
 
     const markNotificationsRead = async (userId: string, items: readonly Notification[]) => {
-        if (!routeVisibleRef.current) return;
+        if (!routeVisibleRef.current || document.visibilityState === 'hidden') return;
         items.forEach(notification => {
             if (notification.recipientId === userId && !notification.read && !acknowledgedReadIdsRef.current.has(notification.id)) {
                 unreadQueueRef.current.set(notification.id, notification);
@@ -191,14 +192,16 @@ export default function Notifications() {
             if (user) void markNotificationsRead(user.id, notificationsRef.current);
         };
         window.addEventListener('online', retryOnReconnect);
-        return () => window.removeEventListener('online', retryOnReconnect);
+        document.addEventListener('visibilitychange', retryOnReconnect);
+        return () => {
+            window.removeEventListener('online', retryOnReconnect);
+            document.removeEventListener('visibilitychange', retryOnReconnect);
+        };
     }, [user?.id]);
 
     useEffect(() => {
         let unsubscribe: (() => void) | undefined;
         let active = true;
-        let receivedInitialSnapshot = false;
-        let initialSnapshotTimeout: number | undefined;
         markedInitialSnapshotRef.current = false;
         unreadQueueRef.current.clear();
         acknowledgedReadIdsRef.current.clear();
@@ -224,23 +227,11 @@ export default function Notifications() {
                 return;
             }
 
-            initialSnapshotTimeout = window.setTimeout(() => {
-                if (!active || receivedInitialSnapshot) return;
-                unsubscribe?.();
-                setInitialLoadError('Notifications are taking longer than expected to load.');
-                setLoading(false);
-            }, 12_000);
-
-            try {
-                unsubscribe = mockDb.subscribeToNotifications(user.id, (nextNotifications) => {
+            unsubscribe = subscribeWithSessionRecovery<Notification[]>(
+                (next, fail) => mockDb.subscribeToNotifications(user.id, next, fail),
+                (nextNotifications) => {
                     if (!active) return;
-
-                    if (!receivedInitialSnapshot) {
-                        receivedInitialSnapshot = true;
-                        window.clearTimeout(initialSnapshotTimeout);
-                        setInitialLoadError(null);
-                    }
-
+                    setInitialLoadError(null);
                     const incomingNewIds = nextNotifications
                         .filter(notification => !notification.read)
                         .map(notification => notification.id);
@@ -261,13 +252,14 @@ export default function Notifications() {
                     }
                     void markNotificationsRead(user.id, nextNotifications);
                     setLoading(false);
-                });
-            } catch (error) {
-                window.clearTimeout(initialSnapshotTimeout);
-                console.error('[Notifications] Unable to subscribe to notifications', error);
-                setInitialLoadError('Notifications could not be loaded right now.');
-                setLoading(false);
-            }
+                },
+                (error) => {
+                    if (!active) return;
+                    console.error('[Notifications] Unable to subscribe to notifications', error);
+                    setInitialLoadError('Notifications could not be loaded right now.');
+                    setLoading(false);
+                },
+            );
         };
 
         subscribe();
@@ -276,7 +268,6 @@ export default function Notifications() {
             active = false;
             markReadAttemptRef.current += 1;
             markReadPendingRef.current = false;
-            window.clearTimeout(initialSnapshotTimeout);
             unsubscribe?.();
         };
     }, [user?.id, subscriptionAttempt]);

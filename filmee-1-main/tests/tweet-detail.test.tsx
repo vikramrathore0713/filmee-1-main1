@@ -14,6 +14,8 @@ const dbMocks = vi.hoisted(() => ({
         profileImageUrl: 'viewer.jpg',
     },
     getComments: vi.fn(),
+    subscribeToComments: vi.fn(() => vi.fn()),
+    subscribeToConversationPost: vi.fn(() => vi.fn()),
     getUserStats: vi.fn(),
     getUserByUsername: vi.fn(),
     toggleDialogLike: vi.fn(),
@@ -59,6 +61,32 @@ describe('TweetDetail conversation layout', () => {
         dbMocks.getUserStats.mockResolvedValue({ reviewsCount: 0 });
         dbMocks.getUserByUsername.mockResolvedValue(null);
         dbMocks.toggleDialogLike.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('keeps reposted dialogs on the original live thread and posts replies to the original', async () => {
+        let receivePost!: (post: Dialog) => void;
+        let receiveComments!: (comments: Comment[]) => void;
+        dbMocks.subscribeToConversationPost.mockImplementationOnce((_type, _id, next) => { receivePost = next; return vi.fn(); });
+        dbMocks.subscribeToComments.mockImplementationOnce((_id, next) => { receiveComments = next; return vi.fn(); });
+        dbMocks.addComment.mockResolvedValueOnce({ ...comments[0], id: 'posted', text: 'Reply to original' });
+        const repost = { ...post, id: 'repost-wrapper', isRetweet: true, originalId: post.id, text: 'Hydrated original text', likes: 2 };
+        render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={repost} /></MemoryRouter>);
+        await waitFor(() => expect(receivePost).toBeTypeOf('function'));
+        expect(dbMocks.getComments).toHaveBeenCalledWith(post.id);
+        expect(dbMocks.subscribeToComments).toHaveBeenCalledWith(post.id, expect.any(Function), expect.any(Function));
+        expect(dbMocks.subscribeToConversationPost).toHaveBeenCalledWith('dialog', post.id, expect.any(Function), expect.any(Function));
+        act(() => { receivePost({ ...post, text: 'Fresh original text', likes: 4 }); receiveComments(comments); });
+        expect(screen.getByText('Fresh original text')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Like. 4 likes' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Like. 4 likes' }));
+        expect(dbMocks.toggleDialogLike).toHaveBeenCalledWith(post.id);
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Reply. 5 comments' }));
+        await user.type(screen.getByRole('textbox', { name: 'Reply text' }), 'Reply to original');
+        await user.click(screen.getByRole('button', { name: 'Reply', exact: true }));
+        await waitFor(() => expect(dbMocks.addComment).toHaveBeenCalledWith(post.id, 'Reply to original', undefined));
+        act(() => receivePost({ ...post, text: 'Updated original', likes: 6, likedBy: ['viewer-1', 'other'] }));
+        expect(screen.getByRole('button', { name: 'Unlike. 6 likes' })).toBeInTheDocument();
     });
 
     it('still loads replies after StrictMode restarts the initial effect', async () => {

@@ -1,7 +1,8 @@
 // Isolated rule checks: this script refuses to connect to a production project.
 import assert from 'node:assert/strict';
+import { commitActivity } from '../shared/activityTransaction.ts';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { connectFirestoreEmulator, doc, getFirestore, updateDoc, runTransaction } from 'firebase/firestore';
+import { connectFirestoreEmulator, doc, getFirestore, getDocFromServer, updateDoc, runTransaction } from 'firebase/firestore';
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 assert.match(host || '', /^127\.0\.0\.1:\d+$/, 'Start the local Firestore emulator with npm run test:comment-rules');
@@ -34,6 +35,14 @@ const seed = async data => {
 };
 const denied = async (db, data) => assert.rejects(updateDoc(ref(db), data), error => error.code === 'permission-denied');
 try {
+    // Current rules require an active profile; the old fixture predated this guard.
+    for (const uid of ['owner', 'viewer', 'concurrent']) {
+        const response = await fetch(`http://${host}/v1/projects/${projectId}/databases/(default)/documents/users/${uid}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+            body: JSON.stringify({ fields: { username: { stringValue: uid } } }),
+        });
+        assert.equal(response.status, 200, await response.text());
+    }
     await seed(fields);
     await updateDoc(ref(viewer), { likedBy: ['other', 'viewer'], likes: 2 });
     await updateDoc(ref(viewer), { likedBy: ['other'], likes: 1 });
@@ -48,12 +57,19 @@ try {
     await denied(owner, { parentId: 'different-thread' });
     await denied(anonymous, { likedBy: ['other', 'anonymous'], likes: 2 });
     await seed(fields);
-    const like = (db, uid) => runTransaction(db, async transaction => {
-        const snapshot = await transaction.get(ref(db));
-        const likedBy = [...snapshot.data().likedBy, uid];
-        transaction.update(ref(db), { likedBy, likes: likedBy.length });
-        return likedBy;
-    });
+    const like = (db, uid) => {
+        let baseline;
+        return commitActivity(() => runTransaction(db, async transaction => {
+            const snapshot = await transaction.get(ref(db));
+            baseline = JSON.stringify([...snapshot.data().likedBy].sort());
+            const likedBy = [...snapshot.data().likedBy.filter(id => id !== uid), uid];
+            if (!snapshot.data().likedBy.includes(uid)) transaction.update(ref(db), { likedBy, likes: likedBy.length });
+            return likedBy;
+        }), async () => {
+            const fresh = await getDocFromServer(ref(db));
+            return JSON.stringify([...fresh.data().likedBy].sort()) !== baseline;
+        });
+    };
     await Promise.all([like(viewer, 'viewer'), like(concurrent, 'concurrent')]);
     // A final no-op transaction reads the state without mutating a reaction.
     const final = await runTransaction(viewer, async transaction => (await transaction.get(ref(viewer))).data());

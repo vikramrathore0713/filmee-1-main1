@@ -15,6 +15,8 @@ const { dbMocks, navigateMock } = vi.hoisted(() => ({
       profileImageUrl: "viewer.jpg",
     },
     getComments: vi.fn(),
+    subscribeToComments: vi.fn(() => vi.fn()),
+    subscribeToConversationPost: vi.fn(() => vi.fn()),
     getUserStats: vi.fn(),
     getUserByUsername: vi.fn(),
     toggleReviewLike: vi.fn(),
@@ -89,6 +91,49 @@ describe("ReviewDetail", () => {
     dbMocks.toggleReviewLike.mockResolvedValue(undefined);
     dbMocks.toggleReviewRepost.mockResolvedValue(undefined);
     dbMocks.toggleCommentLike.mockResolvedValue(undefined);
+  });
+
+  it('shows the third nested reply live and rejects an older fetch that completes afterward', async () => {
+    let finishRead!: (comments: Comment[]) => void;
+    let receive!: (comments: Comment[]) => void;
+    dbMocks.getComments.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+    dbMocks.subscribeToComments.mockImplementationOnce((_id, callback) => { receive = callback; return vi.fn(); });
+    renderDetail();
+    await waitFor(() => expect(receive).toBeTypeOf('function'));
+    const first = { id: 'raj-first', dialogId: review.id, userId: 'raj', user: 'Raj', username: 'raj283',
+      text: 'It was below average for me', createdAt: '2026-10-09T12:40:00Z', likes: 0, likedBy: [] } as Comment;
+    const second = { ...first, id: 'harry-second', parentId: first.id, userId: 'harry', user: 'Harry Ghai', username: 'iamharryghai',
+      text: 'I will still call it better than average', createdAt: '2026-10-09T12:41:00Z' };
+    const third = { ...first, id: 'raj-third', parentId: second.id, text: 'Ending was the worst for me', createdAt: '2026-10-09T12:42:00Z' };
+    act(() => receive([first, second]));
+    expect(await screen.findByText(second.text)).toBeVisible();
+    act(() => receive([first, second, third]));
+    expect(await screen.findByText(third.text)).toBeVisible();
+    await act(async () => { finishRead([first, second]); });
+    expect(screen.getByText(third.text)).toBeVisible();
+    act(() => receive([first, second, third]));
+    expect(screen.getAllByText(third.text)).toHaveLength(1);
+    expect(screen.getByText('3 replies')).toBeVisible();
+    act(() => receive([first, { ...second, likedBy: ['raj'], likes: 1 }, third]));
+    expect(screen.getByRole('button', { name: "Like Harry Ghai's comment. 1 likes" })).toBeVisible();
+    act(() => receive([first, second]));
+    expect(screen.queryByText(third.text)).not.toBeInTheDocument();
+  });
+
+  it('keeps other members live likes when an acknowledged local like resolves late', async () => {
+    let receive!: (comments: Comment[]) => void;
+    let finish!: (result: { likes: number; likedBy: string[] }) => void;
+    dbMocks.subscribeToComments.mockImplementationOnce((_id, callback) => { receive = callback; return vi.fn(); });
+    dbMocks.toggleCommentLike.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const comment = { id: 'live-like', dialogId: review.id, user: 'Raj', username: 'raj283', text: 'A live comment',
+      createdAt: '2026-10-09T12:40:00Z', likes: 0, likedBy: [] } as Comment;
+    renderDetail();
+    await waitFor(() => expect(receive).toBeTypeOf('function'));
+    act(() => receive([comment]));
+    fireEvent.click(await screen.findByRole('button', { name: "Like Raj's comment. 0 likes" }));
+    act(() => receive([{ ...comment, likes: 2, likedBy: ['viewer-1', 'another-member'] }]));
+    await act(async () => finish({ likes: 1, likedBy: ['viewer-1'] }));
+    expect(screen.getByRole('button', { name: "Unlike Raj's comment. 2 likes" })).toBeVisible();
   });
 
   it('ignores replies that finish after a different review has opened', async () => {
