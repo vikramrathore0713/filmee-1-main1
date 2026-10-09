@@ -92,7 +92,7 @@ describe('landing launch routing', () => {
     expect(main).toHaveAttribute('aria-labelledby', 'landing-heading');
     expect(main?.className).not.toContain('min-h-[calc(100svh-4rem');
     expect(main?.className).not.toContain('lg:min-h-');
-    expect(main?.className).toContain('pb-2');
+    expect(main?.className).toContain('pb-6');
     expect(shell?.className).toContain('min-h-0');
     expect(shell?.className).not.toContain('lg:min-h-');
     expect(secondaryShelf?.className).toContain('[@media(max-height:700px)]:hidden');

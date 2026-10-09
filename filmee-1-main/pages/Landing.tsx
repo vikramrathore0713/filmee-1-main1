@@ -111,7 +111,7 @@ export default function LandingPage() {
       <main
         aria-labelledby="landing-heading"
         data-landing-main
-        className="relative z-10 mx-auto grid max-w-[1440px] content-start items-center gap-3 px-4 pb-2 pt-3 sm:content-center sm:gap-6 sm:px-8 sm:pb-4 sm:pt-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(30rem,1.08fr)] lg:gap-12 lg:px-12 lg:pb-12 lg:pt-8 xl:gap-16 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-2 [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!py-1"
+        className="relative z-10 mx-auto grid max-w-[1440px] content-start items-center gap-3 px-4 pb-6 pt-3 sm:content-center sm:gap-6 sm:px-8 sm:pt-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(30rem,1.08fr)] lg:gap-12 lg:px-12 lg:pt-8 xl:gap-16 xl:px-16 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:pt-2 [@media(max-height:540px)]:!gap-1 [@media(max-height:540px)]:!pt-1"
       >
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
