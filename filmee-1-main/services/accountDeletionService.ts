@@ -1,4 +1,5 @@
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
+import { doc, getDocFromServer } from 'firebase/firestore';
 import { auth, db } from '../src/firebase';
 import { cleanupOwnedAccount } from './sparkAccountDeletion';
 
@@ -15,6 +16,17 @@ export async function deleteOwnAccount(password: string, onProgress: (message: s
     const assertCurrent = () => {
         if (auth.currentUser?.uid !== account.uid) throw new Error('Please sign in again.');
     };
+    // A permitted read of this deliberately absent document proves the server
+    // supports activity cleanup. Old rules deny it, before any deletion writes.
+    try {
+        await getDocFromServer(doc(db, 'account_deletions', account.uid, 'cleanupCapabilities', 'activity-v2'));
+    } catch (error) {
+        if ((error as { code?: string })?.code === 'permission-denied') {
+            throw new Error('Account deletion is being updated. Please try again shortly.');
+        }
+        throw error;
+    }
+    assertCurrent();
     await cleanupOwnedAccount(db, account.uid, assertCurrent, onProgress);
     assertCurrent();
     onProgress('Finishing account deletion…');

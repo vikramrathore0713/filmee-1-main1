@@ -281,7 +281,8 @@ export default function Notifications() {
         };
     }, [user?.id, subscriptionAttempt]);
 
-    const newCount = notifications.filter((notification) => newNotificationIds.has(notification.id)).length;
+    const activeNotifications = useNotificationSenders(notifications);
+    const newCount = activeNotifications.filter((notification) => newNotificationIds.has(notification.id)).length;
 
     useEffect(() => {
         if (loading || !routeVisible) return;
@@ -327,8 +328,8 @@ export default function Notifications() {
     const loadMoreNotifications = async () => {
         if (!user || loadingMore) return;
         setLoadMoreError(null);
-        if (visibleCount < notifications.length) {
-            setVisibleCount((count) => Math.min(count + NOTIFICATION_BATCH_SIZE, notifications.length));
+        if (visibleCount < activeNotifications.length) {
+            setVisibleCount((count) => Math.min(count + NOTIFICATION_BATCH_SIZE, activeNotifications.length));
             return;
         }
         if (!hasMore) return;
@@ -363,10 +364,10 @@ export default function Notifications() {
         }
     };
 
-    const visibleNotifications = useNotificationSenders(notifications.slice(0, visibleCount));
+    const visibleNotifications = activeNotifications.slice(0, visibleCount);
     const newNotifications = visibleNotifications.filter((notification) => newNotificationIds.has(notification.id));
     const earlierNotifications = visibleNotifications.filter((notification) => !newNotificationIds.has(notification.id));
-    const remainingCount = Math.max(0, notifications.length - visibleNotifications.length);
+    const remainingCount = Math.max(0, activeNotifications.length - visibleNotifications.length);
 
     const renderGroup = (title: string, items: Notification[]) => {
         if (items.length === 0) return null;
@@ -432,7 +433,7 @@ export default function Notifications() {
                                 </div>
                             ))}
                         </div>
-                    ) : notifications.length > 0 ? (
+                    ) : activeNotifications.length > 0 || hasMore ? (
                         <div className="space-y-7">
                             {markReadError && (
                                 <div className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between" role="alert">
@@ -448,6 +449,7 @@ export default function Notifications() {
                                     </button>
                                 </div>
                             )}
+                            {visibleNotifications.length === 0 && <p className="text-center text-sm text-muted-foreground">No notifications to show.</p>}
                             {renderGroup('New', newNotifications)}
                             {renderGroup('Earlier', earlierNotifications)}
                             {(remainingCount > 0 || hasMore) && (

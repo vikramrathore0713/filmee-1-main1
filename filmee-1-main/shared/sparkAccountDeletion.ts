@@ -1,13 +1,14 @@
 import type { Firestore } from 'firebase/firestore';
+import { deleteCommentWithCount } from './commentLifecycle';
 
 type DeletionSdk = Pick<typeof import('firebase/firestore'),
-    'collection' | 'doc' | 'getDocFromServer' | 'getDocsFromServer' | 'limit' | 'query' | 'serverTimestamp' | 'where' | 'writeBatch'>;
+    'collection' | 'doc' | 'getDocFromServer' | 'getDocsFromServer' | 'limit' | 'query' | 'runTransaction' | 'serverTimestamp' | 'where' | 'writeBatch'>;
 
 /** UID ownership is checked again by Firestore rules, including on retries. */
 export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurrent: () => void, sdk: DeletionSdk, onProgress: (message: string) => void = () => {}): Promise<void> {
     // Use the caller's SDK instance so web/native Firebase installations cannot
     // accidentally mix DocumentReference or Firestore constructors.
-    const { collection, doc, getDocFromServer, getDocsFromServer, limit, query, serverTimestamp, where, writeBatch } = sdk;
+    const { collection, doc, getDocFromServer, getDocsFromServer, limit, query, runTransaction, serverTimestamp, where, writeBatch } = sdk;
     onProgress('Preparing account deletion…');
     const marker = doc(db, 'account_deletions', uid);
     const profile = doc(db, 'users', uid);
@@ -18,7 +19,7 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
     if (user.exists() && !user.data().accountDeletionPending) start.update(profile, { accountDeletionPending: true });
     await start.commit();
 
-    async function removeWhere(name: string, field: string, value: string, before?: (id: string) => Promise<void>) {
+    async function removeWhere(name: string, field: string, value: string, before?: (id: string) => Promise<void>, remove?: (id: string) => Promise<void>) {
         while (true) {
             assertCurrent();
             const page = await getDocsFromServer(query(collection(db, name), where(field, '==', value), limit(100)));
@@ -27,7 +28,8 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
             const batch = writeBatch(db);
             for (const record of page.docs) {
                 if (before) await before(record.id);
-                batch.delete(record.ref);
+                if (remove) await remove(record.id);
+                else batch.delete(record.ref);
             }
             assertCurrent();
             await batch.commit();
@@ -35,10 +37,29 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
     }
     // Remove dependent replies/reposts while rules can still verify the parent.
     const removeReferences = async (postId: string) => {
+        await removeWhere('notifications', 'postId', postId);
         await removeWhere('comments', 'dialogId', postId);
         await removeWhere('dialogs', 'originalId', postId);
         await removeWhere('reviews', 'originalId', postId);
     };
+    async function removeReaction(name: string, field: 'likedBy' | 'repostedBy', count: 'likes' | 'reposts') {
+        while (true) {
+            assertCurrent();
+            const page = await getDocsFromServer(query(collection(db, name), where(field, 'array-contains', uid), limit(100)));
+            if (page.empty) return;
+            for (const record of page.docs) {
+                assertCurrent();
+                await runTransaction(db, async transaction => {
+                    const current = await transaction.get(record.ref);
+                    if (!current.exists()) return;
+                    const actors = current.data()[field];
+                    if (!Array.isArray(actors) || !actors.includes(uid)) return;
+                    const remaining = actors.filter(id => id !== uid);
+                    transaction.update(record.ref, { [field]: remaining, [count]: remaining.length });
+                });
+            }
+        }
+    }
     onProgress('Removing your posts and replies…');
     for (const name of ['dialogs', 'reviews']) {
         await removeWhere(name, 'userId', uid, removeReferences);
@@ -51,11 +72,14 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
     // a still-running cleanup. Parent-dependent removal above stays ordered.
     const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
         ['dialogs', ['retweetedByUserId']], ['reviews', ['retweetedByUserId']],
-        ['comments', ['userId']], ['user_movies', ['userId']], ['predictions', ['userId']],
+        ['user_movies', ['userId']], ['predictions', ['userId']],
         ['media', ['ownerId']], ['notifications', ['recipientId', 'senderId']],
         ['follows', ['followerId', 'followingId']], ['leaderboard_approvals', ['userId']],
     ];
     const results = await Promise.allSettled([
+        removeWhere('comments', 'userId', uid, undefined, id => deleteCommentWithCount(db, id, sdk, uid, true)),
+        ...['dialogs', 'reviews', 'comments'].map(name => removeReaction(name, 'likedBy', 'likes')),
+        ...['dialogs', 'reviews'].map(name => removeReaction(name, 'repostedBy', 'reposts')),
         ...groups.map(async ([name, fields]) => {
             for (const field of fields) await removeWhere(name, field, uid);
         }),

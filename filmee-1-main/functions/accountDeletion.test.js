@@ -12,18 +12,28 @@ function fixture(seed = {}) {
     const reference = path => ({ path, set: async value => { records.set(path, value); events.push(`tombstone:${path}`); }, get: async () => snapshot(path), update: async value => {
         events.push(`lock:${path}`); records.set(path, { ...records.get(path), ...value });
     } });
-    function query(collection, field, value, size = 200, cursor = '') {
+    function query(collection, field, value, size = 200, cursor = '', operator = '==') {
         return {
-            limit: size => query(collection, field, value, size, cursor),
-            startAfter: document => query(collection, field, value, size, document.ref.path),
+            limit: size => query(collection, field, value, size, cursor, operator),
+            startAfter: document => query(collection, field, value, size, document.ref.path, operator),
             get: async () => {
-                const paths = [...records.keys()].sort().filter(path => path.startsWith(`${collection}/`) && path.split('/').length === 2 && path > cursor && records.get(path)[field] === value).slice(0, size);
+                const paths = [...records.keys()].sort().filter(path => path.startsWith(`${collection}/`) && path.split('/').length === 2 && path > cursor && (operator === 'array-contains' ? records.get(path)[field]?.includes(value) : records.get(path)[field] === value)).slice(0, size);
                 return { empty: !paths.length, docs: paths.map(snapshot) };
             },
         };
     }
     const db = {
-        collection: collection => ({ doc: uid => reference(`${collection}/${uid}`), where: (field, op, value) => { assert.equal(op, '=='); return query(collection, field, value); } }),
+        collection: collection => ({ doc: uid => reference(`${collection}/${uid}`), where: (field, op, value) => query(collection, field, value, 200, '', op) }),
+        runTransaction: async operation => {
+            const writes = [];
+            const result = await operation({
+                get: async ref => snapshot(ref.path),
+                update: (ref, value) => writes.push(() => records.set(ref.path, { ...records.get(ref.path), ...value })),
+                delete: ref => writes.push(() => { records.delete(ref.path); events.push(`delete:${ref.path}`); }),
+            });
+            writes.forEach(write => write());
+            return result;
+        },
         recursiveDelete: async ref => {
             events.push(`delete:${ref.path}`);
             if (ref.path === failedPath) throw new Error('temporary cleanup failure');
@@ -127,4 +137,22 @@ test('console-deletion cleanup retries safely and tolerates an already-cleaned a
     f.fail(undefined); await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' });
     await cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' });
     assert.deepEqual([...f.records.keys()], ['account_deletions/owner']);
+});
+
+
+test('server cleanup removes a deleted actor’s activity and keeps other members’ counters on retries', async () => {
+    const f = fixture({
+        'reviews/other': { userId: 'victim', comments: 2, likedBy: ['owner', 'victim'], likes: 2, repostedBy: ['owner', 'third'], reposts: 2 },
+        'comments/ours': { userId: 'owner', dialogId: 'other' },
+        'comments/theirs': { userId: 'victim', dialogId: 'other', likedBy: ['owner', 'third'], likes: 2 },
+        'reviews/repost': { userId: 'victim', retweetedByUserId: 'owner', isRetweet: true, originalId: 'other' },
+        'notifications/sent': { senderId: 'owner', recipientId: 'victim' },
+    });
+    await deleteOwnAccount(f.args);
+    assert.deepEqual(f.records.get('reviews/other'), { userId: 'victim', comments: 1, likedBy: ['victim'], likes: 1, repostedBy: ['third'], reposts: 1, lastDeletedCommentId: 'ours' });
+    assert.deepEqual(f.records.get('comments/theirs'), { userId: 'victim', dialogId: 'other', likedBy: ['third'], likes: 1 });
+    await deleteOwnAccount(f.args);
+    assert.equal(f.records.get('reviews/other').comments, 1);
+    assert.equal(f.records.has('comments/ours'), false);
+    assert.equal(f.records.has('notifications/sent'), false);
 });

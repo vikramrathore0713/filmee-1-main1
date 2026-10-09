@@ -21,10 +21,10 @@ it('uses current names, handles and avatars for every historical row from a send
     expect(subscribe).toHaveBeenCalledTimes(1);
     unmount(); expect(unsubscribe).toHaveBeenCalledOnce();
 });
-it('keeps the stored notification usable when a sender no longer exists', () => {
+it('hides the stored notification when a sender no longer exists', () => {
     subscribe.mockImplementation((_id, callback) => { callback(null); return vi.fn(); });
     const { result } = renderHook(() => useNotificationSenders([old]));
-    expect(result.current).toEqual([old]);
+    expect(result.current).toEqual([]);
 });
 it('labels a reply to a comment correctly while retaining its review destination', () => {
     expect(getNotificationPresentation({ ...old, type: 'comment', parentCommentId: 'parent' })).toEqual({
@@ -40,4 +40,17 @@ it.each(['review', 'dialog'] as const)('labels comment and reply likes on a %s w
         actionText: 'liked your reply', destination: 'content', contentType,
     });
     expect(getNotificationPresentation({ ...old, contentType }).actionText).toBe(`liked your ${contentType === 'review' ? 'review' : 'Dialog'}`);
+});
+
+it('removes every row as soon as a sender begins deletion', () => {
+    let update!: (profile: User | null) => void;
+    subscribe.mockImplementation((_id, callback) => { update = callback; return vi.fn(); });
+    const rows = [old, { ...old, id: 'second' }];
+    const { result } = renderHook(() => useNotificationSenders(rows));
+    act(() => update({ id: 'permanent-id', displayName: 'Name' } as User));
+    expect(result.current).toHaveLength(2);
+    act(() => update({ id: 'permanent-id', accountDeletionPending: true } as User));
+    expect(result.current).toEqual([]);
+    act(() => update(null));
+    expect(result.current).toEqual([]);
 });
