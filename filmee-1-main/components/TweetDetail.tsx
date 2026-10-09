@@ -31,17 +31,18 @@ interface TweetDetailProps {
 }
 
 export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: TweetDetailProps) {
+    const tweetId = tweet?.isRetweet && tweet.originalId ? tweet.originalId : tweet?.id || '';
     const [comments, setComments] = useState<Comment[]>([]);
-    const commentLikes = useCommentLikes(isOpen ? tweet?.id || '' : '', mockDb.currentUser?.id, setComments);
-    const commentMutations = useCommentMutations(`${isOpen ? tweet?.id || '' : ''}:${mockDb.currentUser?.id || ''}`, setComments);
+    const commentLikes = useCommentLikes(isOpen ? tweetId : '', mockDb.currentUser?.id, setComments);
+    const commentMutations = useCommentMutations(`${isOpen ? tweetId : ''}:${mockDb.currentUser?.id || ''}`, setComments);
     const [loading, setLoading] = useState(Boolean(isOpen && tweet));
     const [commentsError, setCommentsError] = useState(false);
-    const [localTweet, setLocalTweet] = useState<Dialog | null>(tweet);
+    const [localTweet, setLocalTweet] = useState<Dialog | null>(() => tweet ? { ...tweet, id: tweetId } : null);
     const [tweetAuthorReviewCount, setTweetAuthorReviewCount] = useState(0);
     const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
     const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const { isLiked, likes: displayLikes, isPending: isLikePending, toggle: toggleLike } = usePostLike(
-        `${isOpen ? tweet?.id || '' : ''}:${mockDb.currentUser?.id || ''}`,
+        `${isOpen ? tweetId : ''}:${mockDb.currentUser?.id || ''}`,
         Boolean(localTweet?.likedBy?.includes(mockDb.currentUser?.id || '')), localTweet?.likes || 0,
         () => mockDb.toggleDialogLike(localTweet!.id), error => {
             console.error('Failed to toggle like', error);
@@ -107,24 +108,24 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     };
 
     const loadedTweet = React.useRef<string | null>(null);
-    if (isOpen && tweet && localTweet?.id !== tweet.id) setLocalTweet(tweet);
+    if (isOpen && tweet && localTweet?.id !== tweetId) setLocalTweet({ ...tweet, id: tweetId });
 
     useEffect(() => {
         ++contentGenerationRef.current;
         if (isOpen && tweet) {
             // Only update if it's a new tweet or we don't have one yet
-            setLocalTweet(prev => (prev?.id === tweet.id ? prev : tweet));
+            setLocalTweet(prev => (prev?.id === tweetId ? prev : { ...tweet, id: tweetId }));
 
             // Only load data if it's a new tweet
-            if (loadedTweet.current !== tweet.id) {
-                loadedTweet.current = tweet.id;
+            if (loadedTweet.current !== tweetId) {
+                loadedTweet.current = tweetId;
                 setComments([]);
                 setTweetAuthorReviewCount(0);
                 setCommentReviewCounts({});
                 setCommentUserBadges({});
                 setCommentsError(false);
                 setExpandedThreadIds(new Set());
-                loadComments(tweet.id);
+                loadComments(tweetId);
                 loadAuthorReviewCount(tweet.username || '');
 
                 // Initialize interaction states only on fresh load
@@ -155,7 +156,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             ++commentsRequestRef.current;
             loadedTweet.current = null;
         };
-    }, [isOpen, tweet?.id]);
+    }, [isOpen, tweetId]);
 
     const loadAuthorReviewCount = async (username: string) => {
         if (!username) return;
@@ -214,8 +215,8 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         }
     };
 
-    const retryLive = useLiveConversation(isOpen ? tweet?.id || '' : '', 'dialog', mockDb.currentUser?.id,
-        c => { void acceptComments(tweet!.id, c); },
+    const retryLive = useLiveConversation(isOpen ? tweetId : '', 'dialog', mockDb.currentUser?.id,
+        c => { void acceptComments(tweetId, c); },
         post => {
             const next = post as Dialog;
             setLocalTweet(previous => previous?.id === next.id ? {

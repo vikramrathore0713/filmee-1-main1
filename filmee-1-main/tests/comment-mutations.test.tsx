@@ -19,10 +19,11 @@ it('keeps a new live reply when deletion of another comment fails', async () => 
     const count = vi.fn(); let pending!: Promise<void>;
     act(() => { pending = result.current.remove(original, 'post', count); });
     const failure = pending.catch(() => {});
-    act(() => result.current.setComments(result.current.mergeSnapshot([original, incoming])));
+    act(() => result.current.setComments(result.current.mergeSnapshot([{ ...original, text: 'Updated while deleting', likes: 1, likedBy: ['raj'] }, incoming])));
     expect(result.current.comments.map(comment => comment.id)).toEqual(['new']);
     await act(async () => { reject(new Error('Unavailable')); await failure; });
     expect(result.current.comments.map(comment => comment.id).sort()).toEqual(['new', 'old']);
+    expect(result.current.comments.find(comment => comment.id === 'old')).toMatchObject({ text: 'Updated while deleting', likes: 1, likedBy: ['raj'] });
     expect(count.mock.calls).toEqual([[-1], [1]]);
 });
 it('preserves an in-flight edit across unrelated live likes and rolls back only its text', async () => {
@@ -48,4 +49,16 @@ it('does not restore an old failed deletion after another conversation opens', a
     rerender({ scope: 'new:harry' }); act(() => result.current.setComments([incoming]));
     await act(async () => { reject(new Error('Unavailable')); await failure; });
     expect(result.current.comments).toEqual([incoming]); expect(count).toHaveBeenCalledOnce();
+});
+
+it('does not resurrect a comment another session deleted during the failed request', async () => {
+    let reject!: (error: Error) => void;
+    db.deleteComment.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+    const { result } = renderHook(() => useFixture('post:harry'));
+    const count = vi.fn(); let pending!: Promise<void>;
+    act(() => { pending = result.current.remove(original, 'post', count); });
+    const failure = pending.catch(() => {});
+    act(() => result.current.setComments(result.current.mergeSnapshot([incoming])));
+    await act(async () => { reject(new Error('Already removed')); await failure; });
+    expect(result.current.comments).toEqual([incoming]); expect(count.mock.calls).toEqual([[-1]]);
 });

@@ -18,7 +18,8 @@ const review = {
     userAvatar: '/filmee-mark.svg', text: 'It felt like an ending.', createdAt: '2026-10-09T11:29:00Z',
     likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
 } as Review;
-const dialog = { ...review, user: 'Harry Ghai', username: 'iamharryghai' } as unknown as Dialog;
+const isRepost = new URLSearchParams(location.search).has('repost');
+const dialog = { ...review, id: isRepost ? 'repost-wrapper' : review.id, isRetweet: isRepost, originalId: isRepost ? review.id : undefined, user: 'Harry Ghai', username: 'iamharryghai' } as unknown as Dialog;
 function App() {
     const [notifications, showNotifications] = useState(false);
     const [open, setOpen] = useState(true);

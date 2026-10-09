@@ -18,6 +18,8 @@ class SharedBackend {
     sessions = new Map<Page, { user: keyof typeof accounts; streams: Map<string, string>; suspended: boolean }>();
     subscriptions = 0;
     value(stream: string, user: string) {
+        if (stream === 'missing-comments') return [];
+        if (stream === 'missing-post') return null;
         if (stream === 'comments') return this.comments;
         if (stream === 'post') return this.post;
         const rows = this.notifications.filter(row => row.recipientId === user);
@@ -49,12 +51,14 @@ class SharedBackend {
         }, { account: accounts[user], standalone });
         await page.exposeBinding('__server', async (_source, command: Row) => {
             if (command.op === 'subscribe') {
-                session.streams.set(command.token, command.stream); this.subscriptions++;
-                return this.value(command.stream, user);
+                const stream = command.id && command.id !== this.post.id && ['comments', 'post'].includes(command.stream) ? 'missing-' + command.stream : command.stream;
+                session.streams.set(command.token, stream); this.subscriptions++;
+                return this.value(stream, user);
             }
             if (command.op === 'unsubscribe') { session.streams.delete(command.token); return; }
-            if (command.op === 'comments') return this.comments;
+            if (command.op === 'comments') return command.id === this.post.id ? this.comments : [];
             if (command.op === 'add') {
+                if (command.postId !== this.post.id) throw new Error('Wrong conversation target');
                 const author = accounts[user];
                 const comment = { id: `comment-${this.comments.length + 1}`, dialogId: this.post.id, parentId: command.parentId,
                     userId: user, user: author.displayName, username: author.username, userAvatar: author.profileImageUrl,
@@ -96,22 +100,22 @@ class SharedBackend {
             const callbacks = new Map(); let sequence = 0;
             const type = new URLSearchParams(location.search).get('type') || 'review';
             window.__liveDeliver = (token, value) => callbacks.get(token)?.(value);
-            const subscribe = (stream, cb) => {
+            const subscribe = (stream, cb, id) => {
                 const token = String(++sequence); callbacks.set(token, cb);
-                window.__server({op: 'subscribe', stream, token}).then(value => callbacks.get(token)?.(value));
+                window.__server({op: 'subscribe', stream, token, id}).then(value => callbacks.get(token)?.(value));
                 return () => { callbacks.delete(token); void window.__server({op: 'unsubscribe', token}); };
             };
             const profiles = ${JSON.stringify(accounts)};
             export const mockDb = { currentUser: window.__account, getMe: async () => window.__account,
-                getComments: () => window.__server({op: 'comments'}),
-                subscribeToComments: (_id, cb) => subscribe('comments', cb),
-                subscribeToConversationPost: (_type, _id, cb) => subscribe('post', cb),
+                getComments: id => window.__server({op: 'comments', id}),
+                subscribeToComments: (id, cb) => subscribe('comments', cb, id),
+                subscribeToConversationPost: (_type, id, cb) => subscribe('post', cb, id),
                 subscribeToNotifications: (_id, cb) => subscribe('notifications', cb),
                 subscribeToUnreadNotificationCount: (_id, cb) => subscribeWithSessionRecovery(next => subscribe('unread', next), cb, console.error),
                 subscribeToUser: (id, cb) => { cb(profiles[id] || null); return () => {}; },
                 getUserStats: async () => ({ reviewsCount: 0 }),
                 getUserByUsername: async username => Object.values(profiles).find(user => user.username === username) || null,
-                addComment: (_id, text, parentId) => window.__server({op: 'add', text, parentId, type}),
+                addComment: (_id, text, parentId) => window.__server({op: 'add', postId: _id, text, parentId, type}),
                 toggleCommentLike: (id, liked) => window.__server({op: 'like-comment', id, liked, type}),
                 toggleReviewLike: () => window.__server({op: 'like-post', type}),
                 toggleDialogLike: () => window.__server({op: 'like-post', type}),
@@ -171,16 +175,18 @@ test('Harry PWA and Raj browser receive the same nested replies, likes and alert
     } finally { backend.sessions.clear(); await context.close(); }
 });
 
-test('dialog replies also update across separate sessions while open', async ({ page: harry, browser, baseURL }) => {
+for (const repost of [false, true]) test(`${repost ? 'reposted ' : ''}dialog replies also update across separate sessions while open`, async ({ page: harry, browser, baseURL }) => {
     const context = await browser.newContext({ baseURL }); const raj = await context.newPage();
     const backend = new SharedBackend();
     try {
         await backend.attach(harry, 'harry', true); await backend.attach(raj, 'raj');
-        await harry.goto('/tests/e2e/fixtures/live-conversation.html?type=dialog');
-        await raj.goto('/tests/e2e/fixtures/live-conversation.html?type=dialog');
+        await harry.goto('/tests/e2e/fixtures/live-conversation.html?type=dialog' + (repost ? '&repost=1' : ''));
+        await raj.goto('/tests/e2e/fixtures/live-conversation.html?type=dialog' + (repost ? '&repost=1' : ''));
         await reply(raj, 'Reply. 0 comments', 'A live dialog reply');
         await expect(harry.getByText('A live dialog reply', { exact: true })).toBeVisible({ timeout: 3000 });
         await reply(harry, 'Reply to Raj', 'A nested live dialog reply');
         await expect(raj.getByText('A nested live dialog reply', { exact: true })).toBeVisible({ timeout: 3000 });
+        await raj.getByRole('button', { name: 'Like. 0 likes', exact: true }).click();
+        await expect(harry.getByRole('button', { name: 'Like. 1 likes', exact: true })).toBeVisible({ timeout: 3000 });
     } finally { backend.sessions.clear(); await context.close(); }
 });
