@@ -20,6 +20,7 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
             },
         };` }));
     await page.route('**/services/emailVerificationService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+        export const verificationEmailIsSending = () => Boolean(window.__sending);
         export const verificationResendSeconds = () => window.__cooldown || 0;
         export const verificationEmailWasSent = () => Boolean(window.__sent);
         export const sendVerificationEmail = async () => {
@@ -41,10 +42,15 @@ async function fixture(page: Page, initial: 'guest' | 'pending' | 'legacy' = 'pe
                 const user = { ...${JSON.stringify(account)}, ...details }; window.__publishFixture(user); return user;
             },
             logout: async () => window.__publishFixture(null),
-            deleteAccount: async password => {
+            deleteAccount: async (password, onProgress) => {
                 window.__fixtureCalls.delete++;
                 if (window.__deleteUnavailable) throw { code: 'auth/network-request-failed' };
                 if (password !== 'correct-password') throw { code: 'auth/invalid-credential' };
+                if (window.__slowDelete) {
+                    onProgress('Removing your lists and connections…');
+                    await new Promise(resolve => { window.__finishDelete = resolve; });
+                    onProgress('Finishing account deletion…');
+                }
                 window.__publishFixture(null);
             },
             getMe: async () => window.__fixtureUser,
@@ -128,4 +134,44 @@ test('interrupted deletion survives refresh and offers a password-confirmed retr
     await dialog.getByLabel('Confirm your password').fill('correct-password');
     await dialog.getByRole('button', { name: 'Delete account', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
+});
+
+
+test('shows deletion progress and prevents repeated submits while cleanup is running', async ({ page }) => {
+    await fixture(page); await page.goto('/verify-email');
+    await page.evaluate(() => { (window as any).__slowDelete = true; });
+    await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete account confirmation' });
+    await dialog.getByLabel('Confirm your password').fill('correct-password');
+    await dialog.getByRole('button', { name: 'Delete account', exact: true }).click();
+    await expect(dialog.getByRole('status')).toContainText('Removing your lists and connections');
+    await expect(dialog.getByRole('button', { name: 'Deleting account…' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByRole('heading', { name: 'Delete account?' })).toBeVisible();
+    await expect(dialog.getByRole('status')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.delete)).toBe(1);
+    await page.evaluate(() => { (window as any).__finishDelete(); });
+    await expect(page).toHaveURL(/\/login$/);
+});
+
+
+test('shows initial email delivery on the verification page and offers retry after delivery failure', async ({ page }) => {
+    await fixture(page, 'guest'); await page.goto('/signup');
+    await page.getByLabel('Full name').fill('Film fan');
+    await page.getByLabel('Email address').fill(account.email);
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
+    await page.getByRole('button', { name: 'Continue to profile' }).click();
+    await page.getByLabel('Username', { exact: true }).fill(account.username);
+    await page.evaluate(() => { (window as any).__sending = true; });
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await expect(page).toHaveURL(/\/verify-email$/);
+    await expect(page.getByText(/Your account is created. Sending a verification link to/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.register)).toBe(1);
+    await page.evaluate(() => { (window as any).__sending = false; });
+    await page.getByRole('button', { name: 'Send verification email', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Verification email sent');
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.send)).toBe(1);
+    expect(await page.evaluate(() => (window as any).__fixtureCalls.register)).toBe(1);
 });

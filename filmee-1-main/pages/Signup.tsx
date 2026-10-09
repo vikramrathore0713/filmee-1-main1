@@ -200,14 +200,8 @@ export default function Signup() {
                 return;
             }
 
-            const usernameTaken = await mockDb.isUsernameTaken(username);
-            if (usernameTaken) {
-                setUsernameAvailable(false);
-                setUsernameMessage('Username is already taken');
-                setError("That username was just taken. Please choose another.");
-                return;
-            }
-
+            // register performs the authoritative username lookup. Repeating it
+            // here adds another network round trip after the live availability check.
             await mockDb.register({
                 ...formData,
                 displayName: formData.displayName.trim(),
@@ -217,7 +211,11 @@ export default function Signup() {
             navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
-            if (err.code === 'auth/email-already-in-use') {
+            if (err.code === 'signup/username-taken') {
+                setUsernameAvailable(false);
+                setUsernameMessage('Username is already taken');
+                setError('That username was just taken. Please choose another.');
+            } else if (err.code === 'auth/email-already-in-use') {
                 setError("This email is already registered. Please log in instead.");
             } else if (err.code === 'auth/invalid-email') {
                 setError("Please enter a valid email address.");

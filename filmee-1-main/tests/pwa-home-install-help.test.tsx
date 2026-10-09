@@ -62,6 +62,17 @@ describe('homepage phone install instructions', () => {
         expect(screen.queryByRole('dialog', { name: 'Install Filmee' })).not.toBeInTheDocument();
     });
 
+    it('remembers the optional Not now choice and keeps manual instructions available', async () => {
+        const view = render(app());
+        await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Install Filmee' })).not.toBeInTheDocument());
+        expect(localStorage.getItem(acknowledgementKey('member-a'))).toBe('true');
+        view.unmount(); render(app());
+        expect(screen.queryByRole('dialog', { name: 'Install Filmee' })).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Open install help' }));
+        expect(await screen.findByRole('list', { name: 'iPhone and iPad steps' })).toBeVisible();
+    });
+
     it('waits for login to finish before showing the instructions', async () => {
         state.user = null;
         const view = render(app());

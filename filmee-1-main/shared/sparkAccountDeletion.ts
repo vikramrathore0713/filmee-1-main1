@@ -4,10 +4,11 @@ type DeletionSdk = Pick<typeof import('firebase/firestore'),
     'collection' | 'doc' | 'getDocFromServer' | 'getDocsFromServer' | 'limit' | 'query' | 'serverTimestamp' | 'where' | 'writeBatch'>;
 
 /** UID ownership is checked again by Firestore rules, including on retries. */
-export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurrent: () => void, sdk: DeletionSdk): Promise<void> {
+export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurrent: () => void, sdk: DeletionSdk, onProgress: (message: string) => void = () => {}): Promise<void> {
     // Use the caller's SDK instance so web/native Firebase installations cannot
     // accidentally mix DocumentReference or Firestore constructors.
     const { collection, doc, getDocFromServer, getDocsFromServer, limit, query, serverTimestamp, where, writeBatch } = sdk;
+    onProgress('Preparing account deletion…');
     const marker = doc(db, 'account_deletions', uid);
     const profile = doc(db, 'users', uid);
     const [deleted, user] = await Promise.all([getDocFromServer(marker), getDocFromServer(profile)]);
@@ -38,23 +39,41 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
         await removeWhere('dialogs', 'originalId', postId);
         await removeWhere('reviews', 'originalId', postId);
     };
+    onProgress('Removing your posts and replies…');
     for (const name of ['dialogs', 'reviews']) {
         await removeWhere(name, 'userId', uid, removeReferences);
-        await removeWhere(name, 'retweetedByUserId', uid);
     }
-    for (const [name, field] of [
-        ['comments', 'userId'], ['user_movies', 'userId'], ['predictions', 'userId'], ['media', 'ownerId'],
-        ['notifications', 'recipientId'], ['notifications', 'senderId'],
-        ['follows', 'followerId'], ['follows', 'followingId'], ['leaderboard_approvals', 'userId'],
-    ] as const) await removeWhere(name, field, uid);
-    while (true) {
-        const page = await getDocsFromServer(query(collection(db, 'users', uid, 'badgeReviewDays'), limit(100)));
-        assertCurrent();
-        if (page.empty) break;
-        const batch = writeBatch(db);
-        page.docs.forEach(record => batch.delete(record.ref));
-        await batch.commit();
-    }
+    onProgress('Removing your lists and connections…');
+    // Independent collections need not add their network latency together.
+    // Keep filters within the same collection serial: a self-notification or
+    // follow can match both, and concurrent deletes would race its rules check.
+    // All branches settle before a failure is reported, so retry cannot overlap
+    // a still-running cleanup. Parent-dependent removal above stays ordered.
+    const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
+        ['dialogs', ['retweetedByUserId']], ['reviews', ['retweetedByUserId']],
+        ['comments', ['userId']], ['user_movies', ['userId']], ['predictions', ['userId']],
+        ['media', ['ownerId']], ['notifications', ['recipientId', 'senderId']],
+        ['follows', ['followerId', 'followingId']], ['leaderboard_approvals', ['userId']],
+    ];
+    const results = await Promise.allSettled([
+        ...groups.map(async ([name, fields]) => {
+            for (const field of fields) await removeWhere(name, field, uid);
+        }),
+        (async () => {
+            while (true) {
+                assertCurrent();
+                const page = await getDocsFromServer(query(collection(db, 'users', uid, 'badgeReviewDays'), limit(100)));
+                assertCurrent();
+                if (page.empty) return;
+                const batch = writeBatch(db);
+                page.docs.forEach(record => batch.delete(record.ref));
+                await batch.commit();
+            }
+        })(),
+    ]);
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed?.status === 'rejected') throw failed.reason;
+    onProgress('Removing your profile…');
     // Keep the immutable marker: still-valid tokens cannot recreate the account.
     const remaining = await getDocFromServer(profile);
     assertCurrent();

@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Download, MoreVertical, RefreshCw, Share2, ShieldAlert, Smartphone, ToggleRight } from 'lucide-react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from './AuthProvider';
 import { Logo } from './Logo';
+import { PwaInstallInstructions, isAppleMobileBrowser } from './PwaInstallInstructions';
 import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
 import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
@@ -26,18 +27,11 @@ interface PwaContextValue {
     showInstallHelp: () => void;
     showHomeInstallHelp: (userId: string) => void;
     hideHomeInstallHelp: () => void;
+    acknowledgeInstallHelp: () => void;
 }
 
 const PwaContext = createContext<PwaContextValue | null>(null);
 const installHelpAcknowledgementKey = (userId: string) => `filmee:pwa-install-help-acknowledged:${userId}`;
-
-function isAppleMobileBrowser() {
-    if (typeof navigator === 'undefined') return false;
-    const navigatorWithPlatform = navigator as Navigator & { userAgentData?: { platform?: string } };
-    const platform = navigatorWithPlatform.userAgentData?.platform || navigator.platform || '';
-    return /iPad|iPhone|iPod/.test(navigator.userAgent)
-        || (/Mac/.test(platform) && navigator.maxTouchPoints > 1);
-}
 
 function initialInstallState(): InstallState {
     if (isStandaloneDisplayMode()) return 'installed';
@@ -177,7 +171,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         setHelp((current) => current?.source === 'home' ? current : null);
     };
 
-    const acknowledgeInstallHelp = () => {
+    const acknowledgeInstallHelp = useCallback(() => {
         const userId = help?.userId || user?.id;
         if (userId) {
             acknowledgedHelpUsersRef.current.add(userId);
@@ -189,7 +183,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         }
         setHelp(null);
         emitPwaEvent('install_help_acknowledged', { source: help?.source });
-    };
+    }, [help, user?.id]);
 
     const requestInstall = useCallback(async () => {
         if (installState === 'installed') return;
@@ -232,7 +226,8 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         showInstallHelp,
         showHomeInstallHelp,
         hideHomeInstallHelp,
-    }), [installIssue, installState, isStandalone, requestInstall, showInstallHelp, showHomeInstallHelp, hideHomeInstallHelp]);
+        acknowledgeInstallHelp,
+    }), [installIssue, installState, isStandalone, requestInstall, showInstallHelp, showHomeInstallHelp, hideHomeInstallHelp, acknowledgeInstallHelp]);
 
     useEffect(() => {
         if (needRefresh) emitPwaEvent('update_ready');
@@ -267,7 +262,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                         <p className="mt-2 text-sm leading-6 text-muted-foreground">
                             {installIssue
                                 ? 'Open the Filmee website, then follow these steps.'
-                                : 'Add it to your home screen. Tap the Filmee icon to open it.'}
+                                : 'Keep your films, reviews, and cinema club one tap away. Installation is optional; you can keep using your browser.'}
                         </p>
 
                         {installIssue && (
@@ -288,65 +283,18 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                             </div>
                         )}
 
-                        {isAppleMobileBrowser() ? (
-                            <ol aria-label="iPhone and iPad steps" className="mt-5 space-y-3 text-sm font-semibold text-foreground">
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Compass className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>1. Open Filmee in <strong>Safari</strong>.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Share2 className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>2. Tap <strong>Share</strong> — the square with an up arrow.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Smartphone className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>3. Tap <strong>Add to Home Screen</strong>.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><ToggleRight className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>4. If you see <strong>Open as Web App</strong>, keep it on. Tap <strong>Add</strong>.</span>
-                                </li>
-                            </ol>
-                        ) : /Android/.test(navigator.userAgent) ? (
-                            <ol aria-label="Android steps" className="mt-5 space-y-3 text-sm font-semibold text-foreground">
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Compass className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>1. Open Filmee in <strong>Chrome</strong>.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><MoreVertical className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>2. Tap the <strong>three dots</strong> at the top right.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Smartphone className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>3. Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span>
-                                </li>
-                                <li className="flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3">
-                                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><Download className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span>4. Tap <strong>Install</strong> or <strong>Add</strong> to finish.</span>
-                                </li>
-                            </ol>
-                        ) : (
-                            <div className="mt-5 flex items-center gap-3 rounded-xl border border-border bg-muted/45 p-3 text-sm font-semibold text-foreground">
-                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
-                                    <MoreVertical className="h-5 w-5" aria-hidden="true" />
-                                </span>
-                                <span>Open the browser menu. Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span>
-                            </div>
-                        )}
-                        {isAppleMobileBrowser() && (
-                            <p className="mt-4 text-xs leading-5 text-muted-foreground">
-                                If an old Filmee icon opens in your browser, remove it and follow these steps again.
-                            </p>
-                        )}
+                        <PwaInstallInstructions />
                     </div>
-                    <button
-                        type="button"
-                        onClick={acknowledgeInstallHelp}
-                        className="mx-6 mb-6 inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground hover:bg-primary/90"
-                    >
-                        Got it
-                    </button>
+                    <div className="mx-6 mb-6 flex shrink-0 gap-3">
+                        <button type="button" onClick={acknowledgeInstallHelp} className="min-h-11 flex-1 rounded-xl text-sm font-bold text-muted-foreground hover:bg-muted">Not now</button>
+                        <button
+                            type="button"
+                            onClick={acknowledgeInstallHelp}
+                            className="inline-flex h-11 flex-1 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground hover:bg-primary/90"
+                        >
+                            Got it
+                        </button>
+                    </div>
                 </ModalContent>
             </Modal>
 
