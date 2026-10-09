@@ -1,0 +1,361 @@
+/* Sign-in only. The small viewport stays stable while the iOS keyboard opens. */
+html.auth-login-document,
+body.auth-login-document {
+  background: #0b0910 !important;
+  min-height: 100svh;
+}
+
+body.auth-login-document #root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+body.auth-login-document .app-public-route-viewport > .app-route-view {
+  flex: 1 0 auto;
+}
+
+.auth-shell.auth-cinematic-login {
+  --login-lavender: #b8a4ff;
+  --login-secondary: #aaa3b9;
+  --login-page-padding: clamp(24px, 6.8vw, 28px);
+  --login-artwork-space: clamp(max(6rem, calc(env(safe-area-inset-top, 0px) + 5rem)), min(69vw, calc(100svh - 34.75rem - env(safe-area-inset-bottom, 0px))), 20rem);
+  flex: 1 0 auto;
+  min-height: 0;
+  background: #0b0910;
+  color: #f4efe5;
+}
+
+.auth-cinematic-login .auth-login-hero {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--login-artwork-space) + 5.5rem);
+  overflow: hidden;
+  pointer-events: none;
+  background: #0b0910;
+}
+
+.auth-login-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.auth-login-artwork-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(11, 9, 16, 0.22), transparent 24%, transparent 76%, rgba(11, 9, 16, 0.22)),
+    linear-gradient(180deg, rgba(11, 9, 16, 0.25) 0%, rgba(11, 9, 16, 0.08) 30%, rgba(11, 9, 16, 0.2) 48%, rgba(11, 9, 16, 0.76) 76%, #0b0910 100%);
+}
+
+.auth-login-masthead {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: calc(env(safe-area-inset-top, 0px) + 18px) max(var(--login-page-padding), env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+}
+
+.auth-login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 8px 0 0;
+  background: transparent;
+  border: 0;
+  color: #e2dce9;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.auth-login-brand {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.auth-login-wordmark {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--login-lavender);
+  font-size: 17px;
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+  text-align: center;
+}
+
+.auth-login-wordmark .auth-login-tagline {
+  align-self: center;
+  color: #a59bb2;
+  font-size: 6.5px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+.auth-cinematic-login .auth-login-main {
+  position: relative;
+  z-index: 10;
+  margin: 0;
+  width: 100%;
+  padding: var(--login-artwork-space) max(var(--login-page-padding), env(safe-area-inset-right, 0px)) 0 max(var(--login-page-padding), env(safe-area-inset-left, 0px));
+}
+
+.auth-login-content {
+  width: 100%;
+  margin-inline: auto;
+}
+
+.auth-login-heading {
+  margin: 0;
+  font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  font-size: clamp(32px, 10.4vw, 42px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  text-wrap: pretty;
+}
+
+.auth-login-heading > span {
+  color: var(--login-lavender);
+  white-space: nowrap;
+}
+
+.auth-login-description {
+  margin: 9px 0 0;
+  color: var(--login-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
+}
+
+.auth-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 26px;
+}
+
+.auth-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-login-field > label {
+  color: #c9c1d6;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.auth-login-input-wrap {
+  position: relative;
+}
+
+.auth-login-input-wrap .auth-login-input {
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  padding: 0 16px 0 46px;
+  border: 1px solid #3d354a;
+  border-radius: 13px;
+  background: rgba(23, 20, 30, 0.58);
+  color: #f4efe5;
+  font-size: 16px;
+  line-height: normal;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  box-shadow: none;
+  caret-color: var(--login-lavender);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+  scroll-margin-block: 24px;
+}
+
+.auth-login-input-wrap .auth-login-password {
+  padding-right: 50px;
+}
+
+.auth-login-input::placeholder {
+  color: #80768e;
+  opacity: 1;
+}
+
+.auth-login-input-wrap .auth-login-input:focus {
+  outline: none;
+  border-color: var(--login-lavender);
+  box-shadow: 0 0 0 2px rgba(184, 164, 255, 0.1);
+}
+
+.auth-login-input-icon {
+  position: absolute;
+  top: 18px;
+  left: 15px;
+  pointer-events: none;
+  color: #9b8daf;
+}
+
+.auth-login-visibility {
+  position: absolute;
+  inset: 0 3px 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #dfd9e7;
+}
+
+.auth-login-text-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--login-lavender);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  background: transparent;
+  border: 0;
+}
+
+.auth-login-forgot {
+  align-self: flex-end;
+  margin-top: -6px;
+}
+
+.auth-login-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: -6px;
+  padding: 12px 20px;
+  border: 1px solid #b69aee;
+  border-radius: 13px;
+  background: linear-gradient(115deg, #9d80de, #9274d2);
+  color: #fff;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  transition: background-color 180ms ease, filter 180ms ease, transform 180ms ease, opacity 180ms ease;
+}
+
+.auth-login-submit:active:not(:disabled) {
+  filter: brightness(0.93);
+  transform: scale(0.99);
+}
+
+.auth-login-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.auth-login-spinner {
+  animation: auth-login-spin 0.8s linear infinite;
+}
+
+@keyframes auth-login-spin {
+  to { transform: rotate(360deg); }
+}
+
+.auth-login-signup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 4px;
+  margin: 18px 0 0;
+  color: var(--login-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.auth-login-error,
+.auth-login-success {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.auth-login-error { color: #f3b7c2; }
+.auth-login-success { color: #c9c1d6; }
+.auth-login-return { align-self: center; }
+
+.auth-cinematic-login button,
+.auth-cinematic-login a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.auth-cinematic-login button:focus-visible,
+.auth-cinematic-login a:focus-visible {
+  outline: 2px solid var(--login-lavender);
+  outline-offset: 3px;
+}
+
+body.auth-login-document .public-entry-footer {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 24px 20px max(16px, env(safe-area-inset-bottom, 0px));
+  background: #0b0910;
+}
+
+body.auth-login-document .public-entry-footer__content {
+  justify-content: center;
+}
+
+body.auth-login-document .public-entry-footer__content > div {
+  gap: 12px;
+}
+
+body.auth-login-document .public-entry-footer__content > div > button {
+  padding-inline: 4px;
+  color: #9990a5;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+body.auth-login-document .public-entry-footer__separator {
+  color: #80778e;
+}
+
+@media (min-width: 48rem) {
+  .auth-shell.auth-cinematic-login {
+    --login-page-padding: 40px;
+    --login-artwork-space: clamp(9rem, calc(100svh - 35rem), 20rem);
+  }
+
+  .auth-cinematic-login .auth-login-hero { height: calc(var(--login-artwork-space) + 9rem); }
+  .auth-login-artwork { object-position: center 38%; }
+  .auth-login-masthead { padding-inline: 40px; }
+  .auth-login-heading { font-size: 44px; }
+  .auth-login-description { font-size: 14px; }
+  .auth-login-content { max-width: 440px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-cinematic-login *,
+  .auth-cinematic-login *::before,
+  .auth-cinematic-login *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .auth-login-submit:active:not(:disabled) { transform: none; }
+}

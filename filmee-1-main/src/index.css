@@ -239,7 +239,7 @@
     padding-top: 1.75rem;
   }
 
-  /* Fixed auth controls do not participate in the shell's offline padding.
+  /* Positioned auth controls do not participate in the shell's offline padding.
    * Move the sign-in masthead below the banner while keeping its own iOS
    * safe-area inset for the status bar and Dynamic Island. */
   html[data-network="offline"] .auth-signin-masthead {
@@ -313,68 +313,6 @@
     }
   }
 
-  @media (max-width: 63.999rem) and (max-height: 46rem) {
-    /* Keep every 44px control intact while reclaiming decorative space on
-     * shorter iPhones and when standalone browser chrome reduces the canvas. */
-    body.auth-login-document .auth-login-hero {
-      height: 8.25rem !important;
-      aspect-ratio: auto;
-    }
-
-    body.auth-login-document .auth-login-masthead {
-      padding-top: calc(env(safe-area-inset-top) + 0.5rem) !important;
-      padding-bottom: 0.75rem !important;
-    }
-
-    body.auth-login-document .auth-login-main {
-      padding-top: max(7rem, calc(env(safe-area-inset-top) + 4rem)) !important;
-      padding-bottom: 0.25rem !important;
-    }
-
-    body.auth-login-document .auth-login-card {
-      padding: 0.75rem !important;
-    }
-
-    body.auth-login-document .auth-login-form {
-      margin-top: 0.625rem !important;
-    }
-
-    body.auth-login-document .auth-login-signup {
-      margin-top: 0.375rem !important;
-    }
-
-    body.auth-login-document .public-entry-footer,
-    body.auth-login-document footer[aria-labelledby="data-credits-heading"] {
-      padding: 0.25rem 0.75rem env(safe-area-inset-bottom) !important;
-    }
-
-    body.auth-login-document .public-entry-footer__content,
-    body.auth-login-document footer[aria-labelledby="data-credits-heading"] > div {
-      flex-direction: row;
-      justify-content: space-between;
-      gap: 0.5rem;
-      text-align: left;
-    }
-
-    body.auth-login-document .public-entry-footer__copy p,
-    body.auth-login-document footer[aria-labelledby="data-credits-heading"] p {
-      margin-top: 0.125rem;
-      font-size: 0.625rem;
-      line-height: 0.875rem;
-    }
-
-    body.auth-login-document .public-entry-footer__link,
-    body.auth-login-document footer[aria-labelledby="data-credits-heading"] a {
-      min-height: 2.75rem;
-      flex: 0 0 auto;
-      padding: 0.25rem;
-    }
-
-    body.auth-login-document .public-entry-footer__logo,
-    body.auth-login-document footer[aria-labelledby="data-credits-heading"] img {
-      width: 4.5rem;
-    }
-  }
 
   .app-shell {
     position: relative;

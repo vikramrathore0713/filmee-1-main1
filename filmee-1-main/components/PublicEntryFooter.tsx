@@ -21,6 +21,7 @@ export function PublicEntryFooter() {
           <button type="button" onClick={() => setShowPrivacy(true)} aria-haspopup="dialog" className="inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-[11px] font-medium text-slate-400 transition-colors hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">
             Privacy Policy
           </button>
+          {location.pathname === '/login' && <span className="public-entry-footer__separator" aria-hidden="true">|</span>}
           <button type="button" onClick={() => setShowTerms(true)} aria-haspopup="dialog" className="inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-[11px] font-medium text-slate-400 transition-colors hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">
             Terms of Service
           </button>
