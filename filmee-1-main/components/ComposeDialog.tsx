@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
     AlertCircle,
     ArrowLeft,
@@ -20,6 +20,7 @@ import { isValidReviewRating } from '../utils/reviewRating';
 import { MovieTagAutocomplete } from './MovieTagAutocomplete';
 import { ReviewComposerSurface } from './ReviewComposerSurface';
 import { fetchTMDB } from '../services/tmdbService';
+import { ComposerScreenStack } from './ComposerScreenStack';
 import { draftStore } from '../utils/draftStore';
 
 interface DialogVideoData {
@@ -62,7 +63,17 @@ const COMPOSE_DRAFT_KEY = 'compose:new';
 
 export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialogToEdit, manageModalHistory = true, initialKind }: ComposeDialogProps) {
     const prefersReducedMotion = useReducedMotion();
-    const [composeKind, setComposeKind] = useState<ComposeKind | null>(dialogToEdit ? 'dialog' : null);
+    const generatedHistoryId = useId();
+    // Adopt our entry after a refresh so Cancel removes it before route Back.
+    const historyIdRef = useRef<string>(window.history.state?.__filmeeComposer?.id ?? generatedHistoryId);
+    const historyId = historyIdRef.current;
+    const navigationBusyRef = useRef(false);
+    const ownsComposerEntryRef = useRef(false);
+    const pendingCloseRef = useRef(false);
+    const [navigationViewport, setNavigationViewport] = useState<React.CSSProperties>();
+    const idleViewportRef = useRef<React.CSSProperties | undefined>(undefined);
+    const surfaceRef = useRef<HTMLFormElement>(null);
+    const [composeKind, setComposeKind] = useState<ComposeKind | null>(() => dialogToEdit ? 'dialog' : initialKind || draftStore.read<ComposeDraft>(COMPOSE_DRAFT_KEY)?.composeKind || null);
     const [text, setText] = useState('');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -152,14 +163,16 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             })
             .catch((userError) => console.error('Failed to load composer identity', userError));
 
-        const focusFrame = requestAnimationFrame(() => {
-            if (dialogToEdit) textareaRef.current?.focus({ preventScroll: true });
-            else dialogChoiceRef.current?.focus({ preventScroll: true });
-        });
-        return () => {
-            isActive = false;
-            cancelAnimationFrame(focusFrame);
+        navigationBusyRef.current = false;
+        ownsComposerEntryRef.current = window.history.state?.__filmeeComposer?.id === historyId;
+        setNavigationViewport(undefined);
+        pendingCloseRef.current = false;
+        const rootStyle = getComputedStyle(document.documentElement);
+        idleViewportRef.current = {
+            top: parseFloat(rootStyle.getPropertyValue('--visual-viewport-offset-top')) || 0,
+            height: parseFloat(rootStyle.getPropertyValue('--visual-viewport-height')) || window.innerHeight,
         };
+        return () => { isActive = false; };
     }, [dialogToEdit, initialKind, isOpen]);
 
     useEffect(() => {
@@ -225,9 +238,56 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         if (error) setError('');
     };
 
-    const handleRequestClose = () => {
-        if (!submissionLockRef.current && !isUploading) onClose();
+    const freezeNavigationViewport = (returning = false) => {
+        const viewport = surfaceRef.current?.closest('.modal-viewport');
+        const rect = viewport?.getBoundingClientRect();
+        const measured = rect ? { top: rect.top, height: rect.height } : undefined;
+        if (!returning) idleViewportRef.current = measured;
+        setNavigationViewport(returning ? idleViewportRef.current ?? measured : measured);
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused.matches('input, textarea, [contenteditable]')) focused.blur();
     };
+
+    const closeComposer = () => {
+        if (pendingCloseRef.current) return;
+        if (!manageModalHistory && window.history.state?.__filmeeComposer?.id === historyId) {
+            // Remove the inner navigation entry before the modal/route's own Back.
+            pendingCloseRef.current = true;
+            window.history.back();
+        } else onClose();
+    };
+
+    const handleRequestClose = () => {
+        if (!submissionLockRef.current && !isUploading) closeComposer();
+    };
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handlePop = (event: PopStateEvent) => {
+            const entry = event.state?.__filmeeComposer;
+            if (entry?.id === historyId && (entry.kind === 'review' || entry.kind === 'dialog')) {
+                ownsComposerEntryRef.current = true;
+                navigationBusyRef.current = true;
+                freezeNavigationViewport();
+                setComposeKind(entry.kind);
+            } else if (ownsComposerEntryRef.current) {
+                if (submissionLockRef.current && !pendingCloseRef.current) {
+                    window.history.pushState({ ...event.state, __filmeeComposer: { id: historyId, kind: composeKind } }, document.title);
+                    return;
+                }
+                ownsComposerEntryRef.current = false;
+                navigationBusyRef.current = true;
+                freezeNavigationViewport(true);
+                setComposeKind(null);
+            }
+            if (pendingCloseRef.current) {
+                pendingCloseRef.current = false;
+                onClose();
+            }
+        };
+        window.addEventListener('popstate', handlePop);
+        return () => window.removeEventListener('popstate', handlePop);
+    }, [isOpen, historyId, onClose, composeKind]);
 
     const handleTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
         const newText = event.target.value;
@@ -354,17 +414,21 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
 
     const returnToChoice = () => {
         if (dialogToEdit || submissionLockRef.current || isUploading) return;
+        navigationBusyRef.current = true;
+        freezeNavigationViewport(true);
         setComposeKind(null);
         setError('');
-        requestAnimationFrame(() => dialogChoiceRef.current?.focus({ preventScroll: true }));
+        if (window.history.state?.__filmeeComposer?.id === historyId) window.history.back();
     };
 
     const chooseComposeKind = (kind: ComposeKind) => {
+        if (navigationBusyRef.current || composeKind || pendingCloseRef.current) return;
+        navigationBusyRef.current = true;
+        freezeNavigationViewport();
+        window.history.pushState({ ...window.history.state, __filmeeComposer: { id: historyId, kind } }, document.title);
+        ownsComposerEntryRef.current = true;
         setComposeKind(kind);
         setError('');
-        if (kind === 'dialog') {
-            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
-        }
     };
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -516,7 +580,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                 setReviewText('');
                 setReviewIsSpoiler(false);
                 draftStore.remove(COMPOSE_DRAFT_KEY);
-                onClose();
+                closeComposer();
                 return;
             }
 
@@ -562,7 +626,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             if (!dialogToEdit) draftStore.remove(COMPOSE_DRAFT_KEY);
             if (fileInputRef.current) fileInputRef.current.value = '';
             if (videoInputRef.current) videoInputRef.current.value = '';
-            onClose();
+            closeComposer();
         } catch (submitError) {
             console.error(`Error posting ${composeKind}:`, submitError);
             setError(composeKind === 'review'
@@ -582,20 +646,9 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     const submitLabel = dialogToEdit ? 'Update' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post';
     const submittingLabel = dialogToEdit ? 'Updating dialog' : composeKind === 'review' ? existingReview ? 'Updating review' : 'Posting review' : 'Posting dialog';
 
-    return (
-        <Modal
-            isOpen={isOpen}
-            onClose={handleRequestClose}
-            manageHistory={manageModalHistory}
-            ariaLabel={dialogToEdit ? 'Edit dialog' : composeKind === 'review' ? 'New review' : composeKind === 'dialog' ? 'New dialog' : 'Create a post'}
-            className="conversation-composer-panel h-full w-full"
-            backdropClassName="conversation-composer-backdrop"
-            fullScreen
-        >
-            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card">
-                <form id="dialog-compose-form" onSubmit={handleSubmit} aria-busy={isUploading} className="flex min-h-0 flex-1 flex-col">
+    const renderHeader = (kind: ComposeKind | null) => (
                     <header className="conversation-composer-header relative flex shrink-0 items-center gap-3 border-b border-border/80 bg-card/95 backdrop-blur-xl">
-                        {composeKind && !dialogToEdit && (
+                        {kind && !dialogToEdit && (
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -617,17 +670,17 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         >
                             Cancel
                         </Button>
-                        {composeKind === null && (
+                        {kind === null && (
                             <h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[0.9375rem] font-extrabold tracking-[-0.015em] text-foreground">
                                 Create
                             </h2>
                         )}
                         <span className="min-w-0 flex-1" aria-hidden="true" />
-                        {composeKind && (
+                        {kind && (
                             <Button
                                 type="submit"
                                 disabled={!canSubmit || isUploading}
-                                aria-label={isUploading ? submittingLabel : dialogToEdit ? 'Update dialog' : composeKind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post dialog'}
+                                aria-label={isUploading ? submittingLabel : dialogToEdit ? 'Update dialog' : kind === 'review' ? existingReview ? 'Update review' : 'Post review' : 'Post dialog'}
                             className="h-10 min-w-[4.75rem] shrink-0 gap-2 rounded-[10px] px-5 font-extrabold"
                             >
                                 {isUploading
@@ -637,14 +690,29 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         )}
                     </header>
 
-                    <AnimatePresence mode="sync" initial={false}>
-                    {composeKind === null ? (
-                        <motion.div
-                            key="post-type-choice"
-                            initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                            transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+    );
+
+    return (
+        <Modal
+            isOpen={isOpen}
+            onClose={handleRequestClose}
+            manageHistory={manageModalHistory}
+            ariaLabel={dialogToEdit ? 'Edit dialog' : composeKind === 'review' ? 'New review' : composeKind === 'dialog' ? 'New dialog' : 'Create a post'}
+            className="conversation-composer-panel h-full w-full"
+            backdropClassName="conversation-composer-backdrop"
+            viewportStyle={navigationViewport}
+            collapseHistoryEntries
+            closeDisabled={isUploading}
+            fullScreen
+        >
+            <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card">
+                <form ref={surfaceRef} id="dialog-compose-form" onSubmit={handleSubmit} aria-busy={isUploading} className="flex min-h-0 flex-1 flex-col">
+                    <ComposerScreenStack active={composeKind} onSettled={() => {
+                        navigationBusyRef.current = false;
+                        setNavigationViewport(undefined);
+                    }} choice={<>
+                        {renderHeader(null)}
+                        <div data-modal-scroll
                             className="conversation-composer-body flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-4 py-7"
                         >
                             <div className="w-full max-w-[35rem]">
@@ -661,7 +729,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         aria-describedby="compose-dialog-option-description"
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                                        transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
+                                        transition={{ duration: 0.1, ease: 'easeOut' }}
                                         className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-foreground/25 hover:bg-muted/35 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
                                         <span className="grid h-11 w-11 shrink-0 place-items-center text-foreground transition-transform group-hover:scale-105">
@@ -680,7 +748,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         aria-describedby="compose-review-option-description"
                                         whileHover={prefersReducedMotion ? undefined : { y: -1 }}
                                         whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                                        transition={{ type: 'spring', stiffness: 500, damping: 32, mass: 0.5 }}
+                                        transition={{ duration: 0.1, ease: 'easeOut' }}
                                         className="group flex min-h-[5.5rem] w-full items-center gap-3 rounded-[14px] border border-border bg-surface px-3.5 py-3 text-left outline-none transition-colors hover:border-foreground/25 hover:bg-muted/35 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-primary/20"
                                     >
                                         <span className="grid h-11 w-11 shrink-0 place-items-center text-foreground transition-transform group-hover:scale-105">
@@ -694,14 +762,11 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                     </motion.button>
                                 </div>
                             </div>
-                        </motion.div>
-                    ) : composeKind === 'review' ? (
-                        <motion.div
-                            key="review-composer"
-                            initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
-                            transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                        </div>
+                    </>} composer={kind => <>
+                        {renderHeader(kind)}
+                        {kind === 'review' ? (
+                        <div data-modal-scroll
                             className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
                         >
                             {!reviewMovie ? (
@@ -721,7 +786,6 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                     placeholder="Search a movie or series"
                                             aria-label="Search for a movie or series to review"
                                             autoComplete="off"
-                                            autoFocus
                                             disabled={isUploading}
                                             className="h-14 w-full rounded-[10px] border border-border bg-surface px-4 text-base font-semibold text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
                                         />
@@ -796,17 +860,12 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                     )}
                                 </div>
                             )}
-                        </motion.div>
+                        </div>
                     ) : (
-                        <motion.div
-                            key="dialog-composer"
-                            initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
-                            transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                        <div
                             className="flex min-h-0 flex-1 flex-col"
                         >
-                    <div className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 sm:py-5">
+                    <div data-modal-scroll className="conversation-composer-body min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 sm:py-5">
                         <div className="flex gap-3">
                             <img
                                 src={avatarSrc}
@@ -836,7 +895,6 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                                         aria-invalid={Boolean(error)}
                                         readOnly={isUploading}
                                         className="block min-h-[10.5rem] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-xl leading-8 text-foreground outline-none placeholder:text-muted-foreground/65 focus:ring-0 read-only:cursor-wait"
-                                        autoFocus
                                     />
 
                                     {showMovieAutocomplete && (
@@ -1033,9 +1091,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                             </span>
                         </div>
                     </div>
-                        </motion.div>
+                        </div>
                     )}
-                    </AnimatePresence>
+                        </>}
+                    />
                 </form>
             </ModalContent>
         </Modal>

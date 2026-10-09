@@ -377,6 +377,10 @@ interface ModalProps {
   children?: React.ReactNode;
   className?: string;
   backdropClassName?: string;
+  /** Scoped snapshot while an internal composer screen is moving. */
+  viewportStyle?: React.CSSProperties;
+  /** A composer may push an inner screen on the same modal history layer. */
+  collapseHistoryEntries?: boolean;
   fullScreen?: boolean;
   ariaLabel?: string;
   manageHistory?: boolean;
@@ -391,6 +395,8 @@ export function Modal({
   children,
   className,
   backdropClassName,
+  viewportStyle,
+  collapseHistoryEntries = false,
   fullScreen,
   ariaLabel = "Dialog",
   manageHistory = true,
@@ -468,10 +474,15 @@ export function Modal({
       if (ownsHistoryEntry && window.history.state?.__filmeeModalLayer === layer) {
         // Internal close buttons do not know about the sentinel entry. Remove it
         // without adding another route so Android Back still targets app history.
-        removeModalHistoryEntry(() => {
+        const finishHistoryRemoval = () => {
+          if (collapseHistoryEntries && window.history.state?.__filmeeModalLayer === layer) {
+            removeModalHistoryEntry(finishHistoryRemoval);
+            return;
+          }
           restore?.();
           afterClose?.();
-        });
+        };
+        removeModalHistoryEntry(finishHistoryRemoval);
       } else {
         afterClose?.();
       }
@@ -483,7 +494,7 @@ export function Modal({
         if (returnFocusTarget?.isConnected) returnFocusTarget.focus({ preventScroll: true });
       });
     };
-  }, [isOpen, manageHistory]);
+  }, [isOpen, manageHistory, collapseHistoryEntries]);
 
   const modalZIndex = 910 + layerRef.current * 2;
 
@@ -506,12 +517,12 @@ export function Modal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className={cn("modal-viewport bg-[#05060a]/72 backdrop-blur-md", backdropClassName)}
-            style={{ zIndex: modalZIndex }}
+            style={{ ...viewportStyle, zIndex: modalZIndex }}
             aria-hidden="true"
           />
           <div
             className={cn("modal-viewport pointer-events-none flex items-center justify-center", fullScreen ? "p-0" : "p-4")}
-            style={{ zIndex: modalZIndex + 1 }}
+            style={{ ...viewportStyle, zIndex: modalZIndex + 1 }}
           >
             <HeadlessDialog.Panel
               className={cn("pointer-events-auto relative w-full", className, fullScreen && "h-full")}

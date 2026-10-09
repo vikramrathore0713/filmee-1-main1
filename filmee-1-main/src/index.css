@@ -410,6 +410,10 @@
     transform: none !important;
   }
 
+  .conversation-composer-surface:has(.composer-screen-stack) {
+    min-height: 0;
+  }
+
   .conversation-composer-panel > div {
     display: flex;
     align-items: flex-end;
@@ -444,6 +448,10 @@
       border: 1px solid var(--border) !important;
       border-radius: 1.125rem !important;
       box-shadow: 0 24px 72px rgba(0, 0, 0, 0.22) !important;
+    }
+
+    .modal-viewport [data-fullscreen="true"] .conversation-composer-surface:has(.composer-screen-stack) {
+      height: min(42rem, calc(100% - 2rem)) !important;
     }
 
     .conversation-composer-header {
