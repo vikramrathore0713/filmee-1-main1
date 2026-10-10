@@ -84,6 +84,21 @@ test('offline return keeps figures and offers retry without replacing them with 
     await expect(heading(page, 'Saved Hindi Film')).toBeVisible();
 });
 
+test('a successful empty response clears saved films so they cannot reappear on reload', async ({ page }) => {
+    let empty = false; let pending: ReturnType<typeof gate> | undefined;
+    await page.route('**/api/box-office?**', async route => {
+        if (pending) await pending.promise;
+        await route.fulfill({ json: empty ? { movies: [] } : hindi });
+    });
+    await open(page); await expect(heading(page, 'Saved Hindi Film')).toBeVisible();
+    empty = true; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(list(page).getByRole('heading', { name: 'Collections unavailable' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('filmee_box_office_v1:Hindi'))).toBeNull();
+    pending = gate(); await page.reload(); await open(page);
+    await expect(loading(page)).toBeVisible(); await expect(heading(page, 'Saved Hindi Film')).toHaveCount(0);
+    pending.release(); await expect(list(page).getByRole('heading', { name: 'Collections unavailable' })).toBeVisible();
+});
+
 test('rapid language changes never display another language or a late cancelled result', async ({ page }) => {
     const delayed = gate();
     await page.route('**/api/box-office?**', async route => {

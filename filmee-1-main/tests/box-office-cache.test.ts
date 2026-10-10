@@ -51,6 +51,28 @@ describe('optional public Box Office cache', () => {
         expect(cache.getCachedBoxOffice('Hindi')).toEqual([film()]);
     });
 
+    it('invalidates only the successful empty catalogue, including its saved browser copy', async () => {
+        const cache = await import('../utils/boxOfficeCache');
+        cache.cacheBoxOffice([film('hindi')], 'Hindi');
+        cache.cacheBoxOffice([film('tamil')], 'Tamil');
+        cache.cacheBoxOffice([], 'Hindi');
+        expect(cache.getCachedBoxOffice('Hindi')).toBeNull();
+        expect(cache.getCachedBoxOffice('Tamil')?.[0].source.id).toBe('tamil');
+        vi.resetModules();
+        expect((await import('../utils/boxOfficeCache')).getCachedBoxOffice('Hindi')).toBeNull();
+    });
+
+    it('invalidates a removed film without clearing the catalogue or another detail', async () => {
+        const cache = await import('../utils/boxOfficeCache');
+        cache.cacheBoxOffice([film('summary')], 'Hindi');
+        cache.cacheBoxOffice([film('removed')], 'Hindi', 'removed');
+        cache.cacheBoxOffice([film('retained')], 'Hindi', 'retained');
+        cache.cacheBoxOffice([], 'Hindi', 'removed');
+        expect(cache.getCachedBoxOffice('Hindi', 'removed')).toBeNull();
+        expect(cache.getCachedBoxOffice('Hindi', 'retained')?.[0].source.id).toBe('retained');
+        expect(cache.getCachedBoxOffice('Hindi')?.[0].source.id).toBe('summary');
+    });
+
     it.each([
         'broken JSON',
         JSON.stringify({ savedAt: Date.now(), movies: [{ source: { id: 'bad', verifiedTitle: 7 }, records: [] }] }),
