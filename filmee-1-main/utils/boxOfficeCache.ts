@@ -1,5 +1,5 @@
 import { BOX_OFFICE_LANGUAGES, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
-import { readLocalStorage, writeLocalStorage } from './browserStorage';
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './browserStorage';
 
 const PREFIX = 'filmee_box_office_v1:';
 const FRESH_MS = 15 * 60 * 1000;
@@ -29,8 +29,14 @@ function remember(key: string, entry: Entry) {
 
 /** Public API figures only. Browser receipt time never replaces source timestamps. */
 export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie?: string) {
-    if (!movies.length || !validMovies(movies) || !BOX_OFFICE_LANGUAGES.includes(language as typeof BOX_OFFICE_LANGUAGES[number])) return;
+    if (!validMovies(movies) || !BOX_OFFICE_LANGUAGES.includes(language as typeof BOX_OFFICE_LANGUAGES[number])) return;
     const key = keyFor(language, movie);
+    if (!movies.length) {
+        // An authoritative empty result invalidates old figures; a failed read does not.
+        memory.delete(key);
+        if (!movie) removeLocalStorage(PREFIX + language);
+        return;
+    }
     const entry = { savedAt: Date.now(), movies };
     remember(key, entry);
     if (!movie) {
