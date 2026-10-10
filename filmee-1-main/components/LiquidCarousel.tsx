@@ -33,8 +33,11 @@ export interface LiquidCarouselProps {
 
 interface PointerGesture {
     pointerId: number;
+    captureTarget: HTMLElement;
     startX: number;
     startY: number;
+    startIndex: number;
+    width: number;
     startOffset: number;
     dragged: boolean;
     axis: "pending" | "horizontal" | "vertical";
@@ -168,6 +171,7 @@ export function LiquidCarousel({
         if (!isAutoplayRunning) return;
 
         const timer = window.setTimeout(() => {
+            if (gestureRef.current) return;
             setCurrentIndex((index) => index >= movies.length + 1 ? 2 : index + 1);
         }, REEL_ADVANCE_MS);
         return () => window.clearTimeout(timer);
@@ -191,20 +195,25 @@ export function LiquidCarousel({
         }, 250);
     };
 
-    const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-        if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (gestureRef.current || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
 
-        // A second swipe can interrupt the loop transition before transitionend.
-        // Rebase its duplicate to the matching real slide before following the finger.
-        const width = regionRef.current?.getBoundingClientRect().width || 320;
-        const physicalIndex = movies.length > 1 ? currentIndex : 0;
+        const width = trackRef.current?.getBoundingClientRect().width || 320;
+        let physicalIndex = movies.length > 1 ? currentIndex : 0;
         let startOffset = 0;
         if (trackRef.current && typeof DOMMatrixReadOnly !== "undefined") {
-            // Freeze a running snap where it is, so touching it never shifts the
-            // card out from under the finger or cancels a legitimate artwork tap.
-            startOffset = new DOMMatrixReadOnly(getComputedStyle(trackRef.current).transform).m41 + physicalIndex * width;
+            const position = new DOMMatrixReadOnly(getComputedStyle(trackRef.current).transform).m41;
+            // Autoplay updates its destination index before that film is visible.
+            // Anchor to the film under the finger, not the pending destination;
+            // otherwise a right swipe merely returns to the film already on screen.
+            physicalIndex = movies.length > 1 ? Math.max(0, Math.min(movies.length + 1, Math.round(-position / width))) : 0;
+            startOffset = position + physicalIndex * width;
         }
-        settleLoop();
+        // Rebase a visible loop copy without changing its visual position.
+        const startIndex = movies.length > 1
+            ? physicalIndex === 0 ? movies.length : physicalIndex === movies.length + 1 ? 1 : physicalIndex
+            : 0;
+        setCurrentIndex(startIndex);
         setDragOffset(startOffset);
         // A touch must not acquire desktop hover/focus pauses after it ends.
         if (event.pointerType !== "mouse") {
@@ -213,19 +222,27 @@ export function LiquidCarousel({
         }
         setIsPointerEngaged(true);
         suppressClickRef.current = false;
+        // Capture on the stable button, rather than an artwork/text child that
+        // can disappear during a loop rebase. Exposed strip edges use the region.
+        // Keeping button capture also preserves the browser's native movie click.
+        const captureTarget = event.target instanceof Element
+            ? event.target.closest<HTMLElement>('.filmstrip-slide') ?? event.currentTarget
+            : event.currentTarget;
         gestureRef.current = {
             pointerId: event.pointerId,
+            captureTarget,
             startX: event.clientX,
             startY: event.clientY,
+            startIndex,
+            width,
             startOffset,
             dragged: false,
             axis: "pending",
         };
-        // Touch already has implicit capture; capture mouse drags outside the strip.
-        if (event.pointerType === "mouse") event.currentTarget.setPointerCapture?.(event.pointerId);
+        try { captureTarget.setPointerCapture?.(event.pointerId); } catch { /* Synthetic or already cancelled pointer. */ }
     };
 
-    const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
         const gesture = gestureRef.current;
         if (!gesture || gesture.pointerId !== event.pointerId) return;
 
@@ -236,18 +253,14 @@ export function LiquidCarousel({
         }
         if (gesture.axis === "horizontal") {
             gesture.dragged = true;
-            const width = regionRef.current?.getBoundingClientRect().width || 320;
             // Keep a single swipe on the adjacent film, including at either loop edge.
-            if (movies.length > 1) setDragOffset(Math.max(-width, Math.min(width, gesture.startOffset + deltaX)));
+            if (movies.length > 1) setDragOffset(Math.max(-gesture.width, Math.min(gesture.width, gesture.startOffset + deltaX)));
         }
     };
 
-    const finishPointerGesture = (event: React.PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const finishPointerGesture = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
         const gesture = gestureRef.current;
-        if (!gesture || gesture.pointerId !== event.pointerId) {
-            setIsPointerEngaged(false);
-            return;
-        }
+        if (!gesture || gesture.pointerId !== event.pointerId) return;
 
         const deltaX = event.clientX - gesture.startX;
         const deltaY = event.clientY - gesture.startY;
@@ -255,16 +268,15 @@ export function LiquidCarousel({
         const dragged = gesture.dragged || (isHorizontalGesture && Math.abs(deltaX) >= DRAG_THRESHOLD);
 
         if (dragged) markClickAsSuppressed();
-        if (!cancelled && isHorizontalGesture && Math.abs(deltaX) >= SWIPE_THRESHOLD) {
-            if (deltaX < 0) handleNext();
-            else handlePrevious();
+        if (!cancelled && movies.length > 1 && isHorizontalGesture && Math.abs(deltaX) >= SWIPE_THRESHOLD) {
+            setCurrentIndex(Math.max(0, Math.min(movies.length + 1, gesture.startIndex + (deltaX < 0 ? 1 : -1))));
         }
 
-        if (typeof event.currentTarget.hasPointerCapture === "function"
-            && event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-        }
+        // Clear ownership before releasePointerCapture can fire lostcapture.
         gestureRef.current = null;
+        if (gesture.captureTarget.hasPointerCapture?.(event.pointerId)) {
+            gesture.captureTarget.releasePointerCapture(event.pointerId);
+        }
         setDragOffset(0);
         setIsPointerEngaged(false);
     };
@@ -371,6 +383,13 @@ export function LiquidCarousel({
             data-navigation-swipe-ignore
             style={{ touchAction: "pan-y pinch-zoom" }}
             onKeyDown={handleKeyDown}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={(event) => finishPointerGesture(event)}
+            onPointerCancel={(event) => finishPointerGesture(event, true)}
+            onLostPointerCapture={(event) => {
+                if (event.target === gestureRef.current?.captureTarget) finishPointerGesture(event, true);
+            }}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsHovered(true); }}
             onPointerLeave={(event) => { if (event.pointerType === "mouse") setIsHovered(false); }}
         >
@@ -411,11 +430,6 @@ export function LiquidCarousel({
                             style={{ touchAction: "pan-y pinch-zoom", userSelect: "none" }}
                             className="filmstrip-slide pressable relative h-full w-full shrink-0 overflow-hidden bg-card px-3 py-[0.65rem] text-left outline-none [touch-action:pan-y] hover:bg-muted/[0.16] focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:py-[0.7rem]"
                             onClick={(event) => handleMovieClick(event, movie)}
-                            onPointerDown={handlePointerDown}
-                            onPointerMove={handlePointerMove}
-                            onPointerUp={(event) => finishPointerGesture(event)}
-                            onPointerCancel={(event) => finishPointerGesture(event, true)}
-                            onLostPointerCapture={(event) => finishPointerGesture(event, true)}
                             onFocus={() => { if (!gestureRef.current) setIsMovieFocused(true); }}
                             onBlur={() => setIsMovieFocused(false)}
                         >
