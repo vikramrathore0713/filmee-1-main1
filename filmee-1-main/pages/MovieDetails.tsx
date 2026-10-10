@@ -39,6 +39,7 @@ import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdb
 import { getWeeklyExperienceMovie } from '../services/experienceService';
 import type { Movie, Review } from '../types';
 import { isFutureCalendarDate } from '../utils/dateUtils';
+import { haptic } from '../utils/haptics';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
     runtime?: number;
@@ -370,6 +371,7 @@ export default function MovieDetails() {
         const previous = session.state;
         const nextInterested = !previous.interested;
         const revision = ++session.revision;
+        haptic('lightImpact');
         session.state = {
             interested: nextInterested,
             count: Math.max(0, previous.count + (nextInterested ? 1 : -1)),
@@ -649,8 +651,10 @@ export default function MovieDetails() {
                     <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
                         {!isTv ? (
                             <MovieInterestButton
+                                key={`${user?.id ?? 'guest'}:${id}`}
                                 count={interestState.count}
                                 interested={interestState.interested}
+                                actionRevision={interestSession.current.revision}
                                 disabled={seededOnly || authLoading}
                                 onClick={handleInterestAction}
                             />
