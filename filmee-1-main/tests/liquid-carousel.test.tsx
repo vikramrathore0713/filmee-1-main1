@@ -250,6 +250,39 @@ describe('LiquidCarousel', () => {
         expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
     });
 
+    it('swipes back from the visible film when an incoming animation is interrupted', () => {
+        const { container } = renderCarousel([baseMovie, secondMovie, { ...baseMovie, id: 303, title: 'Last Feature' }]);
+        const first = screen.getByRole('button', { name: 'Open First Feature' });
+        fireEvent.keyDown(first, { key: 'ArrowRight' });
+        expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+        // Its state now targets film two, but the rendered transition still shows film one.
+        vi.stubGlobal('DOMMatrixReadOnly', class { m41 = -320; });
+        try {
+            fireEvent.pointerDown(first, { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 30 });
+            expect(screen.getByRole('button', { name: 'Open First Feature' })).toBeInTheDocument();
+            expect(container.querySelector('.filmstrip-track')).toHaveStyle({ transition: 'none' });
+            fireEvent.pointerMove(first, { pointerId: 9, pointerType: 'touch', clientX: 170, clientY: 30 });
+            fireEvent.pointerUp(first, { pointerId: 9, pointerType: 'touch', clientX: 170, clientY: 30 });
+            expect(screen.getByRole('button', { name: 'Open Last Feature' })).toBeInTheDocument();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('ignores another pointer without cancelling the active swipe', () => {
+        renderCarousel([baseMovie, secondMovie]);
+        const film = screen.getByRole('button', { name: 'Open First Feature' });
+        const carousel = screen.getByRole('region', { name: 'Trending movies' });
+        fireEvent.pointerDown(film, { pointerId: 10, pointerType: 'touch', isPrimary: true, clientX: 180, clientY: 30 });
+        fireEvent.pointerDown(film, { pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 30 });
+        fireEvent.pointerUp(film, { pointerId: 11, pointerType: 'touch', clientX: 80, clientY: 30 });
+        expect(carousel).toHaveAttribute('data-autoplay', 'paused');
+        fireEvent.pointerMove(film, { pointerId: 10, pointerType: 'touch', clientX: 80, clientY: 30 });
+        fireEvent.pointerUp(film, { pointerId: 10, pointerType: 'touch', clientX: 80, clientY: 30 });
+        expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+        expect(carousel).toHaveAttribute('data-autoplay', 'running');
+    });
+
     it('locks vertical gestures to page scrolling instead of changing films', () => {
         renderCarousel([baseMovie, secondMovie]);
         const film = screen.getByRole('button', { name: 'Open First Feature' });
