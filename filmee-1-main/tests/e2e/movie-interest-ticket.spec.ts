@@ -6,7 +6,7 @@ type FixtureWindow = Window & {
     __ticketFrames: TicketFrame[];
 };
 
-async function openFixture(page: Page) {
+async function openFixture(page: Page, initiallyInterested = false) {
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({
         contentType: 'application/javascript',
         body: `export const useAuth = () => ({ user: { id: 'viewer', username: 'viewer' }, loading: false });`,
@@ -22,7 +22,7 @@ export const mockDb = {
     getUserMovieStatus: async () => null,
     getMovieReviews: async () => [],
     getMe: async () => null,
-    getMovieInterestState: async () => ({ interested: false, count: 45 }),
+    getMovieInterestState: async () => ({ interested: ${initiallyInterested}, count: ${initiallyInterested ? 46 : 45} }),
     setMovieInterest: (_movie, interested) => new Promise((resolve, reject) => {
         window.__interestWrites = [...(window.__interestWrites || []), { interested, resolve, reject }];
     }),
@@ -39,11 +39,24 @@ export const mockDb = {
         recommendations: { results: [] },
     } }));
     await page.goto('/tests/e2e/fixtures/movie-interest.html');
-    await expect(page.getByRole('button', { name: /Mark as interested.*45 people/i })).toBeEnabled();
+    await expect(page.getByRole('button', { name: initiallyInterested ? /Remove interest.*46 people/i : /Mark as interested.*45 people/i })).toBeEnabled();
 }
 
 async function confirm(page: Page, index: number) {
     await page.evaluate(index => (window as FixtureWindow).__interestWrites[index].resolve(), index);
+}
+
+async function expectCenteredCopy(page: Page, interested: boolean) {
+    const centers = await page.locator('.movie-interest-button').evaluate((button, interested) => {
+        const center = (rect: DOMRect) => rect.left + rect.width / 2;
+        const title = button.querySelector(`.movie-interest-label-${interested ? 'selected' : 'idle'} .movie-interest-label-text`)!;
+        const subtitle = document.createRange();
+        subtitle.selectNodeContents(button.querySelector('.movie-interest-subtitle')!);
+        return { button: center(button.getBoundingClientRect()), title: center(title.getBoundingClientRect()),
+            subtitle: center(subtitle.getBoundingClientRect()) };
+    }, interested);
+    expect(Math.abs(centers.title - centers.button)).toBeLessThan(1);
+    expect(Math.abs(centers.subtitle - centers.button)).toBeLessThan(1);
 }
 
 async function trackTicketFrames(page: Page) {
@@ -161,4 +174,147 @@ test('failed writes and absent visible Profile targets produce no ticket', async
     await confirm(page, 1);
     await expect(page.getByText('Added to your interests')).toBeVisible();
     await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+});
+
+test('orbit fits the rounded border and wraps without a phase jump', async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page);
+    const button = page.locator('.movie-interest-button');
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    const geometry = await button.evaluate(element => {
+        const rect = element.querySelector('rect')!;
+        return { width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight,
+            pathWidth: Number(rect.getAttribute('width')), radius: Number(rect.getAttribute('rx')) };
+    });
+    expect(geometry.pathWidth).toBe(geometry.width - 3);
+    expect(geometry.radius).toBe((geometry.height - 3) / 2);
+    const wrap = await button.locator('g').evaluate(group => {
+        const animation = group.getAnimations()[0];
+        animation.pause();
+        animation.currentTime = 4999;
+        const before = parseFloat(getComputedStyle(group).strokeDashoffset);
+        animation.currentTime = 5001;
+        const after = parseFloat(getComputedStyle(group).strokeDashoffset);
+        return { before, after };
+    });
+    expect(Math.abs(wrap.before - wrap.after + 100)).toBeLessThan(0.1);
+    await page.screenshot({ path: testInfo.outputPath('interest-idle-orbit.png') });
+});
+
+test('press feedback responds before submission and keeps the orbit geometry stable', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page);
+    const button = page.locator('.movie-interest-button');
+    await button.scrollIntoViewIfNeeded();
+    const bounds = await button.boundingBox();
+    const layoutWidth = await button.evaluate(element => (element as HTMLElement).offsetWidth);
+    await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+    await page.mouse.down();
+    await expect.poll(() => button.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)).toBeCloseTo(0.97, 2);
+    expect(await button.evaluate(element => (element as HTMLElement).offsetWidth)).toBe(layoutWidth);
+    expect(await button.locator('rect').first().getAttribute('width')).toBe(String(layoutWidth - 3));
+    expect(await page.evaluate(() => (window as FixtureWindow).__interestWrites?.length ?? 0)).toBe(0);
+    await page.mouse.up();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => button.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)).toBe(1);
+    expect(await page.evaluate(() => (window as FixtureWindow).__interestWrites.length)).toBe(1);
+});
+
+test('activation continues the idle light, clips its pulse, and leaves a stable selected label', async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page);
+    const button = page.locator('.movie-interest-button');
+    await button.scrollIntoViewIfNeeded();
+    const before = await button.boundingBox();
+    await expectCenteredCopy(page, false);
+    await button.locator('g').evaluate(group => {
+        const idle = group.getAnimations()[0]; idle.pause(); idle.currentTime = 1750;
+    });
+    await button.click();
+    await expect(button).toHaveAttribute('data-interest-activating', 'true');
+    const frames = await button.locator('g').evaluate(group => group.getAnimations()
+        .find(animation => animation.effect!.getTiming().duration === 420)!.effect!.getKeyframes());
+    expect(parseFloat(String(frames[0].strokeDashoffset))).toBeCloseTo(-35, 1);
+    expect(parseFloat(String(frames.at(-1)!.strokeDashoffset))).toBeCloseTo(-135, 1);
+    await expect(button).toHaveCSS('overflow', 'hidden');
+    await expect(button.locator('.movie-interest-pulse')).toHaveCSS('pointer-events', 'none');
+    // Freeze the pulse at its peak for a useful visual artifact, then resume it.
+    await button.locator('.movie-interest-pulse').evaluate(pulse => {
+        const animation = pulse.getAnimations()[0]; animation.pause(); animation.currentTime = 420;
+    });
+    await page.screenshot({ path: testInfo.outputPath('interest-activation-pulse.png') });
+    await button.locator('.movie-interest-pulse').evaluate(pulse => pulse.getAnimations()[0].play());
+    await confirm(page, 0);
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(1);
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await expect(button.locator('.movie-interest-label-selected')).toHaveCSS('opacity', '1');
+    await expect(button.locator('.movie-interest-label-selected')).toHaveText('Interested!');
+    await expectCenteredCopy(page, true);
+    await expect(button).toHaveAttribute('data-orbit-running', 'false');
+    const after = await button.boundingBox();
+    expect(after!.width).toBeCloseTo(before!.width, 1);
+    expect(after!.height).toBeCloseTo(before!.height, 1);
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('interest-selected.png') });
+    expect(await page.evaluate(() => (window as FixtureWindow).__interestWrites.length)).toBe(1);
+});
+
+test('rollback and removal cancel the pulse and resume idle without an extra ticket', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page);
+    const button = page.locator('.movie-interest-button');
+    await button.click();
+    await page.evaluate(() => (window as FixtureWindow).__interestWrites[0].reject(new Error('Fixture write denied')));
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await button.click();
+    await expect(button).toHaveAttribute('data-interest-activating', 'true');
+    await button.click();
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await confirm(page, 1); // Superseded add cannot launch a ticket.
+    await confirm(page, 2);
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as FixtureWindow).__interestWrites.map(write => write.interested))).toEqual([true, true, false]);
+});
+
+test('restored selection stays settled after refresh and removal restarts the orbit', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page, true);
+    const button = page.locator('.movie-interest-button');
+    await expect(button).toHaveAttribute('data-orbit-running', 'false');
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await page.reload();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    await button.click();
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await confirm(page, 0);
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+});
+
+test('idle pauses offscreen and when the page is hidden, and reduced motion uses static feedback', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openFixture(page);
+    const button = page.locator('.movie-interest-button');
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await page.evaluate(() => { document.body.style.minHeight = '300vh'; window.scrollTo(0, document.body.scrollHeight); });
+    await expect(button).toHaveAttribute('data-orbit-running', 'false');
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await expect(button).toHaveAttribute('data-orbit-running', 'false');
+    await page.evaluate(() => { delete (document as Partial<Document>).hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    await expect(button).toHaveAttribute('data-orbit-running', 'true');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(button).toHaveAttribute('data-orbit-running', 'false');
+    await button.click();
+    await expect(button).not.toHaveAttribute('data-interest-activating');
+    await expect(button.locator('.movie-interest-orbit')).toHaveCSS('display', 'none');
+    await expect(button.locator('.movie-interest-label-selected')).toHaveCSS('opacity', '1');
 });
