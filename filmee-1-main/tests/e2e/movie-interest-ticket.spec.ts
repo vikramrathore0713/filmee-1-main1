@@ -46,6 +46,19 @@ async function confirm(page: Page, index: number) {
     await page.evaluate(index => (window as FixtureWindow).__interestWrites[index].resolve(), index);
 }
 
+async function expectCenteredCopy(page: Page, interested: boolean) {
+    const centers = await page.locator('.movie-interest-button').evaluate((button, interested) => {
+        const center = (rect: DOMRect) => rect.left + rect.width / 2;
+        const title = button.querySelector(`.movie-interest-label-${interested ? 'selected' : 'idle'} .movie-interest-label-text`)!;
+        const subtitle = document.createRange();
+        subtitle.selectNodeContents(button.querySelector('.movie-interest-subtitle')!);
+        return { button: center(button.getBoundingClientRect()), title: center(title.getBoundingClientRect()),
+            subtitle: center(subtitle.getBoundingClientRect()) };
+    }, interested);
+    expect(Math.abs(centers.title - centers.button)).toBeLessThan(1);
+    expect(Math.abs(centers.subtitle - centers.button)).toBeLessThan(1);
+}
+
 async function trackTicketFrames(page: Page) {
     await page.evaluate(() => {
         const fixture = window as FixtureWindow;
@@ -214,6 +227,7 @@ test('activation continues the idle light, clips its pulse, and leaves a stable 
     const button = page.locator('.movie-interest-button');
     await button.scrollIntoViewIfNeeded();
     const before = await button.boundingBox();
+    await expectCenteredCopy(page, false);
     await button.locator('g').evaluate(group => {
         const idle = group.getAnimations()[0]; idle.pause(); idle.currentTime = 1750;
     });
@@ -236,6 +250,7 @@ test('activation continues the idle light, clips its pulse, and leaves a stable 
     await expect(button).not.toHaveAttribute('data-interest-activating');
     await expect(button.locator('.movie-interest-label-selected')).toHaveCSS('opacity', '1');
     await expect(button.locator('.movie-interest-label-selected')).toHaveText('Interested!');
+    await expectCenteredCopy(page, true);
     await expect(button).toHaveAttribute('data-orbit-running', 'false');
     const after = await button.boundingBox();
     expect(after!.width).toBeCloseTo(before!.width, 1);

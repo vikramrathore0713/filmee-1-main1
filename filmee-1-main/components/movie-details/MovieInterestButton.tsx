@@ -47,10 +47,10 @@ export function MovieInterestButton({
             <span className="movie-interest-copy">
                 <span className="movie-interest-title" aria-hidden="true">
                     <span className="movie-interest-label movie-interest-label-idle">
-                        <Flame className="movie-interest-icon" />Mark as interested
+                        <Flame className="movie-interest-icon" /><span className="movie-interest-label-text">Mark as interested</span>
                     </span>
                     <span className="movie-interest-label movie-interest-label-selected">
-                        <Check className="movie-interest-icon movie-interest-check" />Interested!
+                        <Check className="movie-interest-icon movie-interest-check" /><span className="movie-interest-label-text">Interested!</span>
                     </span>
                 </span>
                 <span className="movie-interest-subtitle" aria-live="polite">

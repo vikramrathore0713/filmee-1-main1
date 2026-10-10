@@ -79,6 +79,8 @@
     gap: 6px;
     transition: opacity 220ms ease, transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  /* Balance the icon slot so the title text and count share the button's center. */
+  .movie-interest-label::after { content: ''; width: 15px; flex-shrink: 0; }
   .movie-interest-label-selected { opacity: 0; transform: translateY(4px); }
   .movie-interest-button[data-interested='true'] .movie-interest-label-idle { opacity: 0; transform: translateY(-4px); }
   .movie-interest-button[data-interested='true'] .movie-interest-label-selected { opacity: 1; transform: translateY(0); }
