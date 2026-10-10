@@ -1,0 +1,87 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBoxOffice } from '../hooks/useBoxOffice';
+import type { BoxOfficeMovie } from '../services/boxOfficeService';
+
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), cached: vi.fn(), save: vi.fn(), visible: true }));
+vi.mock('../services/boxOfficeService', () => ({ fetchBoxOffice: mocks.fetch }));
+vi.mock('../utils/boxOfficeCache', () => ({ getCachedBoxOffice: mocks.cached, cacheBoxOffice: mocks.save }));
+vi.mock('../components/RouteVisibility', () => ({ useRouteVisible: () => mocks.visible }));
+const film = (id: string) => ({ source: { id, lastSuccessfulFetch: '2026-10-01T10:00:00Z' }, records: [], stale: false } as BoxOfficeMovie);
+function deferred() {
+    let resolve!: (movies: BoxOfficeMovie[]) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<BoxOfficeMovie[]>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+}
+describe('Box Office opening and foreground recovery', () => {
+    beforeEach(() => { vi.clearAllMocks(); mocks.visible = true; mocks.cached.mockReturnValue(null); mocks.fetch.mockImplementation(() => new Promise(() => {})); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+    it('paints cached figures immediately and updates them only after the refresh completes', async () => {
+        const request = deferred(); mocks.fetch.mockReturnValue(request.promise); mocks.cached.mockReturnValue([film('saved')]);
+        const { result } = renderHook(() => useBoxOffice('Hindi'));
+        expect(result.current.movies).toEqual([film('saved')]);
+        await act(async () => request.resolve([film('fresh')]));
+        expect(result.current.movies).toEqual([film('fresh')]);
+        expect(mocks.save).toHaveBeenCalledWith([film('fresh')], 'Hindi', undefined);
+    });
+
+    it('keeps saved figures and their timestamp if refreshing fails; retry does not blank them', async () => {
+        mocks.cached.mockReturnValue([film('saved')]); mocks.fetch.mockRejectedValueOnce(new Error('Offline'));
+        const { result } = renderHook(() => useBoxOffice('Hindi'));
+        await waitFor(() => expect(result.current.error).toBe(true));
+        expect(result.current.movies).toEqual([{ ...film('saved'), stale: true }]);
+        act(() => result.current.retry());
+        expect(result.current.movies?.[0].source.id).toBe('saved');
+        expect(result.current.error).toBe(false);
+    });
+
+    it('offers a bounded retry state for a stalled first visit and ignores its late response', async () => {
+        vi.useFakeTimers(); const request = deferred(); mocks.fetch.mockReturnValue(request.promise);
+        const { result } = renderHook(() => useBoxOffice('Hindi'));
+        expect(result.current.movies).toBeNull();
+        act(() => vi.advanceTimersByTime(12_000));
+        expect(result.current.error).toBe(true);
+        expect(mocks.fetch.mock.calls[0][0].aborted).toBe(true);
+        await act(async () => request.resolve([film('too-late')]));
+        expect(result.current.movies).toBeNull(); expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('cannot paint or cache an obsolete language response even if the transport ignores cancellation', async () => {
+        const hindi = deferred(); const tamil = deferred(); mocks.fetch.mockReturnValueOnce(hindi.promise).mockReturnValueOnce(tamil.promise);
+        const { result, rerender } = renderHook(({ language }) => useBoxOffice(language), { initialProps: { language: 'Hindi' } });
+        rerender({ language: 'Tamil' }); expect(mocks.fetch.mock.calls[0][0].aborted).toBe(true);
+        await act(async () => tamil.resolve([film('tamil')]));
+        await act(async () => hindi.resolve([film('hindi')]));
+        expect(result.current.movies?.[0].source.id).toBe('tamil');
+        expect(mocks.save).toHaveBeenCalledTimes(1);
+        expect(mocks.save).toHaveBeenCalledWith([film('tamil')], 'Tamil', undefined);
+    });
+
+    it('does not reuse a catalogue as full film detail while its detail request is pending', async () => {
+        mocks.cached.mockImplementation((_language, id) => id ? null : [film('summary')]);
+        const { result, rerender } = renderHook(({ id }) => useBoxOffice('Hindi', id), { initialProps: { id: undefined as string | undefined } });
+        expect(result.current.movies?.[0].source.id).toBe('summary');
+        rerender({ id: 'summary' }); expect(result.current.movies).toBeNull();
+    });
+
+    it('coalesces foreground events, keeps figures visible, and removes recovery listeners on unmount', async () => {
+        vi.useFakeTimers(); mocks.cached.mockReturnValue([film('saved')]);
+        const { result, unmount } = renderHook(() => useBoxOffice('Hindi'));
+        act(() => { window.dispatchEvent(new Event('pageshow')); window.dispatchEvent(new Event('online')); document.dispatchEvent(new Event('visibilitychange')); vi.advanceTimersByTime(0); });
+        expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(result.current.movies?.[0].source.id).toBe('saved');
+        unmount(); act(() => { window.dispatchEvent(new Event('online')); vi.advanceTimersByTime(0); });
+        expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(mocks.fetch.mock.calls[1][0].aborted).toBe(true);
+    });
+
+    it('pauses hidden retained routes and refreshes their existing figures when reopened', () => {
+        mocks.cached.mockReturnValue([film('saved')]); mocks.visible = false;
+        const { result, rerender } = renderHook(() => useBoxOffice('Hindi'));
+        expect(mocks.fetch).not.toHaveBeenCalled(); mocks.visible = true; rerender();
+        expect(mocks.fetch).toHaveBeenCalledTimes(1); expect(result.current.movies?.[0].source.id).toBe('saved');
+        mocks.visible = false; rerender(); expect(mocks.fetch.mock.calls[0][0].aborted).toBe(true);
+    });
+});
