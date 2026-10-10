@@ -1,0 +1,59 @@
+import { BOX_OFFICE_LANGUAGES, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
+import { readLocalStorage, writeLocalStorage } from './browserStorage';
+
+const PREFIX = 'filmee_box_office_v1:';
+const FRESH_MS = 15 * 60 * 1000;
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_SIZE = 1_000_000;
+interface Entry { savedAt: number; movies: BoxOfficeMovie[] }
+const memory = new Map<string, Entry>();
+const keyFor = (language: string, movie?: string) => `${language}:${movie || 'catalog'}`;
+
+function validMovies(value: unknown): value is BoxOfficeMovie[] {
+    return Array.isArray(value) && value.length <= 1000 && value.every(movie =>
+        movie && typeof movie.source?.id === 'string' && typeof movie.source.verifiedTitle === 'string'
+        && (movie.source.filmeeTitle == null || typeof movie.source.filmeeTitle === 'string')
+        && (movie.source.releaseDate == null || typeof movie.source.releaseDate === 'string')
+        && Array.isArray(movie.records) && movie.records.length <= 1000
+        && movie.records.every((record: BoxOfficeMovie['records'][number]) => record
+            && typeof record.metric === 'string' && typeof record.scope === 'string'
+            && typeof record.language === 'string' && Number.isFinite(record.amount)));
+}
+
+function remember(key: string, entry: Entry) {
+    memory.delete(key);
+    memory.set(key, entry);
+    // Detail pages remain session-only; never retain an unbounded film archive.
+    while (memory.size > 12) memory.delete(memory.keys().next().value!);
+}
+
+/** Public API figures only. Browser receipt time never replaces source timestamps. */
+export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie?: string) {
+    if (!movies.length || !validMovies(movies) || !BOX_OFFICE_LANGUAGES.includes(language as typeof BOX_OFFICE_LANGUAGES[number])) return;
+    const key = keyFor(language, movie);
+    const entry = { savedAt: Date.now(), movies };
+    remember(key, entry);
+    if (!movie) {
+        const serialized = JSON.stringify(entry);
+        if (serialized.length <= MAX_SIZE) writeLocalStorage(PREFIX + language, serialized);
+    }
+}
+
+export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeMovie[] | null {
+    const key = keyFor(language, movie);
+    let entry = memory.get(key);
+    if (!entry && !movie) {
+        try {
+            const raw = readLocalStorage(PREFIX + language);
+            if (raw && raw.length <= MAX_SIZE) {
+                const parsed = JSON.parse(raw);
+                if (Number.isFinite(parsed?.savedAt) && validMovies(parsed.movies)) entry = parsed;
+            }
+        } catch { /* Corrupt or unavailable storage must never block the route. */ }
+    }
+    if (!entry) return null;
+    const age = Date.now() - entry.savedAt;
+    if (age < 0 || age > MAX_AGE_MS) { memory.delete(key); return null; }
+    remember(key, entry);
+    return sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
+}
