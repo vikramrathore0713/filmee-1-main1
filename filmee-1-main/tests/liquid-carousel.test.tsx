@@ -283,6 +283,32 @@ describe('LiquidCarousel', () => {
         expect(carousel).toHaveAttribute('data-autoplay', 'running');
     });
 
+    it('accepts swipes on exposed strip pixels outside the moving film button', () => {
+        const onMovieClick = vi.fn();
+        renderCarousel([baseMovie, secondMovie], { onMovieClick });
+        const carousel = screen.getByRole('region', { name: 'Trending movies' });
+        installPointerCaptureStubs(carousel);
+        fireEvent.pointerDown(carousel, { pointerId: 12, pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 1 });
+        fireEvent.pointerMove(carousel, { pointerId: 12, pointerType: 'touch', clientX: 180, clientY: 1 });
+        fireEvent.pointerUp(carousel, { pointerId: 12, pointerType: 'touch', clientX: 180, clientY: 1 });
+        expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+        expect(onMovieClick).not.toHaveBeenCalled();
+    });
+
+    it('captures the stable movie button and ignores capture loss on a replaced child', () => {
+        renderCarousel([baseMovie, secondMovie]);
+        const film = screen.getByRole('button', { name: 'Open First Feature' });
+        installPointerCaptureStubs(film);
+        const poster = film.querySelector('.filmstrip-poster img')!;
+        fireEvent.pointerDown(poster, { pointerId: 13, pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 30 });
+        expect(film.setPointerCapture).toHaveBeenCalledWith(13);
+        fireEvent.lostPointerCapture(poster, { pointerId: 13, pointerType: 'touch', clientX: 80, clientY: 30 });
+        expect(screen.getByRole('region', { name: 'Trending movies' })).toHaveAttribute('data-autoplay', 'paused');
+        fireEvent.pointerMove(film, { pointerId: 13, pointerType: 'touch', clientX: 180, clientY: 30 });
+        fireEvent.pointerUp(film, { pointerId: 13, pointerType: 'touch', clientX: 180, clientY: 30 });
+        expect(screen.getByRole('button', { name: 'Open Second Feature' })).toBeInTheDocument();
+    });
+
     it('locks vertical gestures to page scrolling instead of changing films', () => {
         renderCarousel([baseMovie, secondMovie]);
         const film = screen.getByRole('button', { name: 'Open First Feature' });

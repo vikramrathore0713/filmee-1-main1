@@ -149,6 +149,82 @@ test('repeated right swipes reach every previous film and wrap without navigatin
     await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
 });
 
+test('a new swipe can start in the exposed strip edge while press feedback releases', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
+    const carousel = page.getByRole('region', { name: 'Trending movies' });
+    const box = (await carousel.boundingBox())!;
+    // Hold the existing 0.97 press scale at the point a rapid new contact can
+    // arrive. The exposed pixels belong to the strip, not its moving button.
+    await page.getByRole('button', { name: 'Open Drishyam: The Conclusion' }).evaluate(button => { button.style.scale = '0.97'; });
+    const client = await page.context().newCDPSession(page);
+    const y = box.y + 1;
+    const x = box.x + box.width * 0.4;
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const distance of [40, 80, 120]) {
+        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + distance, y }] });
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.getByRole('button', { name: 'Open Other Mommy' })).toBeVisible();
+    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width * 6, 0);
+    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+});
+
+for (const standalone of [false, true]) {
+    test(`continuous fast alternating swipes never lose gesture ownership (${standalone ? 'PWA' : 'browser'})`, async ({ page }) => {
+        await page.addInitScript(value => Object.defineProperty(navigator, 'standalone', { value, configurable: true }), standalone);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.goto('/tests/e2e/fixtures/home-now-compact.html');
+        const carousel = page.getByRole('region', { name: 'Trending movies' });
+        const client = await page.context().newCDPSession(page);
+        // Use single-frame contacts, without waiting for any 380ms snap to finish.
+        // Check that every contact still owns motion, not just the final film.
+        for (let index = 0; index < 20; index++) {
+            const right = index % 2 === 0;
+            const { box, y } = await touchStart(page, client, right ? 0.3 : 0.7);
+            await expect(carousel).toHaveAttribute('data-autoplay', 'paused');
+            const frozen = await trackX(page);
+            const distance = box.width * (right ? 0.22 : -0.22);
+            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * (right ? 0.3 : 0.7) + distance, y }] });
+            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+            await expect.poll(() => trackX(page)).toBeCloseTo(frozen + distance, 0);
+            await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await expect(carousel).toHaveAttribute('data-autoplay', 'running');
+        }
+        await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
+        // Finish one ordinary swipe immediately after the stress sequence.
+        await swipe(page, client, 'left');
+        await expect(carousel).toHaveAttribute('data-autoplay', 'running');
+        await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+    });
+}
+
+test('artwork changing during a swipe does not strand the next gesture', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
+    const carousel = page.getByRole('region', { name: 'Trending movies' });
+    const film = page.getByRole('button', { name: 'Open Drishyam: The Conclusion' });
+    const poster = film.locator('.filmstrip-poster img');
+    const bounds = (await poster.boundingBox())!;
+    const strip = (await carousel.boundingBox())!;
+    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    const client = await page.context().newCDPSession(page);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    // Exercise the real artwork fallback: the implicitly captured image is
+    // replaced with its placeholder while the finger is still down.
+    await poster.dispatchEvent('error');
+    await poster.dispatchEvent('error');
+    await expect(poster).toHaveCount(0);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: strip.x + strip.width + 8, y }] });
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(carousel).toHaveAttribute('data-autoplay', 'running');
+    await swipe(page, client, 'left');
+    await expect(carousel).toHaveAttribute('data-autoplay', 'running');
+    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+});
+
 test('short horizontal drags snap back; vertical drags scroll the page; taps still open films', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/tests/e2e/fixtures/home-now-compact.html?scroll');
