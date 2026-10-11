@@ -6,6 +6,11 @@ and summary show India advance gross and tickets instead of unavailable collecti
 totals. Released-film presentation, daily net collections, language filters and
 navigation are unchanged.
 
+Active upcoming advance-booking trackers appear before released films, ordered by
+the nearest release date. This keeps them visible on the initial 30-film page
+without requiring a search or repeated Show more taps. Released films retain their
+existing newest-first order; saved browser catalogues use the same ordering.
+
 The hourly importer discovers upcoming links from the advance-booking index and
 also refreshes previously tracked URLs. Jailer 2's supplied URL is registered so
 it can be tracked before it appears in the index. Its actual source release date

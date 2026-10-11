@@ -30,8 +30,9 @@ export function advanceBookingSummary(movie:BoxOfficeMovie) {
 }
 
 export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=new Date().toISOString().slice(0,10)) {
- const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 2 : date<=today ? 0 : 1;};
- return [...movies].sort((a,b)=>group(a)-group(b) || (group(a)===0 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)===1 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
+ // Active advance trackers must not be buried beyond the first 30 released films.
+ const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : movie.source.advanceBookingUrl ? 0 : 2;};
+ return [...movies].sort((a,b)=>group(a)-group(b) || (group(a)===1 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)<3 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
 }
 
 export const boxOfficeTitle=(movie:BoxOfficeMovie)=>movie.source.filmeeTitle || movie.source.verifiedTitle;

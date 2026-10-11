@@ -5,7 +5,7 @@ const data = `
 export const DEFAULT_AVATAR = '/filmee-mark.svg';
 export const TMDB_IMAGE_BASE = ''; export const TMDB_BACKDROP_BASE = '';
 const role = new URLSearchParams(location.search).get('role') || 'own';
-const subject = { id: 'author', username: 'avery', displayName: 'Avery Stone', bio: 'Good films. Great conversations.', isProfileSetup: true, profileImageUrl: '/filmee-mark.svg' };
+const subject = { id: 'author', username: new URLSearchParams(location.search).get('username') || 'avery', displayName: 'Avery Stone', bio: 'Good films. Great conversations.', isProfileSetup: true, profileImageUrl: '/filmee-mark.svg' };
 if (role === 'approver') Object.assign(subject, { id: '5kvpp31VZISnXojZQRFwzbcZvtp2', username: 'iamharryghai' });
 const viewer = role === 'own' || role === 'approver' ? subject : role === 'guest' ? null : { ...subject, id: role === 'moderator' ? 'fsvk8oEyojbDkvSWdM68LdNUGvA3' : role, username: role === 'moderator' ? 'teamfilmee' : role, isAdmin: role === 'admin' };
 window.__profileMenuFixture = { suspensions: [], syncs: [], logouts: 0 };
@@ -112,13 +112,55 @@ test('owner sharing and sign-out actions remain connected and dismiss the menu',
     await page.goto(`${fixture}?role=own`); await open(page);
     await page.getByRole('menuitem', { name: 'Copy profile link', exact: true }).click();
     await expect(page.getByRole('menu')).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => (window as any).__copiedProfileLinks)).toEqual(['http://127.0.0.1:3000/user/author']);
+    await expect.poll(() => page.evaluate(() => (window as any).__copiedProfileLinks)).toEqual(['https://filmeeweb.com/user/author']);
     await open(page);
     await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Filmee home' })).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__profileMenuFixture.logouts)).toBe(1);
 });
+
+for (const mode of ['browser', 'installed PWA']) {
+    for (const username of ['AaoGhumaKLeLu', 'teamfilmee']) {
+        test(`settings shares @${username} on filmeeweb.com in ${mode}`, async ({ page }) => {
+            const errors: string[] = [];
+            page.on('pageerror', error => errors.push(error.message));
+            await page.addInitScript(({ installed }) => {
+                Object.defineProperty(navigator, 'standalone', { configurable: true, value: installed });
+                (window as any).__copiedProfileLinks = [];
+                (window as any).__sharedProfileWindows = [];
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                    writeText: async (text: string) => { (window as any).__copiedProfileLinks.push(text); },
+                } });
+                window.open = (url, target, features) => {
+                    (window as any).__sharedProfileWindows.push({ url: String(url), target, features });
+                    return null;
+                };
+            }, { installed: mode === 'installed PWA' });
+            await page.goto(`${fixture}?role=own&username=${username}`);
+            await page.getByRole('button', { name: 'Edit profile', exact: true }).click();
+            const settings = page.getByRole('dialog', { name: 'Edit profile settings' });
+            await expect(settings.getByRole('heading', { name: 'Edit Profile', exact: true })).toBeVisible();
+            if (mode === 'installed PWA') {
+                await expect(settings.getByRole('button', { name: 'Filmee is installed' })).toBeDisabled();
+            }
+            await settings.getByRole('button', { name: 'Copy Link', exact: true }).click();
+            const expected = `https://filmeeweb.com/profile/${username}`;
+            await expect.poll(() => page.evaluate(() => (window as any).__copiedProfileLinks)).toEqual([expected]);
+            await expect(settings.getByRole('status').filter({ hasText: 'Profile link copied.' })).toHaveText('Profile link copied.');
+            await settings.getByRole('button', { name: 'Share on X', exact: true }).click();
+            const shares = await page.evaluate(() => (window as any).__sharedProfileWindows);
+            expect(shares).toHaveLength(1);
+            const intent = new URL(shares[0].url);
+            expect(intent.origin).toBe('https://twitter.com');
+            expect(intent.searchParams.get('url')).toBe(expected);
+            expect(intent.searchParams.get('text')).toBe('Check out my movie profile on Filmee! 🎬🍿');
+            expect(shares[0].features).toContain('noopener,noreferrer');
+            await page.screenshot({ path: test.info().outputPath(`profile-sharing-${username}-${mode.replace(' ', '-')}.png`) });
+            expect(errors).toEqual([]);
+        });
+    }
+}
 
 test('ordinary visitors and guests do not acquire profile management actions', async ({ page }) => {
     for (const role of ['ordinary', 'guest']) {
