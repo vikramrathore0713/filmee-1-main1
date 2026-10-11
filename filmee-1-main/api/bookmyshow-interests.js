@@ -10,8 +10,14 @@ export default async function handler(req, res) {
     if (!/^[1-9]\d{0,8}$/.test(movieId)) return res.status(400).json({ error: 'Invalid movie ID' });
     if (!getInterests) {
         let db = null;
-        try { if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) db = database(); } catch {}
-        getInterests = createInterestService({ db });
+        let cacheReason = 'server_persistent_cache_missing';
+        try { if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) db = database(); }
+        catch { cacheReason = 'server_persistent_cache_invalid'; console.warn('BookMyShow lookup', { reason: cacheReason }); }
+        if (process.env.VERCEL && !db) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(200).json({ status: 'unavailable', listings: [], reason: cacheReason });
+        }
+        getInterests = createInterestService({ db, reportFailure: reason => console.warn('BookMyShow lookup', { reason }) });
     }
     const result = await getInterests(movieId);
     res.setHeader('Cache-Control', result.status === 'available' ? 'public, s-maxage=3600, stale-while-revalidate=3600' : 'public, s-maxage=60');

@@ -24,7 +24,7 @@ describe('cached public interest lookup', () => {
         expect(result.status).toBe('available');
         expect(result.listings).toHaveLength(1);
         expect(result.listings[0].publishedCount).toBe('206K+');
-        expect(fetcher).toHaveBeenCalledTimes(8); // metadata + six city catalogues + one unique event
+        expect(fetcher).toHaveBeenCalledTimes(14); // metadata + two lists in six cities + one unique event
         const allUrls = fetcher.mock.calls.map(call => String(call[0]));
         expect(allUrls.every(url => /^https:\/\/(api.themoviedb.org|in.bookmyshow.com)\//.test(url))).toBe(true);
     });
@@ -33,19 +33,66 @@ describe('cached public interest lookup', () => {
         const [first, second] = await Promise.all([service('1234139'), service('1234139')]);
         expect(first).toEqual(second);
         await service('1234139');
-        expect(fetcher).toHaveBeenCalledTimes(8);
+        expect(fetcher).toHaveBeenCalledTimes(14);
+    });
+    it('finds a future release after bookings move it into the bookable catalogue', async () => {
+        const fetcher = vi.fn(async (url: URL | string) => {
+            const address = String(url);
+            if (address.includes('themoviedb.org')) return new Response(JSON.stringify(movie));
+            if (address.includes('/explore/upcoming-')) return page('<h1>Upcoming movies</h1>');
+            if (address.includes('/explore/movies-')) return page(`<a href="${sourceUrl}"><img src="poster.jpg"></a>`);
+            return page(html);
+        });
+        const result = await createInterestService({ fetcher, clock: () => now })('1234139');
+        expect(result.status).toBe('available');
+        expect(result.listings[0].publishedCount).toBe('206K+');
+    });
+    it('retries an old empty five-day cache once after the fix and preserves the new interval', async () => {
+        const saved = new Map<string, any>([
+            ['bookmyshow_interest_cache/movie-1234139', { checkedAt: now.toISOString(), listings: [], retryAfter: +now + FIVE_DAYS, eligible: true, failed: true }],
+            ['bookmyshow_interest_cache/catalogue', { checkedAt: now.toISOString(), listings: [{ sourceUrl, eventId: 'ET00518674', title: 'mumbai' }] }],
+        ]);
+        const db = { doc: (path: string) => ({ get: async () => ({ data: () => saved.get(path) }), set: async (value: any) => { saved.set(path, value); } }) };
+        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
+        const service = createInterestService({ db, fetcher, clock: () => now });
+        expect((await service('1234139')).status).toBe('available');
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(2);
+        await service('1234139');
+        expect(fetcher).toHaveBeenCalledTimes(14);
+    });
+    it('returns a safe configuration reason without requesting anything when the TMDB key is missing', async () => {
+        vi.stubEnv('TMDB_KEY', ''); vi.stubEnv('TMDB_API_KEY', '');
+        const fetcher = vi.fn();
+        expect(await createInterestService({ fetcher })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_tmdb_missing' });
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('keeps upstream errors and URLs out of diagnostics', async () => {
+        const fetcher = vi.fn(async () => { throw new Error('URL had a secret key SENSITIVE_EXAMPLE'); });
+        const reportFailure = vi.fn();
+        const result = await createInterestService({ fetcher, clock: () => now, reportFailure })('1234139');
+        expect(result).toEqual({ status: 'unavailable', listings: [], reason: 'tmdb_request_failed' });
+        expect(reportFailure).toHaveBeenCalledWith('tmdb_request_failed');
+        expect(JSON.stringify(result)).not.toContain('SENSITIVE_EXAMPLE');
+    });
+    it('distinguishes unavailable metadata from a missing or unverified source listing', async () => {
+        const invalidKey = vi.fn(async () => new Response('{}', { status: 401 }));
+        expect((await createInterestService({ fetcher: invalidKey, clock: () => now })('1234139')).reason).toBe('tmdb_http_401');
+        const notListed = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(catalogue.replaceAll('Jailer 2', 'Other Film').replaceAll('jailer-2', 'other-film')));
+        expect((await createInterestService({ fetcher: notListed, clock: () => now })('1234139')).reason).toBe('source_movie_not_listed');
+        const noCount = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('206K+', 'Unknown')));
+        expect((await createInterestService({ fetcher: noCount, clock: () => now })('1234139')).reason).toBe('source_count_unrecognized');
     });
     it('does not fetch again during the first five days and refreshes after the interval', async () => {
         const run = setup();
         const first = await run.service('1234139');
         run.advance(4 * 86_400_000);
         expect(await run.service('1234139')).toEqual(first);
-        expect(run.fetcher).toHaveBeenCalledTimes(8);
+        expect(run.fetcher).toHaveBeenCalledTimes(14);
         run.advance(86_400_001);
         const refreshed = await run.service('1234139');
         expect(refreshed.status).toBe('available');
         expect(refreshed.listings[0].checkedAt).not.toBe(first.listings[0].checkedAt);
-        expect(run.fetcher).toHaveBeenCalledTimes(16);
+        expect(run.fetcher).toHaveBeenCalledTimes(28);
     });
     it('uses the existing server Admin cache across a cold start without fetching', async () => {
         const { service } = setup();
@@ -54,6 +101,17 @@ describe('cached public interest lookup', () => {
         const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true }) }) })) };
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual(first);
         expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('does not fetch the source if persistent cache reads fail', async () => {
+        const fetcher = vi.fn();
+        const db = { doc: () => ({ get: async () => { throw new Error('Private credential details'); } }) };
+        expect(await createInterestService({ db, fetcher })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_cache_read_failed' });
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('reports a failed persistent write without claiming the count is cached', async () => {
+        const db = { doc: () => ({ get: async () => ({ data: () => undefined }), set: async () => { throw new Error('Private credential details'); } }) };
+        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
+        expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_cache_write_failed' });
     });
     it('retains the last valid count and timestamp on failure, with five-day backoff and a ten-day expiry', async () => {
         const run = setup();
@@ -65,7 +123,7 @@ describe('cached public interest lookup', () => {
         await run.service('1234139');
         expect(run.fetcher).toHaveBeenCalledTimes(requests);
         run.advance(FIVE_DAYS);
-        expect(await run.service('1234139')).toEqual({ status: 'unavailable', listings: [] });
+        expect(await run.service('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'source_http_403' });
     });
     it('removes previously valid counts on release day, even from a fresh restored cache', async () => {
         const { service } = setup();
@@ -81,7 +139,7 @@ describe('cached public interest lookup', () => {
     });
     it('does not use an unavailable catalogue or wrong-film credits to invent counts', async () => {
         const denied = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page('Denied', 403));
-        expect(await createInterestService({ fetcher: denied, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [] });
+        expect(await createInterestService({ fetcher: denied, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'source_http_403' });
         const wrong = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('Rajinikanth', 'Wrong Actor')));
         expect((await createInterestService({ fetcher: wrong, clock: () => now })('1234139')).listings).toEqual([]);
     });
@@ -120,5 +178,11 @@ describe('public interest API validation', () => {
         const res = response(); await handler({ method: 'POST', query: { movie: '1234139' } }, res);
         expect(res.status).toHaveBeenCalledWith(405);
         expect(res.setHeader).toHaveBeenCalledWith('Allow', 'GET');
+    });
+    it('requires persistent caching on Vercel to keep the five-day refresh across cold starts', async () => {
+        vi.stubEnv('VERCEL', '1'); vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', '');
+        const res = response(); await handler({ method: 'GET', query: { movie: '1234139' } }, res);
+        expect(res.json).toHaveBeenCalledWith({ status: 'unavailable', listings: [], reason: 'server_persistent_cache_missing' });
+        expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
 });

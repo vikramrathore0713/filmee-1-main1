@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discoverListings, parseListing } from '../server/bookmyshow/source.js';
+import { discoverListings, parseListing, possibleListing } from '../server/bookmyshow/source.js';
 import { bookMyShowMovieUrl, interestCountLabel, upcomingInterestWindow } from '../utils/bookMyShow.js';
 
 import { now, sourceUrl, movie, html } from './helpers/bookmyshow';
@@ -28,6 +28,18 @@ describe('BookMyShow source verification', () => {
         const catalogue = `<a href="${sourceUrl}"><img alt="Jailer 2">186K+ Likes</a><a href="${sourceUrl.replace('mumbai', 'chennai')}">Jailer 2</a><a href="https://evil.com/movies/mumbai/jailer-2/ET00518674">Wrong</a>`;
         expect(discoverListings(catalogue, 'mumbai')).toHaveLength(1);
         expect(() => discoverListings('<h1>Access denied</h1>', 'mumbai')).toThrow();
+    });
+    it('discovers the film slug when a card has no meaningful poster alt text', () => {
+        for (const image of ['', '<img src="poster.jpg">', '<img alt="   " src="poster.jpg">']) {
+            const [listing] = discoverListings(`<a href="${sourceUrl}">${image}<span>Jailer 2</span></a>`, 'mumbai');
+            expect(listing.title).toBe('jailer 2');
+            expect(possibleListing(listing, movie)).toBe(true);
+        }
+    });
+    it('uses the slug for generic poster text without accepting a wrong detail-page title', () => {
+        const [listing] = discoverListings(`<a href="${sourceUrl}"><img alt="Image"></a>`, 'mumbai');
+        expect(possibleListing(listing, movie)).toBe(true);
+        expect(() => parseListing(html.replace('<h1>Jailer 2</h1>', '<h1>Another Film</h1>'), sourceUrl, movie, now.toISOString(), now)).toThrow();
     });
     it('requires matching film identity and uses the detail count, with header languages only', () => {
         expect(parseListing(html, sourceUrl, movie, now.toISOString(), now)).toMatchObject({ eventId: 'ET00518674', publishedCount: '206K+', releaseDate: '2026-10-15', languages: ['Tamil', 'Telugu'] });

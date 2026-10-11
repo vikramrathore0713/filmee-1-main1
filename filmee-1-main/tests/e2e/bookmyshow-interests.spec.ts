@@ -75,3 +75,12 @@ test('released movies do not display or request BookMyShow interests', async ({ 
     await expect(page.getByRole('region', { name: 'BookMyShow interest' })).toHaveCount(0);
     expect(requests).toBe(0);
 });
+test('safe endpoint diagnostics stay out of the movie page UI', async ({ page }) => {
+    await prepare(page);
+    await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ json: { status: 'unavailable', listings: [], reason: 'source_http_403' } }));
+    await page.goto('/tests/e2e/fixtures/movie-interest.html');
+    const card = page.getByRole('region', { name: 'BookMyShow interest' });
+    await expect(card).toContainText('Interest counts are not available');
+    await expect(card).not.toContainText('source_http_403');
+    await expect(page.getByRole('button', { name: /Mark as interested.*45 people/i })).toBeEnabled();
+});
