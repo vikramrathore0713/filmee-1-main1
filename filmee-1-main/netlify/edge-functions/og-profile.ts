@@ -1,4 +1,5 @@
 import type { Context } from "@netlify/edge-functions";
+import { profileShareUrl } from '../../utils/profileNavigation.ts';
 
 // Social media bot user agent patterns
 const SOCIAL_BOT_PATTERNS = [
@@ -151,7 +152,7 @@ async function fetchUserFromFirebase(username: string): Promise<UserData | null>
 
 function generateOGHtml(userData: UserData): string {
     const { displayName, username, bio, profileImageUrl } = userData;
-    const profileUrl = `https://filmeeapp.com/profile/${username}`;
+    const profileUrl = profileShareUrl(undefined, username);
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -185,7 +186,7 @@ function generateOGHtml(userData: UserData): string {
 }
 
 function generateFallbackHtml(username: string): string {
-    const profileUrl = `https://filmeeapp.com/profile/${username}`;
+    const profileUrl = profileShareUrl(undefined, username);
 
     return `<!DOCTYPE html>
 <html lang="en">

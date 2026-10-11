@@ -8,6 +8,7 @@ import { mockDb } from '../mockDb';
 import { useTheme } from './ThemeContext';
 import { usePwa } from './PwaProvider';
 import { getUserFacingError } from '../utils/userFacingError';
+import { profileShareUrl } from '../utils/profileNavigation';
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;
@@ -206,7 +207,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     };
 
     const handleCopyProfile = async () => {
-        const profileUrl = `https://filmeeapp.com/profile/${user.username}`;
+        const profileUrl = profileShareUrl(undefined, user.username);
         setError('');
         try {
             await navigator.clipboard.writeText(profileUrl);
@@ -448,7 +449,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 type="button"
                                 variant="outline"
                                 onClick={() => {
-                                    const profileUrl = `https://filmeeapp.com/profile/${user.username}`;
+                                    const profileUrl = profileShareUrl(undefined, user.username);
                                     const tweetText = `Check out my movie profile on Filmee! 🎬🍿`;
                                     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(profileUrl)}`;
                                     window.open(twitterUrl, '_blank', 'noopener,noreferrer,width=550,height=420');

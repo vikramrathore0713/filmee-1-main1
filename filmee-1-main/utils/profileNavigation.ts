@@ -3,3 +3,8 @@ export function profilePath(userId?: string, username?: string): string {
     if (userId) return `/user/${encodeURIComponent(userId)}`;
     return `/profile/${encodeURIComponent(username ?? '')}`;
 }
+
+/** External shares always use production, including from a preview or installed app. */
+export function profileShareUrl(userId?: string, username?: string): string {
+    return `https://filmeeweb.com${profilePath(userId, username)}`;
+}
