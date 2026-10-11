@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import leaderboardHandler from './api/leaderboard';
 import boxOfficeHandler from './api/box-office.js';
 import mediaHandler from './api/media.js';
+import bookMyShowHandler from './api/bookmyshow-interests.js';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
@@ -103,6 +104,14 @@ export default defineConfig(({ mode }) => {
       }
     },
     plugins: [
+      { name: 'local-bookmyshow-api', configureServer(server) {
+          server.middlewares.use('/api/bookmyshow-interests', (req, res) => {
+            const response = res as typeof res & { status: (code: number) => typeof response; json: (body: unknown) => void };
+            response.status = code => { res.statusCode = code; return response; };
+            response.json = body => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
+            void bookMyShowHandler(req, response);
+          });
+      } },
       { name: 'local-box-office-api', configureServer(server) {
           Object.assign(process.env, Object.fromEntries(Object.entries(env).filter(([k])=>!k.startsWith('VITE_'))));
           server.middlewares.use('/api/box-office', (req,res)=>{
