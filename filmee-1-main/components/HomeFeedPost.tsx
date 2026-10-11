@@ -10,6 +10,7 @@ import { getOriginalPostAuthorId, getOriginalPostForAction, isOriginalPostAuthor
 import { canModerateContent } from '../utils/moderation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { openTitle, openReviewTitle } from '../utils/titleNavigation';
+import { profilePath } from '../utils/profileNavigation';
 
 export type HomeFeedAction =
     | { type: 'openDialog' | 'replyDialog' | 'editDialog' | 'deleteDialog'; post: Dialog }
@@ -93,7 +94,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onLike={() => mockDb.toggleDialogLike(dialog.id)}
                 onRetweet={shouldRepost => mockDb.toggleDialogRepost(dialog.id, shouldRepost)}
                 onComment={() => onAction({ type: 'replyDialog', post: dialog })}
-                onUserClick={() => navigate(`/profile/${username}`)}
+                onUserClick={() => navigate(profilePath(getOriginalPostAuthorId(dialog), username))}
                 movieDetailPath={linkedMovie ? `/${linkedMediaType}/${linkedMovie.id}` : undefined}
                 onMovieClick={linkedMovie ? () => openTitle(navigate, { id: String(linkedMovie.id),
                     title: linkedMovie.title, poster: linkedMovie.poster || '', media_type: linkedMediaType }) : undefined}
@@ -124,7 +125,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             onLike={() => mockDb.toggleReviewLike(getCanonicalReviewId(review))}
             onRetweet={shouldRepost => mockDb.toggleReviewRepost(getCanonicalReviewId(review), shouldRepost)}
             onComment={() => onAction({ type: 'replyReview', post: review })}
-            onUserClick={() => navigate(`/profile/${review.userUsername}`)}
+            onUserClick={() => navigate(profilePath(getOriginalPostAuthorId(review), review.userUsername))}
             movieDetailPath={`/${review.mediaType || 'movie'}/${review.movieId}`}
             onMovieClick={() => openReviewTitle(navigate, review)}
             onEdit={isOwner ? () => onAction({ type: 'editReview', post: getOriginalPostForAction(review) }) : undefined}

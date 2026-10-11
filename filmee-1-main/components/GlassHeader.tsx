@@ -6,6 +6,7 @@ import { CloseIcon, PersonIcon, PosterIcon, SearchIcon } from "./CustomIcons";
 import { TMDB_IMAGE_BASE } from "../mockDb";
 import { User } from "../types";
 import { navigatePrimaryTab } from '../utils/primaryNavigation';
+import { profilePath } from '../utils/profileNavigation';
 import { openTitle } from '../utils/titleNavigation';
 
 interface GlassHeaderProps {
@@ -97,7 +98,7 @@ export function GlassHeader({
     };
 
     const handleUserClick = (user: User) => {
-        navigate(`/profile/${user.username}`);
+        navigate(profilePath(user.id, user.username));
         clearAllResults();
         if (isCollapsibleSearch) setIsSearchOpen(false);
     };

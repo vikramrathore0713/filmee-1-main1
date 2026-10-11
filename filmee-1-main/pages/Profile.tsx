@@ -4,10 +4,12 @@ import { useSavedProfilePhoto } from '../hooks/useSavedProfilePhoto';
 import { canModerateContent } from '../utils/moderation';
 import { homeFeedStore } from '../utils/homeFeedStore';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
+import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
+import { profilePath } from '../utils/profileNavigation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown, ShieldCheck, Ban } from "lucide-react";
+import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, Pencil, Link2, ChevronDown, ShieldCheck, Ban } from "lucide-react";
 import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
@@ -26,6 +28,7 @@ import { CineMatchModals } from "../components/CineMatchModals";
 import { calculateCineMatch, CineMatchResult } from "../utils/cineMatch";
 import { VerificationBadge } from "../components/VerificationBadge";
 import { Dropdown } from "../components/Dropdown";
+import { ProfileActionsMenu } from "../components/ProfileActionsMenu";
 import { ComposeDialog } from "../components/ComposeDialog";
 import { FollowButton } from "../components/FollowButton";
 import { ImageCropperModal } from "../components/ImageCropperModal";
@@ -71,6 +74,8 @@ function cachedStats(userId?: string): ProfileStats {
 
 export default function ProfilePage() {
     const { username, userId } = useParams<{ username: string; userId: string }>();
+    const routeVisible = useRouteVisible();
+    const routeVisibleRef = useRouteVisibleRef();
     const viewer = mockDb.currentUser;
     const viewKey = `profile:${viewer?.id ?? 'guest'}:${userId ? `id:${userId}` : (username ?? viewer?.username ?? 'own').toLowerCase()}`;
     const [user, setUser] = useState<User | null>(null);
@@ -108,7 +113,6 @@ export default function ProfilePage() {
     const [tweetDetailData, setTweetDetailData] = useState<Dialog | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
     const [dataVersion, setDataVersion] = useState(0);
     const libraryPages = useRef(new Map<string, { movies: UserMovie[]; loaded: boolean }>());
     const moviesScope = useRef<string | undefined>(undefined);
@@ -137,18 +141,6 @@ export default function ProfilePage() {
         isDestructive: false
     });
 
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-                setIsMenuOpen(false);
-            }
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, []);
-
     // Compatibility Score State
     // Cine Match State
     const [cineMatchData, setCineMatchData] = useState<CineMatchResult | null>(null);
@@ -159,6 +151,9 @@ export default function ProfilePage() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const profileRouteGenerationRef = useRef(0);
     const profileLoadGenerationRef = useRef(0);
+    // Pin a successfully resolved handle route to its account for this visit.
+    // A later rename (or reuse of the old handle) must not change its identity.
+    const resolvedProfileIdRef = useRef<string | undefined>(undefined);
 
     useEffect(() => () => { profileRouteGenerationRef.current += 1; }, []);
 
@@ -169,6 +164,7 @@ export default function ProfilePage() {
         profileLoadGenerationRef.current += 1;
         const me = mockDb.currentUser;
         const initialUser = me && (userId ? me.id === userId : !username || me.username.toLowerCase() === username.toLowerCase()) ? me : null;
+        resolvedProfileIdRef.current = initialUser?.id;
         setUser(initialUser);
         setProfileError(false);
         setStats(cachedStats(initialUser?.id));
@@ -197,17 +193,19 @@ export default function ProfilePage() {
     const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
         const currentUser = await withDeadline(mockDb.getMe());
         if (!isCurrent()) return;
+        const resolvedUserId = userId || resolvedProfileIdRef.current;
 
         // Guest mode: allow viewing public profiles without login
         if (!currentUser) {
             if (username || userId) {
                 // Guest viewing a public profile
-                const profileUser = await withDeadline(userId ? mockDb.getUser(userId) : mockDb.getUserByUsername(username!));
+                const profileUser = await withDeadline(resolvedUserId ? mockDb.getUser(resolvedUserId) : mockDb.getUserByUsername(username!));
                 if (!isCurrent()) return;
                 if (!profileUser) {
                     navigate('/');
                     return;
                 }
+                resolvedProfileIdRef.current = profileUser.id;
                 setIsGuest(previous => isCurrent() ? true : previous);
                 setUser(previous => isCurrent() ? profileUser : previous);
                 setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
@@ -227,10 +225,10 @@ export default function ProfilePage() {
         let isOwn = true;
 
         if (username || userId) {
-            profileUser = await withDeadline(userId ? mockDb.getUser(userId) : mockDb.getUserByUsername(username!));
+            profileUser = await withDeadline(resolvedUserId ? mockDb.getUser(resolvedUserId) : mockDb.getUserByUsername(username!));
             if (!isCurrent()) return;
             if (!profileUser) {
-                showAppToast(username ? `We could not find @${username}.` : 'This profile is no longer available.', 'error');
+                showAppToast(username && !resolvedUserId ? `We could not find @${username}.` : 'This profile is no longer available.', 'error');
                 navigate('/home');
                 return;
             }
@@ -240,6 +238,7 @@ export default function ProfilePage() {
             isOwn = true;
         }
 
+        resolvedProfileIdRef.current = profileUser.id;
         setUser(previous => isCurrent() ? profileUser : previous);
         setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
         setIsOwnProfile(previous => isCurrent() ? isOwn : previous);
@@ -264,10 +263,12 @@ export default function ProfilePage() {
     }, [navigate, username, userId]);
 
     useEffect(() => {
+        if (!routeVisible) return;
         const routeGeneration = profileRouteGenerationRef.current;
         const loadGeneration = ++profileLoadGenerationRef.current;
         let active = true;
         const isCurrent = () => active
+            && routeVisibleRef.current
             && routeGeneration === profileRouteGenerationRef.current
             && loadGeneration === profileLoadGenerationRef.current;
 
@@ -281,7 +282,7 @@ export default function ProfilePage() {
         return () => {
             active = false;
         };
-    }, [loadProfile, dataVersion]);
+    }, [loadProfile, dataVersion, routeVisible]);
 
     useEffect(() => {
         if (!user) return;
@@ -463,7 +464,7 @@ export default function ProfilePage() {
 
     const handleCopyProfileLink = async () => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}/profile/${user?.username || username}`);
+            await navigator.clipboard.writeText(`${window.location.origin}${profilePath(user?.id, user?.username || username)}`);
             showAppToast('Profile link copied.', 'success');
         } catch {
             showAppToast('We could not copy the profile link.', 'error');
@@ -914,41 +915,28 @@ export default function ProfilePage() {
                             )}
 
                             {isOwnProfile || mockDb.currentUser?.isAdmin || isModerator ? (
-                                <div className="relative" ref={menuRef}>
-                                    <motion.button
-                                        whileTap={{ scale: 0.95 }}
-                                        onClick={() => setIsMenuOpen(!isMenuOpen)}
-                                        aria-label="More profile actions"
-                                        aria-haspopup="menu"
-                                        aria-expanded={isMenuOpen}
-                                        className="icon-button pressable shrink-0 rounded-xl border-border/70 bg-surface"
-                                    >
-                                        <MoreHorizontal className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                                    </motion.button>
-
-                                    {isMenuOpen && (
-                                        <div role="menu" className="cinema-surface absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-[14px] p-1.5 shadow-2xl">
+                                <ProfileActionsMenu open={isMenuOpen} onOpenChange={setIsMenuOpen}>
                                             {isOwnProfile && (
                                                 <>
-                                                    <button role="menuitem" onClick={() => { setIsMenuOpen(false); fileInputRef.current?.click(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                    <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setIsMenuOpen(false); fileInputRef.current?.click(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted">
                                                         <Camera className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                         Change photo
                                                     </button>
-                                                    <button role="menuitem" onClick={() => { setIsMenuOpen(false); void handleCopyProfileLink(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                    <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setIsMenuOpen(false); void handleCopyProfileLink(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted">
                                                         <Link2 className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                         Copy profile link
                                                     </button>
-                                                    {mockDb.currentUser?.id === LEADERBOARD_APPROVER_ID && <button role="menuitem" onClick={() => { setIsMenuOpen(false); navigate('/leaderboard/approval'); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted"><ShieldCheck className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />Approval</button>}
+                                                    {mockDb.currentUser?.id === LEADERBOARD_APPROVER_ID && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setIsMenuOpen(false); navigate('/leaderboard/approval'); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted"><ShieldCheck className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />Approval</button>}
                                                 </>
                                             )}
                                             {isModerator && !isOwnProfile && (
-                                                <button role="menuitem" disabled={moderationPending} onClick={() => void handleModeration()} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50">
+                                                <button type="button" role="menuitem" tabIndex={-1} disabled={moderationPending} onClick={() => void handleModeration()} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted disabled:opacity-50">
                                                     <Ban className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                     {user.isSuspended ? 'Restore account' : 'Suspend account'}
                                                 </button>
                                             )}
                                             {mockDb.currentUser?.isAdmin && !isOwnProfile && (
-                                                <button role="menuitem" onClick={async () => {
+                                                <button type="button" role="menuitem" tabIndex={-1} onClick={async () => {
                                                     setIsMenuOpen(false);
                                                     const accepted = await showAppConfirm({ title: 'Sync user data?', message: 'This updates this user across all of their existing posts.', confirmLabel: 'Sync data' });
                                                     if (!accepted) return;
@@ -960,20 +948,18 @@ export default function ProfilePage() {
                                                         console.error('Sync failed', error);
                                                         showAppToast('User data could not be synced.', 'error');
                                                     }
-                                                }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted">
                                                     <RefreshCw className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                     Sync user data
                                                 </button>
                                             )}
                                             {isOwnProfile && (
-                                                <button role="menuitem" onClick={() => { setIsMenuOpen(false); void handleLogout(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted">
+                                                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setIsMenuOpen(false); void handleLogout(); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:bg-muted">
                                                     <LogOut className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                                     Sign out
                                                 </button>
                                             )}
-                                        </div>
-                                    )}
-                                </div>
+                                </ProfileActionsMenu>
                             ) : null}
 
                             {isOwnProfile || isGuest ? null : (
@@ -1141,7 +1127,7 @@ export default function ProfilePage() {
                                                     () => mockDb.toggleDialogRepost(d.id, shouldRepost));
                                             }}
                                             onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromDialog(d))}
-                                            onUserClick={() => navigate(`/profile/${d.username}`)}
+                                            onUserClick={() => navigate(profilePath(getOriginalPostAuthorId(d), d.username))}
                                             onClick={isGuest ? undefined : () => setTweetDetailData(d)}
                                             onEdit={isOwnProfile && !isGuest && !d.isRetweet && !d.isPrediction ? () => {
                                                 setDialogToEdit(d);
@@ -1188,7 +1174,7 @@ export default function ProfilePage() {
                                         onRetweet={isGuest ? undefined : async (shouldRepost) => await updateActivityRepost('reviews', r, shouldRepost,
                                             () => mockDb.toggleReviewRepost(getCanonicalReviewId(r), shouldRepost))}
                                         onComment={isGuest ? undefined : () => setConversationTarget(conversationTargetFromReview({ ...r, id: getCanonicalReviewId(r) }))}
-                                        onUserClick={() => navigate(`/profile/${r.userUsername}`)}
+                                        onUserClick={() => navigate(profilePath(getOriginalPostAuthorId(r), r.userUsername))}
                                         movieDetailPath={`/${r.mediaType || 'movie'}/${r.movieId}`}
                                         onMovieClick={() => openReviewTitle(navigate, r)}
                                         onClick={() => openReviewPage(r)}
@@ -1538,7 +1524,7 @@ export default function ProfilePage() {
                                                     className="pressable flex min-h-14 w-full items-center gap-3 p-4 text-left transition-colors hover:bg-muted/50"
                                                     onClick={() => {
                                                         setIsFollowersModalOpen(false);
-                                                        navigate(`/profile/${follower.username}`);
+                                                        navigate(profilePath(follower.id, follower.username));
                                                     }}
                                                 >
                                                     <ImageWithFallback

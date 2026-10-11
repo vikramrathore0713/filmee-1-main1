@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef, type CSSProperties } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
 import { useNavigate } from 'react-router-dom';
 import { openReviewTitle } from '../utils/titleNavigation';
+import { profilePath } from '../utils/profileNavigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MessageCircle, Heart, Repeat2, ArrowLeft, ShieldAlert, Share2, LogIn, RefreshCw } from 'lucide-react';
 import { Modal, ModalContent, Button } from './ui';
@@ -457,7 +458,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                         type="button"
                                         aria-label={`View ${localReview.userDisplayName}'s profile`}
                                         className="pressable flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
-                                        onClick={() => navigate(`/profile/${localReview.userUsername}`)}
+                                        onClick={() => navigate(profilePath(getOriginalPostAuthorId(localReview), localReview.userUsername))}
                                     >
                                         <ImageWithFallback
                                             key={`${canonicalReviewId}-${localReview.userAvatar || 'avatar'}`}
