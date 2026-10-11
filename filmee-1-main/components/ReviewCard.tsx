@@ -1,6 +1,7 @@
 import { useOpenReview } from './ReviewNavigation';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { profilePath } from '../utils/profileNavigation';
 import { Review } from '../types';
 import { mockDb } from '../mockDb';
 import { getOriginalPostAuthorId } from '../utils/postOwnership';
@@ -73,7 +74,7 @@ export function ReviewCard({
             onClick={openReview}
             onEdit={onEdit}
             onDelete={onDelete}
-            onUserClick={() => navigate(`/profile/${review.userUsername}`)}
+            onUserClick={() => navigate(profilePath(getOriginalPostAuthorId(review), review.userUsername))}
             onMovieClick={() => openReviewTitle(navigate, review)}
         />
     );

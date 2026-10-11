@@ -362,7 +362,7 @@ describe("ReviewDetail", () => {
     renderDetail();
 
     await user.click(await screen.findByRole("button", { name: "View Avery Stone's profile" }));
-    expect(navigateMock).toHaveBeenLastCalledWith("/profile/avery");
+    expect(navigateMock).toHaveBeenLastCalledWith("/user/author-1");
 
     await user.click(screen.getByRole("button", { name: "View The Last Horizon details" }));
     expect(navigateMock).toHaveBeenLastCalledWith("/movie/movie-42", { state: { titleSeed: {

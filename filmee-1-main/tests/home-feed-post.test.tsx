@@ -1,6 +1,6 @@
 import React from 'react';
-import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { HomeFeedPost } from '../components/HomeFeedPost';
 import type { FeedItem } from '../types';
@@ -63,6 +63,31 @@ describe('HomeFeedPost author actions', () => {
             text: 'What a film.', createdAt: '2026-09-25T12:00:00.000Z',
         },
     };
+
+    function CurrentPath() { return <output aria-label="Profile destination">{useLocation().pathname}</output>; }
+
+    for (const [kind, original] of [['review', item], ['dialog', dialogItem]] as const) {
+        it(`opens a ${kind} author by permanent ID even when its saved handle is stale`, async () => {
+            render(<MemoryRouter><HomeFeedPost item={original} onAction={vi.fn()} /><CurrentPath /></MemoryRouter>);
+            await act(async () => renderPost.mock.calls.at(-1)![0].onUserClick());
+            expect(screen.getByLabelText('Profile destination')).toHaveTextContent('/user/author');
+        });
+
+        it(`opens the original author rather than the document owner for a ${kind} repost`, async () => {
+            const repost = { ...original, payload: { ...original.payload, isRetweet: true,
+                userId: 'reposter', originalAuthorId: 'original-author', retweetedByUserId: 'reposter' } };
+            render(<MemoryRouter><HomeFeedPost item={repost} onAction={vi.fn()} /><CurrentPath /></MemoryRouter>);
+            await act(async () => renderPost.mock.calls.at(-1)![0].onUserClick());
+            expect(screen.getByLabelText('Profile destination')).toHaveTextContent('/user/original-author');
+        });
+
+        it(`preserves handle links for a legacy ${kind} without an account ID`, async () => {
+            const legacy = { ...original, payload: { ...original.payload, userId: undefined } };
+            render(<MemoryRouter><HomeFeedPost item={legacy} onAction={vi.fn()} /><CurrentPath /></MemoryRouter>);
+            await act(async () => renderPost.mock.calls.at(-1)![0].onUserClick());
+            expect(screen.getByLabelText('Profile destination')).toHaveTextContent('/profile/avery');
+        });
+    }
 
     function renderActions(post: FeedItem, viewerId: string, viewerUsername: string) {
         const onAction = vi.fn();
