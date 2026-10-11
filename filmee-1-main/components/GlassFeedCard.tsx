@@ -37,9 +37,11 @@ interface GlassFeedCardProps {
     key?: any;
     id?: string; // Added id for reporting
     user: {
+        id?: string;
         name: string;
         username: string;
         avatar: string;
+        // Legacy callers may still supply this field; verification uses identity.
         verificationBadge?: 'bronze' | 'silver' | 'blue' | 'gold';
     };
     content: string;
@@ -542,7 +544,7 @@ export function GlassFeedCard({
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate text-[0.86rem] font-bold text-foreground">{user.name}</span>
-                                    <VerificationBadge type={user.verificationBadge} size={15} />
+                                    <VerificationBadge userId={user.id} username={user.username} size={15} />
                                     {movie && <span className="truncate text-[0.74rem] font-medium text-muted-foreground">watched this</span>}
                                 </span>
                                 <span className="home-chapter-metadata mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.7rem] font-medium text-muted-foreground">
@@ -728,7 +730,7 @@ export function GlassFeedCard({
                             >
                                 <span className="flex w-full min-w-0 items-center gap-1.5">
                                     <span className="feed-username truncate">{user.name}</span>
-                                    <VerificationBadge type={user.verificationBadge} size={16} />
+                                    <VerificationBadge userId={user.id} username={user.username} size={16} />
                                 </span>
                                 <span className="feed-metadata flex w-full min-w-0 items-center gap-1">
                                     <span className="min-w-0 truncate">@{user.username}</span>

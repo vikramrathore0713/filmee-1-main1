@@ -7,7 +7,6 @@ import { ImageWithFallback } from './ImageWithFallback';
 import { MentionText } from './MentionText';
 import { VerificationBadge } from './VerificationBadge';
 
-type Badge = 'bronze' | 'silver' | 'blue' | 'gold' | null;
 type CommentTreeNode = Comment & { children: CommentTreeNode[]; parentMissing?: boolean };
 
 type ConversationEntry = {
@@ -19,8 +18,6 @@ type ConversationEntry = {
 
 interface ConversationThreadListProps {
     comments: Comment[];
-    commentReviewCounts: Record<string, number>;
-    commentUserBadges: Record<string, Badge>;
     currentUserId?: string;
     currentUsername?: string;
     expandedThreadIds: Set<string>;
@@ -80,8 +77,6 @@ export const findConversationRootId = (commentId: string, comments: Comment[]) =
 
 export function ConversationThreadList({
     comments,
-    commentReviewCounts,
-    commentUserBadges,
     currentUserId,
     currentUsername,
     expandedThreadIds,
@@ -123,7 +118,7 @@ export function ConversationThreadList({
                             <div className="min-w-0 pb-1">
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate text-sm font-extrabold tracking-[-0.015em] text-foreground">{node.user}</span>
-                                    <span className="shrink-0"><VerificationBadge reviewCount={commentReviewCounts[node.username] || 0} type={commentUserBadges[node.username] || undefined} size={16} /></span>
+                                    <VerificationBadge userId={node.userId} username={node.username} size={16} />
                                 </span>
                                 <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-muted-foreground">
                                     <span className="truncate">@{node.username}</span>

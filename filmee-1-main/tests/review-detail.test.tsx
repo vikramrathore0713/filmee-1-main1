@@ -171,22 +171,18 @@ describe("ReviewDetail", () => {
     expect(screen.getByText('No replies yet')).toBeInTheDocument();
   });
 
-  it('stops obsolete author enrichment when the reader moves to another review', async () => {
-    let finishStats!: (stats: { reviewsCount: number }) => void;
+  it('opens reviews and replies without fetching badge-only author metadata', async () => {
     dbMocks.getComments.mockResolvedValueOnce([{
       id: 'old-reply', dialogId: review.id, userId: 'old-user', user: 'Old User', username: 'olduser',
       text: 'Old reply', createdAt: review.createdAt, likes: 0,
     } as Comment]).mockResolvedValue([]);
-    dbMocks.getUserStats.mockImplementation((username: string) => username === 'olduser'
-      ? new Promise(resolve => { finishStats = resolve; }) : Promise.resolve({ reviewsCount: 27 }));
     const view = renderDetail();
     await screen.findByText('Old reply');
     const next = { ...review, id: 'new-review', text: 'New review writing' };
     view.rerender(<ReviewDetail isOpen review={next} onClose={view.onClose} />);
     await screen.findByText('No replies yet');
-    await act(async () => finishStats({ reviewsCount: 500 }));
-
-    expect(dbMocks.getUserByUsername).toHaveBeenCalledTimes(2);
+    expect(dbMocks.getUserStats).not.toHaveBeenCalled();
+    expect(dbMocks.getUserByUsername).not.toHaveBeenCalled();
     expect(screen.getByText(next.text)).toBeInTheDocument();
     expect(screen.queryByText('Old reply')).not.toBeInTheDocument();
   });

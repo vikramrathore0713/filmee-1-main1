@@ -8,6 +8,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && !exists(/databases/$(database)/documents/account_deletions/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountDeletionPending', false) == false
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) == false
         && (
           request.auth.token.get('email_verified', false) == true ||
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('requiresEmailVerification', false) == false
@@ -21,6 +22,12 @@ service cloud.firestore {
 
     function currentUsername() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username;
+    }
+
+    // Limited content moderation for the existing @teamfilmee account.
+    // Never trust mutable usernames or client-written role fields.
+    function isContentModerator() {
+      return isAuthenticated() && request.auth.uid == 'fsvk8oEyojbDkvSWdM68LdNUGvA3';
     }
 
     // The existing @iamharryghai account is the contest approver. Usernames and
@@ -161,12 +168,16 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && !request.resource.data.keys().hasAny(['badgeStatsUpdatedAt', 'accountDeletionPending'])
         && (!request.resource.data.keys().hasAny(['isAdmin']) || request.resource.data.isAdmin == false)
+        && request.resource.data.get('isSuspended', false) == false
         && (!request.resource.data.keys().hasAny(['isShadowBanned']) || request.resource.data.isShadowBanned == false)
         && (!request.resource.data.keys().hasAny(['badgeEligibleReviewCount'])
           || request.resource.data.badgeEligibleReviewCount == 0);
       allow update: if isOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned', 'requiresEmailVerification', 'accountDeletionPending']);
+          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned', 'requiresEmailVerification', 'accountDeletionPending', 'isSuspended']);
+      allow update: if isContentModerator() && userId != request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isSuspended'])
+        && request.resource.data.isSuspended is bool;
       allow update: if hasRecentSignIn() && request.auth.uid == userId
         && existsAfter(/databases/$(database)/documents/account_deletions/$(userId))
         && request.resource.data.accountDeletionPending == true
@@ -216,6 +227,7 @@ service cloud.firestore {
     // Delete: Owner
     match /dialogs/{dialogId} {
       allow read: if true;
+      allow delete: if isContentModerator();
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update: if isAuthenticated() && postOwnerActive(resource.data) && (
         ((resource.data.userId == request.auth.uid ||
@@ -245,6 +257,7 @@ service cloud.firestore {
     // Same rules as Dialogs
     match /reviews/{reviewId} {
       allow read: if true;
+      allow delete: if isContentModerator();
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update: if isAuthenticated() && postOwnerActive(resource.data) && (
         ((resource.data.userId == request.auth.uid

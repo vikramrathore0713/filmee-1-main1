@@ -4,6 +4,7 @@ import type { Review } from '../../types';
 import { formatRelativeTime } from '../../utils/dateUtils';
 import { VerificationBadge } from '../VerificationBadge';
 import { VerdictTag } from '../VerdictTag';
+import { getOriginalPostAuthorId } from '../../utils/postOwnership';
 
 const MAX_VISIBLE_REVIEWS = 3;
 
@@ -61,7 +62,8 @@ function ReviewPreview({
                                     {displayName}
                                 </span>
                                 <VerificationBadge
-                                    type={review.userVerificationBadge || undefined}
+                                    userId={getOriginalPostAuthorId(review)}
+                                    username={review.userUsername}
                                     size={15}
                                     className="shrink-0"
                                 />

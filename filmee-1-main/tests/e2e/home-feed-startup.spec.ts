@@ -17,6 +17,7 @@ async function setup(page: Page, scenario: string) {
         const post={id:'fast-dialog',userId:account.id,user:account.displayName,username:account.username,userAvatar:account.profileImageUrl,
             text:'A fast first post.',createdAt:'2026-10-01T00:00:00Z',likes:0,likedBy:[],comments:0,reposts:0,repostedBy:[]};
         window.__feedAttempts={dialogs:0,reviews:0};
+        window.__badgeLookups=0;
         function subscribe(source,callback,fail) {
             const attempt=++window.__feedAttempts[source]; let active=true;
             const mode=window.__feedScenario;
@@ -30,7 +31,8 @@ async function setup(page: Page, scenario: string) {
             return()=>{active=false;clearTimeout(timer)};
         }
         export const mockDb={currentUser:account,getMe:async()=>account,updateUser:async()=>{},getUserMovies:async()=>[],
-            subscribeToNotifications:(_id,callback)=>{callback(0);return()=>{}},getBadgeEligibleReviewCounts:async()=>({}),
+            subscribeToNotifications:(_id,callback)=>{callback(0);return()=>{}},
+            getBadgeEligibleReviewCounts:async()=>{window.__badgeLookups++;return{}},
             subscribeToDialogs:(cb,fail)=>subscribe('dialogs',cb,fail),subscribeToReviews:(cb,fail)=>subscribe('reviews',cb,fail)};
     `}));
     await page.goto('/tests/e2e/fixtures/home-review-share.html');
@@ -40,6 +42,7 @@ test('first posts render without waiting for the other source', async ({ page })
     await setup(page,'slow-reviews');
     await expect(page.getByRole('article').filter({hasText:'A fast first post.'})).toBeVisible({timeout:2000});
     await expect(page.getByText("We couldn't load your cinema feed.")).toHaveCount(0);
+    expect(await page.evaluate(()=>(window as any).__badgeLookups)).toBe(0);
 });
 
 test('transient first-load errors recover without pressing Retry', async ({ page }) => {

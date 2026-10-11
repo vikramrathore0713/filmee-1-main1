@@ -34,7 +34,8 @@ import {
     Unsubscribe,
     getCountFromServer,
     increment,
-    runTransaction
+    runTransaction,
+    writeBatch
 } from "firebase/firestore";
 import type { Query, DocumentReference } from 'firebase/firestore';
 import { auth, db } from "./src/firebase";
@@ -58,6 +59,8 @@ import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils
 import { publishRepostActivity } from './utils/postActivityEvents';
 import { deleteCommentWithCount } from './shared/commentLifecycle';
 import { watchNotificationActors } from './utils/notificationActivity';
+import { syncProfileContent } from './services/profileContentSync';
+import { canModerateContent } from './utils/moderation';
 
 // Constants
 export const TMDB_API = "/api/tmdb";
@@ -475,7 +478,7 @@ class FirebaseStorage {
         return await this.fetchUserProfile(firebaseUser.uid);
     }
 
-    async updateUser(id: string, updates: Partial<User>): Promise<User> {
+    async updateUser(id: string, updates: Partial<User>, options: { waitForContentSync?: boolean } = {}): Promise<User> {
         if (!auth.currentUser) throw new Error("Unauthorized");
         if (auth.currentUser.uid !== id && !this.currentUser?.isAdmin) throw new Error("Unauthorized");
 
@@ -502,42 +505,9 @@ class FirebaseStorage {
             }
         }
 
-        // Propagate profile picture and badge changes to all existing content
         if (updates.profileImageUrl || updates.verificationBadge !== undefined) {
-            // These denormalized copies improve historical feed rendering, but
-            // the profile document above is the source of truth. A legacy post
-            // that cannot be rewritten must never make a completed avatar
-            // update look like a failed upload.
-            try {
-                const newAvatar = updates.profileImageUrl || updatedTargetUser.profileImageUrl;
-                const newBadge = updates.verificationBadge !== undefined
-                    ? updates.verificationBadge
-                    : (updatedTargetUser.verificationBadge || null);
-                const username = updatedTargetUser.username;
-                const [dialogsSnap, reviewsSnap, commentsSnap] = await Promise.all([
-                    getDocs(query(collection(db, "dialogs"), where("username", "==", username))),
-                    getDocs(query(collection(db, "reviews"), where("userUsername", "==", username))),
-                    getDocs(query(collection(db, "comments"), where("username", "==", username))),
-                ]);
-
-                const syncResults = await Promise.allSettled([
-                    ...dialogsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
-                        userAvatar: newAvatar,
-                        userVerificationBadge: newBadge,
-                    })),
-                    ...reviewsSnap.docs.filter(d => !d.data().isRetweet).map(d => updateDoc(d.ref, {
-                        userAvatar: newAvatar,
-                        userVerificationBadge: newBadge,
-                    })),
-                    ...commentsSnap.docs.map(d => updateDoc(d.ref, { userAvatar: newAvatar })),
-                ]);
-                const failedUpdates = syncResults.filter((result) => result.status === 'rejected');
-                if (failedUpdates.length > 0) {
-                    console.warn(`Profile saved, but ${failedUpdates.length} historical avatar update(s) could not be applied.`);
-                }
-            } catch (error) {
-                console.warn("Profile saved, but historical avatar updates are unavailable:", error);
-            }
+            const sync = syncProfileContent(updatedTargetUser);
+            if (options.waitForContentSync !== false) await sync;
         }
 
         return updatedTargetUser;
@@ -1093,11 +1063,23 @@ class FirebaseStorage {
         return { id: docRef.id, ...dialogData } as Dialog;
     }
 
+    private async removeModeratedReposts(collectionName: 'dialogs' | 'reviews', originalId: string): Promise<void> {
+        if (!canModerateContent(auth.currentUser?.uid) || this.currentUser?.id !== auth.currentUser?.uid) return;
+        const copies = await getDocs(query(collection(db, collectionName), where('originalId', '==', originalId)));
+        const reposts = copies.docs.filter(copy => copy.data().isRetweet === true);
+        for (const group of chunkValues(reposts, 400)) {
+            const batch = writeBatch(db);
+            group.forEach(copy => batch.delete(copy.ref));
+            await batch.commit();
+        }
+    }
+
     async deleteDialog(id: string): Promise<void> {
         if (!this.currentUser) throw new Error("Not logged in");
         const ref = doc(db, "dialogs", id);
         const snapshot = await getDoc(ref);
         if (!snapshot.exists()) return;
+        await this.removeModeratedReposts('dialogs', id);
         await deleteDoc(ref);
     }
 
@@ -2253,10 +2235,11 @@ class FirebaseStorage {
         const isOwner = reviewData.userId === this.currentUser.id ||
             (!reviewData.userId && reviewData.userUsername === this.currentUser.username);
 
-        if (!isOwner) {
+        if (!isOwner && !(canModerateContent(auth.currentUser?.uid) && this.currentUser.id === auth.currentUser?.uid)) {
             throw new Error("Not authorized to delete this review");
         }
 
+        await this.removeModeratedReposts('reviews', reviewId);
         await deleteDoc(reviewRef);
     }
 
@@ -2677,12 +2660,14 @@ class FirebaseStorage {
     }
 
     async suspendUser(userId: string): Promise<void> {
-        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+        if (!canModerateContent(auth.currentUser?.uid) || this.currentUser?.id !== auth.currentUser?.uid) throw new Error("Unauthorized");
+        if (userId === auth.currentUser.uid) throw new Error("You cannot suspend the moderation account");
         await updateDoc(doc(db, "users", userId), { isSuspended: true });
     }
 
     async unsuspendUser(userId: string): Promise<void> {
-        if (!this.currentUser?.isAdmin) throw new Error("Unauthorized");
+        if (!canModerateContent(auth.currentUser?.uid) || this.currentUser?.id !== auth.currentUser?.uid) throw new Error("Unauthorized");
+        if (userId === auth.currentUser.uid) throw new Error("You cannot suspend the moderation account");
         await updateDoc(doc(db, "users", userId), { isSuspended: false });
     }
 

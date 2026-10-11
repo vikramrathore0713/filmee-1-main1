@@ -150,8 +150,6 @@ export default function Home() {
     action: () => Promise<void>;
   }>({ isOpen: false, title: '', message: '', action: async () => undefined });
 
-  const [userReviewCounts, setUserReviewCounts] = useState<Record<string, number>>({});
-
   useEffect(() => {
     if (!user || homeTourDecisionRef.current === user.id) return;
 
@@ -204,14 +202,6 @@ export default function Home() {
     feedRequestGenerationRef.current += 1;
     return () => { feedRequestGenerationRef.current += 1; };
   }, [feedUserId]);
-  const visibleAuthorUsernames = useMemo(() => Array.from(new Set(feed
-    .slice(0, visibleFeedCount)
-    .map((item) => item.type === 'dialog'
-      ? (item.payload as Dialog).username
-      : (item.payload as Review).userUsername)
-    .filter((username): username is string => Boolean(username)))), [feed, visibleFeedCount]);
-  const visibleAuthorKey = visibleAuthorUsernames.join('\u0000');
-
   const trendingWithReviews = useMemo(() => {
     const reviewsByMovie = new Map<string, Review[]>();
 
@@ -676,27 +666,6 @@ export default function Home() {
   }, [feedRetryKey, feedUserId, feedViewer]);
 
   useEffect(() => {
-    const loadReviewCounts = async () => {
-      // The two live windows read at most 60 rows; resolving missing repost
-      // originals adds at most one lookup per distinct original in each window.
-      // Keep the initial badge lookup bounded to 12 authors as well.
-      const missingUsernames = visibleAuthorUsernames
-        .filter((username) => !(username in userReviewCounts))
-        .slice(0, 12);
-      if (missingUsernames.length === 0) return;
-      try {
-        const counts = await mockDb.getBadgeEligibleReviewCounts(missingUsernames);
-        setUserReviewCounts((current) => ({ ...current, ...counts }));
-      } catch {
-        // Stored badge values remain available while the batch lookup is offline.
-      }
-    };
-    if (visibleAuthorUsernames.length > 0) {
-      loadReviewCounts();
-    }
-  }, [visibleAuthorKey]);
-
-  useEffect(() => {
     recordScrollDiagnostic('HOME_BUILD_FEED_EFFECT', { dialogs: realDialogs.length, reviews: realReviews.length, viewerId: feedViewer.userId });
     setFeed(buildHomeFeed(realDialogs, realReviews, feedViewer));
   }, [feedViewer, realDialogs, realReviews]);
@@ -995,7 +964,7 @@ export default function Home() {
     conversationTarget: scrollDiagnosticIdentity(conversationTarget), homeTourOpen: currentHomeTour?.open,
     cachedSavedAt, deleteConfirmationOpen: deleteConfirmation.isOpen, deleteError, dialogToEditId: dialogToEdit?.id,
     searchQueryLength: searchQuery.length, searchResults: searchResults.length, userSearchResults: userSearchResults.length,
-    celebritySearchResults: celebritySearchResults.length, authorCountsReference: scrollDiagnosticIdentity(userReviewCounts),
+    celebritySearchResults: celebritySearchResults.length,
   }));
   return (
     <div ref={homeDiagnosticRef} className="filmee-home relative min-h-dvh pb-36">
@@ -1092,14 +1061,10 @@ export default function Home() {
                 </div>
               )}
               {feed.slice(0, visibleFeedCount).map(item => {
-                const username = item.type === 'dialog'
-                  ? (item.payload.username || item.payload.user.toLowerCase().replace(/\s+/g, ''))
-                  : item.payload.userUsername;
                 return (
                   <HomeFeedPost
                     key={`${item.type}:${item.id}`}
                     item={item}
-                    reviewCount={userReviewCounts[username] || 0}
                     viewerId={user?.id}
                     viewerUsername={user?.username}
                     onAction={handleFeedAction}

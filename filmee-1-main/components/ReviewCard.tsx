@@ -3,7 +3,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Review } from '../types';
 import { mockDb } from '../mockDb';
-import { getBadgeTier } from '../utils/badgeUtils';
+import { getOriginalPostAuthorId } from '../utils/postOwnership';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { GlassFeedCard } from './GlassFeedCard';
 import { openReviewTitle } from '../utils/titleNavigation';
@@ -11,7 +11,6 @@ import { openReviewTitle } from '../utils/titleNavigation';
 interface ReviewCardProps {
     key?: React.Key;
     review: Review;
-    reviewCount?: number;
     onLike?: () => void;
     onRepost?: (shouldRepost: boolean) => void | Promise<void>;
     onComment?: () => void;
@@ -26,7 +25,6 @@ interface ReviewCardProps {
  */
 export function ReviewCard({
     review,
-    reviewCount = 0,
     onLike,
     onRepost,
     onComment,
@@ -37,27 +35,16 @@ export function ReviewCard({
     const navigate = useNavigate();
     const openReviewPage = useOpenReview();
     const currentUserId = mockDb.currentUser?.id;
-    const automaticTier = getBadgeTier(reviewCount);
-    const automaticBadge = automaticTier === 'beginner'
-        ? 'bronze'
-        : automaticTier === 'movie-buff'
-            ? 'silver'
-            : automaticTier === 'seasoned'
-                ? 'gold'
-                : undefined;
-    const verificationBadge = review.userVerificationBadge === 'blue'
-        ? 'blue'
-            : (automaticBadge || review.userVerificationBadge || undefined);
     const openReview = onClick ?? (() => openReviewPage(review));
 
     return (
         <GlassFeedCard
             id={review.id}
             user={{
+                id: getOriginalPostAuthorId(review),
                 name: review.userDisplayName,
                 username: review.userUsername,
                 avatar: review.userAvatar || '',
-                verificationBadge,
             }}
             content={review.text}
             timestamp={formatRelativeTime(review.createdAt)}

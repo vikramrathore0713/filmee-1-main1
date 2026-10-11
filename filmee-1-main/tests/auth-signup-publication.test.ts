@@ -36,6 +36,9 @@ const firebaseMocks = vi.hoisted(() => {
     getDocs: vi.fn(),
     setDoc: vi.fn(),
     updateDoc: vi.fn(),
+    deleteDoc: vi.fn(),
+    batchDelete: vi.fn(),
+    batchCommit: vi.fn().mockResolvedValue(undefined),
     sendEmailVerification: vi.fn(),
     updateProfile: vi.fn(),
     updateEmail: vi.fn(),
@@ -66,7 +69,8 @@ vi.mock('firebase/firestore', () => {
     setDoc: firebaseMocks.setDoc,
     addDoc: vi.fn(),
     updateDoc: firebaseMocks.updateDoc,
-    deleteDoc: vi.fn(),
+    deleteDoc: firebaseMocks.deleteDoc,
+    writeBatch: vi.fn(() => ({ delete: firebaseMocks.batchDelete, commit: firebaseMocks.batchCommit })),
     query: vi.fn(makeReference),
     where: vi.fn(makeReference),
     orderBy: vi.fn(makeReference),
@@ -109,6 +113,9 @@ describe('signup auth profile publication', () => {
     window.localStorage.clear();
     firebaseMocks.auth.currentUser = null;
     mockDb.currentUser = null;
+    firebaseMocks.deleteDoc.mockReset().mockResolvedValue(undefined);
+    firebaseMocks.batchDelete.mockReset();
+    firebaseMocks.batchCommit.mockReset().mockResolvedValue(undefined);
     firebaseMocks.createUserWithEmailAndPassword.mockReset();
     firebaseMocks.sendEmailVerification.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateProfile.mockReset().mockResolvedValue(undefined);
@@ -324,4 +331,70 @@ describe('signup auth profile publication', () => {
     expect(mockDb.currentUser).toEqual(admin);
     expect(JSON.parse(window.localStorage.getItem('cachedUser') || '{}')).toEqual(admin);
   });
+  it('completes a durable photo save without waiting for slow historical queries', async () => {
+    const member = profile(); firebaseMocks.auth.currentUser = { uid: member.id }; mockDb.currentUser = member;
+    const finish: Array<(value: unknown) => void> = [];
+    firebaseMocks.getDocs.mockImplementation(() => new Promise(resolve => finish.push(resolve)));
+    const updated = await mockDb.updateUser(member.id, { profileImageUrl: '/api/media?id=new' }, { waitForContentSync: false });
+    expect(updated.profileImageUrl).toBe('/api/media?id=new');
+    expect(mockDb.currentUser.profileImageUrl).toBe(updated.profileImageUrl);
+    expect(firebaseMocks.updateDoc).toHaveBeenCalledOnce();
+    expect(finish).toHaveLength(3);
+    finish.forEach(resolve => resolve({ docs: [] }));
+    await Promise.resolve(); await Promise.resolve();
+  });
+
+  it('does not publish a new avatar or query historical content when its profile write fails', async () => {
+    const member = profile(); firebaseMocks.auth.currentUser = { uid: member.id }; mockDb.currentUser = member;
+    firebaseMocks.updateDoc.mockRejectedValueOnce(new Error('Profile save failed'));
+    await expect(mockDb.updateUser(member.id, { profileImageUrl: '/new-photo' }, { waitForContentSync: false })).rejects.toThrow('Profile save failed');
+    expect(mockDb.currentUser.profileImageUrl).toBe(member.profileImageUrl);
+    expect(firebaseMocks.getDocs).not.toHaveBeenCalled();
+  });
+
+  it('lets only the pinned authenticated moderator remove another author’s review and its reposts', async () => {
+    const moderator = profile({ id: 'fsvk8oEyojbDkvSWdM68LdNUGvA3', username: 'teamfilmee' });
+    firebaseMocks.auth.currentUser = { uid: moderator.id }; mockDb.currentUser = moderator;
+    const copyRef = { path: 'reviews/copy' };
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ userId: 'another-author' }) });
+    firebaseMocks.getDocs.mockResolvedValue({ docs: [{ ref: copyRef, data: () => ({ isRetweet: true }) }] });
+    await mockDb.deleteReview('original');
+    expect(firebaseMocks.batchDelete).toHaveBeenCalledWith(copyRef);
+    expect(firebaseMocks.batchCommit).toHaveBeenCalledOnce();
+    expect(firebaseMocks.deleteDoc).toHaveBeenCalledOnce();
+    expect(firebaseMocks.deleteDoc.mock.calls[0][0].parts).toEqual([{}, 'reviews', 'original']);
+    expect(mockDb.currentUser).toEqual(moderator);
+  });
+
+  it('does not remove the original when moderated repost cleanup fails', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'fsvk8oEyojbDkvSWdM68LdNUGvA3' };
+    mockDb.currentUser = profile({ id: firebaseMocks.auth.currentUser.uid });
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ userId: 'another-author' }) });
+    firebaseMocks.getDocs.mockResolvedValue({ docs: [{ ref: {}, data: () => ({ isRetweet: true }) }] });
+    firebaseMocks.batchCommit.mockRejectedValueOnce(new Error('Cleanup interrupted'));
+    await expect(mockDb.deleteReview('original')).rejects.toThrow('Cleanup interrupted');
+    expect(firebaseMocks.deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a matching handle, cached moderator UID, or isAdmin flag for moderation', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'ordinary-member' };
+    mockDb.currentUser = profile({ id: 'ordinary-member', username: 'teamfilmee', isAdmin: true });
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ userId: 'another-author' }) });
+    await expect(mockDb.deleteReview('original')).rejects.toThrow('Not authorized');
+    await expect(mockDb.suspendUser('another-author')).rejects.toThrow('Unauthorized');
+    mockDb.currentUser = profile({ id: 'fsvk8oEyojbDkvSWdM68LdNUGvA3', username: 'teamfilmee' });
+    await expect(mockDb.suspendUser('another-author')).rejects.toThrow('Unauthorized');
+    expect(firebaseMocks.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it('restricts suspension/restoration to the moderator and keeps their signed-in profile intact', async () => {
+    const moderator = profile({ id: 'fsvk8oEyojbDkvSWdM68LdNUGvA3', username: 'teamfilmee' });
+    firebaseMocks.auth.currentUser = { uid: moderator.id }; mockDb.currentUser = moderator;
+    await mockDb.suspendUser('another-author');
+    await mockDb.unsuspendUser('another-author');
+    expect(firebaseMocks.updateDoc.mock.calls.map(call => call[1])).toEqual([{ isSuspended: true }, { isSuspended: false }]);
+    expect(mockDb.currentUser).toEqual(moderator);
+    await expect(mockDb.suspendUser(moderator.id)).rejects.toThrow('moderation account');
+  });
+
 });

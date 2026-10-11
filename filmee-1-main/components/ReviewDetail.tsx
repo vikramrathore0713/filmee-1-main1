@@ -12,6 +12,7 @@ import { Modal, ModalContent, Button } from './ui';
 import { Review, Comment, ConversationTarget } from '../types';
 import { mockDb } from '../mockDb';
 import { VerificationBadge } from './VerificationBadge';
+import { getOriginalPostAuthorId } from '../utils/postOwnership';
 import { MentionText } from './MentionText';
 import { VerdictTag } from './VerdictTag';
 import { RepostMenu } from './RepostMenu';
@@ -22,7 +23,7 @@ import { getCanonicalReviewId } from '../utils/reviewLinks';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { ReviewShareSheet } from './ReviewShareSheet';
 import { haptic } from '../utils/haptics';
-import { getCachedReplies, loadReviewReplies, rememberReplies, rememberReview, loadReviewAuthor } from '../utils/reviewDetailCache';
+import { getCachedReplies, loadReviewReplies, rememberReplies, rememberReview } from '../utils/reviewDetailCache';
 import {
     CommentAction,
     CommentActionDialog,
@@ -69,9 +70,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
     const [showRepliesSkeleton, setShowRepliesSkeleton] = useState(false);
     const [commentsError, setCommentsError] = useState(false);
     const [localReview, setLocalReview] = useState<Review | null>(review);
-    const [reviewAuthorReviewCount, setReviewAuthorReviewCount] = useState(0);
-    const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
-    const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const [isRetweeted, setIsRetweeted] = useState(Boolean(review?.repostedBy?.includes(mockDb.currentUser?.id || '')));
     const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(Boolean(review && (!review.isSpoiler || wasSpoilerRevealed(getCanonicalReviewId(review)))));
     const [isRepostPending, setIsRepostPending] = useState(false);
@@ -106,9 +104,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             const reviewId = getCanonicalReviewId(review);
             if (loadedReviewIdRef.current !== reviewId) {
                 setComments(getCachedReplies(reviewId) ?? []);
-                setReviewAuthorReviewCount(0);
-                setCommentReviewCounts({});
-                setCommentUserBadges({});
             }
             loadedReviewIdRef.current = reviewId;
             setLocalReview(review);
@@ -125,7 +120,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
             let second = 0;
             const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
                 void loadComments(reviewId);
-                void loadAuthorReviewCount(review.userUsername || '');
             }); });
             return () => {
                 cancelAnimationFrame(first); cancelAnimationFrame(second);
@@ -135,9 +129,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         } else {
             loadedReviewIdRef.current = null;
             setComments([]);
-            setReviewAuthorReviewCount(0);
-            setCommentReviewCounts({});
-            setCommentUserBadges({});
             setIsRetweeted(false);
             setIsSpoilerRevealed(false);
             repostPendingRef.current = false;
@@ -177,47 +168,14 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         if (localReview) rememberReview(localReview);
     }, [localReview]);
 
-    const loadAuthorReviewCount = async (username: string) => {
-        if (!username) return;
-        const generation = contentGenerationRef.current;
-        try {
-            const author = await loadReviewAuthor(username);
-            if (generation === contentGenerationRef.current) setReviewAuthorReviewCount(author.reviewsCount);
-        } catch (e) {
-            console.error('Failed to load author review count', e);
-        }
-    };
-
-    const acceptComments = async (id: string, c: Comment[]) => {
-        const generation = contentGenerationRef.current;
-        const request = ++commentsRequestRef.current;
-        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
+    const acceptComments = (id: string, c: Comment[]) => {
+        ++commentsRequestRef.current;
         const next = commentMutations.mergeSnapshot(commentLikes.mergeSnapshot(c));
         rememberReplies(id, c);
         setComments(next);
         setLocalReview(prev => prev && getCanonicalReviewId(prev) === id ? { ...prev, comments: next.length } : prev);
         setLoading(false);
         setCommentsError(false);
-        // Load review counts and verification badges in background (no loading spinner)
-        const counts: Record<string, number> = {};
-        const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
-        const uniqueUsernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
-        // Four workers bound metadata reads even on a large reply thread.
-        let cursor = 0;
-        await Promise.all(Array.from({ length: Math.min(4, uniqueUsernames.length) }, async () => {
-            while (cursor < uniqueUsernames.length && isCurrent()) {
-                const username = uniqueUsernames[cursor++];
-                try {
-                    const author = await loadReviewAuthor(username);
-                    if (!isCurrent()) return;
-                    counts[username] = author.reviewsCount;
-                    badges[username] = author.badge;
-                } catch { /* A missing badge must never hold back replies. */ }
-            }
-        }));
-        if (!isCurrent()) return;
-        setCommentReviewCounts(counts);
-        setCommentUserBadges(badges);
     };
 
     const loadComments = async (id: string, force = false) => {
@@ -228,7 +186,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
         setCommentsError(false);
         try {
             const c = await loadReviewReplies(id, force);
-            if (isCurrent()) await acceptComments(id, c);
+            if (isCurrent()) acceptComments(id, c);
         } catch (e) {
             if (!isCurrent()) return;
             console.error('Failed to load comments', e);
@@ -511,7 +469,7 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                         <span className="min-w-0 flex-1">
                                             <span className="flex min-w-0 items-center gap-1.5">
                                                 <span className="truncate text-sm font-extrabold tracking-[-0.015em] text-foreground">{localReview.userDisplayName}</span>
-                                                <VerificationBadge reviewCount={reviewAuthorReviewCount} type={localReview.userVerificationBadge} size={16} />
+                                                <VerificationBadge userId={getOriginalPostAuthorId(localReview)} username={localReview.userUsername} size={16} />
                                             </span>
                                             <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
                                                 <span className="truncate">@{localReview.userUsername}</span>
@@ -669,8 +627,6 @@ export function ReviewDetail({ isOpen, onClose, review, onCommentCountChange, pr
                                     {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
                                     <ConversationThreadList
                                         comments={comments}
-                                        commentReviewCounts={commentReviewCounts}
-                                        commentUserBadges={commentUserBadges}
                                         currentUserId={mockDb.currentUser?.id}
                                         currentUsername={mockDb.currentUser?.username}
                                         expandedThreadIds={expandedThreadIds}

@@ -1,6 +1,5 @@
 import { useCommentMutations } from '../hooks/useCommentMutations';
 import { useLiveConversation } from '../hooks/useLiveConversation';
-import { loadReviewAuthor } from '../utils/reviewDetailCache';
 import { usePostLike } from '../hooks/usePostLike';
 import React, { useState, useEffect } from 'react';
 import { useCommentLikes } from '../hooks/useCommentLikes';
@@ -12,6 +11,7 @@ import { VideoModal } from './VideoModal';
 import { RepostMenu } from './RepostMenu';
 
 import { VerificationBadge } from './VerificationBadge';
+import { getOriginalPostAuthorId } from '../utils/postOwnership';
 import { MentionText } from './MentionText';
 import {
     CommentAction,
@@ -38,9 +38,6 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
     const [loading, setLoading] = useState(Boolean(isOpen && tweet));
     const [commentsError, setCommentsError] = useState(false);
     const [localTweet, setLocalTweet] = useState<Dialog | null>(() => tweet ? { ...tweet, id: tweetId } : null);
-    const [tweetAuthorReviewCount, setTweetAuthorReviewCount] = useState(0);
-    const [commentReviewCounts, setCommentReviewCounts] = useState<Record<string, number>>({});
-    const [commentUserBadges, setCommentUserBadges] = useState<Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null>>({});
     const { isLiked, likes: displayLikes, isPending: isLikePending, toggle: toggleLike } = usePostLike(
         `${isOpen ? tweetId : ''}:${mockDb.currentUser?.id || ''}`,
         Boolean(localTweet?.likedBy?.includes(mockDb.currentUser?.id || '')), localTweet?.likes || 0,
@@ -120,13 +117,9 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
             if (loadedTweet.current !== tweetId) {
                 loadedTweet.current = tweetId;
                 setComments([]);
-                setTweetAuthorReviewCount(0);
-                setCommentReviewCounts({});
-                setCommentUserBadges({});
                 setCommentsError(false);
                 setExpandedThreadIds(new Set());
                 loadComments(tweetId);
-                loadAuthorReviewCount(tweet.username || '');
 
                 // Initialize interaction states only on fresh load
                 const currentUserId = mockDb.currentUser?.id;
@@ -139,9 +132,6 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         } else if (!isOpen) {
             // Reset when closed
             setComments([]);
-            setTweetAuthorReviewCount(0);
-            setCommentReviewCounts({});
-            setCommentUserBadges({});
             setIsRetweeted(false);
             repostPendingRef.current = false;
             setIsRepostPending(false);
@@ -158,44 +148,13 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         };
     }, [isOpen, tweetId]);
 
-    const loadAuthorReviewCount = async (username: string) => {
-        if (!username) return;
-        const generation = contentGenerationRef.current;
-        try {
-            const stats = await mockDb.getUserStats(username);
-            if (generation === contentGenerationRef.current) setTweetAuthorReviewCount(stats.reviewsCount || 0);
-        } catch (e) {
-            console.error('Failed to load author review count', e);
-        }
-    };
-
-    const acceptComments = async (id: string, c: Comment[]) => {
-        const generation = contentGenerationRef.current;
-        const request = ++commentsRequestRef.current;
-        const isCurrent = () => generation === contentGenerationRef.current && request === commentsRequestRef.current;
+    const acceptComments = (id: string, c: Comment[]) => {
+        ++commentsRequestRef.current;
         const next = commentMutations.mergeSnapshot(commentLikes.mergeSnapshot(c));
         setComments(next);
         setLocalTweet(previous => previous?.id === id ? { ...previous, comments: next.length } : previous);
         setLoading(false);
         setCommentsError(false);
-        const counts: Record<string, number> = {};
-        const badges: Record<string, 'bronze' | 'silver' | 'blue' | 'gold' | null> = {};
-        const usernames = [...new Set(c.map(comment => comment.username).filter(Boolean))];
-        let cursor = 0;
-        await Promise.all(Array.from({ length: Math.min(4, usernames.length) }, async () => {
-            while (cursor < usernames.length && isCurrent()) {
-                const username = usernames[cursor++];
-                try {
-                    const author = await loadReviewAuthor(username);
-                    if (!isCurrent()) return;
-                    counts[username] = author.reviewsCount;
-                    badges[username] = author.badge;
-                } catch { /* Metadata never delays a conversation. */ }
-            }
-        }));
-        if (!isCurrent()) return;
-        setCommentReviewCounts(counts);
-        setCommentUserBadges(badges);
     };
 
     const loadComments = async (id: string) => {
@@ -206,7 +165,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
         setCommentsError(false);
         try {
             const c = await mockDb.getComments(id);
-            if (isCurrent()) await acceptComments(id, c);
+            if (isCurrent()) acceptComments(id, c);
         } catch (e) {
             if (!isCurrent()) return;
             console.error('Failed to load comments', e);
@@ -345,7 +304,7 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                             <div className="min-w-0">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <div className="truncate text-base font-extrabold text-foreground">{localTweet.user}</div>
-                                    <VerificationBadge reviewCount={tweetAuthorReviewCount} type={localTweet.userVerificationBadge} size={18} />
+                                    <VerificationBadge userId={getOriginalPostAuthorId(localTweet)} username={localTweet.username} size={18} />
                                 </div>
                                 <div className="truncate text-sm font-medium text-muted-foreground">@{localTweet.username}</div>
                             </div>
@@ -483,8 +442,6 @@ export function TweetDetail({ isOpen, onClose, tweet, onCommentCountChange }: Tw
                                 {commentLikes.error && <p role="alert" className="mb-3 text-sm text-destructive">{commentLikes.error}</p>}
                                 <ConversationThreadList
                                     comments={comments}
-                                    commentReviewCounts={commentReviewCounts}
-                                    commentUserBadges={commentUserBadges}
                                     currentUserId={mockDb.currentUser?.id}
                                     currentUsername={mockDb.currentUser?.username}
                                     expandedThreadIds={expandedThreadIds}

@@ -1,10 +1,13 @@
 import { useOpenReview } from '../components/ReviewNavigation';
 import { openTitle, openReviewTitle } from '../utils/titleNavigation';
+import { useSavedProfilePhoto } from '../hooks/useSavedProfilePhoto';
+import { canModerateContent } from '../utils/moderation';
+import { homeFeedStore } from '../utils/homeFeedStore';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown, ShieldCheck } from "lucide-react";
+import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, MoreHorizontal, Pencil, Link2, ChevronDown, ShieldCheck, Ban } from "lucide-react";
 import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import { Button, Modal, ModalContent } from "../components/ui";
 import { mockDb } from "../mockDb";
@@ -36,7 +39,7 @@ import { SignupCTA } from "../components/SignupCTA";
 import { ImageWithFallback } from "../components/ImageWithFallback";
 import { Logo } from "../components/Logo";
 import { ProfileInterestRail } from "../components/ProfileInterestRail";
-import { getBadgeTier } from "../utils/badgeUtils";
+import { getOriginalPostAuthorId } from "../utils/postOwnership";
 import { getUserFacingError } from "../utils/userFacingError";
 import { withDeadline } from '../utils/asyncRequest';
 import { showAppConfirm, showAppToast } from "../components/NetworkProvider";
@@ -71,6 +74,12 @@ export default function ProfilePage() {
     const viewer = mockDb.currentUser;
     const viewKey = `profile:${viewer?.id ?? 'guest'}:${userId ? `id:${userId}` : (username ?? viewer?.username ?? 'own').toLowerCase()}`;
     const [user, setUser] = useState<User | null>(null);
+    const { avatarSrc, showSavedPhoto } = useSavedProfilePhoto(user?.id, user?.profileImageUrl);
+    const isModerator = canModerateContent(viewer?.id);
+    const [moderationPending, setModerationPending] = useState(false);
+    const moderationPendingRef = useRef(false);
+    const deletingActivityRef = useRef(new Set<string>());
+    const [hasConfirmedActivityDeletion, setHasConfirmedActivityDeletion] = useState(false);
     const [isOwnProfile, setIsOwnProfile] = useState(true);
     const [isGuest, setIsGuest] = useState(false);
     const [activeTab, setActiveTab] = useSessionViewState<ProfileTab>(`${viewKey}:tab`, "activity", isProfileTab);
@@ -87,7 +96,6 @@ export default function ProfilePage() {
     const [profileError, setProfileError] = useState(false);
     const [movieInterests, setMovieInterests] = useState<MovieInterest[]>([]);
     const [stats, setStats] = useState<ProfileStats>(() => ({ ...EMPTY_PROFILE_STATS }));
-    const [badgeEligibleCount, setBadgeEligibleCount] = useState(0);
     const [isFollowing, setIsFollowing] = useState(false);
     const [followers, setFollowers] = useState<User[]>([]);
     const [statsLoadStatus, setStatsLoadStatus] = useState<ProfileLoadStatus>('loading');
@@ -152,6 +160,8 @@ export default function ProfilePage() {
     const profileRouteGenerationRef = useRef(0);
     const profileLoadGenerationRef = useRef(0);
 
+    useEffect(() => () => { profileRouteGenerationRef.current += 1; }, []);
+
     useLayoutEffect(() => {
         // Profile routes reuse this component. Invalidate every outstanding lookup and
         // subscription callback before clearing state for the next profile identity.
@@ -167,13 +177,13 @@ export default function ProfilePage() {
         setLegacyDialogs([]);
         setLegacyReviews([]);
         setActivityRepostError(null);
+        setHasConfirmedActivityDeletion(false);
         setFollowers([]);
         setMovies([]);
         libraryPages.current.clear();
         moviesScope.current = undefined;
         setMovieInterests([]);
         setPredictions([]);
-        setBadgeEligibleCount(0);
         setIsFollowing(false);
         setCineMatchData(null);
         setTweetDetailData(null);
@@ -187,21 +197,6 @@ export default function ProfilePage() {
     const loadProfile = useCallback(async (isCurrent: IsCurrentProfileRequest) => {
         const currentUser = await withDeadline(mockDb.getMe());
         if (!isCurrent()) return;
-
-        const loadProfileData = async (profileUser: User) => {
-            // Activity and aggregates publish through their own subscriptions;
-            // a slow badge lookup must not hold back the visible profile.
-            const badgeRequest = withDeadline(mockDb.getBadgeEligibleReviewCount(profileUser.username)).then(
-                (value) => {
-                    setBadgeEligibleCount(previous => isCurrent() ? value : previous);
-                },
-                (reason) => {
-                    console.warn('Profile badge count is unavailable:', reason);
-                },
-            );
-
-            await badgeRequest;
-        };
 
         // Guest mode: allow viewing public profiles without login
         if (!currentUser) {
@@ -217,10 +212,6 @@ export default function ProfilePage() {
                 setUser(previous => isCurrent() ? profileUser : previous);
                 setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
                 setIsOwnProfile(previous => isCurrent() ? false : previous);
-
-                // Fetch public data without making the whole profile depend on one request.
-                await loadProfileData(profileUser);
-                if (!isCurrent()) return;
 
                 return;
             } else {
@@ -252,9 +243,6 @@ export default function ProfilePage() {
         setUser(previous => isCurrent() ? profileUser : previous);
         setStats(previous => isCurrent() ? mergeProfileStats(previous, cachedStats(profileUser.id)) : previous);
         setIsOwnProfile(previous => isCurrent() ? isOwn : previous);
-
-        await loadProfileData(profileUser);
-        if (!isCurrent()) return;
 
         if (!isOwn) {
             // New Cine Match Logic
@@ -305,7 +293,7 @@ export default function ProfilePage() {
             setStatsLoadStatus(refreshed.isLoading ? 'loading' : refreshed.isPartial ? 'partial' : 'ready');
         });
         return () => { active = false; unsubscribe(); };
-    }, [user, dataVersion]);
+    }, [user?.id, user?.username, dataVersion]);
 
     useEffect(() => {
         if (!user || (activeTab !== 'watched' && activeTab !== 'watchlist')) return;
@@ -327,7 +315,7 @@ export default function ProfilePage() {
             if (active) { window.clearTimeout(timer); setMoviesLoadStatus('unavailable'); }
         });
         return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
-    }, [user, activeTab, dataVersion]);
+    }, [user?.id, activeTab, dataVersion]);
 
     useEffect(() => {
         if (!user) return;
@@ -345,7 +333,7 @@ export default function ProfilePage() {
                 .catch(error => { if (active) console.warn('Profile interests are unavailable:', error); });
         }
         return () => { active = false; };
-    }, [user, dataVersion]);
+    }, [user?.id, user?.username, dataVersion]);
 
     useEffect(() => {
         if (activeTab !== 'activity' || !user) return;
@@ -366,7 +354,7 @@ export default function ProfilePage() {
             setDialogsLoadStatus('unavailable');
         });
         return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
-    }, [activeTab, user, dataVersion]);
+    }, [activeTab, user?.id, user?.username, dataVersion]);
 
     useEffect(() => {
         if (activeTab === 'activity' && user) {
@@ -391,7 +379,7 @@ export default function ProfilePage() {
                 unsub();
             };
         }
-    }, [activeTab, user, dataVersion]);
+    }, [activeTab, user?.id, user?.username, dataVersion]);
 
     useEffect(() => {
         if (activeTab !== 'activity' || !user || typeof mockDb.subscribeToLegacyReposts !== 'function') return;
@@ -405,7 +393,7 @@ export default function ProfilePage() {
             if (isCurrent()) setLegacyReviews(posts as Review[]);
         }, error => console.warn('Older review reposts are unavailable:', error));
         return () => { active = false; stopDialogs(); stopReviews(); };
-    }, [activeTab, user, dataVersion]);
+    }, [activeTab, user?.id, user?.username, dataVersion]);
 
     useEffect(() => {
         if (!user || isGuest || !isOwnProfile || mockDb.currentUser?.id !== user.id) return;
@@ -447,7 +435,7 @@ export default function ProfilePage() {
                 unsub();
             };
         }
-    }, [isGuest, user]);
+    }, [isGuest, user?.id]);
 
     // Fetch predictions when tab is active
     useEffect(() => {
@@ -466,7 +454,7 @@ export default function ProfilePage() {
                 active = false;
             };
         }
-    }, [activeTab, user, dataVersion]);
+    }, [activeTab, user?.id, user?.username, dataVersion]);
 
     const handleLogout = async () => {
         await mockDb.logout();
@@ -505,26 +493,50 @@ export default function ProfilePage() {
     };
 
     const handleCropSave = async (blob: Blob) => {
-        if (!user) return;
+        if (!user) throw new Error('Your profile is not ready yet. Please try again.');
+        const ownerId = user.id;
+        const generation = profileRouteGenerationRef.current;
+        const file = new File([blob], "profile.jpg", { type: "image/jpeg" });
+        // Only finish after BOTH durable writes succeed. Historical avatar
+        // copies are updated separately and never hold the editor open.
+        const downloadUrl = await mockDb.uploadImage(file, `profile_images/${ownerId}.jpg`);
+        const profileImageUrl = `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
+        await mockDb.updateUser(ownerId, { profileImageUrl }, { waitForContentSync: false });
+        if (generation !== profileRouteGenerationRef.current) return;
+        showSavedPhoto(ownerId, profileImageUrl, blob);
+        setUser(prev => prev?.id === ownerId ? { ...prev, profileImageUrl } : prev);
+        setIsCropperOpen(false);
+        setSelectedImage(null);
+    };
+
+    const handleModeration = async () => {
+        if (!user || !isModerator || isOwnProfile || moderationPendingRef.current) return;
+        const target = user;
+        const generation = profileRouteGenerationRef.current;
+        moderationPendingRef.current = true;
+        setIsMenuOpen(false);
+        setModerationPending(true);
         try {
-            // Create a File object from the Blob
-            const file = new File([blob], "profile.jpg", { type: "image/jpeg" });
-
-            // The upload service stores a compressed image on Spark Firestore.
-            const downloadUrl = await mockDb.uploadImage(file, `profile_images/${user.id}.jpg`);
-            // Version the displayed crop for clients holding an older avatar.
-            const profileImageUrl = `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
-
-            // Update User Profile
-            await mockDb.updateUser(user.id, { profileImageUrl });
-
-            setUser(prev => prev ? ({ ...prev, profileImageUrl }) : null);
-            setDataVersion(v => v + 1);
-            setIsCropperOpen(false);
-            setSelectedImage(null);
-        } catch (err: any) {
-            console.error("Failed to update profile picture", err);
-            showAppToast(getUserFacingError(err, 'We could not update your profile picture. Please try again.'), 'error');
+            const restore = Boolean(target.isSuspended);
+            const accepted = await showAppConfirm({
+                title: restore ? 'Restore account?' : 'Suspend account?',
+                message: restore ? `Allow @${target.username} to use their account again?`
+                    : `Suspend @${target.username}? They will be unable to post or interact until you restore their account. Existing posts remain unless you delete them.`,
+                confirmLabel: restore ? 'Restore account' : 'Suspend account',
+                tone: restore ? 'default' : 'destructive',
+            });
+            if (!accepted) return;
+            if (restore) await mockDb.unsuspendUser(target.id);
+            else await mockDb.suspendUser(target.id);
+            if (generation === profileRouteGenerationRef.current) {
+                setUser(previous => previous?.id === target.id ? { ...previous, isSuspended: !restore } : previous);
+            }
+            showAppToast(restore ? 'Account restored.' : 'Account suspended.', 'success');
+        } catch (error) {
+            showAppToast(getUserFacingError(error, 'The account could not be updated. Please try again.'), 'error');
+        } finally {
+            moderationPendingRef.current = false;
+            setModerationPending(false);
         }
     };
 
@@ -582,14 +594,30 @@ export default function ProfilePage() {
     };
 
     const handleDeleteDialog = async (id: string) => {
+        const generation = profileRouteGenerationRef.current;
         setConfirmationModal({
             isOpen: true,
             title: "Delete Post",
-            message: "Are you sure you want to delete this post?",
+            message: "This post will be permanently removed from feeds and profile activity, including its attachments.",
             isDestructive: true,
             action: async () => {
-                await mockDb.deleteDialog(id);
-                setDataVersion(v => v + 1);
+                const key = `dialog:${id}`;
+                if (deletingActivityRef.current.has(key)) return;
+                deletingActivityRef.current.add(key);
+                try {
+                    await mockDb.deleteDialog(id);
+                    if (viewer) {
+                        homeFeedStore.removePost(viewer.id, 'dialog', id);
+                        homeFeedStore.confirmPostDeletion(viewer.id, 'dialog', id);
+                    }
+                    if (generation !== profileRouteGenerationRef.current) return;
+                    setHasConfirmedActivityDeletion(true);
+                    setDialogs(previous => previous.filter(post => post.id !== id && post.originalId !== id));
+                } catch (error) {
+                    showAppToast(getUserFacingError(error, 'We could not delete that post.'), 'error');
+                } finally {
+                    deletingActivityRef.current.delete(key);
+                }
             }
         });
     };
@@ -695,7 +723,13 @@ export default function ProfilePage() {
 
     const visibleOriginalActivityCount = dialogs.filter(dialog => !dialog.isRetweet).length
         + reviews.filter(review => !review.isRetweet).length;
-    const displayPostCount = resolveDisplayPostCount(stats, visibleOriginalActivityCount);
+    // Acknowledged deletion plus complete live Activity queries can prove an
+    // empty profile before cached aggregate counts catch up.
+    const confirmedEmptyAfterDeletion = hasConfirmedActivityDeletion && activeTab === 'activity'
+        && dialogsLoadStatus === 'ready' && reviewsLoadStatus === 'ready' && visibleOriginalActivityCount === 0;
+    const displayPostCount = confirmedEmptyAfterDeletion
+        ? { value: 0, isLowerBound: false }
+        : resolveDisplayPostCount(stats, visibleOriginalActivityCount);
 
     const sections = [
         { label: 'Activity', icon: Rows3, key: 'activity' as const, count: undefined },
@@ -751,7 +785,7 @@ export default function ProfilePage() {
         ? activityItems.slice(0, GUEST_CONTENT_LIMIT)
         : activityItems.slice(0, visibleActivityCount);
     const activityIsLoading = dialogsLoadStatus === 'loading' || reviewsLoadStatus === 'loading';
-    const hasConfirmedNoActivity = statsLoadStatus === 'ready'
+    const hasConfirmedNoActivity = confirmedEmptyAfterDeletion || statsLoadStatus === 'ready'
         && displayPostCount.value === 0
         && dialogsLoadStatus === 'ready'
         && reviewsLoadStatus === 'ready';
@@ -806,7 +840,7 @@ export default function ProfilePage() {
                             <div className="shrink-0">
                                 <div className="h-24 w-24 overflow-hidden rounded-full border border-border/70 bg-muted sm:h-28 sm:w-28">
                                     <ImageWithFallback
-                                        src={user.profileImageUrl}
+                                        src={avatarSrc}
                                         fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(user.username)}`}
                                         alt={user.displayName}
                                         className="h-full w-full object-cover"
@@ -838,7 +872,7 @@ export default function ProfilePage() {
                         <div className="mt-5">
                             <div className="flex min-w-0 items-center gap-2">
                                 <h1 id="profile-name" className="min-w-0 break-words text-[26px] font-semibold leading-tight tracking-[-0.025em] text-foreground [font-family:inherit] [overflow-wrap:anywhere] sm:text-3xl">{user.displayName}</h1>
-                                <VerificationBadge reviewCount={badgeEligibleCount} type={user.verificationBadge} size={20} />
+                                <VerificationBadge userId={user.id} username={user.username} size={20} />
                             </div>
                             <p className="mt-1 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">@{user.username}</p>
                             <p className="mt-3 max-w-xl whitespace-pre-line break-words text-[15px] leading-6 text-foreground/85 [overflow-wrap:anywhere]">{user.bio || 'No bio yet.'}</p>
@@ -879,7 +913,7 @@ export default function ProfilePage() {
                                 </Button>
                             )}
 
-                            {isOwnProfile || mockDb.currentUser?.isAdmin ? (
+                            {isOwnProfile || mockDb.currentUser?.isAdmin || isModerator ? (
                                 <div className="relative" ref={menuRef}>
                                     <motion.button
                                         whileTap={{ scale: 0.95 }}
@@ -906,6 +940,12 @@ export default function ProfilePage() {
                                                     </button>
                                                     {mockDb.currentUser?.id === LEADERBOARD_APPROVER_ID && <button role="menuitem" onClick={() => { setIsMenuOpen(false); navigate('/leaderboard/approval'); }} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted"><ShieldCheck className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />Approval</button>}
                                                 </>
+                                            )}
+                                            {isModerator && !isOwnProfile && (
+                                                <button role="menuitem" disabled={moderationPending} onClick={() => void handleModeration()} className="pressable flex min-h-11 w-full items-center rounded-[10px] px-3.5 text-left text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50">
+                                                    <Ban className="mr-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                                    {user.isSuspended ? 'Restore account' : 'Suspend account'}
+                                                </button>
                                             )}
                                             {mockDb.currentUser?.isAdmin && !isOwnProfile && (
                                                 <button role="menuitem" onClick={async () => {
@@ -1070,10 +1110,10 @@ export default function ProfilePage() {
                                             key={`dialog-${d.id}`}
                                             id={d.id}
                                             user={{
+                                                id: getOriginalPostAuthorId(d),
                                                 name: d.user,
                                                 username: d.username || '',
                                                 avatar: d.userAvatar || '',
-                                                verificationBadge: d.userVerificationBadge
                                             }}
                                             content={d.text}
                                             timestamp={formatRelativeTime(d.createdAt)}
@@ -1107,32 +1147,21 @@ export default function ProfilePage() {
                                                 setDialogToEdit(d);
                                                 setIsComposeOpen(true);
                                             } : undefined}
-                                            onDelete={isOwnProfile && !isGuest && !d.isRetweet ? () => handleDeleteDialog(d.id) : undefined}
+                                            onDelete={(isOwnProfile || isModerator) && !isGuest && !d.isRetweet ? () => handleDeleteDialog(d.id) : undefined}
                                         />
                                     );
                                 }
 
                                 const r = item.payload;
-                                const automaticTier = getBadgeTier(badgeEligibleCount);
-                                const automaticBadge = automaticTier === 'beginner'
-                                    ? 'bronze'
-                                    : automaticTier === 'movie-buff'
-                                        ? 'silver'
-                                        : automaticTier === 'seasoned'
-                                            ? 'gold'
-                                            : undefined;
-                                const reviewBadge = r.userVerificationBadge === 'blue'
-                                    ? 'blue'
-                                    : (automaticBadge || r.userVerificationBadge || undefined);
                                 return (
                                     <GlassFeedCard
                                         key={`review-${r.id}`}
                                         id={r.id}
                                         user={{
+                                            id: getOriginalPostAuthorId(r),
                                             name: r.userDisplayName,
                                             username: r.userUsername,
                                             avatar: r.userAvatar || '',
-                                            verificationBadge: reviewBadge,
                                         }}
                                         content={r.text}
                                         timestamp={formatRelativeTime(r.createdAt)}
@@ -1164,19 +1193,31 @@ export default function ProfilePage() {
                                         onMovieClick={() => openReviewTitle(navigate, r)}
                                         onClick={() => openReviewPage(r)}
                                         onEdit={isOwnProfile && !isGuest && !r.isRetweet ? () => navigate('/review', { state: { reviewToEdit: r } }) : undefined}
-                                        onDelete={isOwnProfile && !isGuest && !r.isRetweet ? () => {
+                                        onDelete={(isOwnProfile || isModerator) && !isGuest && !r.isRetweet ? () => {
+                                            const generation = profileRouteGenerationRef.current;
                                             setConfirmationModal({
                                                 isOpen: true,
                                                 title: "Delete Review",
-                                                message: "Are you sure you want to delete this review?",
+                                                message: "This review will be permanently removed from feeds and profile activity.",
                                                 isDestructive: true,
                                                 action: async () => {
+                                                    const key = `review:${r.id}`;
+                                                    if (deletingActivityRef.current.has(key)) return;
+                                                    deletingActivityRef.current.add(key);
                                                     try {
                                                         await mockDb.deleteReview(r.id);
-                                                        setDataVersion(v => v + 1);
+                                                        if (viewer) {
+                                                            homeFeedStore.removePost(viewer.id, 'review', r.id);
+                                                            homeFeedStore.confirmPostDeletion(viewer.id, 'review', r.id);
+                                                        }
+                                                        if (generation !== profileRouteGenerationRef.current) return;
+                                                        setHasConfirmedActivityDeletion(true);
+                                                        setReviews(previous => previous.filter(post => post.id !== r.id && post.originalId !== r.id));
                                                     } catch (error) {
                                                         console.error('Failed to delete review', error);
                                                         showAppToast('We could not delete that review.', 'error');
+                                                    } finally {
+                                                        deletingActivityRef.current.delete(key);
                                                     }
                                                 }
                                             });
