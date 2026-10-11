@@ -1,17 +1,77 @@
+import {load} from 'cheerio';
+
 function embeddedJson(html,name) {
- const match=html.match(new RegExp(`const ${name} = ([^\\n]+);`));
- if(!match) throw new Error(`Advance source layout changed: ${name}`);
- return JSON.parse(match[1]);
+ const match=html.match(new RegExp(`const\\s+${name}\\s*=\\s*([^\\n]+);`));
+ return match ? JSON.parse(match[1]) : null;
+}
+const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
+function releaseDate(value) {
+ const match=String(value || '').match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/);
+ const date=match && new Date(`${match[1]} ${match[2]} ${match[3]} 12:00:00 UTC`);
+ if(!date || Number.isNaN(+date)) throw new Error('Advance source release date missing');
+ return date.toISOString().slice(0,10);
+}
+
+export function advanceMetadata(html) {
+ const $=load(html);const embedded=embeddedJson(html,'FILM');
+ const heading=clean($('h1').first().text());
+ const body=clean(load(($('body').html() || html).replace(/<\/[^>]+>/g,' ')).text());
+ const release=embedded?.release || body.match(/Releases\s+((?:\w+\s+)?\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i)?.[1];
+ const name=clean(embedded?.name || heading.split(/\s+advance booking/i)[0]);
+ const languages=clean(embedded?.langs || embedded?.lang || body.match(/Releases\s+(?:\w+\s+)?\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s*[·|]\s*((?:(?:Hindi|Tamil|Telugu|Kannada|Malayalam|English)\s*(?:[·,|]\s*)?)+)/i)?.[1]);
+ const availableLanguages=[...new Set(languages.split(/[·,|]/).map(clean).filter(Boolean))];
+ if(!name || !availableLanguages.length) throw new Error('Advance source identity missing');
+ return {name,releaseDate:releaseDate(release),availableLanguages,language:availableLanguages.length>1 ? 'all' : availableLanguages[0].toLowerCase(),sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null};
+}
+
+function amount(value) {
+ const match=clean(value).match(/₹\s*([\d,]+(?:\.\d+)?)\s*(Cr(?:ores?)?|L(?:ac|akh)?|K)\b/i);
+ if(!match) throw new Error('Advance amount units missing');
+ return Number(match[1].replaceAll(',',''))*(/^cr/i.test(match[2]) ? 1 : /^l/i.test(match[2]) ? .01 : .0001);
+}
+function count(value) {
+ const match=clean(value).match(/^([\d,]+(?:\.\d+)?)\s*(lakh|lac|million|k)?\b/i);
+ if(!match) throw new Error('Advance observation invalid');
+ return Number(match[1].replaceAll(',',''))*(/^la/i.test(match[2] || '') ? 100000 : /^m/i.test(match[2] || '') ? 1000000 : /^k/i.test(match[2] || '') ? 1000 : 1);
+}
+
+// New pre-release trackers also publish a labelled, server-rendered show-date table.
+// Ignore countdown snapshots and the total row: neither is an additional show date.
+function tableDates(html,film) {
+ const $=load(html);const tables=$('table').toArray().filter(table=>{
+  const headings=$(table).find('thead th').toArray().map(th=>clean($(th).text()).toLowerCase());
+  return headings[0]==='show date' && ['gross','tickets','shows','occupancy','status'].every(label=>headings.includes(label));
+ });
+ if(tables.length!==1) throw new Error('Advance source show-date table missing or ambiguous');
+ const headings=$(tables[0]).find('thead th').toArray().map(th=>clean($(th).text()).toLowerCase());
+ const dates=[];
+ $(tables[0]).find('tbody tr').each((_,row)=>{
+  const cells=$(row).children('td');if(!cells.length)return;
+  const show=clean(load((cells.eq(0).html() || '').replace(/<\/[^>]+>/g,' ')).text());if(/^Total\b/i.test(show))return;
+  const day=show.match(/^Day\s*(\d+)/i);if(!day)throw new Error('Advance show date label changed');
+  const labelledDate=show.match(/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?\b/i)?.[0];
+  const date=/\d{4}$/.test(labelledDate || '') ? labelledDate : `${labelledDate || ''} ${film.releaseDate.slice(0,4)}`;
+  const value=label=>clean(cells.eq(headings.indexOf(label)).text());
+  const status=value('status');
+  dates.push({sd:releaseDate(date),label:`Day ${day[1]}`,gross:amount(value('gross')),tickets:count(value('tickets')),shows:count(value('shows')),occ:Number(value('occupancy').replace('%','')),status,final:/^Final\b/i.test(status)});
+ });
+ return dates;
 }
 export function parseAdvance(html,sourceUrl,importedAt,source) {
- const film=embeddedJson(html,'FILM');const dates=embeddedJson(html,'DATES');
- if(film.name!==source.verifiedTitle || !film.release.includes('2026') || !Array.isArray(dates)) throw new Error('Advance source movie not verified');
- const release=new Date(film.release.replace(/^\w+ /,'')+' 12:00:00 UTC');
- if(Number.isNaN(+release) || release.toISOString().slice(0,10)!==source.releaseDate) throw new Error('Advance source release date mismatch');
- return dates.map(d=>{
+ const film=advanceMetadata(html);const embedded=embeddedJson(html,'DATES');
+ // Keep the existing full-precision observations; newer trackers use DATES for
+ // countdown history instead, which must not be mistaken for extra sales.
+ const dates=Array.isArray(embedded) && embedded.length && embedded.every(date=>/^(?:Day \d+|Premiere)$/.test(date.label || '')) ? embedded : tableDates(html,film);
+ if(film.name!==source.verifiedTitle || !film.releaseDate.startsWith(`${source.releaseYear}-`) || !Array.isArray(dates)) throw new Error('Advance source movie not verified');
+ if(film.releaseDate!==source.releaseDate) throw new Error('Advance source release date mismatch');
+ if(!dates.length)throw new Error('Advance figures unavailable');
+ const records=dates.map(d=>{
   if(!/^2026-\d{2}-\d{2}$/.test(d.sd) || !Number.isFinite(d.gross) || d.gross<0) throw new Error('Advance figure invalid');
+  if(!/^(?:Day \d+|Premiere)$/.test(d.label || ''))throw new Error('Advance row is not a show date');
   const releaseDay=d.label.match(/^Day (\d+)$/)?.[1];
   const checkedNumber=(n,max=Infinity)=>n==null ? null : Number.isFinite(n) && n>=0 && n<=max ? n : (()=>{throw new Error('Advance observation invalid');})();
-  return {id:['sacnilk',source.sourceMovieId || source.id,d.sd,'India',String(film.lang || 'all').toLowerCase(),'advance_booking_gross','daily'].join('|'),movieId:source.id,collectionDate:d.sd,reportingPeriod:d.sd,releaseDay:releaseDay ? Number(releaseDay) : null,periodLabel:d.label,territory:'India',language:String(film.lang || 'all').toLowerCase(),currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:d.gross,unit:'crore',status:d.final===true ? 'final' : null,sourceStatus:d.status || null,occupancyPercent:checkedNumber(d.occ,100),tickets:checkedNumber(d.tickets),shows:checkedNumber(d.shows),sourceUrl,importedAt};
+  return {id:['sacnilk',source.advanceRecordId || source.sourceMovieId || source.id,d.sd,'India',film.language,'advance_booking_gross','daily'].join('|'),movieId:source.id,collectionDate:d.sd,reportingPeriod:d.sd,releaseDay:releaseDay ? Number(releaseDay) : null,periodLabel:d.label,territory:'India',language:film.language,currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:d.gross,unit:'crore',status:d.final===true ? 'final' : null,sourceStatus:d.status || null,occupancyPercent:checkedNumber(d.occ,100),tickets:checkedNumber(d.tickets),shows:checkedNumber(d.shows),sourceUrl,importedAt};
  });
+ if(new Set(records.map(record=>record.id)).size!==records.length)throw new Error('Duplicate advance show dates');
+ return records;
 }

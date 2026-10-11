@@ -1,0 +1,76 @@
+{
+  "movies": [
+    {
+      "source": {
+        "id": "sacnilk-advance-Jailer_2_2025",
+        "sourceName": "Sacnilk",
+        "sourceMovieId": null,
+        "canonicalUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+        "advanceBookingUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+        "advanceOnly": true,
+        "verifiedTitle": "Jailer 2",
+        "releaseYear": 2026,
+        "releaseDate": "2026-10-15",
+        "filmeeMovieId": "1234139",
+        "tmdbId": 1234139,
+        "posterPath": "/upwdEyhhYZ7pT2hD535fr2MGfpx.jpg",
+        "filmeeTitle": "Jailer 2",
+        "matchVersion": 2,
+        "matchCheckedAt": "2026-10-11T14:59:33.031Z",
+        "matchEvidence": {"method": "title-and-release", "titleSimilarity": 1, "sourceReleaseDate": "2026-10-15", "tmdbReleaseDate": "2026-10-15", "indiaReleaseDate": null, "sharedDirector": false, "sharedCast": 0},
+        "availableLanguages": ["Tamil", "Telugu", "Hindi"],
+        "lastSuccessfulFetch": "2026-10-11T14:59:25Z",
+        "lastDetailSuccessfulFetch": "2026-10-11T14:59:25Z",
+        "sourceUpdatedAt": "2026-10-11T11:30:00Z"
+      },
+      "records": [
+        {
+          "id": "sacnilk|sacnilk-advance-Jailer_2_2025|2026-10-15|India|all|advance_booking_gross|daily",
+          "movieId": "sacnilk-advance-Jailer_2_2025",
+          "collectionDate": "2026-10-15",
+          "reportingPeriod": "2026-10-15",
+          "releaseDay": 1,
+          "periodLabel": "Day 1",
+          "territory": "India",
+          "language": "all",
+          "currency": "INR",
+          "metric": "advance_booking_gross",
+          "scope": "daily",
+          "amount": 6.6,
+          "unit": "crore",
+          "status": null,
+          "sourceStatus": "Open (5:00 PM)",
+          "occupancyPercent": 28,
+          "tickets": 346000,
+          "shows": 3485,
+          "sourceUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+          "importedAt": "2026-10-11T14:59:25Z"
+        },
+        {
+          "id": "sacnilk|sacnilk-advance-Jailer_2_2025|2026-10-16|India|all|advance_booking_gross|daily",
+          "movieId": "sacnilk-advance-Jailer_2_2025",
+          "collectionDate": "2026-10-16",
+          "reportingPeriod": "2026-10-16",
+          "releaseDay": 2,
+          "periodLabel": "Day 2",
+          "territory": "India",
+          "language": "all",
+          "currency": "INR",
+          "metric": "advance_booking_gross",
+          "scope": "daily",
+          "amount": 2.1,
+          "unit": "crore",
+          "status": null,
+          "sourceStatus": "Open (5:00 PM)",
+          "occupancyPercent": 18,
+          "tickets": 122000,
+          "shows": 1670,
+          "sourceUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+          "importedAt": "2026-10-11T14:59:25Z"
+        }
+      ],
+      "lastCheckedAt": "2026-10-11T14:59:25Z",
+      "history": []
+    }
+  ]
+}
