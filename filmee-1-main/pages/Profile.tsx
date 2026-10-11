@@ -5,7 +5,7 @@ import { canModerateContent } from '../utils/moderation';
 import { homeFeedStore } from '../utils/homeFeedStore';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
-import { profilePath } from '../utils/profileNavigation';
+import { profilePath, profileShareUrl } from '../utils/profileNavigation';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from "react";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
@@ -464,7 +464,7 @@ export default function ProfilePage() {
 
     const handleCopyProfileLink = async () => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}${profilePath(user?.id, user?.username || username)}`);
+            await navigator.clipboard.writeText(profileShareUrl(user?.id, user?.username || username));
             showAppToast('Profile link copied.', 'success');
         } catch {
             showAppToast('We could not copy the profile link.', 'error');
