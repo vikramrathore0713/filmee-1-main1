@@ -5,6 +5,8 @@ import { User } from '../types';
 import { GlassHeader } from '../components/GlassHeader';
 import { FaUserShield, FaUsers, FaTrash, FaBan, FaCheck, FaChartBar, FaChevronDown, FaChevronUp, FaSync } from 'react-icons/fa';
 import { showAppConfirm, showAppToast } from '../components/NetworkProvider';
+import { VerificationBadge } from '../components/VerificationBadge';
+import { getVerificationBadgeType } from '../utils/verificationPolicy';
 
 interface TopReviewedMovie {
     movieId: string;
@@ -225,19 +227,6 @@ const AdminDashboard: React.FC = () => {
         }
     };
 
-    const handleUpdateBadge = async (userId: string, badge: string) => {
-        try {
-            // Convert empty string to null to remove badge
-            const verificationBadge = badge === 'none' ? null : badge as 'bronze' | 'silver' | 'blue' | 'gold';
-            await mockDb.updateUser(userId, { verificationBadge });
-            // Refresh users locally
-            setUsers(users.map(u => u.id === userId ? { ...u, verificationBadge } : u));
-        } catch (error) {
-            console.error("Failed to update badge", error);
-            showAppToast('The badge could not be updated.', 'error');
-        }
-    };
-
     const handleDeleteContent = async (id: string, type: 'dialog' | 'review') => {
         if (!(await showAppConfirm({
             title: 'Delete content?',
@@ -453,17 +442,10 @@ const AdminDashboard: React.FC = () => {
                                                     )}
                                                 </td>
                                                 <td className="py-4">
-                                                    <select
-                                                        value={user.verificationBadge || 'none'}
-                                                        onChange={(e) => handleUpdateBadge(user.id, e.target.value)}
-                                                        className="bg-muted border border-border rounded px-2 py-1 text-sm text-foreground focus:outline-none focus:border-purple-500"
-                                                    >
-                                                        <option value="none" className="bg-card">None</option>
-                                                        <option value="bronze" className="bg-card">Bronze</option>
-                                                        <option value="silver" className="bg-card">Silver</option>
-                                                        <option value="blue" className="bg-card">Blue</option>
-                                                        <option value="gold" className="bg-card">Gold</option>
-                                                    </select>
+                                                    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                                                        <VerificationBadge userId={user.id} username={user.username} />
+                                                        {getVerificationBadgeType(user.id, user.username) ? 'Verified' : 'None'}
+                                                    </span>
                                                 </td>
                                                 <td className="py-4">
                                                     {user.isSuspended ? (

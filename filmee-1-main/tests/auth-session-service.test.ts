@@ -9,6 +9,7 @@ const firebaseMocks = vi.hoisted(() => ({
   getDoc: vi.fn(),
   doc: vi.fn(),
   onAuthStateChanged: vi.fn(),
+  onSnapshot: vi.fn(() => vi.fn()),
 }));
 
 vi.mock('../src/firebase', () => ({
@@ -23,6 +24,7 @@ vi.mock('firebase/auth', () => ({
 vi.mock('firebase/firestore', () => ({
   doc: firebaseMocks.doc,
   getDoc: firebaseMocks.getDoc,
+  onSnapshot: firebaseMocks.onSnapshot,
 }));
 
 import { authSessionService } from '../services/authSessionService';
@@ -124,5 +126,53 @@ describe('auth session readiness', () => {
     } finally {
       stop();
     }
+  });
+
+  it('revokes an open session after a server-confirmed suspension and restores it after unsuspension', async () => {
+    let reportAuth!: (user: unknown) => Promise<void>;
+    let reportStatus!: (snapshot: unknown) => void;
+    const stopStatus = vi.fn();
+    firebaseMocks.onAuthStateChanged.mockImplementation((_auth, callback) => {
+      reportAuth = callback; return vi.fn();
+    });
+    firebaseMocks.onSnapshot.mockImplementation((_ref, callback) => {
+      reportStatus = callback; return stopStatus;
+    });
+    firebaseMocks.auth.currentUser = { uid: 'member' };
+    const profile = { username: 'member', displayName: 'Member' };
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => profile });
+    const listener = vi.fn();
+    const stop = authSessionService.subscribe(listener);
+    await reportAuth(firebaseMocks.auth.currentUser);
+    const status = (suspended: boolean, fromCache = false) => ({
+      exists: () => true, metadata: { fromCache }, data: () => ({ isSuspended: suspended }),
+    });
+    reportStatus(status(true, true));
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'member' }));
+    reportStatus(status(true));
+    expect(listener).toHaveBeenLastCalledWith(null);
+    reportStatus(status(false));
+    await vi.waitFor(() => expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'member' })));
+    stop();
+    expect(stopStatus).toHaveBeenCalledOnce();
+  });
+
+  it('ignores late status callbacks from a previous account session', async () => {
+    let reportAuth!: (user: unknown) => Promise<void>;
+    const statuses: Array<(snapshot: unknown) => void> = [];
+    firebaseMocks.onAuthStateChanged.mockImplementation((_auth, callback) => {
+      reportAuth = callback; return vi.fn();
+    });
+    firebaseMocks.onSnapshot.mockImplementation((_ref, callback) => { statuses.push(callback); return vi.fn(); });
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ username: 'member' }) });
+    firebaseMocks.auth.currentUser = { uid: 'member' };
+    const listener = vi.fn();
+    const stop = authSessionService.subscribe(listener);
+    await reportAuth(firebaseMocks.auth.currentUser);
+    await reportAuth(null);
+    await reportAuth(firebaseMocks.auth.currentUser);
+    statuses[0]({ exists: () => true, metadata: { fromCache: false }, data: () => ({ isSuspended: true }) });
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'member' }));
+    stop();
   });
 });

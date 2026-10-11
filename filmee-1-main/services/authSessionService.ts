@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../src/firebase';
 import type { User } from '../types';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../utils/browserStorage';
@@ -12,7 +12,9 @@ const CACHE_KEY = 'cachedUser';
 const listeners = new Set<UserCallback>();
 
 let unsubscribeFromAuth: (() => void) | null = null;
+let unsubscribeFromStatus: (() => void) | null = null;
 let authLoadSequence = 0;
+let statusSequence = 0;
 let hasResolvedAuthState = false;
 let resolvedUser: User | null = null;
 
@@ -80,12 +82,34 @@ function ensureAuthSubscription() {
 
   unsubscribeFromAuth = onAuthStateChanged(auth, async (firebaseUser) => {
     const loadSequence = ++authLoadSequence;
+    const statusEpoch = ++statusSequence;
+    unsubscribeFromStatus?.();
+    unsubscribeFromStatus = null;
 
     if (!firebaseUser) {
       persistUser(null);
       notifyListeners(null);
       return;
     }
+
+    // Enforce a newly applied suspension in an already-open app as well as on
+    // the next sign-in. Rules independently block writes for the suspended UID.
+    let suspended = false;
+    unsubscribeFromStatus = onSnapshot(doc(db, 'users', firebaseUser.uid), snapshot => {
+      if (statusEpoch !== statusSequence || auth.currentUser?.uid !== firebaseUser.uid || snapshot.metadata.fromCache || !snapshot.exists()) return;
+      if (snapshot.data().isSuspended === true) {
+        suspended = true;
+        ++authLoadSequence;
+        persistUser(null);
+        notifyListeners(null);
+      } else if (suspended) {
+        suspended = false;
+        const restoreSequence = ++authLoadSequence;
+        void loadProfile(firebaseUser, () => restoreSequence === authLoadSequence).then(profile => {
+          if (restoreSequence === authLoadSequence) notifyListeners(profile);
+        });
+      }
+    }, error => { console.warn('Account status could not be refreshed:', error); });
 
     const profile = await loadProfile(
       firebaseUser,
@@ -157,6 +181,9 @@ export const authSessionService = {
       if (listeners.size === 0 && unsubscribeFromAuth) {
         ++authLoadSequence;
         unsubscribeFromAuth();
+        ++statusSequence;
+        unsubscribeFromStatus?.();
+        unsubscribeFromStatus = null;
         unsubscribeFromAuth = null;
         hasResolvedAuthState = false;
         resolvedUser = null;

@@ -63,6 +63,13 @@ describe('TweetDetail conversation layout', () => {
         dbMocks.toggleDialogLike.mockReset().mockResolvedValue(undefined);
     });
 
+    it('loads Dialog replies without badge-only author metadata requests', async () => {
+        render(<MemoryRouter><TweetDetail isOpen onClose={vi.fn()} tweet={post} /></MemoryRouter>);
+        expect(await screen.findByText('First reply')).toBeInTheDocument();
+        expect(dbMocks.getUserStats).not.toHaveBeenCalled();
+        expect(dbMocks.getUserByUsername).not.toHaveBeenCalled();
+    });
+
     it('keeps reposted dialogs on the original live thread and posts replies to the original', async () => {
         let receivePost!: (post: Dialog) => void;
         let receiveComments!: (comments: Comment[]) => void;

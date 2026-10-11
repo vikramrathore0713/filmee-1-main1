@@ -12,6 +12,7 @@ import { showAppToast } from './NetworkProvider';
 
 interface DialogCardProps {
   id?: string; // Added id for reporting
+  userId?: string;
   avatarSrc: string;
   name: string;
   handle: string;
@@ -21,7 +22,6 @@ interface DialogCardProps {
   comments: number;
   retweets: number;
   likes: number;
-  reviewCount?: number;
   onEdit: () => void;
   onDelete: () => void;
   onReply?: () => void;
@@ -29,7 +29,7 @@ interface DialogCardProps {
 }
 
 export function DialogCard({
-  id, avatarSrc, name, handle, time, timestamp, text, comments, retweets, likes, reviewCount = 0, onEdit, onDelete, onReply, onClick
+  id, userId, avatarSrc, name, handle, time, timestamp, text, comments, retweets, likes, onEdit, onDelete, onReply, onClick
 }: DialogCardProps) {
   const { theme } = useTheme();
   const [isReportModalOpen, setIsReportModalOpen] = React.useState(false);
@@ -50,7 +50,7 @@ export function DialogCard({
             <div className="flex items-center justify-between">
               <div className="flex items-baseline gap-2">
                 <span className="font-bold text-foreground">{name}</span>
-                <VerificationBadge reviewCount={reviewCount} size={16} />
+                <VerificationBadge userId={userId} username={handle} size={16} />
                 <span className="text-muted-foreground">@{handle}</span>
                 <span className="text-muted-foreground">· {formatRelativeTime(timestamp || time)}</span>
               </div>

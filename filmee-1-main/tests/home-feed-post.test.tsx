@@ -23,27 +23,27 @@ describe('HomeFeedPost rendering', () => {
 
     it('skips unrelated parent updates and identical recreated snapshot records', () => {
         const onAction = vi.fn();
-        const view = render(<MemoryRouter><HomeFeedPost item={item} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        const view = render(<MemoryRouter><HomeFeedPost item={item} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         expect(renderPost).toHaveBeenCalledOnce();
-        view.rerender(<MemoryRouter><HomeFeedPost item={{ ...item, payload: { ...item.payload, likedBy: [], repostedBy: [] } }} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><HomeFeedPost item={{ ...item, payload: { ...item.payload, likedBy: [], repostedBy: [] } }} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         expect(renderPost).toHaveBeenCalledOnce();
     });
 
     it('renders changes to engagement, edited content, and viewer state', () => {
         const onAction = vi.fn();
-        const view = render(<MemoryRouter><HomeFeedPost item={item} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        const view = render(<MemoryRouter><HomeFeedPost item={item} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         const changed = { ...item, payload: { ...item.payload, likes: 8, likedBy: ['viewer'] } };
-        view.rerender(<MemoryRouter><HomeFeedPost item={changed} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><HomeFeedPost item={changed} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         expect(renderPost).toHaveBeenLastCalledWith(expect.objectContaining({ isLiked: true, stats: expect.objectContaining({ likes: 8 }) }));
-        view.rerender(<MemoryRouter><HomeFeedPost item={{ ...changed, payload: { ...changed.payload, text: 'An edited opinion.' } }} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><HomeFeedPost item={{ ...changed, payload: { ...changed.payload, text: 'An edited opinion.' } }} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         expect(renderPost).toHaveBeenLastCalledWith(expect.objectContaining({ content: 'An edited opinion.' }));
-        view.rerender(<MemoryRouter><HomeFeedPost item={changed} reviewCount={0} viewerId="someone-else" onAction={onAction} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><HomeFeedPost item={changed} viewerId="someone-else" onAction={onAction} /></MemoryRouter>);
         expect(renderPost).toHaveBeenLastCalledWith(expect.objectContaining({ isLiked: false }));
     });
 
     it('keeps review replies and repost likes attached to the canonical review', () => {
         const onAction = vi.fn();
-        render(<MemoryRouter><HomeFeedPost item={{ ...item, payload: { ...item.payload, isRetweet: true, originalId: 'original-review' } }} reviewCount={0} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
+        render(<MemoryRouter><HomeFeedPost item={{ ...item, payload: { ...item.payload, isRetweet: true, originalId: 'original-review' } }} viewerId="viewer" onAction={onAction} /></MemoryRouter>);
         const props = renderPost.mock.calls[0][0];
         props.onComment();
         props.onLike();
@@ -66,7 +66,7 @@ describe('HomeFeedPost author actions', () => {
 
     function renderActions(post: FeedItem, viewerId: string, viewerUsername: string) {
         const onAction = vi.fn();
-        render(<MemoryRouter><HomeFeedPost item={post} reviewCount={0} viewerId={viewerId} viewerUsername={viewerUsername} onAction={onAction} /></MemoryRouter>);
+        render(<MemoryRouter><HomeFeedPost item={post} viewerId={viewerId} viewerUsername={viewerUsername} onAction={onAction} /></MemoryRouter>);
         return { onAction, props: renderPost.mock.calls.at(-1)![0] };
     }
 
@@ -131,6 +131,20 @@ describe('HomeFeedPost author actions', () => {
         expect(props.onEdit).toBeUndefined();
         expect(props.onDelete).toBeUndefined();
     });
+
+    for (const [kind, original] of [['review', item], ['dialog', dialogItem]] as const) {
+        it(`lets teamfilmee delete another author's ${kind} through a repost without offering edit`, () => {
+            const repost: FeedItem = { ...original, id: 'copy', payload: {
+                ...original.payload, id: 'copy', isRetweet: true, originalId: original.id,
+                originalAuthorId: 'author', retweetedByUserId: 'another-reposter',
+            } };
+            const { onAction, props } = renderActions(repost, 'fsvk8oEyojbDkvSWdM68LdNUGvA3', 'teamfilmee');
+            expect(props.onEdit).toBeUndefined();
+            props.onDelete();
+            expect(onAction).toHaveBeenCalledWith({ type: kind === 'review' ? 'deleteReview' : 'deleteDialog',
+                post: expect.objectContaining({ id: original.id }) });
+        });
+    }
 
     it('keeps prediction reposts deleteable by their author without offering edit', () => {
         const prediction: FeedItem = { ...dialogItem, id: 'prediction-repost', payload: {

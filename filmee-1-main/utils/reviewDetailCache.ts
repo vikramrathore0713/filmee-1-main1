@@ -54,7 +54,6 @@ const reviews = resourceCache<Review | null>(32, 30_000, (server, current, origi
     return merged;
 });
 const replies = resourceCache<Comment[]>(16);
-const authors = resourceCache<{ reviewsCount: number; badge: 'bronze' | 'silver' | 'blue' | 'gold' | null }>(48, 120_000);
 const feedSeeds = resourceCache<Review>(32);
 function sameSeed(left: unknown, right: unknown): boolean {
     if (Object.is(left, right)) return true;
@@ -67,7 +66,7 @@ function sameSeed(left: unknown, right: unknown): boolean {
 let viewer: string | undefined;
 function scope() {
     const next = mockDb.currentUser?.id ?? 'guest';
-    if (viewer !== next) { reviews.clear(); replies.clear(); authors.clear(); feedSeeds.clear(); viewer = next; }
+    if (viewer !== next) { reviews.clear(); replies.clear(); feedSeeds.clear(); viewer = next; }
 }
 
 export function rememberReview(review: Review, validated = false) {
@@ -94,11 +93,4 @@ export function revalidateReview(id: string, force = false) { scope(); return re
 export function getCachedReplies(id: string) { scope(); return replies.peek(id); }
 export function rememberReplies(id: string, comments: Comment[]) { scope(); replies.put(id, comments); }
 export function loadReviewReplies(id: string, force = false) { scope(); return replies.load(id, () => mockDb.getComments(id), force); }
-export function loadReviewAuthor(username: string) {
-    scope();
-    return authors.load(username, async () => {
-        const [stats, user] = await Promise.all([mockDb.getUserStats(username), mockDb.getUserByUsername(username)]);
-        return { reviewsCount: stats.reviewsCount || 0, badge: user?.verificationBadge || null };
-    });
-}
-export function clearReviewDetailCache() { reviews.clear(); replies.clear(); authors.clear(); feedSeeds.clear(); viewer = undefined; }
+export function clearReviewDetailCache() { reviews.clear(); replies.clear(); feedSeeds.clear(); viewer = undefined; }

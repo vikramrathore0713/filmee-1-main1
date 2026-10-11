@@ -4,10 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { FeedPost } from './FeedPost';
 import { mockDb } from '../mockDb';
 import type { Dialog, FeedItem, Review } from '../types';
-import { getBadgeTier } from '../utils/badgeUtils';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { getCanonicalReviewId } from '../utils/reviewLinks';
-import { getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
+import { getOriginalPostAuthorId, getOriginalPostForAction, isOriginalPostAuthor } from '../utils/postOwnership';
+import { canModerateContent } from '../utils/moderation';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { openTitle, openReviewTitle } from '../utils/titleNavigation';
 
@@ -17,7 +17,6 @@ export type HomeFeedAction =
 
 interface HomeFeedPostProps {
     item: FeedItem;
-    reviewCount: number;
     viewerId?: string;
     viewerUsername?: string;
     onAction: (action: HomeFeedAction) => void;
@@ -52,16 +51,14 @@ function sameRecord(left: Record<string, unknown>, right: Record<string, unknown
 }
 
 export const HomeFeedPost = React.memo(function HomeFeedPost({
-    item, reviewCount, viewerId, viewerUsername, onAction,
+    item, viewerId, viewerUsername, onAction,
 }: HomeFeedPostProps) {
     useScrollDiagnosticState('HomeFeedPost', () => ({ id: item.id, type: item.type, key: `${item.type}:${item.id}`, viewerId }));
     const navigate = useNavigate();
     const openReviewPage = useOpenReview();
-    const tier = getBadgeTier(reviewCount);
-    const autoBadge = tier === 'beginner' ? 'bronze' : tier === 'movie-buff' ? 'silver' : tier === 'seasoned' ? 'gold' : undefined;
     const post = item.payload as Dialog | Review;
-    const badge = post.userVerificationBadge === 'blue' ? 'blue' : (autoBadge || post.userVerificationBadge || undefined);
     const isOwner = isOriginalPostAuthor(post, viewerId, viewerUsername);
+    const canDelete = isOwner || canModerateContent(viewerId);
     const retweetedBy = post.isRetweet
         ? (post.retweetedByUsername && post.retweetedByUsername === viewerUsername ? 'You' : post.retweetedBy)
         : undefined;
@@ -78,7 +75,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             <FeedPost
                 variant="home"
                 id={dialog.id}
-                user={{ name: dialog.user, username, avatar: dialog.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(username)}`, verificationBadge: badge }}
+                user={{ id: getOriginalPostAuthorId(dialog), name: dialog.user, username, avatar: dialog.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(username)}` }}
                 content={dialog.text}
                 timestamp={formatRelativeTime(dialog.createdAt)}
                 stats={stats}
@@ -101,7 +98,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
                 onMovieClick={linkedMovie ? () => openTitle(navigate, { id: String(linkedMovie.id),
                     title: linkedMovie.title, poster: linkedMovie.poster || '', media_type: linkedMediaType }) : undefined}
                 onEdit={isOwner && !dialog.isPrediction ? () => onAction({ type: 'editDialog', post: getOriginalPostForAction(dialog) }) : undefined}
-                onDelete={isOwner ? () => onAction({ type: 'deleteDialog', post: getOriginalPostForAction(dialog) }) : undefined}
+                onDelete={canDelete ? () => onAction({ type: 'deleteDialog', post: getOriginalPostForAction(dialog) }) : undefined}
                 onClick={() => onAction({ type: 'openDialog', post: dialog })}
             />
         );
@@ -113,7 +110,7 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
         <FeedPost
             variant="home"
             id={review.id}
-            user={{ name: review.userDisplayName, username: review.userUsername, avatar: review.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(review.userUsername)}`, verificationBadge: badge }}
+            user={{ id: getOriginalPostAuthorId(review), name: review.userDisplayName, username: review.userUsername, avatar: review.userAvatar || `https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(review.userUsername)}` }}
             content={review.text}
             timestamp={formatRelativeTime(review.createdAt)}
             stats={stats}
@@ -131,13 +128,12 @@ export const HomeFeedPost = React.memo(function HomeFeedPost({
             movieDetailPath={`/${review.mediaType || 'movie'}/${review.movieId}`}
             onMovieClick={() => openReviewTitle(navigate, review)}
             onEdit={isOwner ? () => onAction({ type: 'editReview', post: getOriginalPostForAction(review) }) : undefined}
-            onDelete={isOwner ? () => onAction({ type: 'deleteReview', post: getOriginalPostForAction(review) }) : undefined}
+            onDelete={canDelete ? () => onAction({ type: 'deleteReview', post: getOriginalPostForAction(review) }) : undefined}
             onClick={() => openReviewPage(review)}
         />
     );
 }, (previous, next) => (
     previous.item.type === next.item.type && previous.item.id === next.item.id
-    && previous.reviewCount === next.reviewCount
     && previous.viewerId === next.viewerId && previous.viewerUsername === next.viewerUsername
     && previous.onAction === next.onAction
     && sameRecord(previous.item.payload, next.item.payload, next.viewerId)

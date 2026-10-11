@@ -43,8 +43,8 @@ function Feed() {
             const post = postCount === 1 ? review : { ...review, id: `continuity-review-${index + 1}` };
             return <section key={post.id}>
                 {new URLSearchParams(location.search).get('variant') === 'default'
-                    ? <ReviewCard review={post} reviewCount={21} onLike={() => { void mockDb.toggleReviewLike(post.id); }} />
-                    : <HomeFeedPost item={{ id: post.id, type: 'review_real', payload: post }} reviewCount={21}
+                    ? <ReviewCard review={post} onLike={() => { void mockDb.toggleReviewLike(post.id); }} />
+                    : <HomeFeedPost item={{ id: post.id, type: 'review_real', payload: post }}
                         viewerId="viewer" viewerUsername="viewer" onAction={() => {}} />}
             </section>;
         })}

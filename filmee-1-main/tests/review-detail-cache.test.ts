@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Review } from '../types';
-import { clearReviewDetailCache, getCachedReview, rememberReview, revalidateReview, loadReviewReplies, getCachedReplies, loadReviewAuthor, primeReview, seedReviewForOpen } from '../utils/reviewDetailCache';
+import { clearReviewDetailCache, getCachedReview, rememberReview, revalidateReview, loadReviewReplies, getCachedReplies, primeReview, seedReviewForOpen } from '../utils/reviewDetailCache';
 
 const db = vi.hoisted(() => ({ currentUser: { id: 'viewer' }, getReview: vi.fn(), getComments: vi.fn(), getUserStats: vi.fn(), getUserByUsername: vi.fn() }));
 vi.mock('../mockDb', () => ({ mockDb: db }));
@@ -30,17 +30,14 @@ describe('bounded session review resources', () => {
         expect(getCachedReview(review.id)?.likes).toBe(2);
         expect(db.getReview).toHaveBeenCalledTimes(1);
     });
-    it('reuses fresh replies and parallelizes author metadata', async () => {
+    it('reuses fresh replies without decorative author metadata reads', async () => {
         db.getComments.mockResolvedValue([]);
-        db.getUserStats.mockResolvedValue({ reviewsCount: 12 });
-        db.getUserByUsername.mockResolvedValue({ verificationBadge: 'blue' });
         await Promise.all([loadReviewReplies('cached'), loadReviewReplies('cached')]);
         await loadReviewReplies('cached');
         expect(getCachedReplies('cached')).toEqual([]);
         expect(db.getComments).toHaveBeenCalledTimes(1);
-        await loadReviewAuthor('writer'); await loadReviewAuthor('writer');
-        expect(db.getUserStats).toHaveBeenCalledTimes(1);
-        expect(db.getUserByUsername).toHaveBeenCalledTimes(1);
+        expect(db.getUserStats).not.toHaveBeenCalled();
+        expect(db.getUserByUsername).not.toHaveBeenCalled();
     });
     it('reopens the retained card from refreshed content and preserves local actions', async () => {
         primeReview(review);
