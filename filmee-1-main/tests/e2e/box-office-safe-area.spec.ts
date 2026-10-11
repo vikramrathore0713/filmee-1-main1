@@ -66,9 +66,15 @@ for (const layout of cases) {
         }
 
         await safeHeader('/box-office');
+        // Safari zooms text entries smaller than 16px, which can pan the page
+        // above the safe area. Cover both catalogue controls and the new report.
+        const search = page.getByRole('searchbox', { name: 'Search 2026 films' });
+        expect(await search.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
+        expect(await page.getByRole('combobox', { name: 'Box Office language' }).evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
         for (const film of [
             { language: 'Hindi', title: 'Drishyam: The Conclusion' },
             { language: 'English', title: 'Spider-Man: Brand New Day' },
+            { language: 'Tamil', title: 'Jailer 2' },
         ]) {
             await page.getByRole('combobox', { name: 'Box Office language' }).selectOption(film.language);
             await page.getByRole('searchbox', { name: 'Search 2026 films' }).fill(film.title);
@@ -79,6 +85,38 @@ for (const layout of cases) {
             await safeHeader(path);
             const route = page.locator(`[data-route-path="${path}"]`);
             await expect(route.getByRole('heading', { name: film.title, exact: true })).toBeVisible();
+            if (film.title === 'Jailer 2') {
+                const report = route.getByRole('region', { name: 'Detailed advance bookings' });
+                await expect(report).toBeVisible();
+                for (const control of await report.locator('select, input[type="search"]').all()) {
+                    expect(await control.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
+                }
+                // Open every section: the longest view must still stay inside
+                // side safe areas and scroll clear of the bottom navigation.
+                for (const summary of await report.locator('details > summary').all()) {
+                    if (!(await summary.evaluate(element => element.parentElement!.hasAttribute('open')))) await summary.click();
+                }
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+                if (layout.name === 'notched iPhone PWA') {
+                    const citySearch = report.getByRole('searchbox', { name: 'Search reported cities' });
+                    await citySearch.focus();
+                    // Emulate a smaller keyboard viewport; this checks the
+                    // flow layout, not Safari's physical keyboard/panning.
+                    await page.setViewportSize({ width: layout.width, height: 460 });
+                    await citySearch.scrollIntoViewIfNeeded();
+                    await citySearch.fill('Chennai');
+                    await expect(report.getByRole('heading', { name: 'Chennai Tamil Nadu', exact: true })).toBeVisible();
+                    const fieldBox = (await citySearch.boundingBox())!;
+                    expect(fieldBox.y).toBeGreaterThanOrEqual(0);
+                    expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(460);
+                    await citySearch.evaluate(element => (element as HTMLElement).blur());
+                    await page.setViewportSize({ width: layout.width, height: layout.height });
+                    await expect(citySearch).toHaveValue('Chennai');
+                    await page.mouse.wheel(0, -10000);
+                    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+                    await safeHeader(path);
+                }
+            }
             if (layout.name === 'notched iPhone PWA') {
                 await page.screenshot({ path: `/tmp/box-office-pwa-${film.language.toLowerCase()}.png` });
             }

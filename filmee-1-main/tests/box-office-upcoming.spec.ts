@@ -35,7 +35,7 @@ describe('upcoming source discovery and identities',()=>{
  it('seeds only available language catalogues, once, without replacing their records',async()=>{
   for(const language of ['Hindi','Tamil','Telugu'])expect((await readCatalog(null,language)).movies.filter((m:any)=>m.source.id===seed.source.id)).toHaveLength(1);
   for(const language of ['Kannada','Malayalam','English'])expect((await readCatalog(null,language)).movies.some((m:any)=>m.source.id===seed.source.id)).toBe(false);
-  const existing=catalog([movie()]);expect(withUpcomingSeed(existing,'Tamil')).toBe(existing);
+  const existing=catalog([movie()]);expect(withUpcomingSeed(existing,'Tamil').movies[0].records).toBe(existing.movies[0].records);
   const detail=await readMovie(null,seed.source.id,'Tamil');expect(detail.records).toHaveLength(2);
   expect(await matchedSource('1234139',null)).toBe(seed.source.id);
  });

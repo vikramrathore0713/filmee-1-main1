@@ -77,13 +77,13 @@ test('upcoming Jailer 2 exposes advance sales in each supported language without
  for(const language of ['Hindi','Tamil','Telugu']){
   await select.selectOption(language);await expect(page).toHaveURL(new RegExp(`language=${language}$`));await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await page.getByRole('searchbox',{name:'Search 2026 films'}).fill('Jailer 2');
   const card=page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-  await expect(card).toContainText('Upcoming');await expect(card).toContainText('Advance booking gross');await expect(card).toContainText('₹8.7 cr');await expect(card).toContainText('4,68,000');await expect(card).not.toContainText('Worldwide gross');
+  await expect(card).toContainText('Upcoming');await expect(card).toContainText('Advance booking gross');const expected:any={Hindi:['₹1.62 lakh','635'],Tamil:['₹9.25 cr','4,98,429'],Telugu:['₹26.34 lakh','17,130']};await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);await expect(card).not.toContainText('Worldwide gross');
   await card.click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
   const detail=page.locator('[data-route-path="/box-office/movie-advance-Jailer_2_2025"]');
-  await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText('5,155');
+  await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toContainText(expected[language][1]);
   await expect(detail.getByRole('heading',{name:'Daily collections'})).toHaveCount(0);
   await expect(detail.getByRole('region',{name:'Collection summary'})).toHaveCount(0);
-  await detail.getByRole('button',{name:/Booking breakdown/}).click();await expect(detail.getByText('₹6.6 cr',{exact:true}).last()).toBeVisible();await expect(detail.getByText('₹2.1 cr',{exact:true})).toBeVisible();
+  await detail.locator('summary').filter({hasText:'By show date'}).click();await expect(detail.getByText('₹7.35 cr',{exact:true}).last()).toBeVisible();await expect(detail.getByText('₹2.18 cr',{exact:true})).toBeVisible();
   await expect(detail.getByRole('link',{name:'Open movie details for Jailer 2'})).toHaveAttribute('href','/movie/1234139');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   if(language==='Tamil'){await detail.evaluate(async element=>{await Promise.allSettled(element.getAnimations({subtree:true}).map(animation=>animation.finished));});await page.screenshot({path:testInfo.outputPath('upcoming-jailer-2.png'),fullPage:true});}
@@ -95,7 +95,7 @@ test('upcoming Jailer 2 exposes advance sales in each supported language without
 test('upcoming advance summary handles missing observations and reduced motion at 320px',async({page,request})=>{
  await page.clock.install({time:new Date('2026-10-11T14:00:00Z')});await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:320,height:740});
  const body=await(await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025')).json();
- body.movies[0].records.forEach((record:any)=>{record.tickets=null;record.shows=null;});body.movies[0].stale=true;
+ body.movies[0].records.forEach((record:any)=>{record.tickets=null;record.shows=null;});delete body.movies[0].advanceReport;delete body.movies[0].advanceDayReports;body.movies[0].stale=true;
  await open(page);await page.getByRole('searchbox',{name:'Search 2026 films'}).fill('Jailer 2');
  await page.route('**/api/box-office*movie=*',route=>route.fulfill({json:body}));
  await page.getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})}).click();

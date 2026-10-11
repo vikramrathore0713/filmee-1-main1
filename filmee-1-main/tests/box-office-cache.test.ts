@@ -10,6 +10,18 @@ const film = (id = 'film-1'): BoxOfficeMovie => ({
 
 describe('optional public Box Office cache', () => {
     beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.restoreAllMocks(); });
+    it('retains valid detailed reports in session memory and rejects corrupt report arrays', async () => {
+        const cache = await import('../utils/boxOfficeCache');
+        const {default:seed} = await import('../server/box-office/upcoming-snapshot.json');
+        const detailed={...seed.movies[0],stale:false,storage:'verified-snapshot'} as BoxOfficeMovie;
+        cache.cacheBoxOffice([detailed], 'Tamil', detailed.source.id);
+        expect(cache.getCachedBoxOffice('Tamil', detailed.source.id)?.[0].advanceReport?.cities).toHaveLength(27);
+        const corrupt=structuredClone(detailed) as any;corrupt.advanceReport.cities='broken';
+        cache.cacheBoxOffice([corrupt], 'Tamil', 'corrupt');
+        expect(cache.getCachedBoxOffice('Tamil', 'corrupt')).toBeNull();
+        localStorage.setItem('filmee_box_office_v1:Hindi',JSON.stringify({savedAt:Date.now(),movies:[corrupt]}));
+        expect(cache.getCachedBoxOffice('Hindi')).toBeNull();
+    });
 
     it('restores a public catalogue after a reload without changing source timestamps', async () => {
         const cache = await import('../utils/boxOfficeCache');

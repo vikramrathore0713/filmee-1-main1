@@ -8,12 +8,21 @@ const MAX_SIZE = 1_000_000;
 interface Entry { savedAt: number; movies: BoxOfficeMovie[] }
 const memory = new Map<string, Entry>();
 const keyFor = (language: string, movie?: string) => `${language}:${movie || 'catalog'}`;
+function validReport(value: any): boolean {
+ const number=(n:unknown)=>n===null || typeof n==='number' && Number.isFinite(n) && n>=0;
+ const observation=(v:any)=>v && number(v.value) && number(v.withoutBlocked);
+ const row=(v:any)=>v && typeof v.label==='string' && observation(v.gross) && observation(v.tickets) && observation(v.occupancy) && number(v.shows) && number(v.soldOut);
+ return value && typeof value.sourceUrl==='string' && typeof value.importedAt==='string' && ['all','day'].includes(value.period) && typeof value.periodLabel==='string' && row(value.summary)
+  && ['states','cities','formats','languageTotals','showTimes','fillBands','dates'].every(key=>value[key]===undefined || Array.isArray(value[key]) && value[key].length<=5000 && value[key].every(row));
+}
 
 function validMovies(value: unknown): value is BoxOfficeMovie[] {
     return Array.isArray(value) && value.length <= 1000 && value.every(movie =>
         movie && typeof movie.source?.id === 'string' && typeof movie.source.verifiedTitle === 'string'
         && (movie.source.filmeeTitle == null || typeof movie.source.filmeeTitle === 'string')
         && (movie.source.releaseDate == null || typeof movie.source.releaseDate === 'string')
+        && (movie.advanceReport===undefined || validReport(movie.advanceReport))
+        && (movie.advanceDayReports===undefined || Array.isArray(movie.advanceDayReports) && movie.advanceDayReports.length<=20 && movie.advanceDayReports.every(validReport))
         && Array.isArray(movie.records) && movie.records.length <= 1000
         && movie.records.every((record: BoxOfficeMovie['records'][number]) => record
             && typeof record.metric === 'string' && typeof record.scope === 'string'

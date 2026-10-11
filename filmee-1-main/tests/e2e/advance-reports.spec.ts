@@ -1,0 +1,68 @@
+import {test,expect} from '@playwright/test';
+const route='/box-office/movie-advance-Jailer_2_2025';
+test.beforeEach(async({page})=>{
+ await page.route('https://**/*',request=>request.abort());await page.goto('/tests/e2e/fixtures/box-office.html');
+ await page.clock.install({time:new Date('2026-10-11T16:30:00Z')});
+ await page.getByRole('button',{name:'Box Office',exact:true}).click();await expect(page.getByRole('heading',{name:'Jailer 2',exact:true})).toBeVisible();
+});
+async function open(page:any,language='Hindi'){
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
+ await page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})}).click();
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
+ return page.locator(`[data-route-path="${route}"]`);
+}
+test('each releasing language has its own catalogue figures and matching initial detail selection',async({page})=>{
+ const expected:any={Hindi:['₹1.62 lakh','635'],Tamil:['₹9.25 cr','4,98,429'],Telugu:['₹26.34 lakh','17,130']};
+ for(const language of ['Hindi','Tamil','Telugu']){
+  await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
+  const card=page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
+  await expect(card).toContainText(`Advance booking gross · ${language}`);await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);
+  await card.click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
+  const detail=page.locator(`[data-route-path="${route}"]`);await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue(language.toLowerCase());await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toContainText(expected[language][0]);
+  await detail.getByRole('button',{name:'Go back',exact:true}).click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue(language);
+ }
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Kannada');await expect(page.getByRole('heading',{name:'Jailer 2',exact:true})).toHaveCount(0);
+});
+test('full report keeps all-language totals, language formats, city filters and unpublished values distinct',async({page})=>{
+ const detail=await open(page);const language=detail.getByRole('combobox',{name:'Advance report language'});
+ const cities=detail.locator('details').filter({has:page.locator('summary').filter({hasText:'Cities'})});
+ await expect(cities).toContainText('has not been published for this selection');
+ await language.selectOption('all');const report=detail.getByRole('region',{name:'Detailed advance bookings'});
+ await expect(report).toContainText('₹9.53 cr');await expect(report).toContainText('5,17,000');await expect(report).toContainText('650 cinemas · 219 cities');
+ const formats=detail.locator('details').filter({has:page.locator('summary').filter({hasText:'Languages & formats'})});await expect(formats.locator('li')).toHaveCount(5);await expect(formats).toContainText('Tamil EPIQ');await expect(formats).toContainText('Tamil ATMOS');await expect(formats).toContainText('₹265');
+ await cities.getByRole('button',{name:'Show all 11 rows'}).click();await expect(cities.locator('li')).toHaveCount(11);await expect(cities).toContainText('Others (209 cities)');await cities.getByRole('searchbox').fill('Bengaluru');await expect(cities.locator('li')).toHaveCount(1);await expect(cities).toContainText('₹78.78 lakh');
+ await language.selectOption('telugu');await expect(cities.getByRole('searchbox')).toHaveValue('');await expect(cities.locator('li')).toHaveCount(5);await expect(cities).toContainText('Hyderabad Telangana');await expect(cities).not.toContainText('Chennai');
+ await language.selectOption('tamil');await expect(cities).toContainText('Chennai Tamil Nadu');await expect(formats.locator('li')).toHaveCount(3);
+});
+test('blocked-seat controls and separate day reports never add totals twice',async({page})=>{
+ const detail=await open(page,'Tamil');await detail.getByRole('combobox',{name:'Advance report language'}).selectOption('all');
+ const report=detail.getByRole('region',{name:'Detailed advance bookings'});const toggle=detail.getByRole('checkbox',{name:'Exclude seats blocked by cinemas'});await toggle.check();await expect(report).toContainText('₹8.19 cr');await expect(report).toContainText('4,45,000');
+ await detail.getByRole('combobox',{name:'Advance report period'}).selectOption('2026-10-15');await expect(report).toContainText('₹6.39 cr');await expect(report).toContainText('3,40,000');await expect(report).toContainText('646 cinemas · 217 cities');
+ await toggle.uncheck();await expect(report).toContainText('₹7.35 cr');await detail.getByRole('combobox',{name:'Advance report period'}).selectOption('2026-10-16');await expect(report).toContainText('₹2.18 cr');await expect(report).toContainText('333 cinemas · 116 cities');
+ await detail.locator('summary').filter({hasText:'States'}).click();await expect(detail).toContainText('₹2.04 cr');
+ await detail.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await toggle.check();const format=detail.locator('details').filter({has:page.locator('summary').filter({hasText:'Languages & formats'})});await expect(format).toContainText('₹0');await expect(format).toContainText('Unavailable');
+});
+test('complete report is usable at 320px in both themes and reduced motion without horizontal overflow',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));await page.setViewportSize({width:320,height:740});await page.emulateMedia({reducedMotion:'reduce'});const detail=await open(page,'Tamil');await detail.getByRole('combobox',{name:'Advance report language'}).selectOption('all');
+ for(const theme of ['dark','light']){
+  await page.evaluate(theme=>(()=>{const root=document.documentElement;root.classList.remove('light','dark');root.classList.add(theme);root.dataset.theme=theme;root.style.colorScheme=theme;})(),theme);
+  for(const summary of await detail.locator('details > summary').all())if(!(await summary.evaluate(element=>element.parentElement!.hasAttribute('open'))))await summary.click();
+  while(await detail.getByRole('button',{name:/Show all \d+ rows/}).count())await detail.getByRole('button',{name:/Show all \d+ rows/}).first().click();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();window.scrollTo(0,0);});
+  await page.screenshot({path:testInfo.outputPath(`advance-report-${theme}-320.png`),fullPage:true});
+  await page.screenshot({path:testInfo.outputPath(`advance-report-${theme}-viewport.png`)});
+ }
+ expect(errors).toEqual([]);
+});
+test('failed refresh retains the complete report and provides retry without new console errors',async({page,request})=>{
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));const body=await (await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025')).json();
+ body.movies[0].advanceReportUnavailable=true;body.movies[0].advanceDayReportsUnavailable=true;await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');await expect(detail).toContainText('Detailed refresh delayed');
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(detail).toContainText('Showing saved figures');await expect(detail).toContainText('₹9.25 cr');await expect(detail.getByRole('button',{name:'Try again'})).toBeVisible();await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue('tamil');expect(errors).toEqual([]);
+});
+test('released films switch to the regular collection view on the same route',async({page,request})=>{
+ const body=await (await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025')).json();const film=body.movies[0];film.source.advanceOnly=false;film.source.releaseDate='2026-10-10';
+ const base=film.records[0];film.records.push({...base,id:'world',scope:'cumulative',metric:'worldwide_gross',amount:20},{...base,id:'net',scope:'cumulative',metric:'india_net',amount:16},{...base,id:'daily',scope:'daily',metric:'india_net',amount:16,collectionDate:'2026-10-10'});
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');
+ await expect(page).toHaveURL(new RegExp(route));await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('Worldwide gross');await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('₹20 cr');await expect(detail.getByRole('heading',{name:'Daily collections'})).toBeVisible();await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toHaveCount(0);
+});

@@ -5,7 +5,7 @@ function embeddedJson(html,name) {
  return match ? JSON.parse(match[1]) : null;
 }
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
-function releaseDate(value) {
+export function releaseDate(value) {
  const match=String(value || '').match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/);
  const date=match && new Date(`${match[1]} ${match[2]} ${match[3]} 12:00:00 UTC`);
  if(!date || Number.isNaN(+date)) throw new Error('Advance source release date missing');
@@ -24,12 +24,12 @@ export function advanceMetadata(html) {
  return {name,releaseDate:releaseDate(release),availableLanguages,language:availableLanguages.length>1 ? 'all' : availableLanguages[0].toLowerCase(),sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null};
 }
 
-function amount(value) {
+export function amount(value) {
  const match=clean(value).match(/₹\s*([\d,]+(?:\.\d+)?)\s*(Cr(?:ores?)?|L(?:ac|akh)?|K)\b/i);
  if(!match) throw new Error('Advance amount units missing');
  return Number(match[1].replaceAll(',',''))*(/^cr/i.test(match[2]) ? 1 : /^l/i.test(match[2]) ? .01 : .0001);
 }
-function count(value) {
+export function count(value) {
  const match=clean(value).match(/^([\d,]+(?:\.\d+)?)\s*(lakh|lac|million|k)?\b/i);
  if(!match) throw new Error('Advance observation invalid');
  return Number(match[1].replaceAll(',',''))*(/^la/i.test(match[2] || '') ? 100000 : /^m/i.test(match[2] || '') ? 1000000 : /^k/i.test(match[2] || '') ? 1000 : 1);
