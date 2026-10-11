@@ -2,8 +2,19 @@ export interface BoxOfficeRecord {
  id:string; movieId:string; collectionDate:string|null; reportingPeriod:string; releaseDay:number|null;
  territory:string; language:string; currency:'INR'; metric:'worldwide_gross'|'india_net'|'india_gross'|'overseas_gross'|'advance_booking_gross'; scope:'daily'|'cumulative'; amount:number; unit:'crore'; status:'live_estimate'|'early_estimate'|'final'|null; sourceUrl:string; importedAt:string;occupancyPercent?:number|null;tickets?:number|null;shows?:number|null;periodLabel?:string;sourceStatus?:string|null;
 }
+export interface AdvanceObservation { value:number|null; withoutBlocked:number|null }
+export interface AdvanceRow {
+ label:string; gross:AdvanceObservation; tickets:AdvanceObservation; shows:number|null; occupancy:AdvanceObservation; soldOut:number|null;
+ language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;
+}
+export interface AdvanceReport {
+ sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
+ summary:AdvanceRow & {cinemas:number|null;cities:number|null};dateCount?:number;
+ states?:AdvanceRow[];cities?:AdvanceRow[];formats?:AdvanceRow[];languageTotals?:AdvanceRow[];showTimes?:AdvanceRow[];fillBands?:AdvanceRow[];dates?:AdvanceRow[];missingSections?:string[];
+}
 export interface BoxOfficeMovie {
- source:{id:string;sourceName:string;sourceMovieId:string|null;canonicalUrl:string;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ source:{id:string;sourceName:string;sourceMovieId:string|null;canonicalUrl:string;advanceBookingUrl?:string;advanceOnly?:boolean;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
 }
 export const BOX_OFFICE_LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'] as const;
@@ -14,9 +25,34 @@ export async function fetchBoxOffice(signal?:AbortSignal,language='Hindi',movie?
 export function crore(amount:number|undefined) {return amount===undefined ? 'Unavailable' : `₹${new Intl.NumberFormat('en-IN',{maximumFractionDigits:20}).format(amount)} cr`;}
 export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {return movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all')?.amount;}
 
+export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=new Date().toISOString().slice(0,10))=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);
+export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>movie.source.advanceOnly || isUpcomingBoxOfficeMovie(movie);
+export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
+ const dates=new Map<string,Map<string,BoxOfficeRecord>>();
+ for(const record of movie.records){
+  if(record.metric!=='advance_booking_gross' || record.scope!=='daily' || !record.collectionDate)continue;
+  const languages=dates.get(record.collectionDate) || new Map<string,BoxOfficeRecord>();
+  languages.set(record.language,record);dates.set(record.collectionDate,languages);
+ }
+ // An all-language row already includes the language versions for that date.
+ const rows=[...dates.values()].flatMap(languages=>languages.has('all') ? [languages.get('all')!] : [...languages.values()]);
+ const sum=(field:'amount'|'tickets'|'shows')=>rows.length && rows.every(row=>row[field]!=null) ? rows.reduce((value,row)=>value+(row[field] as number),0) : undefined;
+ const report=movie.advanceReport;
+ const newerLive=movie.source.sourceUpdatedAt && report && rows.some(row=>row.sourceUrl!==report.sourceUrl) && movie.source.sourceUpdatedAt>(report.dataAsOf || report.updatedAt || '');
+ const summary=report?.period==='all' && !newerLive ? report.summary : null;
+ if(language.toLowerCase()!=='all'){
+  const formats=report?.formats?.filter(row=>row.language===language.toLowerCase()) || [];
+  const add=(field:'gross'|'tickets'|'shows')=>formats.length && formats.every(row=>field==='shows'?row.shows!=null:row[field].value!=null) ? Number(formats.reduce((value,row)=>value+(field==='shows'?row.shows!:row[field].value!),0).toFixed(8)) : undefined;
+  const published=report?.languageTotals?.find(row=>row.language===language.toLowerCase());
+  return {amount:published?.gross.value ?? add('gross'),tickets:published?.tickets.value ?? add('tickets'),shows:published?.shows ?? add('shows'),dates:report?.dateCount || report?.dates?.length || dates.size};
+ }
+ return {amount:summary ? summary.gross.value ?? undefined : sum('amount'),tickets:summary ? summary.tickets.value ?? undefined : sum('tickets'),shows:summary ? summary.shows ?? undefined : sum('shows'),dates:summary ? report?.dateCount || report?.dates?.length || dates.size : dates.size};
+}
+
 export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=new Date().toISOString().slice(0,10)) {
- const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 2 : date<=today ? 0 : 1;};
- return [...movies].sort((a,b)=>group(a)-group(b) || (group(a)===0 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)===1 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
+ // Active advance trackers must not be buried beyond the first 30 released films.
+ const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : movie.source.advanceBookingUrl ? 0 : 2;};
+ return [...movies].sort((a,b)=>group(a)-group(b) || (group(a)===1 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)<3 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
 }
 
 export const boxOfficeTitle=(movie:BoxOfficeMovie)=>movie.source.filmeeTitle || movie.source.verifiedTitle;

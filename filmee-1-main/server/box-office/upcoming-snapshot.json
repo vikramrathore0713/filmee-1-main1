@@ -1,0 +1,2785 @@
+{
+  "movies": [
+    {
+      "source": {
+        "id": "sacnilk-advance-Jailer_2_2025",
+        "sourceName": "Sacnilk",
+        "sourceMovieId": null,
+        "canonicalUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+        "advanceBookingUrl": "https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live",
+        "advanceOnly": true,
+        "verifiedTitle": "Jailer 2",
+        "releaseYear": 2026,
+        "releaseDate": "2026-10-15",
+        "filmeeMovieId": "1234139",
+        "tmdbId": 1234139,
+        "posterPath": "/upwdEyhhYZ7pT2hD535fr2MGfpx.jpg",
+        "filmeeTitle": "Jailer 2",
+        "matchVersion": 2,
+        "matchCheckedAt": "2026-10-11T14:59:33.031Z",
+        "matchEvidence": {
+          "method": "title-and-release",
+          "titleSimilarity": 1,
+          "sourceReleaseDate": "2026-10-15",
+          "tmdbReleaseDate": "2026-10-15",
+          "indiaReleaseDate": null,
+          "sharedDirector": false,
+          "sharedCast": 0
+        },
+        "availableLanguages": [
+          "Tamil",
+          "Telugu",
+          "Hindi"
+        ],
+        "lastSuccessfulFetch": "2026-10-11T16:11:10.216Z",
+        "lastDetailSuccessfulFetch": "2026-10-11T16:11:10.216Z",
+        "sourceUpdatedAt": "2026-10-11T14:50:00.000Z",
+        "advanceReportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Overall_Advance_Booking_Report"
+      },
+      "records": [
+        {
+          "id": "sacnilk|sacnilk-advance-Jailer_2_2025|2026-10-15|India|all|advance_booking_gross|daily",
+          "movieId": "sacnilk-advance-Jailer_2_2025",
+          "collectionDate": "2026-10-15",
+          "reportingPeriod": "2026-10-15",
+          "releaseDay": 1,
+          "periodLabel": "Day 1",
+          "territory": "India",
+          "language": "all",
+          "currency": "INR",
+          "metric": "advance_booking_gross",
+          "scope": "daily",
+          "amount": 7.35,
+          "unit": "crore",
+          "status": null,
+          "sourceStatus": "Open",
+          "occupancyPercent": 29,
+          "tickets": 390000,
+          "shows": 3954,
+          "sourceUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Overall_Advance_Booking_Report",
+          "importedAt": "2026-10-11T16:11:10.216Z"
+        },
+        {
+          "id": "sacnilk|sacnilk-advance-Jailer_2_2025|2026-10-16|India|all|advance_booking_gross|daily",
+          "movieId": "sacnilk-advance-Jailer_2_2025",
+          "collectionDate": "2026-10-16",
+          "reportingPeriod": "2026-10-16",
+          "releaseDay": 2,
+          "periodLabel": "Day 2",
+          "territory": "India",
+          "language": "all",
+          "currency": "INR",
+          "metric": "advance_booking_gross",
+          "scope": "daily",
+          "amount": 2.18,
+          "unit": "crore",
+          "status": null,
+          "sourceStatus": "Open",
+          "occupancyPercent": 18,
+          "tickets": 126000,
+          "shows": 1804,
+          "sourceUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Overall_Advance_Booking_Report",
+          "importedAt": "2026-10-11T16:11:10.216Z"
+        }
+      ],
+      "lastCheckedAt": "2026-10-11T16:11:10.216Z",
+      "history": [],
+      "advanceReport": {
+        "sourceUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Overall_Advance_Booking_Report",
+        "importedAt": "2026-10-11T16:11:10.216Z",
+        "updatedAt": "2026-10-11T14:50:00.000Z",
+        "dataAsOf": "2026-10-11T14:20:00.000Z",
+        "period": "all",
+        "periodLabel": "All dates on sale",
+        "showDate": null,
+        "summary": {
+          "label": "Total",
+          "gross": {
+            "value": 9.53,
+            "withoutBlocked": 8.19
+          },
+          "tickets": {
+            "value": 517000,
+            "withoutBlocked": 445000
+          },
+          "shows": 5758,
+          "occupancy": {
+            "value": 25,
+            "withoutBlocked": 21
+          },
+          "soldOut": 27,
+          "cinemas": 650,
+          "cities": 219
+        },
+        "states": [
+          {
+            "label": "Tamil Nadu",
+            "gross": {
+              "value": 6.52,
+              "withoutBlocked": 5.56
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 3279,
+            "occupancy": {
+              "value": 29,
+              "withoutBlocked": null
+            },
+            "soldOut": 27
+          },
+          {
+            "label": "Kerala",
+            "gross": {
+              "value": 1.91,
+              "withoutBlocked": 1.72
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 2098,
+            "occupancy": {
+              "value": 18,
+              "withoutBlocked": null
+            },
+            "soldOut": 0
+          },
+          {
+            "label": "Karnataka",
+            "gross": {
+              "value": 0.7968,
+              "withoutBlocked": 0.6553
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 29,
+            "occupancy": {
+              "value": 57,
+              "withoutBlocked": null
+            },
+            "soldOut": 0
+          },
+          {
+            "label": "Telangana",
+            "gross": {
+              "value": 0.2542,
+              "withoutBlocked": 0.2255
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 141,
+            "occupancy": {
+              "value": 20,
+              "withoutBlocked": null
+            },
+            "soldOut": 0
+          },
+          {
+            "label": "Maharashtra",
+            "gross": {
+              "value": 0.0175,
+              "withoutBlocked": 0.005757
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 73,
+            "occupancy": {
+              "value": 3,
+              "withoutBlocked": null
+            },
+            "soldOut": 0
+          },
+          {
+            "label": "Andaman and Nicobar Islands",
+            "gross": {
+              "value": 0.0135,
+              "withoutBlocked": 0.0123
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 14,
+            "occupancy": {
+              "value": 30,
+              "withoutBlocked": null
+            },
+            "soldOut": 0
+          },
+          {
+            "label": "Others (9 states)",
+            "gross": {
+              "value": 0.0187,
+              "withoutBlocked": 0.0108
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 124,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null
+          }
+        ],
+        "cities": [
+          {
+            "label": "Chennai Tamil Nadu",
+            "gross": {
+              "value": 3.26,
+              "withoutBlocked": 2.8
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1002,
+            "occupancy": {
+              "value": 50,
+              "withoutBlocked": null
+            },
+            "soldOut": 25,
+            "language": "all"
+          },
+          {
+            "label": "Bengaluru Karnataka",
+            "gross": {
+              "value": 0.7878,
+              "withoutBlocked": 0.6468
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 28,
+            "occupancy": {
+              "value": 58,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Kochi Kerala",
+            "gross": {
+              "value": 0.3558,
+              "withoutBlocked": 0.3344
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 195,
+            "occupancy": {
+              "value": 35,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Trichy Tamil Nadu",
+            "gross": {
+              "value": 0.3542,
+              "withoutBlocked": 0.3124
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 118,
+            "occupancy": {
+              "value": 34,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Coimbatore Tamil Nadu",
+            "gross": {
+              "value": 0.3277,
+              "withoutBlocked": 0.2994
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 156,
+            "occupancy": {
+              "value": 27,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Madurai Tamil Nadu",
+            "gross": {
+              "value": 0.3266,
+              "withoutBlocked": 0.2622
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 200,
+            "occupancy": {
+              "value": 23,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Trivandrum Kerala",
+            "gross": {
+              "value": 0.2636,
+              "withoutBlocked": 0.2342
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 326,
+            "occupancy": {
+              "value": 16,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Vellore Tamil Nadu",
+            "gross": {
+              "value": 0.1837,
+              "withoutBlocked": 0.1577
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 114,
+            "occupancy": {
+              "value": 27,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Hyderabad Telangana",
+            "gross": {
+              "value": 0.1654,
+              "withoutBlocked": 0.1506
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 45,
+            "occupancy": {
+              "value": 32,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Thrissur Kerala",
+            "gross": {
+              "value": 0.163,
+              "withoutBlocked": 0.153
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 113,
+            "occupancy": {
+              "value": 23,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "all"
+          },
+          {
+            "label": "Others (209 cities)",
+            "gross": {
+              "value": 3.35,
+              "withoutBlocked": 2.84
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 3461,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "all"
+          },
+          {
+            "label": "Chennai Tamil Nadu",
+            "gross": {
+              "value": 3.26,
+              "withoutBlocked": 2.8
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1002,
+            "occupancy": {
+              "value": 50,
+              "withoutBlocked": null
+            },
+            "soldOut": 25,
+            "language": "tamil"
+          },
+          {
+            "label": "Bengaluru Karnataka",
+            "gross": {
+              "value": 0.7877,
+              "withoutBlocked": 0.6466
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 27,
+            "occupancy": {
+              "value": 61,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Kochi Kerala",
+            "gross": {
+              "value": 0.3558,
+              "withoutBlocked": 0.3344
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 195,
+            "occupancy": {
+              "value": 35,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Trichy Tamil Nadu",
+            "gross": {
+              "value": 0.3542,
+              "withoutBlocked": 0.3124
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 118,
+            "occupancy": {
+              "value": 34,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Coimbatore Tamil Nadu",
+            "gross": {
+              "value": 0.3277,
+              "withoutBlocked": 0.2994
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 156,
+            "occupancy": {
+              "value": 27,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Madurai Tamil Nadu",
+            "gross": {
+              "value": 0.3266,
+              "withoutBlocked": 0.2622
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 200,
+            "occupancy": {
+              "value": 23,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Trivandrum Kerala",
+            "gross": {
+              "value": 0.2636,
+              "withoutBlocked": 0.2342
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 326,
+            "occupancy": {
+              "value": 16,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Vellore Tamil Nadu",
+            "gross": {
+              "value": 0.1837,
+              "withoutBlocked": 0.1577
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 114,
+            "occupancy": {
+              "value": 27,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Thrissur Kerala",
+            "gross": {
+              "value": 0.163,
+              "withoutBlocked": 0.153
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 113,
+            "occupancy": {
+              "value": 23,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Tirunelveli Tamil Nadu",
+            "gross": {
+              "value": 0.1478,
+              "withoutBlocked": 0.0944
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 80,
+            "occupancy": {
+              "value": 24,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "tamil"
+          },
+          {
+            "label": "Others (15 cities)",
+            "gross": {
+              "value": 1.4,
+              "withoutBlocked": 1.23
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1022,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "tamil"
+          },
+          {
+            "label": "Hyderabad Telangana",
+            "gross": {
+              "value": 0.1654,
+              "withoutBlocked": 0.1506
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 45,
+            "occupancy": {
+              "value": 32,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "telugu"
+          },
+          {
+            "label": "Khammam Telangana",
+            "gross": {
+              "value": 0.0174,
+              "withoutBlocked": 0.0155
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 5,
+            "occupancy": {
+              "value": 22,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "telugu"
+          },
+          {
+            "label": "Parigi (Telangana)Telangana",
+            "gross": {
+              "value": 0.0165,
+              "withoutBlocked": 0.0146
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 8,
+            "occupancy": {
+              "value": 40,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "telugu"
+          },
+          {
+            "label": "Karimnagar Telangana",
+            "gross": {
+              "value": 0.0109,
+              "withoutBlocked": 0.00999
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 5,
+            "occupancy": {
+              "value": 23,
+              "withoutBlocked": null
+            },
+            "soldOut": 0,
+            "language": "telugu"
+          },
+          {
+            "label": "Others (21 cities)",
+            "gross": {
+              "value": 0.0532,
+              "withoutBlocked": 0.0437
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 86,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "telugu"
+          }
+        ],
+        "formats": [
+          {
+            "label": "Tamil 2D",
+            "gross": {
+              "value": 9.22,
+              "withoutBlocked": 7.92
+            },
+            "tickets": {
+              "value": 497000,
+              "withoutBlocked": null
+            },
+            "shows": 5480,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "tamil",
+            "format": "2D",
+            "averageTicketPrice": 179
+          },
+          {
+            "label": "Telugu 2D",
+            "gross": {
+              "value": 0.2634,
+              "withoutBlocked": 0.2343
+            },
+            "tickets": {
+              "value": 17130,
+              "withoutBlocked": null
+            },
+            "shows": 149,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "telugu",
+            "format": "2D",
+            "averageTicketPrice": 150
+          },
+          {
+            "label": "Tamil EPIQ",
+            "gross": {
+              "value": 0.0357,
+              "withoutBlocked": 0.0319
+            },
+            "tickets": {
+              "value": 1323,
+              "withoutBlocked": null
+            },
+            "shows": 13,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "tamil",
+            "format": "EPIQ",
+            "averageTicketPrice": 265
+          },
+          {
+            "label": "Hindi 2D",
+            "gross": {
+              "value": 0.0162,
+              "withoutBlocked": 0.001972
+            },
+            "tickets": {
+              "value": 635,
+              "withoutBlocked": null
+            },
+            "shows": 115,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "hindi",
+            "format": "2D",
+            "averageTicketPrice": 221
+          },
+          {
+            "label": "Tamil ATMOS",
+            "gross": {
+              "value": 0.001689,
+              "withoutBlocked": 0
+            },
+            "tickets": {
+              "value": 106,
+              "withoutBlocked": null
+            },
+            "shows": 1,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "language": "tamil",
+            "format": "ATMOS",
+            "averageTicketPrice": 159
+          }
+        ],
+        "languageTotals": [
+          {
+            "label": "Tamil",
+            "language": "tamil",
+            "gross": {
+              "value": 9.25,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 5494,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null
+          },
+          {
+            "label": "Telugu",
+            "language": "telugu",
+            "gross": {
+              "value": 0.2634,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 149,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null
+          }
+        ],
+        "showTimes": [
+          {
+            "label": "Morning before 12:00 PM",
+            "gross": {
+              "value": 2.78,
+              "withoutBlocked": 2.29
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1314,
+            "occupancy": {
+              "value": 27,
+              "withoutBlocked": null
+            },
+            "soldOut": 13
+          },
+          {
+            "label": "Afternoon 12:00 PM–3:59 PM",
+            "gross": {
+              "value": 2.01,
+              "withoutBlocked": 1.7
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1499,
+            "occupancy": {
+              "value": 21,
+              "withoutBlocked": null
+            },
+            "soldOut": 3
+          },
+          {
+            "label": "Evening 4:00 PM–6:59 PM",
+            "gross": {
+              "value": 1.27,
+              "withoutBlocked": 1.1
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1031,
+            "occupancy": {
+              "value": 20,
+              "withoutBlocked": null
+            },
+            "soldOut": 3
+          },
+          {
+            "label": "Night 7:00 PM onward",
+            "gross": {
+              "value": 3.47,
+              "withoutBlocked": 3.1
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 1914,
+            "occupancy": {
+              "value": 30,
+              "withoutBlocked": null
+            },
+            "soldOut": 8
+          }
+        ],
+        "fillBands": [
+          {
+            "label": "Sold out",
+            "gross": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 27,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "sharePercent": 0
+          },
+          {
+            "label": "Almost full",
+            "gross": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 184,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "sharePercent": 3
+          },
+          {
+            "label": "Filling fast",
+            "gross": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 824,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "sharePercent": 14
+          },
+          {
+            "label": "Available",
+            "gross": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "tickets": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "shows": 4723,
+            "occupancy": {
+              "value": null,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "sharePercent": 82
+          }
+        ],
+        "dates": [
+          {
+            "label": "Day 1",
+            "gross": {
+              "value": 7.35,
+              "withoutBlocked": 6.39
+            },
+            "tickets": {
+              "value": 390000,
+              "withoutBlocked": 340000
+            },
+            "shows": 3954,
+            "occupancy": {
+              "value": 29,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "showDate": "2026-10-15",
+            "releaseDay": 1,
+            "status": "Open",
+            "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_First_Day_Advance_Booking_Report"
+          },
+          {
+            "label": "Day 2",
+            "gross": {
+              "value": 2.18,
+              "withoutBlocked": 1.81
+            },
+            "tickets": {
+              "value": 126000,
+              "withoutBlocked": 105000
+            },
+            "shows": 1804,
+            "occupancy": {
+              "value": 18,
+              "withoutBlocked": null
+            },
+            "soldOut": null,
+            "showDate": "2026-10-16",
+            "releaseDay": 2,
+            "status": "Open",
+            "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Second_Day_Advance_Booking_Report"
+          }
+        ],
+        "missingSections": []
+      },
+      "advanceDayReports": [
+        {
+          "sourceUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_First_Day_Advance_Booking_Report",
+          "importedAt": "2026-10-11T16:11:10.216Z",
+          "updatedAt": "2026-10-11T14:50:00.000Z",
+          "dataAsOf": "2026-10-11T14:20:00.000Z",
+          "period": "day",
+          "periodLabel": "Day 1",
+          "showDate": "2026-10-15",
+          "summary": {
+            "label": "Day 1",
+            "gross": {
+              "value": 7.35,
+              "withoutBlocked": 6.39
+            },
+            "tickets": {
+              "value": 390000,
+              "withoutBlocked": 340000
+            },
+            "shows": 3954,
+            "occupancy": {
+              "value": 29,
+              "withoutBlocked": 25
+            },
+            "soldOut": 27,
+            "showDate": "2026-10-15",
+            "releaseDay": 1,
+            "status": "Open",
+            "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_First_Day_Advance_Booking_Report",
+            "cinemas": 646,
+            "cities": 217
+          },
+          "states": [
+            {
+              "label": "Tamil Nadu",
+              "gross": {
+                "value": 4.47,
+                "withoutBlocked": 3.85
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1968,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 27
+            },
+            {
+              "label": "Kerala",
+              "gross": {
+                "value": 1.81,
+                "withoutBlocked": 1.65
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1657,
+              "occupancy": {
+                "value": 23,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Karnataka",
+              "gross": {
+                "value": 0.7968,
+                "withoutBlocked": 0.6553
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 29,
+              "occupancy": {
+                "value": 57,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Telangana",
+              "gross": {
+                "value": 0.2328,
+                "withoutBlocked": 0.2074
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 128,
+              "occupancy": {
+                "value": 20,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Maharashtra",
+              "gross": {
+                "value": 0.0137,
+                "withoutBlocked": 0.005757
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 69,
+              "occupancy": {
+                "value": 3,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Others (10 states)",
+              "gross": {
+                "value": 0.0246,
+                "withoutBlocked": 0.019
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 103,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null
+            }
+          ],
+          "cities": [
+            {
+              "label": "Chennai Tamil Nadu",
+              "gross": {
+                "value": 2.06,
+                "withoutBlocked": 1.76
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 530,
+              "occupancy": {
+                "value": 62,
+                "withoutBlocked": null
+              },
+              "soldOut": 25,
+              "language": "all"
+            },
+            {
+              "label": "Bengaluru Karnataka",
+              "gross": {
+                "value": 0.7878,
+                "withoutBlocked": 0.6468
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 28,
+              "occupancy": {
+                "value": 58,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Kochi Kerala",
+              "gross": {
+                "value": 0.3394,
+                "withoutBlocked": 0.3241
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 163,
+              "occupancy": {
+                "value": 39,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Madurai Tamil Nadu",
+              "gross": {
+                "value": 0.2595,
+                "withoutBlocked": 0.2239
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 130,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Trichy Tamil Nadu",
+              "gross": {
+                "value": 0.2559,
+                "withoutBlocked": 0.23
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 66,
+              "occupancy": {
+                "value": 47,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Trivandrum Kerala",
+              "gross": {
+                "value": 0.2364,
+                "withoutBlocked": 0.2157
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 232,
+              "occupancy": {
+                "value": 21,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Coimbatore Tamil Nadu",
+              "gross": {
+                "value": 0.2238,
+                "withoutBlocked": 0.2107
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 86,
+              "occupancy": {
+                "value": 37,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Hyderabad Telangana",
+              "gross": {
+                "value": 0.1522,
+                "withoutBlocked": 0.1397
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 40,
+              "occupancy": {
+                "value": 33,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Thrissur Kerala",
+              "gross": {
+                "value": 0.15,
+                "withoutBlocked": 0.1421
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 89,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Vellore Tamil Nadu",
+              "gross": {
+                "value": 0.1235,
+                "withoutBlocked": 0.1097
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 62,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Others (207 cities)",
+              "gross": {
+                "value": 2.76,
+                "withoutBlocked": 2.38
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 2528,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "all"
+            },
+            {
+              "label": "Chennai Tamil Nadu",
+              "gross": {
+                "value": 2.06,
+                "withoutBlocked": 1.76
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 530,
+              "occupancy": {
+                "value": 62,
+                "withoutBlocked": null
+              },
+              "soldOut": 25,
+              "language": "tamil"
+            },
+            {
+              "label": "Bengaluru Karnataka",
+              "gross": {
+                "value": 0.7877,
+                "withoutBlocked": 0.6466
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 27,
+              "occupancy": {
+                "value": 61,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Kochi Kerala",
+              "gross": {
+                "value": 0.3394,
+                "withoutBlocked": 0.3241
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 163,
+              "occupancy": {
+                "value": 39,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Madurai Tamil Nadu",
+              "gross": {
+                "value": 0.2595,
+                "withoutBlocked": 0.2239
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 130,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Trichy Tamil Nadu",
+              "gross": {
+                "value": 0.2559,
+                "withoutBlocked": 0.23
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 66,
+              "occupancy": {
+                "value": 47,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Trivandrum Kerala",
+              "gross": {
+                "value": 0.2364,
+                "withoutBlocked": 0.2157
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 232,
+              "occupancy": {
+                "value": 21,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Coimbatore Tamil Nadu",
+              "gross": {
+                "value": 0.2238,
+                "withoutBlocked": 0.2107
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 86,
+              "occupancy": {
+                "value": 37,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Thrissur Kerala",
+              "gross": {
+                "value": 0.15,
+                "withoutBlocked": 0.1421
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 89,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Vellore Tamil Nadu",
+              "gross": {
+                "value": 0.1235,
+                "withoutBlocked": 0.1097
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 62,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Kozhikode Kerala",
+              "gross": {
+                "value": 0.1163,
+                "withoutBlocked": 0.1045
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 76,
+              "occupancy": {
+                "value": 32,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Others (15 cities)",
+              "gross": {
+                "value": 1.16,
+                "withoutBlocked": 0.9851
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 758,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil"
+            },
+            {
+              "label": "Hyderabad Telangana",
+              "gross": {
+                "value": 0.1522,
+                "withoutBlocked": 0.1397
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 40,
+              "occupancy": {
+                "value": 33,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "telugu"
+            },
+            {
+              "label": "Khammam Telangana",
+              "gross": {
+                "value": 0.0174,
+                "withoutBlocked": 0.0155
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 5,
+              "occupancy": {
+                "value": 22,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "telugu"
+            },
+            {
+              "label": "Karimnagar Telangana",
+              "gross": {
+                "value": 0.0109,
+                "withoutBlocked": 0.00999
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 5,
+              "occupancy": {
+                "value": 23,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "telugu"
+            },
+            {
+              "label": "Others (22 cities)",
+              "gross": {
+                "value": 0.0615,
+                "withoutBlocked": 0.051
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 86,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "telugu"
+            }
+          ],
+          "formats": [
+            {
+              "label": "Tamil 2D",
+              "gross": {
+                "value": 7.07,
+                "withoutBlocked": 6.14
+              },
+              "tickets": {
+                "value": 373000,
+                "withoutBlocked": null
+              },
+              "shows": 3723,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil",
+              "format": "2D",
+              "averageTicketPrice": 180
+            },
+            {
+              "label": "Telugu 2D",
+              "gross": {
+                "value": 0.242,
+                "withoutBlocked": 0.2162
+              },
+              "tickets": {
+                "value": 15910,
+                "withoutBlocked": null
+              },
+              "shows": 136,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "telugu",
+              "format": "2D",
+              "averageTicketPrice": 147
+            },
+            {
+              "label": "Tamil EPIQ",
+              "gross": {
+                "value": 0.033,
+                "withoutBlocked": 0.0301
+              },
+              "tickets": {
+                "value": 1184,
+                "withoutBlocked": null
+              },
+              "shows": 9,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil",
+              "format": "EPIQ",
+              "averageTicketPrice": 296
+            },
+            {
+              "label": "Hindi 2D",
+              "gross": {
+                "value": 0.009349,
+                "withoutBlocked": 0.001972
+              },
+              "tickets": {
+                "value": 383,
+                "withoutBlocked": null
+              },
+              "shows": 85,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "hindi",
+              "format": "2D",
+              "averageTicketPrice": 228
+            },
+            {
+              "label": "Tamil ATMOS",
+              "gross": {
+                "value": 0.001689,
+                "withoutBlocked": 0
+              },
+              "tickets": {
+                "value": 106,
+                "withoutBlocked": null
+              },
+              "shows": 1,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil",
+              "format": "ATMOS",
+              "averageTicketPrice": 159
+            }
+          ],
+          "languageTotals": [
+            {
+              "label": "Tamil",
+              "language": "tamil",
+              "gross": {
+                "value": 7.1,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 3733,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null
+            },
+            {
+              "label": "Telugu",
+              "language": "telugu",
+              "gross": {
+                "value": 0.242,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 136,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null
+            }
+          ],
+          "showTimes": [
+            {
+              "label": "Morning before 12:00 PM",
+              "gross": {
+                "value": 2.36,
+                "withoutBlocked": 1.96
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 896,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 13
+            },
+            {
+              "label": "Afternoon 12:00 PM–3:59 PM",
+              "gross": {
+                "value": 1.5,
+                "withoutBlocked": 1.28
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1039,
+              "occupancy": {
+                "value": 23,
+                "withoutBlocked": null
+              },
+              "soldOut": 3
+            },
+            {
+              "label": "Evening 4:00 PM–6:59 PM",
+              "gross": {
+                "value": 0.9309,
+                "withoutBlocked": 0.8247
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 692,
+              "occupancy": {
+                "value": 22,
+                "withoutBlocked": null
+              },
+              "soldOut": 3
+            },
+            {
+              "label": "Night 7:00 PM onward",
+              "gross": {
+                "value": 2.56,
+                "withoutBlocked": 2.32
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1327,
+              "occupancy": {
+                "value": 33,
+                "withoutBlocked": null
+              },
+              "soldOut": 8
+            }
+          ],
+          "fillBands": [
+            {
+              "label": "Sold out",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 27,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 1
+            },
+            {
+              "label": "Almost full",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 178,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 5
+            },
+            {
+              "label": "Filling fast",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 663,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 17
+            },
+            {
+              "label": "Available",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 3086,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 78
+            }
+          ],
+          "dates": [
+            {
+              "label": "Day 1",
+              "gross": {
+                "value": 7.35,
+                "withoutBlocked": 6.39
+              },
+              "tickets": {
+                "value": 390000,
+                "withoutBlocked": 340000
+              },
+              "shows": 3954,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "showDate": "2026-10-15",
+              "releaseDay": 1,
+              "status": "Open",
+              "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_First_Day_Advance_Booking_Report"
+            },
+            {
+              "label": "Day 2",
+              "gross": {
+                "value": 2.18,
+                "withoutBlocked": 1.81
+              },
+              "tickets": {
+                "value": 126000,
+                "withoutBlocked": 105000
+              },
+              "shows": 1804,
+              "occupancy": {
+                "value": 18,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "showDate": "2026-10-16",
+              "releaseDay": 2,
+              "status": "Open",
+              "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Second_Day_Advance_Booking_Report"
+            }
+          ],
+          "missingSections": []
+        },
+        {
+          "sourceUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Second_Day_Advance_Booking_Report",
+          "importedAt": "2026-10-11T16:11:10.216Z",
+          "updatedAt": "2026-10-11T14:50:00.000Z",
+          "dataAsOf": "2026-10-11T13:50:00.000Z",
+          "period": "day",
+          "periodLabel": "Day 2",
+          "showDate": "2026-10-16",
+          "summary": {
+            "label": "Day 2",
+            "gross": {
+              "value": 2.18,
+              "withoutBlocked": 1.81
+            },
+            "tickets": {
+              "value": 126000,
+              "withoutBlocked": 105000
+            },
+            "shows": 1804,
+            "occupancy": {
+              "value": 18,
+              "withoutBlocked": 15
+            },
+            "soldOut": 0,
+            "showDate": "2026-10-16",
+            "releaseDay": 2,
+            "status": "Open",
+            "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Second_Day_Advance_Booking_Report",
+            "cinemas": 333,
+            "cities": 116
+          },
+          "states": [
+            {
+              "label": "Tamil Nadu",
+              "gross": {
+                "value": 2.04,
+                "withoutBlocked": 1.71
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1311,
+              "occupancy": {
+                "value": 22,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Kerala",
+              "gross": {
+                "value": 0.1016,
+                "withoutBlocked": 0.0688
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 441,
+              "occupancy": {
+                "value": 4,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Telangana",
+              "gross": {
+                "value": 0.0214,
+                "withoutBlocked": 0.0181
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 13,
+              "occupancy": {
+                "value": 21,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Others (4 states)",
+              "gross": {
+                "value": 0.0115,
+                "withoutBlocked": 0.004084
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 39,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null
+            }
+          ],
+          "cities": [
+            {
+              "label": "Chennai Tamil Nadu",
+              "gross": {
+                "value": 1.19,
+                "withoutBlocked": 1.05
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 472,
+              "occupancy": {
+                "value": 37,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Coimbatore Tamil Nadu",
+              "gross": {
+                "value": 0.1038,
+                "withoutBlocked": 0.0887
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 70,
+              "occupancy": {
+                "value": 17,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Trichy Tamil Nadu",
+              "gross": {
+                "value": 0.0983,
+                "withoutBlocked": 0.0824
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 52,
+              "occupancy": {
+                "value": 20,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Madurai Tamil Nadu",
+              "gross": {
+                "value": 0.0671,
+                "withoutBlocked": 0.0383
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 70,
+              "occupancy": {
+                "value": 13,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Vellore Tamil Nadu",
+              "gross": {
+                "value": 0.0602,
+                "withoutBlocked": 0.048
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 52,
+              "occupancy": {
+                "value": 19,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Pondicherry Tamil Nadu",
+              "gross": {
+                "value": 0.0481,
+                "withoutBlocked": 0.0431
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 21,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Tirunelveli Tamil Nadu",
+              "gross": {
+                "value": 0.0387,
+                "withoutBlocked": 0.0297
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 38,
+              "occupancy": {
+                "value": 13,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Komarapalayam Tamil Nadu",
+              "gross": {
+                "value": 0.036,
+                "withoutBlocked": 0.0336
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 12,
+              "occupancy": {
+                "value": 26,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Salem Tamil Nadu",
+              "gross": {
+                "value": 0.0327,
+                "withoutBlocked": 0.0287
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 18,
+              "occupancy": {
+                "value": 26,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Trivandrum Kerala",
+              "gross": {
+                "value": 0.0272,
+                "withoutBlocked": 0.0185
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 94,
+              "occupancy": {
+                "value": 5,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "all"
+            },
+            {
+              "label": "Others (106 cities)",
+              "gross": {
+                "value": 0.4715,
+                "withoutBlocked": 0.3489
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 905,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "all"
+            },
+            {
+              "label": "Chennai Tamil Nadu",
+              "gross": {
+                "value": 1.19,
+                "withoutBlocked": 1.05
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 472,
+              "occupancy": {
+                "value": 37,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Coimbatore Tamil Nadu",
+              "gross": {
+                "value": 0.1038,
+                "withoutBlocked": 0.0887
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 70,
+              "occupancy": {
+                "value": 17,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Trichy Tamil Nadu",
+              "gross": {
+                "value": 0.0983,
+                "withoutBlocked": 0.0824
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 52,
+              "occupancy": {
+                "value": 20,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Madurai Tamil Nadu",
+              "gross": {
+                "value": 0.0671,
+                "withoutBlocked": 0.0383
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 70,
+              "occupancy": {
+                "value": 13,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Vellore Tamil Nadu",
+              "gross": {
+                "value": 0.0602,
+                "withoutBlocked": 0.048
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 52,
+              "occupancy": {
+                "value": 19,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Pondicherry Tamil Nadu",
+              "gross": {
+                "value": 0.0481,
+                "withoutBlocked": 0.0431
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 21,
+              "occupancy": {
+                "value": 34,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Tirunelveli Tamil Nadu",
+              "gross": {
+                "value": 0.0387,
+                "withoutBlocked": 0.0297
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 38,
+              "occupancy": {
+                "value": 13,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Komarapalayam Tamil Nadu",
+              "gross": {
+                "value": 0.036,
+                "withoutBlocked": 0.0336
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 12,
+              "occupancy": {
+                "value": 26,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Salem Tamil Nadu",
+              "gross": {
+                "value": 0.0327,
+                "withoutBlocked": 0.0287
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 18,
+              "occupancy": {
+                "value": 26,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Trivandrum Kerala",
+              "gross": {
+                "value": 0.0272,
+                "withoutBlocked": 0.0185
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 94,
+              "occupancy": {
+                "value": 5,
+                "withoutBlocked": null
+              },
+              "soldOut": 0,
+              "language": "tamil"
+            },
+            {
+              "label": "Others (15 cities)",
+              "gross": {
+                "value": 0.2757,
+                "withoutBlocked": 0.2243
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 288,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil"
+            }
+          ],
+          "formats": [
+            {
+              "label": "Tamil 2D",
+              "gross": {
+                "value": 2.15,
+                "withoutBlocked": 1.79
+              },
+              "tickets": {
+                "value": 125000,
+                "withoutBlocked": null
+              },
+              "shows": 1757,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil",
+              "format": "2D",
+              "averageTicketPrice": 175
+            },
+            {
+              "label": "Telugu 2D",
+              "gross": {
+                "value": 0.0214,
+                "withoutBlocked": 0.0181
+              },
+              "tickets": {
+                "value": 1220,
+                "withoutBlocked": null
+              },
+              "shows": 13,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "telugu",
+              "format": "2D",
+              "averageTicketPrice": 187
+            },
+            {
+              "label": "Hindi 2D",
+              "gross": {
+                "value": 0.006841,
+                "withoutBlocked": 0
+              },
+              "tickets": {
+                "value": 252,
+                "withoutBlocked": null
+              },
+              "shows": 30,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "hindi",
+              "format": "2D",
+              "averageTicketPrice": 199
+            },
+            {
+              "label": "Tamil EPIQ",
+              "gross": {
+                "value": 0.00278,
+                "withoutBlocked": 0.00182
+              },
+              "tickets": {
+                "value": 139,
+                "withoutBlocked": null
+              },
+              "shows": 4,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "language": "tamil",
+              "format": "EPIQ",
+              "averageTicketPrice": 200
+            }
+          ],
+          "languageTotals": [
+            {
+              "label": "Tamil",
+              "language": "tamil",
+              "gross": {
+                "value": 2.15,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1761,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null
+            }
+          ],
+          "showTimes": [
+            {
+              "label": "Morning before 12:00 PM",
+              "gross": {
+                "value": 0.4118,
+                "withoutBlocked": 0.3286
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 418,
+              "occupancy": {
+                "value": 14,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Afternoon 12:00 PM–3:59 PM",
+              "gross": {
+                "value": 0.5175,
+                "withoutBlocked": 0.4181
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 460,
+              "occupancy": {
+                "value": 16,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Evening 4:00 PM–6:59 PM",
+              "gross": {
+                "value": 0.3418,
+                "withoutBlocked": 0.2746
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 339,
+              "occupancy": {
+                "value": 15,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            },
+            {
+              "label": "Night 7:00 PM onward",
+              "gross": {
+                "value": 0.9072,
+                "withoutBlocked": 0.7839
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 587,
+              "occupancy": {
+                "value": 23,
+                "withoutBlocked": null
+              },
+              "soldOut": 0
+            }
+          ],
+          "fillBands": [
+            {
+              "label": "Sold out",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 0,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 0
+            },
+            {
+              "label": "Almost full",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 6,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 0
+            },
+            {
+              "label": "Filling fast",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 161,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 9
+            },
+            {
+              "label": "Available",
+              "gross": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "tickets": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "shows": 1637,
+              "occupancy": {
+                "value": null,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "sharePercent": 91
+            }
+          ],
+          "dates": [
+            {
+              "label": "Day 1",
+              "gross": {
+                "value": 7.35,
+                "withoutBlocked": 6.39
+              },
+              "tickets": {
+                "value": 390000,
+                "withoutBlocked": 340000
+              },
+              "shows": 3954,
+              "occupancy": {
+                "value": 29,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "showDate": "2026-10-15",
+              "releaseDay": 1,
+              "status": "Open",
+              "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_First_Day_Advance_Booking_Report"
+            },
+            {
+              "label": "Day 2",
+              "gross": {
+                "value": 2.18,
+                "withoutBlocked": 1.81
+              },
+              "tickets": {
+                "value": 126000,
+                "withoutBlocked": 105000
+              },
+              "shows": 1804,
+              "occupancy": {
+                "value": 18,
+                "withoutBlocked": null
+              },
+              "soldOut": null,
+              "showDate": "2026-10-16",
+              "releaseDay": 2,
+              "status": "Open",
+              "reportUrl": "https://www.sacnilk.com/quicknews/Jailer_2_2025_Second_Day_Advance_Booking_Report"
+            }
+          ],
+          "missingSections": []
+        }
+      ],
+      "advanceReportUnavailable": false,
+      "advanceDayReportsUnavailable": false
+    }
+  ]
+}

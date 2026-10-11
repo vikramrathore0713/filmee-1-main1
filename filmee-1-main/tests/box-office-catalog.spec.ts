@@ -26,3 +26,18 @@ it('orders released films newest first, then forthcoming and unknown dates',()=>
  const base=snapshot.catalogs.Hindi.movies[0];const film=(title:string,date:string|null)=>({...base,source:{...base.source,verifiedTitle:title,releaseDate:date}});
  const input=[film('January','2026-01-01'),film('Undated',null),film('Future','2026-12-01'),film('New','2026-10-08'),film('September','2026-09-01')];const sorted=sortBoxOfficeMovies(input as any,'2026-10-08');expect(sorted.map(m=>m.source.verifiedTitle)).toEqual(['New','September','January','Future','Undated']);expect(input[0].source.verifiedTitle).toBe('January');
 });
+
+it('keeps active advance trackers on the first page while preserving released-film order',()=>{
+ const base=snapshot.catalogs.Hindi.movies[0];
+ const film=(title:string,date:string)=>({...base,source:{...base.source,verifiedTitle:title,filmeeTitle:title,releaseDate:date}});
+ const released=Array.from({length:40},(_,index)=>film(`Released ${index}`,'2026-09-01'));
+ released.unshift(film('Latest release','2026-10-09'));
+ const earlier={...film('Jailer 2','2026-10-15'),source:{...film('Jailer 2','2026-10-15').source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};
+ const later={...film('Later advance','2026-10-22'),source:{...film('Later advance','2026-10-22').source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Later_2026_Advance-Booking-Live'}};
+ const before=sortBoxOfficeMovies(released as any,'2026-10-11');
+ const sorted=sortBoxOfficeMovies([...released,later,earlier] as any,'2026-10-11');
+ expect(sorted.slice(0,3).map(movie=>movie.source.verifiedTitle)).toEqual(['Jailer 2','Later advance','Latest release']);
+ expect(sorted.filter(movie=>!movie.source.advanceBookingUrl)).toEqual(before);
+ expect(sortBoxOfficeMovies([earlier,later,...released] as any,'2026-10-16').slice(0,2).map(movie=>movie.source.verifiedTitle)).toEqual(['Later advance','Jailer 2']);
+ expect(released[0].source.verifiedTitle).toBe('Latest release');
+});
