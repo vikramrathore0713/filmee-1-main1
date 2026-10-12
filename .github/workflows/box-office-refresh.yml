@@ -6,7 +6,7 @@ on:
     - cron: '17 * * * *'
   workflow_dispatch:
   push:
-    branches: [preview/box-office-detail-design, preview/box-office-catalog-design]
+    branches: [preview/box-office-detail-design, preview/box-office-catalog-design, preview/jailer-advance-refresh]
     paths:
       - '.github/workflows/box-office-refresh.yml'
       - 'filmee-1-main/server/box-office/**'
@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Wait for the matching preview deployment
         id: deployment
-        if: startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark'
+        if: (startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark') || github.ref == 'refs/heads/preview/jailer-advance-refresh'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -48,7 +48,7 @@ jobs:
       - name: Request short-lived identity and refresh six language catalogues
         env:
           # Preview remains isolated from publication on main.
-          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/jailer-advance-refresh' && 'https://filmee-1-main1-git-preview-jailer-advance-refresh-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -76,7 +76,7 @@ jobs:
       - name: Verify public advance reports after every import
         if: always() && (github.ref == 'refs/heads/main' || steps.deployment.outcome == 'success')
         env:
-          READ_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+          READ_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/jailer-advance-refresh' && 'https://filmee-1-main1-git-preview-jailer-advance-refresh-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
           COMMIT: ${{ github.sha }}
         shell: bash
         run: |

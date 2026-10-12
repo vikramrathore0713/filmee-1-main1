@@ -7,6 +7,14 @@ import {compactReport,newestReport} from '../server/box-office/advance-report.js
 import {readSourceFallback} from '../server/box-office/source-fallback.js';
 export const config={maxDuration:60};
 let readRetryAt=0;
+const ADVANCE_REFRESH_AGE=90*60_000;
+function overdueAdvance(movie){
+ if(!movie?.source.advanceBookingUrl)return false;
+ const checked=Date.parse(movie.advanceReport?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || '');
+ return !Number.isFinite(checked) || Date.now()-checked>=ADVANCE_REFRESH_AGE;
+}
+function delayedAdvance(movie){return !!movie?.source.advanceBookingUrl && (overdueAdvance(movie) || movie.stale || movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable);}
+function markOverdue(movie){return overdueAdvance(movie) ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;}
 function sourceObservation(stored,live){
  if(!live || live.stale || !live.advanceReport || newestReport(live.advanceReport,stored.advanceReport)!==live.advanceReport)return stored;
  return {...stored,advanceReport:live.advanceReport,advanceDayReports:live.advanceDayReports,
@@ -41,12 +49,11 @@ export default async function handler(req,res) {
   try{
    if(readRetryAt>Date.now() || stale || !db && process.env.VERCEL==='1')throw new Error('Stored reads unavailable');
    data=query.movie ? await readMovie(db,String(query.movie),language) : await readCatalog(db,language);
-   const delayed=movie=>movie.source.advanceBookingUrl && (movie.stale || movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable);
-   // After storage recovers, a failed import can still be in its retry cooldown.
-   if(query.movie && data && delayed(data))data=sourceObservation(data,await readSourceFallback(language,String(query.movie)));
-   else if(!query.movie && data?.movies.some(movie=>delayed(movie) || data.lastFailure && movie.source.advanceBookingUrl)){
+   // A healthy stored read does not establish freshness when a scheduled job is late.
+   if(query.movie && data && delayedAdvance(data))data=sourceObservation(markOverdue(data),await readSourceFallback(language,String(query.movie)));
+   else if(!query.movie && data?.movies.some(movie=>delayedAdvance(movie) || data.lastFailure && movie.source.advanceBookingUrl)){
     const live=await readSourceFallback(language);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
-    data={...data,movies:data.movies.map(movie=>movie.source.advanceBookingUrl ? sourceObservation(movie,updates.get(movie.source.id)) : movie)};
+    data={...data,movies:data.movies.map(movie=>movie.source.advanceBookingUrl ? sourceObservation(markOverdue(movie),updates.get(movie.source.id)) : movie)};
    }
   }catch(error){
    console.warn('Box office stored read unavailable:',error.code || 'unavailable');

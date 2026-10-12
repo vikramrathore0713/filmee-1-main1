@@ -15,7 +15,7 @@ function latest(){
  return {...structuredClone(seed),source:{...seed.source,lastSuccessfulFetch:report.importedAt,lastDetailSuccessfulFetch:report.importedAt,sourceUpdatedAt:report.updatedAt},lastCheckedAt:report.importedAt,records:reportRecords(report,seed.source),advanceReport:report,advanceDayReports:days,advanceUnavailable:false,advanceReportUnavailable:false,advanceDayReportsUnavailable:false};
 }
 const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};res.status.mockReturnValue(res);return res;};
-beforeEach(()=>{vi.resetModules();mocks.database.mockReset();mocks.fetchUpcoming.mockReset();});
+beforeEach(()=>{vi.resetModules();mocks.database.mockReset();mocks.fetchUpcoming.mockReset();vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T01:45:00Z'));});
 afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();});
 
 describe('advance reports during a stored-read outage',()=>{
@@ -71,7 +71,7 @@ describe('advance reports during a stored-read outage',()=>{
   const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);
   expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({storage:'firestore',stale:false,refreshStatus:'hourly'});expect(mocks.fetchUpcoming).not.toHaveBeenCalled();
   const {validClaims}=await import('../server/box-office/github-auth.js');const now=1000;const ref='refs/heads/preview/box-office-catalog-design';const claims={iss:'https://token.actions.githubusercontent.com',aud:'filmee-box-office',repository:'vikramrathore0713/filmee-1-main1',ref,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${ref}`,event_name:'push',iat:now,nbf:now,exp:now+300};
-  expect(validClaims(claims,now)).toBe(true);expect(validClaims({...claims,ref:'refs/heads/preview/unapproved'},now)).toBe(false);expect(validClaims({...claims,workflow_ref:'other'},now)).toBe(false);
+  expect(validClaims(claims,now)).toBe(true);const preview='refs/heads/preview/jailer-advance-refresh';expect(validClaims({...claims,ref:preview,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${preview}`},now)).toBe(true);expect(validClaims({...claims,ref:'refs/heads/preview/unapproved'},now)).toBe(false);expect(validClaims({...claims,workflow_ref:'other'},now)).toBe(false);
  });
  it('refreshes delayed advances after storage recovers without replacing released collection rows',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');
@@ -82,5 +82,33 @@ describe('advance reports during a stored-read outage',()=>{
   const movies=res.json.mock.calls[0][0].movies;
   expect(movies[0]).toMatchObject({storage:'live-source',stale:false});expect(movies[0].advanceReport.summary.gross.value).toBe(16.38);
   expect(movies[1].records).toEqual(released.records);expect(movies[1]).toMatchObject({storage:'firestore',stale:true});
+ });
+ it('checks the live source once an hourly stored advance has aged ninety minutes, preserving released collections',async()=>{
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');
+  vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T03:11:00Z'));
+  const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T03:11:00Z';fresh.source.lastSuccessfulFetch=fresh.advanceReport.importedAt;fresh.source.lastDetailSuccessfulFetch=fresh.advanceReport.importedAt;fresh.lastCheckedAt=fresh.advanceReport.importedAt;
+  const released={source:{...seed.source,id:'released',advanceBookingUrl:undefined,advanceOnly:false},records:[{id:'world',metric:'worldwide_gross',amount:500}]};
+  const catalog={language:'Tamil',movies:[old,released],lastCheckedAt:'2026-10-12T01:40:00Z',lastSuccessfulFetch:'2026-10-12T01:40:00Z',lastScheduledImportAt:'2026-10-12T01:40:00Z'};
+  mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});mocks.fetchUpcoming.mockResolvedValue({movies:[fresh]});const {default:handler}=await import('../api/box-office.js');
+  const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);
+  const movies=res.json.mock.calls[0][0].movies;
+  expect(mocks.fetchUpcoming).toHaveBeenCalledOnce();expect(movies[0]).toMatchObject({storage:'live-source',stale:false,advanceReportUnavailable:false});
+  expect(movies[0].advanceReport.importedAt).toBe('2026-10-12T03:11:00Z');expect(movies[0].advanceReport.dataAsOf).toBe(old.advanceReport.dataAsOf);
+  expect(movies[1]).toMatchObject({storage:'firestore',stale:false,records:released.records});
+ });
+ it('refreshes an overdue full detail through the same bounded source cache',async()=>{
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T03:11:00Z'));
+  const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T03:11:00Z';fresh.lastCheckedAt=fresh.advanceReport.importedAt;
+  const catalog={language:'Tamil',movies:[old],lastCheckedAt:old.lastCheckedAt,lastScheduledImportAt:old.lastCheckedAt};
+  mocks.database.mockReturnValue({doc:(path:string)=>({get:async()=>({data:()=>path.startsWith('box_office_catalog/') ? catalog : path.startsWith('box_office_advance_reports/') ? {advanceReport:old.advanceReport,advanceDayReports:old.advanceDayReports} : old})})});mocks.fetchUpcoming.mockResolvedValue({movies:[fresh]});const {default:handler}=await import('../api/box-office.js');
+  const res=response();await handler({method:'GET',query:{language:'Tamil',movie:seed.source.id}},res);
+  expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({storage:'live-source',stale:false,advanceReportUnavailable:false});expect(res.json.mock.calls[0][0].movies[0].advanceDayReports).toHaveLength(3);
+ });
+ it('marks overdue stored figures delayed when a source failure cannot refresh them',async()=>{
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T03:11:00Z'));
+  const old=latest();const catalog={language:'Tamil',movies:[old],lastCheckedAt:old.lastCheckedAt,lastScheduledImportAt:old.lastCheckedAt};
+  mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});mocks.fetchUpcoming.mockRejectedValue(new Error('Source unavailable'));const {default:handler}=await import('../api/box-office.js');
+  const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);const movie=res.json.mock.calls[0][0].movies[0];
+  expect(movie).toMatchObject({storage:'firestore',stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true});expect(movie.advanceReport).toEqual(compactReport(old.advanceReport));
  });
 });

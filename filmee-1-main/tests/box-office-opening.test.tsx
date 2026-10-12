@@ -84,4 +84,20 @@ describe('Box Office opening and foreground recovery', () => {
         expect(mocks.fetch).toHaveBeenCalledTimes(1); expect(result.current.movies?.[0].source.id).toBe('saved');
         mocks.visible = false; rerender(); expect(mocks.fetch.mock.calls[0][0].aborted).toBe(true);
     });
+
+    it('rechecks visible advance reports every five minutes, pauses in the background and stops on unmount', async () => {
+        vi.useFakeTimers();const advance={...film('advance'),source:{...film('advance').source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};
+        mocks.fetch.mockResolvedValue([advance]);const {result,unmount}=renderHook(()=>useBoxOffice('Tamil'));
+        await act(async()=>{});expect(result.current.movies).toEqual([advance]);
+        await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        const hidden=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+        await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        hidden.mockReturnValue('visible');await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(3);
+        unmount();await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not poll a catalogue that contains only released-film collections', async () => {
+        vi.useFakeTimers();mocks.fetch.mockResolvedValue([film('released')]);const {unmount}=renderHook(()=>useBoxOffice('Hindi'));
+        await act(async()=>{});await act(async()=>vi.advanceTimersByTime(15*60_000));expect(mocks.fetch).toHaveBeenCalledOnce();unmount();
+    });
 });
