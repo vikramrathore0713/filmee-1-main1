@@ -72,3 +72,21 @@ jobs:
             wait "$pid" || failed=1
           done
           exit "$failed"
+      - name: Verify saved advance reports through the preview API
+        if: github.ref == 'refs/heads/preview/box-office-detail-design'
+        env:
+          READ_URL: https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          catalog=$(curl --fail --silent --show-error --max-time 20 "${READ_URL}?language=Tamil&verify=${COMMIT}")
+          ids=$(jq -r '[.movies[] | select(.source.advanceBookingUrl and .advanceReport)] | .[:12][] | .source.id' <<< "$catalog")
+          for id in $ids; do
+            detail=$(curl --fail --silent --show-error --max-time 20 --get "$READ_URL" \
+              --data-urlencode 'language=Tamil' --data-urlencode "movie=${id}" --data-urlencode "verify=${COMMIT}")
+            jq -e '.movies | length == 1' <<< "$detail" >/dev/null
+            jq -e '.movies[0] | .advanceReport.dates | length > 0' <<< "$detail" >/dev/null
+            jq -e '.movies[0] | (.advanceReportUnavailable == false and .advanceDayReportsUnavailable == false)' <<< "$detail" >/dev/null
+            jq -c '.movies[0] | {id:.source.id, title:.source.verifiedTitle, gross:.advanceReport.summary.gross, languages:.advanceReport.languageTotals, dataAsOf:.advanceReport.dataAsOf, importedAt:.advanceReport.importedAt, days:[.advanceDayReports[] | {date:.showDate,gross:.summary.gross,dataAsOf:.dataAsOf}], delayed:.advanceReportUnavailable}' <<< "$detail"
+          done

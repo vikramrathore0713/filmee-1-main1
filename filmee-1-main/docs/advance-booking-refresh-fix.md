@@ -37,6 +37,8 @@ allowlist names the exact preview branch and workflow; push imports are accepted
 only for that branch. It calls the detail-design preview endpoint, not the old
 spark preview. Main's hourly schedule and production endpoint remain as configured.
 The preview remains unmerged.
+After importing, the workflow reads the saved reports through the preview's public
+API and checks full tables and delayed flags, logging totals and source timestamps.
 
 Ingestion responses expose refreshed/delayed report counts, and the workflow fails
 when detailed refreshes are delayed instead of reporting catalogue-only success.
