@@ -1,7 +1,8 @@
 # BookMyShow interest on movie details
 
 Movie detail pages request this separate public-source section only for films
-with a confirmed release date within the next six calendar months. The section
+with a recorded release date within the next six calendar months, whose original
+language is Hindi, Tamil, Telugu, Kannada, Malayalam, English or Punjabi. The section
 sits immediately below Movie details. TV, already released, undated and more
 distant releases do not request it.
 
@@ -31,14 +32,16 @@ private API or account cookies are used.
 
 Source failures back off until the next 07:00 IST boundary and retain a previous
 verified observation for at most two days, labelled Last checked. Empty or blocked
-lookups render no BMS card. The first daily source failure stops the background
-scan before it requests metadata for every film. No source count is shown as zero when
+lookups render no BMS card. Discovery stops if no usable catalogue is available;
+partial coverage is reported explicitly by the scheduled job. No source count is shown as zero when
 unavailable. Released films stop showing counts even if their cache is fresh.
 Movie metadata and FILMEE's own interest mutation and ticket run independently.
 
-Public pages can change, omit films or reject server requests. When a direct
-read returns 403 or 429, the importer requests fresh HTML through Firecrawl’s
-basic extraction route. Requests use `maxAge: 0` and `proxy: basic`, and accept
+Public pages can change, omit films or reject server requests. Catalogue pages
+always use fresh rendered HTML through Firecrawl's basic extraction route:
+a direct HTTP 200 can contain only an initial grid or an empty SSR shell. Movie
+detail reads use extraction when direct requests return 403 or 429.
+Requests use `maxAge: 0` and `proxy: basic`, and accept
 only a successful outer response, source page status 200, the exact requested
 BMS source URL, the basic route and bounded HTML. A final canonical movie slug is
 accepted only when the city and event ID remain unchanged. Catalogue redirects,
@@ -50,8 +53,11 @@ Catalogue extraction scrolls eight times using ordinary browser actions to load
 later releases beyond the initial 16 cards. Parsing retains all discovered events
 up to a defensive 1,000-event bound and fails explicitly above it. It does not
 silently truncate at the old 150-card limit. All film counts still require a
-verified release within six months. No India-release-record or language filter
-excludes English, Hindi, Tamil, Telugu, Malayalam or other BMS-listed films.
+verified release within six months. Discovery queries and returned metadata both
+enforce the seven requested original languages. Other or missing language codes
+are excluded. Displayed language labels also use that seven-language list.
+An India theatrical-date discovery record is not required, since these are often
+missing; the film's BMS date must still match a primary or India date in TMDB details.
 TLS verification is enabled explicitly on the extraction request.
 
 The provider currently supports initial requests without an API key. Optional
@@ -74,11 +80,15 @@ unlisted films (`source_movie_not_listed`) and failed source verification
 only these controlled codes; upstream error messages and API-key URLs are never
 returned or logged. They do not appear in the movie page UI.
 
-Discovery version 2 corrects the source URL slug fallback and checks bookable
-lists as well as upcoming lists. Old empty or failed cache entries are retried
-once after migration to version 5, which adds the working extraction route and
-same-event canonical slug handling;
-five-day records and earlier refused-source backoff cannot postpone that migration.
+Discovery version 7 persists each regional catalogue separately. The authenticated
+daily job warms those sources in batches before scanning movie metadata, so each
+rendered request fits its own serverless time limit. A failed source can retry in
+the authenticated job; public reads retain daily backoff. Successful current-day
+sources remain cached. Persistent reads observe saved background updates across
+server instances. Old clipped aggregate catalogues cannot become successful
+rendered discovery after migration. The job records source URLs, listing counts
+and controlled failures, and flags partial refreshes rather than claiming complete
+coverage. Cached movie failures can recover during the authenticated refresh.
 
 Checks:
 
@@ -102,9 +112,10 @@ working scraping unless public pages and verified counts actually load.
 Live verification on 12 October 2026: fresh basic extraction returned source HTTP
 200 for BMS detail and upcoming catalogue pages. The complete service verified
 Jailer 2 at `223K+` for the Tamil/Telugu event and `146K+` for its separate Hindi
-event against live TMDB metadata, with no lookup failures. These are source
-observations, not production constants. Direct HTTP and ordinary Chromium
-remain Cloudflare-blocked; the working route is the extracted public source.
+event against live TMDB metadata. Rendered catalogue discovery also verified
+Dune: Part Three at `50.1K+` for its English/Hindi event. These are source observations,
+not production constants. Direct requests can return Cloudflare blocks or
+incomplete catalogue HTML; fresh rendered extraction supplies the usable source.
 
 Visible pages revalidate at the 7am boundary, periodically read the saved result
 while a background job finishes, and remove counts at India midnight on release

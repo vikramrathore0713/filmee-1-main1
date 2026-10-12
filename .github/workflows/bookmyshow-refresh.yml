@@ -79,12 +79,42 @@ jobs:
           refreshed=0
           delayed=0
           declare -A seen
-          while (( page <= total )); do
-            # Tokens are short-lived; request one for each discovery page.
+          renew_identity() {
             identity=$(curl --fail --silent --show-error --max-time 15 \
               -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-bookmyshow" | jq -r '.value')
             echo "::add-mask::$identity"
+          }
+          warm_source() {
+            local source_index=$1 source_result
+            for attempt in 1 2; do
+              renew_identity
+              if source_result=$(curl --fail-with-body --silent --show-error --max-time 65 \
+                -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?source=${source_index}"); then
+                if jq -e '.status == "available" and .count > 0' <<< "$source_result" >/dev/null; then
+                  jq -c . <<< "$source_result"
+                  return 0
+                fi
+              fi
+              echo "$source_result"
+            done
+            echo "Regional source ${source_index} remains delayed; the scan reports its coverage." >&2
+            return 1
+          }
+          # Separate invocations give each rendered catalogue its own time limit.
+          # Limit provider concurrency instead of launching all twelve together.
+          for start in 0 3 6 9; do
+            warm_pids=()
+            for offset in 0 1 2; do
+              warm_source "$((start + offset))" &
+              warm_pids+=("$!")
+            done
+            for warm_pid in "${warm_pids[@]}"; do
+              if ! wait "$warm_pid"; then :; fi
+            done
+          done
+          while (( page <= total )); do
+            renew_identity
             if ! result=$(curl --fail-with-body --silent --show-error --max-time 65 \
               -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?page=${page}"); then
               echo "$result"
@@ -93,11 +123,17 @@ jobs:
             fi
             total=$(jq -r '.totalPages' <<< "$result")
             jq -e '.totalPages >= 0 and .totalPages <= 500 and (.movies | type == "array")' <<< "$result" >/dev/null
+            if (( page == 1 )); then
+              jq -c '{totalPages,catalogueSize,sources,window}' <<< "$result"
+              source_delayed=$(jq '[.sources[] | select(.reason)] | length' <<< "$result")
+              delayed=$((delayed + source_delayed))
+            fi
             for id in $(jq -r '.movies[]' <<< "$result"); do
               if [[ ${seen[$id]+present} ]]; then continue; fi
               seen[$id]=1
+              renew_identity
               if ! observation=$(curl --fail --silent --show-error --max-time 65 \
-                "${BASE_URL}/api/bookmyshow-interests?movie=${id}&daily=${COMMIT}-${page}"); then
+                -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?movie=${id}"); then
                 delayed=$((delayed + 1))
                 continue
               fi

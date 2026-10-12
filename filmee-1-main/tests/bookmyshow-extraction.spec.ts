@@ -36,10 +36,16 @@ describe('fresh basic source extraction',()=>{
         const fetcher=vi.fn(async()=>result({metadata:{...metadata,sourceURL:url,url}}));
         await extractPublicPage(url,undefined,fetcher);
         const request=JSON.parse(fetcher.mock.calls[0][1].body);
-        expect(request.timeout).toBe(35000);expect(request.actions).toHaveLength(16);
+        expect(request.timeout).toBe(50000);expect(request.actions).toHaveLength(16);
         expect(request.actions.filter((action:any)=>action.type==='scroll')).toEqual(Array(8).fill({type:'scroll',direction:'down'}));
         const detail=vi.fn(async()=>result());await extractPublicPage(sourceUrl,undefined,detail);
         expect(JSON.parse(detail.mock.calls[0][1].body).actions).toBeUndefined();
+    });
+    it('renders catalogues immediately rather than accept a successful empty SSR shell',async()=>{
+        const url='https://in.bookmyshow.com/explore/upcoming-movies-bengaluru';
+        const fetcher=vi.fn(async(input:string)=>input===url?new Response('<h1>Upcoming movies</h1>',{headers:{'Content-Type':'text/html'}}):result({metadata:{...metadata,sourceURL:url,url}}));
+        expect(await fetchPublicPage(url,undefined,fetcher)).toBe(html);
+        expect(fetcher).toHaveBeenCalledOnce();expect(fetcher.mock.calls[0][0]).toBe('https://api.firecrawl.dev/v2/scrape');
     });
     it('rejects API errors and absent or oversized HTML without inventing zero counts',async()=>{
         await expect(extractPublicPage(sourceUrl,undefined,async()=>new Response('{}',{status:429}))).rejects.toThrow('extractor_http_429');

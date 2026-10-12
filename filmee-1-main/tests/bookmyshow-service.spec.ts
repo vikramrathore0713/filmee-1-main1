@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInterestService } from '../server/bookmyshow/service.js';
 import handler from '../api/bookmyshow-interests.js';
-import { sourceUrl, movie, html } from './helpers/bookmyshow';
+import { sourceUrl, movie, html, renderedCatalogueFetch } from './helpers/bookmyshow';
 const now = new Date('2026-10-01T12:00:00Z');
 const ONE_DAY = 86_400_000;
 
@@ -10,7 +10,7 @@ const catalogue = `<a href="${sourceUrl}"><img alt="Jailer 2">186K+ Likes</a>`;
 function setup() {
     let time = +now;
     let fail = false;
-    const fetcher = vi.fn(async (url: URL | string) => String(url).startsWith('https://api.themoviedb.org') ? new Response(JSON.stringify(movie)) : fail ? page('Denied', 403) : page(String(url).includes('/explore/') ? catalogue : html));
+    const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).startsWith('https://api.themoviedb.org') ? new Response(JSON.stringify(movie)) : fail ? page('Denied', 403) : page(String(url).includes('/explore/') ? catalogue : html)));
     const service = createInterestService({ fetcher, clock: () => new Date(time) });
     return { fetcher, service, advance: (ms: number) => { time += ms; }, fail: () => { fail = true; } };
 }
@@ -26,7 +26,7 @@ describe('cached public interest lookup', () => {
         expect(result.listings[0].publishedCount).toBe('206K+');
         expect(fetcher).toHaveBeenCalledTimes(14); // metadata + two lists in six cities + one unique event
         const allUrls = fetcher.mock.calls.map(call => String(call[0]));
-        expect(allUrls.every(url => /^https:\/\/(api.themoviedb.org|in.bookmyshow.com)\//.test(url))).toBe(true);
+        expect(allUrls.every(url => /^https:\/\/(api.themoviedb.org|in.bookmyshow.com|api.firecrawl.dev)\//.test(url))).toBe(true);
     });
     it('deduplicates rapid simultaneous requests and serves fresh data from cache', async () => {
         const { service, fetcher } = setup();
@@ -36,16 +36,25 @@ describe('cached public interest lookup', () => {
         expect(fetcher).toHaveBeenCalledTimes(14);
     });
     it('finds a future release after bookings move it into the bookable catalogue', async () => {
-        const fetcher = vi.fn(async (url: URL | string) => {
+        const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => {
             const address = String(url);
             if (address.includes('themoviedb.org')) return new Response(JSON.stringify(movie));
             if (address.includes('/explore/upcoming-')) return page('<h1>Upcoming movies</h1>');
             if (address.includes('/explore/movies-')) return page(`<a href="${sourceUrl}"><img src="poster.jpg"></a>`);
             return page(html);
-        });
+        }));
         const result = await createInterestService({ fetcher, clock: () => now })('1234139');
         expect(result.status).toBe('available');
         expect(result.listings[0].publishedCount).toBe('206K+');
+    });
+    it('records every source failure instead of presenting partial catalogue coverage as complete',async()=>{
+        const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('upcoming-movies-mumbai')?page(catalogue):page('Denied',403)));
+        const service=createInterestService({fetcher,clock:()=>now});
+        const listings=await service.catalogue();
+        expect(listings).toHaveLength(1);expect(listings.sources).toHaveLength(12);
+        expect(listings.sources.filter((source:any)=>source.reason)).toHaveLength(11);
+        expect(listings.sources[0]).toMatchObject({count:1});
+        expect(listings.sources[1]).toMatchObject({count:0,reason:'extractor_http_403'});
     });
     it('migrates an old empty five-day cache once and follows the daily boundary', async () => {
         const saved = new Map<string, any>([
@@ -53,10 +62,10 @@ describe('cached public interest lookup', () => {
             ['bookmyshow_interest_cache/catalogue', { checkedAt: now.toISOString(), listings: [{ sourceUrl, eventId: 'ET00518674', title: 'mumbai' }] }],
         ]);
         const db = { doc: (path: string) => ({ get: async () => ({ data: () => saved.get(path) }), set: async (value: any) => { saved.set(path, value); } }) };
-        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
+        const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html)));
         const service = createInterestService({ db, fetcher, clock: () => now });
         expect((await service('1234139')).status).toBe('available');
-        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(5);
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(7);
         await service('1234139');
         expect(fetcher).toHaveBeenCalledTimes(14);
     });
@@ -65,6 +74,12 @@ describe('cached public interest lookup', () => {
         const fetcher = vi.fn();
         expect(await createInterestService({ fetcher })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_tmdb_missing' });
         expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('only requests counts for the seven requested original languages',async()=>{
+        for(const language of ['bn','fr','',undefined]){
+            const fetcher=vi.fn(async()=>new Response(JSON.stringify({...movie,original_language:language})));
+            expect(await createInterestService({fetcher,clock:()=>now})('1234139')).toEqual({status:'ineligible',listings:[]});expect(fetcher).toHaveBeenCalledOnce();
+        }
     });
     it('keeps upstream errors and URLs out of diagnostics', async () => {
         const fetcher = vi.fn(async () => { throw new Error('URL had a secret key SENSITIVE_EXAMPLE'); });
@@ -77,9 +92,9 @@ describe('cached public interest lookup', () => {
     it('distinguishes unavailable metadata from a missing or unverified source listing', async () => {
         const invalidKey = vi.fn(async () => new Response('{}', { status: 401 }));
         expect((await createInterestService({ fetcher: invalidKey, clock: () => now })('1234139')).reason).toBe('tmdb_http_401');
-        const notListed = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(catalogue.replaceAll('Jailer 2', 'Other Film').replaceAll('jailer-2', 'other-film')));
+        const notListed = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(catalogue.replaceAll('Jailer 2', 'Other Film').replaceAll('jailer-2', 'other-film'))));
         expect((await createInterestService({ fetcher: notListed, clock: () => now })('1234139')).reason).toBe('source_movie_not_listed');
-        const noCount = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('206K+', 'Unknown')));
+        const noCount = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('206K+', 'Unknown'))));
         expect((await createInterestService({ fetcher: noCount, clock: () => now })('1234139')).reason).toBe('source_count_unrecognized');
     });
     it('does not fetch again before the daily boundary and refreshes after it', async () => {
@@ -98,7 +113,7 @@ describe('cached public interest lookup', () => {
         const { service } = setup();
         const first = await service('1234139');
         const fetcher = vi.fn();
-        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true,lookupVersion:5 }) }) })) };
+        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true,lookupVersion:7 }) }) })) };
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual(first);
         expect(fetcher).not.toHaveBeenCalled();
     });
@@ -110,7 +125,7 @@ describe('cached public interest lookup', () => {
     });
     it('reports a failed persistent write without claiming the count is cached', async () => {
         const db = { doc: () => ({ get: async () => ({ data: () => undefined }), set: async () => { throw new Error('Private credential details'); } }) };
-        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
+        const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html)));
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_cache_write_failed' });
     });
     it('retains the last valid count on failure until its two-day expiry and retries at the daily boundary', async () => {
@@ -129,7 +144,7 @@ describe('cached public interest lookup', () => {
         const { service } = setup();
         const first = await service('1234139');
         const release = new Date('2026-10-15T08:00:00Z');
-        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString(),lookupVersion:5 }) }) }) };
+        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString(),lookupVersion:7 }) }) }) };
         expect((await createInterestService({ db, clock: () => release })('1234139')).listings).toEqual([]);
     });
     it('does not fetch BookMyShow for an already released film', async () => {
@@ -138,16 +153,16 @@ describe('cached public interest lookup', () => {
         expect(fetcher).toHaveBeenCalledTimes(1);
     });
     it('does not use an unavailable catalogue or wrong-film credits to invent counts', async () => {
-        const denied = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page('Denied', 403));
+        const denied = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page('Denied', 403)));
         expect(await createInterestService({ fetcher: denied, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'extractor_http_403' });
-        const wrong = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('Rajinikanth', 'Wrong Actor')));
+        const wrong = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('Rajinikanth', 'Wrong Actor'))));
         expect((await createInterestService({ fetcher: wrong, clock: () => now })('1234139')).listings).toEqual([]);
     });
     it('shows separate language-version event counts without summing them', async () => {
         const hindiUrl = sourceUrl.replace('jailer-2/ET00518674', 'rajini-the-jailer-2/ET00429213');
         const both = catalogue + `<a href="${hindiUrl}"><img alt="Rajini: The Jailer 2"></a>`;
         const hindi = html.replace('<h1>Jailer 2</h1>', '<h1>Rajini: The Jailer 2</h1>').replace('206K+', '145K+');
-        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? both : String(url).includes('ET00429213') ? hindi : html));
+        const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? both : String(url).includes('ET00429213') ? hindi : html)));
         const result = await createInterestService({ fetcher, clock: () => now })('1234139');
         expect(result.listings.map(item => item.publishedCount)).toEqual(['206K+', '145K+']);
     });
@@ -156,7 +171,7 @@ describe('cached public interest lookup', () => {
         const both = catalogue + `<a href="${hindiUrl}"><img alt="Rajini: The Jailer 2"></a>`;
         let clock = +now, failHindi = false;
         const hindi = html.replace('<h1>Jailer 2</h1>', '<h1>Rajini: The Jailer 2</h1>').replace('206K+', '145K+');
-        const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : String(url).includes('/explore/') ? page(both) : String(url).includes('ET00429213') ? failHindi ? page('Denied', 403) : page(hindi) : page(html));
+        const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : String(url).includes('/explore/') ? page(both) : String(url).includes('ET00429213') ? failHindi ? page('Denied', 403) : page(hindi) : page(html)));
         const service = createInterestService({ fetcher, clock: () => new Date(clock) });
         await service('1234139');
         clock += ONE_DAY + 1; failHindi = true;

@@ -30,7 +30,7 @@ export async function extractPublicPage(url,signal,fetcher=fetch){
         // loads later releases; counts still come from verified detail pages.
         const actions=catalogue?Array.from({length:8},()=>[{type:'scroll',direction:'down'},{type:'wait',milliseconds:1000}]).flat():undefined;
         const response=await fetcher(ENDPOINT,{method:'POST',signal,headers,
-            body:JSON.stringify({url,formats:['html'],onlyMainContent:false,maxAge:0,proxy:'basic',skipTlsVerification:false,timeout:catalogue?35000:25000,...(actions?{actions}:{})})});
+            body:JSON.stringify({url,formats:['html'],onlyMainContent:false,maxAge:0,proxy:'basic',skipTlsVerification:false,timeout:catalogue?50000:25000,...(actions?{actions}:{})})});
         if(!response.ok)throw new LookupError(`extractor_http_${response.status}`);
         const body=await response.json();const data=body.data;
         if(body.success!==true || data?.metadata?.statusCode!==200)throw new LookupError('extractor_page_unavailable');

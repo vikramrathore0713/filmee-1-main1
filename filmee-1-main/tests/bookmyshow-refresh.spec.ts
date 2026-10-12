@@ -5,7 +5,7 @@ import {createInterestService} from '../server/bookmyshow/service.js';
 import {createRefreshService} from '../server/bookmyshow/refresh.js';
 import {validClaims,verifyGitHubToken} from '../server/bookmyshow/github-auth.js';
 import refreshHandler from '../api/bookmyshow-refresh.js';
-import {movie,html,sourceUrl} from './helpers/bookmyshow';
+import {movie,html,sourceUrl,renderedCatalogueFetch} from './helpers/bookmyshow';
 
 const catalogue=`<a href="${sourceUrl}"><img alt="Jailer 2"></a>`;
 const response=(body:string)=>new Response(body,{headers:{'Content-Type':'text/html'}});
@@ -23,7 +23,7 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
     it('expires a count checked at 6:59am at 7am, including across a cold start',async()=>{
         let now=new Date('2026-10-11T01:29:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
-        const fetcher=vi.fn(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : response(String(url).includes('/explore/') ? catalogue : html));
+        const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : response(String(url).includes('/explore/') ? catalogue : html)));
         const get=createInterestService({db,fetcher,clock:()=>now});await get('1234139');expect(fetcher).toHaveBeenCalledTimes(14);
         now=new Date('2026-10-11T01:29:59Z');await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(14);
         now=new Date('2026-10-11T01:30:00Z');const data=await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(28);expect(data.listings[0].checkedAt).toBe(now.toISOString());
@@ -31,19 +31,20 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
     it('backs source failures off until the next 7am rather than a rolling day',async()=>{
         let now=new Date('2026-10-11T01:29:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
-        const fetcher=vi.fn(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : new Response('',{status:403}));
+        const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : new Response('',{status:403})));
         const get=createInterestService({db,fetcher,clock:()=>now});expect((await get('1234139')).reason).toBe('extractor_http_403');
         expect(saved.get('bookmyshow_interest_cache/movie-1234139').retryAfter).toBe(+new Date('2026-10-11T01:30:00Z'));
-        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(25);
-        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(50);
+        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(13);
+        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(26);
     });
     it('discovers unvisited eligible films while excluding released, undated and distant films',async()=>{
         const clock=()=>new Date('2026-10-11T01:30:00Z');const getInterests={catalogue:vi.fn(async()=>[{title:'Jailer 2',sourceUrl}])};
-        const fetcher=vi.fn(async()=>new Response(JSON.stringify({page:1,total_pages:3,results:[movie,{...movie,id:2,release_date:'2026-10-11'},{...movie,id:3,release_date:'2027-04-12'},{...movie,id:4,release_date:''},{...movie,id:5,title:'Unlisted',original_title:'Unlisted'}]})));
+        const fetcher=vi.fn(async()=>new Response(JSON.stringify({page:1,total_pages:3,results:[movie,{...movie,id:2,release_date:'2026-10-11'},{...movie,id:3,release_date:'2027-04-12'},{...movie,id:4,release_date:''},{...movie,id:5,title:'Unlisted',original_title:'Unlisted'},{...movie,id:6,original_language:'bn'},{...movie,id:7,original_language:undefined}]})));
         const data=await createRefreshService({getInterests,fetcher,clock})(1);
         expect(data.movies).toEqual(['1234139']);expect(data.totalPages).toBe(3);expect(data.window).toEqual({start:'2026-10-12',end:'2027-04-11'});
         const url=new URL(fetcher.mock.calls[0][0]);expect(url.pathname).toBe('/3/discover/movie');expect(url.searchParams.get('primary_release_date.gte')).toBe(data.window.start);expect(url.searchParams.get('primary_release_date.lte')).toBe(data.window.end);
-        for(const filter of ['region','with_origin_country','with_original_language','with_release_type'])expect(url.searchParams.has(filter)).toBe(false);
+        for(const filter of ['region','with_origin_country','with_release_type'])expect(url.searchParams.has(filter)).toBe(false);
+        expect(new Set(url.searchParams.get('with_original_language')?.split('|'))).toEqual(new Set(['hi','ta','te','kn','ml','en','pa']));
     });
     it('stops scheduled scans when the catalogue is blocked instead of fetching every movie',async()=>{
         const fetcher=vi.fn();const getInterests={catalogue:async()=>{throw new Error('blocked');}};
