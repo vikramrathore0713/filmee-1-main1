@@ -1,17 +1,44 @@
 @layer components {
+  .movie-interest-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .movie-interest-action-row-single { grid-template-columns: minmax(0, 1fr); }
+  .movie-interest-actions > section { margin-top: 6px; }
+  .movie-prediction-button {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 3%, var(--background));
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 20px;
+    white-space: nowrap;
+    outline: none;
+  }
+  .movie-prediction-button:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 10%, var(--background)); }
+  .movie-prediction-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  .movie-prediction-button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .movie-prediction-icon { width: 15px; height: 15px; flex-shrink: 0; }
   .movie-interest-button {
     position: relative;
     isolation: isolate;
     display: flex;
     width: 100%;
-    min-height: 56px;
+    min-width: 0;
+    min-height: 44px;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 8px 16px;
+    padding: 8px;
     color: var(--foreground);
     border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
-    border-radius: 14px;
+    border-radius: 999px;
     background: color-mix(in srgb, var(--primary) 8%, var(--background));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
     text-align: center;
@@ -63,10 +90,10 @@
     transform: scale(0.15);
   }
 
-  .movie-interest-copy { position: relative; min-width: 0; z-index: 1; }
+  .movie-interest-copy { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; z-index: 1; white-space: nowrap; }
   .movie-interest-title {
     display: grid;
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 650;
     line-height: 20px;
     letter-spacing: -0.015em;
@@ -79,8 +106,6 @@
     gap: 6px;
     transition: opacity 220ms ease, transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  /* Balance the icon slot so the title text and count share the button's center. */
-  .movie-interest-label::after { content: ''; width: 15px; flex-shrink: 0; }
   .movie-interest-label-selected { opacity: 0; transform: translateY(4px); }
   .movie-interest-button[data-interested='true'] .movie-interest-label-idle { opacity: 0; transform: translateY(-4px); }
   .movie-interest-button[data-interested='true'] .movie-interest-label-selected { opacity: 1; transform: translateY(0); }
@@ -89,14 +114,13 @@
   .movie-interest-check { transform: scale(0.8); transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   .movie-interest-button[data-interested='true'] .movie-interest-check { transform: scale(1); }
   .movie-interest-button[data-interest-activating='true'] .movie-interest-check { transition-delay: 260ms; }
-  .movie-interest-subtitle {
+  .movie-interest-count {
     display: block;
-    margin-top: 3px;
     color: var(--muted-foreground);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    line-height: 15px;
+    line-height: 20px;
     letter-spacing: 0.01em;
   }
 
@@ -107,14 +131,11 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--card);
+    padding: 8px 0;
     text-align: center;
     outline: none;
   }
-  .movie-bms-interest:hover { background: var(--muted); }
+  .movie-bms-interest:hover .movie-bms-interest-copy { color: var(--foreground); }
   .movie-bms-interest:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
   .movie-bms-interest-copy { color: var(--muted-foreground); font-size: 12px; line-height: 20px; }
   .movie-bms-interest-copy strong { margin-right: 3px; color: var(--foreground); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }

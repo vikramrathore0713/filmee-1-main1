@@ -19,6 +19,9 @@ export function MovieInterestButton({
 }: MovieInterestButtonProps) {
     const safeCount = Math.max(0, count);
     const countLabel = `${safeCount.toLocaleString()} ${safeCount === 1 ? 'person is' : 'people are'} interested`;
+    const displayCount = safeCount >= 1000
+        ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(safeCount)
+        : safeCount.toLocaleString();
     const { buttonRef, svgRef, orbitRef, pulseRef } = useMovieInterestMotion(interested, actionRevision, disabled);
 
     return (
@@ -28,7 +31,7 @@ export function MovieInterestButton({
             onClick={onClick}
             disabled={disabled}
             aria-pressed={interested}
-            aria-label={`${interested ? 'Remove interest' : 'Mark as interested'}. ${countLabel}`}
+            aria-label={`${interested ? 'Remove interest' : 'Mark as interested'}. ${countLabel} on Filmee`}
             className="movie-interest-button"
             data-interested={interested ? 'true' : 'false'}
         >
@@ -47,14 +50,14 @@ export function MovieInterestButton({
             <span className="movie-interest-copy">
                 <span className="movie-interest-title" aria-hidden="true">
                     <span className="movie-interest-label movie-interest-label-idle">
-                        <Flame className="movie-interest-icon" /><span className="movie-interest-label-text">Mark as interested</span>
+                        <Flame className="movie-interest-icon" /><span className="movie-interest-label-text">Interested</span>
                     </span>
                     <span className="movie-interest-label movie-interest-label-selected">
-                        <Check className="movie-interest-icon movie-interest-check" /><span className="movie-interest-label-text">Interested!</span>
+                        <Check className="movie-interest-icon movie-interest-check" /><span className="movie-interest-label-text">Interested</span>
                     </span>
                 </span>
-                <span className="movie-interest-subtitle" aria-live="polite">
-                    {safeCount.toLocaleString()} interested on Filmee
+                <span className="movie-interest-count" aria-live="polite">
+                    · {displayCount}
                 </span>
             </span>
         </button>

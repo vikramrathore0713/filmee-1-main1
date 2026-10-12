@@ -15,6 +15,7 @@ import {
     Globe2,
     LoaderCircle,
     Lock,
+    LockKeyhole,
     MessageSquareText,
     Play,
     Projector,
@@ -649,28 +650,30 @@ export default function MovieDetails() {
                     ) : null}
                 </div>
                 {isUnreleased ? (
-                    <div className="movie-interest-actions mx-auto max-w-2xl space-y-2 px-4 pb-3">
-                        {!isTv ? (
-                            <MovieInterestButton
-                                key={`${user?.id ?? 'guest'}:${id}`}
-                                count={interestState.count}
-                                interested={interestState.interested}
-                                actionRevision={interestSession.current.revision}
+                    <div className="movie-interest-actions mx-auto max-w-2xl px-4 pb-3">
+                        <div className={`movie-interest-action-row ${isTv ? 'movie-interest-action-row-single' : ''}`}>
+                            {!isTv ? (
+                                <MovieInterestButton
+                                    key={`${user?.id ?? 'guest'}:${id}`}
+                                    count={interestState.count}
+                                    interested={interestState.interested}
+                                    actionRevision={interestSession.current.revision}
+                                    disabled={seededOnly || authLoading}
+                                    onClick={handleInterestAction}
+                                />
+                            ) : null}
+                            <button
+                                type="button"
+                                onClick={handlePredictionAction}
                                 disabled={seededOnly || authLoading}
-                                onClick={handleInterestAction}
-                            />
-                        ) : null}
+                                aria-busy={authLoading}
+                                className="movie-prediction-button pressable"
+                            >
+                                <LockKeyhole className="movie-prediction-icon" aria-hidden="true" />
+                                Lock prediction
+                            </button>
+                        </div>
                         {!isTv ? <BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /> : null}
-                        <button
-                            type="button"
-                            onClick={handlePredictionAction}
-                            disabled={seededOnly || authLoading}
-                            aria-busy={authLoading}
-                            className="movie-prediction-button pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] border border-primary/25 bg-primary/[0.04] px-4 text-sm font-bold text-primary outline-none hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <Lock className="h-4 w-4" aria-hidden="true" />
-                            Lock in a prediction
-                        </button>
                     </div>
                 ) : null}
             </section>
