@@ -54,7 +54,7 @@ import {
     writeProfileStatsCache,
 } from "./utils/profileStats";
 import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
-import { isFutureCalendarDate } from "./utils/dateUtils";
+import { isUpcomingInterest } from "./utils/movieRelease";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
 import { publishRepostActivity } from './utils/postActivityEvents';
 import { deleteCommentWithCount } from './shared/commentLifecycle';
@@ -1755,6 +1755,7 @@ class FirebaseStorage {
                 backdrop: movie.backdrop || "",
                 media_type: 'movie',
                 release_date: movie.release_date || "",
+                releasePending: movie.releasePending === true,
             },
         });
     }
@@ -1788,10 +1789,10 @@ class FirebaseStorage {
         return snapshot.docs
             .filter(interestDoc => {
                 const data = interestDoc.data();
-                return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
+                return data.status === 'interested' && isUpcomingInterest(data.movie);
             })
             .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
-            .sort((a, b) => (a.movie.release_date || '').localeCompare(b.movie.release_date || ''));
+            .sort((a, b) => (a.movie.release_date || '9999-12-31').localeCompare(b.movie.release_date || '9999-12-31'));
     }
 
     subscribeToUserMovieInterests(
@@ -1803,10 +1804,10 @@ class FirebaseStorage {
             callback(snapshot.docs
                 .filter(interestDoc => {
                     const data = interestDoc.data();
-                    return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
+                    return data.status === 'interested' && isUpcomingInterest(data.movie);
                 })
                 .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
-                .sort((a, b) => (a.movie.release_date || '').localeCompare(b.movie.release_date || '')));
+                .sort((a, b) => (a.movie.release_date || '9999-12-31').localeCompare(b.movie.release_date || '9999-12-31')));
         }, onError);
     }
 

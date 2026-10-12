@@ -41,8 +41,12 @@ vi.mock('../components/NetworkProvider', () => ({ showAppConfirm: vi.fn() }));
 import MovieDetails from '../pages/MovieDetails';
 import { mockDb } from '../mockDb';
 import { RouteVisibility } from '../components/RouteVisibility';
+import martyrs from './fixtures/exorcist-martyrs-release.json';
 
-afterEach(() => document.querySelectorAll('[data-test-profile-interest-target]').forEach(element => element.remove()));
+afterEach(() => {
+    vi.useRealTimers();
+    document.querySelectorAll('[data-test-profile-interest-target]').forEach(element => element.remove());
+});
 
 function renderMovieDetails(path = '/movie/42', state?: unknown) {
     return render(
@@ -145,6 +149,43 @@ describe('MovieDetails release action availability', () => {
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
         expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
+    });
+
+    it('restores all upcoming controls for Martyrs and saves its resolved release year and date', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-10-12T12:00:00Z'));
+        mocks.fetchTMDB.mockResolvedValue({ ...detailsWithDate('2026-03-11'), ...martyrs });
+        renderMovieDetails('/movie/1297467');
+        expect(await screen.findByRole('heading', { name: martyrs.title })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Watched' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Lock prediction' })).toBeEnabled();
+        expect(screen.getByText('2027')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: /Mark as interested/i }));
+        await waitFor(() => expect(mocks.setMovieInterest).toHaveBeenCalledWith(expect.objectContaining({
+            id: '1297467', year: 2027, release_date: '2027-03-10', releasePending: false,
+        }), true));
+    });
+
+    it('shows upcoming controls for an undated production title and saves it as date TBA', async () => {
+        mocks.fetchTMDB.mockResolvedValue({ ...detailsWithDate(''), status: 'Planned' });
+        renderMovieDetails();
+        expect(await screen.findByRole('button', { name: 'Watched' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Lock prediction' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: /Mark as interested/i }));
+        await waitFor(() => expect(mocks.setMovieInterest).toHaveBeenCalledWith(expect.objectContaining({
+            release_date: undefined, releasePending: true,
+        }), true));
+    });
+
+    it('does not mistake an ongoing TV production status for an unaired series', async () => {
+        mocks.fetchTMDB.mockResolvedValue({ ...detailsWithDate('2000-01-01', 'tv'), status: 'In Production' });
+        renderMovieDetails('/tv/42');
+        expect(await screen.findByRole('button', { name: 'Watched' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Lock prediction' })).not.toBeInTheDocument();
     });
 
     it('keeps Watched and Review enabled for released titles', async () => {

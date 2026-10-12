@@ -1,0 +1,82 @@
+{
+  "checkedAt": "2026-10-12T16:29:46.578059+00:00",
+  "today": "2026-10-12",
+  "scope": "First five popularity-sorted pages of six-month upcoming discovery in English, Hindi, Tamil, Telugu, Kannada, Malayalam and Punjabi; first two worldwide weekly-trending and popular pages; reported film.",
+  "queriedTitles": 154,
+  "checkedTitles": 154,
+  "feedErrors": [],
+  "detailErrors": [],
+  "affectedTitles": [
+    {
+      "id": 1297467,
+      "title": "The Exorcist: Martyrs",
+      "status": "Post Production",
+      "detailDate": "2026-03-11",
+      "catalogueDate": null,
+      "voteCount": 0,
+      "regionalDates": [
+        {
+          "country": "AR",
+          "date": "2027-03-11",
+          "type": 3
+        },
+        {
+          "country": "BR",
+          "date": "2027-03-11",
+          "type": 3
+        },
+        {
+          "country": "DE",
+          "date": "2027-03-11",
+          "type": 3
+        },
+        {
+          "country": "FR",
+          "date": "2027-03-10",
+          "type": 3
+        },
+        {
+          "country": "GB",
+          "date": "2027-03-12",
+          "type": 3
+        },
+        {
+          "country": "IE",
+          "date": "2027-03-12",
+          "type": 3
+        },
+        {
+          "country": "IL",
+          "date": "2027-03-12",
+          "type": 3
+        },
+        {
+          "country": "KR",
+          "date": "2027-03-10",
+          "type": 3
+        },
+        {
+          "country": "SG",
+          "date": "2027-03-11",
+          "type": 3
+        },
+        {
+          "country": "TR",
+          "date": "2027-03-12",
+          "type": 3
+        },
+        {
+          "country": "UA",
+          "date": "2026-03-11",
+          "type": 3
+        },
+        {
+          "country": "US",
+          "date": "2027-03-12",
+          "type": 3
+        }
+      ],
+      "oldActionsUnreleased": false
+    }
+  ]
+}

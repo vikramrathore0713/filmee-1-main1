@@ -41,6 +41,7 @@ import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdb
 import { getWeeklyExperienceMovie } from '../services/experienceService';
 import type { Movie, Review } from '../types';
 import { isFutureCalendarDate } from '../utils/dateUtils';
+import { resolveMovieRelease } from '../utils/movieRelease';
 import { haptic } from '../utils/haptics';
 
 interface FullMovieDetails extends Omit<Movie, 'genres'> {
@@ -65,7 +66,7 @@ interface FullMovieDetails extends Omit<Movie, 'genres'> {
         posters: { file_path: string }[];
     };
     release_dates?: {
-        results: { iso_3166_1: string; release_dates: { certification: string; type: number }[] }[];
+        results: { iso_3166_1: string; release_dates: { certification: string; type: number; release_date?: string }[] }[];
     };
     content_ratings?: {
         results: { iso_3166_1: string; rating: string }[];
@@ -136,13 +137,15 @@ function formatMoney(value?: number) {
 function normalizeMovieDetails(data: any, isTv: boolean): FullMovieDetails {
     const normalizedRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : 0;
     const normalizedTitle = isTv ? data.name : data.title;
+    const release = isTv ? null : resolveMovieRelease(data);
+    const releaseDate = isTv ? data.first_air_date : release?.releaseDate;
     return {
         ...data,
         id: String(data.id),
         title: normalizedTitle,
-        year: isTv
-            ? (data.first_air_date ? parseInt(data.first_air_date.split('-')[0], 10) : undefined)
-            : (data.release_date ? parseInt(data.release_date.split('-')[0], 10) : undefined),
+        release_date: isTv ? data.release_date : releaseDate,
+        releasePending: Boolean(release?.isUnreleased && !releaseDate),
+        year: releaseDate ? parseInt(releaseDate.split('-')[0], 10) : undefined,
         poster: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : '',
         backdrop: data.backdrop_path ? `${TMDB_BACKDROP_BASE}${data.backdrop_path}` : '',
         synopsis: data.overview,
@@ -455,7 +458,7 @@ export default function MovieDetails() {
     }
 
     const releaseDate = details.release_date || details.first_air_date;
-    const isUnreleased = isFutureCalendarDate(releaseDate);
+    const isUnreleased = isTv ? isFutureCalendarDate(releaseDate) : resolveMovieRelease(details).isUnreleased;
     const certification = isTv
         ? details.content_ratings?.results?.find(result => result.iso_3166_1 === 'US')?.rating || 'NR'
         : details.release_dates?.results
