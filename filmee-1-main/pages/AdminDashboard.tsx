@@ -37,6 +37,8 @@ interface UserReviewAnalytics {
     }[];
 }
 
+type AdminSection = 'users' | 'content' | 'reports';
+
 const AdminDashboard: React.FC = () => {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState<'users' | 'content' | 'reports' | 'analytics'>('users');
@@ -45,6 +47,12 @@ const AdminDashboard: React.FC = () => {
     const [reports, setReports] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [sectionLoading, setSectionLoading] = useState<Record<AdminSection, boolean>>({ users: true, content: true, reports: true });
+    const [sectionErrors, setSectionErrors] = useState<Partial<Record<AdminSection, string>>>({});
+    const [userSearch, setUserSearch] = useState('');
+    const searchTerm = userSearch.trim().replace(/^@/, '').toLowerCase();
+    const filteredUsers = users.filter(user => [user.username, user.displayName, user.email]
+        .some(value => value?.toLowerCase().includes(searchTerm)));
 
     // Analytics state
     const [topMovies, setTopMovies] = useState<TopReviewedMovie[]>([]);
@@ -68,13 +76,13 @@ const AdminDashboard: React.FC = () => {
 
     useEffect(() => {
         const checkAuth = async () => {
-            // Force fetch from server to ensure latest role
-            const user = await mockDb.getMe();
-            setCurrentUser(user);
-
-            if (user && user.isAdmin) {
-                fetchData();
-            } else {
+            try {
+                const user = await mockDb.getMe();
+                setCurrentUser(user);
+                if (user?.isAdmin) void fetchData();
+            } catch (error) {
+                console.error('Failed to check admin access', error);
+            } finally {
                 setLoading(false);
             }
         };
@@ -88,22 +96,30 @@ const AdminDashboard: React.FC = () => {
         }
     }, [activeTab, dateFilterMode, customStartDate, customEndDate, currentUser]);
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const [fetchedUsers, fetchedContent, fetchedReports] = await Promise.all([
-                mockDb.getAllUsers(),
-                mockDb.getAllContent(),
-                mockDb.getPendingReports()
-            ]);
-            setUsers(fetchedUsers);
-            setContent(fetchedContent);
-            setReports(fetchedReports);
-        } catch (error) {
-            console.error("Failed to fetch admin data", error);
-        } finally {
-            setLoading(false);
-        }
+    const fetchData = async (section?: AdminSection) => {
+        const requests = [
+            { key: 'users' as const, load: async () => setUsers(await mockDb.getAllUsers()) },
+            { key: 'content' as const, load: async () => setContent(await mockDb.getAllContent()) },
+            { key: 'reports' as const, load: async () => setReports(await mockDb.getPendingReports()) },
+        ].filter(request => !section || request.key === section);
+
+        // Each section publishes its result independently. A denied reports read
+        // must never discard users or leave them waiting for an unrelated request.
+        await Promise.allSettled(requests.map(async ({ key, load }) => {
+            setSectionLoading(previous => ({ ...previous, [key]: true }));
+            setSectionErrors(previous => ({ ...previous, [key]: undefined }));
+            try {
+                await load();
+            } catch (error) {
+                const denied = (error as { code?: string })?.code === 'permission-denied';
+                setSectionErrors(previous => ({ ...previous, [key]: denied
+                    ? `Could not load ${key}. Your account does not have permission to read this data.`
+                    : `Could not load ${key}. Please check your connection and try again.` }));
+                console.error(`Failed to fetch admin ${key}`, error);
+            } finally {
+                setSectionLoading(previous => ({ ...previous, [key]: false }));
+            }
+        }));
     };
 
     const fetchAnalytics = async () => {
@@ -376,6 +392,17 @@ const AdminDashboard: React.FC = () => {
 
                 {/* Content Area */}
                 <div className="bg-white/5 backdrop-blur-lg rounded-2xl border border-white/10 p-6">
+                    {activeTab !== 'analytics' && sectionLoading[activeTab] && (
+                        <p role="status" className="mb-4 text-muted-foreground">Loading {activeTab}…</p>
+                    )}
+                    {activeTab !== 'analytics' && sectionErrors[activeTab] && (
+                        <div role="alert" className="mb-4 space-y-3 rounded-xl border border-red-400/30 bg-red-500/10 p-4">
+                            <p>{sectionErrors[activeTab]}</p>
+                            <button onClick={() => void fetchData(activeTab)} className="rounded-lg bg-muted px-4 py-2 hover:bg-muted/75">
+                                Retry loading {activeTab}
+                            </button>
+                        </div>
+                    )}
                     {activeTab === 'users' && (
                         <div className="space-y-4">
                             {/* Sync All Button */}
@@ -391,7 +418,7 @@ const AdminDashboard: React.FC = () => {
                                 </div>
                                 <button
                                     onClick={handleSyncAllUsers}
-                                    disabled={isSyncing}
+                                    disabled={isSyncing || users.length === 0}
                                     className={`px-4 py-2 rounded-lg font-medium transition-all flex items-center gap-2 ${isSyncing
                                         ? 'bg-gray-600 text-muted-foreground cursor-not-allowed'
                                         : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:opacity-90'
@@ -407,6 +434,13 @@ const AdminDashboard: React.FC = () => {
                                 </div>
                             )}
 
+                            <div>
+                                <label htmlFor="admin-user-search" className="mb-2 block text-sm text-muted-foreground">Find a user</label>
+                                <input id="admin-user-search" type="search" value={userSearch} onChange={event => setUserSearch(event.target.value)}
+                                    placeholder="Username, name, or email" autoCapitalize="none" spellCheck={false}
+                                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground" />
+                            </div>
+
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left">
                                     <thead>
@@ -420,7 +454,7 @@ const AdminDashboard: React.FC = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-white/5">
-                                        {users.map((user) => (
+                                        {filteredUsers.map((user) => (
                                             <tr key={user.id} className="hover:bg-white/5 transition-colors">
                                                 <td className="py-4 pl-4 flex items-center gap-3">
                                                     <img
@@ -473,6 +507,11 @@ const AdminDashboard: React.FC = () => {
                                                 </td>
                                             </tr>
                                         ))}
+                                        {!sectionLoading.users && !sectionErrors.users && filteredUsers.length === 0 && (
+                                            <tr><td colSpan={6} className="py-8 text-center text-muted-foreground">
+                                                {searchTerm ? 'No users match your search.' : 'No users found.'}
+                                            </td></tr>
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
@@ -516,7 +555,7 @@ const AdminDashboard: React.FC = () => {
                                     </button>
                                 </div>
                             ))}
-                            {content.length === 0 && (
+                            {!sectionLoading.content && !sectionErrors.content && content.length === 0 && (
                                 <div className="text-center py-12 text-muted-foreground">
                                     No content found.
                                 </div>
@@ -575,7 +614,7 @@ const AdminDashboard: React.FC = () => {
                                             </td>
                                         </tr>
                                     ))}
-                                    {reports.length === 0 && (
+                                    {!sectionLoading.reports && !sectionErrors.reports && reports.length === 0 && (
                                         <tr>
                                             <td colSpan={4} className="text-center py-12 text-muted-foreground">
                                                 No pending reports.
