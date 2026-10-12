@@ -1791,7 +1791,7 @@ class FirebaseStorage {
                 return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
             })
             .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
-            .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
+            .sort((a, b) => (a.movie.release_date || '').localeCompare(b.movie.release_date || ''));
     }
 
     subscribeToUserMovieInterests(
@@ -1806,7 +1806,7 @@ class FirebaseStorage {
                     return data.status === 'interested' && isFutureCalendarDate(data.movie?.release_date);
                 })
                 .map(interestDoc => ({ id: interestDoc.id, ...interestDoc.data() } as MovieInterest))
-                .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)));
+                .sort((a, b) => (a.movie.release_date || '').localeCompare(b.movie.release_date || '')));
         }, onError);
     }
 
