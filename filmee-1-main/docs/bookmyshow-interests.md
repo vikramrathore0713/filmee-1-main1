@@ -15,18 +15,23 @@ Separate event IDs keep separate counts; they are never summed. Published
 abbreviations and `+` signs are preserved rather than converted to exact totals.
 Only languages explicitly visible in the film's header are shown.
 
-The server caches counts and discovery for five days. Counts
-refresh on demand when users view eligible movie pages; no background import or
-new authentication provider is added. Simultaneous lookups are deduplicated.
+The server refreshes counts and discovery at the daily 07:00 Asia/Kolkata boundary
+(01:30 UTC). The GitHub Actions workflow scans Indian theatrical releases in the
+next six calendar months, matches public BMS catalogue titles, and refreshes
+verified film observations even if nobody opens their details. GitHub can delay
+scheduled jobs; 07:00 IST is the requested start time, not a guaranteed wall-clock
+completion. Page reads share the daily cache, and simultaneous lookups are deduplicated.
 When the existing `FIREBASE_SERVICE_ACCOUNT_JSON` is available, the server Admin
 SDK persists the cache in `bookmyshow_interest_cache`. The Vercel endpoint requires
-this persistent store so cold starts cannot bypass the five-day interval. These documents are not
+this persistent store so cold starts preserve the daily refresh boundary. These documents are not
 read or written by Firebase clients, so no new client rules are required. The
 existing `TMDB_KEY` or `TMDB_API_KEY` supplies movie identity. No BookMyShow login,
 private API, cookies or proxy is used.
 
-Source failures back off for five days and retain a previous verified observation
-for at most ten days, labelled Last checked. No source count is shown as zero when
+Source failures back off until the next 07:00 IST boundary and retain a previous
+verified observation for at most two days, labelled Last checked. Empty or blocked
+lookups render no BMS card. The first daily source failure stops the background
+scan before it requests metadata for every film. No source count is shown as zero when
 unavailable. Released films stop showing counts even if their cache is fresh.
 Movie metadata and FILMEE's own interest mutation and ticket run independently.
 
@@ -48,7 +53,7 @@ returned or logged. They do not appear in the movie page UI.
 
 Discovery version 2 corrects the source URL slug fallback and checks bookable
 lists as well as upcoming lists. Old empty or failed cache entries are retried
-once after this fix; prior verified counts keep their five-day refresh interval.
+once after migration to version 3; five-day records no longer postpone the daily refresh.
 
 Checks:
 
@@ -59,3 +64,19 @@ npm run typecheck
 npm run build:verify
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/e2e/bookmyshow-interests.spec.ts --project=mobile-chromium --project=desktop-chromium
 ```
+
+The scheduled endpoint uses a short-lived GitHub Actions OIDC identity scoped to
+this repository, exact workflow, audience and main/preview refs. No new secret is
+required. The daily schedule activates only after approval and merge into main.
+The preview workflow also probes ordinary logged-out browser access on a GitHub
+runner using its existing TLS trust. It uses no account cookies, stealth settings,
+challenge solving or certificate changes. This probe must not be reported as
+working scraping unless public pages and verified counts actually load.
+
+Latest source check: ordinary HTTP requests to the public homepage and upcoming
+catalogue returned 403, and the prior Vercel preview returned `source_http_403`.
+The cloud-browser probe stopped at a certificate error. Automatic approval review
+rejected adding its proxy CA to the browser trust database because it would
+persistently change a security setting; that trust store was not changed.
+The normal GitHub-runner browser probe is the independent source-access check.
+Live source access remains required before this feature can be enabled on main.

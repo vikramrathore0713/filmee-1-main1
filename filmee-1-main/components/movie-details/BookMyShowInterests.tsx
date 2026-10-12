@@ -20,15 +20,15 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
     }, [movieId, releaseDate, eligible, visible]);
     if (!eligible) return null;
     const data = result?.movieId === movieId ? result.data : null;
-    if (data?.status === 'ineligible') return null;
+    if (!data?.listings.length || data.status === 'ineligible') return null;
     return (
         <section aria-label="BookMyShow interest" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
             <div className="flex items-center gap-2">
                 <UsersRound className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <h2 className="text-base font-extrabold tracking-[-0.02em] sm:text-lg">BookMyShow interest</h2>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Audience interest on BookMyShow · Updated every 5 days</p>
-            {!data ? <p role="status" className="mt-4 text-sm text-muted-foreground">Checking interest…</p> : data.listings.length ? (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Audience interest on BookMyShow · Daily refresh at 7:00 am IST</p>
+            {data.listings.length ? (
                 <div className="mt-4 divide-y divide-border">
                     {data.listings.map(listing => (
                         <div key={listing.eventId} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0">

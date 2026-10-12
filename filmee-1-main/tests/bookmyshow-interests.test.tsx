@@ -18,6 +18,7 @@ describe('BookMyShow movie detail section', () => {
         render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15" />);
         await act(async () => {});
         expect(screen.getByRole('region', { name: 'BookMyShow interest' })).toHaveTextContent('206K+ interested');
+        expect(screen.getByRole('region')).toHaveTextContent('Daily refresh at 7:00 am IST');
         expect(screen.getByRole('link')).toHaveAttribute('href', sourceUrl);
         expect(screen.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -53,7 +54,7 @@ describe('BookMyShow movie detail section', () => {
         api.get.mockRejectedValue(new Error('Unavailable'));
         render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15" />);
         await act(async () => {});
-        expect(screen.getByRole('region')).toHaveTextContent('Interest counts are not available');
+        expect(screen.queryByRole('region', { name: 'BookMyShow interest' })).not.toBeInTheDocument();
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
     it('labels retained observations as last checked instead of live', async () => {

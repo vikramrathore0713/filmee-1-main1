@@ -3,7 +3,7 @@ import { createInterestService } from '../server/bookmyshow/service.js';
 import handler from '../api/bookmyshow-interests.js';
 import { sourceUrl, movie, html } from './helpers/bookmyshow';
 const now = new Date('2026-10-01T12:00:00Z');
-const FIVE_DAYS = 5 * 86_400_000;
+const ONE_DAY = 86_400_000;
 
 const page = (body: string, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html' } });
 const catalogue = `<a href="${sourceUrl}"><img alt="Jailer 2">186K+ Likes</a>`;
@@ -47,16 +47,16 @@ describe('cached public interest lookup', () => {
         expect(result.status).toBe('available');
         expect(result.listings[0].publishedCount).toBe('206K+');
     });
-    it('retries an old empty five-day cache once after the fix and preserves the new interval', async () => {
+    it('migrates an old empty five-day cache once and follows the daily boundary', async () => {
         const saved = new Map<string, any>([
-            ['bookmyshow_interest_cache/movie-1234139', { checkedAt: now.toISOString(), listings: [], retryAfter: +now + FIVE_DAYS, eligible: true, failed: true }],
+            ['bookmyshow_interest_cache/movie-1234139', { checkedAt: now.toISOString(), listings: [], retryAfter: +now + 5 * ONE_DAY, eligible: true, failed: true }],
             ['bookmyshow_interest_cache/catalogue', { checkedAt: now.toISOString(), listings: [{ sourceUrl, eventId: 'ET00518674', title: 'mumbai' }] }],
         ]);
         const db = { doc: (path: string) => ({ get: async () => ({ data: () => saved.get(path) }), set: async (value: any) => { saved.set(path, value); } }) };
         const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
         const service = createInterestService({ db, fetcher, clock: () => now });
         expect((await service('1234139')).status).toBe('available');
-        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(2);
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(3);
         await service('1234139');
         expect(fetcher).toHaveBeenCalledTimes(14);
     });
@@ -82,13 +82,13 @@ describe('cached public interest lookup', () => {
         const noCount = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('206K+', 'Unknown')));
         expect((await createInterestService({ fetcher: noCount, clock: () => now })('1234139')).reason).toBe('source_count_unrecognized');
     });
-    it('does not fetch again during the first five days and refreshes after the interval', async () => {
+    it('does not fetch again before the daily boundary and refreshes after it', async () => {
         const run = setup();
         const first = await run.service('1234139');
-        run.advance(4 * 86_400_000);
+        run.advance(12 * 3_600_000);
         expect(await run.service('1234139')).toEqual(first);
         expect(run.fetcher).toHaveBeenCalledTimes(14);
-        run.advance(86_400_001);
+        run.advance(2 * 3_600_000);
         const refreshed = await run.service('1234139');
         expect(refreshed.status).toBe('available');
         expect(refreshed.listings[0].checkedAt).not.toBe(first.listings[0].checkedAt);
@@ -98,7 +98,7 @@ describe('cached public interest lookup', () => {
         const { service } = setup();
         const first = await service('1234139');
         const fetcher = vi.fn();
-        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true }) }) })) };
+        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true,lookupVersion:3 }) }) })) };
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual(first);
         expect(fetcher).not.toHaveBeenCalled();
     });
@@ -113,23 +113,23 @@ describe('cached public interest lookup', () => {
         const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_cache_write_failed' });
     });
-    it('retains the last valid count and timestamp on failure, with five-day backoff and a ten-day expiry', async () => {
+    it('retains the last valid count on failure until its two-day expiry and retries at the daily boundary', async () => {
         const run = setup();
         const first = await run.service('1234139');
-        run.advance(FIVE_DAYS + 1); run.fail();
+        run.advance(ONE_DAY + 1); run.fail();
         const stale = await run.service('1234139');
         expect(stale).toMatchObject({ status: 'stale', listings: first.listings });
         const requests = run.fetcher.mock.calls.length;
         await run.service('1234139');
         expect(run.fetcher).toHaveBeenCalledTimes(requests);
-        run.advance(FIVE_DAYS);
+        run.advance(ONE_DAY);
         expect(await run.service('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'source_http_403' });
     });
     it('removes previously valid counts on release day, even from a fresh restored cache', async () => {
         const { service } = setup();
         const first = await service('1234139');
         const release = new Date('2026-10-15T08:00:00Z');
-        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString() }) }) }) };
+        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString(),lookupVersion:3 }) }) }) };
         expect((await createInterestService({ db, clock: () => release })('1234139')).listings).toEqual([]);
     });
     it('does not fetch BookMyShow for an already released film', async () => {
@@ -159,7 +159,7 @@ describe('cached public interest lookup', () => {
         const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : String(url).includes('/explore/') ? page(both) : String(url).includes('ET00429213') ? failHindi ? page('Denied', 403) : page(hindi) : page(html));
         const service = createInterestService({ fetcher, clock: () => new Date(clock) });
         await service('1234139');
-        clock += FIVE_DAYS + 1; failHindi = true;
+        clock += ONE_DAY + 1; failHindi = true;
         const second = await service('1234139');
         expect(second.status).toBe('stale');
         expect(second.listings.map(item => item.publishedCount)).toEqual(['206K+', '145K+']);
@@ -179,7 +179,7 @@ describe('public interest API validation', () => {
         expect(res.status).toHaveBeenCalledWith(405);
         expect(res.setHeader).toHaveBeenCalledWith('Allow', 'GET');
     });
-    it('requires persistent caching on Vercel to keep the five-day refresh across cold starts', async () => {
+    it('requires persistent caching on Vercel to keep the daily refresh across cold starts', async () => {
         vi.stubEnv('VERCEL', '1'); vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', '');
         const res = response(); await handler({ method: 'GET', query: { movie: '1234139' } }, res);
         expect(res.json).toHaveBeenCalledWith({ status: 'unavailable', listings: [], reason: 'server_persistent_cache_missing' });

@@ -1,0 +1,27 @@
+import {interestWindowDates,upcomingInterestWindow,nextInterestRefresh} from '../../utils/bookMyShow.js';
+import {possibleListing} from './source.js';
+import {LookupError,stageError} from './errors.js';
+
+/** Discover eligible theatrical films even if nobody has opened their page. */
+export function createRefreshService({getInterests,fetcher=fetch,clock=()=>new Date()}={}) {
+    return async function discoverPage(page=1) {
+        const key=(process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();
+        if(!key)throw new LookupError('server_tmdb_missing');
+        // Fail before scanning TMDB if the source rejects scheduled access.
+        const listings=await getInterests.catalogue();
+        const window=interestWindowDates(clock());
+        const url=new URL('https://api.themoviedb.org/3/discover/movie');
+        const parameters={api_key:key,page:String(page),region:'IN',with_release_type:'2|3',
+            'release_date.gte':window.start,'release_date.lte':window.end,sort_by:'primary_release_date.asc',include_adult:'false'};
+        for(const [name,value] of Object.entries(parameters))url.searchParams.set(name,value);
+        let body;
+        try{
+            const response=await fetcher(url,{signal:AbortSignal.timeout(10_000)});
+            if(!response.ok)throw new LookupError(`tmdb_http_${response.status}`);
+            body=await response.json();
+        }catch(error){throw stageError(error,'tmdb');}
+        if(body.page!==page || !Array.isArray(body.results) || body.results.length>20 || !Number.isInteger(body.total_pages) || body.total_pages<0 || body.total_pages>500)throw new LookupError('tmdb_discovery_invalid');
+        const movies=[...new Set(body.results.filter(movie=>/^[1-9]\d{0,8}$/.test(String(movie.id)) && upcomingInterestWindow(movie.release_date,clock()) && listings.some(listing=>possibleListing(listing,movie))).map(movie=>String(movie.id)))];
+        return {page,totalPages:body.total_pages,movies,window,nextRefreshAt:nextInterestRefresh(clock()).toISOString()};
+    };
+}

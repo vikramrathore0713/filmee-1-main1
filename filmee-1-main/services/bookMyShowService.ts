@@ -1,4 +1,4 @@
-import { INTEREST_MAX_AGE_MS, bookMyShowMovieUrl, interestCountLabel, upcomingInterestWindow } from '../utils/bookMyShow.js';
+import { INTEREST_MAX_AGE_MS, bookMyShowMovieUrl, interestCountLabel, upcomingInterestWindow, nextInterestRefresh, interestRefreshBoundary } from '../utils/bookMyShow.js';
 
 export interface BookMyShowListing {
     eventId: string;
@@ -31,7 +31,7 @@ export function validateInterests(body: unknown, now = new Date()): BookMyShowIn
         seen.add(item.eventId);
         return true;
     }).slice(0, 6);
-    return { status: listings.length ? payload?.status === 'stale' ? 'stale' : 'available' : payload?.status === 'ineligible' ? 'ineligible' : 'unavailable', listings };
+    return { status: listings.length ? payload?.status === 'stale' || listings.some(listing=>Date.parse(listing.checkedAt)<+interestRefreshBoundary(now)) ? 'stale' : 'available' : payload?.status === 'ineligible' ? 'ineligible' : 'unavailable', listings };
 }
 
 export async function getBookMyShowInterests(movieId: string, signal: AbortSignal): Promise<BookMyShowInterests> {
@@ -41,6 +41,6 @@ export async function getBookMyShowInterests(movieId: string, signal: AbortSigna
     if (!response.ok) throw new Error('BookMyShow interests unavailable');
     const data = validateInterests(await response.json());
     if (cache.size >= 100) cache.delete(cache.keys().next().value);
-    cache.set(movieId, { expires: Date.now() + (data.status === 'available' ? 600_000 : 60_000), data });
+    cache.set(movieId, { expires: Math.min(+nextInterestRefresh(), Date.now() + (data.status === 'available' ? 300_000 : 60_000)), data });
     return data;
 }

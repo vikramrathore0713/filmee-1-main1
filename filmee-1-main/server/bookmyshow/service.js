@@ -1,8 +1,8 @@
 import { CATALOGUE_URLS, discoverListings, fetchPublicPage, parseListing, possibleListing } from './source.js';
-import { INTEREST_REFRESH_MS, INTEREST_MAX_AGE_MS, upcomingInterestWindow } from '../../utils/bookMyShow.js';
+import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
 
-const LOOKUP_VERSION = 2;
+const LOOKUP_VERSION = 3;
 
 const fresh = (record, now, duration) => record && Number.isFinite(Date.parse(record.checkedAt)) && now - Date.parse(record.checkedAt) < duration;
 
@@ -22,41 +22,40 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         if (db) { try { await db.doc(`bookmyshow_interest_cache/${key}`).set(value); } catch { throw new LookupError('server_cache_write_failed'); } }
         return value;
     }
-    async function cached(key, duration, load) {
+    async function cached(key, load) {
         const now = +clock();
         const previous = await read(key);
-        // Preserve prior verified counts, but retry old empty/failure records
-        // once after the discovery fix instead of locking them out for five days.
-        const compatible = previous?.lookupVersion === LOOKUP_VERSION || key.startsWith('movie-') && previous?.listings?.length;
-        if (compatible && (fresh(previous, now, duration) || previous?.retryAfter > now)) return previous;
+        // Older five-day records cannot postpone the next 07:00 IST refresh.
+        const compatible = previous?.lookupVersion === LOOKUP_VERSION;
+        const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
+        if (compatible && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
             try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: LOOKUP_VERSION }); }
             catch (error) {
                 const reason = stageError(error, 'lookup').reason;
                 reportFailure(reason);
-                const retained = compatible ? previous : null;
-                return await save(key, { ...retained, checkedAt: retained?.checkedAt || '', retryAfter: now + INTEREST_REFRESH_MS, failed: true, reason, lookupVersion: LOOKUP_VERSION });
+                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: +nextInterestRefresh(new Date(now)), failed: true, reason, lookupVersion: LOOKUP_VERSION });
             }
         })();
         pending.set(key, request);
         try { return await request; } finally { pending.delete(key); }
     }
-    async function catalogue(signal) {
-        const result = await cached('catalogue', INTEREST_REFRESH_MS, async () => {
+    async function catalogue(signal, requireCurrent = false) {
+        const result = await cached('catalogue', async () => {
             const pages = await Promise.allSettled(CATALOGUE_URLS.map(async ({ city, url }) => discoverListings(await fetchPublicPage(url, signal, fetcher), city)));
             const valid = pages.filter(page => page.status === 'fulfilled').flatMap(page => page.value);
             if (!valid.length) throw pages.find(page => page.status === 'rejected')?.reason || new LookupError('source_catalogue_unavailable');
             return { listings: [...new Map(valid.map(listing => [listing.eventId, listing])).values()], failed: false };
         });
-        if (!fresh(result, +clock(), INTEREST_MAX_AGE_MS) || !result.listings?.length) throw new LookupError(result?.reason || 'source_catalogue_unavailable');
+        if (!fresh(result, +clock(), INTEREST_MAX_AGE_MS) || !result.listings?.length || requireCurrent && result.failed) throw new LookupError(result?.reason || 'source_catalogue_unavailable');
         return result.listings;
     }
-    return async function getInterests(movieId) {
+    async function getInterests(movieId) {
         const key = (process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();
         if (!key) return { status: 'unavailable', listings: [], reason: 'server_tmdb_missing' };
         let record;
-        try { record = await cached(`movie-${movieId}`, INTEREST_REFRESH_MS, async previous => {
+        try { record = await cached(`movie-${movieId}`, async previous => {
             const signal = AbortSignal.timeout(25_000);
             const url = new URL(`https://api.themoviedb.org/3/movie/${movieId}`);
             url.searchParams.set('api_key', key);
@@ -84,7 +83,10 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             return { status: 'unavailable', listings: [], reason };
         }
         const listings = fresh(record, +clock(), INTEREST_MAX_AGE_MS) ? (record.listings || []).filter(listing => fresh(listing, +clock(), INTEREST_MAX_AGE_MS) && upcomingInterestWindow(listing.releaseDate, clock())) : [];
-        const status = listings.length ? record.failed ? 'stale' : 'available' : record.eligible === false ? 'ineligible' : 'unavailable';
+        const status = listings.length ? record.failed || listings.some(listing=>Date.parse(listing.checkedAt)<+interestRefreshBoundary(clock())) ? 'stale' : 'available' : record.eligible === false ? 'ineligible' : 'unavailable';
         return { status, listings, ...(status === 'unavailable' || status === 'stale' ? { reason: record.reason || 'source_data_expired' } : {}) };
-    };
+    }
+    // Scheduled discovery shares the public lookup's cache and failure backoff.
+    getInterests.catalogue = () => catalogue(AbortSignal.timeout(25_000), true);
+    return getInterests;
 }

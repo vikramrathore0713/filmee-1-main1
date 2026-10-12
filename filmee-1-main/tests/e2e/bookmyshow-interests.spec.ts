@@ -59,7 +59,7 @@ test('an unavailable source does not block the movie page or its existing intere
     await prepare(page);
     await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));
     await page.goto('/tests/e2e/fixtures/movie-interest.html');
-    await expect(page.getByRole('region', { name: 'BookMyShow interest' })).toContainText('Interest counts are not available');
+    await expect(page.getByRole('region', { name: 'BookMyShow interest' })).toHaveCount(0);
     const button = page.getByRole('button', { name: /Mark as interested.*45 people/i });
     await button.click();
     await expect(page.getByRole('button', { name: /Remove interest.*46 people/i })).toBeEnabled();
@@ -79,8 +79,7 @@ test('safe endpoint diagnostics stay out of the movie page UI', async ({ page })
     await prepare(page);
     await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ json: { status: 'unavailable', listings: [], reason: 'source_http_403' } }));
     await page.goto('/tests/e2e/fixtures/movie-interest.html');
-    const card = page.getByRole('region', { name: 'BookMyShow interest' });
-    await expect(card).toContainText('Interest counts are not available');
-    await expect(card).not.toContainText('source_http_403');
+    await expect(page.getByRole('region', { name: 'BookMyShow interest' })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('source_http_403');
     await expect(page.getByRole('button', { name: /Mark as interested.*45 people/i })).toBeEnabled();
 });

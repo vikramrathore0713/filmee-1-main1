@@ -1,0 +1,109 @@
+name: Refresh BookMyShow interests
+on:
+  schedule:
+    # 01:30 UTC = 07:00 Asia/Kolkata, every day. Schedules run on main.
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+  push:
+    branches: [preview/bookmyshow-interests]
+    paths:
+      - '.github/workflows/bookmyshow-refresh.yml'
+      - 'filmee-1-main/api/bookmyshow-*.js'
+      - 'filmee-1-main/server/bookmyshow/**'
+      - 'filmee-1-main/utils/bookMyShow.js'
+      - 'filmee-1-main/scripts/check-bookmyshow-browser.mjs'
+permissions:
+  contents: read
+  id-token: write
+  statuses: read
+concurrency:
+  group: filmee-bookmyshow-daily
+  cancel-in-progress: false
+jobs:
+  browser-access:
+    if: github.ref == 'refs/heads/preview/bookmyshow-interests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - name: Install the existing browser test dependencies
+        working-directory: filmee-1-main
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Check ordinary logged-out browser access to BookMyShow
+        working-directory: filmee-1-main
+        run: node scripts/check-bookmyshow-browser.mjs
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Wait for the matching preview deployment
+        if: github.ref == 'refs/heads/preview/bookmyshow-interests'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
+            sleep 10
+          done
+          echo 'Matching preview deployment did not become ready.' >&2
+          exit 1
+      - name: Refresh eligible films within the next six months
+        env:
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmeeweb.com' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          page=1
+          total=1
+          refreshed=0
+          delayed=0
+          declare -A seen
+          while (( page <= total )); do
+            # Tokens are short-lived; request one for each discovery page.
+            identity=$(curl --fail --silent --show-error --max-time 15 \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-bookmyshow" | jq -r '.value')
+            echo "::add-mask::$identity"
+            if ! result=$(curl --fail-with-body --silent --show-error --max-time 65 \
+              -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?page=${page}"); then
+              echo "$result"
+              echo 'Daily source discovery failed; existing verified observations remain bounded and labelled.' >&2
+              exit 1
+            fi
+            total=$(jq -r '.totalPages' <<< "$result")
+            jq -e '.totalPages >= 0 and .totalPages <= 500 and (.movies | type == "array")' <<< "$result" >/dev/null
+            for id in $(jq -r '.movies[]' <<< "$result"); do
+              if [[ ${seen[$id]+present} ]]; then continue; fi
+              seen[$id]=1
+              if ! observation=$(curl --fail --silent --show-error --max-time 35 \
+                "${BASE_URL}/api/bookmyshow-interests?movie=${id}&daily=${COMMIT}-${page}"); then
+                delayed=$((delayed + 1))
+                continue
+              fi
+              jq -c --arg movie "$id" '{movie:$movie,status,listings,reason}' <<< "$observation"
+              if jq -e '.status == "available"' <<< "$observation" >/dev/null; then
+                refreshed=$((refreshed + 1))
+              elif jq -e '.status != "ineligible"' <<< "$observation" >/dev/null; then
+                delayed=$((delayed + 1))
+              fi
+            done
+            page=$((page + 1))
+          done
+          echo "Daily BookMyShow refresh: ${refreshed} verified films, ${delayed} delayed films."
+          (( delayed == 0 ))

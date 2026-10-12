@@ -1,5 +1,6 @@
 import { createInterestService } from '../server/bookmyshow/service.js';
 import { database } from '../server/box-office/store.js';
+import { nextInterestRefresh } from '../utils/bookMyShow.js';
 
 export const config = { maxDuration: 30 };
 let getInterests;
@@ -20,6 +21,7 @@ export default async function handler(req, res) {
         getInterests = createInterestService({ db, reportFailure: reason => console.warn('BookMyShow lookup', { reason }) });
     }
     const result = await getInterests(movieId);
-    res.setHeader('Cache-Control', result.status === 'available' ? 'public, s-maxage=3600, stale-while-revalidate=3600' : 'public, s-maxage=60');
+    const ttl = Math.max(0, Math.min(300, Math.floor((+nextInterestRefresh() - Date.now()) / 1000)));
+    res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${result.status === 'available' ? ttl : Math.min(ttl, 60)}`);
     return res.status(200).json(result);
 }
