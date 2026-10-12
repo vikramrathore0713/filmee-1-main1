@@ -18,6 +18,9 @@ results for five minutes, and retry delayed results after one minute. A short
 stored-read cooldown avoids repeated failed reads from one server instance.
 CDN responses cache for five minutes with one minute of revalidation allowance.
 These are periodic source observations, not a continuous sales stream.
+After stored reads recover, advance reports in a failed import's retry cooldown
+can also use a newer verified source observation. This overlays advance data
+only; released-film collection rows stay in their stored catalogue.
 
 Source timestamps decide which report is newer. Complete cached reports survive
 older, partial or failed source responses, with delayed flags. The browser also

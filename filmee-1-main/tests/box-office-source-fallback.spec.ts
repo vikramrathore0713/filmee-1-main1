@@ -73,4 +73,14 @@ describe('advance reports during a stored-read outage',()=>{
   const {validClaims}=await import('../server/box-office/github-auth.js');const now=1000;const ref='refs/heads/preview/box-office-catalog-design';const claims={iss:'https://token.actions.githubusercontent.com',aud:'filmee-box-office',repository:'vikramrathore0713/filmee-1-main1',ref,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${ref}`,event_name:'push',iat:now,nbf:now,exp:now+300};
   expect(validClaims(claims,now)).toBe(true);expect(validClaims({...claims,ref:'refs/heads/preview/unapproved'},now)).toBe(false);expect(validClaims({...claims,workflow_ref:'other'},now)).toBe(false);
  });
+ it('refreshes delayed advances after storage recovers without replacing released collection rows',async()=>{
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');
+  const released={source:{...seed.source,id:'released',advanceBookingUrl:undefined,advanceOnly:false},records:[{id:'world',metric:'worldwide_gross',amount:500}],lastCheckedAt:'2026-10-12T01:40:00Z'};
+  const catalog={language:'Tamil',movies:[structuredClone(seed),released],lastCheckedAt:'2026-10-12T01:40:00Z',lastFailure:{message:'Quota exceeded'}};
+  mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});mocks.fetchUpcoming.mockResolvedValue({movies:[latest()]});const {default:handler}=await import('../api/box-office.js');
+  const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);
+  const movies=res.json.mock.calls[0][0].movies;
+  expect(movies[0]).toMatchObject({storage:'live-source',stale:false});expect(movies[0].advanceReport.summary.gross.value).toBe(16.38);
+  expect(movies[1].records).toEqual(released.records);expect(movies[1]).toMatchObject({storage:'firestore',stale:true});
+ });
 });

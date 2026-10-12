@@ -3,10 +3,17 @@ import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
 import { database } from '../server/box-office/store.js';
 import { verifyGitHubToken } from '../server/box-office/github-auth.js';
-import {compactReport} from '../server/box-office/advance-report.js';
+import {compactReport,newestReport} from '../server/box-office/advance-report.js';
 import {readSourceFallback} from '../server/box-office/source-fallback.js';
 export const config={maxDuration:60};
 let readRetryAt=0;
+function sourceObservation(stored,live){
+ if(!live || live.stale || !live.advanceReport || newestReport(live.advanceReport,stored.advanceReport)!==live.advanceReport)return stored;
+ return {...stored,advanceReport:live.advanceReport,advanceDayReports:live.advanceDayReports,
+  records:[...stored.records.filter(record=>record.metric!=='advance_booking_gross'),...live.records.filter(record=>record.metric==='advance_booking_gross')],
+  source:{...stored.source,lastSuccessfulFetch:live.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:live.source.lastDetailSuccessfulFetch,sourceUpdatedAt:live.source.sourceUpdatedAt},
+  lastCheckedAt:live.lastCheckedAt,storage:'live-source',stale:false,advanceReportUnavailable:false,advanceDayReportsUnavailable:!!live.advanceDayReportsUnavailable};
+}
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');
@@ -34,6 +41,13 @@ export default async function handler(req,res) {
   try{
    if(readRetryAt>Date.now() || stale || !db && process.env.VERCEL==='1')throw new Error('Stored reads unavailable');
    data=query.movie ? await readMovie(db,String(query.movie),language) : await readCatalog(db,language);
+   const delayed=movie=>movie.source.advanceBookingUrl && (movie.stale || movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable);
+   // After storage recovers, a failed import can still be in its retry cooldown.
+   if(query.movie && data && delayed(data))data=sourceObservation(data,await readSourceFallback(language,String(query.movie)));
+   else if(!query.movie && data?.movies.some(movie=>delayed(movie) || data.lastFailure && movie.source.advanceBookingUrl)){
+    const live=await readSourceFallback(language);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
+    data={...data,movies:data.movies.map(movie=>movie.source.advanceBookingUrl ? sourceObservation(movie,updates.get(movie.source.id)) : movie)};
+   }
   }catch(error){
    console.warn('Box office stored read unavailable:',error.code || 'unavailable');
    readRetryAt=Date.now()+60_000;stale=true;
