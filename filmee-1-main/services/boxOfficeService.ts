@@ -12,9 +12,13 @@ export interface AdvanceReport {
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};dateCount?:number;
  states?:AdvanceRow[];cities?:AdvanceRow[];formats?:AdvanceRow[];languageTotals?:AdvanceRow[];showTimes?:AdvanceRow[];fillBands?:AdvanceRow[];dates?:AdvanceRow[];missingSections?:string[];
 }
+export interface AdvanceHeadline {
+ sourceUrl:string;importedAt:string;dataAsOf:string;dateCount:number;
+ summary:AdvanceRow & {cinemas:number|null;cities:number|null};languageTotals:AdvanceRow[];
+}
 export interface BoxOfficeMovie {
  source:{id:string;sourceName:string;sourceMovieId:string|null;canonicalUrl:string;advanceBookingUrl?:string;advanceOnly?:boolean;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
- advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
+ advanceHeadline?:AdvanceHeadline;advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
 }
 export const BOX_OFFICE_LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'] as const;
@@ -27,7 +31,18 @@ export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {re
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=new Date().toISOString().slice(0,10))=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);
 export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>movie.source.advanceOnly || isUpcomingBoxOfficeMovie(movie);
+export function newerAdvanceHeadline(movie:BoxOfficeMovie):AdvanceHeadline|null {
+ const headline=movie.advanceHeadline;
+ if(!headline || !Number.isFinite(Date.parse(headline.dataAsOf)))return null;
+ const reportTime=Date.parse(movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || '');
+ return !Number.isFinite(reportTime) || Date.parse(headline.dataAsOf)>reportTime ? headline : null;
+}
 export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
+ const headline=newerAdvanceHeadline(movie);
+ if(headline){
+  const row=language.toLowerCase()==='all'?headline.summary:headline.languageTotals.find(row=>row.language===language.toLowerCase());
+  return {amount:row?.gross.value ?? undefined,tickets:row?.tickets.value ?? undefined,shows:row?.shows ?? undefined,dates:headline.dateCount};
+ }
  const dates=new Map<string,Map<string,BoxOfficeRecord>>();
  for(const record of movie.records){
   if(record.metric!=='advance_booking_gross' || record.scope!=='daily' || !record.collectionDate)continue;

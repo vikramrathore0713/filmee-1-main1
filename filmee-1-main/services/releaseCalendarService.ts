@@ -22,6 +22,10 @@ export interface UpcomingReleasesOptions {
    */
   region?: string;
   monthsAhead?: number;
+  /** A complete January–December calendar instead of the rolling window. */
+  year?: number;
+  /** Allows callers to offer a retry while retaining successful source pages. */
+  onPartialCoverage?: () => void;
 }
 
 interface TMDBRelease {
@@ -47,11 +51,15 @@ interface TMDBPage {
   results?: unknown;
 }
 
+export const RELEASE_CALENDAR_LANGUAGES = ["en", "hi", "ta", "te", "kn", "ml", "pa"] as const;
+const supportedLanguages = new Set<string>(RELEASE_CALENDAR_LANGUAGES);
 const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280";
 const DEFAULT_MONTHS_AHEAD = 6;
 const MAX_MONTHS_AHEAD = 12;
-const MAX_PAGES_PER_MEDIA_TYPE = 4;
+const TMDB_MAX_PAGE = 500;
+// Movie and TV discovery run together: at most six catalogue requests at once.
+const PAGE_CONCURRENCY_PER_MEDIA_TYPE = 3;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const formatLocalDate = (date: Date) => {
@@ -103,28 +111,62 @@ const getAvailablePageCount = (page: unknown) => {
   if (!page || typeof page !== "object") return 1;
   const totalPages = (page as TMDBPage).total_pages;
   if (typeof totalPages !== "number" || !Number.isFinite(totalPages)) return 1;
-  return Math.min(MAX_PAGES_PER_MEDIA_TYPE, Math.max(1, Math.floor(totalPages)));
+  return Math.max(1, Math.floor(totalPages));
+};
+
+interface ReleasePages {
+  releases: TMDBRelease[];
+  partial: boolean;
+}
+
+const throwIfAborted = (signal?: AbortSignal) => {
+  if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
 };
 
 const fetchReleasePages = async (
   endpoint: "/discover/movie" | "/discover/tv",
   params: Record<string, string>,
   signal?: AbortSignal,
-) => {
+): Promise<ReleasePages> => {
+  throwIfAborted(signal);
   const firstPage = await fetchTMDB(endpoint, { ...params, page: "1" }, signal);
+  throwIfAborted(signal);
   const pageCount = getAvailablePageCount(firstPage);
-  if (pageCount === 1) return getResults(firstPage);
 
-  const remainingPages = await Promise.allSettled(
-    Array.from({ length: pageCount - 1 }, (_, index) =>
-      fetchTMDB(endpoint, { ...params, page: String(index + 2) }, signal),
-    ),
-  );
+  // TMDB exposes only pages 1–500. Split a dense date window, rather than
+  // dropping lower-popularity languages after an arbitrary page limit.
+  if (pageCount > TMDB_MAX_PAGE) {
+    const dateField = endpoint === "/discover/movie" ? "primary_release_date" : "first_air_date";
+    const start = Date.parse(`${params[`${dateField}.gte`]}T00:00:00Z`);
+    const end = Date.parse(`${params[`${dateField}.lte`]}T00:00:00Z`);
+    if (start >= end) throw new Error("Too many releases for one calendar date");
+    const middle = start + Math.floor((end - start) / 86_400_000 / 2) * 86_400_000;
+    const left = await fetchReleasePages(endpoint, {
+      ...params, [`${dateField}.lte`]: new Date(middle).toISOString().slice(0, 10),
+    }, signal);
+    const right = await fetchReleasePages(endpoint, {
+      ...params, [`${dateField}.gte`]: new Date(middle + 86_400_000).toISOString().slice(0, 10),
+    }, signal);
+    return { releases: [...left.releases, ...right.releases], partial: left.partial || right.partial };
+  }
 
-  return [
-    ...getResults(firstPage),
-    ...remainingPages.flatMap((page) => page.status === "fulfilled" ? getResults(page.value) : []),
-  ];
+  const pages: TMDBRelease[][] = [getResults(firstPage)];
+  let nextPage = 2;
+  let partial = false;
+  await Promise.all(Array.from({ length: Math.min(PAGE_CONCURRENCY_PER_MEDIA_TYPE, pageCount - 1) }, async () => {
+    while (nextPage <= pageCount) {
+      throwIfAborted(signal);
+      const page = nextPage++;
+      try {
+        pages[page - 1] = getResults(await fetchTMDB(endpoint, { ...params, page: String(page) }, signal));
+      } catch (error) {
+        throwIfAborted(signal);
+        partial = true;
+      }
+    }
+  }));
+  throwIfAborted(signal);
+  return { releases: pages.flat(), partial };
 };
 
 const normalizeRelease = (
@@ -146,6 +188,9 @@ const normalizeRelease = (
     return undefined;
   }
 
+  const originalLanguage = normalizeTitleLanguage(raw.original_language);
+  if (!originalLanguage || !supportedLanguages.has(originalLanguage)) return undefined;
+
   const title = mediaType === "movie"
     ? raw.title?.trim() || raw.original_title?.trim()
     : raw.name?.trim() || raw.original_name?.trim();
@@ -163,7 +208,7 @@ const normalizeRelease = (
     id: String(raw.id),
     mediaType,
     title,
-    originalLanguage: normalizeTitleLanguage(raw.original_language),
+    originalLanguage,
     releaseDate,
     poster: raw.poster_path ? `${POSTER_BASE_URL}${raw.poster_path}` : undefined,
     backdrop: raw.backdrop_path ? `${BACKDROP_BASE_URL}${raw.backdrop_path}` : undefined,
@@ -189,16 +234,23 @@ export const getUpcomingReleases = async (
   options: UpcomingReleasesOptions = {},
 ): Promise<ReleaseCalendarItem[]> => {
   const now = new Date();
-  const earliestDate = formatLocalDate(now);
+  const selectedYear = options.year;
+  if (selectedYear !== undefined && (!Number.isSafeInteger(selectedYear) || selectedYear < 1900 || selectedYear > 9999)) {
+    throw new Error("Invalid release calendar year");
+  }
+  const earliestDate = selectedYear === undefined ? formatLocalDate(now) : `${selectedYear}-01-01`;
   const requestedMonths = Number.isFinite(options.monthsAhead)
     ? Math.floor(options.monthsAhead as number)
     : DEFAULT_MONTHS_AHEAD;
   const monthsAhead = Math.min(MAX_MONTHS_AHEAD, Math.max(1, requestedMonths));
-  const latestDate = formatLocalDate(addLocalMonthsClamped(now, monthsAhead));
+  const latestDate = selectedYear === undefined
+    ? formatLocalDate(addLocalMonthsClamped(now, monthsAhead))
+    : `${selectedYear}-12-31`;
 
   const movieParams: Record<string, string> = {
     sort_by: "popularity.desc",
     include_adult: "false",
+    with_original_language: RELEASE_CALENDAR_LANGUAGES.join("|"),
     include_video: "false",
     "primary_release_date.gte": earliestDate,
     "primary_release_date.lte": latestDate,
@@ -207,6 +259,7 @@ export const getUpcomingReleases = async (
   const tvParams: Record<string, string> = {
     sort_by: "popularity.desc",
     include_adult: "false",
+    with_original_language: RELEASE_CALENDAR_LANGUAGES.join("|"),
     include_null_first_air_dates: "false",
     "first_air_date.gte": earliestDate,
     "first_air_date.lte": latestDate,
@@ -225,8 +278,11 @@ export const getUpcomingReleases = async (
     throw responses[0].status === "rejected" ? responses[0].reason : new Error("TMDB unavailable");
   }
 
-  const movieResults = responses[0].status === "fulfilled" ? responses[0].value : [];
-  const tvResults = responses[1].status === "fulfilled" ? responses[1].value : [];
+  if (responses.some(response => response.status === "rejected" || response.value.partial)) {
+    options.onPartialCoverage?.();
+  }
+  const movieResults = responses[0].status === "fulfilled" ? responses[0].value.releases : [];
+  const tvResults = responses[1].status === "fulfilled" ? responses[1].value.releases : [];
   const deduplicated = new Map<string, ReleaseCalendarItem>();
 
   const addRelease = (raw: TMDBRelease, mediaType: ReleaseCalendarItem["mediaType"]) => {

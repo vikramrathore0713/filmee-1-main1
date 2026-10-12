@@ -391,7 +391,7 @@ describe("Popular week page", () => {
     expect(await screen.findByText("Upcoming Film")).toBeInTheDocument();
     expect(await screen.findByText("45 Interested")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upcoming" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Next 3 months")).toBeInTheDocument();
+    expect(screen.getByText("Next 6 months")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Coming soon", level: 1 })).toBeVisible();
     expect(document.querySelector('time[datetime="2026-11-20"]')).toHaveTextContent('20 Nov 2026');
     expect(screen.queryByText("Popular Film")).not.toBeInTheDocument();
@@ -405,6 +405,59 @@ describe("Popular week page", () => {
     expect(fetchPopularWeekMock).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Open Upcoming Film, movie details" }));
     expect(screen.getByLabelText("Current route")).toHaveTextContent("/movie/303");
+  });
+
+  it('shows forty cards at a time while searching and filtering the full later-date catalogue', async () => {
+    const user = userEvent.setup();
+    const catalogue = Array.from({ length: 85 }, (_, index) => ({
+      ...upcomingTitles[0], id: 1000 + index, title: `Future film ${index + 1}`, rank: index + 1,
+      releaseDate: index < 80 ? '2026-11-20' : '2027-03-10',
+      originalLanguage: index < 80 ? 'en' : 'ml', posterPath: index === 84 ? '' : '/upcoming.jpg',
+    }));
+    fetchUpcomingPopularMoviesMock.mockResolvedValue(catalogue);
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Upcoming', exact: true }));
+    expect(await screen.findByText('85 titles')).toBeVisible();
+    expect(screen.getAllByRole('article')).toHaveLength(40);
+    await waitFor(() => expect(getMovieInterestCountsMock).toHaveBeenLastCalledWith(catalogue.slice(0, 40).map(item => String(item.id))));
+    await user.click(screen.getByRole('button', { name: 'Show more upcoming movies' }));
+    expect(screen.getAllByRole('article')).toHaveLength(80);
+    await user.click(screen.getByRole('button', { name: 'Upcoming language', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'Malayalam' }));
+    expect(screen.getAllByRole('article')).toHaveLength(5);
+    expect(screen.getByText('Future film 85')).toBeVisible();
+    expect(document.querySelector('time[datetime="2027-03-10"]')).toHaveTextContent('10 Mar 2027');
+    const missingArtwork = screen.getByRole('button', { name: 'Open Future film 85, movie details' });
+    expect(within(missingArtwork).queryByRole('img', { hidden: true })).not.toBeInTheDocument();
+    expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Upcoming language: Malayalam', exact: true }));
+    await user.click(screen.getByRole('menuitem', { name: 'All languages' }));
+    await user.click(screen.getByRole('button', { name: 'Search popular titles' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search popular titles' }), 'Future film 85');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText('Future film 85')).toBeVisible();
+  });
+
+  it('renders discovery progress without cancelling the remaining pages or reading hidden interest counts', async () => {
+    const user = userEvent.setup();
+    let finish!: (titles: PopularWeekTitle[]) => void;
+    let progress!: (titles: PopularWeekTitle[]) => void;
+    fetchUpcomingPopularMoviesMock.mockImplementationOnce((_signal, onProgress) => {
+      progress = onProgress;
+      return new Promise(resolve => { finish = resolve; });
+    });
+    renderPage();
+    await screen.findByText('Popular Film');
+    await user.click(screen.getByRole('button', { name: 'Upcoming', exact: true }));
+    progress(upcomingTitles);
+    expect(await screen.findByText('Upcoming Film')).toBeVisible();
+    const signal = fetchUpcomingPopularMoviesMock.mock.calls[0][0] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    expect(getMovieInterestCountsMock).not.toHaveBeenCalled();
+    finish(upcomingTitles);
+    expect(await screen.findByText('45 Interested')).toBeVisible();
+    expect(fetchUpcomingPopularMoviesMock).toHaveBeenCalledTimes(1);
   });
 
   it("retries Upcoming independently of the weekly feed", async () => {

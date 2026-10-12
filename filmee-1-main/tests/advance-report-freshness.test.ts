@@ -2,11 +2,22 @@ import {describe,expect,it} from 'vitest';
 import seed from '../server/box-office/upcoming-snapshot.json';
 import {keepNewerAdvanceReports} from '../utils/advanceReportFreshness';
 import type {BoxOfficeMovie} from '../services/boxOfficeService';
+import {movieWithLiveHeadline} from './helpers/advanceHeadline';
 const old=()=>({...structuredClone(seed.movies[0]),stale:false,storage:'verified-snapshot'}) as BoxOfficeMovie;
 const latest=()=>{
  const movie=old();movie.advanceReport!.dataAsOf='2026-10-12T02:30:00Z';movie.advanceReport!.summary.gross.value=16.67;return movie;
 };
 describe('last verified browser advance observation',()=>{
+ it('preserves the newest headline independently when the detailed report regresses',()=>{
+  const before=movieWithLiveHeadline();before.advanceReport!.dataAsOf='2026-10-12T11:33:00Z';
+  const incoming=movieWithLiveHeadline();incoming.advanceHeadline!.dataAsOf='2026-10-12T12:40:00Z';incoming.advanceHeadline!.summary.gross.value=22;
+  const result=keepNewerAdvanceReports([before],[incoming])[0];
+  expect(result.advanceHeadline!.summary.gross.value).toBe(22);expect(result.advanceReport!.dataAsOf).toBe('2026-10-12T11:33:00Z');expect(result.source.sourceUpdatedAt).toBe('2026-10-12T12:40:00Z');
+ });
+ it('retains a newer cached headline through a response that loses it',()=>{
+  const before=movieWithLiveHeadline();const result=keepNewerAdvanceReports([before],[old()])[0];
+  expect(result.advanceHeadline).toEqual(before.advanceHeadline);expect(result.stale).toBe(true);
+ });
  it('keeps the newer report through an HTTP 200 snapshot fallback without inventing freshness',()=>{
   const result=keepNewerAdvanceReports([latest()],[{...old(),stale:true}])[0];
   expect(result.advanceReport!.summary.gross.value).toBe(16.67);expect(result.stale).toBe(true);expect(result.advanceReportUnavailable).toBe(true);expect(result.advanceDayReports).toEqual(latest().advanceDayReports);

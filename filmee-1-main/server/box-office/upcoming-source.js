@@ -1,6 +1,6 @@
 import {load} from 'cheerio';
 import seed from './upcoming-snapshot.json' with {type:'json'};
-import {advanceMetadata,parseAdvance} from './advance.js';
+import {advanceMetadata,parseAdvance,parseAdvanceHeadline} from './advance.js';
 import {fetchLanguageCatalog,YEAR} from './catalog-source.js';
 import {fetchPage} from './sacnilk.js';
 import {matchMovie} from './match.js';
@@ -38,7 +38,9 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  if(expected && (film.name!==expected.verifiedTitle || film.releaseDate!==expected.releaseDate))throw new Error('Advance source movie identity changed');
  const id=expected?.id || `sacnilk-advance-${new URL(url).pathname.split('/').pop().replace(/_Advance-Booking-Live$/,'')}`;
  const source={...expected,id,sourceName:'Sacnilk',sourceMovieId:expected?.sourceMovieId || null,canonicalUrl:expected?.canonicalUrl || url,advanceBookingUrl:url,advanceOnly:expected?.advanceOnly ?? true,verifiedTitle:film.name,releaseDate:film.releaseDate,releaseYear:YEAR,availableLanguages:film.availableLanguages,filmeeMovieId:expected?.filmeeMovieId || null,tmdbId:expected?.tmdbId || null,posterPath:expected?.posterPath || null,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at,sourceUpdatedAt:film.sourceUpdatedAt};
- return {source,records:parseAdvance(html,url,at,source),lastCheckedAt:at,history:[],advanceUnavailable:false};
+ const records=parseAdvance(html,url,at,source);let advanceHeadline=null;
+ try{advanceHeadline=parseAdvanceHeadline(html,url,at,source);}catch{/* Keep verified date rows without an unverified headline clock. */source.sourceUpdatedAt=null;}
+ return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
 export async function fetchUpcomingMovies(language,known=[],fetcher=fetch) {

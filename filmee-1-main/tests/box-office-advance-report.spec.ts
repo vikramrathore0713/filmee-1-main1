@@ -4,7 +4,6 @@ import {parseAdvanceReport,reportMetadata,overallReportUrl,reportUrl,discoverRep
 import {upcomingMovies,fetchUpcomingMovies,withUpcomingSeed,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {readMovie,ingestCatalog,compactCatalog} from '../server/box-office/catalog-store.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
-import handler from '../api/box-office.js';
 const html=readFileSync(new URL('./fixtures/box-office/sacnilk-overall-advance.html',import.meta.url),'utf8');
 const first=readFileSync(new URL('./fixtures/box-office/sacnilk-first-day-advance.html',import.meta.url),'utf8');
 const second=readFileSync(new URL('./fixtures/box-office/sacnilk-second-day-advance.html',import.meta.url),'utf8');
@@ -160,8 +159,14 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
   const detail=await readMovie(db,source.id,'Tamil');expect(detail.source.advanceOnly).toBe(false);expect(detail.source.canonicalUrl).toBe(released.source.canonicalUrl);expect(detail.records.find((row:any)=>row.id==='world').amount).toBe(20);
  });
  it('exposes compact language figures in the catalogue and full details only on a film read',async()=>{
+  // Exercise snapshot serialization deterministically, without a live source refresh.
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(seed.advanceReport.importedAt));
+  vi.resetModules();vi.doMock('../server/box-office/source-fallback.js',()=>({readSourceFallback:vi.fn(async(_language:string,id?:string)=>id ? null : {movies:[]})}));
+  const {default:handler}=await import('../api/box-office.js');
+  try{
   const call=async(query:any)=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};res.status.mockReturnValue(res);await handler({method:'GET',query},res);return res.json.mock.calls[0][0];};
   const list=await call({language:'Hindi'});const entry=list.movies.find((m:any)=>m.source.id===source.id);expect(entry.advanceReport.states).toBeUndefined();expect(entry.advanceReport.formats).toHaveLength(5);expect(entry.advanceDayReports).toBeUndefined();
   const detail=(await call({language:'Hindi',movie:source.id})).movies[0];expect(detail.advanceReport.states).toHaveLength(7);expect(detail.advanceDayReports).toHaveLength(2);expect(detail.history).toBeUndefined();
+  }finally{vi.doUnmock('../server/box-office/source-fallback.js');vi.resetModules();}
  });
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import {boxOfficeFixture,mockBoxOfficeFixture} from './helpers/box-office-fixture';
 
 async function film(page: Page, title: string, language = 'Tamil') {
     await page.goto('/tests/e2e/fixtures/box-office.html');
@@ -13,6 +14,7 @@ async function film(page: Page, title: string, language = 'Tamil') {
 }
 
 test.beforeEach(async ({ page }) => {
+    await mockBoxOfficeFixture(page);
     await page.route('https://**/*', route => route.abort());
     // The source's existing TMDB artwork, used only in the isolated fixture.
     await page.route('https://image.tmdb.org/t/p/w342/upwdEyhhYZ7pT2hD535fr2MGfpx.jpg', route => route.fulfill({ contentType: 'image/jpeg', path: fileURLToPath(new URL('../fixtures/box-office/jailer-poster.jpg', import.meta.url)) }));
@@ -80,7 +82,7 @@ test('advanced filters use an accessible bottom sheet and retain values after cl
 });
 
 test('long titles and large figures fit at compact widths with reduced motion', async ({ page, request }, info) => {
-    const body = await (await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025')).json();
+    const body = await boxOfficeFixture('Tamil','sacnilk-advance-Jailer_2_2025');
     const movie = body.movies[0];
     movie.source.filmeeTitle = 'A Very Long Movie Title: The Final Chapter of an Extraordinary Journey';
     movie.advanceReport.languageTotals.find((row: { language: string }) => row.language === 'tamil').gross.value = 123456.789;

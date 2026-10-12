@@ -19,6 +19,15 @@ export function useBoxOffice(language: string, movie?: string) {
         let controller: AbortController | undefined;
         let timeout: ReturnType<typeof setTimeout> | undefined;
         let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+        let pollTimer: ReturnType<typeof setTimeout> | undefined;
+        const advancePage = (item: BoxOfficeMovie) => item.source.advanceBookingUrl && (item.source.advanceOnly || (item.source.releaseDate ?? '') > new Date().toISOString().slice(0, 10));
+        let hasAdvance = cached?.some(advancePage) ?? false;
+        const poll = () => {
+            pollTimer = setTimeout(() => {
+                if (document.visibilityState !== 'hidden' && hasAdvance) refresh();
+                poll();
+            }, 5 * 60_000);
+        };
         const refresh = () => {
             controller?.abort();
             clearTimeout(timeout);
@@ -33,6 +42,7 @@ export function useBoxOffice(language: string, movie?: string) {
             fetchBoxOffice(request.signal, language, movie).then(movies => {
                 if (!active || request.signal.aborted) return;
                 const verified = keepNewerAdvanceReports(getCachedBoxOffice(language, movie), movies);
+                hasAdvance = verified.some(advancePage);
                 cacheBoxOffice(verified, language, movie);
                 setState({ key, movies: verified, error: false });
             }).catch(() => {
@@ -44,6 +54,7 @@ export function useBoxOffice(language: string, movie?: string) {
             resumeTimer = setTimeout(() => { resumeTimer = undefined; refresh(); }, 0);
         };
         refresh();
+        poll();
         document.addEventListener('visibilitychange', resume);
         window.addEventListener('pageshow', resume);
         window.addEventListener('online', resume);
@@ -52,6 +63,7 @@ export function useBoxOffice(language: string, movie?: string) {
             controller?.abort();
             clearTimeout(timeout);
             clearTimeout(resumeTimer);
+            clearTimeout(pollTimer);
             document.removeEventListener('visibilitychange', resume);
             window.removeEventListener('pageshow', resume);
             window.removeEventListener('online', resume);

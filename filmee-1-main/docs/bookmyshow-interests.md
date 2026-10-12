@@ -1,0 +1,129 @@
+# BookMyShow interest on movie details
+
+Movie detail pages request this separate public-source section only for films
+with a recorded release date within the next six calendar months, whose original
+language is Hindi, Tamil, Telugu, Kannada, Malayalam, English or Punjabi. The section
+sits immediately below Movie details. TV, already released, undated and more
+distant releases do not request it.
+
+`GET /api/bookmyshow-interests?movie=<TMDB ID>` verifies the film using the existing
+server TMDB key, then discovers public BookMyShow listings from seven regional
+upcoming and bookable catalogues. Booking can open before release, so a film
+that moves into a bookable catalogue remains eligible. Counts are accepted only
+when the detail page's title,
+release date, director and at least two cast members corroborate the same film.
+Separate event IDs keep separate counts; they are never summed. Published
+abbreviations and `+` signs are preserved rather than converted to exact totals.
+Only languages explicitly visible in the film's header are shown.
+Similarly named catalogue candidates that fail identity verification are excluded;
+they do not mark a separately verified event as delayed. Actual fetch or count
+failures still retain recent verified observations. Movie lookup version 8
+rechecks earlier cached date-mismatch results, including Ramayana, while retaining
+the independently warmed version 7 regional catalogue caches.
+
+The server refreshes counts and discovery at the daily 07:00 Asia/Kolkata boundary
+(01:30 UTC). The GitHub Actions workflow scans worldwide primary release dates in
+the next six calendar months, using the same discovery date field as Popular's
+Upcoming tab. It matches public BMS catalogue titles and refreshes
+verified film observations even if nobody opens their details. GitHub can delay
+scheduled jobs; 07:00 IST is the requested start time, not a guaranteed wall-clock
+completion. Page reads share the daily cache, and simultaneous lookups are deduplicated.
+When the existing `FIREBASE_SERVICE_ACCOUNT_JSON` is available, the server Admin
+SDK persists the cache in `bookmyshow_interest_cache`. The Vercel endpoint requires
+this persistent store so cold starts preserve the daily refresh boundary. These documents are not
+read or written by Firebase clients, so no new client rules are required. The
+existing `TMDB_KEY` or `TMDB_API_KEY` supplies movie identity. No BookMyShow login,
+private API or account cookies are used.
+
+Source failures back off until the next 07:00 IST boundary and retain a previous
+verified observation for at most two days, labelled Last checked. Empty or blocked
+lookups render no BMS card. Discovery stops if no usable catalogue is available;
+partial coverage is reported explicitly by the scheduled job. No source count is shown as zero when
+unavailable. Released films stop showing counts even if their cache is fresh.
+Movie metadata and FILMEE's own interest mutation and ticket run independently.
+
+Public pages can change, omit films or reject server requests. Catalogue pages
+always use fresh rendered HTML through Firecrawl's basic extraction route:
+a direct HTTP 200 can contain only an initial grid or an empty SSR shell. Movie
+detail reads use extraction when direct requests return 403 or 429.
+Requests use `maxAge: 0` and `proxy: basic`, and accept
+only a successful outer response, source page status 200, the exact requested
+BMS source URL, the basic route and bounded HTML. A final canonical movie slug is
+accepted only when the city and event ID remain unchanged. Catalogue redirects,
+other event IDs and unrelated URLs are rejected. The existing title/date/director/cast
+verification still runs on the extracted page. The published count is never
+accepted from a search snippet or an unverified provider JSON field.
+
+Catalogue extraction scrolls eight times using ordinary browser actions to load
+later releases beyond the initial 16 cards. Parsing retains all discovered events
+up to a defensive 1,000-event bound and fails explicitly above it. It does not
+silently truncate at the old 150-card limit. All film counts still require a
+verified release within six months. Discovery queries and returned metadata both
+enforce the seven requested original languages. Other or missing language codes
+are excluded. Displayed language labels also use that seven-language list.
+An India theatrical-date discovery record is not required, since these are often
+missing; the film's BMS date must still match a primary or India date in TMDB details.
+TLS verification is enabled explicitly on the extraction request.
+
+The provider currently supports initial requests without an API key. Optional
+`FIRECRAWL_API_KEY` can raise account-specific limits and stays server-side. Provider
+credits, limits and availability remain external dependencies. Failed extraction
+returns controlled error codes and preserves the daily backoff and bounded old
+observations. No paid plan, external account or Vercel secret was created.
+
+Regression tests include filtered actual BMS HTML captured from a fresh basic
+extraction, retaining factual header, language and credit markup while omitting
+plot text, advertising and unrelated content. Other source fixtures remain
+representative tests; fixture successes are not live deployment verification.
+
+The endpoint includes a safe `reason` code when it cannot return counts. Reasons
+distinguish missing configuration (`server_tmdb_missing`,
+`server_persistent_cache_missing`, `server_persistent_cache_invalid`,
+`server_cache_read_failed`, `server_cache_write_failed`), source HTTP responses (`source_http_403`),
+unlisted films (`source_movie_not_listed`) and failed source verification
+(`source_credits_unverified`, `source_count_unrecognized`). Server warnings use
+only these controlled codes; upstream error messages and API-key URLs are never
+returned or logged. They do not appear in the movie page UI.
+
+Discovery version 7 persists each regional catalogue separately. The authenticated
+daily job warms those sources serially before scanning movie metadata, so each
+rendered request fits its own serverless time limit. A failed source can retry in
+the authenticated job; public reads retain daily backoff. Successful current-day
+sources remain cached. Persistent reads observe saved background updates across
+server instances. Old clipped aggregate catalogues cannot become successful
+rendered discovery after migration. The job records source URLs, listing counts
+and controlled failures, and flags fetch/cache failures rather than claiming complete
+coverage. Date/credit disagreements are counted separately as withheld data;
+those counts are never rendered. Chandigarh discovery covers Punjabi listings. Cached movie failures can recover during the authenticated refresh.
+
+Checks:
+
+```sh
+npx vitest run --config vitest.bookmyshow.config.ts
+npm test -- tests/bookmyshow-interests.test.tsx tests/movie-interest-button.test.tsx
+npm run typecheck
+npm run build:verify
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/e2e/bookmyshow-interests.spec.ts --project=mobile-chromium --project=desktop-chromium
+```
+
+The scheduled endpoint uses a short-lived GitHub Actions OIDC identity scoped to
+this repository, exact workflow, audience and main/preview refs. No new secret is
+required. The daily schedule activates only after approval and merge into main.
+An optional manual workflow input probes ordinary logged-out browser access on a
+GitHub runner using its existing TLS trust. It is a diagnostic of the direct route
+and does not run as a prerequisite for the working extracted-source refresh. It uses no account cookies, stealth settings,
+challenge solving or certificate changes. This probe must not be reported as
+working scraping unless public pages and verified counts actually load.
+
+Live verification on 12 October 2026: fresh basic extraction returned source HTTP
+200 for BMS detail and upcoming catalogue pages. The complete service verified
+Jailer 2 at `223K+` for the Tamil/Telugu event and `146K+` for its separate Hindi
+event against live TMDB metadata. Rendered catalogue discovery also verified
+Dune: Part Three at `50.1K+` for its English/Hindi event. These are source observations,
+not production constants. Direct requests can return Cloudflare blocks or
+incomplete catalogue HTML; fresh rendered extraction supplies the usable source.
+
+Visible pages revalidate at the 7am boundary, periodically read the saved result
+while a background job finishes, and remove counts at India midnight on release
+day. Navigation and document-visibility recovery keep the existing cancellation
+behavior. Final deployed API and scheduled-job readbacks are recorded in PR #77.

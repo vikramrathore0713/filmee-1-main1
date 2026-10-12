@@ -1,7 +1,7 @@
-import type {AdvanceReport,BoxOfficeMovie} from '../services/boxOfficeService';
+import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
 
-const observed=(report?:AdvanceReport)=>{
-    const timestamp=report?.dataAsOf || report?.updatedAt || report?.importedAt;
+const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
+    const timestamp=report?.dataAsOf || (report && 'updatedAt' in report ? report.updatedAt : null) || report?.importedAt;
     return timestamp && Number.isFinite(Date.parse(timestamp)) ? Date.parse(timestamp) : 0;
 };
 
@@ -10,11 +10,15 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
     const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
     return incoming.map(movie=>{
         const old=before.get(movie.source.id);
-        if(!old?.advanceReport || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
-        if(observed(old.advanceReport)<=observed(movie.advanceReport))return movie;
-        return {...movie,advanceReport:old.advanceReport,advanceDayReports:old.advanceDayReports,
+        if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
+        const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
+        const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;
+        if(!old.advanceReport || observed(old.advanceReport)<=observed(movie.advanceReport))return next;
+        const newestHeadline=next.advanceHeadline;
+        const headerNewer=!!newestHeadline && observed(newestHeadline)>observed(old.advanceReport);
+        return {...next,advanceReport:old.advanceReport,advanceDayReports:old.advanceDayReports,
             records:[...movie.records.filter(record=>record.metric!=='advance_booking_gross'),...old.records.filter(record=>record.metric==='advance_booking_gross')],
-            source:{...movie.source,lastSuccessfulFetch:old.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:old.source.lastDetailSuccessfulFetch,sourceUpdatedAt:old.source.sourceUpdatedAt},
+            source:{...movie.source,lastSuccessfulFetch:headerNewer?newestHeadline.importedAt:old.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:old.source.lastDetailSuccessfulFetch,sourceUpdatedAt:headerNewer?newestHeadline.dataAsOf:old.source.sourceUpdatedAt},
             stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true};
     });
 }

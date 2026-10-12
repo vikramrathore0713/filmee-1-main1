@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { User } from '../types';
+import type { MovieInterest, User } from '../types';
 
 const firebase = vi.hoisted(() => ({
-    getDoc: vi.fn(), getDocs: vi.fn(), setDoc: vi.fn(), deleteDoc: vi.fn(),
+    getDoc: vi.fn(), getDocs: vi.fn(), setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -14,7 +14,7 @@ vi.mock('firebase/firestore', () => {
     const reference = (...parts: unknown[]) => ({ parts });
     return {
         collection: reference, doc: reference, query: reference, where: reference, orderBy: reference,
-        limit: reference, startAfter: reference, documentId: () => '__name__', onSnapshot: vi.fn(() => vi.fn()),
+        limit: reference, startAfter: reference, documentId: () => '__name__',
         addDoc: vi.fn(), updateDoc: vi.fn(), getCountFromServer: vi.fn(), increment: vi.fn(), runTransaction: vi.fn(),
         ...firebase,
     };
@@ -27,12 +27,23 @@ const document = (id: string, data: Record<string, unknown> | null) => ({
     id, ref: { id }, exists: () => data !== null, data: () => data,
 });
 
+const profileInterests = { docs: [
+    document('farther', { userId: 'viewer', movieId: '99', status: 'interested', dateAdded: '2026-03-01T20:00:00Z', movie: { id: '99', title: 'Farther', release_date: '2999-05-01' } }),
+    document('nearer', { userId: 'viewer', movieId: '42', status: 'interested', dateAdded: '2026-01-01T10:00:00Z', movie: { id: '42', title: 'Nearer', release_date: '2998-12-31' } }),
+    document('middle', { userId: 'viewer', movieId: '43', status: 'interested', dateAdded: '2026-03-01T22:00:00Z', movie: { id: '43', title: 'Middle', release_date: '2999-03-01' } }),
+    document('library', { userId: 'viewer', movieId: '1', status: 'watchlist', movie: { id: '1', title: 'Library', release_date: '2998-11-01' } }),
+    document('released', { userId: 'viewer', movieId: '2', status: 'interested', movie: { id: '2', title: 'Released', release_date: '2020-01-01' } }),
+    document('undated', { userId: 'viewer', movieId: '3', status: 'interested', movie: { id: '3', title: 'TBA' } }),
+    document('invalid', { userId: 'viewer', movieId: '4', status: 'interested', movie: { id: '4', title: 'Invalid date', release_date: '2999-02-30' } }),
+] };
+
 describe('movie interests', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockDb.currentUser = { id: 'viewer', username: 'viewer', displayName: 'Viewer' } as User;
         firebase.setDoc.mockResolvedValue(undefined);
         firebase.deleteDoc.mockResolvedValue(undefined);
+        firebase.onSnapshot.mockReturnValue(vi.fn());
     });
 
     it('stores a separate interest without replacing watched or watchlist state', async () => {
@@ -90,14 +101,24 @@ describe('movie interests', () => {
         await expect(mockDb.getMovieInterestCounts(['42', '99'])).resolves.toEqual({ '42': 1, '99': 1 });
     });
 
-    it('returns a profile rail ordered by the most recently added movie', async () => {
-        firebase.getDocs.mockResolvedValue({ docs: [
-            document('older', { userId: 'viewer', movieId: '42', status: 'interested', dateAdded: '2026-01-01', movie: { id: '42', title: 'Older', release_date: '2999-03-01' } }),
-            document('library', { userId: 'viewer', movieId: '1', status: 'watchlist', dateAdded: '2026-03-01', movie: { id: '1', title: 'Library' } }),
-            document('released', { userId: 'viewer', movieId: '2', status: 'interested', dateAdded: '2026-04-01', movie: { id: '2', title: 'Released', release_date: '2020-01-01' } }),
-            document('newer', { userId: 'viewer', movieId: '99', status: 'interested', dateAdded: '2026-02-01', movie: { id: '99', title: 'Newer', release_date: '2999-05-01' } }),
-        ] });
+    it('returns upcoming profile interests nearest release first regardless of the added day or time', async () => {
+        firebase.getDocs.mockResolvedValue(profileInterests);
 
-        expect((await mockDb.getUserMovieInterests('viewer')).map(item => item.movie.title)).toEqual(['Newer', 'Older']);
+        expect((await mockDb.getUserMovieInterests('viewer')).map(item => item.movie.title)).toEqual(['Nearer', 'Middle', 'Farther']);
+    });
+
+    it('keeps live profile interests in release order when dates change', () => {
+        const publish = vi.fn();
+        const stop = mockDb.subscribeToUserMovieInterests('viewer', publish);
+        const deliver = firebase.onSnapshot.mock.calls.at(-1)![1] as (snapshot: typeof profileInterests) => void;
+
+        deliver(profileInterests);
+        expect(publish.mock.lastCall![0].map((item: MovieInterest) => item.movie.title)).toEqual(['Nearer', 'Middle', 'Farther']);
+
+        deliver({ docs: profileInterests.docs.map(item => item.id === 'farther'
+            ? document(item.id, { ...item.data(), movie: { ...item.data()!.movie as object, release_date: '2998-11-01' } })
+            : item) });
+        expect(publish.mock.lastCall![0].map((item: MovieInterest) => item.movie.title)).toEqual(['Farther', 'Nearer', 'Middle']);
+        stop();
     });
 });

@@ -24,6 +24,7 @@ import {
 
 import { MovieCastRail } from '../components/movie-details/MovieCastRail';
 import { MovieInterestButton } from '../components/movie-details/MovieInterestButton';
+import { BookMyShowInterests } from '../components/movie-details/BookMyShowInterests';
 import { createMovieInterestBurst, MovieInterestTicket, type MovieInterestBurst } from '../components/movie-details/MovieInterestTicket';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
 import { MovieReviewsSection } from '../components/movie-details/MovieReviewsSection';
@@ -827,6 +828,8 @@ export default function MovieDetails() {
                             </div>
                         </details>
                     </section>
+
+                    {!isTv ? <BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /> : null}
 
                     {details.recommendations?.results?.length ? (
                         <section aria-labelledby="related-heading">

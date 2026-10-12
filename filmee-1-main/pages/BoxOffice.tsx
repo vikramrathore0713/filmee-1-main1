@@ -11,7 +11,7 @@ import '../src/styles/box-office.css';
 
 const dateLabel = (value: string | null | undefined, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
     value ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, options) : 'Date unavailable';
-const timestamp = (value: string | null | undefined) => value ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+const timestamp = (value: string | null | undefined, advance = false) => value ? new Date(value).toLocaleString(advance ? 'en-IN' : undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(advance ? { timeZone: 'Asia/Kolkata' } : {}) }) + (advance ? ' IST' : '') : null;
 const count = (value: number | null | undefined) => value == null ? null : new Intl.NumberFormat('en-IN').format(value);
 const bookingGross = advanceGross;
 
@@ -121,8 +121,8 @@ function AdvanceBookings({ movie }: { movie: BoxOfficeMovie }) {
 }
 
 function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detailed?: boolean }) {
-    const sourceUpdate = timestamp(movie.source.sourceUpdatedAt);
-    const filmeeUpdate = timestamp(movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || movie.lastCheckedAt);
+    const sourceUpdate = timestamp(movie.source.sourceUpdatedAt, showsAdvanceSummary(movie));
+    const filmeeUpdate = timestamp(movie.advanceHeadline?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || movie.lastCheckedAt, showsAdvanceSummary(movie));
     if (!detailed) return <footer className="mt-4 space-y-1 px-1 text-[11px] leading-relaxed text-muted-foreground">{sourceUpdate && <p>Source updated {sourceUpdate}</p>}{filmeeUpdate && <p>Filmee refreshed {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}{movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}</footer>;
     return <footer className="mt-3 px-1 text-[11px] leading-relaxed text-muted-foreground">
         {movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}
