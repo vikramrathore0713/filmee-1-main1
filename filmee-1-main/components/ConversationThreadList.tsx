@@ -101,26 +101,26 @@ export function ConversationThreadList({
             <article
                 key={node.id}
                 id={`comment-${node.id}`}
-                className="review-comment group/comment relative px-[var(--review-gutter)] py-3.5 transition-colors hover:bg-muted/[0.14] sm:rounded-xl"
+                className="review-comment group/comment relative rounded-2xl bg-card px-[var(--review-gutter)] py-2.5 transition-colors hover:bg-muted/[0.14]"
                 data-connects-to-next={connectsToNext ? 'true' : 'false'}
                 data-reply-depth={depth}
                 aria-label={`Reply by ${node.user}`}
             >
-                <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] gap-3">
+                <div className="grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] gap-3">
                     <ImageWithFallback
                         src={node.userAvatar}
                         fallbackSrc={`https://api.dicebear.com/7.x/thumbs/svg?seed=${encodeURIComponent(node.username || node.user)}`}
                         alt={node.user}
-                        className="relative z-[1] h-11 w-11 rounded-full border border-border/80 bg-muted object-cover shadow-sm"
+                        className="relative z-[1] h-9 w-9 rounded-full border border-border/80 bg-muted object-cover shadow-sm"
                     />
                     <div className="min-w-0">
                         <div className="flex min-w-0 items-start justify-between gap-1">
-                            <div className="min-w-0 pb-1">
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                    <span className="truncate text-sm font-extrabold tracking-[-0.015em] text-foreground">{node.user}</span>
+                            <div className="review-comment-author flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                                    <span className="truncate text-sm font-bold tracking-[-0.015em] text-foreground">{node.user}</span>
                                     <VerificationBadge userId={node.userId} username={node.username} size={16} />
                                 </span>
-                                <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                                <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-medium text-muted-foreground">
                                     <span className="truncate">@{node.username}</span>
                                     <span aria-hidden="true" className="shrink-0">·</span>
                                     <time dateTime={node.createdAt} className="shrink-0">{formatRelativeTime(node.createdAt)}</time>
@@ -133,14 +133,14 @@ export function ConversationThreadList({
                             )}
                         </div>
                         {(depth > 0 || parentMissing) && (
-                            <p className="mb-1 text-[11px] font-semibold text-muted-foreground/90">
+                            <p className="mt-1 text-[11px] font-semibold text-muted-foreground/90">
                                 {parentMissing ? 'Replying to a deleted reply' : <>Replying to <span className="text-primary/90">@{parentUsername}</span></>}
                             </p>
                         )}
-                        <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.55] text-foreground/90"><MentionText text={node.text} /></p>
-                        <div className="mt-1.5 flex items-center gap-1">
-                            <button type="button" aria-label={`Reply to ${node.user}`} className="pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60" onClick={() => onReply(node)}><MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>Reply</span></button>
-                            <button type="button" aria-label={`${isLiked ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`} aria-pressed={isLiked} disabled={pendingLikeIds?.has(node.id)} aria-busy={pendingLikeIds?.has(node.id) || undefined} className={`pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={() => onLike(node)}>
+                        <p className="review-comment-text mt-1 whitespace-pre-wrap break-words text-[15px] leading-[1.5] text-foreground/90"><MentionText text={node.text} /></p>
+                        <div className="review-comment-actions flex items-center gap-3">
+                            <button type="button" aria-label={`Reply to ${node.user}`} className="pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60" onClick={() => onReply(node)}><MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /><span>Reply</span></button>
+                            <button type="button" aria-label={`${isLiked ? 'Unlike' : 'Like'} ${node.user}'s comment. ${node.likes || 0} likes`} aria-pressed={isLiked} disabled={pendingLikeIds?.has(node.id)} aria-busy={pendingLikeIds?.has(node.id) || undefined} className={`pressable flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${isLiked ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`} onClick={() => onLike(node)}>
                                 <Heart className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
                                 <span className="tabular-nums">{node.likes || 0}</span>
                             </button>
