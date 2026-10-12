@@ -29,7 +29,8 @@ export function discoverListings(html, city) {
         if (!listings.has(eventId)) listings.set(eventId, { eventId, sourceUrl, title, label });
     });
     if (!listings.size) throw new LookupError('source_catalogue_layout_unrecognized');
-    return [...listings.values()].slice(0, 150);
+    if(listings.size>1000)throw new LookupError('source_catalogue_too_large');
+    return [...listings.values()];
 }
 
 export function possibleListing(listing, movie) {

@@ -12,7 +12,7 @@ describe('fresh basic source extraction',()=>{
         const fetcher=vi.fn().mockResolvedValueOnce(new Response('',{status:403})).mockResolvedValueOnce(result());
         expect(await fetchPublicPage(sourceUrl,AbortSignal.timeout(1000),fetcher)).toBe(html);
         const [url,request]=fetcher.mock.calls[1];expect(url).toBe('https://api.firecrawl.dev/v2/scrape');
-        expect(JSON.parse(request.body)).toMatchObject({url:sourceUrl,maxAge:0,formats:['html'],proxy:'basic'});
+        expect(JSON.parse(request.body)).toMatchObject({url:sourceUrl,maxAge:0,formats:['html'],proxy:'basic',skipTlsVerification:false});
     });
     it('keeps successful direct reads independent of the hosted extractor',async()=>{
         const fetcher=vi.fn(async()=>new Response(html,{headers:{'Content-Type':'text/html'}}));
@@ -22,10 +22,24 @@ describe('fresh basic source extraction',()=>{
         await expect(extractPublicPage(sourceUrl,undefined,async()=>result({metadata:{...metadata,statusCode:403}}))).rejects.toThrow('extractor_page_unavailable');
     });
     it('rejects redirected, unrelated, missing or unexpectedly routed source pages',async()=>{
-        for(const changes of [{sourceURL:'https://example.com'},{url:sourceUrl.replace('jailer-2','wrong')},{proxyUsed:'enhanced'},{proxyUsed:undefined},{sourceURL:undefined}]){
+        for(const changes of [{sourceURL:'https://example.com'},{url:sourceUrl.replace('ET00518674','ET00000001')},{url:sourceUrl.replace('mumbai','kolkata')},{url:sourceUrl+'?redirect=1'},{proxyUsed:'enhanced'},{proxyUsed:undefined},{sourceURL:undefined}]){
             await expect(extractPublicPage(sourceUrl,undefined,async()=>result({metadata:{...metadata,...changes}}))).rejects.toThrow();
         }
         const fetcher=vi.fn();await expect(extractPublicPage('https://example.com',undefined,fetcher)).rejects.toThrow('extractor_source_invalid');expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('accepts a canonical slug only for the requested city and event',async()=>{
+        expect(await extractPublicPage(sourceUrl,undefined,async()=>result({metadata:{...metadata,url:sourceUrl.replace('jailer-2','the-jailer-2')}}))).toBe(html);
+        await expect(extractPublicPage('https://in.bookmyshow.com/explore/upcoming-movies-mumbai',undefined,async()=>result({metadata:{...metadata,sourceURL:'https://in.bookmyshow.com/explore/upcoming-movies-mumbai',url:'https://in.bookmyshow.com/explore/movies-mumbai'}}))).rejects.toThrow('extractor_source_mismatch');
+    });
+    it('scrolls public catalogues to discover later releases without scrolling detail pages',async()=>{
+        const url='https://in.bookmyshow.com/explore/upcoming-movies-mumbai';
+        const fetcher=vi.fn(async()=>result({metadata:{...metadata,sourceURL:url,url}}));
+        await extractPublicPage(url,undefined,fetcher);
+        const request=JSON.parse(fetcher.mock.calls[0][1].body);
+        expect(request.timeout).toBe(35000);expect(request.actions).toHaveLength(16);
+        expect(request.actions.filter((action:any)=>action.type==='scroll')).toEqual(Array(8).fill({type:'scroll',direction:'down'}));
+        const detail=vi.fn(async()=>result());await extractPublicPage(sourceUrl,undefined,detail);
+        expect(JSON.parse(detail.mock.calls[0][1].body).actions).toBeUndefined();
     });
     it('rejects API errors and absent or oversized HTML without inventing zero counts',async()=>{
         await expect(extractPublicPage(sourceUrl,undefined,async()=>new Response('{}',{status:429}))).rejects.toThrow('extractor_http_429');

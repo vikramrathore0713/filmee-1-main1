@@ -96,7 +96,7 @@ jobs:
             for id in $(jq -r '.movies[]' <<< "$result"); do
               if [[ ${seen[$id]+present} ]]; then continue; fi
               seen[$id]=1
-              if ! observation=$(curl --fail --silent --show-error --max-time 35 \
+              if ! observation=$(curl --fail --silent --show-error --max-time 65 \
                 "${BASE_URL}/api/bookmyshow-interests?movie=${id}&daily=${COMMIT}-${page}"); then
                 delayed=$((delayed + 1))
                 continue

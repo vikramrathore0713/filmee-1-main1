@@ -11,8 +11,11 @@ export function createRefreshService({getInterests,fetcher=fetch,clock=()=>new D
         const listings=await getInterests.catalogue();
         const window=interestWindowDates(clock());
         const url=new URL('https://api.themoviedb.org/3/discover/movie');
-        const parameters={api_key:key,page:String(page),region:'IN',with_release_type:'2|3',
-            'release_date.gte':window.start,'release_date.lte':window.end,sort_by:'primary_release_date.asc',include_adult:'false'};
+        // Match Popular's worldwide discovery instead of requiring an India
+        // theatrical-date record, which is missing for many upcoming titles.
+        // Public BMS presence and detail verification decide Indian availability.
+        const parameters={api_key:key,page:String(page),
+            'primary_release_date.gte':window.start,'primary_release_date.lte':window.end,sort_by:'primary_release_date.asc',include_adult:'false',include_video:'false'};
         for(const [name,value] of Object.entries(parameters))url.searchParams.set(name,value);
         let body;
         try{

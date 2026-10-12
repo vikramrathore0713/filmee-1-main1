@@ -42,7 +42,8 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
         const fetcher=vi.fn(async()=>new Response(JSON.stringify({page:1,total_pages:3,results:[movie,{...movie,id:2,release_date:'2026-10-11'},{...movie,id:3,release_date:'2027-04-12'},{...movie,id:4,release_date:''},{...movie,id:5,title:'Unlisted',original_title:'Unlisted'}]})));
         const data=await createRefreshService({getInterests,fetcher,clock})(1);
         expect(data.movies).toEqual(['1234139']);expect(data.totalPages).toBe(3);expect(data.window).toEqual({start:'2026-10-12',end:'2027-04-11'});
-        const url=new URL(fetcher.mock.calls[0][0]);expect(url.pathname).toBe('/3/discover/movie');expect(url.searchParams.get('release_date.gte')).toBe(data.window.start);expect(url.searchParams.get('release_date.lte')).toBe(data.window.end);expect(url.searchParams.get('region')).toBe('IN');
+        const url=new URL(fetcher.mock.calls[0][0]);expect(url.pathname).toBe('/3/discover/movie');expect(url.searchParams.get('primary_release_date.gte')).toBe(data.window.start);expect(url.searchParams.get('primary_release_date.lte')).toBe(data.window.end);
+        for(const filter of ['region','with_origin_country','with_original_language','with_release_type'])expect(url.searchParams.has(filter)).toBe(false);
     });
     it('stops scheduled scans when the catalogue is blocked instead of fetching every movie',async()=>{
         const fetcher=vi.fn();const getInterests={catalogue:async()=>{throw new Error('blocked');}};

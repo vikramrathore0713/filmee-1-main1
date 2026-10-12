@@ -29,6 +29,12 @@ describe('BookMyShow source verification', () => {
         expect(discoverListings(catalogue, 'mumbai')).toHaveLength(1);
         expect(() => discoverListings('<h1>Access denied</h1>', 'mumbai')).toThrow();
     });
+    it('includes later catalogue entries beyond the old 150-card limit',()=>{
+        const catalogue=Array.from({length:700},(_,index)=>`<a href="https://in.bookmyshow.com/movies/mumbai/movie-${index}/ET${10000000+index}"><img alt="Movie ${index}"></a>`).join('');
+        const listings=discoverListings(catalogue,'mumbai');
+        expect(listings).toHaveLength(700);expect(listings.at(-1)?.title).toBe('Movie 699');
+        expect(()=>discoverListings(catalogue+Array.from({length:301},(_,index)=>`<a href="https://in.bookmyshow.com/movies/mumbai/extra-${index}/ET${20000000+index}">Extra</a>`).join(''),'mumbai')).toThrow('source_catalogue_too_large');
+    });
     it('discovers the film slug when a card has no meaningful poster alt text', () => {
         for (const image of ['', '<img src="poster.jpg">', '<img alt="   " src="poster.jpg">']) {
             const [listing] = discoverListings(`<a href="${sourceUrl}">${image}<span>Jailer 2</span></a>`, 'mumbai');

@@ -56,7 +56,7 @@ describe('cached public interest lookup', () => {
         const fetcher = vi.fn(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html));
         const service = createInterestService({ db, fetcher, clock: () => now });
         expect((await service('1234139')).status).toBe('available');
-        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(4);
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(5);
         await service('1234139');
         expect(fetcher).toHaveBeenCalledTimes(14);
     });
@@ -98,7 +98,7 @@ describe('cached public interest lookup', () => {
         const { service } = setup();
         const first = await service('1234139');
         const fetcher = vi.fn();
-        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true,lookupVersion:4 }) }) })) };
+        const db = { doc: vi.fn(() => ({ get: async () => ({ data: () => ({ ...first, checkedAt: now.toISOString(), eligible: true,lookupVersion:5 }) }) })) };
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual(first);
         expect(fetcher).not.toHaveBeenCalled();
     });
@@ -129,7 +129,7 @@ describe('cached public interest lookup', () => {
         const { service } = setup();
         const first = await service('1234139');
         const release = new Date('2026-10-15T08:00:00Z');
-        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString(),lookupVersion:4 }) }) }) };
+        const db = { doc: () => ({ get: async () => ({ data: () => ({ ...first, checkedAt: release.toISOString(),lookupVersion:5 }) }) }) };
         expect((await createInterestService({ db, clock: () => release })('1234139')).listings).toEqual([]);
     });
     it('does not fetch BookMyShow for an already released film', async () => {

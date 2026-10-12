@@ -2,7 +2,7 @@ import { CATALOGUE_URLS, discoverListings, fetchPublicPage, parseListing, possib
 import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
 
-const LOOKUP_VERSION = 4;
+const LOOKUP_VERSION = 5;
 
 const fresh = (record, now, duration) => record && Number.isFinite(Date.parse(record.checkedAt)) && now - Date.parse(record.checkedAt) < duration;
 
@@ -56,7 +56,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         if (!key) return { status: 'unavailable', listings: [], reason: 'server_tmdb_missing' };
         let record;
         try { record = await cached(`movie-${movieId}`, async previous => {
-            const signal = AbortSignal.timeout(25_000);
+            const signal = AbortSignal.timeout(55_000);
             const url = new URL(`https://api.themoviedb.org/3/movie/${movieId}`);
             url.searchParams.set('api_key', key);
             url.searchParams.set('append_to_response', 'credits,release_dates,alternative_titles');

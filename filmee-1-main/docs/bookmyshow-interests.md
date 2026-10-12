@@ -16,8 +16,9 @@ abbreviations and `+` signs are preserved rather than converted to exact totals.
 Only languages explicitly visible in the film's header are shown.
 
 The server refreshes counts and discovery at the daily 07:00 Asia/Kolkata boundary
-(01:30 UTC). The GitHub Actions workflow scans Indian theatrical releases in the
-next six calendar months, matches public BMS catalogue titles, and refreshes
+(01:30 UTC). The GitHub Actions workflow scans worldwide primary release dates in
+the next six calendar months, using the same discovery date field as Popular's
+Upcoming tab. It matches public BMS catalogue titles and refreshes
 verified film observations even if nobody opens their details. GitHub can delay
 scheduled jobs; 07:00 IST is the requested start time, not a guaranteed wall-clock
 completion. Page reads share the daily cache, and simultaneous lookups are deduplicated.
@@ -39,9 +40,19 @@ Public pages can change, omit films or reject server requests. When a direct
 read returns 403 or 429, the importer requests fresh HTML through Firecrawl’s
 basic extraction route. Requests use `maxAge: 0` and `proxy: basic`, and accept
 only a successful outer response, source page status 200, the exact requested
-BMS URL, the basic route and bounded HTML. The existing title/date/director/cast
+BMS source URL, the basic route and bounded HTML. A final canonical movie slug is
+accepted only when the city and event ID remain unchanged. Catalogue redirects,
+other event IDs and unrelated URLs are rejected. The existing title/date/director/cast
 verification still runs on the extracted page. The published count is never
 accepted from a search snippet or an unverified provider JSON field.
+
+Catalogue extraction scrolls eight times using ordinary browser actions to load
+later releases beyond the initial 16 cards. Parsing retains all discovered events
+up to a defensive 1,000-event bound and fails explicitly above it. It does not
+silently truncate at the old 150-card limit. All film counts still require a
+verified release within six months. No India-release-record or language filter
+excludes English, Hindi, Tamil, Telugu, Malayalam or other BMS-listed films.
+TLS verification is enabled explicitly on the extraction request.
 
 The provider currently supports initial requests without an API key. Optional
 `FIRECRAWL_API_KEY` can raise account-specific limits and stays server-side. Provider
@@ -65,7 +76,8 @@ returned or logged. They do not appear in the movie page UI.
 
 Discovery version 2 corrects the source URL slug fallback and checks bookable
 lists as well as upcoming lists. Old empty or failed cache entries are retried
-once after migration to version 4, which adds the working extraction route;
+once after migration to version 5, which adds the working extraction route and
+same-event canonical slug handling;
 five-day records and earlier refused-source backoff cannot postpone that migration.
 
 Checks:
