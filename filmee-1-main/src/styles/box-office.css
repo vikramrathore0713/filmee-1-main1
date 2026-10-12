@@ -18,7 +18,7 @@
 .bo-movie-identity:focus-visible { outline: 2px solid var(--primary); outline-offset: 5px; }
 .bo-hero-poster { flex: none; width: 4.75rem; aspect-ratio: 2/3; border-radius: .85rem; overflow: hidden; display: grid; place-items: center; background: var(--bo-inset); color: var(--muted-foreground); }
 .bo-hero-poster img { width: 100%; height: 100%; object-fit: cover; }
-.box-office-detail h1 { font-family: "Manrope", ui-sans-serif, system-ui, sans-serif; font-size: 1.25rem; font-weight: 650; letter-spacing: -.03em; }
+.box-office-detail h1, .box-office-catalog h1 { font-family: "Manrope", ui-sans-serif, system-ui, sans-serif; font-size: clamp(1.175rem,4.82vw,1.25rem); font-weight: 650; letter-spacing: -.03em; }
 .bo-movie-title { font-size: clamp(1.2rem,5vw,1.5rem); line-height: 1.25; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .bo-movie-meta { margin-top: .45rem; color: var(--muted-foreground); font-size: .8rem; line-height: 1.5; }
 .bo-movie-status { margin-top: .35rem; color: var(--primary); font-size: .85rem; font-weight: 500; }
@@ -115,4 +115,67 @@ details[open] > summary .bo-chevron { transform: rotate(180deg); }
 }
 @media(prefers-reduced-motion:reduce) {
   .box-office-detail *, .box-office-detail details::details-content, .bo-options-dialog * { transition: none !important; }
+}
+
+.box-office-catalog {
+  --bo-catalog-surface: #1c1a1e;
+  --bo-catalog-control: #211e25;
+  --bo-catalog-secondary: #aaa8ad;
+  --bo-catalog-divider: #343137;
+  background: #111015;
+  container-type: inline-size;
+}
+.light .box-office-catalog {
+  --bo-catalog-surface: #f5f3f7;
+  --bo-catalog-control: #eeeaf2;
+  --bo-catalog-secondary: #625d69;
+  --bo-catalog-divider: #ddd8e3;
+  background: var(--background);
+}
+.bo-catalog-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; min-height: 2rem; }
+.bo-catalog-heading { position: relative; min-width: 0; min-height: 2rem; display: flex; align-items: center; }
+.box-office-catalog h1 { line-height: 1.2; overflow-wrap: anywhere; text-wrap: wrap; }
+.bo-catalog-heading > button { position: absolute; inset: 0; min-height: 2.75rem; border-radius: .4rem; outline: none; cursor: pointer; }
+.bo-catalog-heading > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.bo-catalog-year { flex: none; color: var(--primary); font-size: .9rem; font-weight: 450; font-variant-numeric: tabular-nums; }
+.bo-catalog-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; margin-bottom: .7rem; }
+.bo-catalog-search, .bo-catalog-language { position: relative; min-width: 0; }
+.bo-catalog-language { width: calc(4.625rem + (var(--bo-language-length,5) - 5) * .6rem); }
+.bo-catalog-search input, .bo-catalog-language select { width: 100%; min-width: 0; min-height: 2.75rem; border: 1px solid transparent; border-radius: .9rem; background: var(--bo-catalog-control); color: var(--foreground); font-family: inherit; font-size: 16px; outline: none; }
+.bo-catalog-search input { padding: .4rem .75rem .4rem 2.1rem; }
+.bo-catalog-search input::placeholder { color: var(--bo-catalog-secondary); opacity: 1; }
+.bo-catalog-search > svg { position: absolute; top: calc(50% - 9px); left: .8rem; width: 18px; height: 18px; color: var(--bo-catalog-secondary); pointer-events: none; }
+.bo-catalog-language select { appearance: none; padding: .4rem 1.4rem .4rem .65rem; text-overflow: ellipsis; }
+.bo-catalog-language select option { background: var(--bo-catalog-surface); color: var(--foreground); }
+.bo-catalog-language > svg { position: absolute; top: calc(50% - 8px); right: .4rem; width: 16px; height: 16px; pointer-events: none; }
+.bo-catalog-search input:focus-visible, .bo-catalog-language select:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb,var(--primary) 20%,transparent); }
+.bo-catalog-list { display: grid; gap: .7rem; }
+.bo-catalog-card { display: block; min-width: 0; min-height: 9.1rem; padding: .7rem; border-radius: 1.15rem; background: var(--bo-catalog-surface); outline: none; transition: background-color 150ms ease; }
+@media(hover:hover) and (pointer:fine) { .bo-catalog-card:hover { background: color-mix(in srgb,var(--bo-catalog-surface) 92%,var(--foreground)); } }
+.bo-catalog-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.bo-catalog-card-main { display: flex; align-items: flex-start; gap: .7rem; min-width: 0; }
+.bo-catalog-poster { width: clamp(72px,21vw,96px); aspect-ratio: 2/3; flex: none; overflow: hidden; border-radius: .8rem; background: var(--muted); }
+.bo-catalog-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: calc(clamp(72px,21vw,96px) * 1.5); }
+.bo-catalog-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.bo-catalog-card-heading h2 { min-width: 0; font-size: 1.175rem; line-height: 1.3; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: wrap; }
+.bo-catalog-card-heading > svg { flex: none; width: 18px; height: 18px; margin-top: .1rem; color: var(--bo-catalog-secondary); }
+.bo-catalog-date { margin-top: .4rem; font-size: .8rem; line-height: 1.5; color: var(--bo-catalog-secondary); overflow-wrap: anywhere; }
+.bo-catalog-figures { margin-top: auto; padding-top: .5rem; min-width: 0; }
+.bo-catalog-metric { color: var(--bo-catalog-secondary); font-size: .675rem; line-height: 1.3; overflow-wrap: anywhere; }
+.bo-catalog-gross { margin-top: .25rem; font-size: 1.275rem; line-height: 1.25; letter-spacing: -.015em; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bo-catalog-net { margin-top: .4rem; color: var(--bo-catalog-secondary); font-size: .8rem; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bo-catalog-tickets { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--bo-catalog-divider); font-size: .8rem; line-height: 1.4; color: var(--bo-catalog-secondary); }
+.bo-catalog-tickets > :last-child { color: var(--foreground); font-size: .95rem; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.bo-catalog-more { margin-top: .75rem; min-height: 2.75rem; width: 100%; border-radius: .9rem; background: var(--bo-catalog-surface); font-size: .85rem; font-weight: 600; outline: none; }
+.bo-catalog-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+@media(min-width:640px) {
+  .bo-catalog-card { padding: 1rem; border-radius: 1.5rem; }
+  .bo-catalog-card-main { gap: 1rem; }
+  .bo-catalog-card-heading h2 { font-size: 1.35rem; }
+}
+@media(prefers-reduced-motion:reduce) { .bo-catalog-card { transition: none; } }
+@container(max-width:12rem) {
+  .bo-catalog-card-main { flex-direction: column; }
+  .bo-catalog-copy { width: 100%; min-height: 0; }
+  .bo-catalog-figures { margin-top: 0; padding-top: .75rem; }
 }

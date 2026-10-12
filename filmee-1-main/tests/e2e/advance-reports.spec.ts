@@ -18,7 +18,7 @@ test('each releasing language has its own catalogue figures and matching initial
  for(const language of ['Hindi','Tamil','Telugu']){
   await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
   const card=page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-  await expect(card).toContainText(`Advance booking gross · ${language}`);await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);
+  await expect(card).toContainText(`Advance booking · ${language}`);await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);
   await card.click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
   const detail=page.locator(`[data-route-path="${route}"]`);await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue(language.toLowerCase());await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toContainText(expected[language][0]);
   await detail.getByRole('button',{name:'Go back',exact:true}).click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue(language);
