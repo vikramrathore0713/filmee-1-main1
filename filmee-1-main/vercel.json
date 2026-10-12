@@ -1,4 +1,8 @@
 {
+  "functions": {
+    "api/profile-share.ts": { "includeFiles": "public/fonts/manrope-share*.ttf" },
+    "api/profile-card.ts": { "includeFiles": "public/fonts/manrope-share*.ttf" }
+  },
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -69,6 +73,16 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/profile/:username",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*([Tt]witterbot|[Ff]acebookexternalhit|[Ff]acebook[Cc]atalog|[Ll]inkedin[Bb]ot|[Ss]lackbot|[Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|[Dd]iscordbot|[Pp]interest).*" }],
+      "destination": "/api/profile-share?username=:username"
+    },
+    {
+      "source": "/user/:userId",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*([Tt]witterbot|[Ff]acebookexternalhit|[Ll]inkedin[Bb]ot|[Ss]lackbot|[Tt]elegram[Bb]ot|[Ww]hats[Aa]pp|[Dd]iscordbot|[Pp]interest).*" }],
+      "destination": "/api/profile-share?userId=:userId"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

@@ -65,20 +65,22 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch) {
    if(!source && overall.status==='fulfilled'){
     try{const film=reportMetadata(overall.value);if(film.releaseDate.startsWith(`${YEAR}-`))source={id:`sacnilk-advance-${new URL(url).pathname.split('/').pop().replace(/_Advance-Booking-Live$/,'')}`,sourceName:'Sacnilk',sourceMovieId:null,canonicalUrl:url,advanceBookingUrl:url,advanceOnly:true,verifiedTitle:film.name,releaseDate:film.releaseDate,releaseYear:YEAR,availableLanguages:film.availableLanguages,filmeeMovieId:null,tmdbId:null,posterPath:null};}catch{/* A source without verified metadata is not accepted. */}
    }
-   if(source && overall.status==='fulfilled'){try{report=parseAdvanceReport(overall.value,reportLink,at,source);}catch{/* Preserve the last verified report on schema or identity changes. */}}
+   if(source && overall.status==='fulfilled'){try{report=parseAdvanceReport(overall.value,reportLink,at,source);}catch(error){console.warn('Advance report rejected:',source.id,'overall',error.message);}}
+   if(overall.status==='rejected')console.warn('Advance report fetch failed:',source?.id || 'unidentified','overall',overall.reason?.message);
    if(!movie && report)movie={source:{...source,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at,sourceUpdatedAt:report.updatedAt},records:reportRecords(report,source),lastCheckedAt:at,history:[],advanceUnavailable:false};
    if(!movie)throw new Error('Advance figures unavailable');
    movie.source.advanceReportUrl=reportLink;
    movie.advanceReportUnavailable=!report;
    if(!movie.source.availableLanguages.includes(language))return null;
    if(report){
-    const freshest=newestReport(report,previous?.advanceReport);
+    // Catalogue summaries cannot replace full tables in the report document.
+    const freshest=newestReport(report,previous?.advanceReport?.dates ? previous.advanceReport : null);
     movie.advanceReport=freshest;
     if(freshest.dates && (!movie.source.sourceUpdatedAt || movie.source.sourceUpdatedAt<=(freshest.dataAsOf || freshest.updatedAt || '')))movie.records=reportRecords(freshest,movie.source);
     const allLinked=[...new Set([...discoverReports(overall.value,url),...report.dates.map(day=>day.reportUrl).filter(Boolean)])].filter(link=>link!==reportLink).sort();
     const dayStart=Math.floor(Date.now()/3600000)*7%Math.max(1,allLinked.length);
     const linked=allLinked.slice(dayStart).concat(allLinked.slice(0,dayStart)).slice(0,7);
-    const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,deadline),link,at,movie.source);}catch{return null;}}));
+    const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,deadline),link,at,movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
     movie.advanceDayReports=days.filter(Boolean);
     movie.advanceDayReportsUnavailable=days.some(day=>!day);
     movie.source.lastDetailSuccessfulFetch=at;

@@ -1,0 +1,83 @@
+import React from 'react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import { AdvanceBookingReport } from '../components/AdvanceBookingReport';
+import seed from '../server/box-office/upcoming-snapshot.json';
+import type { BoxOfficeMovie } from '../services/boxOfficeService';
+
+const movie = seed.movies[0] as unknown as BoxOfficeMovie;
+const view = (film = movie, language = 'Tamil') => render(<MemoryRouter><AdvanceBookingReport movie={film} initialLanguage={language}/></MemoryRouter>);
+
+describe('advance report presentation without data changes', () => {
+    it('places identity, exact language totals and headline metrics before the controls', () => {
+        view();
+        const hero = screen.getByRole('region', { name: 'Advance booking summary' });
+        expect(hero).toHaveTextContent('Jailer 2');
+        expect(hero).toHaveTextContent('₹9.25 cr');
+        expect(hero).toHaveTextContent('4,98,429');
+        expect(hero).toHaveTextContent('Cinemas (all)');
+        expect(within(hero).getByText('4.98L')).toBeVisible();
+        expect(hero.compareDocumentPosition(screen.getByRole('combobox', { name: 'Advance report language' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+
+    it('changes only the selected published observations when blocked seats and show dates change', async () => {
+        const user = userEvent.setup(); view(movie, 'all');
+        const hero = screen.getByRole('region', { name: 'Advance booking summary' });
+        expect(hero).toHaveTextContent('₹9.53 cr');
+        await user.click(screen.getByRole('button', { name: 'Filters', exact: true }));
+        await user.click(screen.getByRole('checkbox', { name: 'Exclude seats blocked by cinemas' }));
+        expect(hero).toHaveTextContent('₹8.19 cr');
+        expect(hero).toHaveTextContent('4,45,000');
+        await user.click(screen.getByRole('button', { name: 'Done', exact: true }));
+        await user.selectOptions(await screen.findByRole('combobox', { name: 'Advance report period' }), '2026-10-15');
+        expect(hero).toHaveTextContent('₹6.39 cr');
+        expect(hero).toHaveTextContent('3,40,000');
+        expect(hero).toHaveTextContent('646');
+    });
+
+    it('retains every format and its detailed ticket-price values on demand', async () => {
+        const user = userEvent.setup(); const { container } = view(movie, 'all');
+        const formats = container.querySelector('[data-report-section="format"]')!;
+        expect(formats.querySelectorAll('li')).toHaveLength(5);
+        const format = Array.from(formats.querySelectorAll('li')).find(item => item.textContent?.includes('Tamil EPIQ'))!;
+        expect(within(format).getByText('Average ticket price')).not.toBeVisible();
+        await user.click(within(format).getByText('Tamil EPIQ'));
+        expect(within(format).getByText('Average ticket price')).toBeVisible();
+        expect(format).toHaveTextContent('₹265');
+    });
+
+    it('keeps city searches, every row and grouped Others totals without assigning a group a city rank', async () => {
+        const user = userEvent.setup(); const { container } = view(movie, 'all');
+        const cities = container.querySelector('[data-report-section="city"]') as HTMLElement;
+        await user.click(within(cities).getByRole('button', { name: 'View all cities' }));
+        expect(cities.querySelectorAll('li')).toHaveLength(11);
+        const group = Array.from(cities.querySelectorAll('li')).find(item => item.textContent?.includes('Others (209 cities)'))!;
+        expect(within(group).getByLabelText('Grouped cities')).toHaveTextContent('—');
+        await user.type(within(cities).getByRole('searchbox'), 'Bengaluru');
+        expect(cities.querySelectorAll('li')).toHaveLength(1);
+        expect(cities).toHaveTextContent('₹78.78 lakh');
+    });
+
+    it('retains coverage, occupancy, sold-out totals and explanatory scope in the information section', async () => {
+        const user = userEvent.setup(); view(movie, 'all');
+        await user.click(screen.getByText('About these figures'));
+        expect(screen.getByText(/650 cinemas · 219 cities/)).toBeVisible();
+        expect(screen.getByText('Overall occupancy')).toBeVisible();
+        expect(screen.getByText('Sold-out shows · all languages')).toBeVisible();
+        expect(screen.getByText(/must not be added together/)).toBeVisible();
+    });
+
+    it('drives each occupancy bar from that city’s percentage independently of its gross', () => {
+        const base = movie.advanceReport!.cities!.find(row => row.language === 'all')!;
+        const film = { ...movie, advanceReport: { ...movie.advanceReport!, cities: [
+            { ...base, label: 'City A', gross: { value: 9, withoutBlocked: 8 }, occupancy: { value: 10, withoutBlocked: 5 } },
+            { ...base, label: 'City B', gross: { value: 1, withoutBlocked: .9 }, occupancy: { value: 90, withoutBlocked: 80 } },
+        ] } };
+        view(film, 'all');
+        expect(screen.getByRole('progressbar', { name: 'City A occupancy' })).toHaveAttribute('value', '10');
+        expect(screen.getByRole('progressbar', { name: 'City B occupancy' })).toHaveAttribute('value', '90');
+    });
+});

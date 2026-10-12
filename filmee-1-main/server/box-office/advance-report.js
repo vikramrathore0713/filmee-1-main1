@@ -1,8 +1,14 @@
 import {load} from 'cheerio';
-import {amount,count,releaseDate} from './advance.js';
+import {amount,count,releaseDate,sourceText} from './advance.js';
 
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
-const text=($,node)=>clean(load(($(node).html() || '').replace(/<br\s*\/?>|<\/[^>]+>/gi,' ')).text());
+const text=sourceText;
+const sectionText=($,node)=>{
+ const container=$(node).closest('section');
+ if(container.length && container.find('h2,h3,h4').length===1)return text($,container);
+ const parts=[];let next=$(node).next();while(next.length && !/^(?:h[234]|table)$/.test(next[0].tagName)){parts.push(text($,next));next=next.next();}
+ return parts.join(' ');
+};
 const label=value=>clean(value).replace(/^[^\p{L}\p{N}]+/u,'');
 export function reportUrl(value,liveUrl) {
  try {
@@ -22,7 +28,7 @@ const observation=(value,parser)=>{
  const [first,second]=raw.split('[');const checked=v=>{const result=parser(v.replace(/\]/g,''));if(!Number.isFinite(result) || result<0)throw new Error('Invalid advance report observation');return Number(result.toFixed(8));};
  return {value:checked(first),withoutBlocked:second==null ? null : checked(second)};
 };
-const gross=value=>observation(value,v=>/^₹?\s*0(?:\.0+)?$/.test(clean(v)) ? 0 : amount(v));
+const gross=value=>observation(value,amount);
 const integer=value=>observation(value,count);
 const percent=value=>observation(value,v=>{const match=clean(v).match(/^([\d.]+)\s*%$/);if(!match || Number(match[1])>100)throw new Error('Invalid report percentage');return Number(match[1]);});
 const money=value=>observation(value,v=>{const m=clean(v).match(/^₹\s*([\d,]+(?:\.\d+)?)$/);if(!m)throw new Error('Invalid ticket price');return Number(m[1].replaceAll(',',''));});
@@ -49,7 +55,8 @@ export function parseAdvanceReport(html,url,importedAt,source) {
  const release=releaseDate(body.match(/Theatrical Release\s*:\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i)?.[1]);
  if(release!==source.releaseDate)throw new Error('Advance report release date mismatch');
  const published=$('meta[property="article:modified_time"]').attr('content') || $('meta[property="article:published_time"]').attr('content') || $('time[datetime]').first().attr('datetime');
- const publicationDate=published?.slice(0,10) || (()=>{const m=body.match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\s+at\s+\d{1,2}:\d{2}\s*[AP]M\s*IST/i);return m ? releaseDate(`${m[2]} ${m[1]} ${m[3]}`) : null;})();
+ // The labelled clock times use IST; UTC metadata can fall on the prior date.
+ const publicationDate=published && Number.isFinite(Date.parse(published)) ? new Date(Date.parse(published)+330*60_000).toISOString().slice(0,10) : (()=>{const m=body.match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\s+at\s+\d{1,2}:\d{2}\s*[AP]M\s*IST/i);return m ? releaseDate(`${m[2]} ${m[1]} ${m[3]}`) : null;})();
  const updatedAt=istTimestamp(body.match(/Updated\s+([^·]+IST)/i)?.[1],publicationDate) || (published && Number.isFinite(Date.parse(published)) ? new Date(published).toISOString() : null);
  let dataAsOf=istTimestamp(body.match(/data as of\s+([^·]+IST)/i)?.[1],publicationDate);
  if(dataAsOf && updatedAt && dataAsOf>updatedAt)dataAsOf=new Date(Date.parse(dataAsOf)-86400000).toISOString();
@@ -62,12 +69,11 @@ export function parseAdvanceReport(html,url,importedAt,source) {
    section=text($,node);
    const cityLanguage=section.match(/cities\s*,\s*([^—·]+)/i)?.[1]?.trim().toLowerCase();
    if(cityLanguage){
-    const parts=[];let next=$(node).next();while(next.length && !/^(?:h[234]|table)$/.test(next[0].tagName)){parts.push(text($,next));next=next.next();}
-    const aggregate=parts.join(' ').match(/(₹[\d,.]+\s*(?:Cr|Lac|Lakh|K))\s+from\s+([\d,]+)\s+shows/i);
+    const aggregate=sectionText($,node).match(/(₹[\d,.]+\s*(?:Cr|Lac|Lakh|K))\s+from\s+([\d,]+)\s+shows/i);
     if(aggregate)report.languageTotals.push({label:cityLanguage[0].toUpperCase()+cityLanguage.slice(1),language:cityLanguage,gross:gross(aggregate[1]),tickets:integer(''),shows:count(aggregate[2]),occupancy:percent(''),soldOut:null});
    }
    if(/at a glance/i.test(section)){
-    const parts=[];let next=$(node).next();while(next.length && !/^(?:h[234]|table)$/.test(next[0].tagName)){parts.push(text($,next));next=next.next();}glance=parts.join(' ');
+    glance=sectionText($,node);
     if(!overall){const day=section.match(/Day\s*(\d+)/i);const date=section.match(/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*/i);if(day && date){report.periodLabel=`Day ${day[1]}`;report.showDate=releaseDate(`${date[0]} ${source.releaseYear}`);}}
    }
    return;
@@ -91,6 +97,7 @@ export function parseAdvanceReport(html,url,importedAt,source) {
    const val=name=>{const i=heads.indexOf(name);return i<0?'':text($,cells.eq(i));};
    const name=label(text($,cells.eq(0)));if(!name)throw new Error('Advance report row label missing');
    const item={label:name,gross:gross(val('gross')),tickets:integer(val('tickets')),shows:integer(val('shows')).value,occupancy:percent(val('occupancy')),soldOut:integer(val('sold-out')).value};
+   if(heads.includes('housefull'))item.housefull=integer(val('housefull')).value;
    if(kind==='dates'){
     if(/^Total$/i.test(name)){report.summary={...item};continue;}
     const day=name.match(/^Day\s*(\d+)/i);const date=name.match(/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?/i)?.[0];
@@ -123,7 +130,8 @@ export function parseAdvanceReport(html,url,importedAt,source) {
  }
  const coverage=body.match(/based on\s+([\d,]+)\s+shows at\s+([\d,]+)\s+cinemas in\s+([\d,]+)\s+cities/i);
  report.summary.cinemas=coverage ? count(coverage[2]) : null;report.summary.cities=coverage ? count(coverage[3]) : null;
- report.summary.soldOut=integer(glance.match(/([\d,]+)\s+Sold-out shows/i)?.[1] || '').value;
+ report.summary.soldOut=integer(glance.match(/([\d,]+)\s+(?:Sold-out shows|fully sold)/i)?.[1] || '').value;
+ const housefull=glance.match(/([\d,]+)\s+Housefull shows/i);if(housefull)report.summary.housefull=count(housefull[1]);
  if(overall){const occ=glance.match(/([\d.]+%\s*(?:\[[\d.]+%\])?)\s+Occupancy/i);if(occ)report.summary.occupancy=percent(occ[1]);}
  for(const kind of ['states','cities','formats','showTimes','fillBands'])if(!report[kind].length)report.missingSections.push(kind);
  if(Buffer.byteLength(JSON.stringify(report))>750000)throw new Error('Advance report exceeds safe detail budget');

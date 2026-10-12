@@ -23,6 +23,7 @@ interface ProfileSettingsModalProps {
         twitterUrl: string,
     ) => Promise<void>;
     onDeleteAccount: (password: string, onProgress: (message: string) => void) => Promise<void>;
+    onShareProfile?: () => void;
 }
 
 type SocialPlatform = 'instagram' | 'twitter';
@@ -51,7 +52,7 @@ const formatSocialUrl = (value: string, platform: SocialPlatform): string | null
     }
 };
 
-export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAccount }: ProfileSettingsModalProps) {
+export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAccount, onShareProfile }: ProfileSettingsModalProps) {
     const { theme, setTheme } = useTheme();
     const { installIssue, installState, requestInstall } = usePwa();
     const [displayName, setDisplayName] = useState(user.displayName);
@@ -217,6 +218,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
         } catch {
             setError('We could not copy the link. You can copy it from your browser address bar.');
         }
+        onShareProfile?.();
     };
 
     const handleSync = async () => {
@@ -449,6 +451,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 type="button"
                                 variant="outline"
                                 onClick={() => {
+                                    if (onShareProfile) { onShareProfile(); return; }
                                     const profileUrl = profileShareUrl(undefined, user.username);
                                     const tweetText = `Check out my movie profile on Filmee! 🎬🍿`;
                                     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(profileUrl)}`;
@@ -462,7 +465,8 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
                                 </div>
                             </Button>
                         </div>
-                        <p className="text-xs text-slate-500">Share your profile on social media. A preview card with your photo and stats will appear!</p>
+                        {onShareProfile && <Button type="button" variant="outline" onClick={onShareProfile} className="min-h-11 w-full gap-2 text-xs"><Download className="h-4 w-4"/>Profile card</Button>}
+                        <p className="text-xs text-slate-500">Copy Link and Share on X open your profile card. Choose Share image, then X, to send the card and profile link together. You can also download the image.</p>
                     </div>
 
                     <div className="space-y-1">

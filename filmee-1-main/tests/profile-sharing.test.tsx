@@ -53,12 +53,13 @@ describe('production profile sharing', () => {
         expect(screen.queryByText('Profile link copied.')).not.toBeInTheDocument();
     });
 
-    it('preserves stable account links when a handle changes, independent of the browser origin', () => {
+    it('prefers the saved handle for every external share, independent of the browser origin', () => {
         expect(window.location.origin).not.toBe('https://filmeeweb.com');
         const beforeRename = profileShareUrl('permanent-account', 'kaushal23');
-        expect(beforeRename).toBe('https://filmeeweb.com/user/permanent-account');
-        expect(profileShareUrl('permanent-account', 'kaushall')).toBe(beforeRename);
-        expect(profileShareUrl('account/id', 'avery')).toBe('https://filmeeweb.com/user/account%2Fid');
+        expect(beforeRename).toBe('https://filmeeweb.com/profile/kaushal23');
+        expect(profileShareUrl('permanent-account', 'kaushall')).toBe('https://filmeeweb.com/profile/kaushall');
+        expect(profileShareUrl('account/id', 'avery')).toBe('https://filmeeweb.com/profile/avery');
+        expect(profileShareUrl('account/id')).toBe('https://filmeeweb.com/user/account%2Fid');
         expect(profileShareUrl(undefined, 'legacy handle')).toBe('https://filmeeweb.com/profile/legacy%20handle');
     });
 });

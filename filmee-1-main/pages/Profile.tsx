@@ -6,7 +6,9 @@ import { homeFeedStore } from '../utils/homeFeedStore';
 import { useNetworkRevalidation } from '../hooks/useNetworkRevalidation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
 import { profilePath, profileShareUrl } from '../utils/profileNavigation';
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useReducer, useMemo } from "react";
+import { ProfileShareSheet } from '../components/ProfileShareSheet';
+import type { ProfileCardData } from '../shared/profileShareCard';
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useNavigate, useParams } from "react-router-dom";
 import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, Pencil, Link2, ChevronDown, ShieldCheck, Ban } from "lucide-react";
@@ -112,6 +114,7 @@ export default function ProfilePage() {
 
     const [tweetDetailData, setTweetDetailData] = useState<Dialog | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isProfileShareOpen, setIsProfileShareOpen] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [dataVersion, setDataVersion] = useState(0);
     const libraryPages = useRef(new Map<string, { movies: UserMovie[]; loaded: boolean }>());
@@ -184,6 +187,7 @@ export default function ProfilePage() {
         setCineMatchData(null);
         setTweetDetailData(null);
         setIsFollowersModalOpen(false);
+        setIsProfileShareOpen(false);
         setStatsLoadStatus('loading');
         setDialogsLoadStatus('loading');
         setReviewsLoadStatus('loading');
@@ -469,6 +473,7 @@ export default function ProfilePage() {
         } catch {
             showAppToast('We could not copy the profile link.', 'error');
         }
+        setIsProfileShareOpen(true);
     };
 
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -707,6 +712,23 @@ export default function ProfilePage() {
         }
     };
 
+    const visibleOriginalActivityCount = dialogs.filter(dialog => !dialog.isRetweet).length
+        + reviews.filter(review => !review.isRetweet).length;
+    // Acknowledged deletion plus complete live Activity queries can prove an
+    // empty profile before cached aggregate counts catch up.
+    const confirmedEmptyAfterDeletion = hasConfirmedActivityDeletion && activeTab === 'activity'
+        && dialogsLoadStatus === 'ready' && reviewsLoadStatus === 'ready' && visibleOriginalActivityCount === 0;
+    const displayPostCount = confirmedEmptyAfterDeletion
+        ? { value: 0, isLowerBound: false }
+        : resolveDisplayPostCount(stats, visibleOriginalActivityCount);
+    const profileCard = useMemo<ProfileCardData>(() => ({
+        username: user?.username || '', displayName: user?.displayName || '', bio: user?.bio,
+        avatar: avatarSrc, badge: user?.verificationBadge,
+        posts: displayPostCount.value, postsLowerBound: displayPostCount.isLowerBound,
+        watched: stats.watchedCount, followers: stats.followersCount,
+        interests: movieInterests.slice(0, 2).map(item => ({ title: item.movie.title, date: item.movie.release_date, poster: item.movie.poster })),
+    }), [user?.username, user?.displayName, user?.bio, user?.verificationBadge, avatarSrc, displayPostCount.value, displayPostCount.isLowerBound, stats.watchedCount, stats.followersCount, movieInterests]);
+
     if (!user) return (
         <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
             <div className="flex flex-col items-center gap-4">
@@ -721,16 +743,6 @@ export default function ProfilePage() {
             </div>
         </div>
     );
-
-    const visibleOriginalActivityCount = dialogs.filter(dialog => !dialog.isRetweet).length
-        + reviews.filter(review => !review.isRetweet).length;
-    // Acknowledged deletion plus complete live Activity queries can prove an
-    // empty profile before cached aggregate counts catch up.
-    const confirmedEmptyAfterDeletion = hasConfirmedActivityDeletion && activeTab === 'activity'
-        && dialogsLoadStatus === 'ready' && reviewsLoadStatus === 'ready' && visibleOriginalActivityCount === 0;
-    const displayPostCount = confirmedEmptyAfterDeletion
-        ? { value: 0, isLowerBound: false }
-        : resolveDisplayPostCount(stats, visibleOriginalActivityCount);
 
     const sections = [
         { label: 'Activity', icon: Rows3, key: 'activity' as const, count: undefined },
@@ -1430,8 +1442,10 @@ export default function ProfilePage() {
                     user={user}
                     onSave={handleSaveSettings}
                     onDeleteAccount={handleDeleteAccount}
+                    onShareProfile={() => setIsProfileShareOpen(true)}
                 />
             )}
+            {user && <ProfileShareSheet isOpen={isProfileShareOpen} onClose={() => setIsProfileShareOpen(false)} data={profileCard}/>}
 
             <CineMatchModals
                 isOpen={isCineMatchModalOpen}

@@ -6,5 +6,6 @@ export function profilePath(userId?: string, username?: string): string {
 
 /** External shares always use production, including from a preview or installed app. */
 export function profileShareUrl(userId?: string, username?: string): string {
-    return `https://filmeeweb.com${profilePath(userId, username)}`;
+    const handle = username?.trim();
+    return `https://filmeeweb.com${handle ? profilePath(undefined, handle) : profilePath(userId)}`;
 }

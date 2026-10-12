@@ -5,21 +5,50 @@ on:
     # run from default main after the preview is approved and merged.
     - cron: '17 * * * *'
   workflow_dispatch:
+  push:
+    branches: [preview/box-office-detail-design, preview/box-office-catalog-design]
+    paths:
+      - '.github/workflows/box-office-refresh.yml'
+      - 'filmee-1-main/server/box-office/**'
+      - 'filmee-1-main/api/box-office.js'
 permissions:
   contents: read
   id-token: write
+  statuses: read
 concurrency:
   group: filmee-box-office-2026
   cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 8
     steps:
+      - name: Wait for the matching preview deployment
+        id: deployment
+        if: startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" \
+              --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == error ]]; then
+              echo 'Preview deployment failed; no import requested.' >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          echo 'Preview deployment did not become ready; no import requested.' >&2
+          exit 1
       - name: Request short-lived identity and refresh six language catalogues
         env:
           # Preview remains isolated from publication on main.
-          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -30,11 +59,40 @@ jobs:
           failed=0
           pids=()
           for language in Hindi Tamil Telugu Kannada Malayalam English; do
-            curl --fail-with-body --silent --show-error --max-time 65 \
-              -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}" &
+            (
+              result=$(curl --fail-with-body --silent --show-error --max-time 65 \
+                -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}")
+              echo "$result"
+              # Older endpoints do not return this field. Updated endpoints make
+              # a partial detailed-report failure visible to the job as well.
+              jq -e '(.advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null
+            ) &
             pids+=("$!")
           done
           for pid in "${pids[@]}"; do
             wait "$pid" || failed=1
           done
           exit "$failed"
+      - name: Verify public advance reports after every import
+        if: always() && (github.ref == 'refs/heads/main' || steps.deployment.outcome == 'success')
+        env:
+          READ_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          catalog=$(curl --fail --silent --show-error --max-time 40 "${READ_URL}?language=Tamil&verify=${COMMIT}")
+          jq -e '[.movies[] | select(.source.advanceBookingUrl)] | all(.advanceReport and .stale == false and (.storage == "firestore" or .storage == "live-source"))' <<< "$catalog" >/dev/null
+          ids=$(jq -r '[.movies[] | select(.source.advanceBookingUrl)] | .[:12][] | .source.id' <<< "$catalog")
+          for id in $ids; do
+            detail=$(curl --fail --silent --show-error --max-time 40 --get "$READ_URL" \
+              --data-urlencode 'language=Tamil' --data-urlencode "movie=${id}" --data-urlencode "verify=${COMMIT}")
+            jq -e '.movies | length == 1' <<< "$detail" >/dev/null
+            jq -e '.movies[0] | .advanceReport.dates | length > 0' <<< "$detail" >/dev/null
+            jq -e '.movies[0] | (.advanceReportUnavailable == false and .advanceDayReportsUnavailable == false)' <<< "$detail" >/dev/null
+            jq -e '.movies[0] | (.stale == false and (.storage == "firestore" or .storage == "live-source"))' <<< "$detail" >/dev/null
+            jq -c '.movies[0] | {id:.source.id, title:.source.verifiedTitle, storage, gross:.advanceReport.summary.gross, languages:.advanceReport.languageTotals, dataAsOf:.advanceReport.dataAsOf, importedAt:.advanceReport.importedAt, days:[.advanceDayReports[] | {date:.showDate,gross:.summary.gross,dataAsOf:.dataAsOf}], delayed:.advanceReportUnavailable}' <<< "$detail"
+            if [[ $(jq -r '.movies[0].storage' <<< "$detail") != firestore ]]; then
+              echo '::warning::Stored public read unavailable; verified source fallback is serving this advance report.'
+            fi
+          done
