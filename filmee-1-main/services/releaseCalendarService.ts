@@ -51,6 +51,8 @@ interface TMDBPage {
   results?: unknown;
 }
 
+export const RELEASE_CALENDAR_LANGUAGES = ["en", "hi", "ta", "te", "kn", "ml", "pa"] as const;
+const supportedLanguages = new Set<string>(RELEASE_CALENDAR_LANGUAGES);
 const POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_BASE_URL = "https://image.tmdb.org/t/p/w1280";
 const DEFAULT_MONTHS_AHEAD = 6;
@@ -186,6 +188,9 @@ const normalizeRelease = (
     return undefined;
   }
 
+  const originalLanguage = normalizeTitleLanguage(raw.original_language);
+  if (!originalLanguage || !supportedLanguages.has(originalLanguage)) return undefined;
+
   const title = mediaType === "movie"
     ? raw.title?.trim() || raw.original_title?.trim()
     : raw.name?.trim() || raw.original_name?.trim();
@@ -203,7 +208,7 @@ const normalizeRelease = (
     id: String(raw.id),
     mediaType,
     title,
-    originalLanguage: normalizeTitleLanguage(raw.original_language),
+    originalLanguage,
     releaseDate,
     poster: raw.poster_path ? `${POSTER_BASE_URL}${raw.poster_path}` : undefined,
     backdrop: raw.backdrop_path ? `${BACKDROP_BASE_URL}${raw.backdrop_path}` : undefined,
@@ -245,6 +250,7 @@ export const getUpcomingReleases = async (
   const movieParams: Record<string, string> = {
     sort_by: "popularity.desc",
     include_adult: "false",
+    with_original_language: RELEASE_CALENDAR_LANGUAGES.join("|"),
     include_video: "false",
     "primary_release_date.gte": earliestDate,
     "primary_release_date.lte": latestDate,
@@ -253,6 +259,7 @@ export const getUpcomingReleases = async (
   const tvParams: Record<string, string> = {
     sort_by: "popularity.desc",
     include_adult: "false",
+    with_original_language: RELEASE_CALENDAR_LANGUAGES.join("|"),
     include_null_first_air_dates: "false",
     "first_air_date.gte": earliestDate,
     "first_air_date.lte": latestDate,

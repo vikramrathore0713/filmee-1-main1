@@ -13,6 +13,7 @@ const { getUpcomingReleasesMock, getMovieInterestCountsMock } = vi.hoisted(() =>
 
 vi.mock('../services/releaseCalendarService', () => ({
     getUpcomingReleases: getUpcomingReleasesMock,
+    RELEASE_CALENDAR_LANGUAGES: ['en', 'hi', 'ta', 'te', 'kn', 'ml', 'pa'],
 }));
 vi.mock('../mockDb', () => ({
     mockDb: { getMovieInterestCounts: getMovieInterestCountsMock },
@@ -41,7 +42,7 @@ const releases: ReleaseCalendarItem[] = [
         releaseDate: '2026-09-03',
         poster: '/fresh-premiere.jpg',
         rating: 7.1,
-        originalLanguage: 'ja',
+        originalLanguage: 'te',
     },
 ];
 
@@ -119,8 +120,8 @@ describe('UpcomingReleasesDialog', () => {
         await screen.findByText('Future Feature');
 
         await user.click(screen.getByRole('button', { name: 'All releases language', exact: true }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English', 'Japanese']);
-        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'English', 'Telugu']);
+        await user.click(screen.getByRole('menuitem', { name: 'Telugu' }));
         expect(screen.getByText('Fresh Premiere')).toBeInTheDocument();
         expect(screen.queryByText('Future Feature')).not.toBeInTheDocument();
         expect(screen.queryByText('Unknown language film')).not.toBeInTheDocument();
@@ -134,16 +135,16 @@ describe('UpcomingReleasesDialog', () => {
         expect(screen.queryByText('Fresh Premiere')).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'New series language', exact: true }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'Japanese']);
-        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'Telugu']);
+        await user.click(screen.getByRole('menuitem', { name: 'Telugu' }));
         expect(screen.getByText('Fresh Premiere')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'All', exact: true }));
-        expect(screen.getByRole('button', { name: 'All releases language: Japanese' })).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'All releases language: Japanese' }));
+        expect(screen.getByRole('button', { name: 'All releases language: Telugu' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'All releases language: Telugu' }));
         await user.click(screen.getByRole('menuitem', { name: 'All languages' }));
-        expect(screen.getByText('Unknown language film')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(4);
+        expect(screen.queryByText('Unknown language film')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(3);
         expect(getUpcomingReleasesMock).toHaveBeenCalledOnce();
         expect(onClose).not.toHaveBeenCalled();
     });
@@ -154,7 +155,7 @@ describe('UpcomingReleasesDialog', () => {
         const view = renderDialog(onClose);
         await screen.findByText('Future Feature');
         await user.click(screen.getByRole('button', { name: 'All releases language', exact: true }));
-        await user.click(screen.getByRole('menuitem', { name: 'Japanese' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Telugu' }));
 
         view.rerender(<MemoryRouter><UpcomingReleasesDialog isOpen={false} onClose={onClose} /></MemoryRouter>);
         getUpcomingReleasesMock.mockResolvedValue([releases[0]]);
@@ -174,8 +175,8 @@ describe('UpcomingReleasesDialog', () => {
         await screen.findByText('Future Feature');
         await user.click(screen.getByRole('button', { name: 'New series' }));
 
-        expect(screen.getByRole('heading', { name: 'No confirmed releases' })).toBeInTheDocument();
-        expect(screen.getByText(/no new series with confirmed dates/i)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'No scheduled releases' })).toBeInTheDocument();
+        expect(screen.getByText(/no new series with scheduled dates/i)).toBeInTheDocument();
     });
 
     it('offers a retry after the calendar request fails', async () => {

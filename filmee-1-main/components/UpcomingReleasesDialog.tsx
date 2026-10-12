@@ -2,7 +2,7 @@ import { openTitle } from '../utils/titleNavigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Film, Flame, ImageOff, RotateCw, Tv, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getUpcomingReleases, type ReleaseCalendarItem } from '../services/releaseCalendarService';
+import { getUpcomingReleases, RELEASE_CALENDAR_LANGUAGES, type ReleaseCalendarItem } from '../services/releaseCalendarService';
 import { Modal, ModalContent } from './ui';
 import { mockDb } from '../mockDb';
 import { TitleLanguageMenu } from './TitleLanguageMenu';
@@ -15,6 +15,7 @@ interface UpcomingReleasesDialogProps {
 
 type ReleaseFilter = 'all' | 'movie' | 'tv';
 const RELEASE_BATCH_SIZE = 80;
+const supportedLanguages = new Set<string>(RELEASE_CALENDAR_LANGUAGES);
 
 const FILTERS: Array<{ id: ReleaseFilter; label: string }> = [
     { id: 'all', label: 'All' },
@@ -111,9 +112,10 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
         })
             .then((items) => {
                 if (controller.signal.aborted) return;
-                setReleases(items);
+                const supportedItems = items.filter(item => supportedLanguages.has(normalizeTitleLanguage(item.originalLanguage) || ''));
+                setReleases(supportedItems);
                 setPartialCoverage(partial);
-                if (!partial) calendarCache.current.set(period, { items, savedAt: Date.now() });
+                if (!partial) calendarCache.current.set(period, { items: supportedItems, savedAt: Date.now() });
             })
             .catch((loadError: unknown) => {
                 if (controller.signal.aborted) return;
@@ -225,7 +227,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                                 </span>
                                 <div className="min-w-0">
                                     <h2 className="truncate text-lg font-black tracking-tight sm:text-xl">Release calendar</h2>
-                                    <p className="truncate text-xs text-muted-foreground sm:text-sm">Movies &amp; new series with confirmed dates</p>
+                                    <p className="truncate text-xs text-muted-foreground sm:text-sm">Movies &amp; new series · dates may change</p>
                                 </div>
                             </div>
                         </div>
@@ -314,9 +316,9 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                                 {filter === 'tv' ? <Tv className="h-6 w-6" aria-hidden="true" /> : <Film className="h-6 w-6" aria-hidden="true" />}
                             </span>
-                            <h3 className="text-base font-extrabold">No confirmed releases</h3>
+                            <h3 className="text-base font-extrabold">No scheduled releases</h3>
                             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                There are no {filter === 'movie' ? 'movies' : filter === 'tv' ? 'new series' : 'titles'} with confirmed dates in this window.
+                                There are no {filter === 'movie' ? 'movies' : filter === 'tv' ? 'new series' : 'titles'} with scheduled dates in this window.
                             </p>
                         </div>
                     ) : (
