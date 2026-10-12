@@ -87,7 +87,7 @@ describe('advance reports during a stored-read outage',()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');
   vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T03:11:00Z'));
   const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T03:11:00Z';fresh.source.lastSuccessfulFetch=fresh.advanceReport.importedAt;fresh.source.lastDetailSuccessfulFetch=fresh.advanceReport.importedAt;fresh.lastCheckedAt=fresh.advanceReport.importedAt;
-  const released={source:{...seed.source,id:'released',advanceBookingUrl:undefined,advanceOnly:false},records:[{id:'world',metric:'worldwide_gross',amount:500}]};
+  const released={source:{...seed.source,id:'released',releaseDate:'2026-01-01',advanceOnly:false},records:[{id:'world',metric:'worldwide_gross',amount:500}]};
   const catalog={language:'Tamil',movies:[old,released],lastCheckedAt:'2026-10-12T01:40:00Z',lastSuccessfulFetch:'2026-10-12T01:40:00Z',lastScheduledImportAt:'2026-10-12T01:40:00Z'};
   mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});mocks.fetchUpcoming.mockResolvedValue({movies:[fresh]});const {default:handler}=await import('../api/box-office.js');
   const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);

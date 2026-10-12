@@ -9,7 +9,7 @@ export const config={maxDuration:60};
 let readRetryAt=0;
 const ADVANCE_REFRESH_AGE=90*60_000;
 function overdueAdvance(movie){
- if(!movie?.source.advanceBookingUrl)return false;
+ if(!movie?.source.advanceBookingUrl || !movie.source.advanceOnly && !(movie.source.releaseDate>new Date().toISOString().slice(0,10)))return false;
  const checked=Date.parse(movie.advanceReport?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || '');
  return !Number.isFinite(checked) || Date.now()-checked>=ADVANCE_REFRESH_AGE;
 }

@@ -86,7 +86,7 @@ describe('Box Office opening and foreground recovery', () => {
     });
 
     it('rechecks visible advance reports every five minutes, pauses in the background and stops on unmount', async () => {
-        vi.useFakeTimers();const advance={...film('advance'),source:{...film('advance').source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};
+        vi.useFakeTimers();const advance={...film('advance'),source:{...film('advance').source,advanceOnly:true,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};
         mocks.fetch.mockResolvedValue([advance]);const {result,unmount}=renderHook(()=>useBoxOffice('Tamil'));
         await act(async()=>{});expect(result.current.movies).toEqual([advance]);
         await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(2);
@@ -97,7 +97,7 @@ describe('Box Office opening and foreground recovery', () => {
     });
 
     it('does not poll a catalogue that contains only released-film collections', async () => {
-        vi.useFakeTimers();mocks.fetch.mockResolvedValue([film('released')]);const {unmount}=renderHook(()=>useBoxOffice('Hindi'));
+        vi.useFakeTimers();const released={...film('released'),source:{...film('released').source,advanceOnly:false,releaseDate:'2026-01-01',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};mocks.fetch.mockResolvedValue([released]);const {unmount}=renderHook(()=>useBoxOffice('Hindi'));
         await act(async()=>{});await act(async()=>vi.advanceTimersByTime(15*60_000));expect(mocks.fetch).toHaveBeenCalledOnce();unmount();
     });
 });
