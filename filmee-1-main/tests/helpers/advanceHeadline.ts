@@ -1,4 +1,4 @@
-import seed from '../../server/box-office/upcoming-snapshot.json';
+import seed from '../../server/box-office/upcoming-snapshot.json' with {type:'json'};
 import type {AdvanceHeadline,BoxOfficeMovie} from '../../services/boxOfficeService';
 
 export function movieWithLiveHeadline():BoxOfficeMovie {
