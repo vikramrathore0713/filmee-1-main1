@@ -13,6 +13,8 @@ export interface Movie {
   cast?: CastMember[];
   media_type?: 'movie' | 'tv' | 'person';
   release_date?: string;
+  /** Upcoming movie with no reliable public release date yet. */
+  releasePending?: boolean;
   first_air_date?: string;
   vote_count?: number;
   vote_average?: number;

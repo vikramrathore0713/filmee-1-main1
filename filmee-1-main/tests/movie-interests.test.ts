@@ -107,6 +107,24 @@ describe('movie interests', () => {
         expect((await mockDb.getUserMovieInterests('viewer')).map(item => item.movie.title)).toEqual(['Nearer', 'Middle', 'Farther']);
     });
 
+    it('persists and displays explicitly undated upcoming interests after dated ones in reads and live updates', async () => {
+        await mockDb.setMovieInterest({ id: 'pending', title: 'Still in production', releasePending: true, media_type: 'movie' }, true);
+        expect(firebase.setDoc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+            movie: expect.objectContaining({ release_date: '', releasePending: true }),
+        }));
+        const snapshot = { docs: [...profileInterests.docs,
+            document('pending', { status: 'interested', movie: { id: 'pending', title: 'Still in production', releasePending: true } }),
+        ] };
+        firebase.getDocs.mockResolvedValue(snapshot);
+        expect((await mockDb.getUserMovieInterests('viewer')).map(item => item.movie.title))
+            .toEqual(['Nearer', 'Middle', 'Farther', 'Still in production']);
+        const publish = vi.fn();
+        mockDb.subscribeToUserMovieInterests('viewer', publish);
+        firebase.onSnapshot.mock.calls.at(-1)![1](snapshot);
+        expect(publish.mock.lastCall![0].map((item: MovieInterest) => item.movie.title))
+            .toEqual(['Nearer', 'Middle', 'Farther', 'Still in production']);
+    });
+
     it('keeps live profile interests in release order when dates change', () => {
         const publish = vi.fn();
         const stop = mockDb.subscribeToUserMovieInterests('viewer', publish);

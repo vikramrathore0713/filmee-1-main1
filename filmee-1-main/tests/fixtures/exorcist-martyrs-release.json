@@ -1,0 +1,14 @@
+{
+  "id": 1297467,
+  "title": "The Exorcist: Martyrs",
+  "release_date": "2026-03-11",
+  "status": "Post Production",
+  "vote_count": 0,
+  "release_dates": {
+    "results": [
+      { "iso_3166_1": "FR", "release_dates": [{ "certification": "", "type": 3, "release_date": "2027-03-10T00:00:00.000Z" }] },
+      { "iso_3166_1": "UA", "release_dates": [{ "certification": "18+", "type": 3, "release_date": "2026-03-11T00:00:00.000Z" }] },
+      { "iso_3166_1": "US", "release_dates": [{ "certification": "", "type": 3, "release_date": "2027-03-12T00:00:00.000Z" }] }
+    ]
+  }
+}
