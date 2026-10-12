@@ -6,11 +6,29 @@ import { describe, expect, it } from 'vitest';
 import { AdvanceBookingReport } from '../components/AdvanceBookingReport';
 import seed from '../server/box-office/upcoming-snapshot.json';
 import type { BoxOfficeMovie } from '../services/boxOfficeService';
+import { advanceBookingSummary } from '../services/boxOfficeService';
+import { movieWithLiveHeadline } from './helpers/advanceHeadline';
 
 const movie = seed.movies[0] as unknown as BoxOfficeMovie;
 const view = (film = movie, language = 'Tamil') => render(<MemoryRouter><AdvanceBookingReport movie={film} initialLanguage={language}/></MemoryRouter>);
 
 describe('advance report presentation without data changes', () => {
+    it('shows the newer verified live total with IST time and independently dated older breakdowns', () => {
+        const film=movieWithLiveHeadline();view(film,'all');
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(hero).toHaveTextContent('₹22.0533 cr');expect(hero).toHaveTextContent('11,74,917');expect(hero).toHaveTextContent(/6:00\s*pm IST/i);
+        expect(screen.getByText(/Live total updated ahead of the detailed report/)).toBeVisible();
+        expect(advanceBookingSummary(film,'Tamil')).toMatchObject({amount:20.9140088,tickets:undefined,shows:undefined});
+        expect(film.advanceReport!.summary.gross.value).toBe(9.53);
+    });
+    it('keeps show-date and blocked-seat selections independent of the current live headline', async () => {
+        const user=userEvent.setup();view(movieWithLiveHeadline(),'Tamil');
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});expect(hero).toHaveTextContent('₹20.914 cr');
+        await user.click(screen.getByRole('button',{name:'Filters',exact:true}));await user.click(screen.getByRole('checkbox',{name:'Exclude seats blocked by cinemas'}));
+        expect(hero).not.toHaveTextContent('₹20.914 cr');expect(hero).toHaveTextContent('Unavailable');
+        await user.click(screen.getByRole('button',{name:'Done',exact:true}));await user.selectOptions(await screen.findByRole('combobox',{name:'Advance report period'}),'2026-10-15');
+        expect(hero).not.toHaveTextContent('₹20.914 cr');expect(screen.queryByText(/Live total updated ahead/)).not.toBeInTheDocument();
+    });
     it('places identity, exact language totals and headline metrics before the controls', () => {
         view();
         const hero = screen.getByRole('region', { name: 'Advance booking summary' });

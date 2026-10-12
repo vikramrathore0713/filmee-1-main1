@@ -32,7 +32,7 @@ export function BoxOfficeHero({ movie, language, status, label, amount, metrics,
 }) {
     const updated = observedAt ? new Date(observedAt) : null;
     const timestamp = updated && Number.isFinite(updated.getTime())
-        ? updated.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+        ? updated.toLocaleString(status === 'Advance booking' ? 'en-IN' : undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(status === 'Advance booking' ? { timeZone: 'Asia/Kolkata' } : {}) }) + (status === 'Advance booking' ? ' IST' : '') : null;
     return <section className="bo-card bo-hero" aria-label={status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary'}>
         <BoxOfficeMovieIdentity movie={movie} language={language} status={status}/>
         <div className="bo-hero-total">

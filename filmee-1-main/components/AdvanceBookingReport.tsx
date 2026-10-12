@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
+import { newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
 
@@ -86,7 +87,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const [period, setPeriod] = useState('all'), [language, setLanguage] = useState(initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(false);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const report = reports.find(item => (item.showDate || 'all') === period) || overall;
-    const languages = [...new Set([...(movie.source.availableLanguages || []).map(value => value.toLowerCase()), ...(overall.formats || []).map(row => row.language!).filter(Boolean)])];
+    const languages = [...new Set([...(movie.source.availableLanguages || []).map(value => value.toLowerCase()), ...(overall.formats || []).map(row => row.language!).filter(Boolean), ...(movie.advanceHeadline?.languageTotals || []).map(row => row.language!).filter(Boolean)])];
     const activeLanguage = languages.includes(language) ? language : 'all';
     const formats = (report.formats || []).filter(row => activeLanguage === 'all' || row.language === activeLanguage);
     const published = report.languageTotals?.find(row => row.language === activeLanguage);
@@ -94,18 +95,21 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const sum = (field: 'gross' | 'tickets' | 'shows') => formats.length && formats.every(row => field === 'shows' ? row.shows != null : observation(row[field], excluded) != null)
         ? Number(formats.reduce((value, row) => value + (field === 'shows' ? row.shows! : observation(row[field], excluded)!), 0).toFixed(8)) : null;
     const all = activeLanguage === 'all';
-    const gross = all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
-    const tickets = all ? observation(report.summary.tickets, excluded) : sum('tickets');
-    const shows = all ? report.summary.shows : sum('shows');
+    const headline = period === 'all' ? newerAdvanceHeadline(movie) : null;
+    const headlineRow = headline ? all ? headline.summary : headline.languageTotals.find(row => row.language === activeLanguage) : null;
+    const gross = headline ? headlineRow ? observation(headlineRow.gross, excluded) : null : all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
+    const tickets = headline ? headlineRow ? observation(headlineRow.tickets, excluded) : null : all ? observation(report.summary.tickets, excluded) : sum('tickets');
+    const shows = headline ? headlineRow?.shows ?? null : all ? report.summary.shows : sum('shows');
     const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
     const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
     return <section aria-label="Detailed advance bookings">
         <BoxOfficeHero movie={movie} language={title(activeLanguage)} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
             metrics={[
                 { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
-                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(report.summary.cinemas), note: 'Cinema coverage is reported across all languages.' },
+                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), note: 'Cinema coverage is reported across all languages.' },
             ]}
-            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={report.dataAsOf || report.updatedAt} delayed={delayed}/>
+            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= 60 * 60_000 : delayed}/>
+        {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}
         {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="bo-empty px-1">Detailed refresh delayed · Showing the last verified reports.</p>}
         <section className="bo-card bo-controls" aria-label="Explore bookings">
             <h2 className="bo-control-title">Explore bookings<SlidersHorizontal size={16} className="text-primary" aria-hidden="true"/></h2>
@@ -127,7 +131,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
             {!all && <p>Language figures include every reported format. Figures may be rounded. Unpublished values are shown as unavailable.</p>}
             <p>City tables show the source's named top cities and grouped Others totals. Groups are listed after ranked cities. State, show-time and availability figures cover all languages. These breakdowns describe the same sales and must not be added together.</p>
             <Metrics items={[
-                ['Exact tickets sold · selected report', number(tickets)], ['Shows · selected report', number(shows)],
+                ['Exact tickets sold · selected report', number(all ? observation(report.summary.tickets, excluded) : sum('tickets'))], ['Shows · selected report', number(all ? report.summary.shows : sum('shows'))],
                 ['Overall occupancy', observation(report.summary.occupancy, excluded) == null ? 'Unavailable' : `${number(observation(report.summary.occupancy, excluded))}%`],
                 ['Sold-out shows · all languages', number(report.summary.soldOut)],
             ]}/>

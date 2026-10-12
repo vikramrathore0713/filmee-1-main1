@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoxOfficeMovie } from '../services/boxOfficeService';
+import {movieWithLiveHeadline} from './helpers/advanceHeadline';
 
 const film = (id = 'film-1'): BoxOfficeMovie => ({
     source: { id, sourceName: 'Verified source', sourceMovieId: id, canonicalUrl: '', verifiedTitle: id,
@@ -10,6 +11,11 @@ const film = (id = 'film-1'): BoxOfficeMovie => ({
 
 describe('optional public Box Office cache', () => {
     beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.restoreAllMocks(); });
+    it('retains a validated live headline across reloads and rejects corrupt counts',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const movie=movieWithLiveHeadline();cache.cacheBoxOffice([movie],'Tamil');vi.resetModules();
+        const restored=(await import('../utils/boxOfficeCache')).getCachedBoxOffice('Tamil')!;expect(restored[0].advanceHeadline).toEqual(movie.advanceHeadline);
+        const corrupt=structuredClone(movie);corrupt.advanceHeadline!.summary.gross.value=NaN;cache.cacheBoxOffice([corrupt],'Tamil','corrupt');expect(cache.getCachedBoxOffice('Tamil','corrupt')).toBeNull();
+    });
     it('retains valid detailed reports in session memory and rejects corrupt report arrays', async () => {
         const cache = await import('../utils/boxOfficeCache');
         const {default:seed} = await import('../server/box-office/upcoming-snapshot.json');
