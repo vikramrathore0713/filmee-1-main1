@@ -24,6 +24,11 @@ export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Dat
     // Keep the last complete tables if a partial source response loses them.
     const lost=old.advanceReport?.dates && incoming.advanceReport?.missingSections?.some(key=>old.advanceReport[key]?.length);
     const advanceReport=lost ? old.advanceReport : report;
+    const advanceHeadline=newestReport(incoming.advanceHeadline,old.advanceHeadline);
+    const headlineTime=Date.parse(advanceHeadline?.dataAsOf || '') || 0;
+    const reportTime=Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '') || 0;
+    const headlineNewer=advanceHeadline && headlineTime>reportTime;
+    const retainedHeadline=headlineNewer && advanceHeadline!==incoming.advanceHeadline;
     const regressed=!!advanceReport && advanceReport!==incoming.advanceReport;
     const days=new Map((old.advanceDayReports || []).map(day=>[day.sourceUrl,day]));
     let dayDelayed=!!incoming.advanceDayReportsUnavailable;
@@ -32,8 +37,8 @@ export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Dat
      if(before && day.missingSections?.some(key=>before[key]?.length)){dayDelayed=true;continue;}
      days.set(day.sourceUrl,newestReport(day,before));
     }
-    return {...old,...incoming,...(advanceReport ? {advanceReport,source:{...incoming.source,lastSuccessfulFetch:advanceReport.importedAt,lastDetailSuccessfulFetch:advanceReport.importedAt,sourceUpdatedAt:advanceReport.updatedAt}} : {}),
-     records:advanceReport?.dates && advanceReport!==incoming.advanceReport ? [...incoming.records.filter(record=>record.metric!=='advance_booking_gross'),...reportRecords(advanceReport,incoming.source)] : incoming.records,
+    return {...old,...incoming,...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,source:{...incoming.source,lastSuccessfulFetch:headlineNewer ? advanceHeadline.importedAt : advanceReport.importedAt,lastDetailSuccessfulFetch:advanceReport.importedAt,sourceUpdatedAt:headlineNewer ? advanceHeadline.dataAsOf : advanceReport.updatedAt}} : {}),
+     records:retainedHeadline ? [...incoming.records.filter(record=>record.metric!=='advance_booking_gross'),...old.records.filter(record=>record.metric==='advance_booking_gross')] : !headlineNewer && advanceReport?.dates && advanceReport!==incoming.advanceReport ? [...incoming.records.filter(record=>record.metric!=='advance_booking_gross'),...reportRecords(advanceReport,incoming.source)] : incoming.records,
      advanceDayReports:[...days.values()].sort((a,b)=>String(a.showDate).localeCompare(String(b.showDate))).slice(0,20),
      storage:'live-source',lastCheckedAt:incoming.lastCheckedAt,
      stale:!!incoming.advanceUnavailable || !!incoming.advanceReportUnavailable || !!lost || regressed,
