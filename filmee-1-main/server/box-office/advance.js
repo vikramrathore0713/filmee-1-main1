@@ -5,6 +5,24 @@ function embeddedJson(html,name) {
  return match ? JSON.parse(match[1]) : null;
 }
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
+function trackerTimestamp(html) {
+ const days=embeddedJson(html,'DAYS');if(!Array.isArray(days))return null;
+ const live=days.filter(day=>day?.isLive===true && day.headKind==='overall');
+ if(live.length!==1)throw new Error('Advance tracker live observation ambiguous');
+ const day=live[0];const $=load(html);
+ if(!/^\d{4}$/.test(String(day.year)) || !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}$/.test(day.date || '') || !/^\d{1,2} [A-Z][a-z]{2}$/.test(day.figDate || ''))throw new Error('Advance tracker observation date missing');
+ const clock=clean(day.figAt).match(/^(\d{1,2}):(\d{2}) (AM|PM) IST$/);
+ if(!clock || +clock[1]<1 || +clock[1]>12 || +clock[2]>59 || clean($('#metaUpdated').text())!==clean(day.updated))throw new Error('Advance tracker observation clock changed');
+ const labelled=day.date.replace(/^\w+ /,'');
+ if(day.figDate!==labelled)throw new Error('Advance tracker observation date mismatch');
+ const date=releaseDate(`${day.figDate} ${day.year}`);
+ const roundtrip=new Date(`${date}T12:00:00Z`);
+ const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ if(`${roundtrip.getUTCDate()} ${months[roundtrip.getUTCMonth()]}`!==day.figDate)throw new Error('Advance tracker observation date invalid');
+ const hour=(+clock[1]%12)+(clock[3]==='PM'?12:0);
+ const dataAsOf=new Date(Date.parse(`${date}T00:00:00Z`)+(hour*60 + +clock[2]-330)*60_000).toISOString();
+ return {day,dataAsOf};
+}
 export function sourceText($,node) {
  const copy=$(node).clone();copy.find('script,style,noscript').remove();
  // Preserve closing tags so script contents cannot swallow the rest of a page.
@@ -26,7 +44,33 @@ export function advanceMetadata(html) {
  const languages=clean(embedded?.langs || embedded?.lang || body.match(/Releases\s+(?:\w+\s+)?\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s*[·|]\s*((?:(?:Hindi|Tamil|Telugu|Kannada|Malayalam|English)\s*(?:[·,|]\s*)?)+)/i)?.[1]);
  const availableLanguages=[...new Set(languages.split(/[·,|]/).map(clean).filter(Boolean))];
  if(!name || !availableLanguages.length) throw new Error('Advance source identity missing');
- return {name,releaseDate:releaseDate(release),availableLanguages,language:availableLanguages.length>1 ? 'all' : availableLanguages[0].toLowerCase(),sourceUpdatedAt:$('meta[property="article:modified_time"]').attr('content') || null};
+ let sourceUpdatedAt=$('meta[property="article:modified_time"]').attr('content') || null;
+ try{sourceUpdatedAt=trackerTimestamp(html)?.dataAsOf || sourceUpdatedAt;}catch{sourceUpdatedAt=null;}
+ if(sourceUpdatedAt && !Number.isFinite(Date.parse(sourceUpdatedAt)))sourceUpdatedAt=null;
+ return {name,releaseDate:releaseDate(release),availableLanguages,language:availableLanguages.length>1 ? 'all' : availableLanguages[0].toLowerCase(),sourceUpdatedAt};
+}
+
+/** A tracker headline is a separate observation from its linked detailed articles. */
+export function parseAdvanceHeadline(html,sourceUrl,importedAt,source) {
+ const observation=trackerTimestamp(html);if(!observation)return null;
+ const film=advanceMetadata(html);const {day,dataAsOf}=observation;
+ if(film.name!==source.verifiedTitle || film.releaseDate!==source.releaseDate || film.releaseDate.slice(0,4)!==String(source.releaseYear))throw new Error('Advance tracker headline identity changed');
+ const checked=Date.parse(importedAt);
+ if(!Number.isFinite(checked) || Date.parse(dataAsOf)>checked+60_000 || String(day.year)!==film.releaseDate.slice(0,4))throw new Error('Advance tracker observation time invalid');
+ const value=(n,optional=false)=>n==null && optional ? null : typeof n==='number' && Number.isFinite(n) && n>=0 ? n : (()=>{throw new Error('Advance tracker headline amount invalid');})();
+ const gross=value(day.gross);const withoutBlocked=value(day.grossWob,true);
+ if(withoutBlocked!=null && withoutBlocked>gross)throw new Error('Advance tracker excluded gross exceeds total');
+ const records=parseAdvance(html,sourceUrl,importedAt,source);
+ if(Math.abs(records.reduce((sum,row)=>sum+row.amount,0)-gross)>0.00001 || day.showDates!==records.length)throw new Error('Advance tracker headline and date rows disagree');
+ if(records.every(row=>row.tickets!=null) && records.reduce((sum,row)=>sum+row.tickets,0)!==day.tickets || records.every(row=>row.shows!=null) && records.reduce((sum,row)=>sum+row.shows,0)!==day.shows)throw new Error('Advance tracker headline counts disagree');
+ if(!Array.isArray(day.langs) || !day.langs.length)throw new Error('Advance tracker language totals missing');
+ const seen=new Set();
+ const languageTotals=day.langs.map(row=>{
+  if(!Array.isArray(row) || row.length!==2 || !film.availableLanguages.includes(row[0]) || seen.has(row[0]))throw new Error('Advance tracker language identity changed');
+  seen.add(row[0]);return {label:row[0],language:row[0].toLowerCase(),gross:{value:value(row[1]),withoutBlocked:null},tickets:{value:null,withoutBlocked:null},shows:null,occupancy:{value:null,withoutBlocked:null},soldOut:null};
+ });
+ if(Math.abs(languageTotals.reduce((sum,row)=>sum+row.gross.value,0)-gross)>0.00001)throw new Error('Advance tracker language totals disagree');
+ return {sourceUrl,importedAt,dataAsOf,dateCount:records.length,summary:{label:'All languages',gross:{value:gross,withoutBlocked},tickets:{value:value(day.tickets),withoutBlocked:null},shows:value(day.shows),occupancy:{value:null,withoutBlocked:null},soldOut:value(day.fullySold,true),housefull:value(day.housefull,true),cinemas:null,cities:value(day.cities,true)},languageTotals};
 }
 
 export function amount(value) {
