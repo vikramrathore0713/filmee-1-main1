@@ -98,6 +98,7 @@ for (const layout of cases) {
                 }
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
                 if (layout.name === 'notched iPhone PWA') {
+                    await report.getByRole('button', { name: 'View all cities' }).click();
                     const citySearch = report.getByRole('searchbox', { name: 'Search reported cities' });
                     await citySearch.focus();
                     // Emulate a smaller keyboard viewport; this checks the
@@ -105,7 +106,7 @@ for (const layout of cases) {
                     await page.setViewportSize({ width: layout.width, height: 460 });
                     await citySearch.scrollIntoViewIfNeeded();
                     await citySearch.fill('Chennai');
-                    await expect(report.getByRole('heading', { name: 'Chennai Tamil Nadu', exact: true })).toBeVisible();
+                    await expect(report.getByRole('heading', { name: 'Chennai', exact: true })).toBeVisible();
                     const fieldBox = (await citySearch.boundingBox())!;
                     expect(fieldBox.y).toBeGreaterThanOrEqual(0);
                     expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(460);
@@ -122,13 +123,17 @@ for (const layout of cases) {
             }
             // Use scroll intent so the route's brief scroll-restoration guard
             // releases, then wait for the browser's smooth scroll to finish.
+            await route.evaluate(async element => {
+                await Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished));
+                (document.activeElement as HTMLElement)?.blur();
+            });
             await page.keyboard.press('End');
             await expect.poll(async () => {
                 const footer = (await route.locator('footer').boundingBox())!;
                 const navigation = (await page.getByRole('navigation', { name: 'Primary navigation' }).boundingBox())!;
                 return footer.y + footer.height - navigation.y;
             }).toBeLessThanOrEqual(-layout.font);
-            await page.mouse.wheel(0, -10000);
+            await page.mouse.wheel(0, -await page.evaluate(() => document.documentElement.scrollHeight));
             await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
             await route.getByRole('button', { name: 'Go back', exact: true }).click();
             await settled(page, '/box-office');
