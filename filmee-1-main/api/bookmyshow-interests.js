@@ -2,7 +2,7 @@ import { createInterestService } from '../server/bookmyshow/service.js';
 import { database } from '../server/box-office/store.js';
 import { nextInterestRefresh } from '../utils/bookMyShow.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
 let getInterests;
 export default async function handler(req, res) {
     if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }

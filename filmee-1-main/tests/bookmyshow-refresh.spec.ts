@@ -32,10 +32,10 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
         let now=new Date('2026-10-11T01:29:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
         const fetcher=vi.fn(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : new Response('',{status:403}));
-        const get=createInterestService({db,fetcher,clock:()=>now});expect((await get('1234139')).reason).toBe('source_http_403');
+        const get=createInterestService({db,fetcher,clock:()=>now});expect((await get('1234139')).reason).toBe('extractor_http_403');
         expect(saved.get('bookmyshow_interest_cache/movie-1234139').retryAfter).toBe(+new Date('2026-10-11T01:30:00Z'));
-        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(13);
-        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(26);
+        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(25);
+        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(50);
     });
     it('discovers unvisited eligible films while excluding released, undated and distant films',async()=>{
         const clock=()=>new Date('2026-10-11T01:30:00Z');const getInterests={catalogue:vi.fn(async()=>[{title:'Jailer 2',sourceUrl}])};

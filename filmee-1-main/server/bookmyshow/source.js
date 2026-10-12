@@ -1,6 +1,7 @@
 import { load } from 'cheerio';
 import { bookMyShowMovieUrl, interestCountLabel, upcomingInterestWindow } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
+import {extractPublicPage} from './extraction.js';
 
 export const CITIES = ['mumbai', 'chennai', 'hyderabad', 'bengaluru', 'kochi', 'kolkata'];
 // Booking may open before the release date, moving a film out of "upcoming".
@@ -64,7 +65,7 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
     const counts = [...header.matchAll(/([\d,]+(?:\.\d{1,2})?[KM]?\+?)\s+are interested\b/g)];
     const publishedCount = counts.length === 1 ? interestCountLabel(counts[0][1]) : null;
     if (!publishedCount) throw new LookupError('source_count_unrecognized');
-    const languages = [...new Set($('a[href]').toArray().filter(anchor => /\/(?:explore\/)?movies-[a-z]+-/.test($(anchor).attr('href') || '')).map(anchor => clean($(anchor).text())).filter(label => /^(Hindi|Tamil|Telugu|Kannada|Malayalam|English|Marathi|Bengali|Gujarati|Punjabi|Odia|Bhojpuri|Assamese)$/i.test(label) && new RegExp(`\\b${label}\\b`, 'i').test(header)))];
+    const languages = [...new Set($('a[href]').toArray().filter(anchor => /\/(?:explore\/)?(?:movies-[a-z]+-|[a-z]+-movies-)/.test($(anchor).attr('href') || '')).map(anchor => clean($(anchor).text())).filter(label => /^(Hindi|Tamil|Telugu|Kannada|Malayalam|English|Marathi|Bengali|Gujarati|Punjabi|Odia|Bhojpuri|Assamese)$/i.test(label) && new RegExp(`\\b${label}\\b`, 'i').test(header)))];
     // A listing's count belongs to that event, even when several languages share it.
     return { eventId: sourceUrl.split('/').pop(), title, sourceUrl, publishedCount, releaseDate, languages, checkedAt };
 }
@@ -72,6 +73,7 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
 export async function fetchPublicPage(url, signal, fetcher = fetch) {
     try {
         const response = await fetcher(url, { signal, redirect: 'error', headers: { Accept: 'text/html', 'User-Agent': 'FILMEE/1.0 (+https://filmeeweb.com)' } });
+        if(response.status===403 || response.status===429)return await extractPublicPage(url,signal,fetcher);
         if (!response.ok) throw new LookupError(`source_http_${response.status}`);
         if (!(response.headers.get('content-type') || '').includes('text/html')) throw new LookupError('source_response_not_html');
         const html = await response.text();

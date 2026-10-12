@@ -4,6 +4,11 @@ on:
     # 01:30 UTC = 07:00 Asia/Kolkata, every day. Schedules run on main.
     - cron: '30 1 * * *'
   workflow_dispatch:
+    inputs:
+      probe_browser:
+        description: Run the optional direct-browser access diagnostic
+        type: boolean
+        default: false
   push:
     branches: [preview/bookmyshow-interests]
     paths:
@@ -21,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   browser-access:
-    if: github.ref == 'refs/heads/preview/bookmyshow-interests'
+    if: github.ref == 'refs/heads/preview/bookmyshow-interests' && github.event.inputs.probe_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

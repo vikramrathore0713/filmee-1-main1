@@ -24,7 +24,7 @@ describe('BookMyShow movie detail section', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
     it('keeps language listing counts separate and preserves the rounded count format', async () => {
-        api.get.mockResolvedValue({ status: 'available', listings: [listing, { ...listing, eventId: 'ET00429213', title: 'Rajini: The Jailer 2', publishedCount: '145K+', languages: ['Hindi'] }] });
+        api.get.mockResolvedValue({ status: 'available', listings: [listing, { ...listing, eventId: 'ET00429213', sourceUrl:sourceUrl.replace('jailer-2/ET00518674','rajini-the-jailer-2/ET00429213'),title: 'Rajini: The Jailer 2', publishedCount: '145K+', languages: ['Hindi'] }] });
         render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15" />);
         await act(async () => {});
         expect(screen.getByRole('region')).toHaveTextContent('206K+');
@@ -62,6 +62,22 @@ describe('BookMyShow movie detail section', () => {
         render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15" />);
         await act(async () => {});
         expect(screen.getByRole('region')).toHaveTextContent('Last checked');
+    });
+    it('refreshes an already-open page at 7am IST instead of retaining yesterday’s count',async()=>{
+        const start=new Date('2026-10-11T01:29:00Z');vi.setSystemTime(start);
+        api.get.mockResolvedValueOnce({status:'available',listings:[{...listing,checkedAt:start.toISOString()}]})
+            .mockResolvedValue({status:'available',listings:[{...listing,publishedCount:'223K+',checkedAt:'2026-10-11T01:30:00Z'}]});
+        render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15"/>);await act(async()=>{});
+        expect(screen.getByRole('region')).toHaveTextContent('206K+');
+        await act(async()=>vi.advanceTimersByTimeAsync(60_001));
+        expect(api.get).toHaveBeenCalledTimes(2);expect(screen.getByRole('region')).toHaveTextContent('223K+');
+    });
+    it('removes the card at India midnight when the film is released',async()=>{
+        const start=new Date('2026-10-14T18:29:00Z');vi.setSystemTime(start);
+        api.get.mockResolvedValue({status:'available',listings:[{...listing,checkedAt:start.toISOString()}]});
+        render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15"/>);await act(async()=>{});expect(screen.getByRole('region')).toBeInTheDocument();
+        await act(async()=>vi.advanceTimersByTimeAsync(60_001));
+        expect(screen.queryByRole('region')).not.toBeInTheDocument();expect(api.get).toHaveBeenCalledOnce();
     });
     it('rejects invalid or expired public payloads and deduplicates event IDs', () => {
         expect(validateInterests({ status: 'available', listings: [listing, listing] }, now).listings).toHaveLength(1);

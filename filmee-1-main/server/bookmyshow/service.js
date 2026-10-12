@@ -2,7 +2,7 @@ import { CATALOGUE_URLS, discoverListings, fetchPublicPage, parseListing, possib
 import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
 
-const LOOKUP_VERSION = 3;
+const LOOKUP_VERSION = 4;
 
 const fresh = (record, now, duration) => record && Number.isFinite(Date.parse(record.checkedAt)) && now - Date.parse(record.checkedAt) < duration;
 
@@ -87,6 +87,6 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         return { status, listings, ...(status === 'unavailable' || status === 'stale' ? { reason: record.reason || 'source_data_expired' } : {}) };
     }
     // Scheduled discovery shares the public lookup's cache and failure backoff.
-    getInterests.catalogue = () => catalogue(AbortSignal.timeout(25_000), true);
+    getInterests.catalogue = () => catalogue(AbortSignal.timeout(40_000), true);
     return getInterests;
 }

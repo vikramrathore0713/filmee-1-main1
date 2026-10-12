@@ -1,25 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, UsersRound } from 'lucide-react';
 import { useRouteVisible } from '../RouteVisibility';
-import { getBookMyShowInterests, type BookMyShowInterests as InterestData } from '../../services/bookMyShowService';
-import { upcomingInterestWindow } from '../../utils/bookMyShow.js';
+import { getBookMyShowInterests, validateInterests, type BookMyShowInterests as InterestData } from '../../services/bookMyShowService';
+import { upcomingInterestWindow, nextInterestRefresh, indiaCalendarDate } from '../../utils/bookMyShow.js';
 
 export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string; releaseDate?: string }) {
     const visible = useRouteVisible();
     const eligible = upcomingInterestWindow(releaseDate);
     const [result, setResult] = useState<{ movieId: string; data: InterestData } | null>(null);
+    const [revision, setRevision] = useState(0);
     useEffect(() => {
         if (!eligible || !visible) return;
         const controller = new AbortController();
+        const now = new Date();
+        const midnight = new Date(`${indiaCalendarDate(now)}T00:00:00+05:30`);
+        midnight.setUTCDate(midnight.getUTCDate() + 1);
+        const reload = () => { if (document.visibilityState !== 'hidden') setRevision(value => value + 1); };
+        // Visible pages follow the daily refresh and stop showing released films
+        // at India midnight. Periodic reads pick up a delayed background job.
+        const timer = setTimeout(reload, Math.max(1, Math.min(300_000, +nextInterestRefresh(now) - +now + 1, +midnight - +now + 1)));
+        document.addEventListener('visibilitychange', reload);
+        window.addEventListener('online', reload);
         void getBookMyShowInterests(movieId, controller.signal).then(data => {
             if (!controller.signal.aborted) setResult({ movieId, data });
         }).catch(() => {
             if (!controller.signal.aborted) setResult({ movieId, data: { status: 'unavailable', listings: [] } });
         });
-        return () => controller.abort();
-    }, [movieId, releaseDate, eligible, visible]);
+        return () => {
+            controller.abort(); clearTimeout(timer);
+            document.removeEventListener('visibilitychange', reload);
+            window.removeEventListener('online', reload);
+        };
+    }, [movieId, releaseDate, eligible, visible, revision]);
     if (!eligible) return null;
-    const data = result?.movieId === movieId ? result.data : null;
+    const data = result?.movieId === movieId ? validateInterests(result.data) : null;
     if (!data?.listings.length || data.status === 'ineligible') return null;
     return (
         <section aria-label="BookMyShow interest" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">

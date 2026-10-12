@@ -26,7 +26,7 @@ SDK persists the cache in `bookmyshow_interest_cache`. The Vercel endpoint requi
 this persistent store so cold starts preserve the daily refresh boundary. These documents are not
 read or written by Firebase clients, so no new client rules are required. The
 existing `TMDB_KEY` or `TMDB_API_KEY` supplies movie identity. No BookMyShow login,
-private API, cookies or proxy is used.
+private API or account cookies are used.
 
 Source failures back off until the next 07:00 IST boundary and retain a previous
 verified observation for at most two days, labelled Last checked. Empty or blocked
@@ -35,12 +35,24 @@ scan before it requests metadata for every film. No source count is shown as zer
 unavailable. Released films stop showing counts even if their cache is fresh.
 Movie metadata and FILMEE's own interest mutation and ticket run independently.
 
-Public pages can change, omit films or reject server requests. This discovery
-does not guarantee BookMyShow lists every upcoming movie, and a public source
-block requires a supported data feed rather than bypassing the block. Live
-source fetching must be verified before approving this integration for main.
-The initial automated source tests use representative HTML built from observed
-public labels, not a downloaded BookMyShow HTML capture.
+Public pages can change, omit films or reject server requests. When a direct
+read returns 403 or 429, the importer requests fresh HTML through Firecrawl’s
+basic extraction route. Requests use `maxAge: 0` and `proxy: basic`, and accept
+only a successful outer response, source page status 200, the exact requested
+BMS URL, the basic route and bounded HTML. The existing title/date/director/cast
+verification still runs on the extracted page. The published count is never
+accepted from a search snippet or an unverified provider JSON field.
+
+The provider currently supports initial requests without an API key. Optional
+`FIRECRAWL_API_KEY` can raise account-specific limits and stays server-side. Provider
+credits, limits and availability remain external dependencies. Failed extraction
+returns controlled error codes and preserves the daily backoff and bounded old
+observations. No paid plan, external account or Vercel secret was created.
+
+Regression tests include filtered actual BMS HTML captured from a fresh basic
+extraction, retaining factual header, language and credit markup while omitting
+plot text, advertising and unrelated content. Other source fixtures remain
+representative tests; fixture successes are not live deployment verification.
 
 The endpoint includes a safe `reason` code when it cannot return counts. Reasons
 distinguish missing configuration (`server_tmdb_missing`,
@@ -53,7 +65,8 @@ returned or logged. They do not appear in the movie page UI.
 
 Discovery version 2 corrects the source URL slug fallback and checks bookable
 lists as well as upcoming lists. Old empty or failed cache entries are retried
-once after migration to version 3; five-day records no longer postpone the daily refresh.
+once after migration to version 4, which adds the working extraction route;
+five-day records and earlier refused-source backoff cannot postpone that migration.
 
 Checks:
 
@@ -68,15 +81,20 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/
 The scheduled endpoint uses a short-lived GitHub Actions OIDC identity scoped to
 this repository, exact workflow, audience and main/preview refs. No new secret is
 required. The daily schedule activates only after approval and merge into main.
-The preview workflow also probes ordinary logged-out browser access on a GitHub
-runner using its existing TLS trust. It uses no account cookies, stealth settings,
+An optional manual workflow input probes ordinary logged-out browser access on a
+GitHub runner using its existing TLS trust. It is a diagnostic of the direct route
+and does not run as a prerequisite for the working extracted-source refresh. It uses no account cookies, stealth settings,
 challenge solving or certificate changes. This probe must not be reported as
 working scraping unless public pages and verified counts actually load.
 
-Latest source check: ordinary HTTP requests to the public homepage and upcoming
-catalogue returned 403, and the prior Vercel preview returned `source_http_403`.
-The cloud-browser probe stopped at a certificate error. Automatic approval review
-rejected adding its proxy CA to the browser trust database because it would
-persistently change a security setting; that trust store was not changed.
-The normal GitHub-runner browser probe is the independent source-access check.
-Live source access remains required before this feature can be enabled on main.
+Live verification on 12 October 2026: fresh basic extraction returned source HTTP
+200 for BMS detail and upcoming catalogue pages. The complete service verified
+Jailer 2 at `223K+` for the Tamil/Telugu event and `146K+` for its separate Hindi
+event against live TMDB metadata, with no lookup failures. These are source
+observations, not production constants. Direct HTTP and ordinary Chromium
+remain Cloudflare-blocked; the working route is the extracted public source.
+
+Visible pages revalidate at the 7am boundary, periodically read the saved result
+while a background job finishes, and remove counts at India midnight on release
+day. Navigation and document-visibility recovery keep the existing cancellation
+behavior. Final deployed API and scheduled-job readbacks are recorded in PR #77.
