@@ -15,6 +15,11 @@ release date, director and at least two cast members corroborate the same film.
 Separate event IDs keep separate counts; they are never summed. Published
 abbreviations and `+` signs are preserved rather than converted to exact totals.
 Only languages explicitly visible in the film's header are shown.
+Similarly named catalogue candidates that fail identity verification are excluded;
+they do not mark a separately verified event as delayed. Actual fetch or count
+failures still retain recent verified observations. Movie lookup version 8
+rechecks earlier cached date-mismatch results, including Ramayana, while retaining
+the independently warmed version 7 regional catalogue caches.
 
 The server refreshes counts and discovery at the daily 07:00 Asia/Kolkata boundary
 (01:30 UTC). The GitHub Actions workflow scans worldwide primary release dates in

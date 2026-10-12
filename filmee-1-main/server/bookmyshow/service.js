@@ -2,7 +2,9 @@ import { CATALOGUE_URLS, INTEREST_LANGUAGES, discoverListings, fetchPublicPage, 
 import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
 
-const LOOKUP_VERSION = 7;
+const LOOKUP_VERSION = 8;
+const CATALOGUE_VERSION = 7;
+const IDENTITY_REJECTIONS = new Set(['source_title_mismatch', 'source_release_mismatch', 'source_release_not_eligible', 'source_credits_unverified']);
 
 const fresh = (record, now, duration) => record && Number.isFinite(Date.parse(record.checkedAt)) && now - Date.parse(record.checkedAt) < duration;
 
@@ -26,16 +28,19 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         const now = +clock();
         const previous = await read(key);
         // Older five-day records cannot postpone the next 07:00 IST refresh.
-        const compatible = previous?.lookupVersion === LOOKUP_VERSION;
+        // Reverify movie identity after matching changes without re-rendering
+        // the already warmed regional catalogues.
+        const version = key.startsWith('catalogue-source-') ? CATALOGUE_VERSION : LOOKUP_VERSION;
+        const compatible = previous?.lookupVersion === version;
         const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
         if (compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
-            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: LOOKUP_VERSION }); }
+            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version }); }
             catch (error) {
                 const reason = stageError(error, 'lookup').reason;
                 reportFailure(reason);
-                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: +nextInterestRefresh(new Date(now)), failed: true, reason, lookupVersion: LOOKUP_VERSION });
+                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: +nextInterestRefresh(new Date(now)), failed: true, reason, lookupVersion: version });
             }
         })();
         pending.set(key, request);
@@ -82,9 +87,13 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             const pages = await Promise.allSettled(candidates.map(async listing => parseListing(await fetchPublicPage(listing.sourceUrl, signal, fetcher), listing.sourceUrl, movie, clock().toISOString(), clock())));
             const listings = pages.filter(page => page.status === 'fulfilled').map(page => page.value);
             if (candidates.length && !listings.length) throw pages.find(page => page.status === 'rejected')?.reason || new LookupError('source_listing_unverified');
-            const missing = new Set(candidates.filter((_, index) => pages[index].status === 'rejected').map(listing => listing.eventId));
+            // A catalogue title is only a hint. A different film (for example
+            // Valmiki Ramayana) is excluded, not a failed refresh of Ramayana.
+            // Actual fetch/count failures still preserve a recent observation.
+            const delayed = pages.filter(page => page.status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(page.reason, 'source').reason));
+            const missing = new Set(candidates.filter((_, index) => pages[index].status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(pages[index].reason, 'source').reason)).map(listing => listing.eventId));
             const retained = (previous?.listings || []).filter(listing => missing.has(listing.eventId) && fresh(listing, +clock(), INTEREST_MAX_AGE_MS) && upcomingInterestWindow(listing.releaseDate, clock()));
-            return { listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(pages.find(page => page.status === 'rejected').reason, 'source').reason : null };
+            return { listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(delayed[0].reason, 'source').reason : null };
         },retryFailure); } catch (error) {
             const reason = stageError(error, 'lookup').reason;
             reportFailure(reason);
