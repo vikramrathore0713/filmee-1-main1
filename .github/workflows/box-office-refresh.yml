@@ -5,21 +5,49 @@ on:
     # run from default main after the preview is approved and merged.
     - cron: '17 * * * *'
   workflow_dispatch:
+  push:
+    branches: [preview/box-office-detail-design]
+    paths:
+      - '.github/workflows/box-office-refresh.yml'
+      - 'filmee-1-main/server/box-office/**'
+      - 'filmee-1-main/api/box-office.js'
 permissions:
   contents: read
   id-token: write
+  statuses: read
 concurrency:
   group: filmee-box-office-2026
   cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 8
     steps:
+      - name: Wait for the matching preview deployment
+        if: github.ref == 'refs/heads/preview/box-office-detail-design'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" \
+              --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == error ]]; then
+              echo 'Preview deployment failed; no import requested.' >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          echo 'Preview deployment did not become ready; no import requested.' >&2
+          exit 1
       - name: Request short-lived identity and refresh six language catalogues
         env:
           # Preview remains isolated from publication on main.
-          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
+          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -30,8 +58,14 @@ jobs:
           failed=0
           pids=()
           for language in Hindi Tamil Telugu Kannada Malayalam English; do
-            curl --fail-with-body --silent --show-error --max-time 65 \
-              -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}" &
+            (
+              result=$(curl --fail-with-body --silent --show-error --max-time 65 \
+                -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}")
+              echo "$result"
+              # Older endpoints do not return this field. Updated endpoints make
+              # a partial detailed-report failure visible to the job as well.
+              jq -e '(.advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null
+            ) &
             pids+=("$!")
           done
           for pid in "${pids[@]}"; do

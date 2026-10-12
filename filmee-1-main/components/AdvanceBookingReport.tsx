@@ -42,6 +42,7 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [] }: {
                     ['Occupancy', occupancy == null ? 'Unavailable' : `${number(occupancy)}%`],
                 ];
                 if (row.soldOut != null) items.push(['Sold-out shows', number(row.soldOut)]);
+                if (row.housefull != null) items.push(['Housefull shows', number(row.housefull)]);
                 if (kind === 'format') items.push(['Average ticket price', row.averageTicketPrice == null ? 'Unavailable' : `₹${number(row.averageTicketPrice)}`]);
                 if (row.sharePercent != null) items.push(['Share of shows', `${number(row.sharePercent)}%`]);
                 const rank = kind === 'city' && !groupedCity(row) ? namedCities.indexOf(row) + 1 : null;

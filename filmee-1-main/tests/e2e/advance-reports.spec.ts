@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { parseAdvanceReport } from '../../server/box-office/advance-report.js';
 const route='/box-office/movie-advance-Jailer_2_2025';
 test.beforeEach(async({page})=>{
  await page.route('https://**/*',request=>request.abort());await page.goto('/tests/e2e/fixtures/box-office.html');
@@ -65,4 +67,25 @@ test('released films switch to the regular collection view on the same route',as
  const base=film.records[0];film.records.push({...base,id:'world',scope:'cumulative',metric:'worldwide_gross',amount:20},{...base,id:'net',scope:'cumulative',metric:'india_net',amount:16},{...base,id:'daily',scope:'daily',metric:'india_net',amount:16,collectionDate:'2026-10-10'});
  await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');
  await expect(page).toHaveURL(new RegExp(route));await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('Worldwide gross');await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('₹20 cr');await expect(detail.getByRole('heading',{name:'Daily collections'})).toBeVisible();await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toHaveCount(0);
+});
+test('a refreshed detailed report replaces old figures while retaining language and booking controls', async ({ page, request }) => {
+    const response = await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025');
+    const body = await response.json();
+    const movie = body.movies[0];
+    const sourceUrl = movie.advanceReport.sourceUrl;
+    movie.advanceReport = parseAdvanceReport(readFileSync(new URL('../fixtures/box-office/sacnilk-overall-advance-captured.html', import.meta.url), 'utf8'), sourceUrl, '2026-10-12T01:00:00Z', movie.source);
+    movie.advanceDayReports = ['first', 'second', 'third'].map((period, index) => parseAdvanceReport(readFileSync(new URL(`../fixtures/box-office/sacnilk-${period}-advance-captured.html`, import.meta.url), 'utf8'), sourceUrl.replace('Overall', ['First_Day', 'Second_Day', 'Third_Day'][index]), '2026-10-12T01:00:00Z', movie.source));
+    movie.advanceReportUnavailable = false; movie.advanceDayReportsUnavailable = false; movie.stale = false;
+    const detail = await open(page, 'Tamil');
+    const hero = detail.getByRole('region', { name: 'Advance booking summary' });
+    await expect(hero).toContainText('₹9.25 cr');
+    await page.route('**/api/box-office*movie=*', route => route.fulfill({ json: body }));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.runFor(100);
+    await expect(hero).toContainText('₹15.86 cr');
+    await expect(detail.getByRole('combobox', { name: 'Advance report language' })).toHaveValue('tamil');
+    await expect(detail.getByText(/Detailed refresh delayed/)).toHaveCount(0);
+    await detail.getByRole('combobox', { name: 'Advance report period' }).selectOption('2026-10-17');
+    await expect(hero).toContainText('Day 3');
+    await expect(detail.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
 });

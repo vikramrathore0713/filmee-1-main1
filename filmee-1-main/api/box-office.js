@@ -20,7 +20,7 @@ export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
   if(!identity) return res.status(401).json({error:'Unauthorized'});
-  try {const result=await ingestCatalog(database(),language,identity.event_name==='schedule');return res.status(200).json({importedAt:result.lastSuccessfulFetch,movies:result.movies.length,language});}
+  try {const result=await ingestCatalog(database(),language,identity.event_name==='schedule');const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({importedAt:result.lastSuccessfulFetch,movies:result.movies.length,language,advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
   catch(e) {console.error('Box office import failed:',e.message);return res.status(503).json({error:'Import unavailable; stored collections preserved.'});}
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}

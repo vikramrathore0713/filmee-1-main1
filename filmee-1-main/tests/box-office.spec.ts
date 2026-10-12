@@ -72,6 +72,14 @@ describe('free hourly scheduler authentication',()=>{
  it('limits imports to our exact workflow, repository and approved refs',()=>{
   expect(validClaims(claims,now)).toBe(true);expect(validClaims({...claims,ref:'refs/pull/50/merge'},now)).toBe(false);expect(validClaims({...claims,repository:'other/repo'},now)).toBe(false);expect(validClaims({...claims,workflow_ref:'other-workflow'},now)).toBe(false);expect(validClaims({...claims,exp:now-1},now)).toBe(false);expect(validClaims({...claims,aud:'wrong'},now)).toBe(false);
  });
+ it('permits the exact detail preview workflow while rejecting pushes from main, other branches and workflows',()=>{
+  const ref='refs/heads/preview/box-office-detail-design';const preview={...claims,ref,workflow_ref:`${claims.repository}/.github/workflows/box-office-refresh.yml@${ref}`};
+  expect(validClaims({...preview,event_name:'workflow_dispatch'},now)).toBe(true);
+  expect(validClaims({...preview,event_name:'push'},now)).toBe(true);
+  expect(validClaims({...claims,event_name:'push'},now)).toBe(false);
+  expect(validClaims({...preview,ref:'refs/heads/preview/unapproved',event_name:'push'},now)).toBe(false);
+  expect(validClaims({...preview,workflow_ref:`${claims.repository}/.github/workflows/other.yml@${ref}`,event_name:'push'},now)).toBe(false);
+ });
  it('verifies the JWT signature against issuer keys and rejects forged tokens',async()=>{
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});const jwk={...publicKey.export({format:'jwk'}),kid:'box-office-auth-test'};
   const header=Buffer.from(JSON.stringify({alg:'RS256',kid:jwk.kid})).toString('base64url');const payload=Buffer.from(JSON.stringify(claims)).toString('base64url');const unsigned=header+'.'+payload;const token=unsigned+'.'+sign('RSA-SHA256',Buffer.from(unsigned),privateKey).toString('base64url');

@@ -5,7 +5,7 @@ export interface BoxOfficeRecord {
 export interface AdvanceObservation { value:number|null; withoutBlocked:number|null }
 export interface AdvanceRow {
  label:string; gross:AdvanceObservation; tickets:AdvanceObservation; shows:number|null; occupancy:AdvanceObservation; soldOut:number|null;
- language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;
+ language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;housefull?:number|null;
 }
 export interface AdvanceReport {
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;

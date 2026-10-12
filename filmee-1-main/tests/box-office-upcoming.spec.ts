@@ -20,6 +20,11 @@ describe('upcoming source discovery and identities',()=>{
   expect(advanceMetadata(html)).toMatchObject({name:'Jailer 2',releaseDate:'2026-10-15',availableLanguages:['Tamil','Telugu','Hindi'],language:'all'});
   expect(movie().source).toMatchObject({id:seed.source.id,releaseYear:2026,tmdbId:1234139,advanceOnly:true});
  });
+ it('reads live tracker metadata through the shared text helper with scripts before its labels',()=>{
+  const scripted=html.replace('<body>','<body><script>window.adQueue = [];</script><style>.ad{display:none}</style>');
+  expect(advanceMetadata(scripted)).toMatchObject({name:'Jailer 2',releaseDate:'2026-10-15',language:'all'});
+  expect(parseUpcomingMovie(scripted,url,now,seed.source).records).toHaveLength(2);
+ });
  it('discovers upcoming films while excluding released rows and untrusted links',()=>{
   expect(discoverUpcoming(listing)).toEqual([url]);
   expect(advanceUrl('https://other.example/livetracker/Test_2026_Advance-Booking-Live')).toBeNull();
