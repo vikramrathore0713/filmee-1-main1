@@ -125,3 +125,34 @@ for (const theme of ['dark', 'light']) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
 }
+
+test.describe('collection fetch time in a browser outside India', () => {
+    test.use({ timezoneId: 'America/New_York' });
+    for (const width of [320, 393]) {
+        for (const theme of ['dark', 'light']) {
+            test(`${theme} ${width}px: worldwide fetch and source timestamp stay distinct`, async ({ page }, info) => {
+                const body = await boxOfficeFixture('Hindi', 'sacnilk-drishyam-conclusion-2026');
+                const movie = body.movies[0];
+                movie.source.sourceUpdatedAt = '2026-10-02T00:00:00Z';
+                movie.source.lastSuccessfulFetch = '2026-10-13T13:00:00Z';
+                movie.lastCheckedAt = '2026-10-14T10:00:00Z';
+                for (const record of movie.records) record.importedAt = record.scope === 'daily' ? '2026-10-13T15:00:00Z' : '2026-10-12T13:31:41Z';
+                await page.route('**/api/box-office*movie=*', route => route.fulfill({ json: body }));
+                await page.setViewportSize({ width, height: 852 });
+                const detail = await film(page, 'Drishyam: The Conclusion', 'Hindi');
+                await page.clock.setFixedTime(new Date('2026-10-14T12:00:00Z'));
+                await page.evaluate(theme => { document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(theme); }, theme);
+                const hero = detail.getByRole('region', { name: 'Collection summary' });
+                await expect(hero).toContainText(/Filmee fetched 12 Oct.*7:01\s*pm IST/i);
+                await expect(hero).not.toContainText(/Updated|1 Oct|13 Oct|14 Oct/);
+                await expect(hero).toContainText('₹366.5 cr');
+                await expect(detail.locator('[aria-label="Latest reported daily collection"]')).toContainText('₹15.5 cr');
+                await detail.locator('summary').filter({ hasText: 'Data freshness' }).click();
+                await expect(detail.getByText(/Source timestamp 2 Oct.*5:30\s*am IST/i)).toBeVisible();
+                await expect(detail.getByText('Fetched shows when Filmee retrieved the worldwide total. It does not mean the source published new figures at that time.')).toBeVisible();
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+                await hero.screenshot({ path: info.outputPath(`collection-fetched-${theme}-${width}.png`) });
+            });
+        }
+    }
+});
