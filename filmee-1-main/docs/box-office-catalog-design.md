@@ -4,7 +4,7 @@ The catalogue uses the compact version selected in the latest reference: a sans-
 
 Both Box Office screens share the existing Manrope header treatment. Native language selection, search, pagination, detail links, language retention on return, loading, retry, saved/offline figures, source timestamps and bottom navigation continue working. The catalogue heading retains the accessible Go back action with a visible keyboard focus outline. Missing artwork uses the existing film icon. A narrow container with enlarged text stacks the poster above the copy so titles remain readable.
 
-Production figures and artwork remain dynamic. The API, backend, parsing, calculations, cache, refresh intervals, hooks, source snapshots, dependencies and deployment configuration are unchanged. Sample reference figures and missing posters exist only in the visual test fixture. The previously merged detail UI and advance refresh fix remain in the base commit.
+Production figures and artwork remain dynamic. The catalogue presentation preserves the existing calculations and parsing. Sample reference figures and missing posters exist only in the visual test fixture. The previously merged detail UI and advance parser repair remain in the base commit. This preview also includes the [stored-read outage repair](advance-booking-storage-fallback.md), which keeps live advance reports available when Firestore reads fail.
 
 Actual React mobile screenshots were inspected and refined against the supplied references. At a 390px viewport the cards are 358px wide. Scaling the original 950px reference card to that width gives the following measured comparison:
 

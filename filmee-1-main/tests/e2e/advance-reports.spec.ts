@@ -71,6 +71,7 @@ test('released films switch to the regular collection view on the same route',as
 test('a refreshed detailed report replaces old figures while retaining language and booking controls', async ({ page, request }) => {
     const response = await request.get('/api/box-office?language=Tamil&movie=sacnilk-advance-Jailer_2_2025');
     const body = await response.json();
+    const oldBody = structuredClone(body);
     const movie = body.movies[0];
     const sourceUrl = movie.advanceReport.sourceUrl;
     movie.advanceReport = parseAdvanceReport(readFileSync(new URL('../fixtures/box-office/sacnilk-overall-advance-captured.html', import.meta.url), 'utf8'), sourceUrl, '2026-10-12T01:00:00Z', movie.source);
@@ -85,6 +86,13 @@ test('a refreshed detailed report replaces old figures while retaining language 
     await expect(hero).toContainText('₹15.86 cr');
     await expect(detail.getByRole('combobox', { name: 'Advance report language' })).toHaveValue('tamil');
     await expect(detail.getByText(/Detailed refresh delayed/)).toHaveCount(0);
+    // A cold server can return an HTTP 200 seed while Firestore is out of quota.
+    oldBody.movies[0].stale = true;
+    await page.route('**/api/box-office*movie=*', route => route.fulfill({ json: oldBody }));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.runFor(100);
+    await expect(hero).toContainText('₹15.86 cr');
+    await expect(detail).toContainText('Detailed refresh delayed');
     await detail.getByRole('combobox', { name: 'Advance report period' }).selectOption('2026-10-17');
     await expect(hero).toContainText('Day 3');
     await expect(detail.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();

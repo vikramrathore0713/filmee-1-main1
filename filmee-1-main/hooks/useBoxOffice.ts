@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouteVisible } from '../components/RouteVisibility';
 import { fetchBoxOffice, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { cacheBoxOffice, getCachedBoxOffice } from '../utils/boxOfficeCache';
+import { keepNewerAdvanceReports } from '../utils/advanceReportFreshness';
 
 interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean }
 
@@ -31,8 +32,9 @@ export function useBoxOffice(language: string, movie?: string) {
             timeout = setTimeout(() => { request.abort(); if (active && controller === request) failed(); }, 12_000);
             fetchBoxOffice(request.signal, language, movie).then(movies => {
                 if (!active || request.signal.aborted) return;
-                cacheBoxOffice(movies, language, movie);
-                setState({ key, movies, error: false });
+                const verified = keepNewerAdvanceReports(getCachedBoxOffice(language, movie), movies);
+                cacheBoxOffice(verified, language, movie);
+                setState({ key, movies: verified, error: false });
             }).catch(() => {
                 if (active && !request.signal.aborted) failed();
             }).finally(() => { if (controller === request) clearTimeout(timeout); });
