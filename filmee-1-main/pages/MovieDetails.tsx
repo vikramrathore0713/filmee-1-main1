@@ -649,7 +649,7 @@ export default function MovieDetails() {
                     ) : null}
                 </div>
                 {isUnreleased ? (
-                    <div className="mx-auto max-w-2xl space-y-2.5 px-4 pb-3">
+                    <div className="movie-interest-actions mx-auto max-w-2xl space-y-2 px-4 pb-3">
                         {!isTv ? (
                             <MovieInterestButton
                                 key={`${user?.id ?? 'guest'}:${id}`}
@@ -660,12 +660,13 @@ export default function MovieDetails() {
                                 onClick={handleInterestAction}
                             />
                         ) : null}
+                        {!isTv ? <BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /> : null}
                         <button
                             type="button"
                             onClick={handlePredictionAction}
                             disabled={seededOnly || authLoading}
                             aria-busy={authLoading}
-                            className="pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.07] px-4 text-sm font-bold text-primary outline-none hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            className="movie-prediction-button pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] border border-primary/25 bg-primary/[0.04] px-4 text-sm font-bold text-primary outline-none hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Lock className="h-4 w-4" aria-hidden="true" />
                             Lock in a prediction
@@ -828,8 +829,6 @@ export default function MovieDetails() {
                             </div>
                         </details>
                     </section>
-
-                    {!isTv ? <BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /> : null}
 
                     {details.recommendations?.results?.length ? (
                         <section aria-labelledby="related-heading">

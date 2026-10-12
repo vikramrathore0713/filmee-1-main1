@@ -185,10 +185,11 @@ test('orbit fits the rounded border and wraps without a phase jump', async ({ pa
     const geometry = await button.evaluate(element => {
         const rect = element.querySelector('rect')!;
         return { width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight,
-            pathWidth: Number(rect.getAttribute('width')), radius: Number(rect.getAttribute('rx')) };
+            pathWidth: Number(rect.getAttribute('width')), radius: Number(rect.getAttribute('rx')),
+            borderRadius: parseFloat(getComputedStyle(element).borderTopLeftRadius) };
     });
     expect(geometry.pathWidth).toBe(geometry.width - 3);
-    expect(geometry.radius).toBe((geometry.height - 3) / 2);
+    expect(geometry.radius).toBe(geometry.borderRadius - 1.5);
     const wrap = await button.locator('g').evaluate(group => {
         const animation = group.getAnimations()[0];
         animation.pause();

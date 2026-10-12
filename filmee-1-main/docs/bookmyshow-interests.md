@@ -3,7 +3,10 @@
 Movie detail pages request this separate public-source section only for films
 with a recorded release date within the next six calendar months, whose original
 language is Hindi, Tamil, Telugu, Kannada, Malayalam, English or Punjabi. The section
-sits immediately below Movie details. TV, already released, undated and more
+sits in the top Movie actions stack, between Filmee interest and prediction,
+with a compact count and chevron linking to the verified listing. Separate
+events retain separate rows with language labels; stale counts show Last checked.
+Fresh observation details remain available in the link tooltip. TV, already released, undated and more
 distant releases do not request it.
 
 `GET /api/bookmyshow-interests?movie=<TMDB ID>` verifies the film using the existing
@@ -100,10 +103,10 @@ Checks:
 
 ```sh
 npx vitest run --config vitest.bookmyshow.config.ts
-npm test -- tests/bookmyshow-interests.test.tsx tests/movie-interest-button.test.tsx
+npm test -- tests/bookmyshow-interests.test.tsx tests/movie-interest-button.test.tsx tests/movie-details-release-actions.test.tsx
 npm run typecheck
 npm run build:verify
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/e2e/bookmyshow-interests.spec.ts --project=mobile-chromium --project=desktop-chromium
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/e2e/bookmyshow-interests.spec.ts tests/e2e/movie-interest-ticket.spec.ts --project=mobile-chromium --project=desktop-chromium --output=/tmp/bms-ui-qa
 ```
 
 The scheduled endpoint uses a short-lived GitHub Actions OIDC identity scoped to

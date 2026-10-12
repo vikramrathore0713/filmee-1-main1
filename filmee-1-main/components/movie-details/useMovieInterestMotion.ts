@@ -45,7 +45,8 @@ export function useMovieInterestMotion(interested: boolean, actionRevision: numb
             svg.querySelectorAll('rect').forEach(rect => {
                 rect.setAttribute('width', String(width - 3));
                 rect.setAttribute('height', String(height - 3));
-                rect.setAttribute('rx', String((height - 3) / 2));
+                const radius = parseFloat(getComputedStyle(button).borderTopLeftRadius) || 14;
+                rect.setAttribute('rx', String(Math.max(0, Math.min((height - 3) / 2, radius - 1.5))));
             });
         };
         measure();

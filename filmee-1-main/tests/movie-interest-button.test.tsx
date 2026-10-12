@@ -66,7 +66,7 @@ describe('interested button motion', () => {
         const { container } = render(button(false));
         expect(container.querySelector('svg.movie-interest-orbit')).toHaveAttribute('viewBox', '0 0 343 46');
         expect(container.querySelector('rect')).toHaveAttribute('width', '340');
-        expect(container.querySelector('rect')).toHaveAttribute('rx', '21.5');
+        expect(container.querySelector('rect')).toHaveAttribute('rx', '12.5');
         expect(screen.getByRole('button')).toHaveAttribute('data-orbit-running', 'true');
         expect(animations).toHaveLength(1);
         expect(animations[0].options).toMatchObject({ duration: 5000, iterations: Infinity });

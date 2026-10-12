@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const now = new Date('2026-10-11T12:00:00Z');
 const sourceUrl = 'https://in.bookmyshow.com/movies/mumbai/jailer-2/ET00518674';
 const source = { eventId: 'ET00518674', title: 'Jailer 2', sourceUrl, publishedCount: '206K+', releaseDate: '2026-10-15', languages: ['Tamil', 'Telugu'], checkedAt: now.toISOString() };
-async function prepare(page: any, releaseDate = '2026-10-15') {
+async function prepare(page: any, releaseDate = '2026-10-15', initiallyInterested = false) {
     await page.clock.install({ time: now });
     await page.route('https://**/*', (route: any) => route.abort());
     await page.route('**/components/AuthProvider.tsx*', (route: any) => route.fulfill({ contentType: 'application/javascript', body: `export const useAuth = () => ({ user: { id: 'viewer', username: 'viewer' }, loading: false });` }));
@@ -16,7 +16,7 @@ export const mockDb = {
     getUserMovieStatus: async () => null,
     getMovieReviews: async () => [],
     getMe: async () => null,
-    getMovieInterestState: async () => ({ interested: false, count: 45 }),
+    getMovieInterestState: async () => ({ interested: ${initiallyInterested}, count: ${initiallyInterested ? 7 : 45} }),
     setMovieInterest: async (_movie, interested) => {
         window.__interestWrites = [...(window.__interestWrites || []), interested];
         return { interested, count: interested ? 46 : 45 };
@@ -28,7 +28,7 @@ export const mockDb = {
 }
 
 for (const theme of ['dark', 'light']) {
-    test(`${theme}: source card follows movie details, stays within the viewport, and keeps separate counts`, async ({ page }, info) => {
+    test(`${theme}: source rows sit between Filmee interest and prediction and keep separate counts`, async ({ page }, info) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         await prepare(page);
@@ -39,21 +39,54 @@ for (const theme of ['dark', 'light']) {
         await expect(card).toContainText('206K+ interested');
         await expect(card).toContainText('145K+ interested');
         await expect(card).not.toContainText('351K');
-        await card.scrollIntoViewIfNeeded();
         const geometry = await card.evaluate(element => {
             const rect = element.getBoundingClientRect();
             const details = document.querySelector('#details')!.getBoundingClientRect();
-            return { left: rect.left, right: rect.right, top: rect.top, detailsBottom: details.bottom, width: window.innerWidth, overflow: document.documentElement.scrollWidth > window.innerWidth };
+            const filmee = document.querySelector('.movie-interest-button')!.getBoundingClientRect();
+            const prediction = document.querySelector('.movie-prediction-button')!.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, detailsTop: details.top, filmeeBottom: filmee.bottom, predictionTop: prediction.top, width: window.innerWidth, scrollY: window.scrollY, overflow: document.documentElement.scrollWidth > window.innerWidth };
         });
         expect(geometry.left).toBeGreaterThanOrEqual(0);
         expect(geometry.right).toBeLessThanOrEqual(geometry.width);
-        expect(geometry.top).toBeGreaterThan(geometry.detailsBottom);
+        expect(geometry.scrollY).toBe(0);
+        expect(geometry.top).toBeGreaterThan(geometry.filmeeBottom);
+        expect(geometry.bottom).toBeLessThan(geometry.predictionTop);
+        expect(geometry.bottom).toBeLessThan(geometry.detailsTop);
         expect(geometry.overflow).toBe(false);
         await expect(card.getByRole('link').first()).toHaveAttribute('href', sourceUrl);
         await expect(card.getByRole('link').first()).toHaveAttribute('target', '_blank');
         await page.screenshot({ path: info.outputPath(`bookmyshow-${theme}.png`) });
         expect(errors).toEqual([]);
     });
+}
+
+for (const width of [320, 393, 430]) {
+    for (const theme of ['dark', 'light']) {
+        test(`${theme} ${width}px: reference interest stack is visible without scrolling`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height: 851 });
+            await prepare(page, '2026-10-15', true);
+            await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ json: { status: 'available', listings: [{ ...source, publishedCount: '156K+' }] } }));
+            await page.goto('/tests/e2e/fixtures/movie-interest.html');
+            await page.evaluate(theme => document.documentElement.classList.toggle('dark', theme === 'dark'), theme);
+            const stack = page.locator('.movie-interest-actions');
+            const interest = stack.getByRole('button', { name: /Remove interest/ });
+            const bms = stack.getByRole('link', { name: /156K\+ interested on BookMyShow/ });
+            const prediction = stack.getByRole('button', { name: 'Lock in a prediction' });
+            await expect(interest).toHaveAttribute('aria-pressed', 'true');
+            await expect(interest).toContainText('7 interested on Filmee');
+            await expect(bms).toBeInViewport({ ratio: 1 });
+            await expect(prediction).toBeInViewport({ ratio: 1 });
+            await expect(interest).toHaveCSS('border-radius', '14px');
+            await expect(bms).toHaveCSS('border-radius', '14px');
+            expect(await page.evaluate(() => ({ scroll: window.scrollY, overflow: document.documentElement.scrollWidth > window.innerWidth }))).toEqual({ scroll: 0, overflow: false });
+            const first = await interest.boundingBox(), second = await bms.boundingBox(), third = await prediction.boundingBox();
+            expect(first!.x).toBe(second!.x);
+            expect(second!.x).toBe(third!.x);
+            expect(first!.width).toBe(second!.width);
+            expect(second!.width).toBe(third!.width);
+            await stack.screenshot({ path: info.outputPath(`interest-stack-${theme}-${width}.png`) });
+        });
+    }
 }
 test('an unavailable source does not block the movie page or its existing interest save and ticket', async ({ page }) => {
     await prepare(page);
