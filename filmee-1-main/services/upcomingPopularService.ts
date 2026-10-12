@@ -5,6 +5,7 @@ import { normalizeTitleLanguage } from "../utils/titleLanguages";
 
 const PAGE_CONCURRENCY = 6;
 const TMDB_MAX_PAGES = 500;
+const UPCOMING_LANGUAGES = new Set(['en', 'hi', 'ta', 'te', 'kn', 'ml', 'pa']);
 const formatDate = (date: Date) => [
   date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0"),
 ].join("-");
@@ -32,7 +33,9 @@ export function readUpcomingPopularCache() {
 function normalizeUpcoming(pages: TMDBFeedPage[], earliest: string, latest: string) {
   const titles = new Map<number, PopularWeekTitle>();
   for (const item of pages.flatMap(feedResults)) {
+    const originalLanguage = normalizeTitleLanguage(item.original_language);
     if (typeof item.id !== "number" || !Number.isSafeInteger(item.id) || item.id <= 0 || item.adult === true ||
+      !originalLanguage || !UPCOMING_LANGUAGES.has(originalLanguage) ||
       typeof item.release_date !== "string" || !isValidDate(item.release_date) ||
       item.release_date < earliest || item.release_date > latest) continue;
     const title = item.title?.trim();
@@ -40,7 +43,7 @@ function normalizeUpcoming(pages: TMDBFeedPage[], earliest: string, latest: stri
     titles.set(item.id, {
       id: item.id, mediaType: "movie", title, posterPath: item.poster_path || "",
       year: item.release_date.slice(0, 4), releaseDate: item.release_date,
-      originalLanguage: normalizeTitleLanguage(item.original_language), score: null, rank: 0,
+      originalLanguage, score: null, rank: 0,
     });
   }
   return [...titles.values()]
@@ -48,7 +51,7 @@ function normalizeUpcoming(pages: TMDBFeedPage[], earliest: string, latest: stri
     .map((item, index) => ({ ...item, rank: index + 1 }));
 }
 
-/** Discover all dated movies in every language; cache only complete catalogues. */
+/** Discover all dated movies in the seven supported languages; cache only complete catalogues. */
 export async function fetchUpcomingPopularMovies(
   signal?: AbortSignal,
   onProgress?: (titles: PopularWeekTitle[]) => void,
@@ -56,6 +59,7 @@ export async function fetchUpcomingPopularMovies(
   const { earliest, latest } = upcomingWindow(new Date());
   const params = {
     language: "en-US", sort_by: "popularity.desc", include_adult: "false", include_video: "false",
+    with_original_language: [...UPCOMING_LANGUAGES].join('|'),
     "primary_release_date.gte": earliest, "primary_release_date.lte": latest,
   };
   const aborted = () => { if (signal?.aborted) throw new DOMException("Aborted", "AbortError"); };

@@ -17,8 +17,8 @@ describe("popular upcoming movies", () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it("loads every source page through six months without popularity, language or forty-title truncation", async () => {
-    const languages = ['en', 'hi', 'ta', 'te', 'ml', 'kn', 'bn'];
+  it("loads every source page through six months for all seven supported languages without forty-title truncation", async () => {
+    const languages = ['en', 'hi', 'ta', 'te', 'ml', 'kn', 'pa'];
     fetchTMDBMock.mockImplementation(async (_endpoint: string, params: Record<string, string>) => ({
       total_pages: 7,
       results: movies(Number(params.page) * 100, 20, Number(params.page) > 2 ? "2027-03-01" : "2026-11-01", languages[Number(params.page) - 1]),
@@ -36,9 +36,18 @@ describe("popular upcoming movies", () => {
         sort_by: "popularity.desc", include_adult: "false", include_video: "false",
         "primary_release_date.gte": "2026-10-13", "primary_release_date.lte": "2027-04-12",
       }));
-      expect(call[1]).not.toHaveProperty('with_original_language');
+      expect(new Set(call[1].with_original_language.split('|'))).toEqual(new Set(languages));
       expect(call[1]).not.toHaveProperty('region');
     }
+  });
+
+  it('excludes other languages and missing language metadata even if the source ignores its filter', async () => {
+    fetchTMDBMock.mockResolvedValue({ results: [
+      ...movies(1, 1, '2026-11-01', 'en'), ...movies(2, 1, '2026-11-01', 'pa'),
+      ...movies(3, 1, '2026-11-01', 'bn'), ...movies(4, 1, '2026-11-01', 'fr'),
+      { ...movies(5, 1)[0], original_language: undefined }, ...movies(6, 1, '2026-11-01', 'xx'),
+    ] });
+    expect((await fetchUpcomingPopularMovies()).map(item => item.id)).toEqual([1, 2]);
   });
 
   it.each([
