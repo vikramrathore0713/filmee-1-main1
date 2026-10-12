@@ -5,6 +5,11 @@ function embeddedJson(html,name) {
  return match ? JSON.parse(match[1]) : null;
 }
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
+export function sourceText($,node) {
+ const copy=$(node).clone();copy.find('script,style,noscript').remove();
+ // Preserve closing tags so script contents cannot swallow the rest of a page.
+ return clean(load((copy.html() || '').replace(/<br\s*\/?>|(?=<\/?[^>]+>)/gi,' ')).text());
+}
 export function releaseDate(value) {
  const match=String(value || '').match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/);
  const date=match && new Date(`${match[1]} ${match[2]} ${match[3]} 12:00:00 UTC`);
@@ -15,7 +20,7 @@ export function releaseDate(value) {
 export function advanceMetadata(html) {
  const $=load(html);const embedded=embeddedJson(html,'FILM');
  const heading=clean($('h1').first().text());
- const body=clean(load(($('body').html() || html).replace(/<\/[^>]+>/g,' ')).text());
+ const body=sourceText($,$('body'));
  const release=embedded?.release || body.match(/Releases\s+((?:\w+\s+)?\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i)?.[1];
  const name=clean(embedded?.name || heading.split(/\s+advance booking/i)[0]);
  const languages=clean(embedded?.langs || embedded?.lang || body.match(/Releases\s+(?:\w+\s+)?\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s*[·|]\s*((?:(?:Hindi|Tamil|Telugu|Kannada|Malayalam|English)\s*(?:[·,|]\s*)?)+)/i)?.[1]);
@@ -25,6 +30,9 @@ export function advanceMetadata(html) {
 }
 
 export function amount(value) {
+ const rupees=clean(value).match(/^₹\s*([\d,]+(?:\.\d+)?)$/);
+ if(rupees)return Number(rupees[1].replaceAll(',',''))/10_000_000;
+ if(/^₹?\s*0(?:\.0+)?$/.test(clean(value)))return 0;
  const match=clean(value).match(/₹\s*([\d,]+(?:\.\d+)?)\s*(Cr(?:ores?)?|L(?:ac|akh)?|K)\b/i);
  if(!match) throw new Error('Advance amount units missing');
  return Number(match[1].replaceAll(',',''))*(/^cr/i.test(match[2]) ? 1 : /^l/i.test(match[2]) ? .01 : .0001);
@@ -47,7 +55,7 @@ function tableDates(html,film) {
  const dates=[];
  $(tables[0]).find('tbody tr').each((_,row)=>{
   const cells=$(row).children('td');if(!cells.length)return;
-  const show=clean(load((cells.eq(0).html() || '').replace(/<\/[^>]+>/g,' ')).text());if(/^Total\b/i.test(show))return;
+  const show=sourceText($,cells.eq(0));if(/^Total\b/i.test(show))return;
   const day=show.match(/^Day\s*(\d+)/i);if(!day)throw new Error('Advance show date label changed');
   const labelledDate=show.match(/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?\b/i)?.[0];
   const date=/\d{4}$/.test(labelledDate || '') ? labelledDate : `${labelledDate || ''} ${film.releaseDate.slice(0,4)}`;

@@ -1,0 +1,47 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, Film } from 'lucide-react';
+import { boxOfficeTitle, type BoxOfficeMovie } from '../services/boxOfficeService';
+
+export function BoxOfficeMovieIdentity({ movie, language, status }: { movie: BoxOfficeMovie; language?: string; status: string }) {
+    const [failed, setFailed] = useState(false);
+    const date = movie.source.releaseDate
+        ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+        : movie.source.releaseYear ? String(movie.source.releaseYear) : 'Release date unavailable';
+    const body = <>
+        <div className="bo-hero-poster">
+            {movie.source.posterPath && !failed
+                ? <img src={`https://image.tmdb.org/t/p/w342${movie.source.posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
+                : <Film aria-label="Poster unavailable" size={28}/>}
+        </div>
+        <div className="min-w-0 flex-1">
+            <h2 className="bo-movie-title">{boxOfficeTitle(movie)}</h2>
+            <p className="bo-movie-meta">{date}{language ? ` · ${language}` : ''}</p>
+            <p className="bo-movie-status">{status}</p>
+        </div>
+        {movie.source.filmeeMovieId && <ChevronRight className="bo-identity-arrow" size={18} aria-hidden="true"/>}
+    </>;
+    return movie.source.filmeeMovieId
+        ? <Link className="bo-movie-identity" data-poster-pressable to={`/movie/${movie.source.filmeeMovieId}`} aria-label={`Open movie details for ${boxOfficeTitle(movie)}`}>{body}</Link>
+        : <div className="bo-movie-identity">{body}</div>;
+}
+
+export function BoxOfficeHero({ movie, language, status, label, amount, metrics, scope, observedAt, delayed = false }: {
+    movie: BoxOfficeMovie; language?: string; status: string; label: string; amount: string;
+    metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean;
+}) {
+    const updated = observedAt ? new Date(observedAt) : null;
+    const timestamp = updated && Number.isFinite(updated.getTime())
+        ? updated.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+    return <section className="bo-card bo-hero" aria-label={status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary'}>
+        <BoxOfficeMovieIdentity movie={movie} language={language} status={status}/>
+        <div className="bo-hero-total">
+            <p className="bo-eyebrow">{label}</p>
+            <p className="bo-headline" data-box-office-headline>{amount}</p>
+        </div>
+        <dl className="bo-headline-metrics">{metrics.map(metric => <div key={metric.label} title={metric.note}>
+            <dt>{metric.label}</dt><dd>{metric.displayValue && metric.displayValue !== metric.value ? <><abbr title={metric.value} aria-hidden="true">{metric.displayValue}</abbr><span className="sr-only">{metric.value}</span></> : metric.value}</dd>
+        </div>)}</dl>
+        <div className="bo-hero-foot"><span>{scope}</span>{timestamp && <span className={`bo-freshness ${delayed ? 'is-delayed' : ''}`} title={updated!.toISOString()}><span aria-hidden="true"/>{delayed ? 'Last verified' : 'Updated'} {timestamp}</span>}</div>
+    </section>;
+}

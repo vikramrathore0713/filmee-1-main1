@@ -8,6 +8,7 @@ import handler from '../api/box-office.js';
 const html=readFileSync(new URL('./fixtures/box-office/sacnilk-overall-advance.html',import.meta.url),'utf8');
 const first=readFileSync(new URL('./fixtures/box-office/sacnilk-first-day-advance.html',import.meta.url),'utf8');
 const second=readFileSync(new URL('./fixtures/box-office/sacnilk-second-day-advance.html',import.meta.url),'utf8');
+const captured=(period:string)=>readFileSync(new URL(`./fixtures/box-office/sacnilk-${period}-advance-captured.html`,import.meta.url),'utf8');
 const live=readFileSync(new URL('./fixtures/box-office/sacnilk-upcoming.html',import.meta.url),'utf8');
 const seed=upcomingMovies[0];const source=seed.source;const url=overallReportUrl(source.advanceBookingUrl);const now='2026-10-11T16:30:00Z';
 const report=()=>parseAdvanceReport(html,url,now,source);
@@ -31,6 +32,11 @@ describe('full advance report observations',()=>{
  it('keeps publication, observation and import timestamps separate',()=>{
   expect(report()).toMatchObject({updatedAt:'2026-10-11T14:50:00.000Z',dataAsOf:'2026-10-11T14:20:00.000Z',importedAt:now});
   expect(reportMetadata(html)).toEqual({name:'Jailer 2',releaseDate:'2026-10-15',availableLanguages:['Hindi','Tamil','Telugu']});
+ });
+ it('uses the IST publication day when the metadata timestamp falls on the previous UTC date',()=>{
+  const page=captured('overall').replace('2026-10-12T00:50:08+00:00','2026-10-11T23:50:08+00:00').replace('Updated 6:20 AM IST','Updated 5:20 AM IST').replace('data as of 6:00 AM IST','data as of 5:00 AM IST');
+  const r=parseAdvanceReport(page,url,now,source);
+  expect(r.updatedAt).toBe('2026-10-11T23:50:00.000Z');expect(r.dataAsOf).toBe('2026-10-11T23:30:00.000Z');
  });
  it('preserves small currency units, explicit excluded zero and unpublished counts',()=>{
   const r=report();expect(r.formats.find((row:any)=>row.label==='Tamil ATMOS')).toMatchObject({gross:{value:.001689,withoutBlocked:0},tickets:{value:106,withoutBlocked:null},averageTicketPrice:159});
@@ -68,6 +74,39 @@ describe('full advance report observations',()=>{
  });
 });
 describe('upcoming discovery, bounded imports and cached full reports',()=>{
+ it.each([['overall','Overall',16.38,null],['first','First_Day',10.75,'2026-10-15'],['second','Second_Day',2.86,'2026-10-16'],['third','Third_Day',2.77,'2026-10-17']])('reads the captured %s report with scripts, wrapped headings and plain-rupee observations',(fixture,suffix,gross,showDate)=>{
+  const r=parseAdvanceReport(captured(fixture as string),url.replace('Overall',suffix as string),now,source);
+  expect(r.summary.gross.value).toBe(gross);expect(r.showDate).toBe(showDate);expect(r.missingSections).toEqual([]);expect(r.dates).toHaveLength(3);
+  expect(r.dataAsOf).toBe(['second','third'].includes(fixture as string)?'2026-10-11T23:10:00.000Z':'2026-10-12T00:30:00.000Z');
+  expect(r.formats.every((row:any)=>row.language && row.gross.value!=null)).toBe(true);
+ });
+ it('reads published language totals and keeps housefull separate from fully sold',()=>{
+  const r=parseAdvanceReport(captured('overall'),url,now,source);
+  expect(r.languageTotals.find((row:any)=>row.language==='tamil').gross.value).toBe(15.86);
+  expect(r.summary).toMatchObject({soldOut:67,housefull:223});
+  expect(r.cities[0]).toMatchObject({label:'Chennai Tamil Nadu',soldOut:null,housefull:169});
+  const day=parseAdvanceReport(captured('second'),url.replace('Overall','Second_Day'),now,source);
+  expect(day.formats.find((row:any)=>row.language==='hindi').gross.withoutBlocked).toBe(.000065);
+  expect(day.summary).toMatchObject({soldOut:0,housefull:2});
+ });
+ it('refreshes stored overall and day reports from captured source HTML rather than retaining the old seed',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-12T01:00:00Z'));
+  const fetcher=vi.fn(async(request:string)=>new Response(request===url?captured('overall'):request.includes('First_Day')?captured('first'):request.includes('Second_Day')?captured('second'):request.includes('Third_Day')?captured('third'):'',{status:request===source.advanceBookingUrl || request.endsWith('advance-booking-live')?503:200}));
+  const result=await fetchUpcomingMovies('Tamil',[compactCatalog(catalog([film()])).movies[0]],fetcher);
+  const {db}=memoryDb([['box_office_catalog/tamil-2026',compactCatalog(catalog([film()]))],[`box_office_advance_reports/${source.id}`,{advanceReport:report(),advanceDayReports:seed.advanceDayReports}]]);
+  await ingestCatalog(db,'Tamil',true,async()=>catalog(result.movies),vi.fn());
+  const detail=await readMovie(db,source.id,'Tamil');
+  expect(detail.advanceReport.summary.gross.value).toBe(16.38);expect(detail.advanceDayReports).toHaveLength(3);
+  expect(detail.advanceReportUnavailable).toBe(false);expect(detail.advanceDayReportsUnavailable).toBe(false);
+  expect(advanceBookingSummary(detail as any,'Tamil').amount).toBe(15.86);
+ });
+ it('does not let a newer compact catalogue timestamp erase incoming full tables',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));
+  const previous=compactCatalog(catalog([film()])).movies[0];previous.advanceReport.dataAsOf='2026-10-12T01:00:00Z';
+  const fetcher=async(request:string)=>new Response(request===url?html:request.includes('First_Day')?first:request.includes('Second_Day')?second:'',{status:request===source.advanceBookingUrl || request.endsWith('advance-booking-live')?503:200});
+  const result=await fetchUpcomingMovies('Tamil',[previous],fetcher);
+  expect(result.movies[0].advanceReport.dates).toHaveLength(2);expect(result.movies[0].advanceReport.states).toHaveLength(7);
+ });
  it('loads detailed overall and linked day reports even when the live tracker has no server-rendered figures',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));
   const fetcher=vi.fn(async(request:string)=>new Response(request===source.advanceBookingUrl?live.replace(/<table>[\s\S]*?<\/table>/,''):request===url?html:request.includes('First_Day')?first:request.includes('Second_Day')?second:'',{status:request.endsWith('advance-booking-live')?503:200}));
@@ -92,7 +131,14 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
  });
  it('rejects a partial table refresh that would erase an existing complete report',async()=>{
   const {db}=memoryDb([['box_office_catalog/tamil-2026',compactCatalog(catalog([film()]))],[`box_office_advance_reports/${source.id}`,{advanceReport:report(),advanceDayReports:[]}]]);
-  const partial=film();partial.advanceReport.states=[];partial.advanceReport.missingSections=['states'];await ingestCatalog(db,'Tamil',false,async()=>catalog([partial]),vi.fn());const detail=await readMovie(db,source.id,'Tamil');expect(detail.advanceReport.states).toHaveLength(7);expect(detail.advanceReportUnavailable).toBe(true);
+  const partial=film();partial.advanceReport.states=[];partial.advanceReport.missingSections=['states'];const result=await ingestCatalog(db,'Tamil',false,async()=>catalog([partial]),vi.fn());const detail=await readMovie(db,source.id,'Tamil');expect(detail.advanceReport.states).toHaveLength(7);expect(detail.advanceReportUnavailable).toBe(true);expect(result.movies[0].advanceReportUnavailable).toBe(true);
+ });
+ it('keeps catalogue and detail reports consistent when storage already contains newer observations',async()=>{
+  const fresh=film();fresh.advanceReport=parseAdvanceReport(captured('overall'),url,'2026-10-12T01:00:00Z',source);
+  const {db,data}=memoryDb([['box_office_catalog/tamil-2026',compactCatalog(catalog([fresh]))],[`box_office_advance_reports/${source.id}`,{advanceReport:fresh.advanceReport,advanceDayReports:[]}]]);
+  await ingestCatalog(db,'Tamil',false,async()=>catalog([film()]),vi.fn());
+  expect(data.get('box_office_catalog/tamil-2026').movies[0].advanceReport.summary.gross.value).toBe(16.38);
+  expect((await readMovie(db,source.id,'Tamil')).advanceReport.summary.gross.value).toBe(16.38);
  });
  it('upgrades an old upcoming catalogue with the verified report without replacing its daily records',()=>{
   const old={...film()};delete old.advanceReport;old.records[0].amount=8;

@@ -1,78 +1,137 @@
-import React, {useMemo, useState} from 'react';
-import {ChevronDown} from 'lucide-react';
-import type {AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie} from '../services/boxOfficeService';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
+import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
+import { BoxOfficeHero } from './BoxOfficeHero';
+import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
 
-const number=(value:number|null|undefined)=>value==null?'Unavailable':new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value);
-export const advanceGross=(value:number|null|undefined)=>value==null?'Unavailable':value===0?'₹0':`₹${new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(value>=1?value:value>=.01?value*100:value*10000)} ${value>=1?'cr':value>=.01?'lakh':'K'}`;
-const observation=(value:AdvanceObservation,excluded:boolean)=>excluded?value.withoutBlocked:value.value;
-const title=(language:string)=>language==='all'?'All languages':language[0].toUpperCase()+language.slice(1);
-const date=(value:string)=>new Date(`${value}T12:00:00`).toLocaleDateString(undefined,{day:'numeric',month:'short'});
-const timestamp=(value:string|null)=>value?new Date(value).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):null;
-const selectStyle='min-h-11 min-w-0 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary';
+const number = (value: number | null | undefined) => value == null ? 'Unavailable' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value);
+const compactTickets = (value: number | null) => value == null ? 'Unavailable' : value >= 100_000 ? `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value / 100_000)}L` : number(value);
+export const advanceGross = (value: number | null | undefined) => value == null ? 'Unavailable' : value === 0 ? '₹0' : `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 }).format(value >= 1 ? value : value >= .01 ? value * 100 : value * 10000)} ${value >= 1 ? 'cr' : value >= .01 ? 'lakh' : 'K'}`;
+const observation = (value: AdvanceObservation, excluded: boolean) => excluded ? value.withoutBlocked : value.value;
+const title = (language: string) => language === 'all' ? 'All languages' : language[0].toUpperCase() + language.slice(1);
+const date = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const groupedCity = (row: AdvanceRow) => /^others?\b/i.test(row.label);
 
-function Metrics({items}:{items:[string,string][]}) {
- return <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">{items.map(([name,value])=><div className="min-w-0" key={name}><dt className="text-[11px] text-muted-foreground">{name}</dt><dd className="mt-0.5 break-words text-sm font-semibold tabular-nums">{value}</dd></div>)}</dl>;
-}
-function Breakdown({heading,scope,rows,excluded,kind}:{heading:string;scope:string;rows:AdvanceRow[];excluded:boolean;kind?:'format'|'band'|'date'}) {
- const [expanded,setExpanded]=useState(false);const [search,setSearch]=useState('');
- const filtered=useMemo(()=>rows.filter(row=>row.label.toLowerCase().includes(search.toLowerCase())),[rows,search]);
- const visible=expanded||search?filtered:filtered.slice(0,5);
- return <details className="group mt-4 rounded-2xl border border-border bg-card px-4 sm:px-5" open={heading==='Languages & formats' || heading==='Cities'}>
-  <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden"><span><span className="block text-base font-bold">{heading}</span><span className="mt-0.5 block text-xs text-muted-foreground">{scope}</span></span><ChevronDown aria-hidden="true" size={18} className="shrink-0 text-primary group-open:rotate-180"/></summary>
-  {!rows.length?<p className="border-t border-border py-4 text-sm text-muted-foreground">A {heading.toLowerCase()} breakdown has not been published for this selection.</p>:<>
-   {heading==='Cities' && <label className="mb-3 block"><span className="sr-only">Search reported cities</span><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search reported cities" className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary"/></label>}
-   <ul className="divide-y divide-border border-t border-border">{visible.map(row=>{
-    const occupancy=observation(row.occupancy,excluded);
-    const items:[string,string][]=[];
-    if(kind==='band'){items.push(['Shows',number(row.shows)],['Share of shows',row.sharePercent==null?'Unavailable':`${row.sharePercent}%`]);}
-    else {
-     if(kind==='format' || kind==='date')items.push(['Tickets sold',number(observation(row.tickets,excluded))]);
-     items.push(['Shows',number(row.shows)]);
-     if(kind!=='format')items.push(['Occupancy',occupancy==null?'Unavailable':`${number(occupancy)}%`]);
-     if(row.soldOut!=null)items.push(['Sold-out shows',number(row.soldOut)]);
-     if(kind==='format')items.push(['Average ticket price',row.averageTicketPrice==null?'Unavailable':`₹${number(row.averageTicketPrice)}`]);
-    }
-    return <li key={`${row.label}:${row.language || ''}`} className="py-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{row.label}</h3>{row.showDate && <p className="mt-1 text-xs text-muted-foreground">{date(row.showDate)}{row.status?` · ${row.status}`:''}</p>}</div>{kind!=='band' && <p className="shrink-0 text-right text-sm font-semibold tabular-nums">{advanceGross(observation(row.gross,excluded))}</p>}</div><Metrics items={items}/></li>;
-   })}</ul>
-   {!filtered.length && <p className="py-4 text-sm text-muted-foreground">No matching city in the published breakdown.</p>}
-   {filtered.length>5 && !search && <button type="button" onClick={()=>setExpanded(value=>!value)} aria-expanded={expanded} className="min-h-11 w-full border-t border-border py-2 text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary">{expanded?'Show fewer':`Show all ${filtered.length} rows`}</button>}
-  </>}
- </details>;
+function Metrics({ items }: { items: [string, string][] }) {
+    return <dl className="bo-row-metrics">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export function AdvanceBookingReport({movie,initialLanguage}:{movie:BoxOfficeMovie;initialLanguage:string}) {
- const overall=movie.advanceReport!;
- const reports=[overall,...(movie.advanceDayReports || [])];
- const [period,setPeriod]=useState('all');const [language,setLanguage]=useState(initialLanguage.toLowerCase());const [excluded,setExcluded]=useState(false);
- const report=reports.find(item=>(item.showDate || 'all')===period) || overall;
- const languages=[...new Set([...(movie.source.availableLanguages || []).map(value=>value.toLowerCase()),...(overall.formats || []).map(row=>row.language!).filter(Boolean)])];
- const activeLanguage=languages.includes(language)?language:'all';
- const formats=(report.formats || []).filter(row=>activeLanguage==='all' || row.language===activeLanguage);
- const published=report.languageTotals?.find(row=>row.language===activeLanguage);
- const cities=(report.cities || []).filter(row=>row.language===activeLanguage);
- const sum=(field:'gross'|'tickets'|'shows')=>formats.length && formats.every(row=>field==='shows'?row.shows!=null:observation(row[field],excluded)!=null)?Number(formats.reduce((value,row)=>value+(field==='shows'?row.shows!:observation(row[field],excluded)!),0).toFixed(8)):null;
- const all=activeLanguage==='all';const occupancy=all?observation(report.summary.occupancy,excluded):null;
- const gross=all?observation(report.summary.gross,excluded):(published && observation(published.gross,excluded)) ?? sum('gross');
- const updated=timestamp(report.dataAsOf || report.updatedAt);
- const scope=`${title(activeLanguage)} · ${report.periodLabel}`;
- return <section aria-label="Detailed advance bookings" className="mt-4">
-  <div className="rounded-2xl border border-primary/20 bg-card p-4 sm:p-5">
-   <h2 className="text-lg font-bold">Advance bookings</h2><p className="mt-1 text-xs text-muted-foreground">India · Online advance sales</p>
-   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="min-w-0 text-xs font-medium text-muted-foreground">Show dates<select aria-label="Advance report period" className={`${selectStyle} mt-1`} value={period} onChange={event=>setPeriod(event.target.value)}><option value="all">All dates on sale</option>{reports.filter(item=>item.showDate).map(item=><option key={item.sourceUrl} value={item.showDate!}>{item.periodLabel} · {date(item.showDate!)}</option>)}</select></label><label className="min-w-0 text-xs font-medium text-muted-foreground">Language<select aria-label="Advance report language" className={`${selectStyle} mt-1`} value={activeLanguage} onChange={event=>setLanguage(event.target.value)}><option value="all">All languages</option>{languages.map(item=><option key={item} value={item}>{title(item)}</option>)}</select></label></div>
-   <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={excluded} onChange={event=>setExcluded(event.target.checked)} className="h-4 w-4 accent-primary"/>Exclude seats blocked by cinemas</label>
-   <div className="mt-3 border-t border-border pt-4"><p className="text-xs text-muted-foreground">Advance booking gross · {title(activeLanguage)}</p><p className="mt-1 break-words text-[clamp(1.9rem,9vw,2.35rem)] font-bold tracking-tight tabular-nums">{advanceGross(gross)}</p>
-    <Metrics items={[["Tickets sold",number(all?observation(report.summary.tickets,excluded):sum('tickets'))],["Shows",number(all?report.summary.shows:sum('shows'))],...(all?[["Occupancy",occupancy==null?'Unavailable':`${number(occupancy)}%`],["Sold-out shows",number(report.summary.soldOut)]] as [string,string][]:[])]}/>
-   </div>
-   <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{scope} · {excluded?'Excluding':'Including'} blocked seats{updated?` · Data as of ${updated}`:''}</p>
-   {(report.summary.cinemas!=null || report.summary.cities!=null) && <p className="mt-1 text-xs text-muted-foreground">All-language coverage: {number(report.summary.cinemas)} cinemas · {number(report.summary.cities)} cities</p>}
-   {!all && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Language figures include every reported format. Figures may be rounded. Unpublished values are shown as unavailable.</p>}
-   {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="mt-2 text-xs text-muted-foreground">Detailed refresh delayed · Showing the last verified reports.</p>}
-  </div>
-  <Breakdown key={`formats:${period}:${activeLanguage}`} heading="Languages & formats" scope={scope} rows={formats} excluded={excluded} kind="format"/>
-  <Breakdown key={`cities:${period}:${activeLanguage}`} heading="Cities" scope={`${scope} · Top cities; remaining cities grouped as reported`} rows={cities} excluded={excluded}/>
-  <Breakdown key={`states:${period}`} heading="States" scope={`All languages · ${report.periodLabel}`} rows={report.states || []} excluded={excluded}/>
-  <Breakdown key={`times:${period}`} heading="Show times" scope={`All languages · ${report.periodLabel}`} rows={report.showTimes || []} excluded={excluded}/>
-  <Breakdown key={`bands:${period}`} heading="Show availability" scope={`All languages · ${report.periodLabel} · Including blocked seats`} rows={report.fillBands || []} excluded={false} kind="band"/>
-  <Breakdown heading="By show date" scope="All languages · All dates on sale" rows={overall.dates || []} excluded={excluded} kind="date"/>
- </section>;
+function Breakdown({ heading, scope, rows, excluded, kind, regions = [] }: {
+    heading: string; scope: string; rows: AdvanceRow[]; excluded: boolean; kind?: 'format' | 'band' | 'date' | 'city'; regions?: string[];
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const [search, setSearch] = useState('');
+    const ordered = useMemo(() => kind === 'city' ? [...rows].sort((a, b) => Number(groupedCity(a)) - Number(groupedCity(b))
+        || (observation(b.gross, excluded) ?? -1) - (observation(a.gross, excluded) ?? -1)) : rows, [rows, excluded, kind]);
+    const filtered = useMemo(() => ordered.filter(row => row.label.toLowerCase().includes(search.toLowerCase())), [ordered, search]);
+    const previewCount = kind === 'city' ? 4 : 5;
+    const visible = expanded || search ? filtered : filtered.slice(0, previewCount);
+    const namedCities = ordered.filter(row => !groupedCity(row));
+    const cityName = (row: AdvanceRow) => {
+        // Compact a source-provided city/state label using source-provided states.
+        // The complete location is retained in the expanded row and its name.
+        const region = [...regions].sort((a, b) => b.length - a.length).find(region => row.label.toLowerCase().endsWith(` ${region.toLowerCase()}`));
+        return region ? row.label.slice(0, -region.length).trim() : row.label;
+    };
+    const content = !rows.length ? <p className="bo-empty">A {heading.toLowerCase()} breakdown has not been published for this selection.</p> : <>
+            {kind === 'city' && expanded && <label><span className="sr-only">Search reported cities</span><input className="bo-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search reported cities"/></label>}
+            <ul className="bo-rows">{visible.map(row => {
+                const gross = observation(row.gross, excluded), tickets = observation(row.tickets, excluded), occupancy = observation(row.occupancy, excluded);
+                const items: [string, string][] = [
+                    ['Tickets sold', number(tickets)], ['Shows', number(row.shows)],
+                    ['Occupancy', occupancy == null ? 'Unavailable' : `${number(occupancy)}%`],
+                ];
+                if (row.soldOut != null) items.push(['Sold-out shows', number(row.soldOut)]);
+                if (row.housefull != null) items.push(['Housefull shows', number(row.housefull)]);
+                if (kind === 'format') items.push(['Average ticket price', row.averageTicketPrice == null ? 'Unavailable' : `₹${number(row.averageTicketPrice)}`]);
+                if (row.sharePercent != null) items.push(['Share of shows', `${number(row.sharePercent)}%`]);
+                const rank = kind === 'city' && !groupedCity(row) ? namedCities.indexOf(row) + 1 : null;
+                const supporting = kind === 'format' || kind === 'date'
+                    ? `${number(tickets)} tickets · ${number(row.shows)} shows`
+                    : kind === 'band' ? `${number(row.shows)} shows · ${row.sharePercent == null ? 'Share unavailable' : `${number(row.sharePercent)}% of shows`}`
+                        : `${number(row.shows)} shows · ${occupancy == null ? 'Occupancy unavailable' : `${number(occupancy)}% occupancy`}`;
+                return <li key={`${row.label}:${row.language || ''}`}>
+                    <details className="bo-row">
+                        <summary aria-label={`Details for ${row.label}`}>
+                            <div className="bo-row-main">
+                                {kind === 'city' && <span className="bo-rank" aria-label={rank ? `Rank ${rank}` : 'Grouped cities'}>{rank || '—'}</span>}
+                                <div className="min-w-0"><h3 className="bo-row-name">{kind === 'city' ? cityName(row) : row.label}</h3><p className="bo-row-sub">{supporting}</p>
+                                    {row.showDate && <p className="bo-row-sub">{date(row.showDate)}{row.status ? ` · ${row.status}` : ''}</p>}
+                                </div>
+                                {kind !== 'band' && <p className="bo-row-gross">{kind === 'city' && advanceGross(gross).includes(' lakh') ? <><span aria-hidden="true">{advanceGross(gross).replace(' lakh', 'L')}</span><span className="sr-only">{advanceGross(gross)}</span></> : advanceGross(gross)}</p>}
+                                <ChevronRight className="bo-row-arrow" size={14} aria-hidden="true"/>
+                            </div>
+                            {kind === 'city' && occupancy != null && <progress className="bo-occupancy" max={100} value={Math.max(0, Math.min(100, occupancy))} aria-label={`${row.label} occupancy`}>{number(occupancy)}%</progress>}
+                        </summary>
+                        <Metrics items={kind === 'band' ? items.filter(([label]) => label === 'Shows' || label === 'Share of shows') : items}/>
+                        {kind === 'city' && cityName(row) !== row.label && <p className="bo-row-sub pb-3">{row.label}</p>}
+                        {row.status && !row.showDate && <p className="bo-row-sub pb-3">{row.status}</p>}
+                    </details>
+                </li>;
+            })}</ul>
+            {!filtered.length && <p className="bo-empty">No matching city in the published breakdown.</p>}
+            {kind !== 'city' && filtered.length > previewCount && !search && <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="bo-view-all">{expanded ? 'Show fewer' : `Show all ${filtered.length} rows`}</button>}
+        </>;
+    return kind === 'city' ? <section className="bo-card bo-section" data-report-section="city" aria-label="Top cities">
+        <header className="bo-city-heading"><h2 className="bo-section-title">{heading}</h2>{rows.length > 0 && <button type="button" aria-label={expanded ? 'Show top cities' : 'View all cities'} aria-expanded={expanded} onClick={() => { setExpanded(value => !value); setSearch(''); }}>{expanded ? 'Show top' : 'View all'}<ChevronRight size={16} aria-hidden="true"/></button>}</header>
+        <p className="bo-section-scope">{scope}</p>{content}
+    </section> : <details className="bo-card bo-section" data-report-section={kind || heading} open={kind === 'format'}>
+        <summary><span><span className="bo-section-title">{heading}</span><span className="block bo-section-scope">{scope}</span></span><ChevronDown className="bo-chevron" size={17} aria-hidden="true"/></summary>{content}
+    </details>;
+}
+
+export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
+    const overall = movie.advanceReport!;
+    const reports = [overall, ...(movie.advanceDayReports || [])];
+    const [period, setPeriod] = useState('all'), [language, setLanguage] = useState(initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(false);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const report = reports.find(item => (item.showDate || 'all') === period) || overall;
+    const languages = [...new Set([...(movie.source.availableLanguages || []).map(value => value.toLowerCase()), ...(overall.formats || []).map(row => row.language!).filter(Boolean)])];
+    const activeLanguage = languages.includes(language) ? language : 'all';
+    const formats = (report.formats || []).filter(row => activeLanguage === 'all' || row.language === activeLanguage);
+    const published = report.languageTotals?.find(row => row.language === activeLanguage);
+    const cities = (report.cities || []).filter(row => row.language === activeLanguage);
+    const sum = (field: 'gross' | 'tickets' | 'shows') => formats.length && formats.every(row => field === 'shows' ? row.shows != null : observation(row[field], excluded) != null)
+        ? Number(formats.reduce((value, row) => value + (field === 'shows' ? row.shows! : observation(row[field], excluded)!), 0).toFixed(8)) : null;
+    const all = activeLanguage === 'all';
+    const gross = all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
+    const tickets = all ? observation(report.summary.tickets, excluded) : sum('tickets');
+    const shows = all ? report.summary.shows : sum('shows');
+    const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
+    const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
+    return <section aria-label="Detailed advance bookings">
+        <BoxOfficeHero movie={movie} language={title(activeLanguage)} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
+            metrics={[
+                { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
+                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(report.summary.cinemas), note: 'Cinema coverage is reported across all languages.' },
+            ]}
+            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={report.dataAsOf || report.updatedAt} delayed={delayed}/>
+        {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="bo-empty px-1">Detailed refresh delayed · Showing the last verified reports.</p>}
+        <section className="bo-card bo-controls" aria-label="Explore bookings">
+            <h2 className="bo-control-title">Explore bookings<SlidersHorizontal size={16} className="text-primary" aria-hidden="true"/></h2>
+            <div className="bo-controls-grid">
+                <label className="bo-select"><span className="sr-only">Language</span><select aria-label="Advance report language" value={activeLanguage} onChange={event => setLanguage(event.target.value)}><option value="all">All languages</option>{languages.map(item => <option key={item} value={item}>{title(item)}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>
+                <label className="bo-select"><span className="sr-only">Show dates</span><select aria-label="Advance report period" value={period} onChange={event => setPeriod(event.target.value)}><option value="all">All dates</option>{reports.filter(item => item.showDate).map(item => <option key={item.sourceUrl} value={item.showDate!}>{item.periodLabel} · {date(item.showDate!)}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>
+                <button className="bo-filter-button" type="button" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={excluded} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>Filters{excluded && <span className="sr-only"> · Blocked seats excluded</span>}</button>
+            </div>
+        </section>
+        <Breakdown key={`formats:${period}:${activeLanguage}`} heading="Languages & formats" scope={scope} rows={formats} excluded={excluded} kind="format"/>
+        <Breakdown key={`cities:${period}:${activeLanguage}`} heading="Top cities" scope={scope} rows={cities} excluded={excluded} kind="city" regions={(report.states || []).map(row => row.label)}/>
+        <Breakdown key={`states:${period}`} heading="States" scope={`All languages · ${report.periodLabel}`} rows={report.states || []} excluded={excluded}/>
+        <Breakdown key={`times:${period}`} heading="Show times" scope={`All languages · ${report.periodLabel}`} rows={report.showTimes || []} excluded={excluded}/>
+        <Breakdown key={`bands:${period}`} heading="Show availability" scope={`All languages · ${report.periodLabel} · Including blocked seats`} rows={report.fillBands || []} excluded={false} kind="band"/>
+        <Breakdown heading="By show date" scope="All languages · All dates on sale" rows={overall.dates || []} excluded={excluded} kind="date"/>
+        <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
+            <p>India · Online advance sales · INR. {excluded ? 'Excluding' : 'Including'} cinema-blocked seats.</p>
+            <p>All-language coverage: {number(report.summary.cinemas)} cinemas · {number(report.summary.cities)} cities. Cinema coverage is not published separately for each language.</p>
+            {!all && <p>Language figures include every reported format. Figures may be rounded. Unpublished values are shown as unavailable.</p>}
+            <p>City tables show the source's named top cities and grouped Others totals. Groups are listed after ranked cities. State, show-time and availability figures cover all languages. These breakdowns describe the same sales and must not be added together.</p>
+            <Metrics items={[
+                ['Exact tickets sold · selected report', number(tickets)], ['Shows · selected report', number(shows)],
+                ['Overall occupancy', observation(report.summary.occupancy, excluded) == null ? 'Unavailable' : `${number(observation(report.summary.occupancy, excluded))}%`],
+                ['Sold-out shows · all languages', number(report.summary.soldOut)],
+            ]}/>
+        </div></details>
+        <BoxOfficeFiltersSheet isOpen={filtersOpen} onClose={() => setFiltersOpen(false)} excluded={excluded} onExcludedChange={setExcluded}/>
+    </section>;
 }

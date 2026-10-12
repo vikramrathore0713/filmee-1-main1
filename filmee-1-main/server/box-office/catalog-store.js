@@ -63,11 +63,12 @@ if(scheduled)incoming.lastScheduledImportAt=incoming.lastSuccessfulFetch;
    const days=new Map((before?.advanceDayReports || []).map(report=>[report.sourceUrl,report]));
    for(const day of movie.advanceDayReports || []){
     const previous=days.get(day.sourceUrl);
-    if(previous && day.missingSections?.some(key=>previous[key]?.length)){next.movies.find(item=>item.source.id===movie.source.id).advanceDayReportsUnavailable=true;continue;}
+    if(previous && day.missingSections?.some(key=>previous[key]?.length)){next.movies.find(item=>item.source.id===movie.source.id).advanceDayReportsUnavailable=true;movie.advanceDayReportsUnavailable=true;continue;}
     days.set(day.sourceUrl,newestReport(day,previous));
    }
    const payload={advanceReport:lostSections ? before.advanceReport : newestReport(movie.advanceReport,before?.advanceReport),advanceDayReports:[...days.values()].sort((a,b)=>String(a.showDate).localeCompare(String(b.showDate))).slice(0,20)};
-   if(lostSections){const summary=next.movies.find(item=>item.source.id===movie.source.id);summary.advanceReport=compactReport(before.advanceReport);summary.advanceReportUnavailable=true;}
+   const summary=next.movies.find(item=>item.source.id===movie.source.id);summary.advanceReport=compactReport(payload.advanceReport);
+   if(lostSections){summary.advanceReportUnavailable=true;movie.advanceReportUnavailable=true;}
    if(Buffer.byteLength(JSON.stringify(payload))>900000)throw new Error('Advance reports exceed safe detail budget');
    tx.set(db.doc(`box_office_advance_reports/${movie.source.id}`),payload);
   }
