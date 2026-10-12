@@ -8,6 +8,11 @@ import type { CarouselMovie } from '../components/LiquidCarousel';
 const film: CarouselMovie = { id: '1', title: 'A new film', year: 2026, rating: 8.2, poster: '/poster.jpg', releaseDate: '2026-09-01', media_type: 'movie' };
 const upcoming: CarouselMovie = { ...film, id: '2', title: 'Coming this week', rating: 9.5, releaseDate: '2026-10-02', isUpcoming: true };
 
+// jsdom has no carousel geometry; real layout/gesture coverage lives in browser tests.
+vi.mock('../hooks/useTrendingCarousel', () => ({ useTrendingCarousel: () => ({
+    viewportRef: () => {}, activeIndex: 0, autoplayRunning: false, bindings: {},
+}) }));
+
 const renderStage = (movies: CarouselMovie[]) => render(<MemoryRouter><HomeNowStage movies={movies} /></MemoryRouter>);
 
 describe('Home trending presentation', () => {
@@ -17,10 +22,8 @@ describe('Home trending presentation', () => {
         expect(carousel).toHaveAttribute('aria-roledescription', 'carousel');
         expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(1);
         expect(within(screen.getByRole('button', { name: 'Open Film 1' })).getByText('1/10')).toBeVisible();
-        fireEvent.keyDown(carousel, { key: 'ArrowLeft' });
-        expect(within(screen.getByRole('button', { name: 'Open Film 10' })).getByText('10/10')).toBeVisible();
-        fireEvent.keyDown(carousel, { key: 'ArrowRight' });
-        expect(screen.getByRole('button', { name: 'Open Film 1' })).toBeVisible();
+        expect(carousel.querySelectorAll('.filmstrip-slide')).toHaveLength(10);
+        expect(carousel.querySelectorAll('.filmstrip-slide')[9]).toHaveAttribute('aria-label', 'Open Film 10');
     });
 
     it('keeps released-film year, percentage score and real review activity', () => {

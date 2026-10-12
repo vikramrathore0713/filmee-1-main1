@@ -1,5 +1,5 @@
 // Component-only browser fixture; no services or social writes.
-import React, { useState } from 'react';
+import React, { Profiler, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HomeNowStage } from '../../../components/HomeNowStage';
@@ -7,6 +7,8 @@ import type { CarouselMovie } from '../../../components/LiquidCarousel';
 import '../../../src/index.css';
 import { installPosterPressFeedback } from '../../../utils/posterPressFeedback';
 installPosterPressFeedback(document);
+const metrics = { commits: 0 };
+(window as Window & { __carouselMetrics?: typeof metrics }).__carouselMetrics = metrics;
 
 const params = new URLSearchParams(location.search);
 document.documentElement.className = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -23,9 +25,19 @@ const movies: CarouselMovie[] = [
 ];
 function Carousel() {
     const [loading, setLoading] = useState(params.has('loading'));
+    const [reviewCount, setReviewCount] = useState(3);
+    (window as Window & { __refreshTrending?: () => void }).__refreshTrending = () => setReviewCount(count => count + 1);
+    (window as Window & { __setTrendingLoading?: (loading: boolean) => void }).__setTrendingLoading = setLoading;
+    const currentMovies = movies.map((movie, index) => index === 0 ? { ...movie, filmeeReviewCount: reviewCount } : movie);
+    const artworkMovies = params.has('failArtwork')
+        ? currentMovies.map(movie => ({ ...movie, poster, backdrop: poster, image: poster }))
+        : params.has('stableArtwork') ? currentMovies.map(movie => ({ ...movie, poster, backdrop })) : currentMovies;
+    const displayedMovies = params.has('loading') && loading ? [] : artworkMovies;
     return <div className="app-shell filmee-home">
         <main className="home-layout mx-auto max-w-[74rem]">
-            <HomeNowStage movies={movies} isLoading={loading} />
+            <Profiler id="Trending" onRender={() => { metrics.commits += 1; }}>
+                <HomeNowStage movies={displayedMovies} isLoading={loading} />
+            </Profiler>
             <section className="home-stream" style={params.has('scroll') ? { minHeight: '180vh' } : undefined}><div className="home-stream-heading"><h2>From your community</h2></div></section>
         </main>
         {loading && <button type="button" onClick={() => setLoading(false)}>Show titles</button>}
