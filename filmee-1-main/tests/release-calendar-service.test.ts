@@ -119,7 +119,7 @@ describe("release calendar service", () => {
     ]);
   });
 
-  it("fetches useful coverage while capping pagination per media type", async () => {
+  it("fetches every source page without a popularity cutoff", async () => {
     fetchTMDBMock.mockImplementation((_endpoint: string, params: Record<string, string>) =>
       Promise.resolve({
         page: Number(params.page),
@@ -130,10 +130,10 @@ describe("release calendar service", () => {
 
     await getUpcomingReleases({ region: "US" });
 
-    expect(fetchTMDBMock).toHaveBeenCalledTimes(8);
+    expect(fetchTMDBMock).toHaveBeenCalledTimes(198);
     const requestedPages = fetchTMDBMock.mock.calls.map((call) => call[1].page);
-    expect(requestedPages.filter((page) => page === "4")).toHaveLength(2);
-    expect(requestedPages).not.toContain("5");
+    expect(requestedPages.filter((page) => page === "99")).toHaveLength(2);
+    expect(requestedPages).toContain("5");
   });
 
   it("ignores malformed or missing language metadata without requesting title details", async () => {
@@ -166,8 +166,10 @@ describe("release calendar service", () => {
       });
     });
 
-    const releases = await getUpcomingReleases({ region: "US" });
+    const partial = vi.fn();
+    const releases = await getUpcomingReleases({ region: "US", onPartialCoverage: partial });
 
+    expect(partial).toHaveBeenCalledOnce();
     expect(releases).toEqual([
       expect.objectContaining({ id: "31", mediaType: "movie", title: "Still included" }),
     ]);
@@ -185,4 +187,81 @@ describe("release calendar service", () => {
       "primary_release_date.lte": "2026-02-28",
     }));
   });
+  it("covers the complete selected year through December across original languages", async () => {
+    fetchTMDBMock.mockImplementation((endpoint: string, params: Record<string, string>) => Promise.resolve({
+      total_pages: endpoint === "/discover/movie" ? 5 : 1,
+      results: endpoint === "/discover/movie" && params.page === "5" ? [
+        ...["en", "hi", "ta", "te", "ml", "kn", "mr", "bn", "fr"].map((language, index) => ({
+          id: 100 + index, title: `${language} film`, original_language: language, release_date: "2027-12-31",
+        })),
+        { id: 120, title: "New Year", release_date: "2027-01-01" },
+        { id: 121, title: "Wrong year", release_date: "2028-01-01" },
+        { id: 122, title: "Invalid date", release_date: "2027-02-29" },
+        { id: 123, title: "Year only", release_date: "2027" },
+        { id: 124, title: "TBA", release_date: null },
+      ] : endpoint === "/discover/tv" ? [{ id: 201, name: "December premiere", first_air_date: "2027-12-30", original_language: "ko" }] : [],
+    }));
+    const releases = await getUpcomingReleases({ year: 2027 });
+    expect(releases).toHaveLength(11);
+    expect(releases[0].releaseDate).toBe("2027-01-01");
+    expect(releases.at(-1)?.releaseDate).toBe("2027-12-31");
+    expect(releases.map(release => release.originalLanguage)).toEqual(expect.arrayContaining(["en", "hi", "ta", "te", "ml", "kn", "mr", "bn", "fr", "ko"]));
+    expect(fetchTMDBMock.mock.calls.every(([endpoint, params]) => params[endpoint === "/discover/movie" ? "primary_release_date.gte" : "first_air_date.gte"] === "2027-01-01" &&
+      params[endpoint === "/discover/movie" ? "primary_release_date.lte" : "first_air_date.lte"] === "2027-12-31")).toBe(true);
+    expect(fetchTMDBMock.mock.calls.every(([, params]) => !params.with_original_language && !params.region)).toBe(true);
+  });
+
+  it("bounds concurrent requests while retaining languages on the last source page", async () => {
+    let running = 0;
+    let peak = 0;
+    fetchTMDBMock.mockImplementation(async (endpoint: string, params: Record<string, string>) => {
+      peak = Math.max(peak, ++running);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      running--;
+      return { total_pages: 7, results: params.page === "7" ? [{ id: endpoint === "/discover/movie" ? 701 : 702,
+        title: "Last Malayalam film", name: "Last Bengali series", original_language: endpoint === "/discover/movie" ? "ml" : "bn",
+        release_date: "2027-12-31", first_air_date: "2027-12-30" }] : [] };
+    });
+    const releases = await getUpcomingReleases({ year: 2027 });
+    expect(peak).toBeLessThanOrEqual(6);
+    expect(fetchTMDBMock).toHaveBeenCalledTimes(14);
+    expect(releases.map(release => release.originalLanguage)).toEqual(["bn", "ml"]);
+  });
+
+  it("splits date windows beyond TMDB's accessible page limit", async () => {
+    fetchTMDBMock.mockImplementation((endpoint: string, params: Record<string, string>) => Promise.resolve({
+      total_pages: endpoint === "/discover/movie" && params["primary_release_date.gte"] === "2027-01-01" && params["primary_release_date.lte"] === "2027-12-31" ? 501 : 1,
+      results: endpoint === "/discover/movie" && params["primary_release_date.lte"] === "2027-12-31" && params["primary_release_date.gte"] !== "2027-01-01"
+        ? [{ id: 800, title: "Late Bengali film", release_date: "2027-12-31", original_language: "bn" }] : [],
+    }));
+    const releases = await getUpcomingReleases({ year: 2027 });
+    expect(releases).toEqual([expect.objectContaining({ id: "800", originalLanguage: "bn" })]);
+    const movieCalls = fetchTMDBMock.mock.calls.filter(([endpoint]) => endpoint === "/discover/movie");
+    expect(movieCalls).toHaveLength(3);
+    expect(movieCalls[1][1]["primary_release_date.lte"]).toBe("2027-07-02");
+    expect(movieCalls[2][1]["primary_release_date.gte"]).toBe("2027-07-03");
+    expect(movieCalls.every(([, params]) => Number(params.page) <= 500)).toBe(true);
+  });
+
+  it("rejects invalid years before requesting catalogue pages", async () => {
+    await expect(getUpcomingReleases({ year: 2027.5 })).rejects.toThrow("Invalid release calendar year");
+    expect(fetchTMDBMock).not.toHaveBeenCalled();
+  });
+
+  it("stops pagination when the caller cancels", async () => {
+    const controller = new AbortController();
+    fetchTMDBMock.mockImplementation(async () => { controller.abort(); return { total_pages: 7, results: [] }; });
+    await expect(getUpcomingReleases({ signal: controller.signal })).rejects.toHaveProperty("name", "AbortError");
+    expect(fetchTMDBMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves films with a retry signal when the new-series source is unavailable", async () => {
+    const partial = vi.fn();
+    fetchTMDBMock.mockImplementation((endpoint: string) => endpoint === "/discover/tv" ? Promise.reject(new Error("offline")) :
+      Promise.resolve({total_pages: 1, results: [{id: 501, title: "Hindi December film", release_date: "2027-12-31", original_language: "hi"}]}));
+    const releases = await getUpcomingReleases({year: 2027, onPartialCoverage: partial});
+    expect(releases).toEqual([expect.objectContaining({id: "501", originalLanguage: "hi"})]);
+    expect(partial).toHaveBeenCalledOnce();
+  });
+
 });

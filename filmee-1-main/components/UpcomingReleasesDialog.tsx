@@ -14,6 +14,7 @@ interface UpcomingReleasesDialogProps {
 }
 
 type ReleaseFilter = 'all' | 'movie' | 'tv';
+const RELEASE_BATCH_SIZE = 80;
 
 const FILTERS: Array<{ id: ReleaseFilter; label: string }> = [
     { id: 'all', label: 'All' },
@@ -67,6 +68,14 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loadAttempt, setLoadAttempt] = useState(0);
+    const [period, setPeriod] = useState('upcoming');
+    const [partialCoverage, setPartialCoverage] = useState(false);
+    const [visibleCount, setVisibleCount] = useState(RELEASE_BATCH_SIZE);
+    const currentYear = new Date().getFullYear();
+    const activePeriod = useRef(period);
+    const calendarCache = useRef(new Map<string, { items: ReleaseCalendarItem[]; savedAt: number }>());
+    const countedMovies = useRef(new Set<string>());
+    const scrollContainer = useRef<HTMLDivElement | null>(null);
     const [interestCounts, setInterestCounts] = useState<Record<string, number>>({});
     const pendingRelease = useRef<ReleaseCalendarItem | null>(null);
     const calendarScroll = useRef(0);
@@ -75,12 +84,36 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
         if (!isOpen) return;
 
         const controller = new AbortController();
-        setLoading(releases.length === 0);
+        const cached = calendarCache.current.get(period);
+        const cacheAge = cached ? Date.now() - cached.savedAt : Infinity;
         setError(null);
-
-        getUpcomingReleases({ signal: controller.signal })
+        setPartialCoverage(false);
+        setInterestCounts({});
+        countedMovies.current.clear();
+        if (activePeriod.current !== period || loadAttempt > 0) {
+            setVisibleCount(RELEASE_BATCH_SIZE);
+            calendarScroll.current = 0;
+            scrollContainer.current?.scrollTo?.({ top: 0 });
+        }
+        activePeriod.current = period;
+        if (cached && cacheAge >= 0 && cacheAge < 5 * 60_000 && loadAttempt === 0) {
+            setReleases(cached.items);
+            setLoading(false);
+            return () => controller.abort();
+        }
+        setLoading(true);
+        setReleases([]);
+        let partial = false;
+        getUpcomingReleases({
+            signal: controller.signal,
+            ...(period === 'upcoming' ? {} : { year: Number(period) }),
+            onPartialCoverage: () => { partial = true; },
+        })
             .then((items) => {
-                if (!controller.signal.aborted) setReleases(items);
+                if (controller.signal.aborted) return;
+                setReleases(items);
+                setPartialCoverage(partial);
+                if (!partial) calendarCache.current.set(period, { items, savedAt: Date.now() });
             })
             .catch((loadError: unknown) => {
                 if (controller.signal.aborted) return;
@@ -92,21 +125,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
             });
 
         return () => controller.abort();
-    }, [isOpen, loadAttempt]);
-
-    useEffect(() => {
-        if (!isOpen) return;
-        const movieIds = releases.filter(release => release.mediaType === 'movie').map(release => release.id);
-        let active = true;
-        if (movieIds.length === 0) {
-            setInterestCounts({});
-            return () => { active = false; };
-        }
-        void mockDb.getMovieInterestCounts(movieIds)
-            .then(counts => { if (active) setInterestCounts(counts); })
-            .catch(() => { if (active) setInterestCounts({}); });
-        return () => { active = false; };
-    }, [isOpen, releases]);
+    }, [isOpen, loadAttempt, period]);
 
     const languageOptions = useMemo(() => ({
         all: titleLanguageOptions(releases),
@@ -138,10 +157,37 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
         );
     }, [filter, releases, selectedLanguage]);
 
+    const previousFilter = useRef(`${filter}:${selectedLanguage}`);
+    useEffect(() => {
+        if (loading) return;
+        const key = `${filter}:${selectedLanguage}`;
+        if (previousFilter.current === key) return;
+        previousFilter.current = key;
+        setVisibleCount(RELEASE_BATCH_SIZE);
+        calendarScroll.current = 0;
+        scrollContainer.current?.scrollTo?.({ top: 0 });
+    }, [filter, selectedLanguage, loading]);
+
+    const visibleReleases = useMemo(() => filteredReleases.slice(0, visibleCount), [filteredReleases, visibleCount]);
+    useEffect(() => {
+        if (!isOpen || loading) return;
+        const movieIds = visibleReleases.filter(release => release.mediaType === 'movie' &&
+            !countedMovies.current.has(release.id)).map(release => release.id);
+        let active = true;
+        if (movieIds.length > 0) void mockDb.getMovieInterestCounts(movieIds)
+            .then(counts => {
+                if (!active) return;
+                movieIds.forEach(id => countedMovies.current.add(id));
+                setInterestCounts(previous => ({ ...previous, ...counts }));
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, [isOpen, loading, visibleReleases]);
+
     const monthGroups = useMemo(() => {
         const groups = new Map<string, ReleaseCalendarItem[]>();
 
-        filteredReleases.forEach((release) => {
+        visibleReleases.forEach((release) => {
             const key = release.releaseDate.slice(0, 7);
             const month = groups.get(key) ?? [];
             month.push(release);
@@ -149,7 +195,7 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
         });
 
         return Array.from(groups.entries());
-    }, [filteredReleases]);
+    }, [visibleReleases]);
 
     const openRelease = (release: ReleaseCalendarItem) => {
         pendingRelease.current = release;
@@ -193,6 +239,19 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                         </button>
                     </div>
 
+                    <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted-foreground sm:text-sm">
+                        Calendar period
+                        <select
+                            aria-label="Calendar period"
+                            value={period}
+                            onChange={event => { setLoadAttempt(0); setPeriod(event.target.value); }}
+                            className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm font-bold text-foreground sm:max-w-52"
+                        >
+                            <option value="upcoming">Next 6 months</option>
+                            <option value={currentYear + 1}>{currentYear + 1} calendar</option>
+                        </select>
+                    </label>
+
                     <div className="mt-3 flex gap-1 rounded-xl bg-muted/70 p-1" aria-label="Filter releases">
                         {FILTERS.map((option) => (
                             <div
@@ -226,17 +285,21 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-modal-scroll
-                    ref={node => { if (node) node.scrollTop = calendarScroll.current; }}
-                    onScroll={event => { calendarScroll.current = event.currentTarget.scrollTop; }}>
+                    ref={node => { scrollContainer.current = node; if (node) node.scrollTop = calendarScroll.current; }}
+                    onScroll={event => { if (!loading) calendarScroll.current = event.currentTarget.scrollTop; }}>
+                    {partialCoverage && !loading && releases.length > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 text-sm text-muted-foreground sm:px-6">
+                        <span>Some releases could not be loaded.</span>
+                        <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="min-h-11 rounded-lg px-3 font-bold text-primary">Try again</button>
+                    </div>}
                     {loading ? (
                         <ReleaseCalendarSkeleton />
-                    ) : error ? (
+                    ) : error || (partialCoverage && releases.length === 0) ? (
                         <div className="flex min-h-[55vh] flex-col items-center justify-center px-6 text-center">
                             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
                                 <CalendarDays className="h-6 w-6" aria-hidden="true" />
                             </span>
                             <h3 className="text-base font-extrabold">Calendar unavailable</h3>
-                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error}</p>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error || 'The release calendar could not be fully loaded.'}</p>
                             <button
                                 type="button"
                                 onClick={() => setLoadAttempt((attempt) => attempt + 1)}
@@ -283,6 +346,10 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                                     </div>
                                 </section>
                             ))}
+                            {visibleReleases.length < filteredReleases.length && <div className="flex flex-col items-center gap-2 px-4 py-5">
+                                <p className="text-xs text-muted-foreground">Showing {visibleReleases.length} of {filteredReleases.length} releases</p>
+                                <button type="button" onClick={() => setVisibleCount(count => count + RELEASE_BATCH_SIZE)} className="pressable min-h-11 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground">Show more releases</button>
+                            </div>}
                         </div>
                     )}
                 </div>

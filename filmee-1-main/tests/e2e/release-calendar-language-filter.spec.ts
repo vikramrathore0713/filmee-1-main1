@@ -9,7 +9,19 @@ test.beforeEach(async ({ page }) => {
         export const mockDb = { getMovieInterestCounts: async () => ({}) };
     ` }));
     await page.route('**/api/tmdb?**', route => {
-        const movie = new URL(route.request().url()).searchParams.get('endpoint') === '/discover/movie';
+        const params = new URL(route.request().url()).searchParams;
+        const movie = params.get('endpoint') === '/discover/movie';
+        if (params.get(movie ? 'primary_release_date.gte' : 'first_air_date.gte') === '2027-01-01') {
+            return route.fulfill({ json: { total_pages: movie ? 5 : 1, results: movie && params.get('page') === '5' ? [
+                { id: 301, title: 'December English film', original_language: 'en', release_date: '2027-12-31', poster_path: '/film.jpg' },
+                { id: 302, title: 'December Hindi film', original_language: 'hi', release_date: '2027-12-31', poster_path: '/film.jpg' },
+                { id: 303, title: 'December Tamil film', original_language: 'ta', release_date: '2027-12-31', poster_path: '/film.jpg' },
+                { id: 304, title: 'December Telugu film', original_language: 'te', release_date: '2027-12-31', poster_path: '/film.jpg' },
+                { id: 305, title: 'December Malayalam film', original_language: 'ml', release_date: '2027-12-31' },
+                { id: 306, title: 'Outside 2027', original_language: 'en', release_date: '2028-01-01' },
+                { id: 307, title: 'Invalid leap date', original_language: 'en', release_date: '2027-02-29' },
+            ] : !movie ? [{ id: 401, name: 'January Korean series', original_language: 'ko', first_air_date: '2027-01-01', poster_path: '/tv.jpg' }] : [] } });
+        }
         return route.fulfill({ json: { total_pages: 1, results: movie ? [
             { id: 101, title: 'English film', original_language: 'en', release_date: '2026-10-10', poster_path: '/film.jpg' },
             { id: 102, title: 'Hindi film', original_language: 'hi', release_date: '2026-11-11', poster_path: '/film.jpg' },
@@ -112,3 +124,37 @@ test('calendar language keyboard navigation and Escape preserve the calendar', a
     await page.keyboard.press('Escape');
     await expect(calendar).toHaveCount(0);
 });
+
+for (const width of [320, 360, 393, 1440]) {
+    test(`2027 calendar includes late-year language films beyond page four at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({width, height: 852});
+        const requests: string[] = [];
+        page.on('request', request => { if (request.url().includes('/api/tmdb?')) requests.push(request.url()); });
+        await page.goto('/tests/e2e/fixtures/release-calendar.html');
+        const calendar = page.getByRole('dialog', { name: 'Release calendar' });
+        await expect(calendar.getByRole('button', { name: /^Open / })).toHaveCount(5);
+        const period = calendar.getByRole('combobox', { name: 'Calendar period' });
+        await expect(period).toHaveValue('upcoming');
+        await period.selectOption('2027');
+        await expect(calendar.getByRole('heading', { name: 'January 2027' })).toBeVisible();
+        await expect(calendar.getByRole('heading', { name: 'December 2027' })).toBeVisible();
+        await expect(calendar.getByRole('button', { name: /^Open / })).toHaveCount(6);
+        await expect(calendar.getByText('Outside 2027', {exact: true})).toHaveCount(0);
+        await expect(calendar.getByText('Invalid leap date', {exact: true})).toHaveCount(0);
+        await calendar.getByRole('button', { name: 'Movies language', exact: true }).click();
+        await expect(page.getByRole('menuitem')).toHaveText(['All languages', 'English', 'Hindi', 'Malayalam', 'Tamil', 'Telugu']);
+        await page.getByRole('menuitem', { name: 'Malayalam', exact: true }).click();
+        await expect(calendar.getByRole('button', { name: /^Open / })).toHaveCount(1);
+        await expect(calendar.getByText('December Malayalam film', {exact: true})).toBeVisible();
+        expect(requests).toHaveLength(8);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const periodBox = (await period.boundingBox())!;
+        expect(periodBox.x).toBeGreaterThanOrEqual(0);
+        expect(periodBox.x + periodBox.width).toBeLessThanOrEqual(width);
+        await page.screenshot({path: test.info().outputPath(`calendar-2027-${width}.png`)});
+        await period.selectOption('upcoming');
+        await expect(calendar.getByText('English film', {exact: true})).toBeVisible();
+        await expect(calendar.getByRole('button', { name: 'Movies language', exact: true })).toBeVisible();
+        expect(requests).toHaveLength(8);
+    });
+}

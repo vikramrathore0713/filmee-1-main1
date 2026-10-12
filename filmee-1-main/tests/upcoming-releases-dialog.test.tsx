@@ -191,4 +191,88 @@ describe('UpcomingReleasesDialog', () => {
         await waitFor(() => expect(getUpcomingReleasesMock).toHaveBeenCalledTimes(2));
         expect(await screen.findByText('Future Feature')).toBeInTheDocument();
     });
+    it('loads the complete 2027 period and restores the default six-month calendar from cache', async () => {
+        const user = userEvent.setup();
+        const december: ReleaseCalendarItem = { ...releases[0], id: '301', title: 'December Malayalam film', originalLanguage: 'ml', releaseDate: '2027-12-31' };
+        getUpcomingReleasesMock.mockImplementation((options: {year?: number}) => Promise.resolve(options.year === 2027 ? [december] : releases));
+        renderDialog();
+        await screen.findByText('Future Feature');
+        expect(screen.getByRole('combobox', { name: 'Calendar period' })).toHaveValue('upcoming');
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Calendar period' }), '2027');
+        expect(await screen.findByRole('heading', { name: 'December 2027' })).toBeInTheDocument();
+        expect(screen.queryByText('Future Feature')).not.toBeInTheDocument();
+        expect(getUpcomingReleasesMock).toHaveBeenLastCalledWith(expect.objectContaining({year: 2027, signal: expect.any(AbortSignal)}));
+        await user.click(screen.getByRole('button', { name: 'Movies language', exact: true }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['All languages', 'Malayalam']);
+        await user.click(screen.getByRole('menuitem', { name: 'Malayalam' }));
+        expect(screen.getByText('December Malayalam film')).toBeInTheDocument();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Calendar period' }), 'upcoming');
+        expect(await screen.findByText('Future Feature')).toBeInTheDocument();
+        expect(getUpcomingReleasesMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('aborts a previous year request and ignores its response after changing periods', async () => {
+        const user = userEvent.setup();
+        let resolveOld!: (items: ReleaseCalendarItem[]) => void;
+        let oldSignal!: AbortSignal;
+        getUpcomingReleasesMock.mockImplementation((options: {year?: number; signal: AbortSignal}) => {
+            if (options.year === 2027) { oldSignal = options.signal; return new Promise(resolve => {resolveOld = resolve;}); }
+            return Promise.resolve(releases);
+        });
+        renderDialog();
+        await screen.findByText('Future Feature');
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Calendar period' }), '2027');
+        expect(screen.getByRole('status', { name: 'Loading release calendar' })).toBeInTheDocument();
+        expect(screen.queryByText('Future Feature')).not.toBeInTheDocument();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Calendar period' }), 'upcoming');
+        expect(oldSignal.aborted).toBe(true);
+        resolveOld([{ ...releases[0], title: 'Stale December response', releaseDate: '2027-12-31' }]);
+        expect(await screen.findByText('Future Feature')).toBeInTheDocument();
+        expect(screen.queryByText('Stale December response')).not.toBeInTheDocument();
+    });
+
+    it('retains partial releases and retries their selected year', async () => {
+        const user = userEvent.setup();
+        getUpcomingReleasesMock.mockImplementationOnce((options: {onPartialCoverage: () => void}) => { options.onPartialCoverage(); return Promise.resolve([releases[0]]); });
+        renderDialog();
+        await screen.findByText('Future Feature');
+        expect(screen.getByText('Some releases could not be loaded.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Fresh Premiere')).toBeInTheDocument();
+        expect(screen.queryByText('Some releases could not be loaded.')).not.toBeInTheDocument();
+        expect(getUpcomingReleasesMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('renders large calendars in batches and fetches interest counts only for visible movies', async () => {
+        const user = userEvent.setup();
+        getUpcomingReleasesMock.mockResolvedValue(Array.from({length: 161}, (_, index) => ({...releases[0], id: String(1000 + index), title: `Film ${String(index + 1).padStart(3, "0")}`})));
+        renderDialog();
+        await screen.findByText('Film 080');
+        expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(80);
+        expect(screen.queryByText('Film 081')).not.toBeInTheDocument();
+        await waitFor(() => expect(getMovieInterestCountsMock).toHaveBeenCalledWith(Array.from({length: 80}, (_, index) => String(1000 + index))));
+        await user.click(screen.getByRole('button', { name: 'Show more releases' }));
+        expect(await screen.findByText('Film 160')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(160);
+        await waitFor(() => expect(getMovieInterestCountsMock).toHaveBeenLastCalledWith(Array.from({length: 80}, (_, index) => String(1080 + index))));
+        await user.click(screen.getByRole('button', { name: 'Show more releases' }));
+        expect(await screen.findByText('Film 161')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Show more releases' })).not.toBeInTheDocument();
+        expect(getUpcomingReleasesMock).toHaveBeenCalledOnce();
+    });
+
+    it('preserves an expanded calendar when it is closed and reopened', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        getUpcomingReleasesMock.mockResolvedValue(Array.from({length: 161}, (_, index) => ({...releases[0], id: String(1000 + index), title: `Film ${String(index + 1).padStart(3, '0')}`})));
+        const view = render(<MemoryRouter><UpcomingReleasesDialog isOpen onClose={onClose} /></MemoryRouter>);
+        await screen.findByText('Film 080');
+        await user.click(screen.getByRole('button', { name: 'Show more releases' }));
+        expect(await screen.findByText('Film 160')).toBeInTheDocument();
+        view.rerender(<MemoryRouter><UpcomingReleasesDialog isOpen={false} onClose={onClose} /></MemoryRouter>);
+        view.rerender(<MemoryRouter><UpcomingReleasesDialog isOpen onClose={onClose} /></MemoryRouter>);
+        expect(await screen.findByText('Film 160')).toBeInTheDocument();
+        expect(getUpcomingReleasesMock).toHaveBeenCalledOnce();
+    });
+
 });
