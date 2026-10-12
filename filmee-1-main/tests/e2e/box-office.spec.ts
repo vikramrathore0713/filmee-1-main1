@@ -62,7 +62,7 @@ test('Jailer 2 appears without searching in the Tamil and Hindi catalogues',asyn
   await select.selectOption(language);await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
   await expect(page.getByRole('searchbox',{name:'Search 2026 films'})).toHaveValue('');
   const card=landing.getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-  await expect(card).toBeVisible();await expect(card).toContainText('Advance booking gross');await expect(card).toContainText('Upcoming');
+  await expect(card).toBeVisible();await expect(card).toContainText('Advance booking');await expect(card).toContainText('Upcoming');
   const box=await card.boundingBox();expect(box!.y+box!.height).toBeLessThan(852-64);
   await landing.evaluate(async element=>{await Promise.allSettled(element.getAnimations({subtree:true}).map(animation=>animation.finished));});
   await page.screenshot({path:testInfo.outputPath(`jailer-2-${language.toLowerCase()}-catalogue.png`)});
@@ -77,7 +77,7 @@ test('upcoming Jailer 2 exposes advance sales in each supported language without
  for(const language of ['Hindi','Tamil','Telugu']){
   await select.selectOption(language);await expect(page).toHaveURL(new RegExp(`language=${language}$`));await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await page.getByRole('searchbox',{name:'Search 2026 films'}).fill('Jailer 2');
   const card=page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-  await expect(card).toContainText('Upcoming');await expect(card).toContainText('Advance booking gross');const expected:any={Hindi:['₹1.62 lakh','635'],Tamil:['₹9.25 cr','4,98,429'],Telugu:['₹26.34 lakh','17,130']};await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);await expect(card).not.toContainText('Worldwide gross');
+  await expect(card).toContainText('Upcoming');await expect(card).toContainText('Advance booking');const expected:any={Hindi:['₹1.62 lakh','635'],Tamil:['₹9.25 cr','4,98,429'],Telugu:['₹26.34 lakh','17,130']};await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);await expect(card).not.toContainText('Worldwide gross');
   await card.click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
   const detail=page.locator('[data-route-path="/box-office/movie-advance-Jailer_2_2025"]');
   await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toContainText(expected[language][1]);

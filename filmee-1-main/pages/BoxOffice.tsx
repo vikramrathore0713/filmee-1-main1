@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw, Search } from 'lucide-react';
 import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_LANGUAGES, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, showsAdvanceSummary, total } from '../services/boxOfficeService';
 import { boxOfficePath, boxOfficeSourceId } from '../utils/boxOfficeIds.js';
 import { navigateBackOrHome } from '../utils/navigation';
@@ -17,11 +17,34 @@ const bookingGross = advanceGross;
 
 function Poster({ movie }: { movie: BoxOfficeMovie }) {
     const [failed, setFailed] = useState(false);
-    return <div className="h-28 w-[74px] shrink-0 overflow-hidden rounded-xl border border-border bg-muted sm:h-32 sm:w-[85px]">
+    return <div className="bo-catalog-poster">
         {movie.source.posterPath && !failed
             ? <img className="h-full w-full object-cover" src={`https://image.tmdb.org/t/p/w342${movie.source.posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
             : <span className="grid h-full place-items-center"><Film aria-label="Poster unavailable" className="h-7 w-7 text-muted-foreground" /></span>}
     </div>;
+}
+
+function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: string }) {
+    const advance = showsAdvanceSummary(movie);
+    const booking = advance ? advanceBookingSummary(movie, language) : null;
+    const release = movie.source.releaseDate
+        ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        : 'Release date unavailable';
+    return <Link to={`${boxOfficePath(movie.source.id)}?language=${encodeURIComponent(language)}`} className="bo-catalog-card" data-box-office-card data-advance={advance}>
+        <div className="bo-catalog-card-main">
+            <Poster movie={movie}/>
+            <div className="bo-catalog-copy">
+                <div className="bo-catalog-card-heading"><h2>{boxOfficeTitle(movie)}</h2><ChevronRight size={18} aria-hidden="true"/></div>
+                <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>
+                <div className="bo-catalog-figures">
+                    <p className="bo-catalog-metric">{advance ? `Advance booking · ${language}` : 'Worldwide gross'}</p>
+                    <p className="bo-catalog-gross">{advance ? advanceGross(booking?.amount) : crore(total(movie, 'worldwide_gross'))}</p>
+                    {!advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}
+                </div>
+            </div>
+        </div>
+        {advance && <div className="bo-catalog-tickets"><span>Tickets sold</span><span>{count(booking?.tickets) ?? 'Unavailable'}</span></div>}
+    </Link>;
 }
 
 function CollectionSummary({ movie }: { movie: BoxOfficeMovie }) {
@@ -112,6 +135,15 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
 }
 
 function BoxOfficeLoading({ detail }: { detail: boolean }) {
+    if (!detail) return <div role="status" aria-label="Loading box office" aria-live="polite">
+        <span className="sr-only">Loading collections…</span>
+        <div aria-hidden="true" className="bo-catalog-list">{Array.from({ length: 3 }, (_, index) => <div key={index} className="bo-catalog-card bo-catalog-skeleton">
+            <div className="bo-catalog-card-main motion-safe:animate-pulse"><div className="bo-catalog-poster bg-muted"/><div className="bo-catalog-copy">
+                <div className="h-5 w-4/5 rounded bg-muted"/><div className="mt-3 h-3 w-2/3 rounded bg-muted"/>
+                <div className="bo-catalog-figures"><div className="h-3 w-3/4 rounded bg-muted"/><div className="mt-2 h-7 w-4/5 rounded bg-muted"/>{index > 0 && <div className="mt-3 h-3 w-2/3 rounded bg-muted"/>}</div>
+            </div></div>{index === 0 && <div className="bo-catalog-tickets"><div className="h-4 w-1/3 rounded bg-muted"/><div className="h-4 w-1/5 rounded bg-muted"/></div>}
+        </div>)}</div>
+    </div>;
     return <div role="status" aria-label="Loading box office" aria-live="polite">
         <span className="sr-only">Loading collections…</span>
         <div aria-hidden="true">
@@ -137,13 +169,18 @@ export default function BoxOffice() {
     const { movies, error, retry } = useBoxOffice(language, sourceId);
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies?.filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId);
-    return <main className={`${sourceId ? 'box-office-detail ' : ''}mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
-        <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · {sourceId ? 'Film collections' : 'The year in cinema'}</p></div><DollarSign aria-hidden="true" className="ml-auto shrink-0 text-primary" /></header>
-        {!sourceId && <section className="mb-4 space-y-3"><label className="flex items-center justify-between gap-4 text-sm font-semibold">Language<select aria-label="Box Office language" value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }} className="min-h-11 min-w-0 rounded-xl border border-border bg-card px-4 text-base text-foreground">{BOX_OFFICE_LANGUAGES.map(item => <option key={item} value={item}>{item}</option>)}</select></label><label className="block"><span className="sr-only">Search 2026 films</span><input type="search" placeholder="Search 2026 films" value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }} className="w-full rounded-xl border border-border bg-card px-4 py-3 text-base" /></label></section>}
+    return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
+        {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · Film collections</p></div><DollarSign aria-hidden="true" className="ml-auto shrink-0 text-primary" /></header> : <>
+            <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><span className="bo-catalog-year">2026</span></header>
+            <section className="bo-catalog-controls" aria-label="Find box office films">
+                <label className="bo-catalog-search"><span className="sr-only">Search 2026 films</span><Search aria-hidden="true"/><input type="search" placeholder="Search films" value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }}/></label>
+                <label className="bo-catalog-language" style={{ '--bo-language-length': language.length } as React.CSSProperties}><span className="sr-only">Box Office language</span><select value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }}>{BOX_OFFICE_LANGUAGES.map(item => <option key={item} value={item}>{item}</option>)}</select><ChevronDown aria-hidden="true"/></label>
+            </section>
+        </>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}
         {((error && !movies?.length) || (movies && (!movies.length || (sourceId && !movie)))) && <section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-bold">Collections unavailable</h2><p className="mt-2 text-sm text-muted-foreground">We could not load verified collections. Please try again.</p><button className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={retry}><RefreshCw size={16} />Retry</button></section>}
         {error && Boolean(movies?.length) && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Refresh delayed · Showing saved figures</span><button onClick={retry} className="min-h-11 rounded-xl px-3 font-semibold text-primary outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary">Try again</button></div>}
-        {movies && !sourceId && <>{filtered?.slice(0, limit).map(item => <Link key={item.source.id} to={`${boxOfficePath(item.source.id)}?language=${encodeURIComponent(language)}`} className="mb-4 block rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted motion-reduce:transition-none"><div className="flex gap-4"><Poster movie={item} /><div className="min-w-0 flex-1"><h2 className="text-lg font-bold leading-snug">{boxOfficeTitle(item)}</h2><p className="mt-2 text-xs text-muted-foreground">{isUpcomingBoxOfficeMovie(item) && 'Upcoming · '}{item.source.releaseDate ? dateLabel(item.source.releaseDate, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Release date unavailable'}</p><p className="mt-4 text-xs text-muted-foreground">{showsAdvanceSummary(item) ? `Advance booking gross · ${language}` : 'Worldwide gross'}</p><p className="mt-1 text-2xl font-bold tabular-nums">{showsAdvanceSummary(item) ? advanceGross(advanceBookingSummary(item, language).amount) : crore(total(item, 'worldwide_gross'))}</p></div></div><div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm"><span className="text-muted-foreground">{showsAdvanceSummary(item) ? 'Tickets sold' : 'India net'} <span className="ml-1 font-semibold text-foreground">{showsAdvanceSummary(item) ? count(advanceBookingSummary(item, language).tickets) ?? 'Unavailable' : crore(total(item, 'india_net'))}</span></span><ChevronRight size={18} className="text-primary" /></div></Link>)}{filtered && filtered.length > limit && <button className="mb-5 min-h-11 w-full rounded-xl border border-border bg-card py-3 text-sm font-semibold" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">No matching films.</p>}{movies[0] && <Freshness movie={movies[0]} />}</>}
+        {movies && !sourceId && <><div className="bo-catalog-list">{filtered?.slice(0, limit).map(item => <CatalogueCard key={item.source.id} movie={item} language={language}/>)}</div>{filtered && filtered.length > limit && <button className="bo-catalog-more" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">No matching films.</p>}{movies[0] && <Freshness movie={movies[0]} />}</>}
         {movie && <>
             {showsAdvanceSummary(movie) && movie.advanceReport?.dates ? <>
                 <AdvanceBookingReport key={movie.source.id} movie={movie} initialLanguage={language}/>
