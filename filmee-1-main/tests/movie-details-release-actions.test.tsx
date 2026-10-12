@@ -133,7 +133,7 @@ describe('MovieDetails release action availability', () => {
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Watchlist' })).toBeEnabled();
-        expect(screen.getByRole('button', { name: 'Lock in a prediction' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Lock prediction' })).toBeEnabled();
         expect(screen.getByRole('button', { name: /Mark as interested.*45 people are interested/i })).toBeEnabled();
     });
 
@@ -153,7 +153,7 @@ describe('MovieDetails release action availability', () => {
 
         expect(await screen.findByRole('button', { name: 'Watched' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
-        expect(screen.queryByRole('button', { name: 'Lock in a prediction' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Lock prediction' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Mark as interested/i })).not.toBeInTheDocument();
     });
 

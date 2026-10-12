@@ -49,14 +49,10 @@ async function confirm(page: Page, index: number) {
 async function expectCenteredCopy(page: Page, interested: boolean) {
     const centers = await page.locator('.movie-interest-button').evaluate((button, interested) => {
         const center = (rect: DOMRect) => rect.left + rect.width / 2;
-        const title = button.querySelector(`.movie-interest-label-${interested ? 'selected' : 'idle'} .movie-interest-label-text`)!;
-        const subtitle = document.createRange();
-        subtitle.selectNodeContents(button.querySelector('.movie-interest-subtitle')!);
-        return { button: center(button.getBoundingClientRect()), title: center(title.getBoundingClientRect()),
-            subtitle: center(subtitle.getBoundingClientRect()) };
+        const copy = button.querySelector('.movie-interest-copy')!;
+        return { button: center(button.getBoundingClientRect()), copy: center(copy.getBoundingClientRect()) };
     }, interested);
-    expect(Math.abs(centers.title - centers.button)).toBeLessThan(1);
-    expect(Math.abs(centers.subtitle - centers.button)).toBeLessThan(1);
+    expect(Math.abs(centers.copy - centers.button)).toBeLessThan(1);
 }
 
 async function trackTicketFrames(page: Page) {
@@ -189,7 +185,7 @@ test('orbit fits the rounded border and wraps without a phase jump', async ({ pa
             borderRadius: parseFloat(getComputedStyle(element).borderTopLeftRadius) };
     });
     expect(geometry.pathWidth).toBe(geometry.width - 3);
-    expect(geometry.radius).toBe(geometry.borderRadius - 1.5);
+    expect(geometry.radius).toBe((geometry.height - 3) / 2);
     const wrap = await button.locator('g').evaluate(group => {
         const animation = group.getAnimations()[0];
         animation.pause();
@@ -250,7 +246,8 @@ test('activation continues the idle light, clips its pulse, and leaves a stable 
     await expect(page.locator('[data-interest-burst]')).toHaveCount(1);
     await expect(button).not.toHaveAttribute('data-interest-activating');
     await expect(button.locator('.movie-interest-label-selected')).toHaveCSS('opacity', '1');
-    await expect(button.locator('.movie-interest-label-selected')).toHaveText('Interested!');
+    await expect(button.locator('.movie-interest-label-selected')).toHaveText('Interested');
+    await expect(button.locator('.movie-interest-count')).toHaveText('· 46');
     await expectCenteredCopy(page, true);
     await expect(button).toHaveAttribute('data-orbit-running', 'false');
     const after = await button.boundingBox();

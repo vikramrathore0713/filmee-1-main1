@@ -3,8 +3,9 @@
 Movie detail pages request this separate public-source section only for films
 with a recorded release date within the next six calendar months, whose original
 language is Hindi, Tamil, Telugu, Kannada, Malayalam, English or Punjabi. The section
-sits in the top Movie actions stack, between Filmee interest and prediction,
-with a compact count and chevron linking to the verified listing. Separate
+sits below the top Movie actions row, where Filmee interest and prediction use
+equal-width pill buttons. Filmee's count appears inline as Interested · count;
+the borderless BMS count and chevron link to the verified listing. Separate
 events retain separate rows with language labels; stale counts show Last checked.
 Fresh observation details remain available in the link tooltip. TV, already released, undated and more
 distant releases do not request it.

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const now = new Date('2026-10-11T12:00:00Z');
 const sourceUrl = 'https://in.bookmyshow.com/movies/mumbai/jailer-2/ET00518674';
 const source = { eventId: 'ET00518674', title: 'Jailer 2', sourceUrl, publishedCount: '206K+', releaseDate: '2026-10-15', languages: ['Tamil', 'Telugu'], checkedAt: now.toISOString() };
-async function prepare(page: any, releaseDate = '2026-10-15', initiallyInterested = false) {
+async function prepare(page: any, releaseDate = '2026-10-15', initiallyInterested = false, count = initiallyInterested ? 7 : 45) {
     await page.clock.install({ time: now });
     await page.route('https://**/*', (route: any) => route.abort());
     await page.route('**/components/AuthProvider.tsx*', (route: any) => route.fulfill({ contentType: 'application/javascript', body: `export const useAuth = () => ({ user: { id: 'viewer', username: 'viewer' }, loading: false });` }));
@@ -16,7 +16,7 @@ export const mockDb = {
     getUserMovieStatus: async () => null,
     getMovieReviews: async () => [],
     getMe: async () => null,
-    getMovieInterestState: async () => ({ interested: ${initiallyInterested}, count: ${initiallyInterested ? 7 : 45} }),
+    getMovieInterestState: async () => ({ interested: ${initiallyInterested}, count: ${count} }),
     setMovieInterest: async (_movie, interested) => {
         window.__interestWrites = [...(window.__interestWrites || []), interested];
         return { interested, count: interested ? 46 : 45 };
@@ -28,7 +28,7 @@ export const mockDb = {
 }
 
 for (const theme of ['dark', 'light']) {
-    test(`${theme}: source rows sit between Filmee interest and prediction and keep separate counts`, async ({ page }, info) => {
+    test(`${theme}: source rows sit below both action pills and keep separate counts`, async ({ page }, info) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         await prepare(page);
@@ -44,13 +44,13 @@ for (const theme of ['dark', 'light']) {
             const details = document.querySelector('#details')!.getBoundingClientRect();
             const filmee = document.querySelector('.movie-interest-button')!.getBoundingClientRect();
             const prediction = document.querySelector('.movie-prediction-button')!.getBoundingClientRect();
-            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, detailsTop: details.top, filmeeBottom: filmee.bottom, predictionTop: prediction.top, width: window.innerWidth, scrollY: window.scrollY, overflow: document.documentElement.scrollWidth > window.innerWidth };
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, detailsTop: details.top, filmeeBottom: filmee.bottom, predictionBottom: prediction.bottom, width: window.innerWidth, scrollY: window.scrollY, overflow: document.documentElement.scrollWidth > window.innerWidth };
         });
         expect(geometry.left).toBeGreaterThanOrEqual(0);
         expect(geometry.right).toBeLessThanOrEqual(geometry.width);
         expect(geometry.scrollY).toBe(0);
         expect(geometry.top).toBeGreaterThan(geometry.filmeeBottom);
-        expect(geometry.bottom).toBeLessThan(geometry.predictionTop);
+        expect(geometry.top).toBeGreaterThan(geometry.predictionBottom);
         expect(geometry.bottom).toBeLessThan(geometry.detailsTop);
         expect(geometry.overflow).toBe(false);
         await expect(card.getByRole('link').first()).toHaveAttribute('href', sourceUrl);
@@ -71,23 +71,38 @@ for (const width of [320, 393, 430]) {
             const stack = page.locator('.movie-interest-actions');
             const interest = stack.getByRole('button', { name: /Remove interest/ });
             const bms = stack.getByRole('link', { name: /156K\+ interested on BookMyShow/ });
-            const prediction = stack.getByRole('button', { name: 'Lock in a prediction' });
+            const prediction = stack.getByRole('button', { name: 'Lock prediction' });
             await expect(interest).toHaveAttribute('aria-pressed', 'true');
-            await expect(interest).toContainText('7 interested on Filmee');
+            await expect(interest.locator('.movie-interest-label-selected')).toHaveText('Interested');
+            await expect(interest.locator('.movie-interest-count')).toHaveText('· 7');
             await expect(bms).toBeInViewport({ ratio: 1 });
             await expect(prediction).toBeInViewport({ ratio: 1 });
-            await expect(interest).toHaveCSS('border-radius', '14px');
-            await expect(bms).toHaveCSS('border-radius', '14px');
+            await expect(interest).toHaveCSS('border-radius', '999px');
+            await expect(prediction).toHaveCSS('border-radius', '999px');
+            await expect(bms).toHaveCSS('border-width', '0px');
             expect(await page.evaluate(() => ({ scroll: window.scrollY, overflow: document.documentElement.scrollWidth > window.innerWidth }))).toEqual({ scroll: 0, overflow: false });
             const first = await interest.boundingBox(), second = await bms.boundingBox(), third = await prediction.boundingBox();
-            expect(first!.x).toBe(second!.x);
-            expect(second!.x).toBe(third!.x);
-            expect(first!.width).toBe(second!.width);
-            expect(second!.width).toBe(third!.width);
+            expect(first!.y).toBe(third!.y);
+            expect(first!.height).toBe(third!.height);
+            expect(first!.width).toBe(third!.width);
+            expect(first!.x + first!.width).toBeLessThan(third!.x);
+            expect(second!.y).toBeGreaterThan(first!.y + first!.height);
+            expect(second!.width).toBe(first!.width + third!.width + 8);
             await stack.screenshot({ path: info.outputPath(`interest-stack-${theme}-${width}.png`) });
         });
     }
 }
+test('large Filmee counts stay inline inside a narrow pill with the exact count accessible', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 851 });
+    await prepare(page, '2026-10-15', true, 12345);
+    await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ json: { status: 'unavailable', listings: [] } }));
+    await page.goto('/tests/e2e/fixtures/movie-interest.html');
+    const button = page.getByRole('button', { name: /12,345 people are interested on Filmee/ });
+    await expect(button.locator('.movie-interest-count')).toHaveText('· 12.3K');
+    const geometry = await button.evaluate(element => ({ width: element.clientWidth, copyWidth: element.querySelector('.movie-interest-copy')!.getBoundingClientRect().width, overflow: document.documentElement.scrollWidth > window.innerWidth }));
+    expect(geometry.copyWidth).toBeLessThanOrEqual(geometry.width - 16);
+    expect(geometry.overflow).toBe(false);
+});
 test('an unavailable source does not block the movie page or its existing interest save and ticket', async ({ page }) => {
     await prepare(page);
     await page.route('**/api/bookmyshow-interests?**', route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));

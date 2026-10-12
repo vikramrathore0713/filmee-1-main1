@@ -36,6 +36,12 @@ describe('interested button motion', () => {
         }));
         vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(343);
         vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(46);
+        const getStyle = window.getComputedStyle.bind(window);
+        vi.spyOn(window, 'getComputedStyle').mockImplementation(element => {
+            const style = getStyle(element);
+            if (element.classList.contains('movie-interest-button')) style.borderTopLeftRadius = '999px';
+            return style;
+        });
         Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: vi.fn((frames, options) => {
             const animation = new TestAnimation(frames!, options as KeyframeAnimationOptions);
             animations.push(animation);
@@ -66,7 +72,7 @@ describe('interested button motion', () => {
         const { container } = render(button(false));
         expect(container.querySelector('svg.movie-interest-orbit')).toHaveAttribute('viewBox', '0 0 343 46');
         expect(container.querySelector('rect')).toHaveAttribute('width', '340');
-        expect(container.querySelector('rect')).toHaveAttribute('rx', '12.5');
+        expect(container.querySelector('rect')).toHaveAttribute('rx', '21.5');
         expect(screen.getByRole('button')).toHaveAttribute('data-orbit-running', 'true');
         expect(animations).toHaveLength(1);
         expect(animations[0].options).toMatchObject({ duration: 5000, iterations: Infinity });
