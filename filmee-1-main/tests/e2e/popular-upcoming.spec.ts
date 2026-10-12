@@ -7,12 +7,19 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/tmdb?**", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     const upcoming = params.has("primary_release_date.gte") && params.get("primary_release_date.gte") !== params.get("primary_release_date.lte");
-    const indian = params.get("with_origin_country") === "IN";
     const results = upcoming ? [{
-      id: indian ? 303 : 304,
-      title: indian ? "Indian Premiere" : "Worldwide Premiere",
+      id: 304,
+      title: "Worldwide Premiere",
       poster_path: "/upcoming.jpg",
-      release_date: params.get(indian ? "primary_release_date.lte" : "primary_release_date.gte"),
+      release_date: params.get("primary_release_date.gte"),
+      original_language: 'en',
+      vote_average: 0,
+    }, {
+      id: 303,
+      title: "Indian Premiere",
+      poster_path: "/upcoming.jpg",
+      release_date: params.get("primary_release_date.lte"),
+      original_language: 'ta',
       vote_average: 0,
     }] : params.get("endpoint") === "/trending/all/week" ? [
       { id: 101, media_type: "movie", title: "Popular Film", poster_path: "/film.jpg", vote_average: 8.7 },
@@ -20,6 +27,31 @@ test.beforeEach(async ({ page }) => {
     ] : [];
     await route.fulfill({ json: { results } });
   });
+});
+
+test('all pages remain searchable by language beyond the first forty cards', async ({ page }) => {
+  await page.route('**/api/tmdb?**', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('primary_release_date.gte') || params.get('primary_release_date.gte') === params.get('primary_release_date.lte')) return route.fallback();
+    const start = (Number(params.get('page')) - 1) * 20;
+    const results = Array.from({ length: Math.min(20, 85 - start) }, (_, offset) => {
+      const index = start + offset;
+      return { id: 1000 + index, title: `Future film ${index + 1}`, poster_path: index === 84 ? null : '/upcoming.jpg',
+        original_language: index < 80 ? 'en' : 'ml', release_date: params.get(index < 80 ? 'primary_release_date.gte' : 'primary_release_date.lte') };
+    });
+    await route.fulfill({ json: { results, total_pages: 5 } });
+  });
+  await page.goto('/tests/e2e/fixtures/popular.html', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+  await expect(page.getByText('85 titles', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(40);
+  await page.getByRole('button', { name: 'Show more upcoming movies' }).click();
+  await expect(page.getByRole('article')).toHaveCount(80);
+  await page.getByRole('button', { name: 'Upcoming language', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Malayalam' }).click();
+  await expect(page.getByRole('article')).toHaveCount(5);
+  await expect(page.getByText('Future film 85', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Future film 85, movie details' }).locator('img')).toHaveCount(0);
 });
 
 for (const width of [360, 393, 1440]) {
@@ -39,7 +71,7 @@ for (const width of [360, 393, 1440]) {
     await filters.getByRole("button", { name: "Upcoming", exact: true }).click();
     await expect(page.getByText("Indian Premiere", { exact: true })).toBeVisible();
     await expect(page.getByText("Worldwide Premiere", { exact: true })).toBeVisible();
-    await expect(page.getByText("Next 3 months")).toBeVisible();
+    await expect(page.getByText("Next 6 months")).toBeVisible();
     await expect(page.locator("time")).toHaveCount(2);
     const releaseDates = await page.locator("time").evaluateAll((elements) => elements.map((element) => element.getAttribute("datetime")!));
     expect(releaseDates).toEqual([...releaseDates].sort());

@@ -1,0 +1,17 @@
+# Popular Upcoming coverage
+
+Popular → Upcoming now covers tomorrow through the same calendar day six months ahead, clamped at month ends. On 12 October 2026, this is 13 October 2026–12 April 2027. Dates come from TMDB's movie discovery `release_date`, filtered by the matching `primary_release_date` range. They are recorded primary release dates, not independently verified announcements or city-specific dates, and can change.
+
+The former feed fetched two worldwide pages and two India-origin pages for three months, then selected forty popular titles. Smaller languages and later releases could be excluded before date sorting. The new feed follows every page reported by the worldwide discovery source. It has no country or original-language restriction, so English/Hollywood, Hindi, Tamil, Telugu, Malayalam, Kannada, Bengali, and other languages share the same source and eligibility rules. The existing language menu filters by TMDB's original-language code; dubbed versions are not separate movies.
+
+Pagination runs at most six requests concurrently. The first successful page and subsequent batches are available immediately; the page remains in its loading state until the catalogue is complete. TMDB's 500-page query limit is handled by partitioning a larger window into calendar months. A month exceeding that limit, or an unrecovered page error after one retry, produces the existing Retry state instead of caching an incomplete catalogue as a successful load. Only complete catalogues are cached for five minutes, with a date-change guard. The existing `/api/tmdb` proxy also caches each public response at the CDN for one hour.
+
+Valid positive integer movie IDs, complete real calendar dates within the window, and nonempty titles are required. Adult movies and video entries are excluded by the source query. IDs are deduplicated, then the complete catalogue is ordered by nearest release first. Missing posters use the existing artwork fallback and do not remove a movie.
+
+The page renders forty cards at a time with Show more. Its title count, search, and language options use the complete loaded catalogue. The expanded card count is remembered for the current search/language in the session. User interest-count queries include displayed cards only, after the catalogue has finished loading.
+
+## Verification on 12 October 2026
+
+A live TMDB query for the window returned 150 pages / 2,994 raw records in 7.333 seconds with six concurrent requests from the managed environment. Normalization retained 2,993 unique valid movies, including 418 dated after 8 January 2027 and 641 without posters. The latest recorded date was 9 April 2027 within the six-month boundary. Language totals included English 1,228, Hindi 42, Tamil 21, Telugu 38, Malayalam 16, Kannada 8, and Bengali 19. These are observations, not fixed application counts or guarantees of future source availability.
+
+Validation covers six-month/month-end boundaries, all source pages and languages, movies beyond the former January cutoff, deduplication, missing artwork, cancellation, progress updates, cache expiry, retries and incomplete-page failures, the 500-page fallback, display pagination, complete-catalogue language/search filtering, and interest queries limited to displayed cards. TypeScript, production build, and the PWA build contract are also checked. Browser checks cover desktop/mobile Chromium, widths 360/393/1440, pagination/language filtering, and returning to the page without a stuck loader or unnecessary reload.

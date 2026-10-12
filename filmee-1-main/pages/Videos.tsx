@@ -36,6 +36,10 @@ const isPopularFilter = (value: unknown): value is PopularFilter => ['all', 'mov
 const isWeeklyFilter = (value: unknown): value is WeeklyFilter => ['all', 'movie', 'tv'].includes(value as string);
 const isSearchQuery = (value: unknown): value is string => typeof value === 'string';
 const isSearchOpen = (value: unknown): value is boolean => typeof value === 'boolean';
+type UpcomingPage = { query: string; language: string; count: number };
+const isUpcomingPage = (value: unknown): value is UpcomingPage => Boolean(value && typeof value === 'object' &&
+  typeof (value as UpcomingPage).query === 'string' && typeof (value as UpcomingPage).language === 'string' &&
+  Number.isSafeInteger((value as UpcomingPage).count) && (value as UpcomingPage).count >= 40);
 
 const filters: Array<{ value: WeeklyFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -78,7 +82,7 @@ function PopularPoster({ item, onOpen, showReleaseDate, interestCount = 0 }: {
       >
         <span className="popular-artwork">
           <FilmPoster
-            src={`${TMDB_IMAGE_BASE}${item.posterPath}`}
+            src={item.posterPath ? `${TMDB_IMAGE_BASE}${item.posterPath}` : undefined}
             title={item.title}
             decorative
             eager={item.rank <= 6}
@@ -132,6 +136,7 @@ export default function VideosPage() {
   const [hasLoadedTrending, setHasLoadedTrending] = useState(() => readPopularWeekCache() !== undefined);
   const [error, setError] = useState<string | null>(null);
   const [upcomingTitles, setUpcomingTitles] = useState<PopularWeekTitle[] | null>(() => readUpcomingPopularCache() ?? null);
+  const [hasLoadedUpcoming, setHasLoadedUpcoming] = useState(() => readUpcomingPopularCache() !== undefined);
   const [upcomingLoading, setUpcomingLoading] = useState(() => readUpcomingPopularCache() === undefined);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [upcomingInterestCounts, setUpcomingInterestCounts] = useState<Record<string, number>>({});
@@ -140,6 +145,7 @@ export default function VideosPage() {
   const [newError, setNewError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useSessionViewState(`${viewKey}:search-query`, "", isSearchQuery);
   const [searchOpen, setSearchOpen] = useSessionViewState(`${viewKey}:search-open`, false, isSearchOpen);
+  const [upcomingPage, setUpcomingPage] = useSessionViewState<UpcomingPage>(`${viewKey}:upcoming-page`, { query: '', language: '', count: 40 }, isUpcomingPage);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -181,38 +187,30 @@ export default function VideosPage() {
     setUpcomingLoading(true);
     setUpcomingError(null);
     try {
-      const nextTitles = await fetchUpcomingPopularMovies(signal);
-      if (!signal?.aborted) setUpcomingTitles(nextTitles);
+      const nextTitles = await fetchUpcomingPopularMovies(signal, titles => {
+        if (!signal?.aborted) setUpcomingTitles(titles);
+      });
+      if (!signal?.aborted) {
+        setUpcomingTitles(nextTitles);
+        setHasLoadedUpcoming(true);
+      }
     } catch (loadError) {
       if (signal?.aborted) return;
       console.error("Failed to load upcoming movies", loadError);
       setUpcomingTitles(previous => previous ?? []);
+      setHasLoadedUpcoming(true);
       setUpcomingError("Upcoming movies could not be loaded right now.");
     } finally {
       if (!signal?.aborted) setUpcomingLoading(false);
     }
   }, []);
 
-  const hasLoadedUpcoming = upcomingTitles !== null;
   useEffect(() => {
     if (filter !== "upcoming" || hasLoadedUpcoming) return;
     const controller = new AbortController();
     void loadUpcomingTitles(controller.signal);
     return () => controller.abort();
   }, [filter, hasLoadedUpcoming, loadUpcomingTitles]);
-
-  useEffect(() => {
-    if (!upcomingTitles?.length) {
-      setUpcomingInterestCounts({});
-      return;
-    }
-    let active = true;
-    if (typeof mockDb.getMovieInterestCounts !== 'function') return () => { active = false; };
-    void mockDb.getMovieInterestCounts(upcomingTitles.map(item => String(item.id)))
-      .then(counts => { if (active) setUpcomingInterestCounts(counts); })
-      .catch(() => { if (active) setUpcomingInterestCounts({}); });
-    return () => { active = false; };
-  }, [upcomingTitles]);
 
   const loadNewTitles = useCallback(async (signal?: AbortSignal) => {
     const cached = readNewReleasesCache();
@@ -300,6 +298,18 @@ export default function VideosPage() {
   )), [filteredTitles, query, selectedLanguage]);
   const activeLoading = filter === "new" ? newLoading : filter === "upcoming" ? upcomingLoading : loading;
   const activeError = filter === "new" ? newError : filter === "upcoming" ? upcomingError : error;
+  const upcomingVisibleCount = upcomingPage.query === query && upcomingPage.language === selectedLanguage ? upcomingPage.count : 40;
+  const displayedTitles = filter === 'upcoming' ? visibleTitles.slice(0, upcomingVisibleCount) : visibleTitles;
+  const interestMovieIds = filter === 'upcoming' ? displayedTitles.map(item => String(item.id)).join(',') : '';
+  useEffect(() => {
+    // Read user interest counts for cards being displayed, not thousands of hidden titles.
+    if (upcomingLoading || !interestMovieIds || typeof mockDb.getMovieInterestCounts !== 'function') return;
+    let active = true;
+    void mockDb.getMovieInterestCounts(interestMovieIds.split(','))
+      .then(counts => { if (active) setUpcomingInterestCounts(counts); })
+      .catch(() => { if (active) setUpcomingInterestCounts({}); });
+    return () => { active = false; };
+  }, [interestMovieIds, upcomingLoading]);
 
   const performSearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -318,10 +328,10 @@ export default function VideosPage() {
     }
   };
 
-  const selectFilter = (nextFilter: PopularFilter) => {
+  const selectFilter = (nextFilter: PopularFilter, animate = true) => {
     setFilter(nextFilter);
     if (nextFilter !== "upcoming" && nextFilter !== "new") setWeeklyFilter(nextFilter);
-    returnToChartStart();
+    returnToChartStart(animate);
   };
 
   const toggleSearch = () => {
@@ -407,7 +417,7 @@ export default function VideosPage() {
                       options={languageOptions[section]}
                       value={languages[section]}
                       loading={section === 'new' ? newLoading : section === 'upcoming' ? upcomingLoading : loading}
-                      onOpen={() => selectFilter(value)}
+                      onOpen={() => selectFilter(value, false)}
                       onChange={language => {
                         setLanguages(previous => ({ ...previous, [section]: language }));
                         returnToChartStart();
@@ -435,7 +445,7 @@ export default function VideosPage() {
           </div>
 
           <div ref={chartHeadingRef} className="popular-chart-heading">
-            <span>{filter === 'new' ? 'Last 2 weeks' : filter === 'upcoming' ? 'Next 3 months' : 'This week'}</span>
+            <span>{filter === 'new' ? 'Last 2 weeks' : filter === 'upcoming' ? 'Next 6 months' : 'This week'}</span>
             <span className="popular-result-count" aria-live="polite" aria-atomic="true">
               {activeLoading ? filteredTitles.length ? 'Refreshing titles…' : 'Loading titles…' : `${visibleTitles.length} ${visibleTitles.length === 1 ? 'title' : 'titles'}`}
             </span>
@@ -461,15 +471,24 @@ export default function VideosPage() {
               <div className="popular-grid">
                 {activeLoading && filteredTitles.length === 0
                   ? Array.from({ length: 12 }, (_, index) => <PosterSkeleton key={index} />)
-                  : visibleTitles.map((item) => (
+                  : displayedTitles.map((item) => (
                       <PopularPoster
                         key={`${item.mediaType}-${item.id}`}
                         item={item}
                         showReleaseDate={filter === "upcoming" || filter === "new"}
                         interestCount={filter === "upcoming" ? upcomingInterestCounts[String(item.id)] || 0 : 0}
-                        onOpen={() => openTitle(navigate, { id: String(item.id), title: item.title, poster: `${TMDB_IMAGE_BASE}${item.posterPath}`, year: /^\d+$/.test(item.year) ? Number(item.year) : undefined, media_type: item.mediaType, release_date: item.releaseDate, rating: item.score == null ? undefined : item.score / 10 })}
+                        onOpen={() => openTitle(navigate, { id: String(item.id), title: item.title, poster: item.posterPath ? `${TMDB_IMAGE_BASE}${item.posterPath}` : undefined, year: /^\d+$/.test(item.year) ? Number(item.year) : undefined, media_type: item.mediaType, release_date: item.releaseDate, rating: item.score == null ? undefined : item.score / 10 })}
                       />
                     ))}
+              </div>
+            )}
+
+            {filter === 'upcoming' && !activeLoading && !activeError && displayedTitles.length < visibleTitles.length && (
+              <div className="mt-6 flex justify-center">
+                <button type="button" className="popular-state-action" aria-label="Show more upcoming movies"
+                  onClick={() => setUpcomingPage({ query, language: selectedLanguage, count: upcomingVisibleCount + 40 })}>
+                  Show more
+                </button>
               </div>
             )}
 
@@ -478,7 +497,7 @@ export default function VideosPage() {
                 {query ? <Search className="h-6 w-6" aria-hidden="true" /> : <Film className="h-6 w-6" aria-hidden="true" />}
                 <h2 className="popular-state-title">{query ? 'No matches in this chart' : filter === "new" ? "No new releases to show" : filter === "upcoming" ? "No upcoming movies to show" : "Nothing popular to show"}</h2>
                 <p>
-                  {query ? 'Try another title or explore all of FILMEE.' : filter === "new" ? "No Indian or Hollywood movies with confirmed releases in the last two weeks were found. Check back later." : filter === "upcoming" ? "No movies with confirmed release dates in the next three months were found. Check back later." : "Try another filter or check back later."}
+                  {query ? 'Try another title or explore all of FILMEE.' : filter === "new" ? "No Indian or Hollywood movies with confirmed releases in the last two weeks were found. Check back later." : filter === "upcoming" ? "No movies with confirmed release dates in the next six months were found. Check back later." : "Try another filter or check back later."}
                 </p>
                 {query && <button type="button" className="popular-state-action" onClick={() => navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`)}>
                   Search all FILMEE <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
