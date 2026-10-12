@@ -1,0 +1,27 @@
+/* The carousel engine alone owns translation and snap physics. */
+.filmstrip-track {
+  will-change: transform;
+  touch-action: pan-y pinch-zoom;
+}
+
+.filmstrip-carousel .filmstrip-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  touch-action: pan-y pinch-zoom;
+  /* Loop positioning must never inherit pressable's transform transition. */
+  transition-property: filter, background-color, color, border-color, box-shadow;
+}
+
+.filmstrip-carousel .filmstrip-slide[data-poster-pressed="true"] {
+  /* Keep brightness feedback without shrinking the drag surface under a finger. */
+  scale: none;
+}
+
+.filmstrip-carousel .filmstrip-poster > * {
+  /* Image/fallback swaps must not replace the native touch target. */
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filmstrip-carousel .filmstrip-slide { transition: none; }
+}

@@ -1,263 +1,194 @@
-import { expect, test, type Page, type CDPSession } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { animationFrames, carouselTouch, swipeFilm } from './helpers/carousel-gesture';
 
-async function touchStart(page: Page, client: CDPSession, fraction: number) {
-    const box = (await page.getByRole('region', { name: 'Trending movies' }).boundingBox())!;
-    const y = box.y + box.height / 2;
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width * fraction, y }] });
-    return { box, y };
-}
-async function swipe(page: Page, client: CDPSession, direction: 'left' | 'right') {
-    const { box, y } = await touchStart(page, client, direction === 'left' ? 0.8 : 0.2);
-    for (const fraction of direction === 'left' ? [0.65, 0.5, 0.35, 0.2] : [0.35, 0.5, 0.65, 0.8]) {
-        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * fraction, y }] });
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-    }
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-}
-async function tapFilm(page: Page, client: CDPSession, title: string) {
-    const box = (await page.getByRole('button', { name: `Open ${title}` }).boundingBox())!;
-    // Keep the native touch sequence in one protocol session, with a real
-    // contact lifetime long enough for a native tap after a rapid gesture sequence.
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
-    await page.evaluate(async () => {
-        for (let frame = 0; frame < 5; frame++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-}
-const trackX = (page: Page) => page.locator('.filmstrip-track').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m41);
-
-test.beforeEach(async ({ isMobile, browserName }) => {
-    test.skip(!isMobile || browserName !== 'chromium', 'Uses real mobile touch input through Chromium.');
-});
-
-test('filmstrip follows the finger in both directions and wraps one slide at its ends', async ({ page }, testInfo) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const carousel = page.getByRole('region', { name: 'Trending movies' });
-    const client = await page.context().newCDPSession(page);
-    const start = await trackX(page);
-    const { box, y } = await touchStart(page, client, 0.8);
-    await expect(carousel).toHaveAttribute('data-autoplay', 'paused');
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * 0.5, y }] });
-    await expect.poll(() => trackX(page)).toBeCloseTo(start - box.width * 0.3, 0);
-    await page.screenshot({ path: testInfo.outputPath('filmstrip-finger-drag.png') });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(page.getByRole('button', { name: 'Open Jenny' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width * 2, 0);
-    await swipe(page, client, 'right');
-    await expect(page.getByRole('button', { name: 'Open Drishyam: The Conclusion' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width, 0);
-    await swipe(page, client, 'right');
-    await expect(page.getByRole('button', { name: 'Open Other Mommy' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width * 6, 0);
-    await swipe(page, client, 'left');
-    await expect(page.getByRole('button', { name: 'Open Drishyam: The Conclusion' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width, 0);
+const fixture = '/tests/e2e/fixtures/home-now-compact.html?scroll';
+const active = (page: Page) => page.locator('.filmstrip-slide[aria-hidden="false"]');
+async function settled(page: Page, title?: string) {
+    if (title) await expect(active(page)).toHaveAttribute('aria-label', `Open ${title}`);
+    await expect.poll(async () => {
+        const card = await active(page).boundingBox();
+        const viewport = await page.locator('.filmstrip-carousel').boundingBox();
+        return card && viewport ? Math.abs(card.x - viewport.x) : Infinity;
+    }).toBeLessThan(1);
     await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
-    await expect(carousel).toHaveAttribute('data-autoplay', 'running');
-    // Touch-generated mouse/focus events must not pause autoplay permanently.
-    await expect(page.getByRole('button', { name: 'Open Jenny' })).toBeVisible({ timeout: 6000 });
-});
+}
 
-test('rapid consecutive swipes through loop boundaries keep the active film tappable', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const client = await page.context().newCDPSession(page);
-    // Do not wait for the 380ms snap animation: the next drag cancels it.
-    await swipe(page, client, 'right');
-    await swipe(page, client, 'right');
-    await expect(page.getByRole('button', { name: 'Open Missing artwork' })).toBeVisible();
-    await swipe(page, client, 'left');
-    await swipe(page, client, 'left');
-    await swipe(page, client, 'left');
-    await expect(page.getByRole('button', { name: 'Open Jenny' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Trending movies' })).toHaveAttribute('data-autoplay', 'running');
-    await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
-    const width = (await page.getByRole('region', { name: 'Trending movies' }).boundingBox())!.width;
-    await expect.poll(() => trackX(page)).toBeCloseTo(-width * 2, 0);
-    await tapFilm(page, client, 'Jenny');
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toBeVisible();
-});
-
-test('grabbing a previous-film wrap keeps the strip under the finger', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const client = await page.context().newCDPSession(page);
-    await swipe(page, client, 'right');
-    // Grab the first-to-last snap before it ends, as on repeated right swipes.
-    await page.evaluate(() => document.addEventListener('pointerdown', () => {
-        (window as any).__grabX = new DOMMatrix(getComputedStyle(document.querySelector('.filmstrip-track')!).transform).m41;
-    }, { capture: true, once: true }));
-    const { box, y } = await touchStart(page, client, 0.35);
-    const before = await page.evaluate(() => (window as any).__grabX as number);
-    const frozen = await trackX(page);
-    // Rebasing the duplicate is invisible: compare positions modulo one reel.
-    const reelWidth = box.width * 6;
-    const difference = ((frozen - before) % reelWidth + reelWidth) % reelWidth;
-    expect(Math.min(difference, reelWidth - difference)).toBeLessThan(1);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * 0.6, y }] });
-    await expect.poll(() => trackX(page)).toBeCloseTo(frozen + box.width * 0.25, 0);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(page.getByRole('button', { name: 'Open Missing artwork' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width * 5, 0);
-});
-
-test('right swipe during an incoming snap goes to the previous visibly displayed film', async ({ page }, testInfo) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const carousel = page.getByRole('region', { name: 'Trending movies' });
-    await expect(carousel).toBeVisible();
-    // Put the next-film animation at its first frame, as when autoplay starts
-    // just before the user grabs the first film. No wall-clock timing race.
-    await carousel.dispatchEvent('keydown', { key: 'ArrowRight' });
-    await page.locator('.filmstrip-track').evaluate(async element => {
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-        const transition = element.getAnimations().find(animation => (animation as CSSTransition).transitionProperty === 'transform');
-        if (!transition) throw new Error('Expected the native strip snap transition');
-        transition.pause();
-        transition.currentTime = 0;
-    });
-    const width = (await carousel.boundingBox())!.width;
-    await expect.poll(() => trackX(page)).toBeCloseTo(-width, 0);
-    const client = await page.context().newCDPSession(page);
-    await swipe(page, client, 'right');
-    await expect(page.getByRole('button', { name: 'Open Other Mommy' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-width * 6, 0);
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('previous-film-after-interrupted-snap.png') });
-});
-
-test('repeated right swipes reach every previous film and wrap without navigating away', async ({ page }) => {
+test('finger tracking has no React commits or geometry reads in continuous movement', async ({ page, browserName }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const client = await page.context().newCDPSession(page);
-    const previousFilms = ['Other Mommy', 'Missing artwork', 'New series', 'An extraordinarily long film title that spans many words', 'Jenny', 'Drishyam: The Conclusion'];
-    const width = (await page.getByRole('region', { name: 'Trending movies' }).boundingBox())!.width;
-    for (let index = 0; index < previousFilms.length; index++) {
-        // Start in the right half too: the whole film strip owns this gesture.
-        const { box, y } = await touchStart(page, client, 0.55);
-        for (const fraction of [0.65, 0.75, 0.85]) {
-            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * fraction, y }] });
-            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    await page.goto(fixture + '&stableArtwork');
+    const touch = await carouselTouch(page, browserName);
+    const box = (await page.locator('.filmstrip-carousel').boundingBox())!;
+    const x = box.x + box.width * 0.8, y = box.y + box.height / 2;
+    await touch.send('touchStart', x, y);
+    await animationFrames(page, 3);
+    await page.evaluate(() => {
+        const metrics = (window as any).__carouselMetrics;
+        metrics.commits = 0;
+        metrics.geometryReads = 0;
+        const measure = Element.prototype.getBoundingClientRect;
+        Element.prototype.getBoundingClientRect = function () { metrics.geometryReads++; return measure.call(this); };
+        for (const name of ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop']) {
+            const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)!;
+            Object.defineProperty(HTMLElement.prototype, name, { ...original, get() { metrics.geometryReads++; return original.get!.call(this); } });
         }
-        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await expect(page.getByRole('button', { name: `Open ${previousFilms[index]}` })).toBeVisible();
-        await expect.poll(() => trackX(page)).toBeCloseTo(-width * (6 - index), 0);
+    });
+    for (let step = 1; step <= 32; step++) {
+        await touch.send('touchMove', x - box.width * 0.3 * step / 32, y);
+        await animationFrames(page);
     }
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
+    await animationFrames(page, 4);
+    const metrics = await page.evaluate(() => ({ ...(window as any).__carouselMetrics }));
+    expect(metrics.commits).toBe(0);
+    expect(metrics.geometryReads).toBe(0);
+    const card = await active(page).boundingBox();
+    expect(card!.x).toBeCloseTo(box.x - box.width * 0.3, 0);
+    await info.attach('continuous-drag-metrics', { body: JSON.stringify({ ...metrics, moves: 32, browserName }), contentType: 'application/json' });
+    await touch.send('touchEnd', x - box.width * 0.3, y);
+    await settled(page);
 });
 
-test('a new swipe can start in the exposed strip edge while press feedback releases', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const carousel = page.getByRole('region', { name: 'Trending movies' });
-    const box = (await carousel.boundingBox())!;
-    // Hold the existing 0.97 press scale at the point a rapid new contact can
-    // arrive. The exposed pixels belong to the strip, not its moving button.
-    await page.getByRole('button', { name: 'Open Drishyam: The Conclusion' }).evaluate(button => { button.style.scale = '0.97'; });
-    const client = await page.context().newCDPSession(page);
-    const y = box.y + 1;
-    const x = box.x + box.width * 0.4;
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (const distance of [40, 80, 120]) {
-        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + distance, y }] });
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+test('seamless wrapping works both ways without duplicated cards or accidental navigation', async ({ page, browserName }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(fixture);
+    await expect(page.locator('.filmstrip-slide')).toHaveCount(6);
+    await swipeFilm(page, browserName, 'right');
+    await settled(page, 'Other Mommy');
+    await swipeFilm(page, browserName, 'left');
+    await settled(page, 'Drishyam: The Conclusion');
+    await swipeFilm(page, browserName, 'left');
+    await settled(page, 'Jenny');
+    await swipeFilm(page, browserName, 'right');
+    await settled(page, 'Drishyam: The Conclusion');
+    await expect(page.locator('.filmstrip-carousel')).toHaveAttribute('data-autoplay', 'paused');
+});
+
+test('slow partial drags return to the same card instead of advancing at a fixed pixel threshold', async ({ page, browserName }) => {
+    await page.goto(fixture);
+    const touch = await carouselTouch(page, browserName);
+    const box = (await page.locator('.filmstrip-carousel').boundingBox())!;
+    const x = box.x + box.width * 0.8, y = box.y + box.height / 2;
+    await touch.send('touchStart', x, y);
+    for (let step = 1; step <= 16; step++) {
+        await touch.send('touchMove', x - 60 * step / 16, y);
+        await animationFrames(page, 2);
     }
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(page.getByRole('button', { name: 'Open Other Mommy' })).toBeVisible();
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width * 6, 0);
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+    await animationFrames(page, 16);
+    await touch.send('touchEnd', x - 60, y);
+    await settled(page, 'Drishyam: The Conclusion');
+});
+
+test('reversing direction inside a gesture follows the finger and settles without double snapping', async ({ page, browserName }) => {
+    await page.goto(fixture);
+    const touch = await carouselTouch(page, browserName);
+    const box = (await page.locator('.filmstrip-carousel').boundingBox())!;
+    const x = box.x + box.width * 0.8, y = box.y + box.height / 2;
+    await touch.send('touchStart', x, y);
+    for (const delta of [20, 50, 90, 130, 90, 50, 20]) {
+        await touch.send('touchMove', x - delta, y);
+        await animationFrames(page, 3);
+    }
+    await animationFrames(page, 16);
+    await touch.send('touchEnd', x - 20, y);
+    await settled(page, 'Drishyam: The Conclusion');
+    await swipeFilm(page, browserName, 'right');
+    await settled(page, 'Other Mommy');
 });
 
 for (const standalone of [false, true]) {
-    test(`continuous fast alternating swipes never lose gesture ownership (${standalone ? 'PWA' : 'browser'})`, async ({ page }) => {
+    test(`rapid interrupted and alternating gestures stay tappable (${standalone ? 'standalone flag' : 'browser flag'})`, async ({ page, browserName }) => {
         await page.addInitScript(value => Object.defineProperty(navigator, 'standalone', { value, configurable: true }), standalone);
-        await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-        const carousel = page.getByRole('region', { name: 'Trending movies' });
-        const client = await page.context().newCDPSession(page);
-        // Use single-frame contacts, without waiting for any 380ms snap to finish.
-        // Check that every contact still owns motion, not just the final film.
-        for (let index = 0; index < 20; index++) {
-            const right = index % 2 === 0;
-            const { box, y } = await touchStart(page, client, right ? 0.3 : 0.7);
-            await expect(carousel).toHaveAttribute('data-autoplay', 'paused');
-            const frozen = await trackX(page);
-            const distance = box.width * (right ? 0.22 : -0.22);
-            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * (right ? 0.3 : 0.7) + distance, y }] });
-            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-            await expect.poll(() => trackX(page)).toBeCloseTo(frozen + distance, 0);
-            await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            await expect(carousel).toHaveAttribute('data-autoplay', 'running');
-        }
-        await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(1);
-        // Finish one ordinary swipe immediately after the stress sequence.
-        await swipe(page, client, 'left');
-        await expect(carousel).toHaveAttribute('data-autoplay', 'running');
-        await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+        await page.goto(fixture);
+        for (let index = 0; index < 16; index++) await swipeFilm(page, browserName, index % 2 ? 'right' : 'left', 3);
+        await settled(page);
+        await expect(page.locator('.filmstrip-carousel')).toHaveAttribute('data-autoplay', 'paused');
+        await active(page).click();
+        await expect(page.getByRole('heading', { name: 'Film detail' })).toBeVisible();
     });
 }
 
-test('artwork changing during a swipe does not strand the next gesture', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html');
-    const carousel = page.getByRole('region', { name: 'Trending movies' });
-    const film = page.getByRole('button', { name: 'Open Drishyam: The Conclusion' });
-    const poster = film.locator('.filmstrip-poster img');
-    const bounds = (await poster.boundingBox())!;
-    const strip = (await carousel.boundingBox())!;
-    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
-    const client = await page.context().newCDPSession(page);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    // Exercise the real artwork fallback: the implicitly captured image is
-    // replaced with its placeholder while the finger is still down.
-    await poster.dispatchEvent('error');
-    await poster.dispatchEvent('error');
-    await expect(poster).toHaveCount(0);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: strip.x + strip.width + 8, y }] });
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(carousel).toHaveAttribute('data-autoplay', 'running');
-    await swipe(page, client, 'left');
-    await expect(carousel).toHaveAttribute('data-autoplay', 'running');
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+test('artwork loading or failing during a drag cannot change dimensions or strand the next gesture', async ({ page, browserName }) => {
+    let resolve!: () => void;
+    const ready = new Promise<void>(done => { resolve = done; });
+    await page.route(url => url.pathname === '/delayed-carousel-poster.svg', async route => {
+        await ready;
+        await route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto(fixture + '&failArtwork&poster=/delayed-carousel-poster.svg', { waitUntil: 'domcontentloaded' });
+    const viewport = page.locator('.filmstrip-carousel');
+    const before = await viewport.boundingBox();
+    const touch = await carouselTouch(page, browserName);
+    const poster = (await page.locator('.filmstrip-slide').first().locator('.filmstrip-poster').boundingBox())!;
+    const x = poster.x + poster.width / 2, y = poster.y + poster.height / 2;
+    await touch.send('touchStart', x, y);
+    await touch.send('touchMove', x + before!.width * 0.3, y);
+    resolve();
+    await expect(page.locator('.filmstrip-slide').first().locator('.filmstrip-poster svg')).toBeAttached();
+    await touch.send('touchMove', x + before!.width * 0.6, y);
+    await touch.send('touchEnd', x + before!.width * 0.6, y);
+    await settled(page, 'Other Mommy');
+    expect(await viewport.boundingBox()).toEqual(before);
+    await swipeFilm(page, browserName, 'left');
+    await settled(page, 'Drishyam: The Conclusion');
 });
 
-test('short horizontal drags snap back; vertical drags scroll the page; taps still open films', async ({ page }) => {
+test('live review metadata preserves the selected film and scroll position', async ({ page, browserName }) => {
+    await page.goto(fixture);
+    await swipeFilm(page, browserName, 'left');
+    await settled(page, 'Jenny');
+    const position = await page.locator('.filmstrip-track').getAttribute('style');
+    await page.evaluate(() => (window as any).__refreshTrending());
+    await expect(page.locator('.filmstrip-slide').first()).toContainText('4 Filmee reviews');
+    await settled(page, 'Jenny');
+    expect(await page.locator('.filmstrip-track').getAttribute('style')).toBe(position);
+    await page.evaluate(() => (window as any).__setTrendingLoading(true));
+    await expect(page.getByRole('status', { name: 'Loading trending movies' })).toHaveCount(0);
+    await settled(page, 'Jenny');
+    await page.evaluate(() => (window as any).__setTrendingLoading(false));
+    await settled(page, 'Jenny');
+    expect(await page.locator('.filmstrip-track').getAttribute('style')).toBe(position);
+});
+
+test('autoplay advances idle cards and never overrides a user selection or resumes after a gesture', async ({ page, browserName }) => {
+    await page.clock.install();
+    await page.goto(fixture);
+    await expect(page.locator('.filmstrip-carousel')).toHaveAttribute('data-autoplay', 'running');
+    await page.clock.runFor(5000);
+    await settled(page, 'Jenny');
+    await swipeFilm(page, browserName, 'left');
+    await settled(page, 'An extraordinarily long film title that spans many words');
+    await page.clock.fastForward(20000);
+    await expect(page.locator('.filmstrip-carousel')).toHaveAttribute('data-autoplay', 'paused');
+    await settled(page, 'An extraordinarily long film title that spans many words');
+});
+
+test('reduced motion disables autoplay and keyboard paging has no animated intermediate position', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/tests/e2e/fixtures/home-now-compact.html?scroll');
-    const client = await page.context().newCDPSession(page);
-    const { box, y } = await touchStart(page, client, 0.8);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * 0.8 - 24, y }] });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(page.getByRole('button', { name: 'Open Drishyam: The Conclusion' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
-    await expect.poll(() => trackX(page)).toBeCloseTo(-box.width, 0);
-    const x = box.x + box.width * 0.5;
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: box.y + box.height - 8 }] });
-    for (const delta of [20, 40, 60, 80]) {
-        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: box.y + box.height - 8 - delta }] });
-    }
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(20);
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
-    // Stop the browser's touch momentum before returning to the strip.
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 10, y: 400 }] });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    await swipe(page, client, 'left');
-    await expect(page.getByRole('button', { name: 'Open Jenny' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Trending movies' })).toHaveAttribute('data-autoplay', 'paused');
-    const width = (await page.getByRole('region', { name: 'Trending movies' }).boundingBox())!.width;
-    await expect.poll(() => trackX(page)).toBeCloseTo(-width * 2, 0);
-    await tapFilm(page, client, 'Jenny');
-    await expect(page.getByRole('heading', { name: 'Film detail' })).toBeVisible();
+    await page.goto(fixture);
+    await active(page).focus();
+    await page.keyboard.press('ArrowRight');
+    await settled(page, 'Jenny');
+    await expect(page.locator('.filmstrip-carousel')).toHaveAttribute('data-autoplay', 'paused');
+    await expect(active(page)).toBeFocused();
 });
 
-test('actual Home carousel owns its gesture instead of triggering the app navigation swipe', async ({ page }) => {
+test('vertical touch over the strip scrolls the feed without changing the movie', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native touch scrolling uses Chromium CDP; physical iOS needs device access.');
+    await page.goto(fixture);
+    const touch = await carouselTouch(page, browserName);
+    const box = (await page.locator('.filmstrip-carousel').boundingBox())!;
+    const x = box.x + box.width * 0.5, y = box.y + box.height * 0.8;
+    await touch.send('touchStart', x, y);
+    for (const delta of [15, 30, 50, 80]) {
+        await touch.send('touchMove', x + 2, y - delta);
+        await animationFrames(page);
+    }
+    await touch.send('touchEnd', x + 2, y - 80);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+    await expect(active(page)).toHaveAttribute('aria-label', 'Open Drishyam: The Conclusion');
+    await expect(page.getByRole('heading', { name: 'Film detail' })).toHaveCount(0);
+});
+
+test('actual Home carousel owns its gesture instead of triggering the app navigation swipe', async ({ page, browserName }) => {
     const account = { id: 'carousel-member', username: 'filmfan', displayName: 'Film fan', isProfileSetup: true, lastHomeOpenedAt: new Date().toISOString(), profileImageUrl: '/filmee-mark.svg' };
     await page.addInitScript(() => localStorage.setItem('filmee:pwa-install-help-acknowledged:carousel-member', 'true'));
     await page.route('https://**/*', route => route.abort());
@@ -274,11 +205,10 @@ test('actual Home carousel owns its gesture instead of triggering the app naviga
         installPosterPressFeedback(document);
     });
     await expect(page.getByRole('button', { name: 'Open Home first film' })).toBeVisible();
-    const client = await page.context().newCDPSession(page);
-    await swipe(page, client, 'left');
+    await swipeFilm(page, browserName, 'left');
     await expect(page.getByRole('button', { name: 'Open Home second film' })).toBeVisible();
     await expect(page).toHaveURL(/\/home$/);
-    await swipe(page, client, 'right');
+    await swipeFilm(page, browserName, 'right');
     await expect(page.getByRole('button', { name: 'Open Home first film' })).toBeVisible();
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole('heading', { name: 'From your community' })).toBeVisible();

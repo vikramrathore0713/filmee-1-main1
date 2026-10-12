@@ -58,7 +58,7 @@ test('backdrops stay visible, prefer landscape artwork, and fall back to other a
     for (const theme of ['dark', 'light']) {
         await page.goto(`/tests/e2e/fixtures/home-now-compact.html?theme=${theme}`);
         const carousel = page.getByRole('region', { name: 'Trending movies' });
-        const background = carousel.locator('.filmstrip-backdrop');
+        const background = carousel.locator('.filmstrip-slide[aria-hidden="false"] .filmstrip-backdrop');
         const image = () => background.locator('img');
         await expect(background).toHaveCount(1);
         await expect(background).toHaveCSS('opacity', theme === 'light' ? '0.4' : '0.6');
