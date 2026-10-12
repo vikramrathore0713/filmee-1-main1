@@ -7,7 +7,7 @@ sits immediately below Movie details. TV, already released, undated and more
 distant releases do not request it.
 
 `GET /api/bookmyshow-interests?movie=<TMDB ID>` verifies the film using the existing
-server TMDB key, then discovers public BookMyShow listings from six regional
+server TMDB key, then discovers public BookMyShow listings from seven regional
 upcoming and bookable catalogues. Booking can open before release, so a film
 that moves into a bookable catalogue remains eligible. Counts are accepted only
 when the detail page's title,
@@ -81,14 +81,15 @@ only these controlled codes; upstream error messages and API-key URLs are never
 returned or logged. They do not appear in the movie page UI.
 
 Discovery version 7 persists each regional catalogue separately. The authenticated
-daily job warms those sources in batches before scanning movie metadata, so each
+daily job warms those sources serially before scanning movie metadata, so each
 rendered request fits its own serverless time limit. A failed source can retry in
 the authenticated job; public reads retain daily backoff. Successful current-day
 sources remain cached. Persistent reads observe saved background updates across
 server instances. Old clipped aggregate catalogues cannot become successful
 rendered discovery after migration. The job records source URLs, listing counts
-and controlled failures, and flags partial refreshes rather than claiming complete
-coverage. Cached movie failures can recover during the authenticated refresh.
+and controlled failures, and flags fetch/cache failures rather than claiming complete
+coverage. Date/credit disagreements are counted separately as withheld data;
+those counts are never rendered. Chandigarh discovery covers Punjabi listings. Cached movie failures can recover during the authenticated refresh.
 
 Checks:
 

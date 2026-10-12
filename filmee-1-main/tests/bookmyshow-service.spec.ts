@@ -24,7 +24,7 @@ describe('cached public interest lookup', () => {
         expect(result.status).toBe('available');
         expect(result.listings).toHaveLength(1);
         expect(result.listings[0].publishedCount).toBe('206K+');
-        expect(fetcher).toHaveBeenCalledTimes(14); // metadata + two lists in six cities + one unique event
+        expect(fetcher).toHaveBeenCalledTimes(16); // metadata + two lists in seven cities + one unique event
         const allUrls = fetcher.mock.calls.map(call => String(call[0]));
         expect(allUrls.every(url => /^https:\/\/(api.themoviedb.org|in.bookmyshow.com|api.firecrawl.dev)\//.test(url))).toBe(true);
     });
@@ -33,7 +33,7 @@ describe('cached public interest lookup', () => {
         const [first, second] = await Promise.all([service('1234139'), service('1234139')]);
         expect(first).toEqual(second);
         await service('1234139');
-        expect(fetcher).toHaveBeenCalledTimes(14);
+        expect(fetcher).toHaveBeenCalledTimes(16);
     });
     it('finds a future release after bookings move it into the bookable catalogue', async () => {
         const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => {
@@ -51,8 +51,8 @@ describe('cached public interest lookup', () => {
         const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('upcoming-movies-mumbai')?page(catalogue):page('Denied',403)));
         const service=createInterestService({fetcher,clock:()=>now});
         const listings=await service.catalogue();
-        expect(listings).toHaveLength(1);expect(listings.sources).toHaveLength(12);
-        expect(listings.sources.filter((source:any)=>source.reason)).toHaveLength(11);
+        expect(listings).toHaveLength(1);expect(listings.sources).toHaveLength(14);
+        expect(listings.sources.filter((source:any)=>source.reason)).toHaveLength(13);
         expect(listings.sources[0]).toMatchObject({count:1});
         expect(listings.sources[1]).toMatchObject({count:0,reason:'extractor_http_403'});
     });
@@ -67,7 +67,7 @@ describe('cached public interest lookup', () => {
         expect((await service('1234139')).status).toBe('available');
         expect(saved.get('bookmyshow_interest_cache/movie-1234139').lookupVersion).toBe(7);
         await service('1234139');
-        expect(fetcher).toHaveBeenCalledTimes(14);
+        expect(fetcher).toHaveBeenCalledTimes(16);
     });
     it('returns a safe configuration reason without requesting anything when the TMDB key is missing', async () => {
         vi.stubEnv('TMDB_KEY', ''); vi.stubEnv('TMDB_API_KEY', '');
@@ -102,12 +102,12 @@ describe('cached public interest lookup', () => {
         const first = await run.service('1234139');
         run.advance(12 * 3_600_000);
         expect(await run.service('1234139')).toEqual(first);
-        expect(run.fetcher).toHaveBeenCalledTimes(14);
+        expect(run.fetcher).toHaveBeenCalledTimes(16);
         run.advance(2 * 3_600_000);
         const refreshed = await run.service('1234139');
         expect(refreshed.status).toBe('available');
         expect(refreshed.listings[0].checkedAt).not.toBe(first.listings[0].checkedAt);
-        expect(run.fetcher).toHaveBeenCalledTimes(28);
+        expect(run.fetcher).toHaveBeenCalledTimes(32);
     });
     it('uses the existing server Admin cache across a cold start without fetching', async () => {
         const { service } = setup();

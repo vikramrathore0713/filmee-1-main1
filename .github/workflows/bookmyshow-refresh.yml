@@ -77,6 +77,7 @@ jobs:
           page=1
           total=1
           refreshed=0
+          withheld=0
           delayed=0
           declare -A seen
           renew_identity() {
@@ -101,17 +102,14 @@ jobs:
             echo "Regional source ${source_index} remains delayed; the scan reports its coverage." >&2
             return 1
           }
-          # Separate invocations give each rendered catalogue its own time limit.
-          # Limit provider concurrency instead of launching all twelve together.
-          for start in 0 3 6 9; do
-            warm_pids=()
-            for offset in 0 1 2; do
-              warm_source "$((start + offset))" &
-              warm_pids+=("$!")
-            done
-            for warm_pid in "${warm_pids[@]}"; do
-              if ! wait "$warm_pid"; then :; fi
-            done
+          renew_identity
+          inventory=$(curl --fail --silent --show-error --max-time 20 \
+            -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?inventory=1")
+          jq -e '.sources | type == "array" and length > 0 and length <= 20' <<< "$inventory" >/dev/null
+          # Serial warming avoids provider contention. Successful daily records
+          # are reused, so subsequent runs only retry failed/new regional sources.
+          for source_index in $(jq -r '.sources[].index' <<< "$inventory"); do
+            if ! warm_source "$source_index"; then :; fi
           done
           while (( page <= total )); do
             renew_identity
@@ -140,11 +138,13 @@ jobs:
               jq -c --arg movie "$id" '{movie:$movie,status,listings,reason}' <<< "$observation"
               if jq -e '.status == "available"' <<< "$observation" >/dev/null; then
                 refreshed=$((refreshed + 1))
+              elif jq -e '.reason as $reason | ["source_release_mismatch","source_release_not_eligible","source_credits_unverified","source_title_mismatch","source_listings_ambiguous","source_movie_not_listed"] | index($reason) != null' <<< "$observation" >/dev/null; then
+                withheld=$((withheld + 1))
               elif jq -e '.status != "ineligible"' <<< "$observation" >/dev/null; then
                 delayed=$((delayed + 1))
               fi
             done
             page=$((page + 1))
           done
-          echo "Daily BookMyShow refresh: ${refreshed} verified films, ${delayed} delayed films."
+          echo "Daily BookMyShow refresh: ${refreshed} verified films, ${withheld} unverified or out-of-window films withheld, ${delayed} fetch/cache/source failures."
           (( delayed == 0 ))

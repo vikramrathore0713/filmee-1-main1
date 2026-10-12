@@ -3,7 +3,7 @@ import { bookMyShowMovieUrl, interestCountLabel, upcomingInterestWindow } from '
 import { LookupError, stageError } from './errors.js';
 import {extractPublicPage} from './extraction.js';
 
-export const CITIES = ['mumbai', 'chennai', 'hyderabad', 'bengaluru', 'kochi', 'kolkata'];
+export const CITIES = ['mumbai', 'chennai', 'hyderabad', 'bengaluru', 'kochi', 'kolkata', 'chandigarh'];
 export const INTEREST_LANGUAGES = new Set(['hi','ta','te','kn','ml','en','pa']);
 // Booking may open before the release date, moving a film out of "upcoming".
 // Its detail page still decides whether it is an eligible future release.

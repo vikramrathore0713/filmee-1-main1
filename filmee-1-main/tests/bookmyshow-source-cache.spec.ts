@@ -26,9 +26,9 @@ describe('independent rendered source warming',()=>{
   const fetcher=vi.fn(renderedCatalogueFetch(async()=>denied?page('Denied',403):page(catalogue)));
   const service=createInterestService({db,fetcher,clock:()=>now});
   await expect(service.refreshSource(0)).rejects.toThrow('extractor_http_403');
-  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(12);
-  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(12);
-  denied=false;expect(await service.refreshSource(0)).toMatchObject({count:1});expect(fetcher).toHaveBeenCalledTimes(13);
+  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(14);
+  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(14);
+  denied=false;expect(await service.refreshSource(0)).toMatchObject({count:1});expect(fetcher).toHaveBeenCalledTimes(15);
   expect(await service.catalogue()).toHaveLength(1);
  });
  it('sees another server instance warm a source instead of retaining failed process memory',async()=>{
@@ -37,7 +37,7 @@ describe('independent rendered source warming',()=>{
   await expect(viewer.catalogue()).rejects.toThrow('extractor_http_403');
   const importer=createInterestService({db,fetcher:vi.fn(renderedCatalogueFetch(async()=>page(catalogue))),clock:()=>now});
   await importer.refreshSource(0);
-  expect(await viewer.catalogue()).toHaveLength(1);expect(denied).toHaveBeenCalledTimes(12);
+  expect(await viewer.catalogue()).toHaveLength(1);expect(denied).toHaveBeenCalledTimes(14);
  });
  it('does not revive an old clipped aggregate after all rendered sources fail',async()=>{
   const {db,saved}=store();saved.set('bookmyshow_interest_cache/catalogue',{lookupVersion:6,checkedAt:now.toISOString(),listings:[{title:'Jailer 2',sourceUrl,eventId:'ET00518674'}]});
@@ -57,7 +57,7 @@ describe('independent rendered source warming',()=>{
  });
  it('rejects out-of-range source indexes before requesting or writing anything',async()=>{
   const fetcher=vi.fn();const service=createInterestService({fetcher});
-  for(const index of [-1,12,1.5,NaN])await expect(service.refreshSource(index)).rejects.toThrow('source_index_invalid');
+  for(const index of [-1,14,1.5,NaN])await expect(service.refreshSource(index)).rejects.toThrow('source_index_invalid');
   expect(fetcher).not.toHaveBeenCalled();
  });
 });

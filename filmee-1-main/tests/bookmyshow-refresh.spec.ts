@@ -24,9 +24,9 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
         let now=new Date('2026-10-11T01:29:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
         const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : response(String(url).includes('/explore/') ? catalogue : html)));
-        const get=createInterestService({db,fetcher,clock:()=>now});await get('1234139');expect(fetcher).toHaveBeenCalledTimes(14);
-        now=new Date('2026-10-11T01:29:59Z');await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(14);
-        now=new Date('2026-10-11T01:30:00Z');const data=await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(28);expect(data.listings[0].checkedAt).toBe(now.toISOString());
+        const get=createInterestService({db,fetcher,clock:()=>now});await get('1234139');expect(fetcher).toHaveBeenCalledTimes(16);
+        now=new Date('2026-10-11T01:29:59Z');await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(16);
+        now=new Date('2026-10-11T01:30:00Z');const data=await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(32);expect(data.listings[0].checkedAt).toBe(now.toISOString());
     });
     it('backs source failures off until the next 7am rather than a rolling day',async()=>{
         let now=new Date('2026-10-11T01:29:00Z');const saved=new Map<string,any>();
@@ -34,8 +34,8 @@ describe('daily 07:00 Asia/Kolkata refresh',()=>{
         const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : new Response('',{status:403})));
         const get=createInterestService({db,fetcher,clock:()=>now});expect((await get('1234139')).reason).toBe('extractor_http_403');
         expect(saved.get('bookmyshow_interest_cache/movie-1234139').retryAfter).toBe(+new Date('2026-10-11T01:30:00Z'));
-        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(13);
-        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(26);
+        await get('1234139');expect(fetcher).toHaveBeenCalledTimes(15);
+        now=new Date('2026-10-11T01:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(30);
     });
     it('discovers unvisited eligible films while excluding released, undated and distant films',async()=>{
         const clock=()=>new Date('2026-10-11T01:30:00Z');const getInterests={catalogue:vi.fn(async()=>[{title:'Jailer 2',sourceUrl}])};

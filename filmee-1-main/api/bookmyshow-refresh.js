@@ -17,6 +17,7 @@ export default async function handler(req,res){
     const movie=query.movie===undefined?null:String(query.movie);
     if(source!==null && (movie!==null || !/^\d{1,2}$/.test(source) || Number(source)>=CATALOGUE_URLS.length))return res.status(400).json({error:'Invalid source'});
     if(movie!==null && !/^[1-9]\d{0,8}$/.test(movie))return res.status(400).json({error:'Invalid movie'});
+    if(query.inventory==='1' && source===null && movie===null)return res.status(200).json({sources:CATALOGUE_URLS.map(({url},index)=>({index,url}))});
     const page=String(query.page || '1');
     if(!/^[1-9]\d{0,2}$/.test(page) || Number(page)>500)return res.status(400).json({error:'Invalid page'});
     try{
