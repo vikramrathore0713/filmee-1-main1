@@ -4,15 +4,15 @@
     isolation: isolate;
     display: flex;
     width: 100%;
-    min-height: 46px;
+    min-height: 56px;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 6px 16px;
-    color: #fff;
+    padding: 8px 16px;
+    color: var(--foreground);
     border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
-    border-radius: 999px;
-    background: linear-gradient(120deg, rgba(42, 35, 52, 0.86), rgba(17, 16, 24, 0.9) 55%, rgba(35, 29, 45, 0.86));
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--background));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
     text-align: center;
     touch-action: manipulation;
@@ -26,7 +26,7 @@
   .movie-interest-button:disabled { cursor: wait; opacity: 0.72; }
   .movie-interest-button[data-interested='true'] {
     border-color: color-mix(in srgb, var(--primary) 42%, transparent);
-    background-color: rgba(167, 139, 218, 0.12);
+    background: color-mix(in srgb, var(--primary) 19%, var(--background));
   }
   .movie-interest-button::before {
     content: '';
@@ -66,9 +66,9 @@
   .movie-interest-copy { position: relative; min-width: 0; z-index: 1; }
   .movie-interest-title {
     display: grid;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 650;
-    line-height: 17px;
+    line-height: 20px;
     letter-spacing: -0.015em;
   }
   .movie-interest-label {
@@ -91,14 +91,34 @@
   .movie-interest-button[data-interest-activating='true'] .movie-interest-check { transition-delay: 260ms; }
   .movie-interest-subtitle {
     display: block;
-    margin-top: 1px;
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 9px;
+    margin-top: 3px;
+    color: var(--muted-foreground);
+    font-size: 11px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    line-height: 12px;
+    line-height: 15px;
     letter-spacing: 0.01em;
   }
+
+  .movie-bms-interest {
+    display: flex;
+    min-height: 44px;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    text-align: center;
+    outline: none;
+  }
+  .movie-bms-interest:hover { background: var(--muted); }
+  .movie-bms-interest:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  .movie-bms-interest-copy { color: var(--muted-foreground); font-size: 12px; line-height: 20px; }
+  .movie-bms-interest-copy strong { margin-right: 3px; color: var(--foreground); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .movie-bms-interest-note { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 10px; line-height: 14px; }
 
   .movie-interest-ticket {
     position: fixed;

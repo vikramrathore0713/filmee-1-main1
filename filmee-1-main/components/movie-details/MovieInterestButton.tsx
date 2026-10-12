@@ -54,9 +54,7 @@ export function MovieInterestButton({
                     </span>
                 </span>
                 <span className="movie-interest-subtitle" aria-live="polite">
-                    {safeCount > 0
-                        ? `${safeCount.toLocaleString()} Interested`
-                        : 'Join the anticipation'}
+                    {safeCount.toLocaleString()} interested on Filmee
                 </span>
             </span>
         </button>
