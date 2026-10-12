@@ -7,11 +7,11 @@ import { navigateBackOrHome } from '../utils/navigation';
 import { useBoxOffice } from '../hooks/useBoxOffice';
 import {AdvanceBookingReport,advanceGross} from '../components/AdvanceBookingReport';
 import {BoxOfficeHero} from '../components/BoxOfficeHero';
+import { boxOfficeTimestamp, collectionFetchedAt } from '../utils/boxOfficeFreshness';
 import '../src/styles/box-office.css';
 
 const dateLabel = (value: string | null | undefined, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
     value ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, options) : 'Date unavailable';
-const timestamp = (value: string | null | undefined, advance = false) => value ? new Date(value).toLocaleString(advance ? 'en-IN' : undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(advance ? { timeZone: 'Asia/Kolkata' } : {}) }) + (advance ? ' IST' : '') : null;
 const count = (value: number | null | undefined) => value == null ? null : new Intl.NumberFormat('en-IN').format(value);
 const bookingGross = advanceGross;
 
@@ -64,7 +64,7 @@ function CollectionSummary({ movie }: { movie: BoxOfficeMovie }) {
             { label: 'Overseas', value: crore(total(movie, 'overseas_gross')) },
         ]}
         scope={advance ? 'All languages · All dates on sale' : 'Cumulative · All languages · INR'}
-        observedAt={movie.source.sourceUpdatedAt} delayed={movie.stale}/>
+        observedAt={advance ? movie.source.sourceUpdatedAt : collectionFetchedAt(movie)} delayed={movie.stale}/>
 }
 
 function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
@@ -121,14 +121,18 @@ function AdvanceBookings({ movie }: { movie: BoxOfficeMovie }) {
 }
 
 function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detailed?: boolean }) {
-    const sourceUpdate = timestamp(movie.source.sourceUpdatedAt, showsAdvanceSummary(movie));
-    const filmeeUpdate = timestamp(movie.advanceHeadline?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || movie.lastCheckedAt, showsAdvanceSummary(movie));
-    if (!detailed) return <footer className="mt-4 space-y-1 px-1 text-[11px] leading-relaxed text-muted-foreground">{sourceUpdate && <p>Source updated {sourceUpdate}</p>}{filmeeUpdate && <p>Filmee refreshed {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}{movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}</footer>;
+    const advance = showsAdvanceSummary(movie);
+    const sourceUpdate = boxOfficeTimestamp(movie.source.sourceUpdatedAt);
+    const filmeeUpdate = boxOfficeTimestamp(advance ? movie.advanceHeadline?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch : collectionFetchedAt(movie));
+    const sourceLabel = advance ? 'Source updated' : 'Source timestamp';
+    const fetchedLabel = advance ? 'Filmee refreshed' : 'Filmee fetched';
+    if (!detailed) return <footer className="mt-4 space-y-1 px-1 text-[11px] leading-relaxed text-muted-foreground">{sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}{filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}{movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}</footer>;
     return <footer className="mt-3 px-1 text-[11px] leading-relaxed text-muted-foreground">
         {movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}
         <details className="bo-info"><summary>Data freshness<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
-            {sourceUpdate && <p>Source updated {sourceUpdate}</p>}
-            {filmeeUpdate && <p>Filmee refreshed {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}
+            {sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}
+            {filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}
+            {!advance && <p>Fetched shows when Filmee retrieved the worldwide total. It does not mean the source published new figures at that time.</p>}
             <p>Estimates may change as the source publishes updates. Cumulative collections and advance sales are separate figures.</p>
         </div></details>
     </footer>;
