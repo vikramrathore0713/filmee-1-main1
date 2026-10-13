@@ -6,6 +6,7 @@ import {applyImport,failureState} from './store.js';
 import {LANGUAGES} from './catalog-source.js';
 import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {compactReport,newestReport} from './advance-report.js';
+import {advanceFetchTime} from './advance-observation.js';
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
 export function mergeCatalog(previous,incoming,now){
@@ -44,9 +45,9 @@ export async function readMovie(db,id,language){
  return {...data,records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,advanceDayReports:storedReports?.advanceDayReports || detail?.advanceDayReports || seed?.advanceDayReports || []} : {}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
 }
 export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
-export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail){
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false}={}){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
- await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data()||snapshot.catalogs[language];if(old.lease?.expiresAt>Date.now()||old.nextAttemptAt>now)throw new Error('Import locked or backing off');tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});});
+ await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data()||snapshot.catalogs[language];if(old.lease?.expiresAt>Date.now()||old.nextAttemptAt>now && !retryFailedImport)throw new Error('Import locked or backing off');tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});});
  try{const previous=(await ref.get()).data();const known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));const incoming=await fetchCatalog(language,known);
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
@@ -57,7 +58,15 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));
  }).slice(0,3);
  const refreshed=await Promise.all(candidates.map(m=>refresh(db,m)));
- for(const source of refreshed)if(source){const m=incoming.movies.find(m=>m.source.id===source.id);if(m)m.source={...source,lastSuccessfulFetch:m.source.lastSuccessfulFetch};}
+ for(const detail of refreshed)if(detail){
+  const source=detail.source || detail;const m=incoming.movies.find(movie=>movie.source.id===source.id);if(!m)continue;
+  const current=m.source;const bookings=(detail.records || []).filter(row=>row.metric==='advance_booking_gross');
+  const freshBookings=bookings.length>0 && advanceFetchTime(detail)>=advanceFetchTime(m);
+  m.source={...source,lastSuccessfulFetch:current.lastSuccessfulFetch,...(current.advanceFetchedAt && !freshBookings ? {advanceFetchedAt:current.advanceFetchedAt,advanceUpdatedAt:current.advanceUpdatedAt} : {})};
+  // Newly discovered trackers must publish their verified rows with their
+  // clocks in this import. Keep the independent listing's collection totals.
+  if(freshBookings){m.records=[...m.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings];m.advanceUnavailable=false;}
+ }
 if(scheduled)incoming.lastScheduledImportAt=incoming.lastSuccessfulFetch;
  await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data();if(old?.lease?.token!==token)throw new Error('Lease lost');
