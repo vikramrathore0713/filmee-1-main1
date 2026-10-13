@@ -6,8 +6,9 @@ import {boxOfficePath} from '../../utils/boxOfficeIds.js';
 const id='sacnilk-advance-Jailer_2_2025';
 const list=(page:Page)=>page.locator('[data-route-path="/box-office"]');
 const card=(page:Page)=>list(page).getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-const detail=(page:Page)=>page.locator(`[data-route-path="${boxOfficePath(id)}"]`);
+const detail=(page:Page)=>page.locator(`[data-route-path="${boxOfficePath(id)}"]:not([hidden])`);
 function gate(){let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};}
+async function settled(page:Page){await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');}
 async function fixture(page:Page){
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.route('https://**/*',route=>route.abort());
@@ -38,6 +39,7 @@ test('a warm detail paints the same selected-language figures immediately and a 
  });
  await open(page);await expect(card(page).getByText('₹35.04 lakh',{exact:true})).toBeVisible();
  await card(page).click();
+ await settled(page);
  await expect(detail(page).getByRole('region',{name:'Advance booking summary'}).getByText('₹35.04 lakh',{exact:true})).toBeVisible();
  await expect(detail(page).getByText('Updating film figures and reports…')).toBeVisible();
  await expect(detail(page).getByRole('status',{name:'Loading box office'})).toHaveCount(0);
@@ -50,9 +52,13 @@ test('a warm detail paints the same selected-language figures immediately and a 
  for(const [language,amount] of [['Tamil','₹20 cr'],['Hindi','₹64.08 lakh']]){
   await list(page).getByRole('combobox',{name:'Box Office language'}).selectOption(language);
   await card(page).click();
+  await settled(page);
   await expect(detail(page).getByRole('region',{name:'Advance booking summary'}).getByText(amount,{exact:true})).toBeVisible();
-  await expect(detail(page).getByRole('region',{name:'Explore bookings'}).getByRole('combobox',{name:'Advance report language'})).toHaveValue(language.toLowerCase());
+  const controls=detail(page).getByRole('region',{name:'Explore bookings'}).getByRole('combobox',{name:'Advance report language'});
+  await expect(controls).toHaveCount(1);
+  await expect(controls).toHaveValue(language.toLowerCase());
   await detail(page).getByRole('button',{name:'Go back',exact:true}).click();
+  await settled(page);
  }
 });
 

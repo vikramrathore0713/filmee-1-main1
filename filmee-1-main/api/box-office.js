@@ -55,9 +55,9 @@ export default async function handler(req,res) {
    data=query.movie ? await readMovie(db,String(query.movie),language) : await readCatalog(db,language);
    // Active tracking uses the bounded five-minute source cache independently
    // of delayed scheduled jobs. Storage remains the fallback on source failure.
-   if(query.movie && data && activeAdvance(data))data=sourceObservation(markOverdue(data),await readSourceFallback(language,String(query.movie)));
+   if(query.movie && data && activeAdvance(data))data=sourceObservation(markOverdue(data),await readSourceFallback(language,String(query.movie),[data]));
    else if(!query.movie && data?.movies.some(activeAdvance)){
-    const live=await readSourceFallback(language);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
+    const live=await readSourceFallback(language,undefined,data.movies);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
     data={...data,movies:data.movies.map(movie=>activeAdvance(movie) ? sourceObservation(markOverdue(movie),updates.get(movie.source.id)) : movie)};
    }
   }catch(error){

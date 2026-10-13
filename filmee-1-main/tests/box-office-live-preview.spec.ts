@@ -3,6 +3,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {fetchUpcomingMovies,upcomingMovies} from '../server/box-office/upcoming-source.js';
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {createAdvanceDetailReader} from '../server/box-office/advance-detail-cache.js';
+import {createSourceFallback} from '../server/box-office/source-fallback.js';
 
 const seed=upcomingMovies[0];
 const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
@@ -15,13 +16,23 @@ const dayPage=(url:string)=>{
  return token ? read(`sacnilk-${token.toLowerCase()}-advance-captured.html`) : '';
 };
 describe('lightweight catalogue observations and independent detail breakdowns',()=>{
+ it('refreshes movies registered in healthy storage without first crawling the global discovery page',async()=>{
+  const known={...base(),source:{...seed.source,id:'registered-new-film'}};
+  const fetcher=vi.fn(async()=>({movies:[known]}));const reader=createSourceFallback(fetcher,()=>Date.parse(at));
+  const data=await reader('Hindi',undefined,[known]);
+  expect(data.movies.some(movie=>movie.source.id===known.source.id)).toBe(true);
+  expect(fetcher.mock.calls[0][1].some(movie=>movie.source.id===known.source.id)).toBe(true);
+  expect(fetcher.mock.calls[0][2]).toEqual({discoveryNeeded:false});
+ });
  it('refreshes list figures without fetching date reports that only the detail page needs',async()=>{
   const fetcher=vi.fn(async(url:string)=>new Response(url===seed.source.advanceBookingUrl ? tracker : url===overallReportUrl(seed.source.advanceBookingUrl) ? overall : ''));
-  const data=await fetchUpcomingMovies('Hindi',[seed],fetcher,{includeDayReports:false});
+  const data=await fetchUpcomingMovies('Hindi',[seed],fetcher,{includeDayReports:false,discover:false,matchArtwork:false});
   expect(data.movies[0].advanceReport.formats.length).toBeGreaterThan(0);
   expect(data.movies[0].advanceReport.dates.length).toBeGreaterThan(0);
   expect(data.movies[0].advanceDayReports).toBeUndefined();
   expect(fetcher.mock.calls.some(([url])=>url.includes('_Day_Advance_Booking_Report'))).toBe(false);
+  expect(fetcher.mock.calls.some(([url])=>url.endsWith('advance-booking-live'))).toBe(false);
+  expect(fetcher).toHaveBeenCalledTimes(2);
  });
  it('shares one bounded breakdown fetch between concurrent detail reads and keeps the overview intact',async()=>{
   const fetcher=vi.fn(async(url:string)=>new Response(dayPage(url)));

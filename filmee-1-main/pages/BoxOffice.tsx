@@ -191,11 +191,11 @@ export default function BoxOffice() {
         {movies && !sourceId && <><div className="bo-catalog-list">{filtered?.slice(0, limit).map(item => <CatalogueCard key={item.source.id} movie={item} language={language}/>)}</div>{filtered && filtered.length > limit && <button className="bo-catalog-more" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">No matching films.</p>}{movies[0] && <Freshness movie={movies[0]} />}</>}
         {movie && <>
             {showsAdvanceSummary(movie) && movie.advanceReport?.dates ? <>
-                <AdvanceBookingReport key={movie.source.id} movie={movie} initialLanguage={language}/>
-                <DailyCollections key={movie.source.id} movie={movie}/>
+                <AdvanceBookingReport key={`advance:${movie.source.id}`} movie={movie} initialLanguage={language}/>
+                <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
             </> : <>
                 <CollectionSummary movie={movie} language={language}/>
-                <DailyCollections key={movie.source.id} movie={movie}/>
+                <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
                 <AdvanceBookings movie={movie}/>
             </>}
             {movie.detailUnavailable && <p className="mt-4 text-sm text-muted-foreground">Day-wise figures are unavailable.</p>}
