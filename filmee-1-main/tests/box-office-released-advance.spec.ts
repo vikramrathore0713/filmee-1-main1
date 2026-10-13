@@ -108,4 +108,24 @@ describe('released-film advance bookings retain their independent refresh path',
   expect(written.records.find((row:any)=>row.collectionDate==='2026-10-13')).toMatchObject({amount:5.1388105,tickets:287658});
   const detail=await readMovie(db,source.id,'Hindi');expect(detail.records.find((row:any)=>row.collectionDate==='2026-10-13').amount).toBe(5.1388105);
  });
+ it('publishes newly discovered tracker rows in the same import and preserves fresher collection headlines',async()=>{
+  const {db,data}=memoryDb();
+  const listed={source:{...source,advanceBookingUrl:undefined,advanceFetchedAt:undefined},records:[{id:'worldwide',metric:'worldwide_gross',amount:501.8}]};
+  delete listed.source.advanceBookingUrl;delete listed.source.advanceFetchedAt;
+  const catalog={language:'Hindi',movies:[listed],lastSuccessfulFetch:now};
+  const detail={source:{...source,advanceFetchedAt:now},records:[{id:'worldwide',metric:'worldwide_gross',amount:490},...rows()]};
+  const result=await ingestCatalog(db,'Hindi',false,async()=>catalog,async()=>detail);
+  const written=data.get('box_office_catalog/hindi-2026').movies[0];
+  expect(written.records.find((row:any)=>row.collectionDate==='2026-10-13')).toMatchObject({amount:5.1388105,tickets:287658,importedAt:now});
+  expect(written.records.find((row:any)=>row.id==='worldwide').amount).toBe(501.8);
+  expect(bookingRefreshStatus(result.movies,Date.parse(now))).toEqual({refreshed:1,delayed:0});
+ });
+ it('does not let an older detail booking observation replace fresh catalogue rows',async()=>{
+  const {db,data}=memoryDb();const fresh={source:{...source,advanceFetchedAt:now},records:rows(),advanceUnavailable:false};
+  const catalog={language:'Hindi',movies:[fresh],lastSuccessfulFetch:now};
+  await ingestCatalog(db,'Hindi',false,async()=>catalog,async()=>stored());
+  const written=data.get('box_office_catalog/hindi-2026').movies[0];
+  expect(written.source.advanceFetchedAt).toBe(now);
+  expect(written.records.find((row:any)=>row.collectionDate==='2026-10-13').amount).toBe(5.1388105);
+ });
 });

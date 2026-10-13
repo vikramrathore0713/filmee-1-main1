@@ -63,7 +63,7 @@ jobs:
               refreshed=0
               for attempt in 1 2 3; do
                 if result=$(curl --fail-with-body --silent --show-error --max-time 65 \
-                  -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}"); then
+                  -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}&attempt=${attempt}"); then
                   echo "$result"
                   # Retry partial tracker failures without requiring a separate
                   # detailed article. Persistent booking failures remain errors.
