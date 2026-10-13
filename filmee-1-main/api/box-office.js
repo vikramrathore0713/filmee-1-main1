@@ -3,29 +3,19 @@ import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
 import { database } from '../server/box-office/store.js';
 import { verifyGitHubToken } from '../server/box-office/github-auth.js';
-import {compactReport,newestReport} from '../server/box-office/advance-report.js';
+import {compactReport} from '../server/box-office/advance-report.js';
 import {readSourceFallback} from '../server/box-office/source-fallback.js';
+import {advanceFetchTime,sourceObservation} from '../server/box-office/advance-observation.js';
 export const config={maxDuration:60};
 let readRetryAt=0;
 const ADVANCE_REFRESH_AGE=60*60_000;
-function activeAdvance(movie){return !!movie?.source.advanceBookingUrl && (movie.source.advanceOnly || movie.source.releaseDate>new Date().toISOString().slice(0,10));}
+function activeAdvance(movie){return !!movie?.source.advanceBookingUrl && movie.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10);}
 function overdueAdvance(movie){
  if(!activeAdvance(movie))return false;
- const checked=Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch || '');
+ const checked=advanceFetchTime(movie) || Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || '');
  return !Number.isFinite(checked) || Date.now()-checked>=ADVANCE_REFRESH_AGE;
 }
 function markOverdue(movie){return overdueAdvance(movie) ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;}
-function sourceObservation(stored,live){
- if(!live)return stored;
- const headline=newestReport(live.advanceHeadline,stored.advanceHeadline);
- const freshHeadline=!!live.advanceHeadline && headline===live.advanceHeadline;
- const freshReport=!live.stale && !!live.advanceReport && newestReport(live.advanceReport,stored.advanceReport)===live.advanceReport;
- if(!freshHeadline && !freshReport)return stored;
- return {...stored,...(headline?{advanceHeadline:headline}:{}),...(freshReport?{advanceReport:live.advanceReport,advanceDayReports:live.advanceDayReports}:{}),
-  records:freshReport?[...stored.records.filter(record=>record.metric!=='advance_booking_gross'),...live.records.filter(record=>record.metric==='advance_booking_gross')]:stored.records,
-  source:{...stored.source,lastSuccessfulFetch:live.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:live.source.lastDetailSuccessfulFetch,sourceUpdatedAt:live.source.sourceUpdatedAt},
-  lastCheckedAt:live.lastCheckedAt,storage:'live-source',stale:!!live.stale,advanceReportUnavailable:freshReport?false:!!stored.advanceReportUnavailable || !!live.advanceReportUnavailable,advanceDayReportsUnavailable:freshReport?!!live.advanceDayReportsUnavailable:!!stored.advanceDayReportsUnavailable || !!live.advanceDayReportsUnavailable};
-}
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');

@@ -5,6 +5,20 @@ function embeddedJson(html,name) {
  return match ? JSON.parse(match[1]) : null;
 }
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
+function releasedTrackerTimestamp(html) {
+ const days=embeddedJson(html,'DAYS');
+ // Do not turn a rejected pre-release headline into a verified observation.
+ if(!Array.isArray(days) || !days.length || days.some(day=>day.headKind!=='day'))return null;
+ const $=load(html);const dateText=clean($('#metaDate').text());
+ const dateMatch=dateText.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2} [A-Z][a-z]{2} \d{4})$/);
+ const clock=clean($('#metaUpdated').text()).match(/^(\d{1,2}):(\d{2}) (AM|PM) IST$/);
+ if(!dateMatch || !clock || +clock[1]<1 || +clock[1]>12 || +clock[2]>59)return null;
+ const date=releaseDate(dateMatch[1]);
+ const formatted=new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}).replace(',','');
+ if(formatted!==dateText)return null;
+ const hour=(+clock[1]%12)+(clock[3]==='PM'?12:0);
+ return new Date(Date.parse(`${date}T00:00:00Z`)+(hour*60 + +clock[2]-330)*60_000).toISOString();
+}
 function trackerTimestamp(html) {
  const days=embeddedJson(html,'DAYS');if(!Array.isArray(days))return null;
  const live=days.filter(day=>day?.isLive===true && day.headKind==='overall');
@@ -45,13 +59,15 @@ export function advanceMetadata(html) {
  const availableLanguages=[...new Set(languages.split(/[·,|]/).map(clean).filter(Boolean))];
  if(!name || !availableLanguages.length) throw new Error('Advance source identity missing');
  let sourceUpdatedAt=$('meta[property="article:modified_time"]').attr('content') || null;
- try{sourceUpdatedAt=trackerTimestamp(html)?.dataAsOf || sourceUpdatedAt;}catch{sourceUpdatedAt=null;}
+ try{sourceUpdatedAt=trackerTimestamp(html)?.dataAsOf || sourceUpdatedAt;}catch{sourceUpdatedAt=releasedTrackerTimestamp(html);}
  if(sourceUpdatedAt && !Number.isFinite(Date.parse(sourceUpdatedAt)))sourceUpdatedAt=null;
  return {name,releaseDate:releaseDate(release),availableLanguages,language:availableLanguages.length>1 ? 'all' : availableLanguages[0].toLowerCase(),sourceUpdatedAt};
 }
 
 /** A tracker headline is a separate observation from its linked detailed articles. */
 export function parseAdvanceHeadline(html,sourceUrl,importedAt,source) {
+ const days=embeddedJson(html,'DAYS');
+ if(Array.isArray(days) && days.length && days.every(day=>day.headKind==='day'))return null;
  const observation=trackerTimestamp(html);if(!observation)return null;
  const film=advanceMetadata(html);const {day,dataAsOf}=observation;
  if(film.name!==source.verifiedTitle || film.releaseDate!==source.releaseDate || film.releaseDate.slice(0,4)!==String(source.releaseYear))throw new Error('Advance tracker headline identity changed');

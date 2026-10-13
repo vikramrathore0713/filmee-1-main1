@@ -1,5 +1,5 @@
 import {readCatalog,readMovie} from './catalog-store.js';
-import {fetchUpcomingMovies} from './upcoming-source.js';
+import {fetchUpcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {newestReport,reportRecords} from './advance-report.js';
 import {createAdvanceDetailReader} from './advance-detail-cache.js';
 
@@ -16,7 +16,10 @@ export function createSourceFallback(fetchUpcoming=(language,known,_context={})=
    const seed=await readCatalog(null,language);
    const base=previous?.catalog || seed;
    const registered=new Map(base.movies.map(movie=>[movie.source.id,movie]));
-   for(const movie of known)if(!registered.has(movie.source.id))registered.set(movie.source.id,movie);
+   for(const item of known){
+    const movie=registerAdvanceMovie(item);const old=registered.get(movie.source.id);
+    registered.set(movie.source.id,{...old,...movie,source:{...old?.source,...movie.source},advanceReport:newestReport(old?.advanceReport,movie.advanceReport) || undefined,advanceHeadline:newestReport(old?.advanceHeadline,movie.advanceHeadline) || undefined});
+   }
    const baseline=[...registered.values()];
    const result=await fetchUpcoming(language,baseline,{discoveryNeeded:known.length===0});
    const updates=new Map(result.movies.map(movie=>[movie.source.id,movie]));
@@ -41,7 +44,7 @@ export function createSourceFallback(fetchUpcoming=(language,known,_context={})=
      if(before && day.missingSections?.some(key=>before[key]?.length)){dayDelayed=true;continue;}
      days.set(day.sourceUrl,newestReport(day,before));
     }
-    return {...old,...incoming,...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,source:{...incoming.source,lastSuccessfulFetch:headlineNewer ? advanceHeadline.importedAt : advanceReport.importedAt,lastDetailSuccessfulFetch:advanceReport.importedAt,sourceUpdatedAt:headlineNewer ? advanceHeadline.dataAsOf : advanceReport.updatedAt}} : {}),
+    return {...old,...incoming,...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,source:{...incoming.source,lastSuccessfulFetch:headlineNewer ? advanceHeadline.importedAt : advanceReport.importedAt,lastDetailSuccessfulFetch:advanceReport.importedAt,sourceUpdatedAt:headlineNewer ? advanceHeadline.dataAsOf : incoming.source.advanceUpdatedAt || advanceReport.updatedAt}} : {}),
      records:retainedHeadline ? [...incoming.records.filter(record=>record.metric!=='advance_booking_gross'),...old.records.filter(record=>record.metric==='advance_booking_gross')] : !headlineNewer && advanceReport?.dates && advanceReport!==incoming.advanceReport ? [...incoming.records.filter(record=>record.metric!=='advance_booking_gross'),...reportRecords(advanceReport,incoming.source)] : incoming.records,
      advanceDayReports:[...days.values()].sort((a,b)=>String(a.showDate).localeCompare(String(b.showDate))).slice(0,20),
      storage:'live-source',lastCheckedAt:incoming.lastCheckedAt,
@@ -51,7 +54,8 @@ export function createSourceFallback(fetchUpcoming=(language,known,_context={})=
    });
    for(const movie of updates.values())movies.push({...movie,storage:'live-source',stale:!!movie.advanceUnavailable || !!movie.advanceReportUnavailable});
    const data={...seed,movies,storage:'verified-snapshot'};
-   const delayed=movies.some(movie=>movie.source.advanceBookingUrl && movie.stale);
+   const checkedIds=new Set(result.movies.map(movie=>movie.source.id));
+   const delayed=movies.some(movie=>checkedIds.has(movie.source.id) && movie.source.advanceBookingUrl && movie.stale);
    entries.set(language,{catalog:data,until:clock()+(delayed ? RETRY : TTL)});
    return data;
   })();

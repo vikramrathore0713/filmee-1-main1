@@ -143,12 +143,12 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
   const old={...film()};delete old.advanceReport;old.records[0].amount=8;
   const upgraded=withUpcomingSeed(catalog([old]),'Hindi');expect(upgraded.movies[0].records[0].amount).toBe(8);expect(upgraded.movies[0].advanceReport.formats).toHaveLength(5);
  });
- it('rotates the bounded tracker batch so a catalogue over 12 upcoming films is not permanently truncated',async()=>{
+ it('rotates bounded discovery without skipping registered trackers',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));
-  const known=Array.from({length:14},(_,index)=>({...film(),source:{...source,id:`future-${index}`,verifiedTitle:`Future ${index}`,advanceBookingUrl:`https://www.sacnilk.com/livetracker/Future_${index}_2026_Advance-Booking-Live`}}));
-  const requested=new Set<string>();const fetcher=async(request:string)=>{if(request.includes('/livetracker/'))requested.add(request);return new Response('');};
-  await fetchUpcomingMovies('Hindi',known,fetcher);expect(requested.size).toBe(12);
-  vi.setSystemTime(new Date(Date.parse(now)+3600000));await fetchUpcomingMovies('Hindi',known,fetcher);expect(requested.size).toBe(15);
+  const listing=Array.from({length:14},(_,index)=>`<li><a href="https://www.sacnilk.com/livetracker/Future_${index}_2026_Advance-Booking-Live">Future</a>Releases in 3 days</li>`).join('');
+  const requested=new Set<string>();const fetcher=async(request:string)=>{if(request.includes('/livetracker/Future_'))requested.add(request);return new Response(request.endsWith('advance-booking-live')?listing:'');};
+  await fetchUpcomingMovies('Hindi',[],fetcher);expect(requested.size).toBe(12);
+  vi.setSystemTime(new Date(Date.parse(now)+3600000));await fetchUpcomingMovies('Hindi',[],fetcher);expect(requested.size).toBe(14);
  });
  it('continues a released film identity without losing its detailed booking reports',()=>{
   const booking=film();const listed={...booking,source:{...source,id:'sacnilk-999',sourceMovieId:'999',advanceOnly:false},records:[]};const result=combineTrackedCatalog(catalog([listed]),{movies:[booking],discoveryFailed:false},[booking]);expect(result.movies[0].advanceReport.cities).toHaveLength(27);expect(result.movies[0].source.id).toBe(source.id);

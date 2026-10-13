@@ -1,0 +1,29 @@
+import {newestReport} from './advance-report.js';
+
+export function advanceFetchTime(movie) {
+ return Math.max(0,Date.parse(movie?.source.advanceFetchedAt || '') || 0,
+  ...(movie?.records || []).filter(row=>row.metric==='advance_booking_gross').map(row=>Date.parse(row.importedAt) || 0));
+}
+
+/** Booking rows and article breakdowns have independent source clocks. */
+export function sourceObservation(stored,live) {
+ if(!live)return stored;
+ if(stored.source.id!==live.source.id || stored.source.releaseDate!==live.source.releaseDate || stored.source.advanceBookingUrl!==live.source.advanceBookingUrl)return stored;
+ const headline=newestReport(live.advanceHeadline,stored.advanceHeadline);
+ const freshHeadline=!!live.advanceHeadline && headline===live.advanceHeadline;
+ const freshReport=!live.stale && !!live.advanceReport && newestReport(live.advanceReport,stored.advanceReport)===live.advanceReport;
+ const bookings=live.records.filter(row=>row.metric==='advance_booking_gross');
+ const freshRows=!live.advanceUnavailable && bookings.length>0 && advanceFetchTime(live)>advanceFetchTime(stored);
+ if(!freshHeadline && !freshReport && !freshRows)return stored;
+ const records=freshRows ? [...stored.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings]
+  : freshReport && !live.advanceUnavailable && advanceFetchTime(live)>=advanceFetchTime(stored) ? [...stored.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings] : stored.records;
+ const completeDays=freshReport && !live.advanceDayReportsUnavailable;
+ return {...stored,...(headline?{advanceHeadline:headline}:{}),...(freshReport?{advanceReport:live.advanceReport}:{}),
+  ...(completeDays?{advanceDayReports:live.advanceDayReports}:{}),records,
+  source:{...stored.source,...(freshRows?{advanceBookingUrl:live.source.advanceBookingUrl,advanceFetchedAt:live.source.advanceFetchedAt,advanceUpdatedAt:live.source.advanceUpdatedAt}:{}),
+   lastSuccessfulFetch:live.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:live.source.lastDetailSuccessfulFetch,sourceUpdatedAt:live.source.sourceUpdatedAt},
+  lastCheckedAt:live.lastCheckedAt,storage:'live-source',stale:!!live.stale,
+  advanceUnavailable:!freshRows && !!live.advanceUnavailable,
+  advanceReportUnavailable:freshReport?false:!!stored.advanceReportUnavailable || !!live.advanceReportUnavailable,
+  advanceDayReportsUnavailable:completeDays?false:!!stored.advanceDayReportsUnavailable || !!live.advanceDayReportsUnavailable};
+}
