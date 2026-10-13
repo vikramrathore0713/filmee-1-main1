@@ -61,8 +61,10 @@ describe('authorized Sacnilk pilot ingestion',()=>{
   const f=vi.fn(async()=>new Response('',{status:503}));await expect(fetchPilot(f)).rejects.toThrow('503');expect(f).toHaveBeenCalledTimes(2);
  });
  it('rejects unauthenticated writes and reads the verified backend snapshot',async()=>{
+  const fetch=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response('',{status:503}));
   const response=()=>{const r:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};r.status.mockReturnValue(r);return r;};const r=response();await handler({method:'POST',headers:{}},r);expect(r.status).toHaveBeenCalledWith(401);
   const get=response();await handler({method:'GET',query:{movie:'sacnilk-drishyam-conclusion-2026'}},get);expect(get.json.mock.calls[0][0].movies[0].source.tmdbId).toBe(1269325);expect(get.json.mock.calls[0][0].movies[0].history).toBeUndefined();
+  fetch.mockRestore();
  });
 });
 

@@ -2,6 +2,8 @@ import {load} from 'cheerio';
 import snapshot from './catalog-snapshot.json' with {type:'json'};
 import {fetchPage,parseSourceMovie} from './sacnilk.js';
 import {parseAdvance} from './advance.js';
+import {advanceMetadata} from './advance.js';
+import {advanceUrl} from './upcoming-source.js';
 import {matchMovie} from './match.js';
 import {applyImport,failureState} from './store.js';
 export async function refreshDetail(db,movie){
@@ -13,7 +15,7 @@ export async function refreshDetail(db,movie){
  if(movie.source.tmdbId)Object.assign(incoming.source,{tmdbId:movie.source.tmdbId,filmeeMovieId:movie.source.filmeeMovieId,posterPath:movie.source.posterPath});
  else Object.assign(incoming.source,await matchMovie(incoming.source,deadline));
  const $=load(html);const link=$('a[href]').toArray().map(el=>$(el).attr('href')).find(h=>/^\/livetracker\/[^/]+_Advance-Booking-Live$/.test(h));
- if(link&&!deadline.aborted){try{const url=new URL(link,movie.source.canonicalUrl).href;incoming.records.push(...parseAdvance(await fetchPage(url,fetch,deadline),url,new Date().toISOString(),incoming.source));}catch{/* Preserve previously imported bookings on an independent source failure. */}}
+ if(link&&!deadline.aborted){try{const url=advanceUrl(link);if(!url)throw new Error('Untrusted tracker');const tracker=await fetchPage(url,fetch,deadline);const at=new Date().toISOString();incoming.records.push(...parseAdvance(tracker,url,at,incoming.source));Object.assign(incoming.source,{advanceBookingUrl:url,advanceOnly:false,advanceFetchedAt:at,advanceUpdatedAt:advanceMetadata(tracker).sourceUpdatedAt});}catch{/* Preserve previously imported bookings on an independent source failure. */}}
  await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;if(incoming.source.tmdbId && incoming.source.tmdbId!==movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${incoming.source.tmdbId}`),{sourceId:incoming.source.id});const next={...applyImport(current,incoming,new Date().toISOString()),detailUnavailable:false,source:{...incoming.source,lastDetailAttemptAt:new Date().toISOString()}};if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Detail exceeds safe document budget');tx.set(ref,next);});
  return {...incoming.source,lastDetailAttemptAt:new Date().toISOString()};
  }catch(e){await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;tx.set(ref,failureState(current,new Date().toISOString(),String(e.message).slice(0,200)));});return {...movie.source,lastDetailAttemptAt:new Date().toISOString()};}

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import snapshot from './catalog-snapshot.json' with {type:'json'};
 import {applyImport,failureState} from './store.js';
 import {LANGUAGES} from './catalog-source.js';
-import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies} from './upcoming-source.js';
+import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {compactReport,newestReport} from './advance-report.js';
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
@@ -22,11 +22,12 @@ export function mergeCatalog(previous,incoming,now){
 }
 export async function readCatalog(db,language){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
- const seed=snapshot.catalogs[language];if(!db)return {...withUpcomingSeed(seed,language),storage:'verified-snapshot'};
+ const registered=catalog=>({...catalog,movies:catalog.movies.map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]))});
+ const seed=snapshot.catalogs[language];if(!db)return {...registered(withUpcomingSeed(seed,language)),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
- return {...withUpcomingSeed(stored,language),storage:'firestore'};
+ return {...registered(withUpcomingSeed(stored,language)),storage:'firestore'};
 }
 export async function readMovie(db,id,language){
  const seed=snapshot.details[id] || upcomingMovies.find(movie=>movie.source.id===id);const catalog=await readCatalog(db,language);const summary=catalog.movies?.find(m=>m.source.id===id) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
@@ -37,7 +38,7 @@ export async function readMovie(db,id,language){
  if(db && detail?.source && seed?.source && upgradedSource(detail.source,seed.source)!==detail.source){const ref=db.doc(`box_office_movies/${id}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
  const data=detail||summary||seed;const records=new Map((data.records||[]).map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
  const transitioned=data.source.advanceOnly && summary?.source.advanceOnly===false && data.source.id===summary.source.id && data.source.advanceBookingUrl===summary.source.advanceBookingUrl;
- const displaySource=transitioned ? {...data.source,...summary.source} : upgradedSource(data.source,summary?.source);
+ const displaySource={...(transitioned ? {...data.source,...summary.source} : upgradedSource(data.source,summary?.source)),...(summary?.source.advanceBookingUrl ? {advanceBookingUrl:summary.source.advanceBookingUrl,advanceOnly:summary.source.advanceOnly,advanceFetchedAt:summary.source.advanceFetchedAt || data.source.advanceFetchedAt,advanceUpdatedAt:summary.source.advanceUpdatedAt || data.source.advanceUpdatedAt} : {})};
  const advanceReport=newestReport(storedReports?.advanceReport,detail?.advanceReport,summary?.advanceReport?.dates ? summary.advanceReport : null,seed?.advanceReport);
  const advanceHeadline=newestReport(storedReports?.advanceHeadline,detail?.advanceHeadline,summary?.advanceHeadline,seed?.advanceHeadline);
  return {...data,records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,advanceDayReports:storedReports?.advanceDayReports || detail?.advanceDayReports || seed?.advanceDayReports || []} : {}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
@@ -46,7 +47,7 @@ export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))retu
 export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data()||snapshot.catalogs[language];if(old.lease?.expiresAt>Date.now()||old.nextAttemptAt>now)throw new Error('Import locked or backing off');tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});});
- try{const previous=(await ref.get()).data();const incoming=await fetchCatalog(language,previous?.movies || []);
+ try{const previous=(await ref.get()).data();const known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));const incoming=await fetchCatalog(language,known);
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());

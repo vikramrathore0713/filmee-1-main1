@@ -96,3 +96,11 @@ jobs:
               echo '::warning::Stored public read unavailable; verified source fallback is serving this advance report.'
             fi
           done
+      - name: Check released-film bookings against Sacnilk
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Drishyam 3 show-date gross, tickets and shows
+        if: always() && github.ref == 'refs/heads/main'
+        run: node filmee-1-main/scripts/check-released-advance-parity.mjs https://filmee-1-main1.vercel.app/api/box-office

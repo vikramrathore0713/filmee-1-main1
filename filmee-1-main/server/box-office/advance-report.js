@@ -10,11 +10,14 @@ const sectionText=($,node)=>{
  return parts.join(' ');
 };
 const label=value=>clean(value).replace(/^[^\p{L}\p{N}]+/u,'');
+const ordinals=['First','Second','Third','Fourth','Fifth','Sixth','Seventh','Eighth','Ninth','Tenth','Eleventh','Twelfth','Thirteenth','Fourteenth','Fifteenth','Sixteenth','Seventeenth','Eighteenth','Nineteenth','Twentieth'];
+const periodPattern=`(?:Overall|(?:${ordinals.join('|')}) Day|Day \\d+)`;
+const titleSuffix=new RegExp(`\\s+${periodPattern} Advance Booking Report$`,'i');
 export function reportUrl(value,liveUrl) {
  try {
   const url=new URL(value,'https://www.sacnilk.com');
   const slug=new URL(liveUrl).pathname.split('/').pop()?.replace(/_Advance-Booking-Live$/,'');
-  return url.origin==='https://www.sacnilk.com' && !url.search && !url.hash && slug && url.pathname.startsWith(`/quicknews/${slug}_`) && /_(?:Overall|First_Day|Second_Day|Third_Day|Fourth_Day|Fifth_Day|Sixth_Day|Seventh_Day|Day_\d+)_Advance_Booking_Report$/.test(url.pathname) ? url.href : null;
+  return url.origin==='https://www.sacnilk.com' && !url.search && !url.hash && slug && url.pathname.startsWith(`/quicknews/${slug}_`) && new RegExp(`_(?:Overall|(?:${ordinals.join('|')})_Day|Day_\\d+)_Advance_Booking_Report$`).test(url.pathname) ? url.href : null;
  }catch{return null;}
 }
 export function discoverReports(html,liveUrl) {
@@ -39,7 +42,7 @@ function istTimestamp(value,day) {
 }
 export function reportMetadata(html){
  const $=load(html);const body=text($,$('body'));const heading=clean($('h1').first().text());
- const name=heading.replace(/\s+(?:Overall|First Day|Second Day|Third Day|Fourth Day|Fifth Day|Sixth Day|Seventh Day|Day \d+) Advance Booking Report$/i,'');
+ const name=heading.replace(titleSuffix,'');
  if(name===heading || !name)throw new Error('Advance report identity missing');
  const availableLanguages=(body.match(/Languages\s*:\s*((?:(?:Hindi|Tamil|Telugu|Kannada|Malayalam|English|Bengali|Marathi|Punjabi|Gujarati|Odia|Bhojpuri)\s*[,·]?\s*)+)/i)?.[1] || '').split(/[,·]/).map(clean).filter(Boolean);
  if(!availableLanguages.length)throw new Error('Advance report languages missing');
@@ -51,7 +54,7 @@ export function parseAdvanceReport(html,url,importedAt,source) {
  if(!reportUrl(url,source.advanceBookingUrl))throw new Error('Untrusted advance report URL');
  const $=load(html);const body=text($,$('body'));
  const heading=clean($('h1').first().text());
- if(!heading.endsWith(' Advance Booking Report') || heading.replace(/\s+(?:Overall|First Day|Second Day|Third Day|Fourth Day|Fifth Day|Sixth Day|Seventh Day|Day \d+) Advance Booking Report$/i,'')!==source.verifiedTitle)throw new Error('Advance report movie identity changed');
+ if(!heading.endsWith(' Advance Booking Report') || heading.replace(titleSuffix,'')!==source.verifiedTitle)throw new Error('Advance report movie identity changed');
  const release=releaseDate(body.match(/Theatrical Release\s*:\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i)?.[1]);
  if(release!==source.releaseDate)throw new Error('Advance report release date mismatch');
  const published=$('meta[property="article:modified_time"]').attr('content') || $('meta[property="article:published_time"]').attr('content') || $('time[datetime]').first().attr('datetime');
@@ -101,8 +104,9 @@ export function parseAdvanceReport(html,url,importedAt,source) {
    if(kind==='dates'){
     if(/^Total$/i.test(name)){report.summary={...item};continue;}
     const day=name.match(/^Day\s*(\d+)/i);const date=name.match(/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?/i)?.[0];
-    if(!day || !date)throw new Error('Invalid advance report show date');
-    item.label=`Day ${day[1]}`;item.showDate=releaseDate(/\d{4}$/.test(date)?date:`${date} ${source.releaseYear}`);item.releaseDay=Number(day[1]);item.status=val('status') || null;
+    const premiere=/^Premiere\b/i.test(name);
+    if((!day && !premiere) || !date)throw new Error('Invalid advance report show date');
+    item.label=premiere?'Premiere':`Day ${day[1]}`;item.showDate=releaseDate(/\d{4}$/.test(date)?date:`${date} ${source.releaseYear}`);item.releaseDay=premiere?null:Number(day[1]);item.status=val('status') || null;
     const href=cells.eq(0).find('a[href]').attr('href');item.reportUrl=href ? reportUrl(href,source.advanceBookingUrl) : null;
    }
    if(kind==='cities')item.language=language;
@@ -126,7 +130,7 @@ export function parseAdvanceReport(html,url,importedAt,source) {
   const occ=glance.match(/([\d.]+%\s*(?:\[[\d.]+%\])?)\s+Occupancy/i);
   const date=report.dates.find(day=>day.showDate===report.showDate);if(!g || !t || !date)throw new Error('Advance report day summary missing');
   report.summary={...date,gross:gross(g[0]),tickets:integer(t[1]),occupancy:percent(occ?.[1] || '')};
-  const ordinal={First:1,Second:2,Third:3,Fourth:4,Fifth:5,Sixth:6,Seventh:7};const token=url.match(/_(First|Second|Third|Fourth|Fifth|Sixth|Seventh)_Day_Advance_Booking_Report$/)?.[1];const day=token?ordinal[token]:Number(url.match(/_Day_(\d+)_Advance_Booking_Report$/)?.[1]);if(day!==date.releaseDay)throw new Error('Advance report day mismatch');
+  const token=url.match(new RegExp(`_(${ordinals.join('|')})_Day_Advance_Booking_Report$`))?.[1];const day=token?ordinals.indexOf(token)+1:Number(url.match(/_Day_(\d+)_Advance_Booking_Report$/)?.[1]);if(day!==date.releaseDay)throw new Error('Advance report day mismatch');
  }
  const coverage=body.match(/based on\s+([\d,]+)\s+shows at\s+([\d,]+)\s+cinemas in\s+([\d,]+)\s+cities/i);
  report.summary.cinemas=coverage ? count(coverage[2]) : null;report.summary.cities=coverage ? count(coverage[3]) : null;
