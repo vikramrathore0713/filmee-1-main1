@@ -41,7 +41,8 @@ export function useBoxOffice(language: string, movie?: string) {
             const failed = () => {
                 if(!active || controller!==request)return;
                 const retrying=attempt<2;
-                setState(previous => previous.key === key ? {...previous,error:!retrying,refreshing:retrying} : previous);
+                setState(previous => previous.key === key ? {...previous,error:!retrying,refreshing:retrying,
+                    movies:retrying ? previous.movies : previous.movies?.map(item=>({...item,stale:true})) ?? null} : previous);
                 recoveryTimer=setTimeout(()=>{
                     if(document.visibilityState!=='hidden')refresh(retrying ? attempt+1 : 0);
                 },retrying ? [400,1200][attempt] : 30_000);

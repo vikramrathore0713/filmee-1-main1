@@ -60,7 +60,7 @@ describe('Box Office opening and foreground recovery', () => {
         vi.useFakeTimers();mocks.cached.mockReturnValue([film('saved')]);mocks.fetch.mockRejectedValue(new Error('Offline'));
         const {result,unmount}=renderHook(()=>useBoxOffice('Hindi'));await act(async()=>{});
         await act(async()=>vi.advanceTimersByTime(400));await act(async()=>vi.advanceTimersByTime(1200));
-        expect(result.current.error).toBe(true);expect(result.current.movies).toEqual([film('saved')]);
+        expect(result.current.error).toBe(true);expect(result.current.movies).toEqual([{...film('saved'),stale:true}]);
         expect(mocks.fetch).toHaveBeenCalledTimes(3);
         mocks.fetch.mockResolvedValue([film('recovered')]);await act(async()=>vi.advanceTimersByTime(30_000));
         expect(result.current.error).toBe(false);expect(result.current.movies?.[0].source.id).toBe('recovered');unmount();

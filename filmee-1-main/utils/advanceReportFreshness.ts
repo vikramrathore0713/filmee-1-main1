@@ -30,14 +30,16 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
         const old=before.get(movie.source.id);
         if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
         const records=new Map(old.records.map(record=>[record.id,record]));
+        const sameTracker=old.source.advanceBookingUrl===movie.source.advanceBookingUrl;
         let retained=false;
         const merged=movie.records.map(record=>{
             const prior=records.get(record.id);
+            if(record.metric==='advance_booking_gross' && !sameTracker)return record;
             if(prior && (Date.parse(prior.importedAt)||0)>(Date.parse(record.importedAt)||0)){retained=true;return prior;}
             return record;
         });
         const report=movie.advanceReport, prior=old.advanceReport;
-        const full=report && prior?.dates && !report.dates
+        const full=report && prior?.dates && !report.dates && sameTracker
             ? {...prior,...Object.fromEntries(Object.entries(report).filter(([,value])=>value!==undefined)),...(observed(report)>observed(prior) ? {breakdownDataAsOf:prior.breakdownDataAsOf || prior.dataAsOf || prior.updatedAt || prior.importedAt} : {})} : report;
         return retained || full!==report ? {...movie,records:merged,...(full ? {advanceReport:full} : {}),stale:movie.stale || retained} : movie;
     });

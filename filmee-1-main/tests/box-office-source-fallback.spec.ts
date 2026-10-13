@@ -74,6 +74,13 @@ describe('advance reports during a stored-read outage',()=>{
   const detail=next.json.mock.calls[0][0].movies[0];expect(detail.advanceReport).toEqual(stored.advanceReport);
   expect(detail.advanceDayReports).toHaveLength(3);expect(detail.stale).toBe(true);expect(mocks.fetchUpcoming).not.toHaveBeenCalled();
  });
+ it('identifies a bundled report fallback even when its catalogue is stored in Firestore',async()=>{
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');const catalog={language:'Tamil',movies:[{...structuredClone(seed),advanceReport:compactReport(seed.advanceReport)}],lastCheckedAt:seed.lastCheckedAt,lastScheduledImportAt:'2026-10-12T01:40:00Z'};
+  mocks.database.mockReturnValue({doc:(path:string)=>({get:async()=>({data:()=>path.startsWith('box_office_catalog/')?catalog:undefined})})});
+  const {default:handler}=await import('../api/box-office.js');const res=response();await handler({method:'GET',query:{language:'Tamil',movie:seed.source.id}},res);
+  const result=res.json.mock.calls[0][0];expect(result.refreshConfigured).toBe(true);expect(result.movies[0].storage).toBe('firestore');
+  expect(result.movies[0].advanceReportStorage).toBe('verified-snapshot');expect(result.movies[0].advanceDayReportsStorage).toBe('verified-snapshot');expect(mocks.fetchUpcoming).not.toHaveBeenCalled();
+ });
  it('reads healthy storage without external requests and preserves workflow authentication',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');const catalog={language:'Tamil',movies:[latest()],lastCheckedAt:'2026-10-12T01:40:00Z',lastSuccessfulFetch:'2026-10-12T01:40:00Z',lastScheduledImportAt:'2026-10-12T01:40:00Z'};
   mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});const {default:handler}=await import('../api/box-office.js');
@@ -81,6 +88,7 @@ describe('advance reports during a stored-read outage',()=>{
   expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({storage:'firestore',stale:false,refreshStatus:'hourly'});expect(mocks.fetchUpcoming).not.toHaveBeenCalled();
   const {validClaims}=await import('../server/box-office/github-auth.js');const now=1000;const ref='refs/heads/preview/box-office-catalog-design';const claims={iss:'https://token.actions.githubusercontent.com',aud:'filmee-box-office',repository:'vikramrathore0713/filmee-1-main1',ref,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${ref}`,event_name:'push',iat:now,nbf:now,exp:now+300};
   expect(validClaims(claims,now)).toBe(true);const preview='refs/heads/preview/jailer-advance-refresh';expect(validClaims({...claims,ref:preview,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${preview}`},now)).toBe(true);expect(validClaims({...claims,ref:'refs/heads/preview/unapproved'},now)).toBe(false);expect(validClaims({...claims,workflow_ref:'other'},now)).toBe(false);
+  const main='refs/heads/main';expect(validClaims({...claims,ref:main,workflow_ref:`vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@${main}`},now)).toBe(true);
  });
  it('serves saved backend figures and preserves collection rows during an import delay',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');

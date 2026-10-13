@@ -46,6 +46,12 @@ describe('optional public Box Office cache', () => {
         expect(detail.advanceHeadline?.dataAsOf).toBe('2026-10-12T13:30:00Z');expect(detail.advanceReport?.cities).toEqual(full.advanceReport?.cities);
         expect(detail.advanceReport?.dates).toEqual(full.advanceReport?.dates);expect(detail.advanceDayReports).toEqual(full.advanceDayReports);
     });
+    it('does not restore a previous tracker from persisted detail when the catalogue changes tracker',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const full=movieWithLiveHeadline();cache.cacheBoxOffice([full],'Tamil',full.source.id);
+        const changed={...full,source:{...full.source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Another_2026_Advance-Booking-Live'},advanceReport:{...full.advanceReport!,dates:undefined,cities:undefined},advanceDayReports:undefined};
+        cache.cacheBoxOffice([changed],'Tamil');const detail=cache.getCachedBoxOffice('Tamil',full.source.id)![0];
+        expect(detail.source.advanceBookingUrl).toBe(changed.source.advanceBookingUrl);expect(detail.advanceReport?.dates).toBeUndefined();expect(detail.advanceDayReports).toBeUndefined();
+    });
     it('does not resurrect a missing detail from an old catalogue card',async()=>{
         const cache=await import('../utils/boxOfficeCache');cache.cacheBoxOffice([film('missing')],'Hindi');
         cache.cacheBoxOffice([],'Hindi','missing');expect(cache.getCachedBoxOffice('Hindi','missing')).toBeNull();

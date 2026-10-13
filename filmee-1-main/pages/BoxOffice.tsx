@@ -206,5 +206,6 @@ export default function BoxOffice() {
             <Freshness movie={movie} detailed/>
             {error && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
         </>}
+        {!sourceId && error && Boolean(movies?.length) && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
     </main>;
 }

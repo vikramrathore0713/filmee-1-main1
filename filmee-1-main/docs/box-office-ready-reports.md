@@ -25,6 +25,9 @@ The backend import persists full overall and date reports independently of
 visitors. Its workflow checks the prepared Jailer documents in Tamil, Hindi and
 Telugu after importing, including cities, formats, states and date reports.
 Public freshness and the independent released-film comparison remain enabled.
+Publication on main also runs the importer after its matching deployment, so a
+new release prepares reports automatically. Report-level provenance distinguishes
+stored reports from bundled fallbacks in the prepared-report checks.
 Imports invalidate the local prepared-read cache. Every authenticated background
 import records its publication time.
 

@@ -127,11 +127,12 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
     const movies=sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
     if(movie) {
         const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
-        if(summary && movies[0] && summary.source.canonicalUrl===movies[0].source.canonicalUrl && summary.source.releaseDate===movies[0].source.releaseDate){
+        if(summary && movies[0] && summary.source.canonicalUrl===movies[0].source.canonicalUrl && summary.source.releaseDate===movies[0].source.releaseDate && summary.source.advanceBookingUrl===movies[0].source.advanceBookingUrl){
             const ids=new Set(summary.records.map(row=>row.id));
             return keepNewerBoxOfficeFigures(movies,[{...summary,advanceDayReports:movies[0].advanceDayReports,
                 records:[...movies[0].records.filter(row=>!ids.has(row.id)),...summary.records]}]);
         }
+        if(summary && movies[0] && summary.source.advanceBookingUrl!==movies[0].source.advanceBookingUrl)return [summary];
     }
     return movies;
 }

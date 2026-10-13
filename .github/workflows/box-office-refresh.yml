@@ -6,7 +6,7 @@ on:
     - cron: '17 * * * *'
   workflow_dispatch:
   push:
-    branches: [preview/box-office-detail-design, preview/box-office-catalog-design, preview/jailer-advance-refresh]
+    branches: [main, preview/box-office-detail-design, preview/box-office-catalog-design, preview/jailer-advance-refresh]
     paths:
       - '.github/workflows/box-office-refresh.yml'
       - 'filmee-1-main/server/box-office/**'

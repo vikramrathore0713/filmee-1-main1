@@ -36,4 +36,10 @@ describe('last verified browser advance observation',()=>{
   expect(result.advanceReport?.summary.gross.value).toBe(16.67);expect(result.advanceReport?.dataAsOf).toBe(incoming.advanceReport?.dataAsOf);
   expect(result.advanceReport?.cities).toEqual(before.advanceReport?.cities);expect(result.advanceReport?.breakdownDataAsOf).toBe(before.advanceReport?.dataAsOf);
  });
+ it('never overlays tables or booking records from a different tracker for the same film',()=>{
+  const before=old();const incoming=latest();incoming.source.advanceBookingUrl='https://www.sacnilk.com/livetracker/Another_2026_Advance-Booking-Live';
+  delete incoming.advanceReport!.dates;delete incoming.advanceReport!.cities;
+  const result=keepNewerBoxOfficeFigures([before],[incoming])[0];
+  expect(result.advanceReport?.dates).toBeUndefined();expect(result.advanceReport?.cities).toBeUndefined();expect(result.records).toEqual(incoming.records);
+ });
 });
