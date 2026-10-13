@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
 import { newerAdvanceHeadline } from '../services/boxOfficeService';
@@ -85,6 +85,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const overall = movie.advanceReport!;
     const reports = [overall, ...(movie.advanceDayReports || [])];
     const [period, setPeriod] = useState('all'), [language, setLanguage] = useState(initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(false);
+    useEffect(()=>setLanguage(initialLanguage.toLowerCase()),[initialLanguage]);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const report = reports.find(item => (item.showDate || 'all') === period) || overall;
     const languages = [...new Set([...(movie.source.availableLanguages || []).map(value => value.toLowerCase()), ...(overall.formats || []).map(row => row.language!).filter(Boolean), ...(movie.advanceHeadline?.languageTotals || []).map(row => row.language!).filter(Boolean)])];

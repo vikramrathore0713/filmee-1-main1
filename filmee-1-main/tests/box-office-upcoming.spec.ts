@@ -13,7 +13,7 @@ const movie=()=>parseUpcomingMovie(html,url,now,seed.source);
 const listing=`<ol><li><a href="${url}">Jailer 2</a>Releases in 4 days · Thu 15 Oct</li><li><a href="/livetracker/Released_2026_Advance-Booking-Live">Released</a>Day 9 in cinemas · Thu 24 Sep</li></ol>`;
 const catalog=(movies:any[])=>({movies,language:'Tamil',year:2026,lastCheckedAt:now});
 beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));});
-afterEach(()=>vi.useRealTimers());
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe('upcoming source discovery and identities',()=>{
  it('uses the verified release date rather than the legacy year in the URL',()=>{
@@ -89,9 +89,14 @@ describe('explicit upcoming advance observations',()=>{
   const failure=await fetchUpcomingMovies('Tamil',[movie()],async()=>new Response('',{status:503}));expect(failure.movies[0].advanceUnavailable).toBe(true);expect(failure.movies[0].records).toEqual(movie().records);
  });
  it('exposes upcoming advance data through the same read API',async()=>{
+  // Public reads refresh tracked films; unit coverage must not call the live source.
+  const fetcher=vi.fn(async(request:string)=>request===url ? new Response(html) : new Response('',{status:503}));
+  vi.stubGlobal('fetch',fetcher);
   const response:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};response.status.mockReturnValue(response);
   await handler({method:'GET',query:{language:'Tamil',movie:seed.source.id}},response);
   const film=response.json.mock.calls[0][0].movies[0];expect(film.source.advanceBookingUrl).toBe(url);expect(film.records.map((r:any)=>r.metric)).toEqual(['advance_booking_gross','advance_booking_gross']);expect(film.history).toBeUndefined();
+  expect(fetcher.mock.calls.some(([request])=>request===url)).toBe(true);
+  expect(fetcher.mock.calls.some(([request])=>request.endsWith('advance-booking-live'))).toBe(false);
  });
  it('uses the existing scheduled import and movie mapping without requesting pre-release collections',async()=>{
   const data=new Map<string,any>([['box_office_catalog/tamil-2026',catalog([])]]);

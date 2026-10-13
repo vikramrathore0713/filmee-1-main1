@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouteVisible } from '../components/RouteVisibility';
 import { fetchBoxOffice, type BoxOfficeMovie } from '../services/boxOfficeService';
-import { cacheBoxOffice, getCachedBoxOffice } from '../utils/boxOfficeCache';
-import { keepNewerAdvanceReports } from '../utils/advanceReportFreshness';
+import { cacheBoxOffice, getCachedBoxOffice, subscribeBoxOfficeCache } from '../utils/boxOfficeCache';
+import { keepNewerBoxOfficeFigures } from '../utils/advanceReportFreshness';
 
-interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean }
+interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean; refreshing:boolean }
 
 export function useBoxOffice(language: string, movie?: string) {
     const visible = useRouteVisible();
     const key = `${language}:${movie || 'catalog'}`;
     const cached = useMemo(() => getCachedBoxOffice(language, movie), [language, movie]);
-    const [state, setState] = useState<State>(() => ({ key, movies: cached, error: false }));
+    const [state, setState] = useState<State>(() => ({ key, movies: cached, error: false, refreshing:false }));
     const [retry, setRetry] = useState(0);
+
+    useEffect(()=>subscribeBoxOfficeCache(language,movie,()=>{
+        setState(previous=>previous.key===key ? {...previous,movies:getCachedBoxOffice(language,movie)} : previous);
+    }),[key,language,movie]);
 
     useEffect(() => {
         if (!visible) return;
@@ -20,11 +24,9 @@ export function useBoxOffice(language: string, movie?: string) {
         let timeout: ReturnType<typeof setTimeout> | undefined;
         let resumeTimer: ReturnType<typeof setTimeout> | undefined;
         let pollTimer: ReturnType<typeof setTimeout> | undefined;
-        const advancePage = (item: BoxOfficeMovie) => item.source.advanceBookingUrl && (item.source.advanceOnly || (item.source.releaseDate ?? '') > new Date().toISOString().slice(0, 10));
-        let hasAdvance = cached?.some(advancePage) ?? false;
         const poll = () => {
             pollTimer = setTimeout(() => {
-                if (document.visibilityState !== 'hidden' && hasAdvance) refresh();
+                if (document.visibilityState !== 'hidden') refresh();
                 poll();
             }, 5 * 60_000);
         };
@@ -33,18 +35,17 @@ export function useBoxOffice(language: string, movie?: string) {
             clearTimeout(timeout);
             const request = new AbortController();
             controller = request;
-            setState(previous => ({ key, movies: previous.key === key ? previous.movies : getCachedBoxOffice(language, movie), error: false }));
+            setState(previous => ({ key, movies: getCachedBoxOffice(language,movie) || (previous.key === key ? previous.movies : null), error: false, refreshing:true }));
             const failed = () => setState(previous => previous.key === key ? {
-                ...previous, error: true, movies: previous.movies?.map(item => ({ ...item, stale: true })) ?? null,
+                ...previous, error: true, refreshing:false, movies: previous.movies?.map(item => ({ ...item, stale: true })) ?? null,
             } : previous);
             // A suspended connection must eventually offer recovery, not pulse forever.
             timeout = setTimeout(() => { request.abort(); if (active && controller === request) failed(); }, 12_000);
             fetchBoxOffice(request.signal, language, movie).then(movies => {
                 if (!active || request.signal.aborted) return;
-                const verified = keepNewerAdvanceReports(getCachedBoxOffice(language, movie), movies);
-                hasAdvance = verified.some(advancePage);
-                cacheBoxOffice(verified, language, movie);
-                setState({ key, movies: verified, error: false });
+                const verified = keepNewerBoxOfficeFigures(getCachedBoxOffice(language, movie), movies);
+                const saved=cacheBoxOffice(verified, language, movie);
+                setState({ key, movies: saved || verified, error: false, refreshing:false });
             }).catch(() => {
                 if (active && !request.signal.aborted) failed();
             }).finally(() => { if (controller === request) clearTimeout(timeout); });
@@ -71,5 +72,5 @@ export function useBoxOffice(language: string, movie?: string) {
     }, [key, language, movie, retry, visible]);
 
     // Never paint a previous language or another film while an effect catches up.
-    return { ...(state.key === key ? state : { key, movies: cached, error: false }), retry: () => setRetry(value => value + 1) };
+    return { ...(state.key === key ? state : { key, movies: cached, error: false, refreshing:true }), retry: () => setRetry(value => value + 1) };
 }

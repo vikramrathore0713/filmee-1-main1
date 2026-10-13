@@ -46,7 +46,7 @@ export default async function handler(req,res) {
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
  let db=null,stale=false;try{if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)db=database();}catch{stale=true;}
- res.setHeader('Cache-Control','public, max-age=0, s-maxage=300, stale-while-revalidate=60');
+ res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=30');
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,db)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   let data;
@@ -55,9 +55,9 @@ export default async function handler(req,res) {
    data=query.movie ? await readMovie(db,String(query.movie),language) : await readCatalog(db,language);
    // Active tracking uses the bounded five-minute source cache independently
    // of delayed scheduled jobs. Storage remains the fallback on source failure.
-   if(query.movie && data && activeAdvance(data))data=sourceObservation(markOverdue(data),await readSourceFallback(language,String(query.movie)));
+   if(query.movie && data && activeAdvance(data))data=sourceObservation(markOverdue(data),await readSourceFallback(language,String(query.movie),[data]));
    else if(!query.movie && data?.movies.some(activeAdvance)){
-    const live=await readSourceFallback(language);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
+    const live=await readSourceFallback(language,undefined,data.movies);const updates=new Map(live.movies.map(movie=>[movie.source.id,movie]));
     data={...data,movies:data.movies.map(movie=>activeAdvance(movie) ? sourceObservation(markOverdue(movie),updates.get(movie.source.id)) : movie)};
    }
   }catch(error){

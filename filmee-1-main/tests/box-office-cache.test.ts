@@ -11,6 +11,45 @@ const film = (id = 'film-1'): BoxOfficeMovie => ({
 
 describe('optional public Box Office cache', () => {
     beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.restoreAllMocks(); });
+    it('updates existing catalogue entries across languages after a fresh detail read and persists their figures',async()=>{
+        const cache=await import('../utils/boxOfficeCache');
+        const old=movieWithLiveHeadline();old.advanceHeadline!.dataAsOf='2026-10-12T12:30:00Z';
+        cache.cacheBoxOffice([old,film('unrelated-hindi')],'Hindi');cache.cacheBoxOffice([old,film('unrelated-tamil')],'Tamil');
+        const notified=vi.fn();const stop=cache.subscribeBoxOfficeCache('Tamil',undefined,notified);
+        const fresh=structuredClone(old);fresh.advanceHeadline!.dataAsOf='2026-10-12T13:30:00Z';fresh.advanceHeadline!.summary.gross.value=30;
+        cache.cacheBoxOffice([fresh],'Hindi',fresh.source.id);
+        expect(notified).toHaveBeenCalledOnce();stop();
+        for(const language of ['Hindi','Tamil']) {
+            expect(cache.getCachedBoxOffice(language)!.find(item=>item.source.id===old.source.id)!.advanceHeadline!.summary.gross.value).toBe(30);
+            expect(JSON.parse(localStorage.getItem('filmee_box_office_v1:'+language)!).movies[0].advanceHeadline.summary.gross.value).toBe(30);
+            expect(cache.getCachedBoxOffice(language)!.some(item=>item.source.id==='unrelated-'+language.toLowerCase())).toBe(true);
+        }
+    });
+    it('uses a catalogue summary immediately on first detail navigation without pretending it contains full tables',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const full=movieWithLiveHeadline();
+        const compact={...full,advanceReport:{...full.advanceReport!,dates:undefined,cities:undefined},advanceDayReports:undefined};
+        cache.cacheBoxOffice([compact],'Tamil');
+        expect(cache.getCachedBoxOffice('Tamil',full.source.id)?.[0].advanceHeadline).toEqual(full.advanceHeadline);
+        expect(cache.getCachedBoxOffice('Tamil',full.source.id)?.[0].advanceReport?.dates).toBeUndefined();
+    });
+    it('does not resurrect a missing detail from an old catalogue card',async()=>{
+        const cache=await import('../utils/boxOfficeCache');cache.cacheBoxOffice([film('missing')],'Hindi');
+        cache.cacheBoxOffice([],'Hindi','missing');expect(cache.getCachedBoxOffice('Hindi','missing')).toBeNull();
+    });
+    it('protects a detail-updated catalogue from a late older HTTP response, including released collections',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const old=film();old.records=[{id:'worldwide',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:42,importedAt:'2026-10-13T10:00:00Z'} as any];
+        cache.cacheBoxOffice([old],'Hindi');const fresh=structuredClone(old);fresh.records[0].amount=47;fresh.records[0].importedAt='2026-10-13T11:00:00Z';
+        cache.cacheBoxOffice([fresh],'Hindi',old.source.id);cache.cacheBoxOffice([old],'Hindi');
+        expect(cache.getCachedBoxOffice('Hindi')![0].records[0].amount).toBe(47);
+        const correction=structuredClone(fresh);correction.records[0].amount=46;correction.records[0].importedAt='2026-10-13T12:00:00Z';cache.cacheBoxOffice([correction],'Hindi');
+        expect(cache.getCachedBoxOffice('Hindi')![0].records[0].amount).toBe(46);
+    });
+    it('reuses the latest same-film observation when switching to a language whose response is older',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const old=movieWithLiveHeadline();const fresh=structuredClone(old);
+        fresh.advanceHeadline!.dataAsOf='2026-10-12T13:30:00Z';fresh.advanceHeadline!.summary.gross.value=30;
+        cache.cacheBoxOffice([fresh],'Hindi');cache.cacheBoxOffice([old],'Tamil');
+        expect(cache.getCachedBoxOffice('Tamil')![0].advanceHeadline!.summary.gross.value).toBe(30);
+    });
     it('retains a validated live headline across reloads and rejects corrupt counts',async()=>{
         const cache=await import('../utils/boxOfficeCache');const movie=movieWithLiveHeadline();cache.cacheBoxOffice([movie],'Tamil');vi.resetModules();
         const restored=(await import('../utils/boxOfficeCache')).getCachedBoxOffice('Tamil')!;expect(restored[0].advanceHeadline).toEqual(movie.advanceHeadline);

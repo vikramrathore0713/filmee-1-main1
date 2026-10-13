@@ -1,22 +1,26 @@
 import {readCatalog,readMovie} from './catalog-store.js';
 import {fetchUpcomingMovies} from './upcoming-source.js';
 import {newestReport,reportRecords} from './advance-report.js';
+import {createAdvanceDetailReader} from './advance-detail-cache.js';
 
 const cache=new Map();
 const TTL=5*60_000;
 const RETRY=60_000;
 
 /** Storage outages must not turn a verified live advance back into the seed. */
-export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Date.now,entries=new Map()) {
- async function catalog(language) {
+export function createSourceFallback(fetchUpcoming=(language,known,_context={})=>fetchUpcomingMovies(language,known),clock=Date.now,entries=new Map()) {
+ async function catalog(language,known=[]) {
   const previous=entries.get(language);
   if(previous?.until>clock() && (previous.pending || previous.catalog))return previous.pending || previous.catalog;
   const pending=(async()=>{
    const seed=await readCatalog(null,language);
    const base=previous?.catalog || seed;
-   const result=await fetchUpcoming(language,base.movies);
+   const registered=new Map(base.movies.map(movie=>[movie.source.id,movie]));
+   for(const movie of known)if(!registered.has(movie.source.id))registered.set(movie.source.id,movie);
+   const baseline=[...registered.values()];
+   const result=await fetchUpcoming(language,baseline,{discoveryNeeded:known.length===0});
    const updates=new Map(result.movies.map(movie=>[movie.source.id,movie]));
-   const movies=base.movies.map(old=>{
+   const movies=baseline.map(old=>{
     const incoming=updates.get(old.source.id);
     if(!incoming)return {...old,stale:true};
     updates.delete(old.source.id);
@@ -58,8 +62,8 @@ export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Dat
    entries.set(language,{catalog:data,until:clock()+RETRY});return data;
   }
  }
- return async function read(language,id) {
-  const data=await catalog(language);
+ return async function read(language,id,known=[]) {
+  const data=await catalog(language,known);
   if(!id)return data;
   const live=data.movies.find(movie=>movie.source.id===id && movie.storage==='live-source');
   if(!live){const saved=await readMovie(null,id,language);return saved ? {...saved,stale:true,advanceReportUnavailable:!!saved.source.advanceBookingUrl,advanceDayReportsUnavailable:!!saved.source.advanceBookingUrl} : null;}
@@ -67,4 +71,9 @@ export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Dat
  };
 }
 
-export const readSourceFallback=createSourceFallback(fetchUpcomingMovies,Date.now,cache);
+const readSummary=createSourceFallback((language,known,{discoveryNeeded})=>fetchUpcomingMovies(language,known,fetch,{includeDayReports:false,discover:discoveryNeeded,matchArtwork:false}),Date.now,cache);
+const readDetails=createAdvanceDetailReader();
+export async function readSourceFallback(language,id,known=[]){
+ const movie=await readSummary(language,id,known);
+ return id ? readDetails(movie) : movie;
+}
