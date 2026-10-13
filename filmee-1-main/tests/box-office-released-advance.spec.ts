@@ -4,7 +4,7 @@ import {advanceMetadata,parseAdvance} from '../server/box-office/advance.js';
 import {discoverTrackedAdvance,fetchUpcomingMovies,registerAdvanceMovie,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {parseAdvanceReport,overallReportUrl,reportUrl} from '../server/box-office/advance-report.js';
 import {readCatalog,readMovie,ingestCatalog} from '../server/box-office/catalog-store.js';
-import {sourceObservation} from '../server/box-office/advance-observation.js';
+import {sourceObservation,bookingRefreshStatus} from '../server/box-office/advance-observation.js';
 
 const tracker=readFileSync(new URL('./fixtures/box-office/sacnilk-drishyam-advance-captured.html',import.meta.url),'utf8');
 const article=readFileSync(new URL('./fixtures/box-office/sacnilk-drishyam-overall-captured.html',import.meta.url),'utf8');
@@ -19,6 +19,23 @@ beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(no
 afterEach(()=>vi.useRealTimers());
 
 describe('released-film advance bookings retain their independent refresh path',()=>{
+ it('counts fresh tracker rows independently of unavailable detailed articles',()=>{
+  const fresh={source:{...source,advanceFetchedAt:now},records:rows(),advanceReportUnavailable:true,advanceDayReportsUnavailable:true,stale:true};
+  expect(bookingRefreshStatus([fresh],Date.parse(now))).toEqual({refreshed:1,delayed:0});
+ });
+ it('reports an actual tracker failure, old rows or a future clock as delayed',()=>{
+  const fresh={source:{...source,advanceFetchedAt:now},records:rows()};
+  for(const movie of [{...fresh,advanceUnavailable:true},stored(),{...fresh,records:stored().records},{...fresh,source:{...source,advanceFetchedAt:'2026-10-14T18:00:00Z'}}])
+   expect(bookingRefreshStatus([movie],Date.parse(now))).toEqual({refreshed:0,delayed:1});
+ });
+ it('accepts recent rows even when the independent detail fetch completed a few seconds later',()=>{
+  const fresh={source:{...source,advanceFetchedAt:now},records:rows().map(row=>({...row,importedAt:'2026-10-13T17:59:30Z'}))};
+  expect(bookingRefreshStatus([fresh],Date.parse(now))).toEqual({refreshed:1,delayed:0});
+ });
+ it('excludes archived tracker links from the active hourly freshness requirement',()=>{
+  const archived={...stored(),source:{...source,releaseDate:'2026-08-07'}};
+  expect(bookingRefreshStatus([archived],Date.parse(now))).toEqual({refreshed:0,delayed:0});
+ });
  it('matches all 18 captured show dates at full precision, including the confirmed October 13 mismatch',()=>{
   expect(rows()).toHaveLength(18);
   expect(rows().find(row=>row.collectionDate==='2026-10-13')).toMatchObject({amount:5.1388105,tickets:287658,shows:15192});

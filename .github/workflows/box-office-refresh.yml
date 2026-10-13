@@ -63,9 +63,12 @@ jobs:
               result=$(curl --fail-with-body --silent --show-error --max-time 65 \
                 -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}")
               echo "$result"
-              # Older endpoints do not return this field. Updated endpoints make
-              # a partial detailed-report failure visible to the job as well.
-              jq -e '(.advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null
+              # Valid tracker rows do not require an independently published
+              # detailed article. Fail on actual booking refresh failures.
+              jq -e '(.advanceBookings.delayed // .advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null
+              if [[ $(jq -r '.advanceReports.delayed // 0' <<< "$result") != 0 ]]; then
+                echo "::warning::${language}: some detailed articles are unavailable; booking freshness is checked separately."
+              fi
             ) &
             pids+=("$!")
           done
@@ -73,7 +76,7 @@ jobs:
             wait "$pid" || failed=1
           done
           exit "$failed"
-      - name: Verify public advance reports after every import
+      - name: Verify public booking freshness after every import
         if: always() && (github.ref == 'refs/heads/main' || steps.deployment.outcome == 'success')
         env:
           READ_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/jailer-advance-refresh' && 'https://filmee-1-main1-git-preview-jailer-advance-refresh-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
@@ -81,21 +84,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          catalog=$(curl --fail --silent --show-error --max-time 40 "${READ_URL}?language=Tamil&verify=${COMMIT}")
-          jq -e '[.movies[] | select(.source.advanceBookingUrl)] | all(.advanceReport and .stale == false and (.storage == "firestore" or .storage == "live-source"))' <<< "$catalog" >/dev/null
-          ids=$(jq -r '[.movies[] | select(.source.advanceBookingUrl)] | .[:12][] | .source.id' <<< "$catalog")
-          for id in $ids; do
-            detail=$(curl --fail --silent --show-error --max-time 40 --get "$READ_URL" \
-              --data-urlencode 'language=Tamil' --data-urlencode "movie=${id}" --data-urlencode "verify=${COMMIT}")
-            jq -e '.movies | length == 1' <<< "$detail" >/dev/null
-            jq -e '.movies[0] | .advanceReport.dates | length > 0' <<< "$detail" >/dev/null
-            jq -e '.movies[0] | (.advanceReportUnavailable == false and .advanceDayReportsUnavailable == false)' <<< "$detail" >/dev/null
-            jq -e '.movies[0] | (.stale == false and (.storage == "firestore" or .storage == "live-source"))' <<< "$detail" >/dev/null
-            jq -c '.movies[0] | {id:.source.id, title:.source.verifiedTitle, storage, gross:.advanceReport.summary.gross, languages:.advanceReport.languageTotals, dataAsOf:.advanceReport.dataAsOf, importedAt:.advanceReport.importedAt, days:[.advanceDayReports[] | {date:.showDate,gross:.summary.gross,dataAsOf:.dataAsOf}], delayed:.advanceReportUnavailable}' <<< "$detail"
-            if [[ $(jq -r '.movies[0].storage' <<< "$detail") != firestore ]]; then
-              echo '::warning::Stored public read unavailable; verified source fallback is serving this advance report.'
-            fi
+          recent=$(date -u -d '30 days ago' +%F)
+          fresh=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%S)
+          latest=$(date -u -d '1 minute' +%Y-%m-%dT%H:%M:%S)
+          failed=0
+          for language in Hindi Tamil Telugu Kannada Malayalam English; do
+            catalog=$(curl --fail --silent --show-error --max-time 40 "${READ_URL}?language=${language}&verify=${COMMIT}") || { failed=1; continue; }
+            jq -c --arg recent "$recent" '[.movies[] | select(.source.advanceBookingUrl and .source.releaseDate >= $recent) | {id:.source.id,title:.source.verifiedTitle,bookingFetchedAt:.source.advanceFetchedAt,rows:[.records[] | select(.metric == "advance_booking_gross")] | length}]' <<< "$catalog"
+            jq -e --arg recent "$recent" --arg fresh "$fresh" --arg latest "$latest" \
+              '[.movies[] | select(.source.advanceBookingUrl and .source.releaseDate >= $recent)] | all((.source.advanceFetchedAt // "") >= $fresh and .source.advanceFetchedAt <= $latest and any(.records[]; .metric == "advance_booking_gross" and .importedAt >= $fresh and .importedAt <= $latest))' \
+              <<< "$catalog" >/dev/null || failed=1
           done
+          exit "$failed"
       - name: Check released-film bookings against Sacnilk
         if: always() && github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
