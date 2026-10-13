@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
     collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs,
-    getFirestore, query, serverTimestamp, setDoc, updateDoc, where,
+    getFirestore, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import * as firestore from 'firebase/firestore';
 import { cleanupOwnedAccount } from '../shared/sparkAccountDeletion.ts';
@@ -62,10 +62,24 @@ try {
     await denied(updateDoc(ownPhoto, { ownerId: 'other' }));
     await denied(setDoc(doc(fresh, 'media', '523c38f6-30f6-4f44-a8e0-82fe6f4f4ed1'), { ownerId: 'other', contentType: 'image/png', data: 'iVBORw0KGgo=', kind: 'avatar', createdAt: serverTimestamp() }));
     await denied(setDoc(doc(fresh, 'media', '723c38f6-30f6-4f44-a8e0-82fe6f4f4ed1'), { ownerId: 'fresh', contentType: 'image/png', data: 'A'.repeat(220001), kind: 'avatar', createdAt: serverTimestamp() }));
+    // Detailed post images use ordered pieces with the exact existing schema.
+    // Real rules must accept an atomic upload and owner cleanup of every piece.
+    const photoParts = [2, 3, 4].map(index => doc(fresh, 'media', `923c38f6-30f6-4f44-a8e0-82fe6f4f4ed${index}`));
+    const photoBatch = writeBatch(fresh);
+    for (const part of photoParts) photoBatch.set(part, { ownerId: 'fresh', contentType: 'image/png', data: Buffer.alloc(160000, 42).toString('base64'), kind: 'post', createdAt: serverTimestamp() });
+    await photoBatch.commit();
+    for (const part of photoParts) assert.equal((await getDoc(part)).exists(), true);
+    const rejectedPart = doc(fresh, 'media', '923c38f6-30f6-4f44-a8e0-82fe6f4f4ed5');
+    const deniedBatch = writeBatch(fresh);
+    deniedBatch.set(rejectedPart, { ownerId: 'fresh', contentType: 'image/png', data: 'iVBORw0KGgo=', kind: 'post', createdAt: serverTimestamp() });
+    deniedBatch.set(doc(fresh, 'media', '923c38f6-30f6-4f44-a8e0-82fe6f4f4ed6'), { ownerId: 'other', contentType: 'image/png', data: 'iVBORw0KGgo=', kind: 'post', createdAt: serverTimestamp() });
+    await denied(deniedBatch.commit());
+    assert.equal((await getDoc(rejectedPart)).exists(), false);
     await cleanupOwnedAccount(fresh, 'fresh', () => {}, firestore);
     assert.equal((await getDoc(doc(fresh, 'users', 'fresh'))).exists(), false);
     assert.equal((await getDoc(doc(fresh, 'account_deletions', 'fresh'))).exists(), true);
     assert.equal((await getDoc(ownPhoto)).exists(), false);
+    for (const part of photoParts) assert.equal((await getDoc(part)).exists(), false);
     await denied(setDoc(doc(other, 'account_deletions', 'owner'), { requestedAt: serverTimestamp() }));
     await denied(setDoc(doc(stale, 'account_deletions', 'stale'), { requestedAt: serverTimestamp() }));
     await denied(updateDoc(doc(owner, 'users', 'owner'), { accountDeletionPending: true }));

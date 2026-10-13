@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase/firestore';
-import { deleteCommentWithCount } from './commentLifecycle';
+import { deleteCommentWithCount } from './commentLifecycle.ts';
 
 type DeletionSdk = Pick<typeof import('firebase/firestore'),
     'collection' | 'doc' | 'getDocFromServer' | 'getDocsFromServer' | 'limit' | 'query' | 'runTransaction' | 'serverTimestamp' | 'where' | 'writeBatch'>;

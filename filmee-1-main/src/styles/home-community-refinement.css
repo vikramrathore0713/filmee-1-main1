@@ -232,6 +232,10 @@
   margin-top: 0.58rem;
 }
 
+.home-film-chapter .home-chapter-media--image {
+  aspect-ratio: auto;
+}
+
 .home-film-chapter .home-chapter-actions {
   margin-top: 0.34rem;
   padding-top: 0.12rem;
