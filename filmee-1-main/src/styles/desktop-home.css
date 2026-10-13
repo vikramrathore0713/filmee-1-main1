@@ -1,0 +1,58 @@
+/* Keep the established phone/tablet layouts; desktop gets one readable feed. */
+@media (min-width: 64rem) {
+  .filmee-home .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    width: 100%;
+    max-width: 50rem;
+    gap: 0;
+    padding: 1.75rem 2rem 4rem;
+  }
+
+  .filmee-home .home-layout > .home-now-stage,
+  .filmee-home .home-layout > .home-watch-composer,
+  .filmee-home .home-layout > .home-stream {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+    min-width: 0;
+    margin-inline: 0;
+  }
+
+  .filmee-home .home-layout > .home-now-stage { padding: 0; }
+  .filmee-home .home-layout .home-stream-heading { padding-block: 1.5rem 1rem; }
+
+  .filmee-home .home-feed-header > div {
+    max-width: 50rem;
+    margin-inline: auto;
+    padding-inline: 2rem;
+  }
+
+  .app-shell nav[aria-label="Primary navigation"] > div { gap: 0.5rem; }
+
+  .app-shell nav[aria-label="Primary navigation"] button {
+    width: 100%;
+    height: 4.5rem;
+    gap: 0.25rem;
+    border-radius: 0.65rem;
+  }
+
+  .app-shell nav[aria-label="Primary navigation"] button:hover {
+    background: var(--cinema-hover, rgba(255, 255, 255, 0.035));
+  }
+
+  .app-shell nav[aria-label="Primary navigation"] button > span:last-child {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    white-space: nowrap;
+    font-size: 0.625rem;
+    line-height: 1.2;
+  }
+}

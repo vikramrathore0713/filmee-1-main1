@@ -21,11 +21,11 @@ concurrency:
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
-      - name: Wait for the matching preview deployment
+      - name: Wait for the matching deployment
         id: deployment
-        if: (startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark') || github.ref == 'refs/heads/preview/jailer-advance-refresh'
+        if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark') || github.ref == 'refs/heads/preview/jailer-advance-refresh'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -38,12 +38,12 @@ jobs:
               --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
             if [[ "$state" == success ]]; then exit 0; fi
             if [[ "$state" == failure || "$state" == error ]]; then
-              echo 'Preview deployment failed; no import requested.' >&2
+              echo 'Matching deployment failed; no import requested.' >&2
               exit 1
             fi
             sleep 10
           done
-          echo 'Preview deployment did not become ready; no import requested.' >&2
+          echo 'Matching deployment did not become ready; no import requested.' >&2
           exit 1
       - name: Request short-lived identity and refresh six language catalogues
         env:
@@ -60,12 +60,24 @@ jobs:
           pids=()
           for language in Hindi Tamil Telugu Kannada Malayalam English; do
             (
-              result=$(curl --fail-with-body --silent --show-error --max-time 65 \
-                -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}")
-              echo "$result"
-              # Valid tracker rows do not require an independently published
-              # detailed article. Fail on actual booking refresh failures.
-              jq -e '(.advanceBookings.delayed // .advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null
+              refreshed=0
+              for attempt in 1 2 3; do
+                if result=$(curl --fail-with-body --silent --show-error --max-time 65 \
+                  -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}"); then
+                  echo "$result"
+                  # Retry partial tracker failures without requiring a separate
+                  # detailed article. Persistent booking failures remain errors.
+                  if jq -e '(.advanceBookings.delayed // .advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null; then
+                    refreshed=1
+                    break
+                  fi
+                fi
+                if [[ "$attempt" != 3 ]]; then sleep 5; fi
+              done
+              if [[ "$refreshed" != 1 ]]; then
+                echo "::error::${language}: booking refresh failed after three attempts."
+                exit 1
+              fi
               if [[ $(jq -r '.advanceReports.delayed // 0' <<< "$result") != 0 ]]; then
                 echo "::warning::${language}: some detailed articles are unavailable; booking freshness is checked separately."
               fi
