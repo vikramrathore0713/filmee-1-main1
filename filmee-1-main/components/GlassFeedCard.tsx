@@ -594,8 +594,8 @@ export function GlassFeedCard({
                         {!movie && !isPrediction && artwork}
 
                         {image && (
-                            <div className="home-chapter-media">
-                                <img src={image} alt="Post content" className="h-full w-full object-cover" loading="lazy" decoding="async" />
+                            <div className="home-chapter-media home-chapter-media--image">
+                                <img src={image} alt="Post content" className="block h-auto w-full object-contain" loading="lazy" decoding="async" />
                             </div>
                         )}
                         {videoUrl && (
@@ -866,11 +866,11 @@ export function GlassFeedCard({
                                         <ExpandableText text={content} movieTags={movieTags} lineLimit={6} />
                                     </div>
                                     {image && (
-                                        <div className="relative mt-3 aspect-[4/3] overflow-hidden rounded-xl bg-muted">
+                                        <div className="relative mt-3 overflow-hidden rounded-xl bg-muted">
                                             <img
                                                 src={image}
                                                 alt="Post content"
-                                                className="h-full w-full object-contain"
+                                                className="block h-auto w-full object-contain"
                                                 loading="lazy"
                                                 decoding="async"
                                             />
