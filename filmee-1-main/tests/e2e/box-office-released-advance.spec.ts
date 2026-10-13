@@ -21,12 +21,15 @@ test('released bookings refresh from the captured source independently of collec
  const detail=page.locator('main.box-office-detail');const bookings=detail.getByRole('region',{name:'Advance bookings',exact:true});
  await expect(bookings.getByText('₹4.4011 cr',{exact:true}).first()).toBeVisible();
  await expect(bookings.getByText('Booking refresh delayed · Showing the last verified bookings')).toBeVisible();
- await expect(bookings.getByRole('link',{name:'Compare on Sacnilk'})).toHaveAttribute('href',source.advanceBookingUrl);
+ await expect(detail).not.toContainText(/sacnilk/i);
+ await expect(detail.locator('a[href*="sacnilk"]')).toHaveCount(0);
  updated=true;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
  await expect(bookings.getByText('₹5.1388 cr',{exact:true}).first()).toBeVisible();
  await expect(bookings.getByText('2,87,658',{exact:true}).first()).toBeVisible();
  await expect(bookings.getByText('Booking refresh delayed · Showing the last verified bookings')).toHaveCount(0);
  await expect(detail.getByText('₹501.8 cr',{exact:true})).toBeVisible();
+ await expect(detail).not.toContainText(/sacnilk/i);
+ await expect(detail.locator('a[href*="sacnilk"]')).toHaveCount(0);
  await page.clock.setSystemTime(new Date('2026-10-13T19:00:00Z'));
  await page.getByRole('button',{name:'Booking breakdown'}).click();
  await expect(bookings.getByText('Wed, Oct 14',{exact:true})).toBeVisible();

@@ -18,6 +18,8 @@ test('a newer live headline has its own IST clock and keeps older detailed table
  await detail.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await expect(hero).toContainText('₹22.0533 cr');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await detail.getByRole('combobox',{name:'Advance report period'}).selectOption('2026-10-15');await expect(hero).toContainText('₹7.35 cr');await expect(detail.getByText(/Live total updated ahead/)).toHaveCount(0);
+ await expect(detail).not.toContainText(/sacnilk/i);
+ await expect(detail.locator('a[href*="sacnilk"]')).toHaveCount(0);
 });
 async function open(page:any,language='Hindi'){
  await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
