@@ -95,8 +95,7 @@ describe('explicit upcoming advance observations',()=>{
   const response:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};response.status.mockReturnValue(response);
   await handler({method:'GET',query:{language:'Tamil',movie:seed.source.id}},response);
   const film=response.json.mock.calls[0][0].movies[0];expect(film.source.advanceBookingUrl).toBe(url);expect(film.records.map((r:any)=>r.metric)).toEqual(['advance_booking_gross','advance_booking_gross']);expect(film.history).toBeUndefined();
-  expect(fetcher.mock.calls.some(([request])=>request===url)).toBe(true);
-  expect(fetcher.mock.calls.some(([request])=>request.endsWith('advance-booking-live'))).toBe(false);
+  expect(fetcher).not.toHaveBeenCalled();
  });
  it('uses the existing scheduled import and movie mapping without requesting pre-release collections',async()=>{
   const data=new Map<string,any>([['box_office_catalog/tamil-2026',catalog([])]]);

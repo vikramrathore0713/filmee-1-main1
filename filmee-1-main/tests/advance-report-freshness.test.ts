@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import seed from '../server/box-office/upcoming-snapshot.json';
-import {keepNewerAdvanceReports} from '../utils/advanceReportFreshness';
+import {keepNewerAdvanceReports,keepNewerBoxOfficeFigures} from '../utils/advanceReportFreshness';
 import type {BoxOfficeMovie} from '../services/boxOfficeService';
 import {movieWithLiveHeadline} from './helpers/advanceHeadline';
 const old=()=>({...structuredClone(seed.movies[0]),stale:false,storage:'verified-snapshot'}) as BoxOfficeMovie;
@@ -29,5 +29,17 @@ describe('last verified browser advance observation',()=>{
  it('does not restore removed movies or reuse a report for a different release identity',()=>{
   expect(keepNewerAdvanceReports([latest()],[])).toEqual([]);const other=old();other.source.releaseDate='2027-10-15';
   expect(keepNewerAdvanceReports([latest()],[other])[0]).toBe(other);
+ });
+ it('keeps known breakdowns independently dated when a newer compact report updates its headline',()=>{
+  const before=old();const incoming=latest();delete incoming.advanceReport!.dates;delete incoming.advanceReport!.cities;
+  const result=keepNewerBoxOfficeFigures([before],[incoming])[0];
+  expect(result.advanceReport?.summary.gross.value).toBe(16.67);expect(result.advanceReport?.dataAsOf).toBe(incoming.advanceReport?.dataAsOf);
+  expect(result.advanceReport?.cities).toEqual(before.advanceReport?.cities);expect(result.advanceReport?.breakdownDataAsOf).toBe(before.advanceReport?.dataAsOf);
+ });
+ it('never overlays tables or booking records from a different tracker for the same film',()=>{
+  const before=old();const incoming=latest();incoming.source.advanceBookingUrl='https://www.sacnilk.com/livetracker/Another_2026_Advance-Booking-Live';
+  delete incoming.advanceReport!.dates;delete incoming.advanceReport!.cities;
+  const result=keepNewerBoxOfficeFigures([before],[incoming])[0];
+  expect(result.advanceReport?.dates).toBeUndefined();expect(result.advanceReport?.cities).toBeUndefined();expect(result.records).toEqual(incoming.records);
  });
 });

@@ -24,21 +24,29 @@ export function useBoxOffice(language: string, movie?: string) {
         let timeout: ReturnType<typeof setTimeout> | undefined;
         let resumeTimer: ReturnType<typeof setTimeout> | undefined;
         let pollTimer: ReturnType<typeof setTimeout> | undefined;
+        let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
         const poll = () => {
             pollTimer = setTimeout(() => {
                 if (document.visibilityState !== 'hidden') refresh();
                 poll();
             }, 5 * 60_000);
         };
-        const refresh = () => {
+        const refresh = (attempt=0) => {
             controller?.abort();
             clearTimeout(timeout);
+            clearTimeout(recoveryTimer);
             const request = new AbortController();
             controller = request;
             setState(previous => ({ key, movies: getCachedBoxOffice(language,movie) || (previous.key === key ? previous.movies : null), error: false, refreshing:true }));
-            const failed = () => setState(previous => previous.key === key ? {
-                ...previous, error: true, refreshing:false, movies: previous.movies?.map(item => ({ ...item, stale: true })) ?? null,
-            } : previous);
+            const failed = () => {
+                if(!active || controller!==request)return;
+                const retrying=attempt<2;
+                setState(previous => previous.key === key ? {...previous,error:!retrying,refreshing:retrying,
+                    movies:retrying ? previous.movies : previous.movies?.map(item=>({...item,stale:true})) ?? null} : previous);
+                recoveryTimer=setTimeout(()=>{
+                    if(document.visibilityState!=='hidden')refresh(retrying ? attempt+1 : 0);
+                },retrying ? [400,1200][attempt] : 30_000);
+            };
             // A suspended connection must eventually offer recovery, not pulse forever.
             timeout = setTimeout(() => { request.abort(); if (active && controller === request) failed(); }, 12_000);
             fetchBoxOffice(request.signal, language, movie).then(movies => {
@@ -65,6 +73,7 @@ export function useBoxOffice(language: string, movie?: string) {
             clearTimeout(timeout);
             clearTimeout(resumeTimer);
             clearTimeout(pollTimer);
+            clearTimeout(recoveryTimer);
             document.removeEventListener('visibilitychange', resume);
             window.removeEventListener('pageshow', resume);
             window.removeEventListener('online', resume);

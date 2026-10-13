@@ -8,7 +8,7 @@ export function validClaims(claims, now=Math.floor(Date.now()/1000)) {
  return claims.iss===ISSUER && claims.aud===AUDIENCE && claims.repository===REPOSITORY
    && ['refs/heads/main','refs/heads/preview/box-office-spark','refs/heads/preview/box-office-detail-design','refs/heads/preview/box-office-catalog-design','refs/heads/preview/jailer-advance-refresh'].includes(ref)
    && claims.workflow_ref===`${REPOSITORY}/.github/workflows/box-office-refresh.yml@${ref}`
-   && (['schedule','workflow_dispatch'].includes(claims.event_name) || claims.event_name==='push' && ['refs/heads/preview/box-office-detail-design','refs/heads/preview/box-office-catalog-design','refs/heads/preview/jailer-advance-refresh'].includes(ref))
+   && (['schedule','workflow_dispatch'].includes(claims.event_name) || claims.event_name==='push' && ['refs/heads/main','refs/heads/preview/box-office-detail-design','refs/heads/preview/box-office-catalog-design','refs/heads/preview/jailer-advance-refresh'].includes(ref))
    && typeof claims.exp==='number' && claims.exp>now && claims.exp<=now+900
    && typeof claims.iat==='number' && claims.iat<=now+30 && claims.iat>=now-900
    && typeof claims.nbf==='number' && claims.nbf<=now+30;

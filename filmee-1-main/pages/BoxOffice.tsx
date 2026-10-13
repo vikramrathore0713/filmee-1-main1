@@ -190,12 +190,11 @@ export default function BoxOffice() {
             </section>
         </>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}
-        {Boolean(movies?.length) && <div className="mb-3 min-h-4 px-1 text-xs text-muted-foreground">{refreshing && <p role="status">{sourceId ? 'Updating film figures and reports…' : 'Updating bookings and collections…'}</p>}</div>}
+        {Boolean(movies?.length) && <span role="status" className="sr-only">{refreshing ? 'Checking for updated figures' : ''}</span>}
         {((error && !movies?.length) || (movies && (!movies.length || (sourceId && !movie)))) && <section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-bold">Collections unavailable</h2><p className="mt-2 text-sm text-muted-foreground">We could not load verified collections. Please try again.</p><button className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={retry}><RefreshCw size={16} />Retry</button></section>}
-        {error && Boolean(movies?.length) && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Refresh delayed · Showing saved figures</span><button onClick={retry} className="min-h-11 rounded-xl px-3 font-semibold text-primary outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary">Try again</button></div>}
         {movies && !sourceId && <><div className="bo-catalog-list">{filtered?.slice(0, limit).map(item => <CatalogueCard key={item.source.id} movie={item} language={language}/>)}</div>{filtered && filtered.length > limit && <button className="bo-catalog-more" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">No matching films.</p>}{movies[0] && <Freshness movie={movies[0]} />}</>}
         {movie && <>
-            {showsAdvanceSummary(movie) && movie.advanceReport?.dates ? <>
+            {showsAdvanceSummary(movie) && movie.advanceReport ? <>
                 <AdvanceBookingReport key={`advance:${movie.source.id}`} movie={movie} initialLanguage={language}/>
                 <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
             </> : <>
@@ -205,6 +204,8 @@ export default function BoxOffice() {
             </>}
             {movie.detailUnavailable && <p className="mt-4 text-sm text-muted-foreground">Day-wise figures are unavailable.</p>}
             <Freshness movie={movie} detailed/>
+            {error && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
         </>}
+        {!sourceId && error && Boolean(movies?.length) && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
     </main>;
 }

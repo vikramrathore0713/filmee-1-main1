@@ -72,15 +72,15 @@ test('browser reload paints saved figures while a refresh is held, then updates 
     response.release(); await expect(list(page).getByText('₹47 cr', { exact: true }).first()).toBeVisible();
 });
 
-test('offline return keeps figures and offers retry without replacing them with an error page', async ({ page }) => {
-    let fail = false;
-    await page.route('**/api/box-office?**', route => route.fulfill(fail ? { status: 503, json: { error: 'Unavailable' } } : { json: hindi }));
+test('offline return keeps figures and recovers automatically without a retry click', async ({ page }) => {
+    let fail = false;let failures=0;let successes=0;
+    await page.route('**/api/box-office?**', route => {if(fail)failures++;else successes++;return route.fulfill(fail ? { status: 503, json: { error: 'Unavailable' } } : { json: hindi });});
     await open(page); await expect(heading(page, 'Saved Hindi Film')).toBeVisible();
     fail = true; await page.reload(); await open(page);
-    await expect(heading(page, 'Saved Hindi Film')).toBeVisible(); await expect(list(page).getByText('Refresh delayed · Showing saved figures')).toBeVisible();
+    await expect(heading(page, 'Saved Hindi Film')).toBeVisible();await expect.poll(()=>failures).toBeGreaterThan(0);
     await expect(list(page).getByRole('heading', { name: 'Collections unavailable' })).toHaveCount(0);
-    fail = false; await list(page).getByRole('button', { name: 'Try again', exact: true }).click();
-    await expect(list(page).getByText('Refresh delayed · Showing saved figures')).toHaveCount(0);
+    const before=successes;fail = false;await expect.poll(()=>successes).toBeGreaterThan(before);
+    await expect(list(page).getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
     await expect(heading(page, 'Saved Hindi Film')).toBeVisible();
 });
 
