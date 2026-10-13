@@ -4,6 +4,19 @@ export function advanceFetchTime(movie) {
  return Math.max(0,Date.parse(movie?.source.advanceFetchedAt || '') || 0,
   ...(movie?.records || []).filter(row=>row.metric==='advance_booking_gross').map(row=>Date.parse(row.importedAt) || 0));
 }
+export function activeAdvance(movie,now=Date.now()) {
+ return !!movie?.source.advanceBookingUrl && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10);
+}
+export function freshAdvanceBookings(movie,now=Date.now()) {
+ const time=Date.parse(movie?.source.advanceFetchedAt || '');
+ return !movie?.advanceUnavailable && Number.isFinite(time) && time<=now+60_000 && now-time<60*60_000
+  && movie.records.some(row=>row.metric==='advance_booking_gross' && Date.parse(row.importedAt)<=now+60_000 && now-Date.parse(row.importedAt)<60*60_000);
+}
+export function bookingRefreshStatus(movies,now=Date.now()) {
+ const tracked=movies.filter(movie=>activeAdvance(movie,now));
+ const refreshed=tracked.filter(movie=>freshAdvanceBookings(movie,now)).length;
+ return {refreshed,delayed:tracked.length-refreshed};
+}
 
 /** Booking rows and article breakdowns have independent source clocks. */
 export function sourceObservation(stored,live) {

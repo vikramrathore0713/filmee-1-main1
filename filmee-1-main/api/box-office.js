@@ -5,11 +5,10 @@ import { database } from '../server/box-office/store.js';
 import { verifyGitHubToken } from '../server/box-office/github-auth.js';
 import {compactReport} from '../server/box-office/advance-report.js';
 import {readSourceFallback} from '../server/box-office/source-fallback.js';
-import {advanceFetchTime,sourceObservation} from '../server/box-office/advance-observation.js';
+import {activeAdvance,advanceFetchTime,bookingRefreshStatus,sourceObservation} from '../server/box-office/advance-observation.js';
 export const config={maxDuration:60};
 let readRetryAt=0;
 const ADVANCE_REFRESH_AGE=60*60_000;
-function activeAdvance(movie){return !!movie?.source.advanceBookingUrl && movie.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10);}
 function overdueAdvance(movie){
  if(!activeAdvance(movie))return false;
  const checked=advanceFetchTime(movie) || Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || '');
@@ -31,7 +30,7 @@ export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
   if(!identity) return res.status(401).json({error:'Unauthorized'});
-  try {const result=await ingestCatalog(database(),language,identity.event_name==='schedule');const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({importedAt:result.lastSuccessfulFetch,movies:result.movies.length,language,advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
+  try {const result=await ingestCatalog(database(),language,identity.event_name==='schedule');const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({importedAt:result.lastSuccessfulFetch,movies:result.movies.length,language,advanceBookings:bookingRefreshStatus(result.movies),advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
   catch(e) {console.error('Box office import failed:',e.message);return res.status(503).json({error:'Import unavailable; stored collections preserved.'});}
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
