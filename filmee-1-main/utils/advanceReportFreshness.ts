@@ -37,8 +37,8 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
             return record;
         });
         const report=movie.advanceReport, prior=old.advanceReport;
-        const full=report && prior?.dates && !report.dates && observed(report)===observed(prior)
-            ? {...prior,...report} : report;
+        const full=report && prior?.dates && !report.dates
+            ? {...prior,...Object.fromEntries(Object.entries(report).filter(([,value])=>value!==undefined)),...(observed(report)>observed(prior) ? {breakdownDataAsOf:prior.breakdownDataAsOf || prior.dataAsOf || prior.updatedAt || prior.importedAt} : {})} : report;
         return retained || full!==report ? {...movie,records:merged,...(full ? {advanceReport:full} : {}),stale:movie.stale || retained} : movie;
     });
 }

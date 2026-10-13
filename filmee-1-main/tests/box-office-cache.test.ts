@@ -32,6 +32,20 @@ describe('optional public Box Office cache', () => {
         expect(cache.getCachedBoxOffice('Tamil',full.source.id)?.[0].advanceHeadline).toEqual(full.advanceHeadline);
         expect(cache.getCachedBoxOffice('Tamil',full.source.id)?.[0].advanceReport?.dates).toBeUndefined();
     });
+    it('restores complete booking filters and date reports across a browser reload',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const full=movieWithLiveHeadline();
+        cache.cacheBoxOffice([full],'Tamil',full.source.id);vi.resetModules();
+        const restored=(await import('../utils/boxOfficeCache')).getCachedBoxOffice('Tamil',full.source.id)![0];
+        expect(restored.advanceReport?.dates).toEqual(full.advanceReport?.dates);expect(restored.advanceDayReports).toEqual(full.advanceDayReports);
+    });
+    it('keeps complete detail tables when a newer catalogue observation arrives',async()=>{
+        const cache=await import('../utils/boxOfficeCache');const full=movieWithLiveHeadline();
+        cache.cacheBoxOffice([full],'Tamil',full.source.id);
+        const compact={...full,advanceHeadline:{...full.advanceHeadline!,dataAsOf:'2026-10-12T13:30:00Z'},advanceReport:{...full.advanceReport!,dates:undefined,cities:undefined},advanceDayReports:undefined};
+        cache.cacheBoxOffice([compact],'Tamil');const detail=cache.getCachedBoxOffice('Tamil',full.source.id)![0];
+        expect(detail.advanceHeadline?.dataAsOf).toBe('2026-10-12T13:30:00Z');expect(detail.advanceReport?.cities).toEqual(full.advanceReport?.cities);
+        expect(detail.advanceReport?.dates).toEqual(full.advanceReport?.dates);expect(detail.advanceDayReports).toEqual(full.advanceDayReports);
+    });
     it('does not resurrect a missing detail from an old catalogue card',async()=>{
         const cache=await import('../utils/boxOfficeCache');cache.cacheBoxOffice([film('missing')],'Hindi');
         cache.cacheBoxOffice([],'Hindi','missing');expect(cache.getCachedBoxOffice('Hindi','missing')).toBeNull();

@@ -34,25 +34,36 @@ describe('Box Office opening and foreground recovery', () => {
         expect(result.current.refreshing).toBe(false);
     });
 
-    it('keeps saved figures and their timestamp if refreshing fails; retry does not blank them', async () => {
-        mocks.cached.mockReturnValue([film('saved')]); mocks.fetch.mockRejectedValueOnce(new Error('Offline'));
+    it('recovers a temporary read failure automatically while keeping saved figures and their timestamp', async () => {
+        vi.useFakeTimers();mocks.cached.mockReturnValue([film('saved')]); mocks.fetch.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce([film('fresh')]);
         const { result } = renderHook(() => useBoxOffice('Hindi'));
-        await waitFor(() => expect(result.current.error).toBe(true));
-        expect(result.current.movies).toEqual([{ ...film('saved'), stale: true }]);
-        act(() => result.current.retry());
-        expect(result.current.movies?.[0].source.id).toBe('saved');
+        await act(async()=>{});
+        expect(result.current.error).toBe(false);expect(result.current.movies).toEqual([film('saved')]);
+        await act(async()=>vi.advanceTimersByTime(400));
+        expect(result.current.movies).toEqual([film('fresh')]);expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(result.current.movies?.[0].source.id).toBe('fresh');
         expect(result.current.error).toBe(false);
     });
 
-    it('offers a bounded retry state for a stalled first visit and ignores its late response', async () => {
+    it('automatically retries a stalled first visit and ignores its late response', async () => {
         vi.useFakeTimers(); const request = deferred(); mocks.fetch.mockReturnValue(request.promise);
         const { result } = renderHook(() => useBoxOffice('Hindi'));
         expect(result.current.movies).toBeNull();
         act(() => vi.advanceTimersByTime(12_000));
-        expect(result.current.error).toBe(true);
+        expect(result.current.error).toBe(false);
         expect(mocks.fetch.mock.calls[0][0].aborted).toBe(true);
         await act(async () => request.resolve([film('too-late')]));
         expect(result.current.movies).toBeNull(); expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('retries a persistent failure in the background without clearing the saved report',async()=>{
+        vi.useFakeTimers();mocks.cached.mockReturnValue([film('saved')]);mocks.fetch.mockRejectedValue(new Error('Offline'));
+        const {result,unmount}=renderHook(()=>useBoxOffice('Hindi'));await act(async()=>{});
+        await act(async()=>vi.advanceTimersByTime(400));await act(async()=>vi.advanceTimersByTime(1200));
+        expect(result.current.error).toBe(true);expect(result.current.movies).toEqual([film('saved')]);
+        expect(mocks.fetch).toHaveBeenCalledTimes(3);
+        mocks.fetch.mockResolvedValue([film('recovered')]);await act(async()=>vi.advanceTimersByTime(30_000));
+        expect(result.current.error).toBe(false);expect(result.current.movies?.[0].source.id).toBe('recovered');unmount();
     });
 
     it('cannot paint or cache an obsolete language response even if the transport ignores cancellation', async () => {
@@ -105,6 +116,6 @@ describe('Box Office opening and foreground recovery', () => {
 
     it('rechecks released-film collections without needing to open a detail page', async () => {
         vi.useFakeTimers();const released={...film('released'),source:{...film('released').source,advanceOnly:false,releaseDate:'2026-01-01',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};mocks.fetch.mockResolvedValue([released]);const {unmount}=renderHook(()=>useBoxOffice('Hindi'));
-        await act(async()=>{});await act(async()=>vi.advanceTimersByTime(15*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(4);unmount();
+        await act(async()=>{});await act(async()=>vi.advanceTimersByTimeAsync(15*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(4);unmount();
     });
 });

@@ -116,3 +116,6 @@ jobs:
       - name: Verify Drishyam 3 show-date gross, tickets and shows
         if: always() && github.ref == 'refs/heads/main'
         run: node filmee-1-main/scripts/check-released-advance-parity.mjs https://filmee-1-main1.vercel.app/api/box-office
+      - name: Verify complete booking reports are prepared before visitors open them
+        if: always() && github.ref == 'refs/heads/main'
+        run: node filmee-1-main/scripts/check-prepared-box-office.mjs https://filmee-1-main1.vercel.app/api/box-office

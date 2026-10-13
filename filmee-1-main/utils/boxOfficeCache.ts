@@ -1,11 +1,12 @@
 import { BOX_OFFICE_LANGUAGES, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './browserStorage';
-import { boxOfficeObservationTime, keepNewerBoxOfficeFigures } from './advanceReportFreshness';
+import { keepNewerBoxOfficeFigures } from './advanceReportFreshness';
 
 const PREFIX = 'filmee_box_office_v1:';
 const FRESH_MS = 15 * 60 * 1000;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_SIZE = 1_000_000;
+const DETAILS_KEY='filmee_box_office_details_v1';
 interface Entry { savedAt: number; movies: BoxOfficeMovie[] }
 const memory = new Map<string, Entry>();
 const listeners = new Map<string, Set<() => void>>();
@@ -63,7 +64,7 @@ export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie
         // An authoritative empty result invalidates old figures; a failed read does not.
         memory.delete(key);
         if (!movie) removeLocalStorage(PREFIX + language);
-        else {missingDetails.add(key);while(missingDetails.size>12)missingDetails.delete(missingDetails.values().next().value!);}
+        else {missingDetails.add(key);while(missingDetails.size>12)missingDetails.delete(missingDetails.values().next().value!);removeSavedDetail(movie);}
         notify(key);
         return;
     }
@@ -77,6 +78,7 @@ export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie
         const serialized = JSON.stringify(entry);
         if (serialized.length <= MAX_SIZE) writeLocalStorage(PREFIX + language, serialized);
     }
+    else if(entry.movies[0]?.advanceReport?.dates)saveDetail(language,movie,entry);
     // Membership/filter choices stay separate. Observations for the same source
     // identity are shared, including its all-language advance report figures.
     const updates=new Map(entry.movies.map(item=>[item.source.id,summaryOf(item)]));
@@ -104,6 +106,7 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
     const key = keyFor(language, movie);
     if(movie && missingDetails.has(key))return null;
     let entry = memory.get(key);
+    if(!entry && movie)entry=readSavedDetails().find(item=>item.movie===movie && item.language===language)?.entry;
     if (!entry && !movie) {
         try {
             const raw = readLocalStorage(PREFIX + language);
@@ -124,7 +127,30 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
     const movies=sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
     if(movie) {
         const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
-        if(summary && movies[0] && boxOfficeObservationTime(summary)>boxOfficeObservationTime(movies[0]))return [summary];
+        if(summary && movies[0] && summary.source.canonicalUrl===movies[0].source.canonicalUrl && summary.source.releaseDate===movies[0].source.releaseDate){
+            const ids=new Set(summary.records.map(row=>row.id));
+            return keepNewerBoxOfficeFigures(movies,[{...summary,advanceDayReports:movies[0].advanceDayReports,
+                records:[...movies[0].records.filter(row=>!ids.has(row.id)),...summary.records]}]);
+        }
     }
     return movies;
+}
+
+interface SavedDetail {language:string;movie:string;entry:Entry}
+function readSavedDetails():SavedDetail[] {
+ try {
+  const raw=readLocalStorage(DETAILS_KEY);if(!raw || raw.length>MAX_SIZE)return [];
+  const items=JSON.parse(raw);if(!Array.isArray(items) || items.length>2)return [];
+  return items.filter(item=>typeof item.movie==='string' && BOX_OFFICE_LANGUAGES.includes(item.language) && Number.isFinite(item.entry?.savedAt)
+   && Date.now()>=item.entry.savedAt && Date.now()-item.entry.savedAt<=MAX_AGE_MS && validMovies(item.entry.movies) && item.entry.movies.length===1);
+ }catch{return [];}
+}
+function saveDetail(language:string,movie:string,entry:Entry) {
+ const entries=[{language,movie,entry},...readSavedDetails().filter(item=>item.movie!==movie || item.language!==language)].slice(0,2);
+ while(entries.length && JSON.stringify(entries).length>MAX_SIZE)entries.pop();
+ if(entries.length)writeLocalStorage(DETAILS_KEY,JSON.stringify(entries));
+}
+function removeSavedDetail(movie:string) {
+ const entries=readSavedDetails().filter(item=>item.movie!==movie);
+ if(entries.length)writeLocalStorage(DETAILS_KEY,JSON.stringify(entries));else removeLocalStorage(DETAILS_KEY);
 }

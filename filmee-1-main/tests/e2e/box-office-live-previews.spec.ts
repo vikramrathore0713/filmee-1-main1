@@ -41,7 +41,7 @@ test('a warm detail paints the same selected-language figures immediately and a 
  await card(page).click();
  await settled(page);
  await expect(detail(page).getByRole('region',{name:'Advance booking summary'}).getByText('₹35.04 lakh',{exact:true})).toBeVisible();
- await expect(detail(page).getByText('Updating film figures and reports…')).toBeVisible();
+ await expect(detail(page).getByText('Updating film figures and reports…')).toHaveCount(0);
  await expect(detail(page).getByRole('status',{name:'Loading box office'})).toHaveCount(0);
  reports.release();await expect(detail(page).getByText('₹64.08 lakh',{exact:true}).first()).toBeVisible();
  await detail(page).getByRole('button',{name:'Go back',exact:true}).click();

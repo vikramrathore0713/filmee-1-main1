@@ -21,22 +21,31 @@ export function mergeCatalog(previous,incoming,now){
  for(const old of before.values())if(!movies.some(m=>m.source.id===old.source.id))movies.push(old);
  return {...previous,...incoming,movies,lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
 }
-export async function readCatalog(db,language){
+export async function readCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
  const registered=catalog=>({...catalog,movies:catalog.movies.map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]))});
  const seed=snapshot.catalogs[language];if(!db)return {...registered(withUpcomingSeed(seed,language)),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
- if(!stored?.movies)stored=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
+ if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
+ if(readOnly)return {...registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language)),storage:'firestore'};
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
  return {...registered(withUpcomingSeed(stored,language)),storage:'firestore'};
 }
-export async function readMovie(db,id,language){
- const seed=snapshot.details[id] || upcomingMovies.find(movie=>movie.source.id===id);const catalog=await readCatalog(db,language);const summary=catalog.movies?.find(m=>m.source.id===id) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
+export async function readMovie(db,id,language,{readOnly=false}={}){
+ const seed=snapshot.details[id] || upcomingMovies.find(movie=>movie.source.id===id);
+ const [catalog,storedReports,storedDetail]=await Promise.all([
+  readCatalog(db,language,{readOnly}),
+  db ? db.doc(`box_office_advance_reports/${id}`).get().then(doc=>doc.data()) : null,
+  db ? db.doc(`box_office_movies/${id}`).get().then(doc=>doc.data()) : seed,
+ ]);
+ const summary=catalog.movies?.find(m=>m.source.id===id) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
  if(!summary&&!seed)return null;
- const storedReports=db ? (await db.doc(`box_office_advance_reports/${id}`).get()).data() : null;
- let detail=seed;
- if(db){const ref=db.doc(`box_office_movies/${id}`);detail=(await ref.get()).data();if(!detail?.source&&snapshot.details[id])detail=await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});}
- if(db && detail?.source && seed?.source && upgradedSource(detail.source,seed.source)!==detail.source){const ref=db.doc(`box_office_movies/${id}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
+ let detail=storedDetail;
+ if(db && !detail?.source && snapshot.details[id])detail=readOnly ? seed : await db.runTransaction(async tx=>{const ref=db.doc(`box_office_movies/${id}`);const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});
+ if(detail?.source && seed?.source && upgradedSource(detail.source,seed.source)!==detail.source){
+  if(readOnly)detail={...detail,source:upgradedSource(detail.source,seed.source)};
+  else if(db){const ref=db.doc(`box_office_movies/${id}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
+ }
  const data=detail||summary||seed;const records=new Map((data.records||[]).map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
  const transitioned=data.source.advanceOnly && summary?.source.advanceOnly===false && data.source.id===summary.source.id && data.source.advanceBookingUrl===summary.source.advanceBookingUrl;
  const displaySource={...(transitioned ? {...data.source,...summary.source} : upgradedSource(data.source,summary?.source)),...(summary?.source.advanceBookingUrl ? {advanceBookingUrl:summary.source.advanceBookingUrl,advanceOnly:summary.source.advanceOnly,advanceFetchedAt:summary.source.advanceFetchedAt || data.source.advanceFetchedAt,advanceUpdatedAt:summary.source.advanceUpdatedAt || data.source.advanceUpdatedAt} : {})};

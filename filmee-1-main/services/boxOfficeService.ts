@@ -8,7 +8,7 @@ export interface AdvanceRow {
  language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;housefull?:number|null;
 }
 export interface AdvanceReport {
- sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
+ sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};dateCount?:number;
  states?:AdvanceRow[];cities?:AdvanceRow[];formats?:AdvanceRow[];languageTotals?:AdvanceRow[];showTimes?:AdvanceRow[];fillBands?:AdvanceRow[];dates?:AdvanceRow[];missingSections?:string[];
 }

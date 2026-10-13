@@ -121,11 +121,14 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
             </div>
         </section>
         <Breakdown key={`formats:${period}:${activeLanguage}`} heading="Languages & formats" scope={scope} rows={formats} excluded={excluded} kind="format"/>
+        {overall.breakdownDataAsOf && <p className="bo-empty px-1">Detailed breakdowns last verified {new Date(overall.breakdownDataAsOf).toLocaleString('en-IN', {timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} IST.</p>}
+        {!overall.dates ? <section className="bo-card bo-section" role="status"><p className="bo-empty">Loading booking breakdowns…</p></section> : <>
         <Breakdown key={`cities:${period}:${activeLanguage}`} heading="Top cities" scope={scope} rows={cities} excluded={excluded} kind="city" regions={(report.states || []).map(row => row.label)}/>
         <Breakdown key={`states:${period}`} heading="States" scope={`All languages · ${report.periodLabel}`} rows={report.states || []} excluded={excluded}/>
         <Breakdown key={`times:${period}`} heading="Show times" scope={`All languages · ${report.periodLabel}`} rows={report.showTimes || []} excluded={excluded}/>
         <Breakdown key={`bands:${period}`} heading="Show availability" scope={`All languages · ${report.periodLabel} · Including blocked seats`} rows={report.fillBands || []} excluded={false} kind="band"/>
         <Breakdown heading="By show date" scope="All languages · All dates on sale" rows={overall.dates || []} excluded={excluded} kind="date"/>
+        </>}
         <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
             <p>India · Online advance sales · INR. {excluded ? 'Excluding' : 'Including'} cinema-blocked seats.</p>
             <p>All-language coverage: {number(report.summary.cinemas)} cinemas · {number(report.summary.cities)} cities. Cinema coverage is not published separately for each language.</p>
