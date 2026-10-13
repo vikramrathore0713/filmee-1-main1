@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupOwnedAccount } from '../shared/sparkAccountDeletion';
 
 type Reference = { path: string };
-type Query = { collection: Reference; field?: string };
+type Query = { collection: Reference; field?: string; pageSize?: number };
 const empty = { empty: true, docs: [] };
 function fixture() {
     const deleted: string[] = [];
@@ -10,8 +10,8 @@ function fixture() {
     const sdk = {
         collection: (_db: unknown, ...parts: string[]) => ({ path: parts.join('/') }),
         doc: (_db: unknown, ...parts: string[]) => ({ path: parts.join('/') }),
-        where: (field: string) => ({ field }), limit: () => ({}),
-        query: (collection: Reference, ...constraints: Array<{ field?: string }>) => ({ collection, ...constraints.find(item => item.field) }),
+        where: (field: string) => ({ field }), limit: (pageSize: number) => ({ pageSize }),
+        query: (collection: Reference, ...constraints: Array<{ field?: string; pageSize?: number }>) => ({ collection, ...constraints.find(item => item.field), ...constraints.find(item => item.pageSize) }),
         getDocFromServer: vi.fn(async (ref: Reference) => ({ exists: () => ref.path === 'users/owner', data: () => ({}) })),
         getDocsFromServer, serverTimestamp: () => 'server-time',
         writeBatch: () => ({ set: vi.fn(), update: vi.fn(), delete: (ref: Reference) => deleted.push(ref.path), commit: vi.fn(async () => {}) }),
@@ -51,12 +51,13 @@ describe('account deletion cleanup scheduling', () => {
             ['reviews/other-post', { userId: 'other' }],
             ['comments/other-reply', { userId: 'other', dialogId: 'other-post' }],
             ...Array.from({ length: 205 }, (_, i) => [`user_movies/${i}`, { userId: 'owner' }] as [string, Record<string, string>]),
+            ...Array.from({ length: 16 }, (_, i) => [`media/${i}`, { ownerId: 'owner' }] as [string, Record<string, string>]),
         ]);
         const removed: string[] = [];
         const getPages = vi.fn(async (query: Query & { value: string }) => {
             const docs = [...records].filter(([path, data]) => path.startsWith(query.collection.path + '/')
                 && path.split('/').length === query.collection.path.split('/').length + 1
-                && (!query.field || data[query.field] === query.value)).slice(0, 100)
+                && (!query.field || data[query.field] === query.value)).slice(0, query.pageSize)
                 .map(([path]) => ({ id: path.split('/').at(-1)!, ref: { path } }));
             return { empty: docs.length === 0, docs };
         });
@@ -84,6 +85,9 @@ describe('account deletion cleanup scheduling', () => {
         expect([...records.keys()].sort()).toEqual(['account_deletions/owner', 'comments/other-reply', 'reviews/other-post']);
         expect(removed.at(-1)).toBe('users/owner');
         expect(getPages.mock.calls.filter(([query]) => query.collection.path === 'user_movies')).toHaveLength(4);
+        const mediaPages = getPages.mock.calls.filter(([query]) => query.collection.path === 'media');
+        expect(mediaPages).toHaveLength(3);
+        expect(mediaPages.every(([query]) => query.pageSize === 8)).toBe(true);
         expect(removed.filter(path => path === 'notifications/self')).toHaveLength(1);
         expect(removed.filter(path => path === 'follows/self')).toHaveLength(1);
     });

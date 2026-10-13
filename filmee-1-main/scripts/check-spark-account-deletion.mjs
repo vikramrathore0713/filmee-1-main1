@@ -64,7 +64,7 @@ try {
     await denied(setDoc(doc(fresh, 'media', '723c38f6-30f6-4f44-a8e0-82fe6f4f4ed1'), { ownerId: 'fresh', contentType: 'image/png', data: 'A'.repeat(220001), kind: 'avatar', createdAt: serverTimestamp() }));
     // Detailed post images use ordered pieces with the exact existing schema.
     // Real rules must accept an atomic upload and owner cleanup of every piece.
-    const photoParts = [2, 3, 4].map(index => doc(fresh, 'media', `923c38f6-30f6-4f44-a8e0-82fe6f4f4ed${index}`));
+    const photoParts = Array.from({ length: 16 }, (_, index) => doc(fresh, 'media', `923c38f6-30f6-4f44-a8e0-${String(index).padStart(12, '0')}`));
     const photoBatch = writeBatch(fresh);
     for (const part of photoParts) photoBatch.set(part, { ownerId: 'fresh', contentType: 'image/png', data: Buffer.alloc(160000, 42).toString('base64'), kind: 'post', createdAt: serverTimestamp() });
     await photoBatch.commit();

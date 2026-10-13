@@ -22,7 +22,9 @@ export async function cleanupOwnedAccount(db: Firestore, uid: string, assertCurr
     async function removeWhere(name: string, field: string, value: string, before?: (id: string) => Promise<void>, remove?: (id: string) => Promise<void>) {
         while (true) {
             assertCurrent();
-            const page = await getDocsFromServer(query(collection(db, name), where(field, '==', value), limit(100)));
+            // Photo documents contain base64 bytes. Bound their page to under
+            // 1.8 MB rather than loading up to 22 MB during owner cleanup.
+            const page = await getDocsFromServer(query(collection(db, name), where(field, '==', value), limit(name === 'media' ? 8 : 100)));
             assertCurrent();
             if (page.empty) return;
             const batch = writeBatch(db);
