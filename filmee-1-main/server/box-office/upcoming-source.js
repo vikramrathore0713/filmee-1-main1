@@ -43,7 +43,7 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch) {
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true}={}) {
  const deadline=AbortSignal.timeout(25000);
  const today=new Date().toISOString().slice(0,10);const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
  const registered=[...known,...upcomingMovies].filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && (movie.source.releaseDate>=today || movie.source.advanceOnly && movie.source.releaseDate>=recent));
@@ -82,9 +82,11 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch) {
     const allLinked=[...new Set([...discoverReports(overall.value,url),...report.dates.map(day=>day.reportUrl).filter(Boolean)])].filter(link=>link!==reportLink).sort();
     const dayStart=Math.floor(Date.now()/3600000)*7%Math.max(1,allLinked.length);
     const linked=allLinked.slice(dayStart).concat(allLinked.slice(0,dayStart)).slice(0,7);
-    const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,deadline),link,at,movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
-    movie.advanceDayReports=days.filter(Boolean);
-    movie.advanceDayReportsUnavailable=days.some(day=>!day);
+    if(includeDayReports){
+     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,deadline),link,at,movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
+     movie.advanceDayReports=days.filter(Boolean);
+     movie.advanceDayReportsUnavailable=days.some(day=>!day);
+    }
     movie.source.lastDetailSuccessfulFetch=at;
    }
    if(!previous && movie.source.releaseDate<=new Date().toISOString().slice(0,10))return null;

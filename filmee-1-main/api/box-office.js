@@ -46,7 +46,7 @@ export default async function handler(req,res) {
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
  let db=null,stale=false;try{if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)db=database();}catch{stale=true;}
- res.setHeader('Cache-Control','public, max-age=0, s-maxage=300, stale-while-revalidate=60');
+ res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=30');
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,db)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   let data;

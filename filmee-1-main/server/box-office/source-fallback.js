@@ -1,6 +1,7 @@
 import {readCatalog,readMovie} from './catalog-store.js';
 import {fetchUpcomingMovies} from './upcoming-source.js';
 import {newestReport,reportRecords} from './advance-report.js';
+import {createAdvanceDetailReader} from './advance-detail-cache.js';
 
 const cache=new Map();
 const TTL=5*60_000;
@@ -67,4 +68,9 @@ export function createSourceFallback(fetchUpcoming=fetchUpcomingMovies,clock=Dat
  };
 }
 
-export const readSourceFallback=createSourceFallback(fetchUpcomingMovies,Date.now,cache);
+const readSummary=createSourceFallback((language,known)=>fetchUpcomingMovies(language,known,fetch,{includeDayReports:false}),Date.now,cache);
+const readDetails=createAdvanceDetailReader();
+export async function readSourceFallback(language,id){
+ const movie=await readSummary(language,id);
+ return id ? readDetails(movie) : movie;
+}

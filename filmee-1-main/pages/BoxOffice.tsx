@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw, Search } from 'lucide-react';
-import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_LANGUAGES, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, showsAdvanceSummary, total } from '../services/boxOfficeService';
+import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_LANGUAGES, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
 import { boxOfficePath, boxOfficeSourceId } from '../utils/boxOfficeIds.js';
 import { navigateBackOrHome } from '../utils/navigation';
 import { useBoxOffice } from '../hooks/useBoxOffice';
@@ -27,6 +27,7 @@ function Poster({ movie }: { movie: BoxOfficeMovie }) {
 function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: string }) {
     const advance = showsAdvanceSummary(movie);
     const booking = advance ? advanceBookingSummary(movie, language) : null;
+    const observed=boxOfficeTimestamp(advance ? newerAdvanceHeadline(movie)?.dataAsOf || movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || movie.source.sourceUpdatedAt : collectionFetchedAt(movie));
     const release = movie.source.releaseDate
         ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
         : 'Release date unavailable';
@@ -44,13 +45,15 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
             </div>
         </div>
         {advance && <div className="bo-catalog-tickets"><span>Tickets sold</span><span>{count(booking?.tickets) ?? 'Unavailable'}</span></div>}
+        {observed && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{movie.stale ? 'Saved figures · ' : ''}{advance ? 'Source updated' : 'Filmee fetched'} {observed}</p>}
     </Link>;
 }
 
-function CollectionSummary({ movie }: { movie: BoxOfficeMovie }) {
+function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;language?:string }) {
     const advance = showsAdvanceSummary(movie);
-    const booking = advanceBookingSummary(movie);
-    return <BoxOfficeHero movie={movie} language={advance ? 'All languages' : undefined}
+    const booking = advanceBookingSummary(movie,language);
+    const scope=language==='all' ? 'All languages' : language;
+    return <BoxOfficeHero movie={movie} language={advance ? scope : undefined}
         status={advance ? 'Advance booking' : 'Box office collections'}
         label={advance ? 'Total advance gross' : 'Worldwide gross'}
         amount={advance ? advanceGross(booking.amount) : crore(total(movie, 'worldwide_gross'))}
@@ -63,7 +66,7 @@ function CollectionSummary({ movie }: { movie: BoxOfficeMovie }) {
             { label: 'India gross', value: crore(total(movie, 'india_gross')) },
             { label: 'Overseas', value: crore(total(movie, 'overseas_gross')) },
         ]}
-        scope={advance ? 'All languages · All dates on sale' : 'Cumulative · All languages · INR'}
+        scope={advance ? `${scope} · All dates on sale` : 'Cumulative · All languages · INR'}
         observedAt={advance ? movie.source.sourceUpdatedAt : collectionFetchedAt(movie)} delayed={movie.stale}/>
 }
 
@@ -170,7 +173,7 @@ function BoxOfficeLoading({ detail }: { detail: boolean }) {
 export default function BoxOffice() {
     const location = useLocation(); const sourceId = location.pathname.startsWith('/box-office/') ? boxOfficeSourceId(decodeURIComponent(location.pathname.split('/')[2])) : undefined; const navigate = useNavigate(); const params = new URLSearchParams(location.search); const requested = params.get('language') || 'Hindi'; const language = BOX_OFFICE_LANGUAGES.includes(requested as typeof BOX_OFFICE_LANGUAGES[number]) ? requested : 'Hindi';
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
-    const { movies, error, retry } = useBoxOffice(language, sourceId);
+    const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId);
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies?.filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId);
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
@@ -182,6 +185,7 @@ export default function BoxOffice() {
             </section>
         </>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}
+        {Boolean(movies?.length) && <div className="mb-3 min-h-4 px-1 text-xs text-muted-foreground">{refreshing && <p role="status">{sourceId ? 'Updating film figures and reports…' : 'Updating bookings and collections…'}</p>}</div>}
         {((error && !movies?.length) || (movies && (!movies.length || (sourceId && !movie)))) && <section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-bold">Collections unavailable</h2><p className="mt-2 text-sm text-muted-foreground">We could not load verified collections. Please try again.</p><button className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={retry}><RefreshCw size={16} />Retry</button></section>}
         {error && Boolean(movies?.length) && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"><span>Refresh delayed · Showing saved figures</span><button onClick={retry} className="min-h-11 rounded-xl px-3 font-semibold text-primary outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary">Try again</button></div>}
         {movies && !sourceId && <><div className="bo-catalog-list">{filtered?.slice(0, limit).map(item => <CatalogueCard key={item.source.id} movie={item} language={language}/>)}</div>{filtered && filtered.length > limit && <button className="bo-catalog-more" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">No matching films.</p>}{movies[0] && <Freshness movie={movies[0]} />}</>}
@@ -190,7 +194,7 @@ export default function BoxOffice() {
                 <AdvanceBookingReport key={movie.source.id} movie={movie} initialLanguage={language}/>
                 <DailyCollections key={movie.source.id} movie={movie}/>
             </> : <>
-                <CollectionSummary movie={movie}/>
+                <CollectionSummary movie={movie} language={language}/>
                 <DailyCollections key={movie.source.id} movie={movie}/>
                 <AdvanceBookings movie={movie}/>
             </>}

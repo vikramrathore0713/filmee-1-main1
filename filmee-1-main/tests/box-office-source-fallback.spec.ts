@@ -74,7 +74,7 @@ describe('advance reports during a stored-read outage',()=>{
   const detail=detailResponse.json.mock.calls[0][0].movies[0];
   expect(detail.advanceReport.summary.gross.value).toBe(16.38);expect(detail.advanceReport.dates).toHaveLength(3);expect(detail.advanceDayReports).toHaveLength(3);expect(detail.stale).toBe(false);
   expect(get).toHaveBeenCalledOnce();expect(mocks.fetchUpcoming).toHaveBeenCalledOnce();
-  expect(detailResponse.setHeader).toHaveBeenCalledWith('Cache-Control',expect.stringContaining('s-maxage=300'));
+  expect(detailResponse.setHeader).toHaveBeenCalledWith('Cache-Control',expect.stringContaining('s-maxage=60'));
  });
  it('checks active advances through the bounded source cache while preserving healthy storage and workflow authentication',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');const catalog={language:'Tamil',movies:[latest()],lastCheckedAt:'2026-10-12T01:40:00Z',lastSuccessfulFetch:'2026-10-12T01:40:00Z',lastScheduledImportAt:'2026-10-12T01:40:00Z'};
@@ -110,6 +110,7 @@ describe('advance reports during a stored-read outage',()=>{
  it('refreshes an overdue full detail through the same bounded source cache',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T02:40:00Z'));
   const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T02:40:00Z';fresh.lastCheckedAt=fresh.advanceReport.importedAt;
+  fresh.advanceDayReports.forEach(day=>{day.importedAt=fresh.advanceReport.importedAt;});
   const catalog={language:'Tamil',movies:[old],lastCheckedAt:old.lastCheckedAt,lastScheduledImportAt:old.lastCheckedAt};
   mocks.database.mockReturnValue({doc:(path:string)=>({get:async()=>({data:()=>path.startsWith('box_office_catalog/') ? catalog : path.startsWith('box_office_advance_reports/') ? {advanceReport:old.advanceReport,advanceDayReports:old.advanceDayReports} : old})})});mocks.fetchUpcoming.mockResolvedValue({movies:[fresh]});const {default:handler}=await import('../api/box-office.js');
   const res=response();await handler({method:'GET',query:{language:'Tamil',movie:seed.source.id}},res);

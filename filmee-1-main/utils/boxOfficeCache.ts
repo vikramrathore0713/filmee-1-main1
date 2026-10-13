@@ -1,5 +1,6 @@
 import { BOX_OFFICE_LANGUAGES, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './browserStorage';
+import { boxOfficeObservationTime, keepNewerBoxOfficeFigures } from './advanceReportFreshness';
 
 const PREFIX = 'filmee_box_office_v1:';
 const FRESH_MS = 15 * 60 * 1000;
@@ -7,6 +8,8 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_SIZE = 1_000_000;
 interface Entry { savedAt: number; movies: BoxOfficeMovie[] }
 const memory = new Map<string, Entry>();
+const listeners = new Map<string, Set<() => void>>();
+const missingDetails = new Set<string>();
 const keyFor = (language: string, movie?: string) => `${language}:${movie || 'catalog'}`;
 function validReport(value: any): boolean {
  const number=(n:unknown)=>n===null || typeof n==='number' && Number.isFinite(n) && n>=0;
@@ -37,6 +40,21 @@ function remember(key: string, entry: Entry) {
     while (memory.size > 12) memory.delete(memory.keys().next().value!);
 }
 
+export function subscribeBoxOfficeCache(language: string, movie: string | undefined, listener: () => void) {
+    const key=keyFor(language,movie);
+    const group=listeners.get(key) || new Set<() => void>();
+    group.add(listener);listeners.set(key,group);
+    return () => { group.delete(listener);if(!group.size)listeners.delete(key); };
+}
+function notify(key:string) { listeners.get(key)?.forEach(listener=>listener()); }
+function summaryOf(movie:BoxOfficeMovie):BoxOfficeMovie {
+    const {advanceDayReports:_days,advanceReport,...summary}=movie;
+    if(!advanceReport)return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross')};
+    const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals}=advanceReport;
+    return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross'),
+        advanceReport:{sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals,dateCount:advanceReport.dates?.length || advanceReport.dateCount || 0}};
+}
+
 /** Public API figures only. Browser receipt time never replaces source timestamps. */
 export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie?: string) {
     if (!validMovies(movies) || !BOX_OFFICE_LANGUAGES.includes(language as typeof BOX_OFFICE_LANGUAGES[number])) return;
@@ -45,18 +63,46 @@ export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie
         // An authoritative empty result invalidates old figures; a failed read does not.
         memory.delete(key);
         if (!movie) removeLocalStorage(PREFIX + language);
+        else {missingDetails.add(key);while(missingDetails.size>12)missingDetails.delete(missingDetails.values().next().value!);}
+        notify(key);
         return;
     }
-    const entry = { savedAt: Date.now(), movies };
+    missingDetails.delete(key);
+    let verified=keepNewerBoxOfficeFigures(getCachedBoxOffice(language,movie),movies);
+    for(const other of BOX_OFFICE_LANGUAGES)if(other!==language)
+        verified=keepNewerBoxOfficeFigures(getCachedBoxOffice(other),verified);
+    const entry = { savedAt: Date.now(), movies:verified };
     remember(key, entry);
     if (!movie) {
         const serialized = JSON.stringify(entry);
         if (serialized.length <= MAX_SIZE) writeLocalStorage(PREFIX + language, serialized);
     }
+    // Membership/filter choices stay separate. Observations for the same source
+    // identity are shared, including its all-language advance report figures.
+    const updates=new Map(entry.movies.map(item=>[item.source.id,summaryOf(item)]));
+    for(const target of BOX_OFFICE_LANGUAGES) {
+        const catalogKey=keyFor(target);
+        if(!movie && target===language)continue;
+        const catalog=getCachedBoxOffice(target);
+        if(!catalog?.some(item=>updates.has(item.source.id)))continue;
+        const merged=catalog.map(item=>{
+            const update=updates.get(item.source.id);
+            return update && update.source.canonicalUrl===item.source.canonicalUrl && update.source.releaseDate===item.source.releaseDate
+                ? keepNewerBoxOfficeFigures([item],[update])[0] : item;
+        });
+        const updated={savedAt:Date.now(),movies:merged};remember(catalogKey,updated);
+        const serialized=JSON.stringify(updated);
+        if(serialized.length<=MAX_SIZE)writeLocalStorage(PREFIX+target,serialized);
+        notify(catalogKey);
+        for(const id of updates.keys())notify(keyFor(target,id));
+    }
+    notify(key);
+    return entry.movies;
 }
 
 export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeMovie[] | null {
     const key = keyFor(language, movie);
+    if(movie && missingDetails.has(key))return null;
     let entry = memory.get(key);
     if (!entry && !movie) {
         try {
@@ -67,9 +113,18 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
             }
         } catch { /* Corrupt or unavailable storage must never block the route. */ }
     }
+    if (!entry && movie) {
+        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
+        return summary ? [summary] : null;
+    }
     if (!entry) return null;
     const age = Date.now() - entry.savedAt;
     if (age < 0 || age > MAX_AGE_MS) { memory.delete(key); return null; }
     remember(key, entry);
-    return sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
+    const movies=sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
+    if(movie) {
+        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
+        if(summary && movies[0] && boxOfficeObservationTime(summary)>boxOfficeObservationTime(movies[0]))return [summary];
+    }
+    return movies;
 }

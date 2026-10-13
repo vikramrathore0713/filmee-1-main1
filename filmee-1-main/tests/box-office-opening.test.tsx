@@ -5,7 +5,7 @@ import type { BoxOfficeMovie } from '../services/boxOfficeService';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), cached: vi.fn(), save: vi.fn(), visible: true }));
 vi.mock('../services/boxOfficeService', () => ({ fetchBoxOffice: mocks.fetch }));
-vi.mock('../utils/boxOfficeCache', () => ({ getCachedBoxOffice: mocks.cached, cacheBoxOffice: mocks.save }));
+vi.mock('../utils/boxOfficeCache', () => ({ getCachedBoxOffice: mocks.cached, cacheBoxOffice: mocks.save, subscribeBoxOfficeCache:()=>()=>{} }));
 vi.mock('../components/RouteVisibility', () => ({ useRouteVisible: () => mocks.visible }));
 const film = (id: string) => ({ source: { id, lastSuccessfulFetch: '2026-10-01T10:00:00Z' }, records: [], stale: false } as BoxOfficeMovie);
 function deferred() {
@@ -25,6 +25,13 @@ describe('Box Office opening and foreground recovery', () => {
         await act(async () => request.resolve([film('fresh')]));
         expect(result.current.movies).toEqual([film('fresh')]);
         expect(mocks.save).toHaveBeenCalledWith([film('fresh')], 'Hindi', undefined);
+    });
+
+    it('paints the shared cache result rather than the older response it superseded',async()=>{
+        mocks.fetch.mockResolvedValue([film('old-response')]);mocks.save.mockReturnValueOnce([film('newer-shared')]);
+        const {result}=renderHook(()=>useBoxOffice('Hindi'));
+        await waitFor(()=>expect(result.current.movies?.[0].source.id).toBe('newer-shared'));
+        expect(result.current.refreshing).toBe(false);
     });
 
     it('keeps saved figures and their timestamp if refreshing fails; retry does not blank them', async () => {
@@ -96,8 +103,8 @@ describe('Box Office opening and foreground recovery', () => {
         unmount();await act(async()=>vi.advanceTimersByTime(5*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(3);
     });
 
-    it('does not poll a catalogue that contains only released-film collections', async () => {
+    it('rechecks released-film collections without needing to open a detail page', async () => {
         vi.useFakeTimers();const released={...film('released'),source:{...film('released').source,advanceOnly:false,releaseDate:'2026-01-01',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live'}};mocks.fetch.mockResolvedValue([released]);const {unmount}=renderHook(()=>useBoxOffice('Hindi'));
-        await act(async()=>{});await act(async()=>vi.advanceTimersByTime(15*60_000));expect(mocks.fetch).toHaveBeenCalledOnce();unmount();
+        await act(async()=>{});await act(async()=>vi.advanceTimersByTime(15*60_000));expect(mocks.fetch).toHaveBeenCalledTimes(4);unmount();
     });
 });

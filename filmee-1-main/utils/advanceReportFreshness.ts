@@ -10,7 +10,7 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
     const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
     return incoming.map(movie=>{
         const old=before.get(movie.source.id);
-        if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
+        if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate || old.source.canonicalUrl!==movie.source.canonicalUrl)return movie;
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;
         if(!old.advanceReport || observed(old.advanceReport)<=observed(movie.advanceReport))return next;
@@ -21,4 +21,31 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
             source:{...movie.source,lastSuccessfulFetch:headerNewer?newestHeadline.importedAt:old.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:old.source.lastDetailSuccessfulFetch,sourceUpdatedAt:headerNewer?newestHeadline.dataAsOf:old.source.sourceUpdatedAt},
             stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true};
     });
+}
+
+/** Advance clocks and collection import clocks both survive late cached replies. */
+export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incoming:BoxOfficeMovie[]):BoxOfficeMovie[] {
+    const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
+    return keepNewerAdvanceReports(previous,incoming).map(movie=>{
+        const old=before.get(movie.source.id);
+        if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
+        const records=new Map(old.records.map(record=>[record.id,record]));
+        let retained=false;
+        const merged=movie.records.map(record=>{
+            const prior=records.get(record.id);
+            if(prior && (Date.parse(prior.importedAt)||0)>(Date.parse(record.importedAt)||0)){retained=true;return prior;}
+            return record;
+        });
+        const report=movie.advanceReport, prior=old.advanceReport;
+        const full=report && prior?.dates && !report.dates && observed(report)===observed(prior)
+            ? {...prior,...report} : report;
+        return retained || full!==report ? {...movie,records:merged,...(full ? {advanceReport:full} : {}),stale:movie.stale || retained} : movie;
+    });
+}
+
+export function boxOfficeObservationTime(movie:BoxOfficeMovie):number {
+    if(movie.source.advanceOnly || (movie.source.releaseDate || '')>new Date().toISOString().slice(0,10))
+        return Math.max(observed(movie.advanceHeadline),observed(movie.advanceReport));
+    const record=movie.records.find(row=>row.metric==='worldwide_gross' && row.scope==='cumulative' && row.language==='all');
+    return Date.parse(record?.importedAt || movie.source.lastSuccessfulFetch) || 0;
 }
