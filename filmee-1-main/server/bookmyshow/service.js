@@ -1,6 +1,7 @@
 import { CATALOGUE_URLS, INTEREST_LANGUAGES, discoverListings, fetchPublicPage, parseListing, possibleListing } from './source.js';
-import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh } from '../../utils/bookMyShow.js';
+import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh,bookMyShowMovieUrl,publishedInterestCount } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
+import {saveBmsObservation} from './tracker-history.js';
 
 const LOOKUP_VERSION = 8;
 const CATALOGUE_VERSION = 7;
@@ -21,19 +22,24 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
     async function save(key, value) {
         if (memory.size >= 400) memory.delete(memory.keys().next().value);
         memory.set(key, value);
-        if (db) { try { await db.doc(`bookmyshow_interest_cache/${key}`).set(value); } catch { throw new LookupError('server_cache_write_failed'); } }
+        if (db) { try {
+            await db.doc(`bookmyshow_interest_cache/${key}`).set(value);
+            if(db.runTransaction && key.startsWith('movie-'))await Promise.all((value.listings || []).map(listing=>{
+                const count=publishedInterestCount(listing.publishedCount);return count===null?undefined:saveBmsObservation(db,key.slice(6),listing,count,clock);
+            }));
+        } catch { throw new LookupError('server_cache_write_failed'); } }
         return value;
     }
-    async function cached(key, load, retryFailure = false) {
+    async function cached(key, load, retryFailure = false, forceReload = false) {
         const now = +clock();
         const previous = await read(key);
-        // Older five-day records cannot postpone the next 07:00 IST refresh.
+        // Older records cannot postpone the next shared twice-daily refresh.
         // Reverify movie identity after matching changes without re-rendering
         // the already warmed regional catalogues.
         const version = key.startsWith('catalogue-source-') ? CATALOGUE_VERSION : LOOKUP_VERSION;
         const compatible = previous?.lookupVersion === version;
         const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
-        if (compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
+        if (!forceReload && compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
             try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version }); }
@@ -80,7 +86,8 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
                 movie = await response.json();
             } catch (error) { throw stageError(error, 'tmdb'); }
             if (String(movie.id) !== String(movieId)) throw new LookupError('tmdb_identity_mismatch');
-            if (!INTEREST_LANGUAGES.has(movie.original_language) || !upcomingInterestWindow(movie.release_date, clock())) return { listings: [], eligible: false, failed: false };
+            const metadata={id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()};
+            if (!INTEREST_LANGUAGES.has(movie.original_language) || !upcomingInterestWindow(movie.release_date, clock())) return { movie:metadata,listings: [], eligible: false, failed: false };
             const candidates = (await catalogue(signal)).filter(listing => possibleListing(listing, movie));
             // Never guess between an unbounded set of similarly named films.
             if (candidates.length > 6) throw new LookupError('source_listings_ambiguous');
@@ -93,7 +100,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             const delayed = pages.filter(page => page.status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(page.reason, 'source').reason));
             const missing = new Set(candidates.filter((_, index) => pages[index].status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(pages[index].reason, 'source').reason)).map(listing => listing.eventId));
             const retained = (previous?.listings || []).filter(listing => missing.has(listing.eventId) && fresh(listing, +clock(), INTEREST_MAX_AGE_MS) && upcomingInterestWindow(listing.releaseDate, clock()));
-            return { listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(delayed[0].reason, 'source').reason : null };
+            return { movie:metadata,listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(delayed[0].reason, 'source').reason : null };
         },retryFailure); } catch (error) {
             const reason = stageError(error, 'lookup').reason;
             reportFailure(reason);
@@ -110,6 +117,24 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         const record=await source(index,AbortSignal.timeout(55_000),true);
         if(record.failed || !fresh(record,+clock(),INTEREST_MAX_AGE_MS))throw new LookupError(record.reason || 'source_catalogue_unavailable');
         return {status:'available',source:index,url:CATALOGUE_URLS[index].url,count:record.listings.length,checkedAt:record.checkedAt};
+    };
+    // The scheduled tracker reuses this extractor, identity verification and
+    // movie cache. One invocation per event stays within the serverless limit.
+    getInterests.refreshTrackedMovie = async (movieId,eventId,sourceUrl) => {
+        const previous=await read(`movie-${movieId}`);
+        const current=previous?.lookupVersion===LOOKUP_VERSION && !previous.failed && Date.parse(previous.checkedAt)>=+interestRefreshBoundary(clock());
+        if(current && previous.listings?.some(row=>row.eventId===eventId))return {status:'available',movie:movieId};
+        const record=await cached(`movie-${movieId}`,async old=>{
+            const key=(process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();if(!key)throw new LookupError('server_tmdb_missing');
+            const signal=AbortSignal.timeout(55_000),url=new URL(`https://api.themoviedb.org/3/movie/${movieId}`);url.searchParams.set('api_key',key);url.searchParams.set('append_to_response','credits,release_dates,alternative_titles');
+            const response=await fetcher(url,{signal});if(!response.ok)throw new LookupError(`tmdb_http_${response.status}`);const movie=await response.json();
+            if(String(movie.id)!==String(movieId))throw new LookupError('tmdb_identity_mismatch');
+            const address=old?.listings?.find(row=>row.eventId===eventId)?.sourceUrl || sourceUrl;
+            if(!bookMyShowMovieUrl(address) || address.split('/').pop()!==eventId)throw new LookupError('source_listing_unverified');
+            const listing=parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId});
+            return {movie:{id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()},listings:[listing,...(old?.listings || []).filter(row=>row.eventId!==eventId)],eligible:true,failed:false};
+        },true,true);
+        return {status:record.failed?'stale':'available',movie:movieId,...(record.failed?{reason:record.reason}:{})};
     };
     return getInterests;
 }

@@ -1,0 +1,82 @@
+# Filmee public BMS Interest Tracker
+
+The public `/bms-tracker` route reads cached figures through the existing
+`GET /api/bookmyshow-interests?tracker=1`. Guests can sort, search, export/share
+images and open existing movie details. Visits never trigger tracker scraping.
+The home entry is immediately left of Trophy; only the landing flame animates.
+The native header includes iOS/PWA safe-area spacing above back/title/search.
+
+## Current counts and movie pool
+
+Films Discourse is a reference for its hyped upcoming movie pool and reported
+gains. Its numeric totals are **not** used in production cards or share images.
+Current totals come exclusively from Filmee's existing verified BookMyShow
+movie-cache readings, the same records served on movie details. If a newer
+movie reading exists after publication, the cached public read reconciles it.
+A rounded label such as 163K+ supplies its published 163,000 floor; Filmee does
+not invent the exact hidden count. Event counts are never summed across cities.
+
+Filmee's stored movie identity, release dates and posters remain authoritative.
+The verified event registry contains identities/observed official URLs, never
+hardcoded numbers, gains or release dates. The window defaults to 120 days,
+configurable with `BMS_TRACKER_WINDOW_DAYS` (1–365). Released/distant dated films
+are excluded; verified upcoming TBA films remain eligible. Maximum five per
+ranking, with metric descending, total descending and release date ascending.
+
+If the reference website fails or is stale, its previous verified pool remains
+usable. Its clock cannot expire otherwise fresh BMS totals. Unverified BMS
+counts are withheld; an older reference total is never used as a fallback.
+
+## Own historical tracking
+
+Precise Filmee BMS history did not exist before this change. The older tracker
+imported calendar-date history from Films Discourse; those records remain intact
+but are not used as timestamped Filmee observations.
+
+Every successful movie reading and tracker publication appends a verified
+observation to `bookmyshow_daily_snapshots/<movie>_<event>_<EST-date>_EST`.
+The period uses fixed UTC-5 (Etc/GMT+5), with 10 AM / 10 PM scheduled readings.
+Firestore transactions preserve all observations and deduplicate repeated
+movie/event/count/observation-time records. True zero changes remain zero.
+
+As requested, displayed Today / 7-day gains come from Films Discourse's reported
+gains, verified against its real dated historical counts. They are independent
+of Filmee's newer BMS totals and are never recalculated by mixing those clocks.
+Missing/inconsistent reference history remains —; recent verified reference
+gains can survive a temporary source outage for up to two days. The imported
+reference history remains in its original Asia/Kolkata daily documents.
+
+Filmee continues recording its own timed BMS history for future use. Its daily
+and weekly calculations compare actual observations around 24 hours / seven
+days earlier, with a three-hour tolerance for scheduler/provider delays. These
+are not substituted into the current reference-based gain rankings. Precise
+24-hour/seven-day own-history coverage still needs to accumulate.
+
+## Shared refresh and reliability
+
+`bookmyshow-refresh.yml` schedules **10 AM and 10 PM fixed EST (UTC-5)** year-round,
+cron `0 3,15 * * *`. Movie discovery/refresh runs first, then the existing tracker
+script refreshes its verified event pool and publishes from the same records.
+Current-period successful movie readings are reused, not scraped twice.
+The standalone tracker workflow remains for manual recovery/preview validation;
+it no longer has a competing scheduled job. GitHub may start schedules late.
+
+Each event refresh is a bounded private invocation of the existing extractor,
+TMDB identity/credits checks and persistent movie cache. Only server-verified
+TBA events can accept a missing Filmee date or an explicit BMS subtitle; the
+base title, director and cast must still match. A published BMS date must be a
+future release. Filmee's release metadata remains TBA when its own date is
+unknown rather than inventing or copying a release date. There is no new extraction provider or paid API.
+
+GitHub OIDC authorization requires the exact repository, workflow, branch and
+short-lived audience. The combined main workflow can request the tracker
+publication audience; public clients cannot call producers or write history.
+Temporary failures retry automatically, preserve recent verified readings and
+remain observable rather than disabling failure alerts. Counts expire after
+two days. Public prepared/cache reads have a 2.5s deadline and 60s server/CDN
+caching; the browser retains bounded figures and retries automatically.
+
+## Sharing
+
+See `bms-tracker-sharing.md` for the reused review-sharing utilities, current
+ranking export, 1080px image, tap-time IST timestamp and platform limitations.

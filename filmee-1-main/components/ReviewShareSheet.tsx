@@ -15,6 +15,7 @@ import {
 } from '../utils/reviewShareCard';
 import { Button, Modal, ModalContent } from './ui';
 import '../src/styles/review-share.css';
+import {saveBlob,isAppleMobileDevice} from '../utils/imageShareActions';
 
 interface ReviewShareSheetProps {
     isOpen: boolean;
@@ -32,24 +33,6 @@ const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: 
     story: Smartphone,
     landscape: RectangleHorizontal,
 };
-
-function saveBlob(blob: Blob, fileName: string) {
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = fileName;
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-}
-
-function isAppleMobileDevice() {
-    const navigatorWithPlatform = navigator as Navigator & { userAgentData?: { platform?: string } };
-    const platform = navigatorWithPlatform.userAgentData?.platform || navigator.platform || '';
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(platform) && navigator.maxTouchPoints > 1);
-}
 
 export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
     const [theme, setTheme] = useState(getReviewShareTheme);

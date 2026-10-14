@@ -1,0 +1,56 @@
+import {expect,test} from '@playwright/test';
+const now=new Date('2026-10-14T12:00:00Z');
+const base={upcoming:true,observedAt:'2026-10-14T03:42:01.000Z',posterPath:'/poster.jpg',releaseDate:'2026-12-16'};
+const movies=[{...base,movieId:'1003596',eventId:'ET00439706',title:'Avengers: Doomsday',totalInterested:383000,dailyGain:2000,weeklyGain:16000},{...base,movieId:'1235057',eventId:'ET00384768',title:'Love & War',totalInterested:207000,dailyGain:0,weeklyGain:1000},{...base,movieId:'656908',eventId:'ET00451914',title:'Ramayana',totalInterested:161000,dailyGain:3000,weeklyGain:11000},{...base,movieId:'881903',eventId:'ET00452121',title:'Spirit',totalInterested:151000,dailyGain:0,weeklyGain:1000,releaseDate:null},{...base,movieId:'1475768',eventId:'ET00452351',title:'Maatrubhumi: May War Rest in Peace',totalInterested:119000,dailyGain:0,weeklyGain:0,releaseDate:null},{...base,movieId:'1145110',eventId:'ET00455480',title:'King',totalInterested:92900,dailyGain:200,weeklyGain:1200},{...base,movieId:'920708',eventId:'ET00471138',title:'Varanasi',totalInterested:82400,dailyGain:100,weeklyGain:1100,releaseDate:'2027-04-07'}];
+const payload={schemaVersion:1,preparedAt:now.toISOString(),sourceUpdatedAt:base.observedAt,status:'available',movies,windowDays:120};
+async function prepare(page:any){
+ await page.clock.install({time:now});await page.route('https://**/*',(route:any)=>route.abort());
+ await page.route('**/components/AuthProvider.tsx*',(route:any)=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({user:null,loading:false});'}));
+ await page.route('**/api/bookmyshow-interests?tracker=1',(route:any)=>route.fulfill({json:payload}));
+}
+for(const width of [320,360,393,430,1440])test(`${width}px guest cards fit and preserve 60px 2:3 posters`,async({page},info)=>{
+ await page.setViewportSize({width,height:900});await prepare(page);await page.goto('/tests/e2e/fixtures/bms-tracker.html');
+ await expect(page.getByRole('heading',{name:'BMS Interest',exact:true})).toBeVisible();const cards=page.locator('[data-bms-movie]');await expect(cards).toHaveCount(5);
+ await expect(cards.first()).toContainText('Ramayana');await expect(cards.first()).toContainText('1,61,000');await expect(cards.first()).toContainText('+3,000 today');await expect(cards.first()).toContainText('+11,000 7D');
+ const rect=await cards.first().locator('[data-film-poster]').boundingBox();expect(rect!.width).toBe(60);expect(rect!.height).toBe(90);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth)).toBe(false);
+ expect(await cards.first().evaluate(el=>getComputedStyle(el).backgroundImage)).toBe('none');
+ await expect(page.locator('svg.spark,svg.bms-chart,canvas')).toHaveCount(0);await expect(page.getByText(/sign in|create account/i)).toHaveCount(0);
+ await page.screenshot({path:info.outputPath(`bms-tracker-${width}.png`)});
+});
+test('tabs update ranking without new requests; all cards open the native public movie route',async({page})=>{
+ await prepare(page);let requests=0;await page.route('**/api/bookmyshow-interests?tracker=1',route=>{requests++;return route.fulfill({json:payload});});await page.goto('/tests/e2e/fixtures/bms-tracker.html');
+ const cards=page.locator('[data-bms-movie]');await expect(cards.first()).toContainText('Ramayana');
+ await page.getByRole('tab',{name:'7 days',exact:true}).click();await expect(cards.first()).toContainText('Avengers');await expect(cards.nth(2)).toContainText('King');
+ await page.getByRole('tab',{name:'Total',exact:true}).click();await expect(cards.nth(1)).toContainText('Love & War');await expect(cards.nth(4)).toContainText('Maatrubhumi');await expect(cards.nth(4)).toContainText('Release date TBA');
+ expect(requests).toBe(1);await expect(cards.first()).toHaveAttribute('href','/movie/1003596');await cards.first().click();await expect(page.getByRole('heading',{name:'Public movie detail'})).toBeVisible();
+});
+test('missing history is neutral, true zero is zero, and cached figures survive a failed request',async({page})=>{
+ await prepare(page);const data={...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,dailyGain:null,weeklyGain:null}:m)};
+ await page.addInitScript(value=>localStorage.setItem('filmee:bms-tracker:v1',JSON.stringify(value)),data);
+ await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({status:503,json:{status:'unavailable'}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');
+ await page.getByRole('tab',{name:'Total',exact:true}).click();const ramayana=page.locator('[data-bms-movie="656908"]');await expect(ramayana).toContainText('— today');await expect(ramayana).toContainText('— 7D');await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
+ await page.clock.runFor(6000);await expect(page.getByText(/Showing last saved update/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Try again'})).toHaveCount(0);
+});
+test('loading, empty and network-error states are useful and search filters locally',async({page})=>{
+ await prepare(page);await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:{...payload,movies:[]}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');await expect(page.getByText(/No upcoming films/)).toBeVisible();
+ await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:payload}));await page.reload();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);
+ await page.getByRole('button',{name:'Search movies',exact:true}).click();await page.getByRole('searchbox').fill('Spirit');await expect(page.locator('[data-bms-movie]')).toHaveCount(1);
+ await page.evaluate(()=>localStorage.clear());await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({status:503,json:{}}));await page.reload();await expect(page.getByText('Loading movie interests')).toBeAttached();await page.clock.runFor(7000);await expect(page.getByText(/temporarily unavailable/)).toBeVisible();
+});
+test('the actual public app route opens for guests and movie cards reach existing details',async({page})=>{
+ await page.clock.install({time:now});await page.route('https://**/*',route=>route.abort());
+ await page.route('**/services/authSessionService.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const authSessionService={getCachedUser:()=>null,subscribe:callback=>{callback(null);return()=>{};}};'}));
+ await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:payload}));
+ await page.route('**/api/tmdb?**',route=>route.fulfill({json:{id:656908,title:'Ramayana',release_date:'2026-11-05',genres:[],overview:'Upcoming movie',credits:{cast:[],crew:[]},videos:{results:[]},images:{backdrops:[],posters:[],logos:[]},recommendations:{results:[]}}}));
+ await page.route('**/api/box-office**',route=>route.fulfill({json:{sourceId:null}}));
+ await page.goto('/bms-tracker');await expect(page.getByRole('heading',{name:'BMS Interest',exact:true})).toBeVisible();await expect(page).toHaveURL(/\/bms-tracker$/);
+ await page.locator('[data-bms-movie="656908"]').click();await expect(page).toHaveURL(/\/movie\/656908$/);await expect(page.getByRole('heading',{name:'Ramayana',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+test('guests can share the selected tracker tab without a login prompt',async({page})=>{
+ await prepare(page);await page.route('https://image.tmdb.org/t/p/**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#454064"/></svg>'}));
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async(value:any)=>{(window as any).__sharedTracker=value;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});});await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('tab',{name:'7 days',exact:true}).click();await page.getByRole('button',{name:'Share tracker',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Share BMS tracker'});await expect(dialog.getByRole('button',{name:'Share image',exact:true})).toBeEnabled();await dialog.getByRole('button',{name:'Share image',exact:true}).click();expect(await page.evaluate(()=>(window as any).__sharedTracker.url)).toBe('https://www.filmeeweb.com/bms-tracker?sort=weekly');await expect(page.getByText(/sign in|create account/i)).toHaveCount(0);
+});
+test('saved figures remain readable in Filmee light theme with no overflow',async({page})=>{
+ await prepare(page);await page.setViewportSize({width:320,height:852});await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.evaluate(()=>{document.documentElement.className='light';});await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.locator('.bms-daily-gain').first()).toHaveCSS('color','rgb(37, 116, 90)');expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+});

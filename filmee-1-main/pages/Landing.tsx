@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Clapperboard, Loader2, LogIn } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Logo } from "../components/Logo";
+import { BmsTrackerButton } from "../components/BmsTrackerButton";
 import { LandingPosterRail } from "../components/LandingPosterRail";
 import { Button } from "../components/ui";
 import { mockDb } from "../mockDb";
@@ -167,6 +168,7 @@ export default function LandingPage() {
       <header className="relative z-50 h-[calc(4rem+env(safe-area-inset-top))] bg-[#0b0a0f]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-[calc(5rem+env(safe-area-inset-top))] [@media(max-height:540px)]:h-[calc(3.5rem+env(safe-area-inset-top))]">
         <div className="mx-auto flex h-full max-w-[1440px] items-center px-4 sm:px-8 lg:px-12 xl:px-16">
           <Logo size="h-10 sm:h-9 [@media(max-height:540px)]:h-9" className="text-[17px] text-[#f4efe5] sm:text-base [@media(max-height:540px)]:text-[15px]" />
+          <BmsTrackerButton variant="landing" className="ml-auto grid h-11 w-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted/60 [&>svg]:h-5 [&>svg]:w-5 [&>svg]:stroke-[1.75]" />
         </div>
       </header>
 
