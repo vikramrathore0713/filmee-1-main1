@@ -11,6 +11,7 @@ on:
       - '.github/workflows/box-office-refresh.yml'
       - 'filmee-1-main/server/box-office/**'
       - 'filmee-1-main/api/box-office.js'
+      - 'filmee-1-main/scripts/check-prepared-box-office.mjs'
 permissions:
   contents: read
   id-token: write
