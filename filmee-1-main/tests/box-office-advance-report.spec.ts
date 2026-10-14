@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {parseAdvanceReport,reportMetadata,overallReportUrl,reportUrl,discoverReports,reportRecords,compactReport} from '../server/box-office/advance-report.js';
 import {upcomingMovies,fetchUpcomingMovies,withUpcomingSeed,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
-import {readMovie,ingestCatalog,compactCatalog} from '../server/box-office/catalog-store.js';
+import {readMovie,ingestCatalog,compactCatalog,mergeCatalog} from '../server/box-office/catalog-store.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
 const html=readFileSync(new URL('./fixtures/box-office/sacnilk-overall-advance.html',import.meta.url),'utf8');
 const first=readFileSync(new URL('./fixtures/box-office/sacnilk-first-day-advance.html',import.meta.url),'utf8');
@@ -110,6 +110,19 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));
   const fetcher=vi.fn(async(request:string)=>new Response(request===source.advanceBookingUrl?live.replace(/<table>[\s\S]*?<\/table>/,''):request===url?html:request.includes('First_Day')?first:request.includes('Second_Day')?second:'',{status:request.endsWith('advance-booking-live')?503:200}));
   const result=await fetchUpcomingMovies('Hindi',[],fetcher);expect(result.movies[0].advanceReport.summary.gross.value).toBe(9.53);expect(result.movies[0].records[0].amount).toBe(7.35);expect(result.movies[0].advanceDayReports).toHaveLength(2);expect(result.movies[0].advanceReportUnavailable).toBe(false);
+  expect(result.movies[0].source.advanceUpdatedAt).toBe(result.movies[0].advanceReport.dataAsOf);
+  expect(result.movies[0].source.advanceFetchedAt).toBe(result.movies[0].records[0].importedAt);
+ });
+ it('uses the selected report revision to accept newer report rows despite an older cached tracker',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));
+  const oldTracker=live; // The fixture's tracker clock is 5 PM; the report is 7:50 PM.
+  const previous={...film(),source:{...source,advanceUpdatedAt:'2026-10-11T13:00:00.000Z',advanceFetchedAt:'2026-10-11T14:00:00.000Z'},records:reportRecords(report(),source).map(row=>({...row,amount:1}))};
+  const fetcher=async(request:string)=>new Response(request===source.advanceBookingUrl?oldTracker:request===url?html:'',{status:request===source.advanceBookingUrl || request===url?200:503});
+  const result=await fetchUpcomingMovies('Tamil',[previous],fetcher,{discover:false,includeDayReports:false,matchArtwork:false});
+  const fresh=result.movies.find((m:any)=>m.source.id===source.id);
+  expect(fresh.records[0].sourceUrl).toBe(url);expect(fresh.source.advanceUpdatedAt).toBe(report().dataAsOf);
+  const merged=mergeCatalog(catalog([previous]),catalog([fresh]),now).movies[0];
+  expect(merged.records.find((row:any)=>row.id===fresh.records[0].id).amount).toBe(7.35);
  });
  it('discovers another film and obtains metadata and figures from its report if its tracker cannot load',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(now));const otherLive=source.advanceBookingUrl.replace('Jailer_2','New_Movie');const otherReport=overallReportUrl(otherLive);

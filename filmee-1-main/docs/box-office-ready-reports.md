@@ -43,16 +43,19 @@ observations, source-independent stored reads, bounded storage delays, accurate
 timestamps and preservation of missing-film results. Provider branding and
 comparison links remain absent.
 
-On 14 October, the final live audit caught a separate publication race for
-Drishyam 3: the catalogue loaded the 3 PM IST source revision, then a later
-detail request returned a cached 2 PM revision. The detail's later fetch time
-replaced the newer October 15 gross, tickets and shows. The affected gross was
-3.015733 crore instead of the corrected 3.0093684 crore.
+On 14 October, the final live audit found different source revisions for
+Drishyam 3: the saved October 15 row used the 2 PM IST revision, while the
+independent read showed the 3 PM correction (3.0093684 crore instead of
+3.015733). The logs do not retain both intermediate tracker responses. The
+importer also allowed a later detail fetch of an older source revision to
+replace newer catalogue rows; the regression test reproduced that overwrite.
 
 Booking observations now compare `advanceUpdatedAt` first for the same tracker.
 Equal or unavailable source clocks use the existing fetch-time comparison.
 This protects both detail-to-catalogue publication and later catalogue imports;
-the source observation helper follows the same rule. Retained rows keep their
+the source observation helper follows the same rule. When selected booking rows
+come from the detailed report, their revision and fetch timestamps come from
+that report rather than a different cached tracker response. Retained rows keep their
 original fetch and update times. Newer downward corrections remain valid.
 The independent live comparison still requires every show date's exact gross,
 tickets and shows; no tolerance or failure check was weakened.
