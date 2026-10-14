@@ -1,3 +1,4 @@
+import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -55,7 +56,7 @@ export default async function handler(req,res) {
   const validate=String(query.mode || '')==='validate';
   // This preview identity can exercise source validation but can never publish
   // into the shared production database, even with a forged query mode.
-  if(identity.ref==='refs/heads/preview/box-office-resilience' && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
+  if((identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview') && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
   if(validate){
    try{
     const previous=await readCatalog(database(),language,{readOnly:true});
@@ -75,6 +76,10 @@ export default async function handler(req,res) {
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   const data=await readStored(JSON.stringify({language,...(query.movie ? {movie:String(query.movie)} : {})}),{fresh:!!query.verify});
+  if(query.artwork && query.movie){
+   // Metadata is fetched separately so TMDB cannot delay prepared financial reads.
+   return res.status(200).json(data ? await readArtwork(data.source) : {posterPath:null});
+  }
   // Preview visitors read the shared catalogue without publishing recovery
   // observations. Production retains its existing traffic-triggered recovery.
   const recovering=process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);

@@ -1,3 +1,4 @@
+import {mergeReleasedCollections,sameRelease} from './released-collections.js';
 import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
 import {refreshDetail} from './detail-refresh.js';
 import {randomUUID} from 'node:crypto';
@@ -26,16 +27,24 @@ export function mergeCatalog(previous,incoming,now){
  for(const old of before.values())if(!movies.some(m=>m.source.id===old.source.id))movies.push(old);
  return {...previous,...incoming,movies,lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
 }
+async function joinReleasedCatalog(db,catalog,language){
+ const pending=catalog.movies.filter(movie=>movie.source.advanceOnly && movie.source.releaseDate<new Date().toISOString().slice(0,10));
+ if(!pending.length)return catalog;
+ const languages=Object.entries(snapshot.catalogs).filter(([other,seed])=>other!==language && seed.movies.some(movie=>!movie.source.advanceOnly && pending.some(booking=>sameRelease(booking.source,movie.source)))).map(([other])=>other);
+ if(!languages.length)return catalog;
+ const counterparts=(await Promise.all(languages.map(async other=>{try{return db ? (await refFor(db,other).get()).data()?.movies || [] : snapshot.catalogs[other].movies;}catch{return [];}}))).flat();
+ return {...catalog,movies:catalog.movies.map(movie=>{if(!pending.includes(movie))return movie;const matches=counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source));return matches.length===1 ? mergeReleasedCollections(movie,matches[0]) : movie;})};
+}
 export async function readCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
  const registered=(catalog,persisted=[])=>({...catalog,movies:catalog.movies.map(movie=>{
   const prepared=registerAdvanceMovie(movie,snapshot.details[movie.source.id]);const stored=persisted.find(item=>item.source.id===prepared.source.id);
   return prepared.advanceReport ? {...prepared,advanceReportStorage:stored?.advanceReport===prepared.advanceReport?'firestore':'verified-snapshot'} : prepared;
  })});
- const seed=snapshot.catalogs[language];if(!db)return {...registered(withUpcomingSeed(seed,language)),storage:'verified-snapshot'};
+ const seed=snapshot.catalogs[language];if(!db)return {...await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
- if(readOnly)return {...registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),storage:'firestore'};
+ if(readOnly)return {...await joinReleasedCatalog(db,registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),language),storage:'firestore'};
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
  return {...registered(withUpcomingSeed(stored,language),stored.movies),storage:'firestore'};
 }

@@ -9,6 +9,7 @@ import {createSourceQueue} from './source-queue.js';
 import {diagnostic} from './source-request.js';
 import {createReportCache} from './report-cache.js';
 import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
+import {parseTrackerCollections,trackerCollectionUrl} from './released-collections.js';
 import {advanceBatchIndex} from './advance-batch.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
@@ -145,6 +146,13 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     // sales for a language the source no longer publishes. Recheck next hour.
     return {...previous,source:{...previous.source,advanceTrackingDisabled:true,advanceAvailableLanguages:movie.source.availableLanguages,advanceTrackingVerifiedAt:at},advanceUnavailable:false,refreshDiagnostics:{attemptedAt,tracker:{status:'not_applicable'},report:{status:'not_applicable'},days:{status:'not_applicable'},elapsedMs:Math.round(performance.now()-started)}};
    }
+   // Start independent collection/artwork work before waiting for linked day
+   // articles. An exhausted booking-overview signal must not starve posters.
+   const collectionUrl=trackerCollectionUrl(movie.source);
+   const collections=collectionUrl && movie.source.releaseDate<=today && (movie.source.advanceOnly || movie.source.collectionFromTracker)
+    ? page(collectionUrl,importDeadline).then(html=>({html,at:new Date().toISOString()})).catch(()=>null) : Promise.resolve(null);
+   const artwork=matchArtwork && (!movie.source.tmdbId || !movie.source.posterPath)
+    ? collections.then(collected=>{let source=movie.source;if(collected)try{source=parseTrackerCollections(collected.html,collectionUrl,collected.at,movie).source;}catch{}return matchMovie(source,importDeadline,fetcher);}).catch(()=>null) : Promise.resolve(null);
    if(report){
     // Catalogue summaries cannot replace full tables in the report document.
     const freshest=newestReport(report,previous?.advanceReport?.dates ? previous.advanceReport : null);
@@ -180,7 +188,14 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     movie.source.lastDetailSuccessfulFetch=at;
    }
    if(movie.source.releaseDate<recent)return null;
-   if(matchArtwork && !movie.source.tmdbId && !deadline.aborted){try{Object.assign(movie.source,await matchMovie(movie.source,deadline,fetcher));}catch{/* Keep the verified source identity if artwork matching is unavailable. */}}
+   const collected=await collections;let collectionValidated=false;
+   if(collected)try{movie=parseTrackerCollections(collected.html,collectionUrl,collected.at,movie);collectionValidated=true;}catch{/* An unpublished or mismatched collection page cannot supply figures. */}
+   if(collectionUrl && movie.source.releaseDate<=today && (movie.source.advanceOnly || movie.source.collectionFromTracker))refreshDiagnostics.collections={status:collectionValidated?'validated':previous?.source.collectionFromTracker?'failed':'not_published',stage:'validate',code:collectionValidated?null:'collection_unavailable'};
+   if(previous?.source.collectionFromTracker && !collectionValidated){
+    // Retain last-good collections independently from fresh booking clocks.
+    movie={...movie,source:{...previous.source,...movie.source,canonicalUrl:previous.source.canonicalUrl,sourceMovieId:previous.source.sourceMovieId,advanceOnly:false,collectionFromTracker:true,identityEvidence:previous.source.identityEvidence},records:[...previous.records.filter(row=>row.metric!=='advance_booking_gross'),...movie.records]};
+   }
+   const matched=await artwork;if(matched?.tmdbId)Object.assign(movie.source,matched);
    movie.refreshDiagnostics={...refreshDiagnostics,elapsedMs:Math.round(performance.now()-started)};
    return movie;
   }catch(error){
@@ -209,7 +224,7 @@ export function combineTrackedCatalog(catalog,advance,known=[]) {
   const listed=matches[0];const old=[...known,...upcomingMovies].find(movie=>movie.source.advanceBookingUrl===booking.source.advanceBookingUrl);
   const id=old?.source.id || listed.source.id;
   // Keep a pre-release entry's route and booking identities when collection totals arrive.
-  const source={...booking.source,...listed.source,id,releaseDate:booking.source.releaseDate,advanceBookingUrl:booking.source.advanceBookingUrl,advanceFetchedAt:booking.source.advanceFetchedAt || listed.source.advanceFetchedAt || null,advanceUpdatedAt:booking.source.advanceUpdatedAt || listed.source.advanceUpdatedAt || null,sourceUpdatedAt:booking.source.sourceUpdatedAt || listed.source.sourceUpdatedAt || null,...(booking.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:booking.source.advanceTrackingDisabled,advanceAvailableLanguages:booking.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:booking.source.advanceTrackingVerifiedAt}:{}),advanceOnly:false,advanceRecordId:old?.source.advanceRecordId || old?.source.sourceMovieId || old?.source.id || listed.source.sourceMovieId || listed.source.id,availableLanguages:[...new Set([...listed.source.availableLanguages,...booking.source.availableLanguages])],filmeeMovieId:listed.source.filmeeMovieId || booking.source.filmeeMovieId,tmdbId:listed.source.tmdbId || booking.source.tmdbId,posterPath:listed.source.posterPath || booking.source.posterPath,lastDetailSuccessfulFetch:booking.source.lastDetailSuccessfulFetch};
+  const source={...booking.source,...listed.source,id,releaseDate:booking.source.releaseDate,advanceBookingUrl:booking.source.advanceBookingUrl,advanceFetchedAt:booking.source.advanceFetchedAt || listed.source.advanceFetchedAt || null,advanceUpdatedAt:booking.source.advanceUpdatedAt || listed.source.advanceUpdatedAt || null,sourceUpdatedAt:booking.source.sourceUpdatedAt || listed.source.sourceUpdatedAt || null,...(booking.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:booking.source.advanceTrackingDisabled,advanceAvailableLanguages:booking.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:booking.source.advanceTrackingVerifiedAt}:{}),advanceOnly:false,collectionFromTracker:false,advanceRecordId:old?.source.advanceRecordId || old?.source.sourceMovieId || old?.source.id || listed.source.sourceMovieId || listed.source.id,availableLanguages:[...new Set([...listed.source.availableLanguages,...booking.source.availableLanguages])],filmeeMovieId:listed.source.filmeeMovieId || booking.source.filmeeMovieId,tmdbId:listed.source.tmdbId || booking.source.tmdbId,posterPath:listed.source.posterPath || booking.source.posterPath,lastDetailSuccessfulFetch:booking.source.lastDetailSuccessfulFetch};
   const records=[...listed.records.filter(record=>record.metric!=='advance_booking_gross').map(record=>({...record,movieId:id})),...booking.records.map(record=>({...record,movieId:id,id:['sacnilk',source.advanceRecordId,record.collectionDate,'India',record.language,'advance_booking_gross','daily'].join('|')}))];
   movies[movies.indexOf(listed)]={...listed,...booking,source,records,advanceUnavailable:!!booking.advanceUnavailable};
  }

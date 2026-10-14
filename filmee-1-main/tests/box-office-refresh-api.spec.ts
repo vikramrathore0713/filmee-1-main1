@@ -33,8 +33,8 @@ describe('prepared response and background import lifetime',()=>{
   expect(mocks.read).toHaveBeenCalledWith(expect.anything(),'Hindi',{readOnly:true});
   expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
  });
- it('denies database publication from a valid preview identity even when mode is forged',async()=>{
-  mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'workflow_dispatch'});
+ it.each(['refs/heads/preview/box-office-resilience','refs/heads/preview/box-office-identity'])('denies database publication from %s even when mode is forged',async(ref)=>{
+  mocks.authorize.mockResolvedValue({ref,event_name:'workflow_dispatch'});
   const handler=(await import('../api/box-office.js')).default,res=response();
   await handler({method:'POST',query:{language:'Hindi',mode:'import',attempt:'3'},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(403);expect(mocks.import).not.toHaveBeenCalled();expect(mocks.validate).not.toHaveBeenCalled();
@@ -63,4 +63,13 @@ describe('prepared response and background import lifetime',()=>{
   await handler({method:'POST',query:{language:'Hindi',url:'https://example.com/private'},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(401);expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
  });
+});
+
+
+it('serves artwork metadata without starting production financial recovery',async()=>{
+ vi.stubEnv('VERCEL_ENV','production');const saved=movie('2026-10-14T09:00:00Z');saved.source.posterPath='/verified.jpg';saved.source.tmdbId=123;saved.source.filmeeMovieId='123';mocks.read.mockResolvedValue(saved);
+ const handler=(await import('../api/box-office.js')).default,res=response();
+ await handler({method:'GET',query:{language:'Hindi',movie:'tracked',artwork:'1',verify:'artwork'},headers:{}},res);
+ expect(res.json.mock.calls[0][0]).toEqual({posterPath:'/verified.jpg',tmdbId:123,filmeeMovieId:'123'});
+ expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
 });

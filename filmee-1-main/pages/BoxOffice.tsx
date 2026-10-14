@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw, Sear
 import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_LANGUAGES, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
 import { boxOfficePath, boxOfficeSourceId } from '../utils/boxOfficeIds.js';
 import { navigateBackOrHome } from '../utils/navigation';
+import {useBoxOfficeArtwork} from '../hooks/useBoxOfficeArtwork';
 import { useBoxOffice } from '../hooks/useBoxOffice';
 import {AdvanceBookingReport,advanceGross} from '../components/AdvanceBookingReport';
 import {BoxOfficeHero} from '../components/BoxOfficeHero';
@@ -15,11 +16,13 @@ const dateLabel = (value: string | null | undefined, options: Intl.DateTimeForma
 const count = (value: number | null | undefined) => value == null ? null : new Intl.NumberFormat('en-IN').format(value);
 const bookingGross = advanceGross;
 
-function Poster({ movie }: { movie: BoxOfficeMovie }) {
+function Poster({ movie, language }: { movie: BoxOfficeMovie; language:string }) {
+    const {posterPath,posterRef}=useBoxOfficeArtwork(movie,language);
     const [failed, setFailed] = useState(false);
-    return <div className="bo-catalog-poster">
-        {movie.source.posterPath && !failed
-            ? <img className="h-full w-full object-cover" src={`https://image.tmdb.org/t/p/w342${movie.source.posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
+    useEffect(()=>setFailed(false),[posterPath]);
+    return <div ref={posterRef} className="bo-catalog-poster">
+        {posterPath && !failed
+            ? <img className="h-full w-full object-cover" src={`https://image.tmdb.org/t/p/w342${posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
             : <span className="grid h-full place-items-center"><Film aria-label="Poster unavailable" className="h-7 w-7 text-muted-foreground" /></span>}
     </div>;
 }
@@ -33,7 +36,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
         : 'Release date unavailable';
     return <Link to={`${boxOfficePath(movie.source.id)}?language=${encodeURIComponent(language)}`} className="bo-catalog-card" data-box-office-card data-advance={advance}>
         <div className="bo-catalog-card-main">
-            <Poster movie={movie}/>
+            <Poster movie={movie} language={language}/>
             <div className="bo-catalog-copy">
                 <div className="bo-catalog-card-heading"><h2>{boxOfficeTitle(movie)}</h2><ChevronRight size={18} aria-hidden="true"/></div>
                 <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>

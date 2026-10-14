@@ -1,8 +1,9 @@
 import {MATCH_VERSION} from './match.js';
 const fields=['filmeeMovieId','tmdbId','posterPath','filmeeTitle','matchVersion','matchCheckedAt','matchEvidence','identityEvidence'];
 export function upgradedSource(current,verified){
- if(!verified?.tmdbId || verified.matchVersion!==MATCH_VERSION || current.id!==verified.id || current.canonicalUrl!==verified.canonicalUrl || current.releaseYear!==verified.releaseYear)return current;
- if(current.matchVersion===MATCH_VERSION && current.matchCheckedAt>=verified.matchCheckedAt)return current;
+ if(!verified?.tmdbId || ![2,MATCH_VERSION].includes(verified.matchVersion) || current.id!==verified.id || current.canonicalUrl!==verified.canonicalUrl || current.releaseYear!==verified.releaseYear)return current;
+ if(current.matchVersion>verified.matchVersion)return current;
+ if(current.matchVersion===verified.matchVersion && current.matchCheckedAt>=verified.matchCheckedAt)return current;
  const next={...current};for(const key of fields)if(verified[key]!==undefined)next[key]=verified[key];
  if(!next.releaseDate && verified.releaseDate)next.releaseDate=verified.releaseDate;
  return next;
