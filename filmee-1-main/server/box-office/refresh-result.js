@@ -1,4 +1,5 @@
 import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
+import {inAdvanceBatch} from './advance-batch.js';
 /** A checked but unchanged source is valid; retained data after failure is not. */
 export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
  const failures=[],warnings=[];
@@ -9,6 +10,8 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
  for(const movie of catalog.movies){
   const source=movie.source,detail=movie.refreshDiagnostics;
   if(movie.detailRefresh?.status==='failed' && (!catalog.refreshSummary?.attemptedAt || movie.detailRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'collection_detail',...movie.detailRefresh});
+  if(!inAdvanceBatch(movie,catalog.refreshBatch))continue;
+  if(detail?.report?.status==='partial')warnings.push({movie:source.id,source:'report_sections',...detail.report});
   if(activeAdvance(movie,now) && !freshAdvanceBookings(movie,now))failures.push({movie:source.id,source:'tracker',elapsedMs:detail?.elapsedMs ?? null,...(detail?.tracker || {}),stage:detail?.tracker?.stage || 'validate',code:detail?.tracker?.code || 'missing_expected_data'});
   // Missing articles that have never been published are expected. A known
   // report or linked date failing validation must remain visible as partial.
@@ -21,8 +24,8 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
     if(required.length)failures.push({...outcome,failures:required});
    }else failures.push(outcome);
   }
-  if(movie.advanceReport && movie.advanceReportUnavailable && detail?.report?.status!=='failed' && detail?.report?.status!=='not_published')failures.push({movie:source.id,source:'report',stage:'validate',code:'missing_expected_data'});
+  if(movie.advanceReport && movie.advanceReportUnavailable && !['failed','not_published','partial'].includes(detail?.report?.status))failures.push({movie:source.id,source:'report',stage:'validate',code:'missing_expected_data'});
   if(movie.advanceDayReportsUnavailable && detail?.days?.status!=='failed')failures.push({movie:source.id,source:'days',stage:'validate',code:'missing_expected_data'});
  }
- return {mode,status:failures.length?'partial':'complete',detailsStatus:failures.some(failure=>['report','days','collection_detail'].includes(failure.source)) || warnings.some(warning=>warning.source==='historical_reports')?'partial':'complete',attemptedAt:catalog.refreshSummary?.attemptedAt || new Date(now).toISOString(),importedAt:mode==='import'?catalog.lastSuccessfulFetch || null:null,movies:catalog.movies.length,failures:failures.slice(0,100),warnings:warnings.slice(0,30)};
+ return {mode,status:failures.length?'partial':'complete',detailsStatus:failures.some(failure=>['report','days','collection_detail'].includes(failure.source)) || warnings.some(warning=>['historical_reports','report_sections'].includes(warning.source))?'partial':'complete',attemptedAt:catalog.refreshSummary?.attemptedAt || new Date(now).toISOString(),importedAt:mode==='import'?catalog.lastSuccessfulFetch || null:null,movies:catalog.movies.length,...(catalog.refreshBatch?{batch:catalog.refreshBatch}:{}),failures:failures.slice(0,100),warnings:warnings.slice(0,30)};
 }

@@ -11,6 +11,7 @@ import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
 import {parseAdvanceReport,reportMetadata} from '../server/box-office/advance-report.js';
 import {createReportCache} from '../server/box-office/report-cache.js';
+import {ADVANCE_BATCH_COUNT,advanceBatchIndex} from '../server/box-office/advance-batch.js';
 const read=(file:string)=>readFileSync(new URL(`./fixtures/box-office/${file}`,import.meta.url),'utf8');
 const now='2026-10-14T13:00:00.000Z';
 const seed=upcomingMovies[0];
@@ -75,6 +76,45 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it('partitions every registered tracker exactly once without changing source identity',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const saved=[0,1,2,3,4,5,6,7,8].map(n=>{const item=film();item.source={...item.source,id:`film-${n}`,advanceBookingUrl:`https://www.sacnilk.com/livetracker/Film_${n}_2026_Advance-Booking-Live`};return item;});
+  const seen:string[]=[];
+  for(let index=0;index<ADVANCE_BATCH_COUNT;index++){
+   const fetcher=vi.fn(async(url:string)=>{if(url.includes('/livetracker/'))seen.push(url);return new Response('',{status:403});});
+   const result=await fetchUpcomingMovies('Tamil',saved,fetcher,{batch:{index,total:ADVANCE_BATCH_COUNT},includeSeed:false,discover:false,matchArtwork:false,pageSpacingMs:0});
+   expect(result.movies.every((item:any)=>advanceBatchIndex(item.source.advanceBookingUrl)===index)).toBe(true);
+  }
+  expect(seen.sort()).toEqual(saved.map(item=>item.source.advanceBookingUrl).sort());
+ });
+ it('keeps unrelated stale bookings outside a batch result and reports them in their own batch',()=>{
+  const saved=film();saved.advanceUnavailable=true;
+  const index=advanceBatchIndex(saved.source.advanceBookingUrl),other=(index+1)%ADVANCE_BATCH_COUNT;
+  expect(refreshResult({movies:[saved],refreshBatch:{index:other,total:ADVANCE_BATCH_COUNT}},{now:Date.parse(now)})).toMatchObject({status:'complete',batch:{index:other,total:ADVANCE_BATCH_COUNT}});
+  expect(refreshResult({movies:[saved],refreshBatch:{index,total:ADVANCE_BATCH_COUNT}},{now:Date.parse(now)}).status).toBe('partial');
+ });
+ it('commits one batch without dropping other movies or rotating extra collection details',async()=>{
+  const first=film(),other=film();other.source={...other.source,id:'other',advanceFetchedAt:'2026-10-14T10:00:00Z'};
+  other.records=other.records.map((row:any)=>({...row,id:`other|${row.id}`,movieId:'other',importedAt:'2026-10-14T10:00:00Z'}));
+  let data:any={movies:[first,other],lastSuccessfulFetch:now};
+  const ref={get:async()=>({data:()=>structuredClone(data)})},refresh=vi.fn();
+  const db={doc:()=>ref,runTransaction:async(fn:any)=>fn({get:ref.get,set:(_ref:any,next:any)=>{data=structuredClone(next);}})};
+  const updated={...first,records:first.records.map((row:any)=>({...row,amount:row.amount+1}))};
+  await ingestCatalog(db,'Tamil',true,async()=>({movies:[updated],lastSuccessfulFetch:now,refreshBatch:{index:1,total:3}}),refresh,{batch:{index:1,total:3}});
+  expect(data.movies).toHaveLength(2);expect(data.movies.find((item:any)=>item.source.id==='other')).toMatchObject({source:{advanceFetchedAt:'2026-10-14T10:00:00Z'},records:other.records});
+  expect(data.movies.find((item:any)=>item.source.id===first.source.id).records).toEqual(updated.records);expect(refresh).not.toHaveBeenCalled();
+ });
+ it('keeps validated financial totals usable when the captured source omits geographic drilldowns',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const url='https://www.sacnilk.com/livetracker/Citylights_2026_Advance-Booking-Live',html=read('citylights-missing-geography.html');
+  const source={id:'citylights',verifiedTitle:'Citylights',releaseDate:'2026-09-18',releaseYear:2026,advanceBookingUrl:url,availableLanguages:['Kannada']};
+  const report=parseAdvanceReport(html,url.replace('/livetracker/','/quicknews/').replace('_Advance-Booking-Live','_Overall_Advance_Booking_Report'),now,source);
+  expect(report.missingSections).toEqual(['states','cities']);expect(report.summary.gross.value).toBe(3.36);
+  const previous={source,records:[],advanceReport:{...report,states:[{label:'retained state'}],cities:[{label:'retained city'}],missingSections:[]}};
+  const result=await fetchUpcomingMovies('Kannada',[previous],async(url:string)=>new Response(url.includes('_Overall_')?html:'',{status:url.includes('_Overall_')?200:403}),{includeSeed:false,discover:false,matchArtwork:false,includeDayReports:false,pageSpacingMs:0});
+  expect(result.movies[0].advanceReportUnavailable).toBe(true);
+  expect(refreshResult({movies:result.movies},{now:Date.parse(now)})).toMatchObject({status:'complete',detailsStatus:'partial',warnings:[expect.objectContaining({source:'report_sections',sections:['states','cities']})]});
+ });
  it('keeps current/future day failures required and distinguishes source-final historical details',()=>{
   const url='https://www.sacnilk.com/day';
   expect(requiredDayReport({dates:[{reportUrl:url,showDate:'2026-09-22',status:'Final (6:00 AM)'}]},url,'2026-10-14')).toBe(false);
@@ -183,6 +223,18 @@ describe('independent source results and retained observations',()=>{
  });
 });
 describe('workflow contract and notification accuracy',()=>{
+ it('requires all batches and keeps checking later batches after one fails',async()=>{
+  const calls:number[]=[];
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',identity:async()=>'test',selected:['Hindi'],batches:3,log:()=>{},fetcher:async(url:URL)=>{
+   const index=Number(url.searchParams.get('batch'));calls.push(index);
+   return new Response(JSON.stringify({mode:'validate',status:index===1?'partial':'complete',detailsStatus:'complete',movies:1,importedAt:null,batch:{index,total:3},failures:index===1?[{code:'parser_changed'}]:[]}));
+  }});
+  expect(calls).toEqual([0,1,2]);expect(results[0]).toMatchObject({status:'partial',batches:3,failures:[{code:'parser_changed',batch:1}]});
+ });
+ it('rejects a complete response for the wrong batch instead of silently skipping source work',async()=>{
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',identity:async()=>'test',selected:['Hindi'],batches:3,log:()=>{},fetcher:async()=>new Response(JSON.stringify({mode:'validate',status:'complete',movies:1,importedAt:null,batch:{index:0,total:3},failures:[]}))});
+  expect(results[0]).toMatchObject({status:'partial',failures:[expect.objectContaining({batch:1,code:'invalid_endpoint_response'}),expect.objectContaining({batch:2,code:'invalid_endpoint_response'})]});
+ });
  it('does not report a timer delay for push or manual-dispatch runs',()=>{
   expect(workflowTiming(now,Date.parse(now),Date.parse(now),false).schedulerDelayLowerBoundMs).toBeNull();
  });

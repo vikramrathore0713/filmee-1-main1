@@ -77,7 +77,7 @@ export async function hydrateAdvanceReports(db,movies){
   return {...movie,advanceReport:newestReport(saved.advanceReport,movie.advanceReport),advanceDayReports:saved.advanceDayReports || []};
  }));
 }
-export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId}={}){
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null}={}){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  const acquired=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data()||snapshot.catalogs[language];
@@ -97,7 +97,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;
- try{const previous=(await ref.get()).data();let known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous}]:[]));
+ try{const previous=(await ref.get()).data();let known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous,batch}]:[]));
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
@@ -106,7 +106,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   && (!retryFailedImport || movie.detailRefresh?.status==='failed' && Date.now()-Date.parse(movie.detailRefresh.attemptedAt)<10*60_000)).sort((a,b)=>{
   const rank=m=>previous?.movies?.some(old=>old.source.id===m.source.id && old.source.advanceOnly && !m.source.advanceOnly) ? -1 : !m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
   return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));
- }).slice(0,3);
+ }).slice(0,batch?.index>0?0:3);
  const refreshed=await Promise.all(candidates.map(m=>refresh(db,m)));
  for(const detail of refreshed)if(detail){
   const source=detail.source || detail;const m=incoming.movies.find(movie=>movie.source.id===source.id);if(!m)continue;

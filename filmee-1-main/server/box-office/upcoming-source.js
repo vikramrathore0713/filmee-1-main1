@@ -9,6 +9,7 @@ import {createSourceQueue} from './source-queue.js';
 import {diagnostic} from './source-request.js';
 import {createReportCache} from './report-cache.js';
 import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
+import {advanceBatchIndex} from './advance-batch.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
 export const upcomingMovies=seed.movies;
@@ -65,7 +66,7 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400}={}) {
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400,batch=null}={}) {
  const queue=createSourceQueue(2,{spacingMs:pageSpacingMs});
  const reports=fetcher===nativeFetch?sharedReports:null;
  // Queue overviews before their linked reports. With paced starts, repeatedly
@@ -81,13 +82,15 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  // Discovery is optional for already registered films. A slow listing must not
  // spend their tracker budget before those reads even begin.
  if(discover)try {for(const url of discoverTrackedAdvance(await page(ADVANCE_LISTING_URL,AbortSignal.timeout(5000))))urls.add(url);}catch{discoveryFailed=true;}
- const importDeadline=AbortSignal.timeout(40000);
+ // Batch zero also rotates collection details after this phase; leave their
+ // 15-second budget and storage commit room within the 60-second invocation.
+ const importDeadline=AbortSignal.timeout(batch?.index===0?30000:40000);
  const deadline=AbortSignal.any([importDeadline,AbortSignal.timeout(25000)]);
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=Math.floor(Date.now()/3600000)*12%Math.max(1,newUrls.length);
- const batch=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)];
- const movies=await Promise.all(batch.map(async url=>{
+ const selected=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)].filter(url=>!batch || advanceBatchIndex(url)===batch.index);
+ const movies=await Promise.all(selected.map(async url=>{
   const previous=registered.find(movie=>movie.source.advanceBookingUrl===url);
   const recentFailure=previous?.refreshDiagnostics;
   const retryAfter=Math.max(0,...['tracker','report','days'].flatMap(key=>[recentFailure?.[key]?.retryAfterMs || 0,...(recentFailure?.[key]?.failures || []).map(failure=>failure.retryAfterMs || 0)]));
@@ -125,9 +128,15 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
    }
    if(!movie)throw new Error('Advance figures unavailable');
    movie.source.advanceReportUrl=reportLink;
-   const lostReportSections=report && previous?.advanceReport && report.missingSections?.some(key=>previous.advanceReport[key]?.length);
-   movie.advanceReportUnavailable=!report || !!lostReportSections;
-   if(lostReportSections)refreshDiagnostics.report={status:'failed',stage:'validate',code:'missing_expected_data',httpStatus:null};
+   const lostReportSections=report?.missingSections?.filter(key=>previous?.advanceReport?.[key]?.length) || [];
+   movie.advanceReportUnavailable=!report || lostReportSections.length>0;
+   if(lostReportSections.length){
+    // Geographic drilldowns can disappear while the validated date totals,
+    // formats and operational tables remain present. Preserve the old full
+    // report and expose partial details without failing financial freshness.
+    const geographic=lostReportSections.every(key=>['states','cities'].includes(key)) && ['formats','showTimes','fillBands'].every(key=>report[key]?.length);
+    refreshDiagnostics.report={status:geographic?'partial':'failed',stage:'validate',code:geographic?'report_sections_unavailable':'missing_expected_data',sections:lostReportSections,httpStatus:null};
+   }
    if(!movie.source.availableLanguages.includes(language))return null;
    if(report){
     // Catalogue summaries cannot replace full tables in the report document.
@@ -199,14 +208,15 @@ export function combineTrackedCatalog(catalog,advance,known=[]) {
  }
  return {...catalog,movies,advanceDiscoveryFailed:advance.discoveryFailed};
 }
-export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null}={}) {
+export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null,batch=null}={}) {
  const attemptedAt=new Date().toISOString();
- const reuseListing=retryOnly && previousCatalog?.refreshSummary?.collections?.status==='validated' && Date.now()-Date.parse(previousCatalog.refreshSummary.attemptedAt)<10*60_000;
- const [listing,bookings]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly})]);
+ const reuseListing=(retryOnly || batch?.index>0) && previousCatalog?.refreshSummary?.collections?.status==='validated' && Date.now()-Date.parse(previousCatalog.refreshSummary.attemptedAt)<10*60_000;
+ const [listing,bookings]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly,batch})]);
  if(listing.status==='rejected' && bookings.status==='rejected')throw listing.reason;
  const catalog=listing.status==='fulfilled' ? listing.value : {language,year:YEAR,movies:known.filter(movie=>!movie.source.advanceOnly)};
  const advance=bookings.status==='fulfilled' ? bookings.value : {movies:known.filter(movie=>movie.source.advanceBookingUrl).map(movie=>({...movie,advanceUnavailable:true})),discoveryFailed:true};
  const result=combineTrackedCatalog(catalog,advance,known);
+ if(batch)result.refreshBatch=batch;
  result.refreshSummary={attemptedAt,collections:listing.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(listing.reason,'fetch')},bookings:bookings.status==='fulfilled'?{status:'checked'}:{status:'failed',...diagnostic(bookings.reason,'fetch')}};
  return result;
 }

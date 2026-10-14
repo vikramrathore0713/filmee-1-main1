@@ -29,7 +29,7 @@ concurrency:
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
       REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}

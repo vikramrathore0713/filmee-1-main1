@@ -11,6 +11,12 @@ const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()
 beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','test-configured');mocks.authorize.mockResolvedValue(false);});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('prepared response and background import lifetime',()=>{
+ it('rejects an invalid partition before reading storage or scraping sources',async()=>{
+  mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'push'});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{language:'Hindi',mode:'validate',batch:'3'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(400);expect(mocks.validate).not.toHaveBeenCalled();expect(mocks.read).not.toHaveBeenCalled();
+ });
  it('allows the named preview to validate sources without imports, recovery, or writes',async()=>{
   mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'push'});
   mocks.read.mockResolvedValue({movies:[movie(now)]});mocks.validate.mockResolvedValue({movies:[movie(now)]});
