@@ -5,7 +5,7 @@ import { AuthShell } from '../components/AuthShell';
 import { Logo } from '../components/Logo';
 import { AccountDeletionDialog } from '../components/AccountDeletionDialog';
 import { Button } from '../components/ui';
-import { useAuth } from '../components/AuthProvider';
+import { useAuth, AuthLoadingScreen } from '../components/AuthProvider';
 import { mockDb } from '../mockDb';
 import { needsAccountAction } from '../utils/emailVerification';
 import { getUserFacingError } from '../utils/userFacingError';
@@ -44,7 +44,8 @@ export default function VerifyEmail() {
         } catch (err) { setError(getUserFacingError(err, 'We could not complete that request. Please try again.')); }
         finally { pending.current = false; setBusy(null); }
     };
-    if (!loading && !user) return <Navigate to="/login" replace />;
+    if (loading) return <AuthLoadingScreen />;
+    if (!user) return <Navigate to="/login" replace />;
     if (user && !needsAccountAction(user)) return <Navigate to="/home" replace />;
 
     return <AuthShell className="flex min-h-svh items-center justify-center px-5 py-10">

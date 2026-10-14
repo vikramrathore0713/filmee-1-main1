@@ -38,7 +38,7 @@ import {
     writeBatch
 } from "firebase/firestore";
 import type { Query, DocumentReference } from 'firebase/firestore';
-import { auth, db } from "./src/firebase";
+import { auth, db, authPersistenceReady } from "./src/firebase";
 import { authSessionService } from "./services/authSessionService";
 import { User, Dialog, Movie, UserMovie, MovieInterest, Review, ReviewRatingMode, Notification, Comment, Follow, Report, Prediction } from "./types";
 import { getReviewRatingLabel, isValidReviewRating } from './utils/reviewRating';
@@ -292,13 +292,15 @@ type UserCallback = (user: User | null) => void;
 class FirebaseStorage {
     currentUser: User | null = null;
     private listeners: UserCallback[] = [];
+    private profileSequence = 0;
 
     constructor() {
-        // Initialize from local storage if available (Instant load)
+        // A profile cache is usable only for the restored Firebase identity.
         const cached = readLocalStorage('cachedUser');
         if (cached) {
             try {
-                this.currentUser = withEmailVerification(JSON.parse(cached), auth.currentUser);
+                const profile = JSON.parse(cached);
+                if (profile?.id === auth.currentUser?.uid) this.currentUser = withEmailVerification(profile, auth.currentUser);
             } catch (e) {
                 // Error handled silently
             }
@@ -306,9 +308,12 @@ class FirebaseStorage {
 
         // Keep the listener to update state in real-time
         onAuthStateChanged(auth, async (firebaseUser) => {
+            ++this.profileSequence;
             if (firebaseUser) {
                 // If we have a firebase user but local state doesn't match or is outdated
                 if (!this.currentUser || this.currentUser.id !== firebaseUser.uid) {
+                    this.currentUser = null;
+                    this.notifyListeners();
                     await this.fetchUserProfile(firebaseUser.uid);
                 } else {
                     // Even if current user is same, notify listeners
@@ -340,8 +345,12 @@ class FirebaseStorage {
 
     // --- Auth Methods ---
     async fetchUserProfile(uid: string): Promise<User | null> {
+        const account = auth.currentUser, sequence = ++this.profileSequence;
+        if (account?.uid !== uid) return null;
+        const current = () => auth.currentUser === account && sequence === this.profileSequence;
         try {
             const userDoc = await getDoc(doc(db, "users", uid));
+            if (!current()) return null;
             if (userDoc.exists()) {
                 const userData = userDoc.data() as User;
 
@@ -372,7 +381,7 @@ class FirebaseStorage {
             }
             if (auth.currentUser?.uid === uid) {
                 const recovery = await authSessionService.getCurrentUser();
-                if (recovery?.accountDeletionPending && recovery.id === uid && auth.currentUser?.uid === uid) {
+                if (recovery?.accountDeletionPending && recovery.id === uid && current()) {
                     this.currentUser = recovery;
                     writeLocalStorage('cachedUser', JSON.stringify(recovery));
                     this.notifyListeners();
@@ -400,9 +409,14 @@ class FirebaseStorage {
             }
         }
 
+        await authPersistenceReady;
         const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        const user = await this.fetchUserProfile(userCredential.user.uid);
+        await this.fetchUserProfile(userCredential.user.uid);
+        const user = await authSessionService.getCurrentUser();
+        if (auth.currentUser !== userCredential.user) throw new Error('Your sign-in session changed. Please try again.');
         if (!user) throw new Error("User profile missing or suspended");
+        this.currentUser = user;
+        this.notifyListeners();
         return user;
     }
 
@@ -416,6 +430,7 @@ class FirebaseStorage {
         }
 
         const email = data.email.trim().toLowerCase();
+        await authPersistenceReady;
         const userCredential = await createUserWithEmailAndPassword(auth, email, data.password);
         const uid = userCredential.user.uid;
 
@@ -433,16 +448,18 @@ class FirebaseStorage {
         };
 
         await setDoc(doc(db, "users", uid), newUser);
+        if (auth.currentUser !== userCredential.user) throw new Error('Your sign-in session changed. Please try again.');
         // The Firestore profile above is required. These independent Auth requests
         // must not keep the signup form busy or delay one another. The verification
         // screen shows delivery progress and safely retries a failed send.
         void updateProfile(userCredential.user, { displayName: newUser.displayName }).catch(() => {});
         void sendVerificationEmail(userCredential.user).catch(() => {});
         const pendingProfile = withEmailVerification(newUser, userCredential.user);
+        ++this.profileSequence;
         this.currentUser = pendingProfile;
         writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));
         this.notifyListeners();
-        authSessionService.publishAuthenticatedProfile(this.currentUser);
+        authSessionService.publishAuthenticatedProfile(this.currentUser, { newAccount: true });
         return pendingProfile;
     }
 
@@ -460,8 +477,8 @@ class FirebaseStorage {
     }
 
     async getMe(): Promise<User | null> {
-        // 1. Try returning cached user immediately (FASTEST)
-        if (this.currentUser) return this.currentUser;
+        // Only the restored, matching Firebase account can use this profile.
+        if (this.currentUser && auth.currentUser?.uid === this.currentUser.id) return this.currentUser;
 
         // 2. Wait for Firebase Auth to initialize
         await auth.authStateReady();
@@ -487,6 +504,7 @@ class FirebaseStorage {
 
         let updatedTargetUser: User;
         if (this.currentUser?.id === id) {
+            ++this.profileSequence;
             this.currentUser = { ...this.currentUser, ...updates };
             updatedTargetUser = this.currentUser;
             writeLocalStorage('cachedUser', JSON.stringify(this.currentUser));

@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, browserLocalPersistence, setPersistence } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { recordAuthDiagnostic } from '../utils/authDiagnostics';
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -17,8 +18,10 @@ export const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
 
 // Set persistence to LOCAL (persists across browser restarts)
-setPersistence(auth, browserLocalPersistence).catch((error) => {
-  console.error("Persistence setting error: ", error);
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Storage restrictions must not reveal SDK internals or block sign-in using
+  // Firebase's available fallback persistence.
+  recordAuthDiagnostic('persistence_unavailable');
 });
 
 export const db = getFirestore(firebaseApp);

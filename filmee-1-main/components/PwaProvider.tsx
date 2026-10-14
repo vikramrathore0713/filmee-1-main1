@@ -46,7 +46,7 @@ function emitPwaEvent(name: string, detail: Record<string, unknown> = {}) {
 }
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
     const acknowledgedHelpUsersRef = useRef(new Set<string>());
     const [installState, setInstallState] = useState<InstallState>(initialInstallState);
@@ -205,13 +205,13 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [installState, showInstallHelp]);
 
     const reloadUpdate = useCallback(() => {
-        if (hasBlockingUpdateWork()) {
+        if (authLoading || hasBlockingUpdateWork()) {
             setReloadBlocked(true);
             return;
         }
         emitPwaEvent('updated');
         void updateServiceWorker(true);
-    }, [updateServiceWorker]);
+    }, [authLoading, updateServiceWorker]);
 
     const deferUpdate = useCallback(() => {
         emitPwaEvent('update_deferred');
@@ -234,7 +234,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [needRefresh]);
 
     useEffect(() => {
-        if (!needRefresh || isStandalone) return;
+        if (!needRefresh || isStandalone || authLoading) return;
         let attempted = false;
         let frame: number | null = null;
         const applyWhenSafe = () => {
@@ -267,15 +267,15 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             window.removeEventListener('pageshow', schedule);
             window.removeEventListener('online', schedule);
         };
-    }, [needRefresh, isStandalone, updateServiceWorker]);
+    }, [needRefresh, isStandalone, authLoading, updateServiceWorker]);
 
     useEffect(() => {
-        if (!reloadBlocked) return;
+        if (!reloadBlocked || authLoading) return;
         const timer = window.setInterval(() => {
             if (!hasBlockingUpdateWork()) setReloadBlocked(false);
         }, 750);
         return () => window.clearInterval(timer);
-    }, [reloadBlocked]);
+    }, [reloadBlocked, authLoading]);
 
     return (
         <PwaContext.Provider value={value}>
