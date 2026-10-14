@@ -75,7 +75,9 @@ export default async function handler(req,res) {
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   const data=await readStored(JSON.stringify({language,...(query.movie ? {movie:String(query.movie)} : {})}),{fresh:!!query.verify});
-  const recovering=recoverRefresh(language,data);
+  // Preview visitors read the shared catalogue without publishing recovery
+  // observations. Production retains its existing traffic-triggered recovery.
+  const recovering=process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
   if(recovering)res.setHeader('Cache-Control','no-store');
   const movies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   // Send only public source records; keep leases, failures and change history private.
