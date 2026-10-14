@@ -2,13 +2,14 @@ import {createPublicKey,verify} from 'node:crypto';
 const ISSUER='https://token.actions.githubusercontent.com';
 export const AUDIENCE='filmee-bookmyshow';
 const REPOSITORY='vikramrathore0713/filmee-1-main1';
+const REFS=['refs/heads/main','refs/heads/preview/bookmyshow-interests','refs/heads/preview/bookmyshow-refresh-fix'];
 let cachedKeys;let expires=0;
 export function validClaims(claims,now=Math.floor(Date.now()/1000)){
     const ref=claims.ref;
     return claims.iss===ISSUER && claims.aud===AUDIENCE && claims.repository===REPOSITORY
-        && ['refs/heads/main','refs/heads/preview/bookmyshow-interests'].includes(ref)
+        && REFS.includes(ref)
         && claims.workflow_ref===`${REPOSITORY}/.github/workflows/bookmyshow-refresh.yml@${ref}`
-        && (['schedule','workflow_dispatch'].includes(claims.event_name) || claims.event_name==='push' && ref==='refs/heads/preview/bookmyshow-interests')
+        && ['schedule','workflow_dispatch','push'].includes(claims.event_name)
         && typeof claims.exp==='number' && claims.exp>now && claims.exp<=now+900
         && typeof claims.iat==='number' && claims.iat<=now+30 && claims.iat>=now-900
         && typeof claims.nbf==='number' && claims.nbf<=now+30;

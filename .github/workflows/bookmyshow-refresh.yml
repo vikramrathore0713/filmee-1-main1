@@ -10,13 +10,14 @@ on:
         type: boolean
         default: false
   push:
-    branches: [preview/bookmyshow-interests]
+    branches: [main, preview/bookmyshow-interests, preview/bookmyshow-refresh-fix]
     paths:
       - '.github/workflows/bookmyshow-refresh.yml'
       - 'filmee-1-main/api/bookmyshow-*.js'
       - 'filmee-1-main/server/bookmyshow/**'
       - 'filmee-1-main/utils/bookMyShow.js'
       - 'filmee-1-main/scripts/check-bookmyshow-browser.mjs'
+      - 'filmee-1-main/scripts/refresh-bookmyshow.sh'
 permissions:
   contents: read
   id-token: write
@@ -50,8 +51,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Wait for the matching preview deployment
-        if: github.ref == 'refs/heads/preview/bookmyshow-interests'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for the matching deployment
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -65,86 +69,12 @@ jobs:
             if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
             sleep 10
           done
-          echo 'Matching preview deployment did not become ready.' >&2
+          echo 'Matching deployment did not become ready; no refresh requested.' >&2
           exit 1
       - name: Refresh eligible films within the next six months
         env:
-          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmeeweb.com' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
           COMMIT: ${{ github.sha }}
         shell: bash
         run: |
-          set -euo pipefail
-          page=1
-          total=1
-          refreshed=0
-          withheld=0
-          delayed=0
-          declare -A seen
-          renew_identity() {
-            identity=$(curl --fail --silent --show-error --max-time 15 \
-              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-bookmyshow" | jq -r '.value')
-            echo "::add-mask::$identity"
-          }
-          warm_source() {
-            local source_index=$1 source_result
-            for attempt in 1 2; do
-              renew_identity
-              if source_result=$(curl --fail-with-body --silent --show-error --max-time 65 \
-                -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?source=${source_index}"); then
-                if jq -e '.status == "available" and .count > 0' <<< "$source_result" >/dev/null; then
-                  jq -c . <<< "$source_result"
-                  return 0
-                fi
-              fi
-              echo "$source_result"
-            done
-            echo "Regional source ${source_index} remains delayed; the scan reports its coverage." >&2
-            return 1
-          }
-          renew_identity
-          inventory=$(curl --fail --silent --show-error --max-time 20 \
-            -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?inventory=1")
-          jq -e '.sources | type == "array" and length > 0 and length <= 20' <<< "$inventory" >/dev/null
-          # Serial warming avoids provider contention. Successful daily records
-          # are reused, so subsequent runs only retry failed/new regional sources.
-          for source_index in $(jq -r '.sources[].index' <<< "$inventory"); do
-            if ! warm_source "$source_index"; then :; fi
-          done
-          while (( page <= total )); do
-            renew_identity
-            if ! result=$(curl --fail-with-body --silent --show-error --max-time 65 \
-              -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?page=${page}"); then
-              echo "$result"
-              echo 'Daily source discovery failed; existing verified observations remain bounded and labelled.' >&2
-              exit 1
-            fi
-            total=$(jq -r '.totalPages' <<< "$result")
-            jq -e '.totalPages >= 0 and .totalPages <= 500 and (.movies | type == "array")' <<< "$result" >/dev/null
-            if (( page == 1 )); then
-              jq -c '{totalPages,catalogueSize,sources,window}' <<< "$result"
-              source_delayed=$(jq '[.sources[] | select(.reason)] | length' <<< "$result")
-              delayed=$((delayed + source_delayed))
-            fi
-            for id in $(jq -r '.movies[]' <<< "$result"); do
-              if [[ ${seen[$id]+present} ]]; then continue; fi
-              seen[$id]=1
-              renew_identity
-              if ! observation=$(curl --fail --silent --show-error --max-time 65 \
-                -X POST -H "Authorization: Bearer $identity" "${BASE_URL}/api/bookmyshow-refresh?movie=${id}"); then
-                delayed=$((delayed + 1))
-                continue
-              fi
-              jq -c --arg movie "$id" '{movie:$movie,status,listings,reason}' <<< "$observation"
-              if jq -e '.status == "available"' <<< "$observation" >/dev/null; then
-                refreshed=$((refreshed + 1))
-              elif jq -e '.reason as $reason | ["source_release_mismatch","source_release_not_eligible","source_credits_unverified","source_title_mismatch","source_listings_ambiguous","source_movie_not_listed"] | index($reason) != null' <<< "$observation" >/dev/null; then
-                withheld=$((withheld + 1))
-              elif jq -e '.status != "ineligible"' <<< "$observation" >/dev/null; then
-                delayed=$((delayed + 1))
-              fi
-            done
-            page=$((page + 1))
-          done
-          echo "Daily BookMyShow refresh: ${refreshed} verified films, ${withheld} unverified or out-of-window films withheld, ${delayed} fetch/cache/source failures."
-          (( delayed == 0 ))
+          bash filmee-1-main/scripts/refresh-bookmyshow.sh
