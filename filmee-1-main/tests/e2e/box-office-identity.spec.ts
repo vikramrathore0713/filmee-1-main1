@@ -1,0 +1,43 @@
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {expect,test} from '@playwright/test';
+import {parseUpcomingMovie} from '../../server/box-office/upcoming-source.js';
+import {parseTrackerCollections} from '../../server/box-office/released-collections.js';
+const at='2026-10-14T22:12:00Z';
+const tracker='https://www.sacnilk.com/livetracker/Avengers_Endgame_Encore_2026_Advance-Booking-Live';
+const booking=parseUpcomingMovie(readFileSync(new URL('../fixtures/box-office/sacnilk-encore-tracker.html',import.meta.url),'utf8'),tracker,at);
+const encore=parseTrackerCollections(readFileSync(new URL('../fixtures/box-office/sacnilk-encore-collections.html',import.meta.url),'utf8'),'https://www.sacnilk.com/movie/Avengers_Endgame_Encore_2026',at,booking);
+const observation={label:'Hindi',language:'hindi',gross:{value:1.84,withoutBlocked:null},tickets:{value:59327,withoutBlocked:null},shows:4879,occupancy:{value:null,withoutBlocked:null},soldOut:null};
+const prahaar={advanceHeadline:{sourceUrl:'https://www.sacnilk.com/livetracker/Prahaar_2026_Advance-Booking-Live',importedAt:at,dataAsOf:at,dateCount:1,summary:{...observation,cinemas:505,cities:null},languageTotals:[observation]},source:{id:'sacnilk-advance-Prahaar_2026',verifiedTitle:'Prahaar - The Ujjwal Nikam Story',releaseDate:'2026-10-16',releaseYear:2026,advanceOnly:true,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Prahaar_2026_Advance-Booking-Live',availableLanguages:['Hindi'],posterPath:null,lastSuccessfulFetch:at,sourceUpdatedAt:at},records:[{id:'advance',metric:'advance_booking_gross',scope:'daily',language:'hindi',collectionDate:'2026-10-16',amount:1.84,tickets:59327,shows:4879,importedAt:at}]};
+for(const theme of ['dark','light'])test(`${theme}: title-extension posters recover while a rerelease shows collection figures`,async({page})=>{
+ await page.clock.install({time:new Date(at)});await page.emulateMedia({reducedMotion:'reduce'});
+ await page.addInitScript(theme=>localStorage.setItem('theme',theme),theme);
+ await page.route('https://**/*',route=>route.abort());
+ await page.route('https://image.tmdb.org/**',route=>route.fulfill({contentType:'image/jpeg',path:fileURLToPath(new URL('../fixtures/box-office/jailer-poster.jpg',import.meta.url))}));
+ await page.route('**/components/AuthProvider.tsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>({user:{id:'preview-reader'},loading:false});"}));
+ await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:"export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';export const mockDb={getMe:async()=>null,getUserMovies:async()=>[],subscribeToUnreadNotificationCount:()=>()=>{}};"}));
+ let releaseArtwork!:()=>void;const artworkReady=new Promise<void>(resolve=>{releaseArtwork=resolve;});
+ await page.route('**/api/box-office?**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.has('artwork')){await artworkReady;await route.fulfill({json:{posterPath:'/verified.jpg',tmdbId:299534,filmeeMovieId:'299534'}});return;}
+  const movies=[prahaar,encore].filter(movie=>!url.searchParams.get('movie') || movie.source.id===url.searchParams.get('movie'));
+  await route.fulfill({json:{movies}});
+ });
+ await page.goto('/tests/e2e/fixtures/box-office.html');await page.getByRole('button',{name:'Box Office',exact:true}).click();
+ const list=page.locator('[data-route-path="/box-office"]');
+ const upcoming=list.getByRole('link').filter({has:page.getByRole('heading',{name:prahaar.source.verifiedTitle,exact:true})});
+ await expect(upcoming.getByText(/1.84 cr/)).toBeVisible();await expect(upcoming.locator('img')).toHaveCount(0);
+ releaseArtwork();await page.clock.runFor(150);await expect(upcoming.locator('img')).toBeVisible();
+ await upcoming.click();const first=page.locator('main.box-office-detail');
+ await expect(first.getByRole('region',{name:'Advance booking summary',exact:true})).toContainText('1.84 cr');
+ await expect(first.locator('img')).toBeVisible();
+ await page.screenshot({path:`/tmp/prahaar-identity-${theme}-${test.info().project.name}.png`,fullPage:true});
+ await page.getByRole('button',{name:/Back/i}).first().click();
+ await list.getByRole('link').filter({has:page.getByRole('heading',{name:'Avengers Endgame: Encore',exact:true})}).click();
+ const detail=page.locator('main.box-office-detail'),hero=detail.getByRole('region',{name:'Collection summary',exact:true});
+ await expect(hero).toContainText('₹44.04 cr');await expect(hero).toContainText('₹37.12 cr');await expect(hero).toContainText('Cumulative · All languages');
+ await expect(detail.getByRole('region',{name:'Advance booking summary',exact:true})).toHaveCount(0);
+ await expect(hero.locator('img')).toBeVisible();
+ const width=await page.evaluate(()=>({body:document.documentElement.scrollWidth,viewport:innerWidth}));expect(width.body).toBeLessThanOrEqual(width.viewport);
+ await page.screenshot({path:`/tmp/avengers-identity-${theme}-${test.info().project.name}.png`,fullPage:true});
+});

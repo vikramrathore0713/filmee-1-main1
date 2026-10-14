@@ -1,18 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Film } from 'lucide-react';
 import { boxOfficeTitle, type BoxOfficeMovie } from '../services/boxOfficeService';
+import {useBoxOfficeArtwork} from '../hooks/useBoxOfficeArtwork';
 import { boxOfficeTimestamp } from '../utils/boxOfficeFreshness';
 
-export function BoxOfficeMovieIdentity({ movie, language, status }: { movie: BoxOfficeMovie; language?: string; status: string }) {
+export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, status }: { movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string }) {
+    const {posterPath,filmeeMovieId,posterRef}=useBoxOfficeArtwork(movie,artworkLanguage || language);
     const [failed, setFailed] = useState(false);
+    useEffect(()=>setFailed(false),[posterPath]);
     const date = movie.source.releaseDate
         ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
         : movie.source.releaseYear ? String(movie.source.releaseYear) : 'Release date unavailable';
     const body = <>
-        <div className="bo-hero-poster">
-            {movie.source.posterPath && !failed
-                ? <img src={`https://image.tmdb.org/t/p/w342${movie.source.posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
+        <div ref={posterRef} className="bo-hero-poster">
+            {posterPath && !failed
+                ? <img src={`https://image.tmdb.org/t/p/w342${posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
                 : <Film aria-label="Poster unavailable" size={28}/>}
         </div>
         <div className="min-w-0 flex-1">
@@ -20,22 +23,22 @@ export function BoxOfficeMovieIdentity({ movie, language, status }: { movie: Box
             <p className="bo-movie-meta">{date}{language ? ` · ${language}` : ''}</p>
             <p className="bo-movie-status">{status}</p>
         </div>
-        {movie.source.filmeeMovieId && <ChevronRight className="bo-identity-arrow" size={18} aria-hidden="true"/>}
+        {filmeeMovieId && <ChevronRight className="bo-identity-arrow" size={18} aria-hidden="true"/>}
     </>;
-    return movie.source.filmeeMovieId
-        ? <Link className="bo-movie-identity" data-poster-pressable to={`/movie/${movie.source.filmeeMovieId}`} aria-label={`Open movie details for ${boxOfficeTitle(movie)}`}>{body}</Link>
+    return filmeeMovieId
+        ? <Link className="bo-movie-identity" data-poster-pressable to={`/movie/${filmeeMovieId}`} aria-label={`Open movie details for ${boxOfficeTitle(movie)}`}>{body}</Link>
         : <div className="bo-movie-identity">{body}</div>;
 }
 
-export function BoxOfficeHero({ movie, language, status, label, amount, metrics, scope, observedAt, delayed = false }: {
-    movie: BoxOfficeMovie; language?: string; status: string; label: string; amount: string;
+export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false }: {
+    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: string; amount: string;
     metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean;
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);
     const advance = status === 'Advance booking';
     const freshnessLabel = advance ? (delayed ? 'Last verified' : 'Updated') : (delayed ? 'Last fetched' : 'Filmee fetched');
     return <section className="bo-card bo-hero" aria-label={status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary'}>
-        <BoxOfficeMovieIdentity movie={movie} language={language} status={status}/>
+        <BoxOfficeMovieIdentity movie={movie} language={language} artworkLanguage={artworkLanguage} status={status}/>
         <div className="bo-hero-total">
             <p className="bo-eyebrow">{label}</p>
             <p className="bo-headline" data-box-office-headline>{amount}</p>

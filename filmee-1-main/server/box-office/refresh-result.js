@@ -20,7 +20,7 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
   if(activeAdvance(movie,now) && !freshAdvanceBookings(movie,now))failures.push({movie:source.id,source:'tracker',elapsedMs:detail?.elapsedMs ?? null,...(detail?.tracker || {}),stage:detail?.tracker?.stage || 'validate',code:detail?.tracker?.code || 'missing_expected_data'});
   // Missing articles that have never been published are expected. A known
   // report or linked date failing validation must remain visible as partial.
-  for(const section of ['report','days'])if(detail?.[section]?.status==='failed'){
+  for(const section of ['report','days','collections'])if(detail?.[section]?.status==='failed'){
    const outcome={movie:source.id,source:section,elapsedMs:detail.elapsedMs ?? null,...detail[section]};
    if(section==='days' && outcome.failures?.length){
     const historical=outcome.failures.filter(failure=>failure.required===false);

@@ -104,7 +104,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
     const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
     return <section aria-label="Detailed advance bookings">
-        <BoxOfficeHero movie={movie} language={title(activeLanguage)} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
+        <BoxOfficeHero movie={movie} language={title(activeLanguage)} artworkLanguage={initialLanguage} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
             metrics={[
                 { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
                 { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), displayValue: headline && headline.summary.cinemas==null ? '—' : undefined, note: headline && headline.summary.cinemas==null ? 'The current live tracker does not publish a cinema count.' : 'Cinema coverage is reported across all languages.' },

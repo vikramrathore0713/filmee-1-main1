@@ -30,7 +30,7 @@ export function crore(amount:number|undefined) {return amount===undefined ? 'Una
 export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {return movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all')?.amount;}
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=new Date().toISOString().slice(0,10))=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);
-export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>movie.source.advanceOnly || isUpcomingBoxOfficeMovie(movie);
+export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>isUpcomingBoxOfficeMovie(movie) || !!movie.source.advanceOnly && (!movie.source.releaseDate || movie.source.releaseDate===new Date().toISOString().slice(0,10));
 export function newerAdvanceHeadline(movie:BoxOfficeMovie):AdvanceHeadline|null {
  const headline=movie.advanceHeadline;
  if(!headline || !Number.isFinite(Date.parse(headline.dataAsOf)))return null;

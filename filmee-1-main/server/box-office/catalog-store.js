@@ -1,3 +1,4 @@
+import {mergeReleasedCollections,sameRelease} from './released-collections.js';
 import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
 import {refreshDetail} from './detail-refresh.js';
 import {randomUUID} from 'node:crypto';
@@ -26,16 +27,41 @@ export function mergeCatalog(previous,incoming,now){
  for(const old of before.values())if(!movies.some(m=>m.source.id===old.source.id))movies.push(old);
  return {...previous,...incoming,movies,lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
 }
+async function joinReleasedCatalog(db,catalog,language){
+ const pending=catalog.movies.filter(movie=>movie.source.advanceOnly && movie.source.releaseDate<new Date().toISOString().slice(0,10));
+ if(!pending.length)return catalog;
+ // Runtime discoveries must not depend on the checked-in seed knowing a film.
+ const languages=LANGUAGES.filter(other=>other!==language);
+ if(!languages.length)return catalog;
+ const counterparts=(await Promise.all(languages.map(async other=>{try{return db ? (await refFor(db,other).get()).data()?.movies || [] : snapshot.catalogs[other].movies;}catch{return [];}}))).flat();
+ return {...catalog,movies:await Promise.all(catalog.movies.map(async movie=>{
+  if(!pending.includes(movie))return movie;
+  const identities=new Map();
+  for(const other of counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source))){
+   const key=JSON.stringify([other.source.sourceMovieId,other.source.canonicalUrl]),old=identities.get(key);
+   if(!old || (Date.parse(other.source.lastSuccessfulFetch)||0)>(Date.parse(old.source.lastSuccessfulFetch)||0))identities.set(key,other);
+  }
+  const matches=[...identities.values()];if(matches.length!==1)return movie;
+  let collection=matches[0];let detail=snapshot.details[collection.source.id];
+  if(db)try{detail=(await db.doc(`box_office_movies/${collection.source.id}`).get()).data() || detail;}catch{/* Prepared catalogue totals remain available without detail storage. */}
+  if(detail?.source && sameRelease(collection.source,detail.source) && detail.source.canonicalUrl===collection.source.canonicalUrl){
+   const records=new Map((detail.records || []).filter(row=>row.metric!=='advance_booking_gross').map(row=>[row.id,row]));
+   for(const row of collection.records){const previous=records.get(row.id);if(!previous || (Date.parse(row.importedAt)||0)>=(Date.parse(previous.importedAt)||0))records.set(row.id,row);}
+   collection={...collection,source:{...detail.source,...collection.source,identityEvidence:collection.source.identityEvidence || detail.source.identityEvidence},records:[...records.values()]};
+  }
+  return mergeReleasedCollections(movie,collection);
+ }))};
+}
 export async function readCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
  const registered=(catalog,persisted=[])=>({...catalog,movies:catalog.movies.map(movie=>{
   const prepared=registerAdvanceMovie(movie,snapshot.details[movie.source.id]);const stored=persisted.find(item=>item.source.id===prepared.source.id);
   return prepared.advanceReport ? {...prepared,advanceReportStorage:stored?.advanceReport===prepared.advanceReport?'firestore':'verified-snapshot'} : prepared;
  })});
- const seed=snapshot.catalogs[language];if(!db)return {...registered(withUpcomingSeed(seed,language)),storage:'verified-snapshot'};
+ const seed=snapshot.catalogs[language];if(!db)return {...await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
- if(readOnly)return {...registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),storage:'firestore'};
+ if(readOnly)return {...await joinReleasedCatalog(db,registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),language),storage:'firestore'};
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
  return {...registered(withUpcomingSeed(stored,language),stored.movies),storage:'firestore'};
 }
