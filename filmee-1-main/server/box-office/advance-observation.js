@@ -4,6 +4,15 @@ export function advanceFetchTime(movie) {
  return Math.max(0,Date.parse(movie?.source.advanceFetchedAt || '') || 0,
   ...(movie?.records || []).filter(row=>row.metric==='advance_booking_gross').map(row=>Date.parse(row.importedAt) || 0));
 }
+// A later HTTP response can contain an older cached source page. Compare the
+// source revision first; use fetch time for equal or unavailable revisions.
+export function compareAdvanceObservations(candidate,current) {
+ const next=Date.parse(candidate?.source.advanceUpdatedAt || '');
+ const before=Date.parse(current?.source.advanceUpdatedAt || '');
+ const sameTracker=candidate?.source.advanceBookingUrl && candidate.source.advanceBookingUrl===current?.source.advanceBookingUrl;
+ if(sameTracker && Number.isFinite(next) && Number.isFinite(before) && next!==before)return next-before;
+ return advanceFetchTime(candidate)-advanceFetchTime(current);
+}
 export function activeAdvance(movie,now=Date.now()) {
  return !!movie?.source.advanceBookingUrl && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10);
 }
@@ -26,10 +35,10 @@ export function sourceObservation(stored,live) {
  const freshHeadline=!!live.advanceHeadline && headline===live.advanceHeadline;
  const freshReport=!live.stale && !!live.advanceReport && newestReport(live.advanceReport,stored.advanceReport)===live.advanceReport;
  const bookings=live.records.filter(row=>row.metric==='advance_booking_gross');
- const freshRows=!live.advanceUnavailable && bookings.length>0 && advanceFetchTime(live)>advanceFetchTime(stored);
+ const freshRows=!live.advanceUnavailable && bookings.length>0 && compareAdvanceObservations(live,stored)>0;
  if(!freshHeadline && !freshReport && !freshRows)return stored;
  const records=freshRows ? [...stored.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings]
-  : freshReport && !live.advanceUnavailable && advanceFetchTime(live)>=advanceFetchTime(stored) ? [...stored.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings] : stored.records;
+  : freshReport && !live.advanceUnavailable && compareAdvanceObservations(live,stored)>=0 ? [...stored.records.filter(row=>row.metric!=='advance_booking_gross'),...bookings] : stored.records;
  const completeDays=freshReport && !live.advanceDayReportsUnavailable;
  return {...stored,...(headline?{advanceHeadline:headline}:{}),...(freshReport?{advanceReport:live.advanceReport}:{}),
   ...(completeDays?{advanceDayReports:live.advanceDayReports}:{}),records,

@@ -89,7 +89,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     const priorRows=(previous?.records || []).filter(row=>row.metric==='advance_booking_gross' && row.sourceUrl===url);
     const priorClock=Date.parse(previous?.source.advanceUpdatedAt || '') || Math.max(0,...priorRows.map(row=>Date.parse(row.importedAt)||0));
     retainedTracker=priorRows.length>0 && priorClock>(Date.parse(report.dataAsOf || report.updatedAt || '')||0);
-    movie={source:{...source,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at,sourceUpdatedAt:retainedTracker ? previous.source.advanceUpdatedAt || previous.source.sourceUpdatedAt : report.updatedAt},records:retainedTracker ? priorRows : reportRecords(report,source),lastCheckedAt:at,history:[],advanceUnavailable:retainedTracker};
+    movie={source:{...source,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at,sourceUpdatedAt:retainedTracker ? previous.source.advanceUpdatedAt || previous.source.sourceUpdatedAt : report.updatedAt,...(!retainedTracker ? {advanceUpdatedAt:report.dataAsOf || report.updatedAt,advanceFetchedAt:report.importedAt} : {})},records:retainedTracker ? priorRows : reportRecords(report,source),lastCheckedAt:at,history:[],advanceUnavailable:retainedTracker};
    }
    if(!movie)throw new Error('Advance figures unavailable');
    movie.source.advanceReportUrl=reportLink;
@@ -99,7 +99,11 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     // Catalogue summaries cannot replace full tables in the report document.
     const freshest=newestReport(report,previous?.advanceReport?.dates ? previous.advanceReport : null);
     movie.advanceReport=freshest;
-    if(!retainedTracker && freshest.dates && (!movie.source.sourceUpdatedAt || movie.source.sourceUpdatedAt<=(freshest.dataAsOf || freshest.updatedAt || '')))movie.records=reportRecords(freshest,movie.source);
+    if(!retainedTracker && freshest.dates && (!movie.source.sourceUpdatedAt || movie.source.sourceUpdatedAt<=(freshest.dataAsOf || freshest.updatedAt || ''))){
+     movie.records=reportRecords(freshest,movie.source);
+     movie.source.advanceUpdatedAt=freshest.dataAsOf || freshest.updatedAt;
+     movie.source.advanceFetchedAt=freshest.importedAt;
+    }
     const allLinked=[...new Set([...discoverReports(overall.value,url),...report.dates.map(day=>day.reportUrl).filter(Boolean)])].filter(link=>link!==reportLink).sort();
     const dayStart=Math.floor(Date.now()/3600000)*7%Math.max(1,allLinked.length);
     const linked=allLinked.slice(dayStart).concat(allLinked.slice(0,dayStart)).slice(0,7);

@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {advanceMetadata,parseAdvance} from '../server/box-office/advance.js';
 import {discoverTrackedAdvance,fetchUpcomingMovies,registerAdvanceMovie,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {parseAdvanceReport,overallReportUrl,reportUrl} from '../server/box-office/advance-report.js';
-import {readCatalog,readMovie,ingestCatalog} from '../server/box-office/catalog-store.js';
+import {readCatalog,readMovie,ingestCatalog,mergeCatalog} from '../server/box-office/catalog-store.js';
 import {sourceObservation,bookingRefreshStatus} from '../server/box-office/advance-observation.js';
 
 const tracker=readFileSync(new URL('./fixtures/box-office/sacnilk-drishyam-advance-captured.html',import.meta.url),'utf8');
@@ -127,5 +127,27 @@ describe('released-film advance bookings retain their independent refresh path',
   const written=data.get('box_office_catalog/hindi-2026').movies[0];
   expect(written.source.advanceFetchedAt).toBe(now);
   expect(written.records.find((row:any)=>row.collectionDate==='2026-10-13').amount).toBe(5.1388105);
+ });
+ it('rejects an older source revision fetched later during detail refresh',async()=>{
+  const {db,data}=memoryDb();
+  const fresh={source:{...source,advanceFetchedAt:now,advanceUpdatedAt:'2026-10-13T17:30:00.000Z'},records:rows(),advanceUnavailable:false};
+  const later='2026-10-13T18:02:00.000Z';
+  const oldPage={source:{...source,advanceFetchedAt:later,advanceUpdatedAt:'2026-10-13T16:30:00.000Z'},records:rows().map(row=>({...row,amount:4.4,tickets:1,importedAt:later}))};
+  await ingestCatalog(db,'Hindi',false,async()=>({language:'Hindi',movies:[fresh],lastSuccessfulFetch:now}),async()=>oldPage);
+  const written=data.get('box_office_catalog/hindi-2026').movies[0];
+  expect(written.source.advanceUpdatedAt).toBe('2026-10-13T17:30:00.000Z');
+  expect(written.source.advanceFetchedAt).toBe(now);
+  expect(written.records.find((row:any)=>row.collectionDate==='2026-10-13')).toMatchObject({amount:5.1388105,tickets:287658,importedAt:now});
+ });
+ it('keeps catalogue booking revisions through later reads of an older page while accepting newer downward corrections',()=>{
+  const current={source:{...source,advanceFetchedAt:now,advanceUpdatedAt:'2026-10-13T17:30:00.000Z'},records:rows()};
+  const later='2026-10-13T18:02:00.000Z';
+  const observation=(revision:string)=>({source:{...source,advanceFetchedAt:later,advanceUpdatedAt:revision},records:rows().map(row=>({...row,amount:4.4,importedAt:later}))});
+  const older=mergeCatalog({movies:[current]},{movies:[observation('2026-10-13T16:30:00.000Z')]},later).movies[0];
+  expect(older.records).toEqual(current.records);expect(older.source.advanceFetchedAt).toBe(now);expect(older.source.advanceUpdatedAt).toBe(current.source.advanceUpdatedAt);
+  expect(older.history).toEqual([]);
+  const corrected=mergeCatalog({movies:[current]},{movies:[observation('2026-10-13T18:00:00.000Z')]},later).movies[0];
+  expect(corrected.records.every((row:any)=>row.amount===4.4)).toBe(true);expect(corrected.source.advanceUpdatedAt).toBe('2026-10-13T18:00:00.000Z');
+  expect(sourceObservation(current,observation('2026-10-13T16:30:00.000Z'))).toBe(current);
  });
 });
