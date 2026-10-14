@@ -171,7 +171,7 @@ async function decodeImage(image: HTMLImageElement) {
     await waitForImage(image);
 }
 
-async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
+export async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
     if (!source) return null;
     let objectUrl: string | null = null;
     let isLoaded = false;
@@ -200,7 +200,7 @@ async function loadImage(source?: string, options: ImageLoadOptions = {}): Promi
     }
 }
 
-async function loadFirstImage(sources: Array<string | undefined>, options: ImageLoadOptions = {}) {
+export async function loadFirstImage(sources: Array<string | undefined>, options: ImageLoadOptions = {}) {
     const attempted = new Set<string>();
     for (const source of sources) {
         if (!source || attempted.has(source)) continue;
@@ -211,7 +211,7 @@ async function loadFirstImage(sources: Array<string | undefined>, options: Image
     return null;
 }
 
-async function loadShareFonts() {
+export async function loadShareFonts() {
     await Promise.all([
         document.fonts?.load?.('450 42px Manrope'),
         document.fonts?.load?.('750 28px Manrope'),

@@ -2,13 +2,16 @@
   color: var(--cinema-accent, #bba8e6);
 }
 [data-bms-tracker-entry="landing"] > svg {
+  width: 26px;
+  height: 26px;
   fill: color-mix(in srgb, currentColor 12%, transparent);
-  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 45%, transparent));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 65%, transparent))
+    drop-shadow(0 0 9px color-mix(in srgb, currentColor 35%, transparent));
   transform-origin: 50% 85%;
   animation: bms-flame-flicker 2.4s ease-in-out infinite;
 }
 .bms-flame-core {
-  fill: currentColor;
+  fill: #e8dfff;
   stroke: none;
   transform-origin: 12px 19px;
   animation: bms-flame-core 1.8s ease-in-out infinite;

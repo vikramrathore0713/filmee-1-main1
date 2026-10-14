@@ -8,6 +8,8 @@ import {navigateBackOrHome} from '../utils/navigation';
 import {rankTracker} from '../utils/bmsTracker.js';
 import {cachedBmsTracker,getBmsTracker,type BmsTrackerData,type TrackerSort} from '../services/bmsTrackerService';
 import '../src/styles/bms-tracker.css';
+import {BmsTrackerShareSheet} from '../components/BmsTrackerShareSheet';
+import type {BmsShareSnapshot} from '../utils/bmsTrackerShareCard';
 const number=new Intl.NumberFormat('en-IN');
 const gain=(value:number|null)=>value===null?'—':`${value>=0?'+':'−'}${number.format(Math.abs(value))}`;
 const tabs=[{key:'daily',label:'Today'},{key:'weekly',label:'7 days'},{key:'total',label:'Total'}] as const;
@@ -15,7 +17,7 @@ export default function BmsTracker(){
  const navigate=useNavigate(),{user}=useAuth(),visible=useRouteVisible();const [params,setParams]=useSearchParams();
  const sort=(['daily','weekly','total'].includes(params.get('sort') || '')?params.get('sort'):'daily') as TrackerSort;
  const [data,setData]=useState<BmsTrackerData|null>(cachedBmsTracker),[error,setError]=useState(false),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
- const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false),[shareStatus,setShareStatus]=useState('');const search=useRef<HTMLInputElement>(null);
+ const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false),[shareSnapshot,setShareSnapshot]=useState<BmsShareSnapshot|null>(null);const search=useRef<HTMLInputElement>(null);
  useEffect(()=>{
   if(!visible)return;let disposed=false,timer:ReturnType<typeof setTimeout>;const controller=new AbortController();
   const load=async(attempt=0)=>{try{const result=await getBmsTracker(AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]));if(!disposed){setData(result);setError(false);setLoading(false);timer=setTimeout(()=>{void load();},300000);}}
@@ -24,9 +26,9 @@ export default function BmsTracker(){
  },[visible,retry]);
  useEffect(()=>{if(searchOpen)search.current?.focus();},[searchOpen]);
  const movies=rankTracker(data?.movies || [],sort,query,data?.windowDays || 120);
- const share=async()=>{const url=new URL('/bms-tracker',window.location.origin);if(sort!=='daily')url.searchParams.set('sort',sort);
-  try{if(navigator.share)await navigator.share({title:'BMS Interest · Filmee',url:url.toString()});else{await navigator.clipboard.writeText(url.toString());setShareStatus('Link copied');}}
-  catch(e){if((e as Error).name!=='AbortError')setShareStatus('Copy this page’s link to share');}
+ const rankedForShare=rankTracker(data?.movies || [],sort,'',data?.windowDays || 120);
+ const share=()=>{if(!data || shareSnapshot || !rankedForShare.length)return;
+  setShareSnapshot({movies:rankedForShare.map(movie=>({...movie})),sort,preparedAt:data.preparedAt,stale:error || data.status==='stale'});
  };
  return <div className="bms-tracker app-content-inset">
   <div className="bms-tracker-content">
@@ -59,8 +61,9 @@ export default function BmsTracker(){
     <p>{error || data.status==='stale'?'Showing last saved update · ':''}Filmee updated <time dateTime={data.preparedAt}>{new Date(data.preparedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time></p>
     <p>Refreshes 10 AM &amp; 10 PM EST</p>
     {movies.some(m=>m.dailyGain===null || m.weeklyGain===null) && <p>— means there isn’t enough recorded history yet.</p>}
-    <button className="bms-share-button" onClick={()=>{void share();}}><Share2 size={16} aria-hidden="true"/>Share tracker</button><span className="bms-share-status" role="status">{shareStatus}</span>
+    <button className="bms-share-button" onClick={share} disabled={!rankedForShare.length} aria-haspopup="dialog"><Share2 size={16} aria-hidden="true"/>Share tracker</button>
    </footer>}
   </div>
+  {shareSnapshot && <BmsTrackerShareSheet snapshot={shareSnapshot} onClose={()=>setShareSnapshot(null)}/>}
  </div>;
 }
