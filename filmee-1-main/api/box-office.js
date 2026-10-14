@@ -1,4 +1,4 @@
-import {readCatalog,readMovie,matchedSource,ingestCatalog} from '../server/box-office/catalog-store.js';
+import {readCatalog,readMovie,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
 import { database } from '../server/box-office/store.js';
@@ -56,7 +56,8 @@ export default async function handler(req,res) {
   if(validate){
    try{
     const previous=await readCatalog(database(),language,{readOnly:true});
-    const checked=await fetchTrackedCatalog(language,previous.movies);
+    const known=await hydrateAdvanceReports(database(),previous.movies);
+    const checked=await fetchTrackedCatalog(language,known);
     return res.status(200).json({...refreshResult(checked,{mode:'validate'}),language});
    }catch(error){return res.status(503).json({error:'Validation failed; no data written',...diagnostic(error,'database')});}
   }

@@ -59,9 +59,9 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false}={}) {
- const queue=createSourceQueue();
- const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,signal),signal,priority);
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400}={}) {
+ const queue=createSourceQueue(2,{spacingMs:pageSpacingMs});
+ const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,priority?AbortSignal.any([signal,AbortSignal.timeout(15000)]):signal),signal,priority);
  const today=new Date().toISOString().slice(0,10);const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
  const registered=[...known,...(includeSeed?upcomingMovies:[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
  const prioritised=[...registered].sort((a,b)=>Number(a.source.releaseDate<today)-Number(b.source.releaseDate<today)
@@ -72,7 +72,8 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  // Discovery is optional for already registered films. A slow listing must not
  // spend their tracker budget before those reads even begin.
  if(discover)try {for(const url of discoverTrackedAdvance(await page(ADVANCE_LISTING_URL,AbortSignal.timeout(5000))))urls.add(url);}catch{discoveryFailed=true;}
- const deadline=AbortSignal.timeout(25000);
+ const importDeadline=AbortSignal.timeout(45000);
+ const deadline=AbortSignal.any([importDeadline,AbortSignal.timeout(25000)]);
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=Math.floor(Date.now()/3600000)*12%Math.max(1,newUrls.length);
@@ -130,9 +131,12 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     if(includeDayReports){
      // Tracker discovery and overview reads may use the whole first budget.
      // Linked reports need their own bounded budget rather than an expired signal.
-     const dayDeadline=AbortSignal.timeout(15000);
+     const dayDeadline=importDeadline;
+     const observation=report.dataAsOf || report.updatedAt;
+     const sameRevision=observation && observation===(previous?.advanceReport?.dataAsOf || previous?.advanceReport?.updatedAt) && !previous?.advanceReportUnavailable && !previous?.advanceDayReportsUnavailable;
+     const retained=new Map((previous?.advanceDayReports || []).filter(day=>!day.missingSections?.length && Date.now()-Date.parse(day.importedAt)<(day.showDate<today?24:1)*60*60_000).map(day=>[day.sourceUrl,day]));
      const failures=[];
-     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await page(link,dayDeadline,true),link,new Date().toISOString(),movie.source);}catch(error){failures.push({...diagnostic(error,'parse'),sourcePath:new URL(link).pathname});return null;}}));
+     const days=await Promise.all(linked.map(async link=>{if(sameRevision && retained.has(link))return retained.get(link);try{return parseAdvanceReport(await page(link,dayDeadline,true),link,new Date().toISOString(),movie.source);}catch(error){failures.push({...diagnostic(error,'parse'),sourcePath:new URL(link).pathname});return null;}}));
      refreshDiagnostics.days=failures.length ? {status:'failed',failures} : {status:linked.length?'validated':'not_published'};
      movie.advanceDayReports=days.filter(Boolean);
      movie.advanceDayReportsUnavailable=days.some(day=>!day);

@@ -69,6 +69,14 @@ export async function readMovie(db,id,language,{readOnly=false}={}){
  return {...data,records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,advanceDayReports,advanceReportStorage:reportStored?'firestore':'verified-snapshot',advanceDayReportsStorage:daysStored?'firestore':'verified-snapshot'} : {}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure && !unrelatedDetailFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
 }
 export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
+export async function hydrateAdvanceReports(db,movies){
+ return Promise.all(movies.map(async movie=>{
+  if(!activeAdvance(movie) || movie.advanceReport?.dates && movie.advanceDayReports)return movie;
+  const saved=(await db.doc(`box_office_advance_reports/${movie.source.id}`).get()).data();
+  if(!saved?.advanceReport)return movie;
+  return {...movie,advanceReport:newestReport(saved.advanceReport,movie.advanceReport),advanceDayReports:saved.advanceDayReports || []};
+ }));
+}
 export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId}={}){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  const acquired=await db.runTransaction(async tx=>{
@@ -89,7 +97,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;
- try{const previous=(await ref.get()).data();const known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous}]:[]));
+ try{const previous=(await ref.get()).data();let known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous}]:[]));
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());

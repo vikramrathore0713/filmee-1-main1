@@ -8,12 +8,28 @@ import {applyImport} from '../server/box-office/store.js';
 import {ingestCatalog} from '../server/box-office/catalog-store.js';
 import {refreshLanguages,validResult,workflowTiming} from '../scripts/refresh-box-office.mjs';
 import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
+import {createSourceQueue} from '../server/box-office/source-queue.js';
+import {parseAdvanceReport,reportMetadata} from '../server/box-office/advance-report.js';
 const read=(file:string)=>readFileSync(new URL(`./fixtures/box-office/${file}`,import.meta.url),'utf8');
 const now='2026-10-14T13:00:00.000Z';
 const seed=upcomingMovies[0];
 const film=()=>parseUpcomingMovie(read('sacnilk-upcoming.html'),seed.source.advanceBookingUrl,now,seed.source);
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 describe('bounded source transport',()=>{
+ it('paces source starts across completed requests rather than only limiting concurrent sockets',async()=>{
+  vi.useFakeTimers();const started:number[]=[],queue=createSourceQueue(2,{spacingMs:400});
+  const jobs=[0,1,2].map(()=>queue(async()=>{started.push(performance.now());}));
+  await vi.advanceTimersByTimeAsync(800);await Promise.all(jobs);
+  expect(started).toEqual([0,400,800]);
+ });
+ it('pauses queued source work after a rate limit instead of immediately launching another URL',async()=>{
+  vi.useFakeTimers();const queue=createSourceQueue(1,{spacingMs:100}),started:number[]=[];
+  const first=queue(async()=>{throw Object.assign(new Error('rate limited'),{httpStatus:429,retryAfterMs:1000});});
+  const rejected=expect(first).rejects.toThrow('rate limited');
+  const second=queue(async()=>{started.push(performance.now());});
+  await vi.advanceTimersByTimeAsync(999);expect(started).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);await second;await rejected;expect(started).toEqual([1000]);
+ });
  it('retries a transient HTTP failure with bounded jitter, then returns a validated body',async()=>{
   const fetcher=vi.fn().mockResolvedValueOnce(new Response('busy',{status:503})).mockResolvedValueOnce(new Response('valid'));
   const sleep=vi.fn().mockResolvedValue(undefined);
@@ -40,6 +56,25 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it.each([['ranabaali-missing-atp.html','Ranabaali_2026_Fourth_Day_Advance_Booking_Report'],['digger-missing-atp.html','Digger_2026_Third_Day_Advance_Booking_Report']])('accepts an explicitly unavailable ATP in captured %s without rejecting other figures',(file,slug)=>{
+  const html=read(file),meta=reportMetadata(html);const source={verifiedTitle:meta.name,releaseDate:meta.releaseDate,releaseYear:2026,advanceBookingUrl:'https://www.sacnilk.com/livetracker/'+slug.replace(/_(?:Fourth|Third)_Day_Advance_Booking_Report$/,'_Advance-Booking-Live')};
+  const report=parseAdvanceReport(html,'https://www.sacnilk.com/quicknews/'+slug,now,source);
+  expect(report.summary.gross.value).toBeGreaterThan(0);expect(report.formats.some((row:any)=>row.averageTicketPrice===null)).toBe(true);expect(report.missingSections).toEqual([]);
+ });
+ it('reuses complete recent date reports when the source overview has not changed',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const fetcher=async(url:string)=>{
+   if(url===seed.source.advanceBookingUrl)return new Response(read('sacnilk-upcoming.html'));
+   if(url.includes('_Overall_'))return new Response(read('sacnilk-overall-advance-captured.html'));
+   const token=url.match(/_(First|Second|Third)_Day_/)?.[1].toLowerCase();
+   return new Response(token?read(`sacnilk-${token}-advance-captured.html`):'',{status:token?200:404});
+  };
+  const options={discover:false,matchArtwork:false,includeSeed:false,pageSpacingMs:0};
+  const first=await fetchUpcomingMovies('Tamil',[seed],fetcher,options);
+  const next=vi.fn(fetcher);const second=await fetchUpcomingMovies('Tamil',first.movies,next,options);
+  expect(second.movies[0].advanceDayReports).toEqual(first.movies[0].advanceDayReports);
+  expect(next.mock.calls.every(([url])=>!url.includes('_Day_'))).toBe(true);
+ });
  it('preserves an upstream Retry-After across independent backend requests',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const saved={...film(),advanceUnavailable:true,refreshDiagnostics:{attemptedAt:now,tracker:{status:'failed',code:'source_rate_limited',retryAfterMs:90000}}};
@@ -112,6 +147,14 @@ describe('independent source results and retained observations',()=>{
  });
 });
 describe('workflow contract and notification accuracy',()=>{
+ it('does not blame a scraper for a non-JSON serverless failure',async()=>{
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher:async()=>new Response('FUNCTION_INVOCATION_TIMEOUT',{status:504}),identity:async()=>'test',selected:['Hindi'],wait:async()=>{},log:()=>{}});
+  expect(results[0]).toMatchObject({stage:'endpoint',code:'endpoint_unavailable',httpStatus:504});
+ });
+ it('identifies OIDC failure separately without requesting a source endpoint',async()=>{
+  const fetcher=vi.fn();const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>{throw new Error('unavailable');},selected:['Hindi'],log:()=>{}});
+  expect(fetcher).not.toHaveBeenCalled();expect(results[0]).toMatchObject({stage:'authentication',code:'import_configuration'});
+ });
  it('honors a source Retry-After across workflow attempts',async()=>{
   const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'partial',movies:1,importedAt:null,failures:[{code:'source_rate_limited',retryAfterMs:15000}]}))).mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'complete',movies:1,importedAt:null,failures:[]})));
   const wait=vi.fn().mockResolvedValue(undefined);
@@ -135,7 +178,7 @@ describe('workflow contract and notification accuracy',()=>{
   expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',{fetcher:async()=>new Response('{"movies":[]}'),log:()=>{}})).toHaveLength(6);
  });
  it('reports UTC scheduling delay separately from runner queue time across DST dates',()=>{
-  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'))).toEqual({schedulerDelayLowerBoundMs:480000,runnerQueueMs:120000});
+  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'),Date.parse('2026-11-01T06:28:00Z'))).toEqual({schedulerDelayLowerBoundMs:480000,runnerQueueMs:120000,setupAndDeploymentWaitMs:60000});
  });
  it('keeps the hourly cron, validation-only previews, matching deployment gate and visible failures',()=>{
   const yaml=readFileSync(new URL('../../.github/workflows/box-office-refresh.yml',import.meta.url),'utf8');

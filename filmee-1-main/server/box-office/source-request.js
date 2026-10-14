@@ -13,7 +13,7 @@ export function diagnostic(error,stage='parse') {
   : /locked|Lease lost/.test(message) ? 'import_overlap' : /backing off/.test(message) ? 'import_cooldown'
   : /FIREBASE|credential|configured/i.test(message) ? 'import_configuration'
   : error instanceof TypeError && stage==='fetch' ? 'source_unavailable'
-  : stage==='database' ? 'database_import' : /unavailable|no labeled|missing|empty/i.test(message) ? 'missing_expected_data' : 'parser_changed';
+  : resolvedStage==='database' ? 'database_import' : /unavailable|no labeled|missing|empty/i.test(message) ? 'missing_expected_data' : 'parser_changed';
  return {stage:resolvedStage,code,httpStatus,retryAfterMs:Number.isFinite(error?.retryAfterMs)?error.retryAfterMs:null};
 }
 export async function requestSource(url,{fetcher=fetch,deadline=AbortSignal.timeout(30000),options={},maxBytes=2_000_000,validate=()=>{},timeoutMs=12000,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random}={}) {
@@ -41,7 +41,10 @@ export async function requestSource(url,{fetcher=fetch,deadline=AbortSignal.time
   }catch(error){
    const info=diagnostic(error,'fetch');
    const transient=info.code==='http_timeout' || info.code==='source_rate_limited' || [408,500,502,503,504].includes(info.httpStatus) || error instanceof TypeError;
-   if(attempt===1 || deadline.aborted || !transient || retryAfter>2000)throw error;
+   if(attempt===1 || deadline.aborted || !transient || retryAfter>2000){
+    if(error instanceof SourceError)throw error;
+    throw Object.assign(new SourceError(info.code,info.stage,info.httpStatus),{retryAfterMs:info.retryAfterMs});
+   }
    await sleep(Math.max(retryAfter,400*2**attempt+Math.floor(random()*200)));
    if(deadline.aborted)throw deadline.reason;
   }

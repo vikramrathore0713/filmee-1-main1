@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({read:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
 vi.mock('../server/box-office/upcoming-source.js',async original=>({...await original(),fetchTrackedCatalog:mocks.validate}));
-vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn()}));
+vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
 vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
 vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
 vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));

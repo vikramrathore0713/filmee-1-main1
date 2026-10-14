@@ -51,6 +51,8 @@ jobs:
           set -euo pipefail
           created=$(gh api "repos/${REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq .created_at)
           echo "RUN_CREATED_AT=$created" >> "$GITHUB_ENV"
+          started=$(gh api "repos/${REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '.jobs[] | select(.name == "import") | .started_at' | head -n 1)
+          echo "JOB_STARTED_AT=$started" >> "$GITHUB_ENV"
           for attempt in {1..30}; do
             state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" \
               --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')

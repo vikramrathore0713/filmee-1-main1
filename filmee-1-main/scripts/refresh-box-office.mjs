@@ -1,11 +1,11 @@
 import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 const languages=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
-const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','import_overlap','import_cooldown','database_import']);
-export function workflowTiming(createdAt,startedAt=Date.now()){
+const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','import_overlap','import_cooldown','database_import','endpoint_unavailable']);
+export function workflowTiming(createdAt,startedAt=Date.now(),sourceStartedAt=startedAt){
  const created=Date.parse(createdAt);if(!Number.isFinite(created))return {};
  const due=new Date(created);due.setUTCMinutes(17,0,0);if(+due>created)due.setUTCHours(due.getUTCHours()-1);
- return {schedulerDelayLowerBoundMs:created-Number(due),runnerQueueMs:Math.max(0,startedAt-created)};
+ return {schedulerDelayLowerBoundMs:created-Number(due),runnerQueueMs:Math.max(0,startedAt-created),setupAndDeploymentWaitMs:Math.max(0,sourceStartedAt-startedAt)};
 }
 export function validResult(value,mode){
  return value?.mode===mode && ['complete','partial'].includes(value.status) && Number.isInteger(value.movies) && value.movies>0 && Array.isArray(value.failures) && (value.status==='complete')===(value.failures.length===0) && (mode!=='validate' || value.importedAt===null);
@@ -16,14 +16,16 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
  async function worker(){while(index<selected.length){
   const language=selected[index++],started=performance.now();let last;
   for(let attempt=1;attempt<=3;attempt++){
+   let stage='authentication';
    try{
     const token=await identity();const url=new URL(base);url.searchParams.set('language',language);url.searchParams.set('mode',mode);url.searchParams.set('attempt',String(attempt));
+    stage='endpoint';
     const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(65000)});
-    let body;try{body=await response.json();}catch{body={code:'invalid_endpoint_response'};}
-    if(!response.ok){last={language,status:'failed',code:body.code || (response.status>=500?'source_unavailable':'import_configuration'),httpStatus:response.status,retryAfterMs:body.retryAfterMs || null};}
+    let body;try{body=await response.json();}catch{body={};}
+    if(!response.ok){last={language,status:'failed',stage:body.stage || stage,code:body.code || (response.status>=500?'endpoint_unavailable':'import_configuration'),httpStatus:response.status,retryAfterMs:body.retryAfterMs || null};}
     else if(!validResult(body,mode)){last={language,status:'failed',code:'invalid_endpoint_response'};}
     else last={...body,language};
-   }catch(error){last={language,status:'failed',code:error?.name==='TimeoutError'?'http_timeout':'source_unavailable'};}
+   }catch(error){last={language,status:'failed',stage,code:stage==='authentication'?'import_configuration':error?.name==='TimeoutError'?'http_timeout':'endpoint_unavailable'};}
    log(JSON.stringify({...last,attempt,elapsedMs:Math.round(performance.now()-started)}));
    if(last.status==='complete')break;
    const retry=last.code?transient.has(last.code):last.failures?.some(f=>transient.has(f.code) || f.failures?.some(d=>transient.has(d.code)));
@@ -33,13 +35,14 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
   }
   results.push(last);
  }}
- // Two languages limit aggregate source pressure; each backend already bounds
- // page reads. Failed languages never stop another language from being checked.
- await Promise.all([worker(),worker()]);return results;
+ // Serial languages share the upstream request budget. Each backend also paces
+ // page starts; failed languages never stop later languages from being checked.
+ await worker();return results;
 }
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
- console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT)}));
+ const sourceStarted=Date.now(),jobStarted=Date.parse(process.env.JOB_STARTED_AT);
+ console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT,Number.isFinite(jobStarted)?jobStarted:sourceStarted,sourceStarted)}));
  const identity=async()=>{
   const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);url.searchParams.set('audience','filmee-box-office');
   const response=await fetch(url,{headers:{Authorization:`bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`},signal:AbortSignal.timeout(15000)});
