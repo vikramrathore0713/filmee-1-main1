@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PwaProvider } from '../components/PwaProvider';
 import { canApplyBrowserUpdate } from '../utils/pwaUpdate';
 
-const { update } = vi.hoisted(() => ({ update: vi.fn(async () => undefined) }));
+const { update, authState } = vi.hoisted(() => ({ update: vi.fn(async () => undefined), authState:{user:null,loading:false} }));
 vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: () => ({ needRefresh: useState(true), updateServiceWorker:update }) }));
-vi.mock('../components/AuthProvider', () => ({ useAuth: () => ({user:null,loading:false}) }));
+vi.mock('../components/AuthProvider', () => ({ useAuth: () => authState }));
 
 beforeEach(() => {
     update.mockClear();
+    authState.loading=false;
     Object.defineProperty(navigator,'standalone',{configurable:true,value:false});
     Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
 });
@@ -63,4 +64,23 @@ describe('safe browser deployment updates', () => {
         fireEvent(document,new Event('visibilitychange'));
         await waitFor(()=>expect(update).toHaveBeenCalledExactlyOnceWith(true));
     });
+    it('holds browser activation while auth is pending and resumes once resolved',async()=>{
+        authState.loading=true;
+        const {rerender}=render(<PwaProvider><main>Checking session</main></PwaProvider>);
+        await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20))});
+        expect(update).not.toHaveBeenCalled();
+        authState.loading=false;rerender(<PwaProvider><main>Resolved session</main></PwaProvider>);
+        await waitFor(()=>expect(update).toHaveBeenCalledExactlyOnceWith(true));
+    });
+    it('preserves installed PWA manual updates after session resolution',async()=>{
+        Object.defineProperty(navigator,'standalone',{configurable:true,value:true});authState.loading=true;
+        const {rerender}=render(<PwaProvider><main>Checking session</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        expect(update).not.toHaveBeenCalled();
+        authState.loading=false;rerender(<PwaProvider><main>Resolved session</main></PwaProvider>);
+        await waitFor(()=>expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeEnabled());
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        expect(update).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
 });

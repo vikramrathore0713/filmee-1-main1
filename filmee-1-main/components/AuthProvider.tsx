@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { User } from '../types';
 import { authSessionService } from '../services/authSessionService';
+import { recordAuthDiagnostic } from '../utils/authDiagnostics';
 import { Loader2 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
@@ -11,15 +12,23 @@ import { scrollDiagnosticIdentity } from '../utils/scrollDiagnostics';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  error?: string | null;
 }
 
-const AuthContext = createContext<AuthContextType>({ user: null, loading: true });
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true,
+});
 
 export const useAuth = () => useContext(AuthContext);
 
-function AuthLoadingScreen() {
+export function AuthLoadingScreen() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-background px-6 text-foreground" role="status" aria-live="polite">
+    <div
+      className="grid min-h-dvh place-items-center bg-background px-6 text-foreground"
+      role="status"
+      aria-live="polite"
+    >
       <div className="flex flex-col items-center gap-5">
         <Logo size="h-11" showTagline className="text-base text-foreground" />
         <div className="flex items-center gap-3 text-sm font-semibold text-muted-foreground">
@@ -31,12 +40,38 @@ function AuthLoadingScreen() {
   );
 }
 
+function AuthRecoveryScreen() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-background px-6 text-foreground" role="alert">
+      <div className="max-w-sm text-center">
+        <Logo size="h-11" className="mx-auto text-base" />
+        <h1 className="mt-6 text-xl font-semibold">We couldn’t check your session.</h1>
+        <p className="mt-3 text-sm text-muted-foreground">Check your connection, then try again.</p>
+        <button
+          className="mt-5 min-h-11 rounded-xl bg-primary px-6 text-primary-foreground"
+          onClick={() => void authSessionService.retrySession()}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AuthRedirect({ to, reason, state }: { to: string; reason: string; state?: { from: string } }) {
+  useEffect(() => {
+    recordAuthDiagnostic('route_redirect', { destination: to, reason });
+  }, [to, reason]);
+  return <Navigate to={to} replace state={state} />;
+}
+
 /** Central guard for every signed-in route. */
 export function AuthenticatedRoute() {
-  const { user, loading } = useAuth();
+  const { user, loading, error } = useAuth();
   const location = useLocation();
 
   if (loading) return <AuthLoadingScreen />;
+  if (error) return <AuthRecoveryScreen />;
 
   if (!user) {
     // Older Home Screen installations may retain `/home` as their captured
@@ -44,53 +79,85 @@ export function AuthenticatedRoute() {
     // protected entry point as a public-app launch so signed-out members see
     // Filmee's landing experience instead of being stranded on Sign in.
     if (location.pathname === '/home') {
-      return <Navigate to="/" replace />;
+      return <AuthRedirect to="/" reason="signed-out-home" />;
     }
 
     return (
-      <Navigate
+      <AuthRedirect
         to="/login"
-        replace
-        state={{ from: `${location.pathname}${location.search}${location.hash}` }}
+        reason="signed-out-protected"
+        state={{
+          from: `${location.pathname}${location.search}${location.hash}`,
+        }}
       />
     );
   }
 
-  if (needsAccountAction(user)) return <Navigate to="/verify-email" replace />;
+  if (needsAccountAction(user))
+    return (
+      <AuthRedirect
+        to="/verify-email"
+        reason={user.accountDeletionPending ? 'deletion-recovery' : 'email-unverified'}
+      />
+    );
   return <Outlet />;
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const cachedUser = authSessionService.getCachedUser();
-  const [user, setUser] = useState<User | null>(cachedUser);
-  const [loading, setLoading] = useState(!cachedUser);
-  useScrollDiagnosticState('AuthProvider', () => ({ userId: user?.id, userReference: scrollDiagnosticIdentity(user), loading, cachedUserId: cachedUser?.id }));
+  // Cache is a rendering hint, never proof that this document's Firebase
+  // identity, profile and verification decision have finished resolving.
+  const [session, setSession] = useState<AuthContextType>({
+    user: null,
+    loading: true,
+    error: null,
+  });
+  const { user, loading } = session;
+  useScrollDiagnosticState('AuthProvider', () => ({
+    userId: user?.id,
+    userReference: scrollDiagnosticIdentity(user),
+    loading,
+    cachedUserId: cachedUser?.id,
+  }));
 
   useEffect(() => {
-    const unsubscribe = authSessionService.subscribe((updatedUser) => {
-      setUser(updatedUser);
-      setLoading(false);
+    const unsubscribe = authSessionService.subscribe((updatedUser, state) => {
+      const next = {
+        user: updatedUser,
+        loading: state?.loading ?? false,
+        error: state?.error ?? null,
+      };
+      setSession((previous) =>
+        previous.user === next.user && previous.loading === next.loading && previous.error === next.error
+          ? previous
+          : next,
+      );
     });
-    
+
     return () => {
       unsubscribe();
     };
   }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, loading }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={session}>{children}</AuthContext.Provider>;
 };
 
 /** Covers public routes too: pending members cannot mount the app shell. */
 export function EmailVerificationBoundary({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, error } = useAuth();
   const location = useLocation();
+  // Preserve active auth forms during create-user/profile-write and sign-in.
+  // Protected/public member shells must not mount while identity is pending.
+  if (loading && !['/login', '/signup', '/reset-password'].includes(location.pathname)) return <AuthLoadingScreen />;
+  if (error) return <AuthRecoveryScreen />;
   if (needsAccountAction(user) && location.pathname !== '/verify-email') {
     if (loading) return <AuthLoadingScreen />;
-    return <Navigate to="/verify-email" replace />;
+    return (
+      <AuthRedirect
+        to="/verify-email"
+        reason={user?.accountDeletionPending ? 'deletion-recovery' : 'email-unverified'}
+      />
+    );
   }
   return <>{children}</>;
 }

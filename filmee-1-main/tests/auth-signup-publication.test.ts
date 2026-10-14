@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '../types';
 
 const firebaseMocks = vi.hoisted(() => {
-  type FirebaseAccount = { uid: string };
+  type FirebaseAccount = { uid: string; emailVerified?: boolean };
   type AuthObserver = {
     active: boolean;
     callback: (user: FirebaseAccount | null) => void | Promise<void>;
@@ -19,6 +19,7 @@ const firebaseMocks = vi.hoisted(() => {
     observers,
     emitAuthState(user: FirebaseAccount | null) {
       auth.currentUser = user;
+      if(user)Object.assign(user,{emailVerified:user.emailVerified ?? false,reload:vi.fn().mockResolvedValue(undefined),getIdTokenResult:vi.fn(async()=>({claims:{email_verified:(user as any).emailVerified===true}})),getIdToken:vi.fn().mockResolvedValue('fresh')});
       observers
         .filter((observer) => observer.active)
         .forEach((observer) => void observer.callback(user));
@@ -32,6 +33,7 @@ const firebaseMocks = vi.hoisted(() => {
       return () => { observer.active = false; };
     }),
     createUserWithEmailAndPassword: vi.fn(),
+    signInWithEmailAndPassword: vi.fn(),
     getDoc: vi.fn(),
     getDocs: vi.fn(),
     setDoc: vi.fn(),
@@ -47,9 +49,10 @@ const firebaseMocks = vi.hoisted(() => {
 
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: firebaseMocks.createUserWithEmailAndPassword,
-  signInWithEmailAndPassword: vi.fn(),
+  signInWithEmailAndPassword: firebaseMocks.signInWithEmailAndPassword,
   signOut: vi.fn(),
   onAuthStateChanged: firebaseMocks.onAuthStateChanged,
+  onIdTokenChanged: firebaseMocks.onAuthStateChanged,
   updateEmail: firebaseMocks.updateEmail,
   sendPasswordResetEmail: vi.fn(),
   confirmPasswordReset: vi.fn(),
@@ -86,6 +89,7 @@ vi.mock('firebase/firestore', () => {
 
 vi.mock('../src/firebase', () => ({
   auth: firebaseMocks.auth,
+  authPersistenceReady: Promise.resolve(),
   db: {},
   firebaseApp: {},
 }));
@@ -117,6 +121,7 @@ describe('signup auth profile publication', () => {
     firebaseMocks.batchDelete.mockReset();
     firebaseMocks.batchCommit.mockReset().mockResolvedValue(undefined);
     firebaseMocks.createUserWithEmailAndPassword.mockReset();
+    firebaseMocks.signInWithEmailAndPassword.mockReset();
     firebaseMocks.sendEmailVerification.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateProfile.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateEmail.mockReset().mockResolvedValue(undefined);
@@ -144,7 +149,7 @@ describe('signup auth profile publication', () => {
       return { user: account };
     });
 
-    const onUser = vi.fn<(user: User | null) => void>();
+    const onUser = vi.fn<(user: User | null, state?: import('../services/authSessionService').AuthSessionState) => void>();
     subscriptions.push(authSessionService.subscribe(onUser));
 
     const registeredUser = await mockDb.register({
@@ -158,15 +163,15 @@ describe('signup auth profile publication', () => {
     expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith(firebaseMocks.auth.currentUser);
     const stored = firebaseMocks.setDoc.mock.calls[0][1];
     expect(stored.requiresEmailVerification).toBe(true); expect(stored).not.toHaveProperty('emailVerified');
-    expect(onUser).toHaveBeenLastCalledWith(registeredUser);
-    expect(onUser).not.toHaveBeenCalledWith(null);
+    expect(onUser).toHaveBeenLastCalledWith(registeredUser, expect.objectContaining({phase:'ready', loading:false}));
+    expect(onUser.mock.calls.some(([user, state]) => user === null && state?.phase === 'ready')).toBe(false);
 
     pendingProfileReads.forEach((resolve) => resolve({ exists: () => false }));
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(onUser).toHaveBeenLastCalledWith(registeredUser);
-    expect(onUser).not.toHaveBeenCalledWith(null);
+    expect(onUser).toHaveBeenLastCalledWith(registeredUser, expect.objectContaining({phase:'ready', loading:false}));
+    expect(onUser.mock.calls.some(([user, state]) => user === null && state?.phase === 'ready')).toBe(false);
   });
 
   it('keeps a pending account recoverable when Firebase cannot send the existing template', async () => {
@@ -255,7 +260,7 @@ describe('signup auth profile publication', () => {
       resolveOlderProfile = resolve;
     }));
 
-    const onUser = vi.fn<(user: User | null) => void>();
+    const onUser = vi.fn<(user: User | null, state?: import('../services/authSessionService').AuthSessionState) => void>();
     subscriptions.push(authSessionService.subscribe(onUser));
     firebaseMocks.emitAuthState({ uid: existingUser.id });
 
@@ -267,7 +272,7 @@ describe('signup auth profile publication', () => {
     expect(onUser).toHaveBeenLastCalledWith({
       ...existingUser,
       displayName: 'Updated Name',
-    });
+    }, expect.objectContaining({phase:'ready'}));
     expect(JSON.parse(window.localStorage.getItem('cachedUser') || '{}')).toMatchObject({
       id: existingUser.id,
       displayName: 'Updated Name',
@@ -283,7 +288,7 @@ describe('signup auth profile publication', () => {
       resolveProfile = resolve;
     }));
 
-    const onUser = vi.fn<(user: User | null) => void>();
+    const onUser = vi.fn<(user: User | null, state?: import('../services/authSessionService').AuthSessionState) => void>();
     subscriptions.push(authSessionService.subscribe(onUser));
 
     firebaseMocks.emitAuthState({ uid: 'new-user' });
@@ -292,7 +297,7 @@ describe('signup auth profile publication', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(onUser).toHaveBeenLastCalledWith(null);
+    expect(onUser).toHaveBeenLastCalledWith(null, expect.objectContaining({phase:'ready', loading:false}));
   });
 
   it('restores a deletion recovery profile when cleanup removed the profile before Auth deletion completed', async () => {
@@ -395,6 +400,45 @@ describe('signup auth profile publication', () => {
     expect(firebaseMocks.updateDoc.mock.calls.map(call => call[1])).toEqual([{ isSuspended: true }, { isSuspended: false }]);
     expect(mockDb.currentUser).toEqual(moderator);
     await expect(mockDb.suspendUser(moderator.id)).rejects.toThrow('moderation account');
+  });
+
+  it('cannot cache or notify a previous account after a direct profile read finishes late',async()=>{
+    firebaseMocks.auth.currentUser={uid:'old'};
+    let finish!: (value:unknown)=>void;
+    firebaseMocks.getDoc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const request=mockDb.fetchUserProfile('old');
+    firebaseMocks.emitAuthState({uid:'new'});
+    finish({exists:()=>true,data:()=>profile({id:'old'})});
+    expect(await request).toBeNull();
+    expect(mockDb.currentUser?.id).not.toBe('old');
+    expect(JSON.parse(localStorage.getItem('cachedUser') || 'null')?.id).not.toBe('old');
+  });
+
+  it('login resolves current Firebase verification before returning a profile to the form',async()=>{
+    const member={uid:'returning',emailVerified:false};
+    firebaseMocks.getDoc.mockResolvedValue({exists:()=>true,data:()=>profile({id:member.uid,requiresEmailVerification:true})});
+    firebaseMocks.signInWithEmailAndPassword.mockImplementation(async()=>{
+      firebaseMocks.emitAuthState(member);
+      (member as any).reload.mockImplementation(async()=>{member.emailVerified=true;});
+      return {user:member};
+    });
+    const onUser=vi.fn();subscriptions.push(authSessionService.subscribe(onUser));
+    const result=await mockDb.login('member@example.test','password');
+    expect(result).toMatchObject({id:member.uid,emailVerified:true});
+    expect(onUser).toHaveBeenLastCalledWith(result,expect.objectContaining({phase:'ready',loading:false}));
+    expect(mockDb.currentUser).toBe(result);
+  });
+  it('login does not return an unverified guess when its required server check fails',async()=>{
+    const member={uid:'unavailable',emailVerified:false};
+    firebaseMocks.getDoc.mockResolvedValue({exists:()=>true,data:()=>profile({id:member.uid,requiresEmailVerification:true})});
+    firebaseMocks.signInWithEmailAndPassword.mockImplementation(async()=>{
+      firebaseMocks.emitAuthState(member);
+      (member as any).reload.mockRejectedValue(new Error('Network unavailable'));
+      return {user:member};
+    });
+    const onUser=vi.fn();subscriptions.push(authSessionService.subscribe(onUser));
+    await expect(mockDb.login('member@example.test','password')).rejects.toMatchObject({code:'auth/session-unavailable'});
+    expect(onUser).toHaveBeenLastCalledWith(null,expect.objectContaining({phase:'unavailable'}));
   });
 
 });
