@@ -59,7 +59,7 @@ describe('source title extensions and rerelease artwork',()=>{
  it('searches the root without the rerelease year and retains the source release and figures',async()=>{
   vi.stubEnv('TMDB_KEY','test');const cast=['Robert Downey Jr.','Chris Evans','Mark Ruffalo'];
   const encore={...source,verifiedTitle:'Avengers Endgame: Encore',releaseDate:'2026-09-25',identityEvidence:{cast}};
-  const original={id:299534,title:'Avengers: Endgame',release_date:'2019-04-24',poster_path:'/endgame.jpg',credits:{cast:cast.map(name=>({name}))}};
+  const original={id:299534,title:'Avengers: Endgame',release_date:'2019-04-24',poster_path:'/endgame.jpg',credits:{cast:cast.map(name=>({name}))},release_dates:{results:[{iso_3166_1:'IN',release_dates:[{release_date:'2026-09-25T00:00:00Z'}]}]}};
   const fetcher=vi.fn(async(input:any)=>{const url=new URL(input);return new Response(JSON.stringify(url.pathname.endsWith('/search/movie')?{results:!url.searchParams.has('year') && url.searchParams.get('query')==='Avengers Endgame'?[original]:[]}:original));});
   expect(await matchMovie(encore,undefined,fetcher)).toMatchObject({tmdbId:299534,posterPath:'/endgame.jpg',filmeeTitle:'Avengers Endgame: Encore',matchVersion:3});
   expect(encore.releaseDate).toBe('2026-09-25');vi.unstubAllEnvs();
