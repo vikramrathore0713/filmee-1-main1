@@ -9,7 +9,7 @@ export const bmsShareMovies=[
  {...base,movieId:'1475768',eventId:'ET00452351',title:'Maatrubhumi: May War Rest in Peace',posterPath:'/maatrubhumi.jpg',totalInterested:119000,dailyGain:0,weeklyGain:0,releaseDate:null},
  {...base,movieId:'1145110',eventId:'ET00455480',title:'King',posterPath:'/king.jpg',totalInterested:92900,dailyGain:200,weeklyGain:1200,releaseDate:'2026-12-24'},
 ];
-export const bmsSharePayload={schemaVersion:1,preparedAt:bmsShareNow.toISOString(),sourceUpdatedAt:base.observedAt,status:'available',movies:bmsShareMovies,windowDays:120};
+export const bmsSharePayload={schemaVersion:1,preparedAt:'2026-10-14T03:00:00.000Z',sourceUpdatedAt:base.observedAt,status:'available',movies:bmsShareMovies,windowDays:120};
 export async function bmsShareSetup(page:Page,payload:any=bmsSharePayload){
  await page.clock.install({time:bmsShareNow});await page.emulateMedia({reducedMotion:'reduce'});await page.route('https://**/*',r=>r.abort());
  await page.route('**/components/AuthProvider.tsx*',r=>r.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({user:null,loading:false});'}));
@@ -23,8 +23,7 @@ export async function bmsShareSetup(page:Page,payload:any=bmsSharePayload){
   Object.defineProperty(navigator,'canShare',{configurable:true,value:undefined});
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(value:string)=>{(window as any).__copiedBms=value;}}});
   const original=CanvasRenderingContext2D.prototype.fillText;
-  CanvasRenderingContext2D.prototype.fillText=function(value,x,y,...args){if(this.canvas.width===1080){const m=this.measureText(value);(window as any).__bmsText.push({value,x:this.textAlign==='right'?x-m.width:x,y,width:m.width,top:y-m.actualBoundingBoxAscent,bottom:y+m.actualBoundingBoxDescent,font:this.font,color:String(this.fillStyle)});}return original.call(this,value,x,y,...args);};
-  const toBlob=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(...args){if(this.width===1080)(window as any).__bmsRenders++;return toBlob.apply(this,args);};
+  CanvasRenderingContext2D.prototype.fillText=function(value,x,y,...args){if(this.canvas.width===1080){if(value==='BMS')(window as any).__bmsRenders++;const m=this.measureText(value);(window as any).__bmsText.push({value,x:this.textAlign==='right'?x-m.width:x,y,width:m.width,top:y-m.actualBoundingBoxAscent,bottom:y+m.actualBoundingBoxDescent,font:this.font,color:String(this.fillStyle)});}return original.call(this,value,x,y,...args);};
  });
  await page.goto('/tests/e2e/fixtures/bms-tracker.html');
 }

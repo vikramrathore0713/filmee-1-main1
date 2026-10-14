@@ -16,7 +16,7 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
         const midnight = new Date(`${indiaCalendarDate(now)}T00:00:00+05:30`);
         midnight.setUTCDate(midnight.getUTCDate() + 1);
         const reload = () => { if (document.visibilityState !== 'hidden') setRevision(value => value + 1); };
-        // Visible pages follow the daily refresh and stop showing released films
+        // Visible pages follow the shared twice-daily refresh and remove released films
         // at India midnight. Periodic reads pick up a delayed background job.
         const timer = setTimeout(reload, Math.max(1, Math.min(300_000, +nextInterestRefresh(now) - +now + 1, +midnight - +now + 1)));
         document.addEventListener('visibilitychange', reload);

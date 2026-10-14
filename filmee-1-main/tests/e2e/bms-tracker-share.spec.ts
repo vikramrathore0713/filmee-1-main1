@@ -12,10 +12,33 @@ for(const [label,sort,expected] of [
  const titles=Array.from({length:5},(_,index)=>rendered.filter((r:any)=>r.x===204 && r.y>=282+index*136 && r.y<282+(index+1)*136 && r.font.startsWith('600 ') && Number(r.font.match(/([\d.]+)px/)?.[1])>=26).map((r:any)=>r.value).join(' '));expect(titles).toEqual([...expected]);
  expect(rendered.some((r:any)=>r.value==='1,61,000')).toBe(true);expect(rendered.some((r:any)=>r.value==='+3,000 today'&&r.color==='#98d8b8')).toBe(true);expect(rendered.some((r:any)=>r.value==='+11,000 7D'&&r.color==='#bca6ec')).toBe(true);
  for(const r of rendered){expect(r.x,r.value).toBeGreaterThanOrEqual(0);expect(r.x+r.width,r.value).toBeLessThanOrEqual(1080);expect(r.top,r.value).toBeGreaterThanOrEqual(0);expect(r.bottom,r.value).toBeLessThan(1080);}
+ for(let index=0;index<5;index++){
+  const y=282+index*136,row=rendered.filter((r:any)=>r.x===204 && r.y>=y && r.y<y+124),date=row.at(-1);
+  expect(date.top-Math.max(...row.slice(0,-1).map((r:any)=>r.bottom)),'release date must clear title descenders').toBeGreaterThanOrEqual(9.9);
+  expect(Math.min(...row.map((r:any)=>r.top))).toBeGreaterThanOrEqual(y+8);expect(date.bottom).toBeLessThanOrEqual(y+116);
+ }
  const request=page.waitForEvent('download');await dialog.getByRole('button',{name:'Download PNG',exact:true}).click();const download=await request;
  expect(download.suggestedFilename()).toBe(`filmee-bms-${sort}-2026-10-14.png`);const png=await readFile((await download.path())!);expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([1080,1080]);await writeFile(info.outputPath(`bms-${sort}.png`),png);
  await dialog.getByRole('button',{name:'Copy link',exact:true}).click();expect(await page.evaluate(()=>(window as any).__copiedBms)).toBe(`https://www.filmeeweb.com/bms-tracker${sort==='daily'?'':`?sort=${sort}`}`);
  expect(rendered.map((r:any)=>r.value).join(' ')).not.toMatch(/Search movies|Try again|Login|FilmsDiscourse/);
+});
+test('export time follows each save/share tap rather than the data refresh or cached preview',async({page})=>{
+ await bmsShareSetup(page);const dialog=await open(page);
+ const stamp=()=>page.evaluate(()=>(window as any).__bmsText.filter((r:any)=>r.y===116).at(-1).value);
+ expect(await stamp()).toMatch(/5:30\s*pm IST/i);
+ await page.clock.setFixedTime(new Date('2026-10-14T12:07:00Z'));
+ const event=page.waitForEvent('download');await dialog.getByRole('button',{name:'Download PNG',exact:true}).click();await event;
+ expect(await stamp()).toMatch(/5:37\s*pm IST/i);
+ await page.clock.setFixedTime(new Date('2026-10-14T19:02:00Z'));
+ const next=page.waitForEvent('download');await dialog.getByRole('button',{name:'Download PNG',exact:true}).click();expect((await next).suggestedFilename()).toBe('filmee-bms-daily-2026-10-15.png');
+ expect(await stamp()).toMatch(/12:32\s*am IST/i);expect(await page.evaluate(()=>(window as any).__bmsRenders)).toBe(1);
+});
+test('PWA status-bar safe area keeps the tracker header and back/search controls below it',async({page})=>{
+ await bmsShareSetup(page);await page.setViewportSize({width:393,height:852});
+ await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-top','59px'));
+ for(const selector of ['.bms-tracker-header h1','.bms-tracker-header button']){
+  for(const item of await page.locator(selector).all()){expect((await item.boundingBox())!.y).toBeGreaterThanOrEqual(59);await expect(item).toBeInViewport();}
+ }
 });
 test('prepared images are reused across taps and reopened previews',async({page})=>{
  await bmsShareSetup(page);let dialog=await open(page);const first=page.waitForEvent('download');await dialog.getByRole('button',{name:'Download PNG',exact:true}).click();await first;

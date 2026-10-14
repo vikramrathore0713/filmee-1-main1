@@ -1,7 +1,7 @@
 import {createInterestService} from '../server/bookmyshow/service.js';
 import {createRefreshService} from '../server/bookmyshow/refresh.js';
 import {verifyGitHubToken,validClaims,validTrackerClaims} from '../server/bookmyshow/github-auth.js';
-import {publishTracker} from '../server/bookmyshow/tracker.js';
+import {publishTracker,trackerInventory,refreshTrackerMovie} from '../server/bookmyshow/tracker.js';
 import {stageError} from '../server/bookmyshow/errors.js';
 import {database} from '../server/box-office/store.js';
 import {CATALOGUE_URLS} from '../server/bookmyshow/source.js';
@@ -15,7 +15,13 @@ export default async function handler(req,res){
     const query=req.query || Object.fromEntries(new URL(req.url,'https://filmee.local').searchParams);
     if(!await verifyGitHubToken(token,fetch,query.tracker==='1'?validTrackerClaims:validClaims))return res.status(401).json({error:'Unauthorized'});
     if(query.tracker==='1'){
-        try{return res.status(200).json(await publishTracker(database()));}
+        try{
+            const db=database();
+            if(query.inventory==='1')return res.status(200).json({movies:await trackerInventory(db)});
+            if(query.movie!==undefined){const movie=String(query.movie);if(!/^[1-9]\d{0,8}$/.test(movie))return res.status(400).json({error:'Invalid movie'});
+                if(!getInterests)getInterests=createInterestService({db});return res.status(200).json(await refreshTrackerMovie(db,getInterests,movie));}
+            return res.status(200).json(await publishTracker(db));
+        }
         catch(error){const reason=stageError(error,'tracker').reason;console.warn('BMS tracker refresh',{reason});
             try{const ref=database().doc('bookmyshow_tracker/current');if((await ref.get()).exists)await ref.set({lastFailure:true},{merge:true});}catch{/* Keep the prior successful publication. */}
             return res.status(503).json({status:'unavailable',reason});}

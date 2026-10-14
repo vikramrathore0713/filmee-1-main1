@@ -1,8 +1,8 @@
 name: Refresh BookMyShow interests
 on:
   schedule:
-    # 01:30 UTC = 07:00 Asia/Kolkata, every day. Schedules run on main.
-    - cron: '30 1 * * *'
+    # 10 AM and 10 PM fixed EST (UTC-5), year-round.
+    - cron: '0 3,15 * * *'
   workflow_dispatch:
     inputs:
       probe_browser:
@@ -78,3 +78,8 @@ jobs:
         shell: bash
         run: |
           bash filmee-1-main/scripts/refresh-bookmyshow.sh
+      - name: Publish tracker from the same refreshed movie records
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          BASE_URL: https://www.filmeeweb.com
+        run: bash filmee-1-main/scripts/refresh-bms-tracker.sh

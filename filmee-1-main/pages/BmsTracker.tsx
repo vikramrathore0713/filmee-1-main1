@@ -37,7 +37,7 @@ export default function BmsTracker(){
     <h1>BMS Interest</h1>
     <button className="bms-icon-button" aria-label="Search movies" aria-expanded={searchOpen} onClick={()=>setSearchOpen(value=>!value)}><Search aria-hidden="true"/></button>
    </header>
-   <div className="bms-tracker-intro"><h2>What’s gaining hype?</h2><p>BookMyShow interest · Updated daily</p></div>
+   <div className="bms-tracker-intro"><h2>What’s gaining hype?</h2><p>BookMyShow interest · Updated twice daily</p></div>
    <div className="bms-tracker-tabs" role="tablist" aria-label="Rank movies by interest">
     {tabs.map((tab,index)=><button key={tab.key} id={`bms-tab-${tab.key}`} role="tab" aria-selected={sort===tab.key} aria-controls="bms-movies" tabIndex={sort===tab.key?0:-1} onClick={()=>setParams(tab.key==='daily'?{}:{sort:tab.key},{replace:true})} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?2:(index+(e.key==='ArrowRight'?1:2))%3;document.getElementById(`bms-tab-${tabs[next].key}`)?.click();document.getElementById(`bms-tab-${tabs[next].key}`)?.focus();}}}>{tab.label}</button>)}
    </div>

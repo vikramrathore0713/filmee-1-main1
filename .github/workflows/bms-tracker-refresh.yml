@@ -1,11 +1,10 @@
 name: Refresh Filmee BMS tracker
 on:
-  schedule:
-    # Fixed EST (UTC-5) year-round: 10 AM and 10 PM.
-    - cron: '0 3,15 * * *'
+  # Regular publication runs after movie refresh in bookmyshow-refresh.yml.
+  # This workflow remains available for deployment verification and recovery.
   workflow_dispatch:
   push:
-    branches: [main, preview/bms-tracker]
+    branches: [preview/bms-tracker, preview/bms-tracker-accuracy]
     paths:
       - '.github/workflows/bms-tracker-refresh.yml'
       - 'filmee-1-main/server/bookmyshow/tracker*.js'
@@ -47,5 +46,5 @@ jobs:
           exit 1
       - name: Publish prepared tracker figures and dated snapshots
         env:
-          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-bms-tracker-harry-team3.vercel.app' }}
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bms-tracker-accuracy' && 'https://filmee-1-main1-git-preview-bms-tracker-accuracy-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bms-tracker-harry-team3.vercel.app' }}
         run: bash filmee-1-main/scripts/refresh-bms-tracker.sh

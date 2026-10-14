@@ -1,25 +1,27 @@
 import {useEffect,useRef,useState} from 'react';
 import {Check,Copy,Download,Loader2,Send,X} from 'lucide-react';
 import {Button,Modal,ModalContent} from './ui';
-import {BMS_SHARE_LABELS,BMS_SHARE_TEXT,bmsTrackerShareUrl,bmsTrackerShareFileName,createBmsTrackerShareImage,type BmsShareSnapshot} from '../utils/bmsTrackerShareCard';
+import {BMS_SHARE_LABELS,BMS_SHARE_TEXT,bmsTrackerShareUrl,prepareBmsTrackerShareImage,type BmsShareSnapshot,type PreparedBmsShareImage} from '../utils/bmsTrackerShareCard';
 import {isAppleMobileDevice,sharePreparedImage} from '../utils/imageShareActions';
 import '../src/styles/review-share.css';
 
 export function BmsTrackerShareSheet({snapshot,onClose}:{snapshot:BmsShareSnapshot;onClose:()=>void}){
- const [prepared,setPrepared]=useState<{source:BmsShareSnapshot;file:File;url:string}|null>(null);
+ const [prepared,setPrepared]=useState<{source:BmsShareSnapshot;image:PreparedBmsShareImage;url:string}|null>(null);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[working,setWorking]=useState(false),[retry,setRetry]=useState(0);
- const actionLock=useRef(false),generation=useRef(0);
+ const actionLock=useRef(false),generation=useRef(0),previewUrl=useRef('');
+ const preview=(file:File)=>{if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);return previewUrl.current=URL.createObjectURL(file);};
  const current=prepared?.source===snapshot?prepared:null,link=bmsTrackerShareUrl(snapshot.sort);
  useEffect(()=>{
-  const version=++generation.current;let active=true,url='';setPrepared(null);setError('');setNotice('');setWorking(false);
-  void createBmsTrackerShareImage(snapshot).then(blob=>{if(!active)return;url=URL.createObjectURL(blob);setPrepared({source:snapshot,file:new File([blob],bmsTrackerShareFileName(snapshot),{type:'image/png'}),url});})
+  const version=++generation.current;let active=true;setPrepared(null);setError('');setNotice('');setWorking(false);
+  void prepareBmsTrackerShareImage(snapshot).then(image=>{if(!active)return;setPrepared({source:snapshot,image,url:preview(image.exportFile())});})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:'The tracker image could not be created. Try again.');});
-  return()=>{active=false;if(generation.current===version)generation.current++;if(url)URL.revokeObjectURL(url);};
+  return()=>{active=false;if(generation.current===version)generation.current++;if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);previewUrl.current='';};
  },[snapshot,retry]);
  const imageAction=async(save:boolean)=>{
   if(!current || actionLock.current)return;actionLock.current=true;const version=generation.current;setWorking(true);setError('');setNotice('');
   try{
-   const outcome=await sharePreparedImage(current.file,{save,title:'BMS Interest · Filmee',text:BMS_SHARE_TEXT,url:link});
+   const file=current.image.exportFile();setPrepared({...current,url:preview(file)});
+   const outcome=await sharePreparedImage(file,{save,title:'BMS Interest · Filmee',text:BMS_SHARE_TEXT,url:link});
    if(generation.current===version)setNotice(outcome==='downloaded'?'PNG downloaded. Attach it to your post and copy the tracker link.':outcome==='save-sheet'?'Image sent to the share sheet. Choose Save Image to keep it in Photos.':'Image sent to the share sheet. Copy the link separately if your chosen app needs it.');
   }catch(e){if(generation.current===version && (e as Error)?.name!=='AbortError')setError('Sharing could not open. Use Download PNG to save the image and Copy link for the tracker.');}
   finally{actionLock.current=false;if(generation.current===version)setWorking(false);}

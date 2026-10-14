@@ -63,10 +63,10 @@ describe('BookMyShow movie detail section', () => {
         await act(async () => {});
         expect(screen.getByRole('region')).toHaveTextContent('Last checked');
     });
-    it('refreshes an already-open page at 7am IST instead of retaining yesterday’s count',async()=>{
-        const start=new Date('2026-10-11T01:29:00Z');vi.setSystemTime(start);
+    it('refreshes an already-open page at the shared fixed-EST boundary instead of retaining old counts',async()=>{
+        const start=new Date('2026-10-11T14:59:00Z');vi.setSystemTime(start);
         api.get.mockResolvedValueOnce({status:'available',listings:[{...listing,checkedAt:start.toISOString()}]})
-            .mockResolvedValue({status:'available',listings:[{...listing,publishedCount:'223K+',checkedAt:'2026-10-11T01:30:00Z'}]});
+            .mockResolvedValue({status:'available',listings:[{...listing,publishedCount:'223K+',checkedAt:'2026-10-11T15:00:00Z'}]});
         render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15"/>);await act(async()=>{});
         expect(screen.getByRole('region')).toHaveTextContent('206K+');
         await act(async()=>vi.advanceTimersByTimeAsync(60_001));

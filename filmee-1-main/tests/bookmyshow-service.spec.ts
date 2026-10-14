@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {parseListing} from '../server/bookmyshow/source.js';
 import { createInterestService } from '../server/bookmyshow/service.js';
 import handler from '../api/bookmyshow-interests.js';
 import { sourceUrl, movie, html, renderedCatalogueFetch } from './helpers/bookmyshow';
@@ -18,6 +19,21 @@ beforeEach(() => vi.stubEnv('TMDB_API_KEY', 'test-key'));
 afterEach(() => vi.unstubAllEnvs());
 
 describe('cached public interest lookup', () => {
+    it('reuses a successful movie reading for the tracker in the same refresh period',async()=>{
+        const {service,fetcher}=setup();await service('1234139');const calls=fetcher.mock.calls.length;
+        expect(await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl)).toEqual({status:'available',movie:'1234139'});expect(fetcher).toHaveBeenCalledTimes(calls);
+    });
+    it('refreshes a verified TBA tracker event through the existing extractor and movie cache',async()=>{
+        const saved=new Map<string,any>(),db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
+        const undated=html.replace('Releasing on 15 Oct, 2026','Release date to be announced');
+        const fetcher=vi.fn(async(input:any)=>String(input).includes('themoviedb.org')?new Response(JSON.stringify({...movie,release_date:''})):page(undated));
+        const service=createInterestService({db,fetcher,clock:()=>now});expect(await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl)).toEqual({status:'available',movie:'1234139'});
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').listings[0]).toMatchObject({publishedCount:'206K+',releaseDate:null});expect(fetcher).toHaveBeenCalledTimes(2);
+        await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl);expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(parseListing(html.replace('<h1>Jailer 2</h1>','<h1>Jailer 2: A Story</h1>'),sourceUrl,{...movie,release_date:''},now.toISOString(),now,{allowUndated:true,verifiedEventId:'ET00518674'})).toMatchObject({publishedCount:'206K+',releaseDate:'2026-10-15'});
+        expect(()=>parseListing(html.replace('<h1>Jailer 2</h1>','<h1>Jailer 3: A Story</h1>'),sourceUrl,{...movie,release_date:''},now.toISOString(),now,{allowUndated:true,verifiedEventId:'ET00518674'})).toThrow('source_title_mismatch');
+        const rejected=await service.refreshTrackedMovie('1234139','ET00000000','https://evil.com/movies/mumbai/other/ET00000000');expect(rejected.status).toBe('stale');expect(fetcher.mock.calls.some(([url])=>String(url).includes('evil.com'))).toBe(false);
+    });
     it('matches public film details and reads counts without changing FILMEE interest', async () => {
         const { service, fetcher } = setup();
         const result = await service('1234139');
@@ -56,7 +72,7 @@ describe('cached public interest lookup', () => {
         expect(listings.sources[0]).toMatchObject({count:1});
         expect(listings.sources[1]).toMatchObject({count:0,reason:'extractor_http_403'});
     });
-    it('migrates an old empty five-day cache once and follows the daily boundary', async () => {
+    it('migrates an old empty five-day cache once and follows the twice-daily boundary', async () => {
         const saved = new Map<string, any>([
             ['bookmyshow_interest_cache/movie-1234139', { checkedAt: now.toISOString(), listings: [], retryAfter: +now + 5 * ONE_DAY, eligible: true, failed: true }],
             ['bookmyshow_interest_cache/catalogue', { checkedAt: now.toISOString(), listings: [{ sourceUrl, eventId: 'ET00518674', title: 'mumbai' }] }],
@@ -97,10 +113,10 @@ describe('cached public interest lookup', () => {
         const noCount = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html.replace('206K+', 'Unknown'))));
         expect((await createInterestService({ fetcher: noCount, clock: () => now })('1234139')).reason).toBe('source_count_unrecognized');
     });
-    it('does not fetch again before the daily boundary and refreshes after it', async () => {
+    it('does not fetch again before the twice-daily boundary and refreshes after it', async () => {
         const run = setup();
         const first = await run.service('1234139');
-        run.advance(12 * 3_600_000);
+        run.advance(2 * 3_600_000);
         expect(await run.service('1234139')).toEqual(first);
         expect(run.fetcher).toHaveBeenCalledTimes(16);
         run.advance(2 * 3_600_000);
@@ -128,7 +144,7 @@ describe('cached public interest lookup', () => {
         const fetcher = vi.fn(renderedCatalogueFetch(async (url: URL | string) => String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(url).includes('/explore/') ? catalogue : html)));
         expect(await createInterestService({ db, fetcher, clock: () => now })('1234139')).toEqual({ status: 'unavailable', listings: [], reason: 'server_cache_write_failed' });
     });
-    it('retains the last valid count on failure until its two-day expiry and retries at the daily boundary', async () => {
+    it('retains the last valid count on failure until its two-day expiry and retries at the twice-daily boundary', async () => {
         const run = setup();
         const first = await run.service('1234139');
         run.advance(ONE_DAY + 1); run.fail();
