@@ -29,11 +29,19 @@ describe('released collection identity across language catalogues',()=>{
  });
  it('reads the current verified counterpart without writes and preserves the old route and booking records',async()=>{
   const released={...collection(),source:{...collection().source,id:'sacnilk-14127'}};
-  const write=vi.fn();const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[booking()]}:path==='box_office_catalog/english-2026'?{movies:[released]}:undefined})}),runTransaction:write};
+  const headlines={...released,records:released.records.filter((row:any)=>row.scope==='cumulative' && row.metric!=='overseas_gross')};
+  const write=vi.fn();const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[booking()]}:path==='box_office_catalog/english-2026'?{movies:[headlines]}:path==='box_office_movies/sacnilk-14127'?released:undefined})}),runTransaction:write};
   const catalog=await readCatalog(db,'Hindi',{readOnly:true});const movie=catalog.movies.find((m:any)=>m.source.id===booking().source.id);
   expect(movie.source.advanceOnly).toBe(false);expect(total(movie,'worldwide_gross')).toBe(44.04);
-  const detail=await readMovie(db,booking().source.id,'Hindi',{readOnly:true});expect(total(detail,'india_net')).toBe(37.12);expect(detail.source.id).toBe(booking().source.id);
+  const detail=await readMovie(db,booking().source.id,'Hindi',{readOnly:true});expect(total(detail,'india_net')).toBe(37.12);expect(detail.source.id).toBe(booking().source.id);expect(total(detail,'overseas_gross')).toBe(0);expect(detail.records.some((row:any)=>row.scope==='daily' && row.metric==='india_net')).toBe(true);
   expect(write).not.toHaveBeenCalled();
+ });
+ it('joins a runtime discovery absent from seeds and deduplicates the same collection across languages',async()=>{
+  const rename=(movie:any)=>({...movie,source:{...movie.source,verifiedTitle:'New Runtime Film',id:movie.source.advanceOnly?'new-runtime-advance':'new-runtime-collection',advanceBookingUrl:'https://www.sacnilk.com/livetracker/New_Runtime_Film_2026_Advance-Booking-Live',canonicalUrl:movie.source.advanceOnly?'https://www.sacnilk.com/livetracker/New_Runtime_Film_2026_Advance-Booking-Live':'https://www.sacnilk.com/movie/New_Runtime_Film_2026',sourceMovieId:movie.source.advanceOnly?null:'88888'}});
+  const advance=rename(booking()),released=rename(collection());
+  const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[advance]}:['box_office_catalog/english-2026','box_office_catalog/tamil-2026'].includes(path)?{movies:[released]}:undefined})})};
+  const catalog=await readCatalog(db,'Hindi',{readOnly:true});const movie=catalog.movies.find((m:any)=>m.source.id==='new-runtime-advance');
+  expect(movie.source.advanceOnly).toBe(false);expect(total(movie,'worldwide_gross')).toBe(44.04);
  });
  it('does not join a same-title film from a different release run',()=>{
   const other={...collection(),source:{...collection().source,releaseDate:'2019-04-24'}};

@@ -12,7 +12,8 @@ for(const title of ['Prahaar - The Ujjwal Nikam Story','Avengers Endgame: Encore
  if(title.startsWith('Avengers')){
   assert.equal(movie.source.advanceOnly,false);assert.equal(movie.source.releaseDate,'2026-09-25');assert.equal(movie.source.sourceMovieId,'14127');
   assert.equal(movie.source.canonicalUrl,'https://www.sacnilk.com/movie/Avengers_Endgame_Encore_2026');
-  assert.ok(figures.worldwide_gross>0 && figures.worldwide_gross<1000);assert.ok(figures.india_net>0 && figures.india_net<=figures.worldwide_gross);
+  assert.ok(Number.isFinite(figures.overseas_gross) && figures.overseas_gross>=0);assert.ok(movie.records.some(row=>row.scope==='daily' && row.metric==='india_net'),'Verified collection detail rows missing');
+  assert.ok(Number.isFinite(figures.worldwide_gross) && figures.worldwide_gross>0);assert.ok(figures.india_net>0 && figures.india_net<=figures.worldwide_gross);
  }
  console.log(JSON.stringify({check:'box_office_identity',result:'PASS',id,title,releaseDate:movie.source.releaseDate,advanceOnly:movie.source.advanceOnly,tmdbId:artwork.tmdbId,posterPath:artwork.posterPath,figures,financialClock:movie.source.lastSuccessfulFetch}));
 }

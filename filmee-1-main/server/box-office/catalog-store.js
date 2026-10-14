@@ -30,10 +30,27 @@ export function mergeCatalog(previous,incoming,now){
 async function joinReleasedCatalog(db,catalog,language){
  const pending=catalog.movies.filter(movie=>movie.source.advanceOnly && movie.source.releaseDate<new Date().toISOString().slice(0,10));
  if(!pending.length)return catalog;
- const languages=Object.entries(snapshot.catalogs).filter(([other,seed])=>other!==language && seed.movies.some(movie=>!movie.source.advanceOnly && pending.some(booking=>sameRelease(booking.source,movie.source)))).map(([other])=>other);
+ // Runtime discoveries must not depend on the checked-in seed knowing a film.
+ const languages=LANGUAGES.filter(other=>other!==language);
  if(!languages.length)return catalog;
  const counterparts=(await Promise.all(languages.map(async other=>{try{return db ? (await refFor(db,other).get()).data()?.movies || [] : snapshot.catalogs[other].movies;}catch{return [];}}))).flat();
- return {...catalog,movies:catalog.movies.map(movie=>{if(!pending.includes(movie))return movie;const matches=counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source));return matches.length===1 ? mergeReleasedCollections(movie,matches[0]) : movie;})};
+ return {...catalog,movies:await Promise.all(catalog.movies.map(async movie=>{
+  if(!pending.includes(movie))return movie;
+  const identities=new Map();
+  for(const other of counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source))){
+   const key=JSON.stringify([other.source.sourceMovieId,other.source.canonicalUrl]),old=identities.get(key);
+   if(!old || (Date.parse(other.source.lastSuccessfulFetch)||0)>(Date.parse(old.source.lastSuccessfulFetch)||0))identities.set(key,other);
+  }
+  const matches=[...identities.values()];if(matches.length!==1)return movie;
+  let collection=matches[0];let detail=snapshot.details[collection.source.id];
+  if(db)try{detail=(await db.doc(`box_office_movies/${collection.source.id}`).get()).data() || detail;}catch{/* Prepared catalogue totals remain available without detail storage. */}
+  if(detail?.source && sameRelease(collection.source,detail.source) && detail.source.canonicalUrl===collection.source.canonicalUrl){
+   const records=new Map((detail.records || []).filter(row=>row.metric!=='advance_booking_gross').map(row=>[row.id,row]));
+   for(const row of collection.records){const previous=records.get(row.id);if(!previous || (Date.parse(row.importedAt)||0)>=(Date.parse(previous.importedAt)||0))records.set(row.id,row);}
+   collection={...collection,source:{...detail.source,...collection.source,identityEvidence:collection.source.identityEvidence || detail.source.identityEvidence},records:[...records.values()]};
+  }
+  return mergeReleasedCollections(movie,collection);
+ }))};
 }
 export async function readCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');

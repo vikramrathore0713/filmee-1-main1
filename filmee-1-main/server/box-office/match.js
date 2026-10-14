@@ -58,11 +58,12 @@ export function candidateEvidence(source,candidate){
  const short=normalize(cleaned(source.verifiedTitle)).length<8;
  let method=null;
  if(reviewed?.tmdbId===candidate.id){if(!sameYear || !(exactDate || indiaDate) || !director || cast<2)return null;method='reviewed-title-alias-and-credits';}
- else if(extended && nearbyDate && (sameYear || nearbyIndia))method='extended-title-and-nearby-release';
+ else if(extended && nearbyDate)method='extended-title-and-nearby-release';
  else if(extended && reissue && globalDate && globalDate<source.releaseDate && cast>=3)method='reissue-title-and-cast';
  else if(indiaDate && (similarity>=.94 || similarity>=.92 && director && cast>=1))method='title-and-india-release';
  else if(sameYear && exactDate && similarity>=.94)method='title-and-release';
  else if(sameYear && source.releaseDate && daysApart(globalDate,source.releaseDate)<=14 && similarity>=.92 && (director||cast>=2))method='title-release-and-credits';
+ else if(similarity===1 && nearbyDate)method='title-and-nearby-release';
  else if(sameYear && similarity>=.94 && director && cast>=2)method='title-year-director-and-cast';
  else if(sameYear && similarity>=.92 && director && cast>=1 && normalize(cleaned(source.verifiedTitle)).split(' ').length>=4)method='extended-title-year-director-and-cast';
  else if(source.releaseDate?.startsWith(releaseYear+'-01') && globalDate?.startsWith(String(Number(releaseYear)-1)+'-12') && daysApart(globalDate,source.releaseDate)<=45 && similarity>=.94 && director && cast>=2)method='title-cross-year-release-and-credits';

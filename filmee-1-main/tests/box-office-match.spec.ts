@@ -37,6 +37,11 @@ describe('source title extensions and rerelease artwork',()=>{
   expect(candidateEvidence(prahaar,{...short,release_date:'2026-10-19'})).toBeNull();
   expect(candidateEvidence(prahaar,{...short,release_date:'1991-11-29'})).toBeNull();
  });
+ it('accepts exact titles with the same two-day premiere tolerance, including New Year',()=>{
+  expect(candidateEvidence({...prahaar,verifiedTitle:'Prahaar'},short)?.method).toBe('title-and-nearby-release');
+  expect(candidateEvidence({...prahaar,verifiedTitle:'Prahaar',releaseDate:'2026-01-01'},{...short,release_date:'2025-12-31'})?.method).toBe('title-and-nearby-release');
+  expect(candidateEvidence({...prahaar,verifiedTitle:'Prahaar'}, {...short,release_date:'2026-10-19'})).toBeNull();
+ });
  it('ignores a source release-year label while preserving sequel and chapter numbers',()=>{
   expect(extendedTitle('Prahaar (2026)','Prahaar',2026)).toBe(true);
   expect(candidateEvidence({...prahaar,verifiedTitle:'Prahaar 2026'},short)).not.toBeNull();
