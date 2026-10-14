@@ -11,11 +11,18 @@ const COLORS={background:'#0b0b0f',surface:'#141218',border:'#28232f',ink:'#f5f3
 const numbers=new Intl.NumberFormat('en-IN');
 const dateFormatter=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 export const bmsShareGain=(value:number|null)=>value===null?'—':`${value>=0?'+':'−'}${numbers.format(Math.abs(value))}`;
-const cache=new Map<string,Promise<Blob>>();
+export interface PreparedBmsShareImage {exportFile:(exportedAt?:Date)=>File;}
+const cache=new Map<string,Promise<PreparedBmsShareImage>>();
 function rounded(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
 function text(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,color:string,weight=500){ctx.font=`${weight} ${size}px ${FONT}`;ctx.fillStyle=color;ctx.fillText(value,x,y);}
-function titleLines(ctx:CanvasRenderingContext2D,title:string){
- for(const size of [34,32,30,28,26]){ctx.font=`600 ${size}px ${FONT}`;const lines=wrapReviewShareText(ctx,title.replace(/\s+/g,' '),402);if(lines.length<=3)return {size,lines};}
+function titleLines(ctx:CanvasRenderingContext2D,title:string,release:string){
+ ctx.font=`500 21px ${FONT}`;const date=ctx.measureText(release),gap=10;
+ for(const size of [34,32,30,28,26]){
+  ctx.font=`600 ${size}px ${FONT}`;const lines=wrapReviewShareText(ctx,title.replace(/\s+/g,' '),402),metrics=lines.map(line=>ctx.measureText(line));
+  const ascent=Math.max(...metrics.map(m=>m.actualBoundingBoxAscent)),descent=Math.max(...metrics.map(m=>m.actualBoundingBoxDescent)),lineHeight=size+3;
+  const height=ascent+descent+(lines.length-1)*lineHeight+gap+date.actualBoundingBoxAscent+date.actualBoundingBoxDescent;
+  if(lines.length<=3 && height<=108)return {size,lines,lineHeight,height,ascent,descent,dateAscent:date.actualBoundingBoxAscent,gap};
+ }
  throw new Error('A movie title is too long for this square image. Copy the tracker link instead.');
 }
 export function drawBmsTrackerShareImage(ctx:CanvasRenderingContext2D,snapshot:BmsShareSnapshot,posters:HTMLImageElement[],mark:HTMLImageElement){
@@ -24,10 +31,7 @@ export function drawBmsTrackerShareImage(ctx:CanvasRenderingContext2D,snapshot:B
  const atmosphere=ctx.createRadialGradient(1010,10,0,1010,10,410);atmosphere.addColorStop(0,'#21162f');atmosphere.addColorStop(1,COLORS.background);ctx.fillStyle=atmosphere;ctx.fillRect(0,0,1080,280);
  drawBrand(ctx,{poster:null,avatar:null,mark},44,30,64,'dark');
  ctx.save();ctx.translate(994,39);ctx.strokeStyle=COLORS.lavender;ctx.lineWidth=3;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(0,22);ctx.lineTo(10,12);ctx.lineTo(17,18);ctx.lineTo(30,5);ctx.moveTo(19,5);ctx.lineTo(30,5);ctx.lineTo(30,16);ctx.stroke();ctx.restore();
- ctx.textAlign='right';text(ctx,'FILMEE SNAPSHOT',982,54,15,COLORS.muted,600);
- const updated=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(snapshot.preparedAt));
- text(ctx,updated,1036,86,23,COLORS.lavender,600);ctx.textAlign='left';
- ctx.textAlign='right';text(ctx,new Intl.DateTimeFormat('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(snapshot.preparedAt))+' IST',1036,116,18,COLORS.muted);ctx.textAlign='left';
+ ctx.textAlign='right';text(ctx,'FILMEE EXPORT',982,54,15,COLORS.muted,600);ctx.textAlign='left';
  ctx.font=`800 92px ${FONT}`;ctx.fillStyle=COLORS.ink;ctx.fillText('BMS',44,183);const headingWidth=ctx.measureText('BMS').width;ctx.fillStyle=COLORS.lavender;ctx.fillText(' Interest',44+headingWidth,183);
  text(ctx,'Top 5 upcoming films on BookMyShow',44,227,28,COLORS.muted);
  text(ctx,BMS_SHARE_LABELS[snapshot.sort],44,260,20,COLORS.lavender,600);
@@ -37,11 +41,10 @@ export function drawBmsTrackerShareImage(ctx:CanvasRenderingContext2D,snapshot:B
   text(ctx,`#${index+1}`,62,y+70,23,COLORS.muted,600);
   const image=posters[index],px=112,py=y+8,pw=72,ph=108;
   ctx.save();rounded(ctx,px,py,pw,ph,10);ctx.clip();const scale=Math.max(pw/image.naturalWidth,ph/image.naturalHeight),sw=pw/scale,sh=ph/scale;ctx.drawImage(image,(image.naturalWidth-sw)/2,(image.naturalHeight-sh)/2,sw,sh,px,py,pw,ph);ctx.restore();
-  const {size,lines}=titleLines(ctx,movie.title),lineHeight=size+3;
-  const blockHeight=lines.length*lineHeight+25,top=y+(124-blockHeight)/2;
-  lines.forEach((line,i)=>text(ctx,line,204,top+size+i*lineHeight,size,COLORS.ink,600));
   const release=movie.releaseDate?dateFormatter.format(new Date(movie.releaseDate+'T00:00:00Z')):'Release date TBA';
-  text(ctx,release,204,top+lines.length*lineHeight+20,20,COLORS.muted);
+  const {size,lines,lineHeight,height,ascent,descent,dateAscent,gap}=titleLines(ctx,movie.title,release),top=y+(124-height)/2,baseline=top+ascent;
+  lines.forEach((line,i)=>text(ctx,line,204,baseline+i*lineHeight,size,COLORS.ink,600));
+  text(ctx,release,204,baseline+(lines.length-1)*lineHeight+descent+gap+dateAscent,21,COLORS.muted);
   ctx.strokeStyle=COLORS.border;ctx.beginPath();ctx.moveTo(630,y+23);ctx.lineTo(630,y+101);ctx.stroke();
   const value=numbers.format(movie.totalInterested),rightX=660,rightWidth=354;
   ctx.font=`750 40px ${FONT}`;const countWidth=ctx.measureText(value).width;
@@ -72,13 +75,27 @@ async function render(snapshot:BmsShareSnapshot){
   const canvas=document.createElement('canvas');canvas.width=REVIEW_SHARE_FORMATS.square.width;canvas.height=REVIEW_SHARE_FORMATS.square.height;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image creation is unavailable on this device.');
   drawBmsTrackerShareImage(ctx,snapshot,posters.map(p=>p!.image),mark.image);
-  return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Image creation failed.')),'image/png'));
+  // Keep artwork and layout ready before the tap. Stamp/encode synchronously so
+  // iOS native sharing retains user activation and every export gets tap time.
+  return {exportFile:(exportedAt=new Date())=>{
+   const output=document.createElement('canvas');output.width=1080;output.height=1080;
+   const context=output.getContext('2d');if(!context)throw new Error('Image creation is unavailable on this device.');
+   context.drawImage(canvas,0,0);context.textAlign='right';context.textBaseline='alphabetic';
+   text(context,new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(exportedAt),1036,86,23,COLORS.lavender,600);
+   text(context,new Intl.DateTimeFormat('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(exportedAt)+' IST',1036,116,18,COLORS.muted);
+   const encoded=output.toDataURL('image/png').split(',')[1];if(!encoded)throw new Error('Image creation failed.');
+   const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+   return new File([bytes],bmsTrackerShareFileName(snapshot,exportedAt),{type:'image/png'});
+  }};
  }finally{mark?.release();posters.forEach(p=>p?.release());}
 }
-/** Cache complete snapshot/ranking artifacts, including in-flight generation. */
-export function createBmsTrackerShareImage(snapshot:BmsShareSnapshot){
+/** Cache artwork/layout only; export timestamps are never cached. */
+export function prepareBmsTrackerShareImage(snapshot:BmsShareSnapshot){
  const key=JSON.stringify(snapshot),previous=cache.get(key);if(previous)return previous;
  const request=render(snapshot).catch(error=>{if(cache.get(key)===request)cache.delete(key);throw error;});
  if(cache.size>=6)cache.delete(cache.keys().next().value!);cache.set(key,request);return request;
 }
-export function bmsTrackerShareFileName(snapshot:BmsShareSnapshot){return `filmee-bms-${snapshot.sort}-${snapshot.preparedAt.slice(0,10)}.png`;}
+export function bmsTrackerShareFileName(snapshot:BmsShareSnapshot,exportedAt=new Date()){
+ const date=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Kolkata'}).format(exportedAt);
+ return `filmee-bms-${snapshot.sort}-${date}.png`;
+}

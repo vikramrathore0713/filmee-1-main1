@@ -1,12 +1,14 @@
 // BookMyShow lists Indian theatrical releases. Use the same calendar on the
 // server and client, including around midnight and month-end boundaries.
-export const INTEREST_REFRESH_MS = 86_400_000;
+export const INTEREST_REFRESH_MS = 12 * 3_600_000;
 export const INTEREST_MAX_AGE_MS = 2 * 86_400_000;
 
-// 07:00 IST is 01:30 UTC year-round. Receipt time never moves this boundary.
+// 10 AM / 10 PM fixed EST (UTC-5), year-round. Same cutoff as the tracker.
 export function interestRefreshBoundary(now = new Date()) {
-    const boundary = new Date(`${indiaCalendarDate(now)}T07:00:00+05:30`);
-    if (+boundary > +now) boundary.setUTCDate(boundary.getUTCDate() - 1);
+    const boundary = new Date(now);boundary.setUTCMinutes(0,0,0);
+    if(boundary.getUTCHours()>=15)boundary.setUTCHours(15);
+    else if(boundary.getUTCHours()>=3)boundary.setUTCHours(3);
+    else {boundary.setUTCDate(boundary.getUTCDate()-1);boundary.setUTCHours(15);}
     return boundary;
 }
 
@@ -45,4 +47,10 @@ export function bookMyShowMovieUrl(value) {
 
 export function interestCountLabel(value) {
     return typeof value === 'string' && value.length <= 20 && /^(?:\d{1,9}|\d{1,3}(?:,\d{2,3})+)(?:\.\d{1,2})?[KM]?\+?$/.test(value) ? value : null;
+}
+// Preserve BMS's published precision: 163K+ means the displayed 163,000 floor.
+export function publishedInterestCount(label) {
+    if(!interestCountLabel(label))return null;
+    const value=Number(label.replace(/[KM+]/g,'').replaceAll(',',''))*(label.includes('M')?1000000:label.includes('K')?1000:1);
+    return Number.isSafeInteger(value)&&value>=0&&value<=2e9?value:null;
 }

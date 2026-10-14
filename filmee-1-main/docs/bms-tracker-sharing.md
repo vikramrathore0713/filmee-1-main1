@@ -36,22 +36,28 @@ font and brand utilities.
 The canvas has a near-black editorial treatment, a restrained purple atmosphere,
 real 2:3 posters, Indian number formatting, mint daily gains and lavender weekly
 gains. Actual missing history remains a dash and recorded zero remains +0.
-Header date/time is **Filmee's last successful refresh**, rendered in IST; the
-upstream publication time is not displayed. A saved/stale snapshot is labelled.
+Header date/time is the **current save/share tap time**, rendered in IST and
+labelled FILMEE EXPORT. It is never the data-refresh or upstream publication
+clock. The page separately displays the actual successful data-refresh time. A saved/stale snapshot is labelled.
 
 Every image and the font loads before exporting. Poster and official-logo
 failures produce a retryable error and keep Copy link available rather than
 exporting broken or invented artwork. A measured title that cannot fit at the
 readable minimum also produces an explicit error instead of clipping.
 
-Generation is cached by the entire snapshot/ranking, including in-flight
-requests, with a maximum of six artifacts. Share and Download reuse the prepared
-File, so there is no image generation after a native-share tap. Object URLs are
+Artwork/layout preparation is cached by the entire snapshot/ranking, including
+in-flight requests, with a maximum of six canvases. Each save/share tap copies
+the prepared canvas, stamps the current time and synchronously encodes its PNG
+before invoking native sharing. No image or font request occurs after the tap,
+so iOS user activation is preserved. Opening a cached preview cannot reuse an
+old export time. The PNG filename uses the export date in IST. Title/date blocks
+use measured ink bounds, a 10px gap and at least 8px row padding to keep wrapped
+titles and release dates separate without clipping. Object URLs are
 released when the preview closes; temporary download URLs are released later.
 
 ## Platform behavior
 
-- iOS Safari: the File is ready before tapping Share, preserving user activation.
+- iOS Safari: artwork/fonts are ready before the tap; synchronous timestamp stamping and PNG encoding preserve user activation.
   Download uses the existing file-only native Save Image sheet when supported.
 - Android / supporting desktop browsers: native sharing receives the PNG, text
   and production tracker URL. If mixed payloads are unsupported, it sends the

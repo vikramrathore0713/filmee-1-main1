@@ -25,21 +25,21 @@ failures still retain recent verified observations. Movie lookup version 8
 rechecks earlier cached date-mismatch results, including Ramayana, while retaining
 the independently warmed version 7 regional catalogue caches.
 
-The server refreshes counts and discovery at the daily 07:00 Asia/Kolkata boundary
-(01:30 UTC). The GitHub Actions workflow scans worldwide primary release dates in
+The server refreshes counts and discovery at the shared twice-daily 10 AM / 10 PM fixed EST (UTC-5) boundary
+(15:00 / 03:00 UTC, year-round). The GitHub Actions workflow scans worldwide primary release dates in
 the next six calendar months, using the same discovery date field as Popular's
 Upcoming tab. It matches public BMS catalogue titles and refreshes
 verified film observations even if nobody opens their details. GitHub can delay
-scheduled jobs; 07:00 IST is the requested start time, not a guaranteed wall-clock
-completion. Page reads share the daily cache, and simultaneous lookups are deduplicated.
+scheduled jobs; 10 AM / 10 PM EST are the requested start times, not a guaranteed wall-clock
+completion. Page reads share the shared 12-hour cache, and simultaneous lookups are deduplicated.
 When the existing `FIREBASE_SERVICE_ACCOUNT_JSON` is available, the server Admin
 SDK persists the cache in `bookmyshow_interest_cache`. The Vercel endpoint requires
-this persistent store so cold starts preserve the daily refresh boundary. These documents are not
+this persistent store so cold starts preserve the shared 12-hour refresh boundary. These documents are not
 read or written by Firebase clients, so no new client rules are required. The
 existing `TMDB_KEY` or `TMDB_API_KEY` supplies movie identity. No BookMyShow login,
 private API or account cookies are used.
 
-Source failures back off until the next 07:00 IST boundary and retain a previous
+Source failures back off until the next shared 12-hour boundary and retain a previous
 verified observation for at most two days, labelled Last checked. Empty or blocked
 lookups render no BMS card. Discovery stops if no usable catalogue is available;
 partial coverage is reported explicitly by the scheduled job. No source count is shown as zero when
@@ -150,3 +150,11 @@ short-lived identity. Exhausted failures still fail the job and notify the owner
 alerts have not been disabled. The same daily source verification, six-month
 window and bounded stale observations continue to apply. The optional
 `browser-access` diagnostic is normally skipped and is not a refresh failure.
+
+
+The same scheduled workflow publishes the BMS tracker after the movie refresh.
+It also refreshes verified tracker events directly through the existing detail
+extractor, including TBA events whose movie identity and credits can be verified.
+Successful movie observations append timestamped fixed-EST daily history in
+`bookmyshow_daily_snapshots`; no old reference-table date is fabricated into a
+precise observation time. Tracker totals reuse these movie cache records.
