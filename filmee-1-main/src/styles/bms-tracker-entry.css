@@ -1,0 +1,34 @@
+[data-bms-tracker-entry="landing"] {
+  color: var(--cinema-accent, #bba8e6);
+}
+[data-bms-tracker-entry="landing"] > svg {
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 45%, transparent));
+  transform-origin: 50% 85%;
+  animation: bms-flame-flicker 2.4s ease-in-out infinite;
+}
+.bms-flame-core {
+  fill: currentColor;
+  stroke: none;
+  transform-origin: 12px 19px;
+  animation: bms-flame-core 1.8s ease-in-out infinite;
+}
+[data-bms-tracker-entry="landing"]:focus-visible {
+  outline: 2px solid var(--cinema-accent, #bba8e6);
+  outline-offset: 2px;
+}
+@keyframes bms-flame-flicker {
+  0%, 100% {transform: rotate(-2deg) scale(.98, 1); opacity: .9;}
+  30% {transform: rotate(1deg) scale(1.03, .97); opacity: 1;}
+  58% {transform: rotate(2deg) scale(.97, 1.07); opacity: .88;}
+  80% {transform: rotate(-1deg) scale(1.01, 1.02); opacity: 1;}
+}
+@keyframes bms-flame-core {
+  0%, 100% {transform: scale(.9, .95); opacity: .45;}
+  45% {transform: scale(1.05, 1.08); opacity: .7;}
+  70% {transform: scale(.95, 1); opacity: .55;}
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-bms-tracker-entry="landing"] > svg,
+  .bms-flame-core {animation: none;}
+}

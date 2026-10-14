@@ -3,8 +3,11 @@
 The public `/bms-tracker` page reads a prepared leaderboard through the existing
 `GET /api/bookmyshow-interests?tracker=1`. It never refreshes a source for a
 visitor. Guests can sort, search, share and open existing `/movie/:id` details.
-Home has a matching TrendingUp entry immediately left of Trophy; the public
+Home has a matching Flame entry immediately left of Trophy; the public
 landing header also provides an entry for guests.
+Only the landing entry uses Filmee's lavender accent and a gentle flame
+animation. Reduced-motion preferences keep it still; Home retains the same
+static, muted styling as its other header icons.
 
 ## Data and movie identity
 
@@ -46,8 +49,9 @@ retaining earlier versions. No count from a different BMS event is combined.
 An older source clock cannot replace a newer publication. Failures preserve
 previous figures and mark the last publication delayed. Counts have a two-day
 maximum age; stale status begins after 13 hours without a successful check,
-or 30 hours without a source update. Both source update and Filmee check times
-are shown accurately. Module reads cache for 60 seconds with a 2.5-second
+or 30 hours without a source update. The UI shows only Filmee's last successful
+publication time; the source update clock stays internal for validation.
+Module reads cache for 60 seconds with a 2.5-second
 Firestore deadline; public responses use a 60-second CDN cache. The browser
 keeps a validated, bounded local copy and retries reads automatically.
 
