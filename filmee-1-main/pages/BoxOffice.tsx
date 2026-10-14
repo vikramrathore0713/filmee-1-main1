@@ -56,7 +56,7 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
     const advance = showsAdvanceSummary(movie);
     const booking = advanceBookingSummary(movie,language);
     const scope=language==='all' ? 'All languages' : language;
-    return <BoxOfficeHero movie={movie} language={advance ? scope : undefined}
+    return <BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
         status={advance ? 'Advance booking' : 'Box office collections'}
         label={advance ? 'Total advance gross' : 'Worldwide gross'}
         amount={advance ? advanceGross(booking.amount) : crore(total(movie, 'worldwide_gross'))}

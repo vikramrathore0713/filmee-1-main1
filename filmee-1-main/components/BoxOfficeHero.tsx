@@ -5,8 +5,8 @@ import { boxOfficeTitle, type BoxOfficeMovie } from '../services/boxOfficeServic
 import {useBoxOfficeArtwork} from '../hooks/useBoxOfficeArtwork';
 import { boxOfficeTimestamp } from '../utils/boxOfficeFreshness';
 
-export function BoxOfficeMovieIdentity({ movie, language, status }: { movie: BoxOfficeMovie; language?: string; status: string }) {
-    const {posterPath,filmeeMovieId,posterRef}=useBoxOfficeArtwork(movie,language);
+export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, status }: { movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string }) {
+    const {posterPath,filmeeMovieId,posterRef}=useBoxOfficeArtwork(movie,artworkLanguage || language);
     const [failed, setFailed] = useState(false);
     useEffect(()=>setFailed(false),[posterPath]);
     const date = movie.source.releaseDate
@@ -30,15 +30,15 @@ export function BoxOfficeMovieIdentity({ movie, language, status }: { movie: Box
         : <div className="bo-movie-identity">{body}</div>;
 }
 
-export function BoxOfficeHero({ movie, language, status, label, amount, metrics, scope, observedAt, delayed = false }: {
-    movie: BoxOfficeMovie; language?: string; status: string; label: string; amount: string;
+export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false }: {
+    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: string; amount: string;
     metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean;
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);
     const advance = status === 'Advance booking';
     const freshnessLabel = advance ? (delayed ? 'Last verified' : 'Updated') : (delayed ? 'Last fetched' : 'Filmee fetched');
     return <section className="bo-card bo-hero" aria-label={status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary'}>
-        <BoxOfficeMovieIdentity movie={movie} language={language} status={status}/>
+        <BoxOfficeMovieIdentity movie={movie} language={language} artworkLanguage={artworkLanguage} status={status}/>
         <div className="bo-hero-total">
             <p className="bo-eyebrow">{label}</p>
             <p className="bo-headline" data-box-office-headline>{amount}</p>

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import type {BoxOfficeMovie} from '../services/boxOfficeService';
+import {BOX_OFFICE_LANGUAGES,type BoxOfficeMovie} from '../services/boxOfficeService';
 type Artwork={posterPath:string|null;tmdbId?:number|null;filmeeMovieId?:string|null};
 const cache=new Map<string,{expires:number;promise:Promise<Artwork>}>();
 function artwork(movie:BoxOfficeMovie,language:string){
@@ -11,7 +11,9 @@ function artwork(movie:BoxOfficeMovie,language:string){
  cache.set(key,entry);return entry.promise;
 }
 // Artwork never changes titles, amounts, release dates or source observation clocks.
-export function useBoxOfficeArtwork(movie:BoxOfficeMovie,language='Hindi'){
+export function useBoxOfficeArtwork(movie:BoxOfficeMovie,selectedLanguage?:string){
+ const supported=(value?:string)=>BOX_OFFICE_LANGUAGES.find(language=>language.toLowerCase()===value?.toLowerCase());
+ const language=supported(selectedLanguage) || movie.source.availableLanguages?.map(supported).find(Boolean) || 'Hindi';
  const key=JSON.stringify([movie.source.id,movie.source.verifiedTitle,movie.source.releaseDate,language]);
  const posterRef=useRef<HTMLDivElement>(null);
  const [visible,setVisible]=useState(false);

@@ -2,7 +2,7 @@ import React from 'react';
 import {act,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {BoxOfficeMovieIdentity} from '../components/BoxOfficeHero';
+import {BoxOfficeHero,BoxOfficeMovieIdentity} from '../components/BoxOfficeHero';
 import type {BoxOfficeMovie} from '../services/boxOfficeService';
 const film=(id:string)=>({source:{id,verifiedTitle:'Prahaar - The Ujjwal Nikam Story',releaseDate:'2026-10-16',posterPath:null,filmeeMovieId:null},records:[]} as BoxOfficeMovie);
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});
@@ -13,6 +13,11 @@ describe('box-office poster recovery',()=>{
   expect(await screen.findByRole('img')).toHaveAttribute('src','https://image.tmdb.org/t/p/w342/prahaar.jpg');
   expect(screen.getByRole('link')).toHaveAttribute('href','/movie/123');expect(screen.getByRole('heading')).toHaveTextContent('Prahaar - The Ujjwal Nikam Story');
   expect(fetcher).toHaveBeenCalledTimes(1);
+ });
+ it('uses the catalogue language for artwork even when the displayed scope is all languages',async()=>{
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({posterPath:'/english.jpg',tmdbId:321,filmeeMovieId:'321'})));vi.stubGlobal('fetch',fetcher);
+  render(<MemoryRouter><BoxOfficeHero movie={film('english-artwork')} artworkLanguage="English" status="Box office collections" label="Worldwide gross" amount="₹44.04 cr" metrics={[]} scope="Cumulative · All languages"/></MemoryRouter>);
+  expect(await screen.findByRole('img')).toHaveAttribute('src','https://image.tmdb.org/t/p/w342/english.jpg');expect(fetcher.mock.calls[0][0]).toContain('language=English');
  });
  it('recovers an earlier image load error when a verified poster changes',async()=>{
   const movie={...film('image-change'),source:{...film('image-change').source,posterPath:'/old.jpg'}};
