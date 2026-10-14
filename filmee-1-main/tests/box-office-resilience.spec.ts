@@ -77,6 +77,13 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it('does not turn an archived booking failure into a new scheduled batch failure',()=>{
+  const saved=film();saved.source.releaseDate='2026-08-01';saved.advanceUnavailable=true;saved.advanceReportUnavailable=true;
+  saved.refreshDiagnostics={report:{status:'failed',code:'source_not_found'}};
+  expect(refreshResult({movies:[saved],refreshBatch:{index:advanceBatchIndex(saved.source.advanceBookingUrl),total:3}},{now:Date.parse(now)}).status).toBe('complete');
+  saved.detailRefresh={attemptedAt:now,status:'failed',stage:'parse',code:'parser_changed'};
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)})).toMatchObject({status:'partial',failures:[expect.objectContaining({source:'collection_detail'})]});
+ });
  it('retires a verified unavailable language without changing old figures and reactivates it when republished',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const saved=film(),options={includeSeed:false,discover:false,matchArtwork:false,includeDayReports:false,pageSpacingMs:0};

@@ -12,6 +12,10 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
   if(movie.detailRefresh?.status==='failed' && (!catalog.refreshSummary?.attemptedAt || movie.detailRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'collection_detail',...movie.detailRefresh});
   if(!inAdvanceBatch(movie,catalog.refreshBatch))continue;
   if(source.advanceTrackingDisabled){warnings.push({movie:source.id,source:'tracking',code:'language_not_available',availableLanguages:source.advanceAvailableLanguages});continue;}
+  // Retained archive entries are not part of the current booking refresh.
+  // Their old attempt diagnostics must not fail a later batch that reuses the
+  // catalogue listing. Current collection-detail failures were checked above.
+  if(!activeAdvance(movie,now))continue;
   if(detail?.report?.status==='partial')warnings.push({movie:source.id,source:'report_sections',...detail.report});
   if(activeAdvance(movie,now) && !freshAdvanceBookings(movie,now))failures.push({movie:source.id,source:'tracker',elapsedMs:detail?.elapsedMs ?? null,...(detail?.tracker || {}),stage:detail?.tracker?.stage || 'validate',code:detail?.tracker?.code || 'missing_expected_data'});
   // Missing articles that have never been published are expected. A known
