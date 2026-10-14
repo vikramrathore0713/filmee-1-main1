@@ -1,32 +1,47 @@
 name: Refresh Filmee box office
 on:
   schedule:
-    # Off the hour to reduce GitHub's peak scheduling delays. Schedules only
-    # run from default main after the preview is approved and merged.
+    # Preserve the hourly UTC cadence. GitHub can start this timer late.
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Validate sources without writes, or import on main
+        type: choice
+        options: [validate, import]
+        default: validate
   push:
-    branches: [main, preview/box-office-detail-design, preview/box-office-catalog-design, preview/jailer-advance-refresh, preview/advance-recovery]
+    branches: [main, preview/box-office-resilience]
     paths:
       - '.github/workflows/box-office-refresh.yml'
       - 'filmee-1-main/server/box-office/**'
       - 'filmee-1-main/api/box-office.js'
-      - 'filmee-1-main/scripts/check-prepared-box-office.mjs'
+      - 'filmee-1-main/scripts/*box-office*.mjs'
+      - 'filmee-1-main/scripts/check-booking-freshness.mjs'
 permissions:
   contents: read
   id-token: write
   statuses: read
+  actions: read
 concurrency:
-  group: filmee-box-office-2026
+  group: filmee-box-office-2026-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
+    env:
+      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
+      REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Wait for the matching deployment
         id: deployment
-        if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/preview/box-office-') && github.ref != 'refs/heads/preview/box-office-spark') || github.ref == 'refs/heads/preview/jailer-advance-refresh' || github.ref == 'refs/heads/preview/advance-recovery'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -34,102 +49,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          created=$(gh api "repos/${REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq .created_at)
+          echo "RUN_CREATED_AT=$created" >> "$GITHUB_ENV"
+          started=$(gh api "repos/${REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '.jobs[] | select(.name == "import") | .started_at' | head -n 1)
+          echo "JOB_STARTED_AT=$started" >> "$GITHUB_ENV"
           for attempt in {1..30}; do
             state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" \
               --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
             if [[ "$state" == success ]]; then exit 0; fi
             if [[ "$state" == failure || "$state" == error ]]; then
-              echo 'Matching deployment failed; no import requested.' >&2
+              echo '::error::Matching deployment failed; no import requested.'
               exit 1
             fi
             sleep 10
           done
-          echo 'Matching deployment did not become ready; no import requested.' >&2
+          echo '::error::Matching deployment did not become ready; no import requested.'
           exit 1
-      - name: Request short-lived identity and refresh six language catalogues
-        # The recovery preview exercises the public prepared-read path.
-        if: github.ref != 'refs/heads/preview/advance-recovery'
-        env:
-          # Preview remains isolated from publication on main.
-          IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/jailer-advance-refresh' && 'https://filmee-1-main1-git-preview-jailer-advance-refresh-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          identity=$(curl --fail --silent --show-error --max-time 15 \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=filmee-box-office" | jq -r '.value')
-          echo "::add-mask::$identity"
-          failed=0
-          pids=()
-          for language in Hindi Tamil Telugu Kannada Malayalam English; do
-            (
-              refreshed=0
-              for attempt in 1 2 3; do
-                if result=$(curl --fail-with-body --silent --show-error --max-time 65 \
-                  -X POST -H "Authorization: Bearer $identity" "${IMPORT_URL}?language=${language}&attempt=${attempt}"); then
-                  echo "$result"
-                  # Retry partial tracker failures without requiring a separate
-                  # detailed article. Persistent booking failures remain errors.
-                  if jq -e '(.advanceBookings.delayed // .advanceReports.delayed // 0) == 0' <<< "$result" >/dev/null; then
-                    refreshed=1
-                    break
-                  fi
-                fi
-                if [[ "$attempt" != 3 ]]; then sleep 5; fi
-              done
-              if [[ "$refreshed" != 1 ]]; then
-                echo "::error::${language}: booking refresh failed after three attempts."
-                exit 1
-              fi
-              if [[ $(jq -r '.advanceReports.delayed // 0' <<< "$result") != 0 ]]; then
-                echo "::warning::${language}: some detailed articles are unavailable; booking freshness is checked separately."
-              fi
-            ) &
-            pids+=("$!")
-          done
-          for pid in "${pids[@]}"; do
-            wait "$pid" || failed=1
-          done
-          exit "$failed"
-      - name: Verify public booking freshness after every import
-        if: always() && github.ref != 'refs/heads/preview/advance-recovery' && (github.ref == 'refs/heads/main' || steps.deployment.outcome == 'success')
-        env:
-          READ_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/jailer-advance-refresh' && 'https://filmee-1-main1-git-preview-jailer-advance-refresh-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-catalog-design' && 'https://filmee-1-main1-git-preview-box-office-catalo-f5f5bf-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-detail-design' && 'https://filmee-1-main1-git-preview-box-office-detail-design-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-spark-harry-team3.vercel.app/api/box-office' }}
-          COMMIT: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          recent=$(date -u -d '30 days ago' +%F)
-          fresh=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%S)
-          latest=$(date -u -d '1 minute' +%Y-%m-%dT%H:%M:%S)
-          failed=0
-          for language in Hindi Tamil Telugu Kannada Malayalam English; do
-            catalog=$(curl --fail --silent --show-error --max-time 40 "${READ_URL}?language=${language}&verify=${COMMIT}") || { failed=1; continue; }
-            jq -c --arg recent "$recent" '[.movies[] | select(.source.advanceBookingUrl and .source.releaseDate >= $recent) | {id:.source.id,title:.source.verifiedTitle,bookingFetchedAt:.source.advanceFetchedAt,rows:[.records[] | select(.metric == "advance_booking_gross")] | length}]' <<< "$catalog"
-            jq -e --arg recent "$recent" --arg fresh "$fresh" --arg latest "$latest" \
-              '[.movies[] | select(.source.advanceBookingUrl and .source.releaseDate >= $recent)] | all((.source.advanceFetchedAt // "") >= $fresh and .source.advanceFetchedAt <= $latest and any(.records[]; .metric == "advance_booking_gross" and .importedAt >= $fresh and .importedAt <= $latest))' \
-              <<< "$catalog" >/dev/null || failed=1
-          done
-          exit "$failed"
-      - name: Check released-film bookings against Sacnilk
-        if: always() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview/advance-recovery')
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Validate or import six language catalogues with classified results
+        id: refresh
+        run: node filmee-1-main/scripts/refresh-box-office.mjs
+      - name: Verify published booking freshness
+        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        run: node filmee-1-main/scripts/check-booking-freshness.mjs "$IMPORT_URL"
       - name: Verify Drishyam 3 show-date gross, tickets and shows
-        if: always() && github.ref == 'refs/heads/main'
-        run: node filmee-1-main/scripts/check-released-advance-parity.mjs https://filmee-1-main1.vercel.app/api/box-office
+        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        run: node filmee-1-main/scripts/check-released-advance-parity.mjs "$IMPORT_URL"
       - name: Verify complete booking reports are prepared before visitors open them
-        if: always() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview/advance-recovery')
-        env:
-          READ_URL: ${{ github.ref == 'refs/heads/preview/advance-recovery' && 'https://filmee-1-main1-git-preview-advance-recovery-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1.vercel.app/api/box-office' }}
+        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
-          # An overdue public read returns prepared data while its retained
-          # backend recovery runs. Keep checking until that publication finishes.
           for attempt in 1 2 3 4; do
-            if node filmee-1-main/scripts/check-prepared-box-office.mjs "$READ_URL"; then exit 0; fi
+            if node filmee-1-main/scripts/check-prepared-box-office.mjs "$IMPORT_URL"; then exit 0; fi
             if [[ "$attempt" != 4 ]]; then sleep 20; fi
           done
           exit 1

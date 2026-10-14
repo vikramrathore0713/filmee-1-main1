@@ -1,5 +1,6 @@
 import { load } from 'cheerio';
 import {parseAdvance} from './advance.js';
+import {requestSource,SourceError} from './source-request.js';
 export const LISTING_URL = 'https://www.sacnilk.com/entertainmenttopbar/Box_Office_Collection?hl=en';
 export const PILOT_TITLE = 'Drishyam 3: The Conclusion';
 const text = s => s.replace(/\s+/g, ' ').trim();
@@ -77,13 +78,9 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
 }
 export function parsePilot(html,url,at) {return parseSourceMovie(html,url,at,{id:'sacnilk-drishyam-conclusion-2026',verifiedTitle:PILOT_TITLE});}
 export async function fetchPage(url, fetcher, deadline) {
-  for (let attempt=0; attempt<2; attempt++) {
-    try {
-      const response=await fetcher(url,{signal:AbortSignal.any([AbortSignal.timeout(12000),deadline]),headers:{'User-Agent':'FILMEE-BoxOffice/1.0 (authorized pilot import)','Accept':'text/html'}});
-      if (!response.ok) throw new Error(`Source HTTP ${response.status}`);
-      const html=await response.text(); if(html.length>2_000_000) throw new Error('Source too large'); return html;
-    } catch(e) { if(attempt===1 || deadline.aborted) throw e; await new Promise(r=>setTimeout(r,500)); }
-  }
+  return requestSource(url,{fetcher,deadline,options:{headers:{'User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)','Accept':'text/html'}},validate:html=>{
+   if(/<title>[^<]*(?:just a moment|access denied|captcha)|cf-chl-|g-recaptcha/i.test(html))throw new SourceError('source_access_restricted','fetch');
+  }});
 }
 export async function fetchPilot(fetcher=fetch) {
   const deadline=AbortSignal.timeout(40000);

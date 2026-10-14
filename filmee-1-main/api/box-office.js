@@ -1,4 +1,4 @@
-import {readCatalog,readMovie,matchedSource,ingestCatalog} from '../server/box-office/catalog-store.js';
+import {readCatalog,readMovie,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
 import { database } from '../server/box-office/store.js';
@@ -9,6 +9,10 @@ import {activeAdvance,advanceFetchTime,bookingRefreshStatus,freshAdvanceBookings
 import {waitUntil} from '@vercel/functions';
 import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
 import {fetchBookingRecoveryCatalog} from '../server/box-office/upcoming-source.js';
+import {fetchTrackedCatalog} from '../server/box-office/upcoming-source.js';
+import {refreshResult} from '../server/box-office/refresh-result.js';
+import {diagnostic} from '../server/box-office/source-request.js';
+import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -46,18 +50,34 @@ export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
   if(!identity) return res.status(401).json({error:'Unauthorized'});
+  if(query.batch!=null && !['0','1','2'].includes(String(query.batch)))return res.status(400).json({error:'Unsupported refresh batch'});
+  const batch=query.batch==null?null:{index:Number(query.batch),total:ADVANCE_BATCH_COUNT};
+  const validate=String(query.mode || '')==='validate';
+  // This preview identity can exercise source validation but can never publish
+  // into the shared production database, even with a forged query mode.
+  if(identity.ref==='refs/heads/preview/box-office-resilience' && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
+  if(validate){
+   try{
+    const previous=await readCatalog(database(),language,{readOnly:true});
+    const known=await hydrateAdvanceReports(database(),previous.movies);
+    const checked=await fetchTrackedCatalog(language,known,fetch,{batch});
+    return res.status(200).json({...refreshResult(checked,{mode:'validate'}),language});
+   }catch(error){return res.status(503).json({error:'Validation failed; no data written',...diagnostic(error,'database')});}
+  }
   // Only the authenticated workflow's bounded second/third attempts may retry
   // a failed import during its cooldown. An active lease is always respected.
   const retryFailedImport=identity.event_name!=='manual' && ['2','3'].includes(String(query.attempt || ''));
-  try {const result=await ingestCatalog(database(),language,true,undefined,undefined,{retryFailedImport});readStored.clear();const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({importedAt:result.lastSuccessfulFetch,movies:result.movies.length,language,advanceBookings:{...bookingRefreshStatus(result.movies),delayedMovies:result.movies.filter(movie=>activeAdvance(movie) && !freshAdvanceBookings(movie)).map(movie=>({id:movie.source.id,title:movie.source.verifiedTitle})).slice(0,60)},advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
-  catch(e) {console.error('Box office import failed:',e.message);return res.status(503).json({error:'Import unavailable; stored collections preserved.'});}
+  try {const result=await ingestCatalog(database(),language,true,undefined,undefined,{retryFailedImport,batch});readStored.clear();const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({...refreshResult(result),language,advanceBookings:{...bookingRefreshStatus(result.movies),delayedMovies:result.movies.filter(movie=>activeAdvance(movie) && !freshAdvanceBookings(movie)).map(movie=>({id:movie.source.id,title:movie.source.verifiedTitle})).slice(0,60)},advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
+  catch(e) {const failure=diagnostic(e,'database');console.error(JSON.stringify({event:'box_office_import',language,...failure}));return res.status(failure.code==='import_overlap'?409:503).json({error:'Import unavailable; stored collections preserved.',...failure});}
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
  res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=60');
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   const data=await readStored(JSON.stringify({language,...(query.movie ? {movie:String(query.movie)} : {})}),{fresh:!!query.verify});
-  const recovering=recoverRefresh(language,data);
+  // Preview visitors read the shared catalogue without publishing recovery
+  // observations. Production retains its existing traffic-triggered recovery.
+  const recovering=process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
   if(recovering)res.setHeader('Cache-Control','no-store');
   const movies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   // Send only public source records; keep leases, failures and change history private.

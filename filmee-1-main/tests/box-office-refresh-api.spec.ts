@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const mocks=vi.hoisted(()=>({read:vi.fn(),import:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
-vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn()}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
+vi.mock('../server/box-office/upcoming-source.js',async original=>({...await original(),fetchTrackedCatalog:mocks.validate}));
+vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
 vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
 vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
 vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));
@@ -10,6 +11,34 @@ const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()
 beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','test-configured');mocks.authorize.mockResolvedValue(false);});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('prepared response and background import lifetime',()=>{
+ it('serves stored preview data without starting a shared-database recovery',async()=>{
+  vi.stubEnv('VERCEL_ENV','preview');mocks.read.mockResolvedValue(movie('2026-10-14T09:00:00Z'));
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'GET',query:{language:'Hindi',movie:'tracked',verify:'preview'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(200);expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
+  expect(res.json.mock.calls[0][0].movies[0].stale).toBe(true);
+ });
+ it('rejects an invalid partition before reading storage or scraping sources',async()=>{
+  mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'push'});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{language:'Hindi',mode:'validate',batch:'3'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(400);expect(mocks.validate).not.toHaveBeenCalled();expect(mocks.read).not.toHaveBeenCalled();
+ });
+ it('allows the named preview to validate sources without imports, recovery, or writes',async()=>{
+  mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'push'});
+  mocks.read.mockResolvedValue({movies:[movie(now)]});mocks.validate.mockResolvedValue({movies:[movie(now)]});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{language:'Hindi',mode:'validate'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0]).toMatchObject({mode:'validate',status:'complete',importedAt:null});
+  expect(mocks.read).toHaveBeenCalledWith(expect.anything(),'Hindi',{readOnly:true});
+  expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
+ });
+ it('denies database publication from a valid preview identity even when mode is forged',async()=>{
+  mocks.authorize.mockResolvedValue({ref:'refs/heads/preview/box-office-resilience',event_name:'workflow_dispatch'});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{language:'Hindi',mode:'import',attempt:'3'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(403);expect(mocks.import).not.toHaveBeenCalled();expect(mocks.validate).not.toHaveBeenCalled();
+ });
  it('sends complete saved data immediately while the runtime retains a pending leased recovery',async()=>{
   const saved=movie('2026-10-14T09:00:00Z');mocks.read.mockResolvedValue(saved);
   let finish!:(value:null)=>void;mocks.import.mockImplementation(()=>new Promise(resolve=>finish=resolve));

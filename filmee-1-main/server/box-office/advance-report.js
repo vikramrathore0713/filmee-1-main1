@@ -27,7 +27,7 @@ export const overallReportUrl=liveUrl=>{
  try {return reportUrl(new URL(liveUrl).pathname.replace('/livetracker/','/quicknews/').replace(/_Advance-Booking-Live$/,'_Overall_Advance_Booking_Report'),liveUrl);}catch{return null;}
 };
 const observation=(value,parser)=>{
- const raw=clean(value);if(!raw || /^(?:—|-|n\/?a|unavailable)$/i.test(raw))return {value:null,withoutBlocked:null};
+ const raw=clean(value);if(!raw || /^(?:—|–|-|n\/?a|unavailable)$/i.test(raw))return {value:null,withoutBlocked:null};
  const [first,second]=raw.split('[');const checked=v=>{const result=parser(v.replace(/\]/g,''));if(!Number.isFinite(result) || result<0)throw new Error('Invalid advance report observation');return Number(result.toFixed(8));};
  return {value:checked(first),withoutBlocked:second==null ? null : checked(second)};
 };

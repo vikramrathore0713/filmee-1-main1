@@ -1,0 +1,63 @@
+import {appendFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
+const languages=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
+const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','source_queue_deadline','import_overlap','import_cooldown','database_import','endpoint_unavailable']);
+export function workflowTiming(createdAt,startedAt=Date.now(),sourceStartedAt=startedAt,scheduled=true){
+ const created=Date.parse(createdAt);if(!Number.isFinite(created))return {};
+ const due=new Date(created);due.setUTCMinutes(17,0,0);if(+due>created)due.setUTCHours(due.getUTCHours()-1);
+ return {schedulerDelayLowerBoundMs:scheduled?created-Number(due):null,runnerQueueMs:Math.max(0,startedAt-created),setupAndDeploymentWaitMs:Math.max(0,sourceStartedAt-startedAt)};
+}
+export function validResult(value,mode){
+ return value?.mode===mode && ['complete','partial'].includes(value.status) && Number.isInteger(value.movies) && value.movies>0 && Array.isArray(value.failures) && (value.status==='complete')===(value.failures.length===0) && (mode!=='validate' || value.importedAt===null);
+}
+export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,identity,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log,random=Math.random,selected=languages,batches=1}){
+ const base=new URL(endpoint);if(base.protocol!=='https:' || !base.hostname.endsWith('.vercel.app') || base.pathname!=='/api/box-office')throw new Error('Unexpected refresh endpoint');
+ const results=[];let index=0;
+ async function worker(){while(index<selected.length){
+  const language=selected[index++],started=performance.now(),parts=[];
+  for(let batch=0;batch<batches;batch++){
+  let last;
+  for(let attempt=1;attempt<=3;attempt++){
+   let stage='authentication';
+   try{
+    const token=await identity();const url=new URL(base);url.searchParams.set('language',language);url.searchParams.set('mode',mode);url.searchParams.set('attempt',String(attempt));if(batches>1)url.searchParams.set('batch',String(batch));
+    stage='endpoint';
+    const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(65000)});
+    let body;try{body=await response.json();}catch{body={};}
+    if(!response.ok){last={language,status:'failed',stage:body.stage || stage,code:body.code || (response.status>=500?'endpoint_unavailable':'import_configuration'),httpStatus:response.status,retryAfterMs:body.retryAfterMs || null};}
+    else if(!validResult(body,mode) || batches>1 && (body.batch?.index!==batch || body.batch?.total!==batches)){last={language,status:'failed',code:'invalid_endpoint_response'};}
+    else last={...body,language};
+   }catch(error){last={language,status:'failed',stage,code:stage==='authentication'?'import_configuration':error?.name==='TimeoutError'?'http_timeout':'endpoint_unavailable'};}
+   log(JSON.stringify({...last,...(batches>1?{batch:{index:batch,total:batches}}:{}),attempt,elapsedMs:Math.round(performance.now()-started)}));
+   if(last.status==='complete')break;
+   const retry=last.code?transient.has(last.code):last.failures?.some(f=>transient.has(f.code) || f.failures?.some(d=>transient.has(d.code)));
+   const retryAfter=Math.max(0,last.retryAfterMs || 0,...(last.failures || []).flatMap(f=>[f.retryAfterMs || 0,...(f.failures || []).map(d=>d.retryAfterMs || 0)]));
+   if(!retry || attempt===3 || retryAfter>60000)break;
+   await wait(Math.max(retryAfter,2000*2**(attempt-1)+Math.floor(random()*500)));
+  }
+  parts.push(last);
+  }
+  if(batches===1)results.push(parts[0]);
+  else results.push({language,mode,status:parts.every(part=>part.status==='complete')?'complete':'partial',detailsStatus:parts.every(part=>part.detailsStatus==='complete')?'complete':'partial',movies:Math.max(...parts.map(part=>part.movies || 0)),failures:parts.flatMap((part,batch)=>part.status==='complete'?[]:(part.failures?.length?part.failures:[{stage:part.stage,code:part.code || 'invalid_endpoint_response'}]).map(failure=>({...failure,batch}))),warnings:parts.flatMap((part,batch)=>(part.warnings || []).map(warning=>({...warning,batch}))),batches:parts.length});
+ }}
+ // Serial languages share the upstream request budget. Each backend also paces
+ // page starts; failed languages never stop later languages from being checked.
+ await worker();return results;
+}
+async function main(){
+ const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
+ const sourceStarted=Date.now(),jobStarted=Date.parse(process.env.JOB_STARTED_AT);
+ console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT,Number.isFinite(jobStarted)?jobStarted:sourceStarted,sourceStarted,process.env.GITHUB_EVENT_NAME==='schedule')}));
+ const identity=async()=>{
+  const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);url.searchParams.set('audience','filmee-box-office');
+  const response=await fetch(url,{headers:{Authorization:`bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`},signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error('OIDC request failed');const data=await response.json();if(typeof data.value!=='string' || data.value.split('.').length!==3)throw new Error('OIDC response invalid');
+  console.log(`::add-mask::${data.value}`);return data.value;
+ };
+ const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity,batches:ADVANCE_BATCH_COUNT});
+ if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Required refresh | Report details | Failures |\n| --- | --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.detailsStatus || 'unknown'} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
+ const failed=results.filter(r=>r.status!=='complete');
+ if(failed.length){for(const result of failed)console.error(`::error::${result.language}: ${result.status}; inspect the classified stage diagnostics above.`);process.exitCode=1;}
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main();

@@ -87,7 +87,7 @@ describe('released-film advance bookings retain their independent refresh path',
  it('refreshes every registered tracker in one import even when there are more than twelve',async()=>{
   const known=Array.from({length:14},(_,index)=>({...stored(),source:{...source,id:`tracked-${index}`,advanceBookingUrl:url.replace('drishyam_3',`registered_${index}`)}}));
   const requested=new Set<string>();const fetch=vi.fn(async(request:string)=>{if(request.includes('/livetracker/'))requested.add(request);return new Response('');});
-  await fetchUpcomingMovies('Hindi',known,fetch,{discover:false,includeDayReports:false,matchArtwork:false});
+  await fetchUpcomingMovies('Hindi',known,fetch,{discover:false,includeDayReports:false,matchArtwork:false,pageSpacingMs:0});
   for(const film of known)expect(requested.has(film.source.advanceBookingUrl)).toBe(true);
  });
  it('parses the source Premiere row without adding it to Day 1 and accepts matching later day-report URLs',()=>{

@@ -1,5 +1,6 @@
 import {load} from 'cheerio';
 import {LISTING_URL,amountInCrore} from './sacnilk.js';
+import {requestSource} from './source-request.js';
 export const LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
 export const YEAR=2026;
 export function movieIdentity(id,slug) {return id==='14121' ? 'sacnilk-drishyam-conclusion-2026' : `sacnilk-${id || slug}`;}
@@ -32,16 +33,10 @@ export function parseCatalogCards(html,language,importedAt) {
  return movies;
 }
 async function sourceResponse(body,fetcher,deadline) {
- for(let attempt=0;attempt<2;attempt++) {
-  try {
-   const r=await fetcher(LISTING_URL,{method:'POST',body:new URLSearchParams(body),signal:AbortSignal.any([deadline,AbortSignal.timeout(12000)]),headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'}});
-   if(!r.ok) throw new Error(`Listing HTTP ${r.status}`);
-   const raw=await r.text();if(raw.length>3_000_000) throw new Error('Listing response too large');
+   const raw=await requestSource(LISTING_URL,{fetcher,deadline,maxBytes:3_000_000,options:{method:'POST',body:new URLSearchParams(body),headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'}}});
    const d=JSON.parse(raw);
    if(!d.success || typeof d.html!=='string' || !Number.isInteger(d.count) || !Number.isInteger(d.total_count) || typeof d.has_more!=='boolean') throw new Error('Listing response schema changed');
    return d;
-  }catch(e){if(attempt===1 || deadline.aborted)throw e;await new Promise(r=>setTimeout(r,500));}
- }
 }
 export async function fetchLanguageCatalog(language,fetcher=fetch) {
  if(!LANGUAGES.includes(language)) throw new Error('Unsupported language');
@@ -64,5 +59,6 @@ export async function fetchLanguageCatalog(language,fetcher=fetch) {
   offset=d.next_offset;
  }while(!deadline.aborted);
  if(deadline.aborted)throw new Error('Catalog deadline exceeded');
+ if(!all.size)throw new Error('Empty source catalogue; existing collections preserved');
  return {language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),lastCheckedAt:new Date().toISOString(),sourceUrl:LISTING_URL,sourceTotal:expected,sourceRowsRead:read,pages,movies:[...all.values()],complete:true};
 }
