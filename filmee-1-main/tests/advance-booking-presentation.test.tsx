@@ -6,13 +6,33 @@ import { describe, expect, it } from 'vitest';
 import { AdvanceBookingReport } from '../components/AdvanceBookingReport';
 import seed from '../server/box-office/upcoming-snapshot.json';
 import type { BoxOfficeMovie } from '../services/boxOfficeService';
-import { advanceBookingSummary } from '../services/boxOfficeService';
+import { advanceBookingSummary,BOX_OFFICE_LANGUAGES } from '../services/boxOfficeService';
 import { movieWithLiveHeadline } from './helpers/advanceHeadline';
+import {readFileSync} from 'node:fs';
+import {parseUpcomingMovie} from '../server/box-office/upcoming-source.js';
+import {parseAdvanceReport,overallReportUrl} from '../server/box-office/advance-report.js';
 
 const movie = seed.movies[0] as unknown as BoxOfficeMovie;
 const view = (film = movie, language = 'Tamil') => render(<MemoryRouter><AdvanceBookingReport movie={film} initialLanguage={language}/></MemoryRouter>);
 
 describe('advance report presentation without data changes', () => {
+    it.each(BOX_OFFICE_LANGUAGES)('uses published whole-film counts for a verified %s-only release',language=>{
+        const film=movieWithLiveHeadline();film.source.availableLanguages=[language];
+        film.advanceHeadline!.languageTotals=[{...film.advanceHeadline!.languageTotals[0],language:language.toLowerCase(),label:language,gross:film.advanceHeadline!.summary.gross}];
+        expect(advanceBookingSummary(film,language)).toMatchObject({tickets:film.advanceHeadline!.summary.tickets.value,shows:film.advanceHeadline!.summary.shows});
+        expect(advanceBookingSummary(film,'Unsupported')).toMatchObject({amount:undefined,tickets:undefined,shows:undefined});
+    });
+    it('shows Nayyi Navelli live Hindi ticket and show counts and keeps unreported cinema coverage explicit', () => {
+        const fixture=(name:string)=>readFileSync(`${process.cwd()}/tests/fixtures/box-office/sacnilk-nayyi-${name}-captured.html`,'utf8');
+        const url='https://www.sacnilk.com/livetracker/Nayyi_Navelli_2026_Advance-Booking-Live',at='2026-10-14T13:00:00Z';
+        const film=parseUpcomingMovie(fixture('live'),url,at);
+        film.advanceReport=parseAdvanceReport(fixture('overall'),overallReportUrl(url),at,film.source);
+        view(film as BoxOfficeMovie,'Hindi');
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(hero).toHaveTextContent('₹1.0331 cr');expect(hero).toHaveTextContent('40,452');expect(hero).toHaveTextContent('1,937');
+        expect(within(hero).getByText('—')).toBeVisible();
+        expect(hero.querySelector('[title="The current live tracker does not publish a cinema count."]')).toBeTruthy();
+    });
     it('shows the newer verified live total with IST time and independently dated older breakdowns', () => {
         const film=movieWithLiveHeadline();view(film,'all');
         const hero=screen.getByRole('region',{name:'Advance booking summary'});

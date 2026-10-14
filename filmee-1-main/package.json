@@ -32,6 +32,7 @@
     "@headlessui/react": "^2.2.9",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/postcss": "^4.1.17",
+    "@vercel/functions": "^3.10.1",
     "cheerio": "^1.2.0",
     "embla-carousel-autoplay": "^8.6.0",
     "embla-carousel-react": "^8.6.0",
