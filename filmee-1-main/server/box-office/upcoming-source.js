@@ -79,6 +79,9 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  const batch=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)];
  const movies=await Promise.all(batch.map(async url=>{
   const previous=registered.find(movie=>movie.source.advanceBookingUrl===url);
+  const recentFailure=previous?.refreshDiagnostics;
+  const retryAfter=Math.max(0,...['tracker','report','days'].flatMap(key=>[recentFailure?.[key]?.retryAfterMs || 0,...(recentFailure?.[key]?.failures || []).map(failure=>failure.retryAfterMs || 0)]));
+  if(retryAfter && Date.now()<Date.parse(recentFailure.attemptedAt)+retryAfter)return previous;
   if(retryOnly && previous && freshAdvanceBookings(previous) && Date.now()-Date.parse(previous.refreshDiagnostics?.attemptedAt || '')<10*60_000 && !Object.values(previous.refreshDiagnostics || {}).some(value=>value?.status==='failed'))return previous;
   const attemptedAt=new Date().toISOString(),started=performance.now();
   const refreshDiagnostics={attemptedAt,tracker:{status:'pending'},report:{status:'pending'},days:{status:'not_published'}};

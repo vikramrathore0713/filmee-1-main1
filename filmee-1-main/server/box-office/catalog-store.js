@@ -82,7 +82,10 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
    const retryDetail=detail?.advanceReport && (detail.advanceReportUnavailable || detail.advanceDayReportsUnavailable)
     && Date.now()-(advanceFetchTime(detail) || Date.parse(detail.advanceReport.importedAt || '') || 0)>=5*60_000;
    if(blocked || !retryDetail && !tracked.some(movie=>!freshAdvanceBookings(movie)))return false;
-  }else if(blocked)throw new Error('Import locked or backing off');
+  }else if(blocked){
+   const overlap=old.lease?.expiresAt>Date.now();
+   throw Object.assign(new Error('Import locked or backing off'),{code:overlap?'import_overlap':'import_cooldown',stage:'lease',retryAfterMs:Math.max(0,(overlap?old.lease.expiresAt:Date.parse(old.nextAttemptAt))-Date.now())});
+  }
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;

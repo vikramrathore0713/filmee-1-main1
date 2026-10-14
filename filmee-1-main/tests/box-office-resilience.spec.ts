@@ -40,6 +40,17 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it('preserves an upstream Retry-After across independent backend requests',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const saved={...film(),advanceUnavailable:true,refreshDiagnostics:{attemptedAt:now,tracker:{status:'failed',code:'source_rate_limited',retryAfterMs:90000}}};
+  const fetcher=vi.fn();const result=await fetchUpcomingMovies('Tamil',[saved],fetcher,{includeSeed:false,discover:false,matchArtwork:false});
+  expect(fetcher).not.toHaveBeenCalled();expect(result.movies[0]).toBe(saved);
+ });
+ it.each(['lease','cooldown'])('reports a distinct %s and its safe retry time',async kind=>{
+  const data={movies:[film()],...(kind==='lease'?{lease:{token:'active',expiresAt:Date.now()+30000}}:{nextAttemptAt:new Date(Date.now()+30000).toISOString()})};
+  const ref={get:async()=>({data:()=>data})};const db={doc:()=>ref,runTransaction:async(fn:any)=>fn({get:ref.get,set:vi.fn()})};
+  await expect(ingestCatalog(db,'Tamil')).rejects.toMatchObject({code:kind==='lease'?'import_overlap':'import_cooldown',stage:'lease',retryAfterMs:expect.any(Number)});
+ });
  it('accepts unchanged valid values while retaining the older source publication clock',()=>{
   const saved=film();saved.source.advanceUpdatedAt='2026-10-14T10:00:00Z';
   expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('complete');
