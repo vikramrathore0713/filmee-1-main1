@@ -74,7 +74,7 @@ released when the preview closes; temporary download URLs are released later.
 ## Landing entry
 
 Only the landing flame is 26px with a layered lavender glow and a softly moving
-inner flame. Its tap target remains 44px. Home remains a static 20px icon matching
+outline. Its tap target remains 44px. Home remains a static 20px icon matching
 its other controls. Reduced-motion preferences disable the flame animations.
 
 ## Changed existing files
