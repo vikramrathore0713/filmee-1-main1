@@ -92,5 +92,5 @@ export async function matchMovie(source,signal,fetcher=fetch){
  }
  const unique=[...new Map(verified.map(v=>[v.record.id,v])).values()];
  if(unique.length!==1)return empty();const {record,evidence}=unique[0];
- return {filmeeMovieId:String(record.id),tmdbId:record.id,posterPath:record.poster_path||null,filmeeTitle:record.title,matchVersion:MATCH_VERSION,matchCheckedAt:new Date().toISOString(),matchEvidence:evidence};
+ return {filmeeMovieId:String(record.id),tmdbId:record.id,posterPath:record.poster_path||null,filmeeTitle:evidence.method==='reissue-title-and-cast' ? source.verifiedTitle : record.title,matchVersion:MATCH_VERSION,matchCheckedAt:new Date().toISOString(),matchEvidence:evidence};
 }

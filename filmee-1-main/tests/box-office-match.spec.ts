@@ -61,7 +61,7 @@ describe('source title extensions and rerelease artwork',()=>{
   const encore={...source,verifiedTitle:'Avengers Endgame: Encore',releaseDate:'2026-09-25',identityEvidence:{cast}};
   const original={id:299534,title:'Avengers: Endgame',release_date:'2019-04-24',poster_path:'/endgame.jpg',credits:{cast:cast.map(name=>({name}))}};
   const fetcher=vi.fn(async(input:any)=>{const url=new URL(input);return new Response(JSON.stringify(url.pathname.endsWith('/search/movie')?{results:!url.searchParams.has('year') && url.searchParams.get('query')==='Avengers Endgame'?[original]:[]}:original));});
-  expect(await matchMovie(encore,undefined,fetcher)).toMatchObject({tmdbId:299534,posterPath:'/endgame.jpg',matchVersion:3});
+  expect(await matchMovie(encore,undefined,fetcher)).toMatchObject({tmdbId:299534,posterPath:'/endgame.jpg',filmeeTitle:'Avengers Endgame: Encore',matchVersion:3});
   expect(encore.releaseDate).toBe('2026-09-25');vi.unstubAllEnvs();
  });
 });
