@@ -1,0 +1,51 @@
+name: Refresh Filmee BMS tracker
+on:
+  schedule:
+    # Fixed EST (UTC-5) year-round: 10 AM and 10 PM.
+    - cron: '0 3,15 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, preview/bms-tracker]
+    paths:
+      - '.github/workflows/bms-tracker-refresh.yml'
+      - 'filmee-1-main/server/bookmyshow/tracker*.js'
+      - 'filmee-1-main/server/bookmyshow/github-auth.js'
+      - 'filmee-1-main/utils/bmsTracker.js'
+      - 'filmee-1-main/api/bookmyshow-*.js'
+      - 'filmee-1-main/scripts/refresh-bms-tracker.sh'
+permissions:
+  contents: read
+  id-token: write
+  statuses: read
+concurrency:
+  group: filmee-bms-tracker-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for matching deployment
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
+            sleep 10
+          done
+          echo 'Matching deployment is not ready.' >&2
+          exit 1
+      - name: Publish prepared tracker figures and dated snapshots
+        env:
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-bms-tracker-harry-team3.vercel.app' }}
+        run: bash filmee-1-main/scripts/refresh-bms-tracker.sh

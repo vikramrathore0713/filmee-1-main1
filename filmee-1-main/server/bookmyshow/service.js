@@ -80,7 +80,8 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
                 movie = await response.json();
             } catch (error) { throw stageError(error, 'tmdb'); }
             if (String(movie.id) !== String(movieId)) throw new LookupError('tmdb_identity_mismatch');
-            if (!INTEREST_LANGUAGES.has(movie.original_language) || !upcomingInterestWindow(movie.release_date, clock())) return { listings: [], eligible: false, failed: false };
+            const metadata={id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()};
+            if (!INTEREST_LANGUAGES.has(movie.original_language) || !upcomingInterestWindow(movie.release_date, clock())) return { movie:metadata,listings: [], eligible: false, failed: false };
             const candidates = (await catalogue(signal)).filter(listing => possibleListing(listing, movie));
             // Never guess between an unbounded set of similarly named films.
             if (candidates.length > 6) throw new LookupError('source_listings_ambiguous');
@@ -93,7 +94,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             const delayed = pages.filter(page => page.status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(page.reason, 'source').reason));
             const missing = new Set(candidates.filter((_, index) => pages[index].status === 'rejected' && !IDENTITY_REJECTIONS.has(stageError(pages[index].reason, 'source').reason)).map(listing => listing.eventId));
             const retained = (previous?.listings || []).filter(listing => missing.has(listing.eventId) && fresh(listing, +clock(), INTEREST_MAX_AGE_MS) && upcomingInterestWindow(listing.releaseDate, clock()));
-            return { listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(delayed[0].reason, 'source').reason : null };
+            return { movie:metadata,listings: [...listings, ...retained], eligible: true, failed: missing.size > 0 || !candidates.length, reason: !candidates.length ? 'source_movie_not_listed' : missing.size ? stageError(delayed[0].reason, 'source').reason : null };
         },retryFailure); } catch (error) {
             const reason = stageError(error, 'lookup').reason;
             reportFailure(reason);
