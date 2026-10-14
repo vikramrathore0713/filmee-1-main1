@@ -5,6 +5,9 @@ The public `/bms-tracker` page reads a prepared leaderboard through the existing
 visitor. Guests can sort, search, share and open existing `/movie/:id` details.
 Home has a matching Flame entry immediately left of Trophy; the public
 landing header also provides an entry for guests.
+Only the landing entry uses Filmee's lavender accent and a gentle flame
+animation. Reduced-motion preferences keep it still; Home retains the same
+static, muted styling as its other header icons.
 
 ## Data and movie identity
 
