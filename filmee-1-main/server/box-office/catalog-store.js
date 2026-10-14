@@ -6,13 +6,17 @@ import {applyImport,failureState} from './store.js';
 import {LANGUAGES} from './catalog-source.js';
 import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {compactReport,newestReport,reportUrl} from './advance-report.js';
-import {advanceFetchTime} from './advance-observation.js';
+import {compareAdvanceObservations} from './advance-observation.js';
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
 export function mergeCatalog(previous,incoming,now){
  const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
  const movies=incoming.movies.map(m=>{const old=before.get(m.source.id);if(m.advanceUnavailable && old?.source.advanceOnly && m.source.advanceOnly)return {...old,advanceUnavailable:true};const retained=m.advanceUnavailable && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const merged=applyImport(old,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
   const headline=newestReport(m.advanceHeadline,old?.advanceHeadline);if(headline)merged.advanceHeadline=headline;
+  if(old?.records.some(record=>record.metric==='advance_booking_gross') && m.records.some(record=>record.metric==='advance_booking_gross') && m.source.advanceBookingUrl===old.source.advanceBookingUrl && compareAdvanceObservations(m,old)<0){
+   merged.records=[...merged.records.filter(record=>record.metric!=='advance_booking_gross'),...old.records.filter(record=>record.metric==='advance_booking_gross')];
+   merged.source.advanceFetchedAt=old.source.advanceFetchedAt || null;merged.source.advanceUpdatedAt=old.source.advanceUpdatedAt || null;
+  }
   if(headline===old?.advanceHeadline && headline && (Date.parse(headline.dataAsOf)||0)>(Date.parse(m.source.sourceUpdatedAt || m.advanceReport?.dataAsOf || '')||0)){
    merged.records=[...merged.records.filter(record=>record.metric!=='advance_booking_gross'),...old.records.filter(record=>record.metric==='advance_booking_gross')];merged.source.sourceUpdatedAt=headline.dataAsOf;
   }
@@ -78,7 +82,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
  for(const detail of refreshed)if(detail){
   const source=detail.source || detail;const m=incoming.movies.find(movie=>movie.source.id===source.id);if(!m)continue;
   const current=m.source;const bookings=(detail.records || []).filter(row=>row.metric==='advance_booking_gross');
-  const freshBookings=bookings.length>0 && advanceFetchTime(detail)>=advanceFetchTime(m);
+  const freshBookings=bookings.length>0 && compareAdvanceObservations(detail,m)>=0;
   m.source={...source,lastSuccessfulFetch:current.lastSuccessfulFetch,...(current.advanceFetchedAt && !freshBookings ? {advanceFetchedAt:current.advanceFetchedAt,advanceUpdatedAt:current.advanceUpdatedAt} : {})};
   // Newly discovered trackers must publish their verified rows with their
   // clocks in this import. Keep the independent listing's collection totals.
