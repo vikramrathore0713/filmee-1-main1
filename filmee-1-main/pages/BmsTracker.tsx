@@ -56,8 +56,8 @@ export default function BmsTracker(){
      </li>)}</ol>}
    </section>
    {data && <footer className="bms-tracker-footer">
-    <p>{error || data.status==='stale'?'Showing last saved update · ':''}Updated <time dateTime={data.sourceUpdatedAt}>{new Date(data.sourceUpdatedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time></p>
-    <p>Checked <time dateTime={data.preparedAt}>{new Date(data.preparedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time> · Refreshes 10 AM &amp; 10 PM EST</p>
+    <p>{error || data.status==='stale'?'Showing last saved update · ':''}Filmee updated <time dateTime={data.preparedAt}>{new Date(data.preparedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time></p>
+    <p>Refreshes 10 AM &amp; 10 PM EST</p>
     {movies.some(m=>m.dailyGain===null || m.weeklyGain===null) && <p>— means there isn’t enough recorded history yet.</p>}
     <button className="bms-share-button" onClick={()=>{void share();}}><Share2 size={16} aria-hidden="true"/>Share tracker</button><span className="bms-share-status" role="status">{shareStatus}</span>
    </footer>}
