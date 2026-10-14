@@ -37,10 +37,20 @@ export function newerAdvanceHeadline(movie:BoxOfficeMovie):AdvanceHeadline|null 
  const reportTime=Date.parse(movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || '');
  return !Number.isFinite(reportTime) || Date.parse(headline.dataAsOf)>reportTime ? headline : null;
 }
+export function advanceHeadlineForLanguage(movie:BoxOfficeMovie,headline:AdvanceHeadline,language:string):AdvanceRow|null {
+ const selected=language.toLowerCase();
+ if(selected==='all')return headline.summary;
+ const row=headline.languageTotals.find(item=>item.language===selected);
+ const available=movie.source.availableLanguages || [];
+ // With one verified language, the whole-film observations belong to that
+ // language too. Multi-language totals must never be attributed to one version.
+ return row && available.length===1 && available[0].toLowerCase()===selected && headline.languageTotals.length===1
+  ? headline.summary : row || null;
+}
 export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
  const headline=newerAdvanceHeadline(movie);
  if(headline){
-  const row=language.toLowerCase()==='all'?headline.summary:headline.languageTotals.find(row=>row.language===language.toLowerCase());
+  const row=advanceHeadlineForLanguage(movie,headline,language);
   return {amount:row?.gross.value ?? undefined,tickets:row?.tickets.value ?? undefined,shows:row?.shows ?? undefined,dates:headline.dateCount};
  }
  const dates=new Map<string,Map<string,BoxOfficeRecord>>();

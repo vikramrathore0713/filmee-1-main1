@@ -1,0 +1,126 @@
+import {readFileSync} from 'node:fs';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
+import {ingestCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
+import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
+import {advanceBookingSummary} from '../services/boxOfficeService';
+
+const now='2026-10-14T13:00:00Z';
+const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
+const seed=upcomingMovies[0];
+const film=(fresh=false)=>({...structuredClone(seed),storage:'firestore',source:{...seed.source,advanceFetchedAt:fresh?now:'2026-10-14T09:00:00Z'},records:seed.records.map(row=>({...row,importedAt:fresh?now:'2026-10-14T09:00:00Z'}))});
+const catalog=(movies:any[])=>({language:'Tamil',movies,lastSuccessfulFetch:now});
+const memoryDb=(initial:any)=>{
+ const data=new Map<string,any>([['box_office_catalog/tamil-2026',initial]]);
+ const db={doc:(path:string)=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async(fn:any)=>{
+  const writes:any[]=[];const result=await fn({get:async(ref:any)=>ref.get(),set:(ref:any,value:any)=>writes.push([ref.path,structuredClone(value)])});
+  writes.forEach(([key,value])=>data.set(key,value));return result;
+ }};return {db,data};
+};
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+
+describe('missed-schedule backend recovery',()=>{
+ it('returns immediately, coalesces concurrent readers and retains background work after the response',async()=>{
+  let finish!:()=>void;const refresh=vi.fn(()=>new Promise<void>(resolve=>finish=resolve));const retain=vi.fn();
+  const recover=createRefreshRecovery(refresh,retain,{clock:()=>Date.parse(now)});
+  expect(recover('Tamil',film())).toBe(true);expect(recover('Tamil',catalog([film()]))).toBe(true);
+  expect(retain).toHaveBeenCalledOnce();await Promise.resolve();expect(refresh).toHaveBeenCalledOnce();
+  finish();await retain.mock.calls[0][0];
+  recover('Tamil',film());expect(retain).toHaveBeenCalledOnce();
+ });
+ it('leaves fresh reports, missing movies, archived trackers and snapshot fallbacks alone',()=>{
+  const retain=vi.fn(),recover=createRefreshRecovery(vi.fn(),retain,{clock:()=>Date.parse(now)});
+  expect(recover('Tamil',film(true))).toBe(false);expect(recover('Tamil',null)).toBe(false);
+  expect(recover('Tamil',{...film(),storage:'verified-snapshot'})).toBe(false);
+  const old=film();old.source.releaseDate='2026-01-01';expect(recover('Tamil',old)).toBe(false);
+  expect(retain).not.toHaveBeenCalled();
+ });
+ it('bounds failure retries and preserves the original prepared figures and observation timestamps',async()=>{
+  let time=Date.parse(now);const refresh=vi.fn().mockRejectedValue(new Error('Source unavailable')),retain=vi.fn(),onError=vi.fn();
+  const saved=film(),before=structuredClone(saved),recover=createRefreshRecovery(refresh,retain,{clock:()=>time,onError});
+  recover('Tamil',saved);await retain.mock.calls[0][0];expect(onError).toHaveBeenCalledOnce();expect(saved).toEqual(before);
+  time+=59_999;recover('Tamil',saved);expect(retain).toHaveBeenCalledOnce();
+  time+=2;recover('Tamil',saved);await retain.mock.calls[1][0];expect(refresh).toHaveBeenCalledTimes(2);
+ });
+ it('rechecks authoritative storage so stale edge responses do not reimport already refreshed bookings',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const initial=catalog([film(true)]),{db,data}=memoryDb(initial),fetcher=vi.fn();
+  expect(await ingestCatalog(db,'Tamil',true,fetcher,vi.fn(),{onlyIfOverdue:true})).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();expect(data.get('box_office_catalog/tamil-2026')).toEqual(initial);
+ });
+ it.each(['lease','cooldown'])('respects an existing %s during public recovery',async kind=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const initial={...catalog([film()]),...(kind==='lease'?{lease:{token:'scheduled',expiresAt:Date.now()+30_000}}:{nextAttemptAt:'2026-10-14T13:15:00Z'})};
+  const {db,data}=memoryDb(initial),fetcher=vi.fn();
+  expect(await ingestCatalog(db,'Tamil',true,fetcher,vi.fn(),{onlyIfOverdue:true})).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();expect(data.get('box_office_catalog/tamil-2026')).toEqual(initial);
+ });
+ it('retries a published partial detail after five minutes without treating missing articles as fresh-report failures',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const partial={...film(true),advanceDayReportsUnavailable:true};
+  const {db}=memoryDb({...catalog([partial]),lastScheduledImportAt:'2026-10-14T12:57:00Z'});
+  const fetcher=vi.fn(async()=>catalog([film(true)]));
+  expect(await ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true,detailMovieId:seed.source.id})).toBeNull();
+  vi.setSystemTime('2026-10-14T13:03:00Z');
+  await ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true,detailMovieId:seed.source.id});
+  expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it('does not trigger early retries for a tracker with no published detailed report',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const unpublished:any={...film(true),advanceReportUnavailable:true};delete unpublished.advanceReport;
+  const {db}=memoryDb({...catalog([unpublished]),lastScheduledImportAt:'2026-10-14T12:40:00Z'}),fetcher=vi.fn();
+  expect(await ingestCatalog(db,'Tamil',true,fetcher,vi.fn(),{onlyIfOverdue:true,detailMovieId:seed.source.id})).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+ it('shares the importer lease between separate server instances and publishes full reports once',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const {db,data}=memoryDb(catalog([film()]));let finish!:(value:any)=>void;
+  const fetcher=vi.fn(()=>new Promise(resolve=>finish=resolve));
+  const first=ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true});
+  await vi.waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());
+  expect(await ingestCatalog(db,'Tamil',true,fetcher,vi.fn(),{onlyIfOverdue:true})).toBeNull();
+  finish(catalog([film(true)]));await first;
+  expect(data.get(`box_office_advance_reports/${seed.source.id}`).advanceReport.dates).toHaveLength(seed.advanceReport.dates.length);
+  expect(data.get('box_office_catalog/tamil-2026').lease).toBeNull();
+ });
+});
+
+describe('independent detailed-report budgets and Nayyi Navelli observations',()=>{
+ it('fetches linked day tables with a live signal after the overview budget expires',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const overviewDeadline=new AbortController();
+  vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===25000?overviewDeadline.signal:new AbortController().signal);
+  const overall=overallReportUrl(seed.source.advanceBookingUrl);
+  const fetcher=vi.fn(async(url:string,options:any)=>{
+   if(url===overall){overviewDeadline.abort();return new Response(read('sacnilk-overall-advance-captured.html'));}
+   if(url.includes('_Day_')){
+    expect(options.signal.aborted).toBe(false);
+    const token=url.match(/_(First|Second|Third)_Day_/)![1].toLowerCase();
+    return new Response(read(`sacnilk-${token}-advance-captured.html`));
+   }
+   return new Response('',{status:503});
+  });
+  const result=await fetchUpcomingMovies('Tamil',[seed],fetcher,{discover:false,matchArtwork:false});
+  expect(result.movies[0].advanceDayReports).toHaveLength(3);expect(result.movies[0].advanceDayReportsUnavailable).toBe(false);
+ });
+ it('imports the supplied Nayyi tracker and all published detailed sections without substituting the older article total',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const url='https://www.sacnilk.com/livetracker/Nayyi_Navelli_2026_Advance-Booking-Live';
+  const movie=parseUpcomingMovie(read('sacnilk-nayyi-live-captured.html'),url,now);
+  const overall=overallReportUrl(url),report=parseAdvanceReport(read('sacnilk-nayyi-overall-captured.html'),overall,now,movie.source);
+  expect(movie.advanceHeadline.summary.gross.value).toBe(1.0331183);expect(movie.records).toHaveLength(4);
+  expect(advanceBookingSummary({...movie,advanceReport:report},'Hindi')).toMatchObject({amount:1.0331183,tickets:40452,shows:1937});
+  expect(advanceBookingSummary({...movie,advanceReport:report},'Tamil').amount).toBeUndefined();
+  expect(report.summary.gross.value).toBe(.396);expect(report.missingSections).toEqual([]);
+  const fetcher=async(request:string)=>new Response(request===url?read('sacnilk-nayyi-live-captured.html'):request===overall?read('sacnilk-nayyi-overall-captured.html'):request.includes('Nayyi_Navelli_2026_First_Day')?read('sacnilk-nayyi-first-captured.html'):'',{status:request.includes('Jailer')?503:200});
+  const result=await fetchUpcomingMovies('Hindi',[movie],fetcher,{discover:false,matchArtwork:false});
+  const nayyi=result.movies.find((item:any)=>item.source.id===movie.source.id)!;
+  expect(nayyi.advanceDayReports).toHaveLength(1);expect(nayyi.advanceReportUnavailable).toBe(false);expect(nayyi.advanceDayReportsUnavailable).toBe(false);
+  const {db,data}=memoryDb(catalog([]));await ingestCatalog(db,'Hindi',true,async()=>({language:'Hindi',movies:[nayyi],lastSuccessfulFetch:now}),async()=>null);
+  const detail=await readMovie(db,movie.source.id,'Hindi');
+  expect(detail.advanceReportStorage).toBe('firestore');expect(detail.advanceHeadline.summary.gross.value).toBe(1.0331183);
+  expect(detail.advanceReport.states.length).toBeGreaterThan(0);expect(detail.advanceReport.cities.length).toBeGreaterThan(0);expect(detail.advanceReport.formats.length).toBeGreaterThan(0);
+  expect(data.get(`box_office_advance_reports/${movie.source.id}`).advanceDayReports).toHaveLength(1);
+ });
+});

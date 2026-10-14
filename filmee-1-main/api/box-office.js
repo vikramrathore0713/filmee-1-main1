@@ -6,6 +6,8 @@ import { verifyGitHubToken } from '../server/box-office/github-auth.js';
 import {compactReport} from '../server/box-office/advance-report.js';
 import {createStoredReader} from '../server/box-office/stored-reader.js';
 import {activeAdvance,advanceFetchTime,bookingRefreshStatus,freshAdvanceBookings} from '../server/box-office/advance-observation.js';
+import {waitUntil} from '@vercel/functions';
+import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -15,6 +17,12 @@ const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
+const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
+ // Recovery prepares all booking tables; unrelated archive-detail rotation
+ // stays in the scheduled importer so this work fits the function lifetime.
+ await ingestCatalog(database(),language,true,undefined,async()=>null,{onlyIfOverdue:true,detailMovieId});
+ readStored.clear();
+},waitUntil);
 const ADVANCE_REFRESH_AGE=60*60_000;
 function overdueAdvance(movie){
  if(!activeAdvance(movie))return false;
@@ -44,10 +52,12 @@ export default async function handler(req,res) {
   catch(e) {console.error('Box office import failed:',e.message);return res.status(503).json({error:'Import unavailable; stored collections preserved.'});}
  }
  if(req.method!=='GET') {res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
- res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=3600');
+ res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=60');
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null)});}catch{return res.status(200).json({sourceId:null});}}
  try{
   const data=await readStored(JSON.stringify({language,...(query.movie ? {movie:String(query.movie)} : {})}),{fresh:!!query.verify});
+  const recovering=recoverRefresh(language,data);
+  if(recovering)res.setHeader('Cache-Control','no-store');
   const movies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   // Send only public source records; keep leases, failures and change history private.
   return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(m=>({source:m.source,records:m.records,...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});

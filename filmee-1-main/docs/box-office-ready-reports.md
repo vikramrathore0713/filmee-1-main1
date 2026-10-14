@@ -7,12 +7,17 @@ and linked day pages while the viewer waited. Production measurements were
 12.41 seconds for the catalogue and 15.22 seconds for detail; the client deadline
 was 12 seconds. A retry succeeded because the first request had warmed the cache.
 
-Public GET requests now only read reports already prepared by the authenticated
-backend importer. Catalogue, full report and detail documents are read in
+Public GET responses read prepared reports. Catalogue, full report and detail documents are read in
 parallel without write/upgrade transactions. A bounded server cache reduces
 duplicate reads; storage delays return the last verified prepared payload with
 its original timestamps and a delayed flag. The read deadline is 2.5 seconds.
-The public route does not fetch external trackers or day-report pages.
+Source fetching stays off the response path. When prepared bookings are overdue,
+the hosting runtime retains a backend recovery task after the response. The
+same authoritative import lease prevents duplicate work across server instances.
+Storage is rechecked before acquiring that lease, so stale CDN responses cannot
+reimport already fresh figures. Published partial details can retry after five
+minutes; missing/unpublished reports do not force these early retries. Existing
+failure cooldowns remain enforced. The scheduled importer remains active.
 
 Booking controls render from the validated compact report immediately. Complete
 tables survive newer catalogue observations; retained breakdowns keep their own
@@ -32,10 +37,24 @@ Imports invalidate the local prepared-read cache. Every authenticated background
 import records its publication time.
 
 The existing hourly GitHub schedule remains `17 * * * *`. GitHub scheduling can
-be delayed; an exact hourly delivery guarantee requires a dedicated hosting
-scheduler. This change does not upgrade a hosting plan or create a paid service.
-The hosting plan has been requested to determine whether Vercel hourly cron is
-available. Backend freshness is reported honestly rather than invented on reads.
+be delayed. Overdue public reads now provide an automatic recovery trigger while
+the visitor keeps seeing prepared data. This does not guarantee fresh data with
+zero traffic during a delayed timer run, upgrade a hosting plan or create a paid
+service. No fetch receipt time replaces a source observation timestamp. Overdue
+responses are not CDN-cached, and normal stale revalidation is bounded to one
+minute. Foreground pages recheck delayed reports after thirty seconds.
+
+Linked day articles get a separate fifteen-second fetch budget. They previously
+inherited the overview/discovery budget and could fail immediately after that
+shared deadline expired. The source's identity and completeness checks remain.
+
+All covered languages use the same headline selection: a verified single-language
+release can use whole-film ticket and show observations for that language. A
+multi-language release uses only published version counts. Nayyi Navelli's live
+Hindi tracker therefore supplies 40,452 tickets and 1,937 shows in the captured
+6 PM IST observation. Its current tracker does not publish cinemas, which is
+explicitly displayed as unavailable without a broken multi-line word. Older
+detailed article observations retain their independent timestamps.
 
 Regression checks cover immediate controls during a held response, automatic
 recovery after a failed read, complete controls across reloads, newer catalogue

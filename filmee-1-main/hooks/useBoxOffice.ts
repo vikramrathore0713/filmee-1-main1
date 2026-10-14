@@ -54,6 +54,14 @@ export function useBoxOffice(language: string, movie?: string) {
                 const verified = keepNewerBoxOfficeFigures(getCachedBoxOffice(language, movie), movies);
                 const saved=cacheBoxOffice(verified, language, movie);
                 setState({ key, movies: saved || verified, error: false, refreshing:false });
+                // An overdue prepared response starts backend recovery. Recheck
+                // soon without clearing the current figures or booking controls.
+                const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+                if(movies.some(item=>item.source.advanceBookingUrl && (item.source.releaseDate || '')>=recent && (item.stale || item.advanceReport && (item.advanceReportUnavailable || item.advanceDayReportsUnavailable)))){
+                    recoveryTimer=setTimeout(()=>{
+                        if(document.visibilityState!=='hidden')refresh();
+                    },30_000);
+                }
             }).catch(() => {
                 if (active && !request.signal.aborted) failed();
             }).finally(() => { if (controller === request) clearTimeout(timeout); });

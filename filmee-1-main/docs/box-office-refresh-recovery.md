@@ -1,0 +1,17 @@
+# Recovery from missed advance-booking imports
+
+Production main `41bd50c` had a successful scheduled import at 10:17 UTC on 14 October, then no later timer run by 12:44 UTC. Its public endpoint marked active bookings overdue after an hour but only returned stored data, leaving repeated browser polls on the same report. Retrying the earlier failed production job refreshed Jailer 2 and Nayyi Navelli around 12:50 UTC (6:20 PM IST); the public freshness and prepared-report checks passed. This recovered data without changing the production commit.
+
+Public reads still return prepared data promptly. The Vercel runtime now retains a background import when active Firestore-backed bookings are overdue. The importer checks authoritative data inside its existing lease transaction before fetching, preventing concurrent instances or stale edge responses from duplicating imports. It respects cooldowns and does not grant public callers a source URL or authenticated POST access. Published partial details may retry after five minutes; a missing article alone does not trigger this early retry. The regular scheduler remains enabled, and unrelated archive-detail rotation stays in the scheduled job. Zero-traffic freshness still depends on the scheduler.
+
+The normal CDN stale window is reduced from one hour to one minute. Recovering responses use `no-store`, and foreground readers recheck delayed data after thirty seconds while keeping the current figures and controls visible. Report identity checks, source revision ordering, newer downward corrections, document budgets and retained complete observations remain in place.
+
+Linked day articles previously reused the overview/discovery deadline. Once that budget expired, valid linked pages could fail immediately. They now have a separate fifteen-second budget, within the existing function lifetime.
+
+All six supported languages share one headline-selection function for catalogue and detail. A verified single-language film uses published whole-film ticket/show counts for that same language. A multi-language film requires published version observations; unsupported languages and missing observations remain unavailable. Nayyi Navelli's captured Hindi-only live page publishes ₹1.0331183 cr, 40,452 tickets and 1,937 shows at 6 PM IST. Its independently dated detailed article publishes ₹39.60 lakh at 4:48 PM IST, with states, cities, formats, time/fill bands and four dates; only the first date has a linked full article. The UI retains those different observation times. Live cinema coverage is unpublished, so the visible tile uses a dash with accessible unavailable text and an explanation.
+
+Validation covers 157 backend cases, 47 opening/cache/presentation cases, and mobile/desktop browser recovery and language/filter flows. TypeScript, production/PWA build and its budget contract, workflow YAML/shell syntax and diff checks pass. The prepared-report deployment check now covers Nayyi Navelli as well as Jailer, verifies delayed flags and every published linked date, and logs source clocks and public counts. The recovery preview does public read verification without adding an ingest identity or starting a scheduled POST.
+
+The actual 390px mobile screenshot uses controlled captured source observations and the existing missing-artwork fallback. Production artwork continues using the stored movie match.
+
+![Nayyi Hindi live counts at 390px](box-office-recovery-preview/nayyi-hindi-live-390.png)

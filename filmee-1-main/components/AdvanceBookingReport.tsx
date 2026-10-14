@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
-import { newerAdvanceHeadline } from '../services/boxOfficeService';
+import { advanceHeadlineForLanguage,newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
 
@@ -97,7 +97,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
         ? Number(formats.reduce((value, row) => value + (field === 'shows' ? row.shows! : observation(row[field], excluded)!), 0).toFixed(8)) : null;
     const all = activeLanguage === 'all';
     const headline = period === 'all' ? newerAdvanceHeadline(movie) : null;
-    const headlineRow = headline ? all ? headline.summary : headline.languageTotals.find(row => row.language === activeLanguage) : null;
+    const headlineRow = headline ? advanceHeadlineForLanguage(movie,headline,activeLanguage) : null;
     const gross = headline ? headlineRow ? observation(headlineRow.gross, excluded) : null : all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
     const tickets = headline ? headlineRow ? observation(headlineRow.tickets, excluded) : null : all ? observation(report.summary.tickets, excluded) : sum('tickets');
     const shows = headline ? headlineRow?.shows ?? null : all ? report.summary.shows : sum('shows');
@@ -107,7 +107,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
         <BoxOfficeHero movie={movie} language={title(activeLanguage)} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
             metrics={[
                 { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
-                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), note: 'Cinema coverage is reported across all languages.' },
+                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), displayValue: headline && headline.summary.cinemas==null ? '—' : undefined, note: headline && headline.summary.cinemas==null ? 'The current live tracker does not publish a cinema count.' : 'Cinema coverage is reported across all languages.' },
             ]}
             scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= 60 * 60_000 : delayed}/>
         {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}

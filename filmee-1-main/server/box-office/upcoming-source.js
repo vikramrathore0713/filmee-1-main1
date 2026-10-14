@@ -108,7 +108,10 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
     const dayStart=Math.floor(Date.now()/3600000)*7%Math.max(1,allLinked.length);
     const linked=allLinked.slice(dayStart).concat(allLinked.slice(0,dayStart)).slice(0,7);
     if(includeDayReports){
-     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,deadline),link,at,movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
+     // Tracker discovery and overview reads may use the whole first budget.
+     // Linked reports need their own bounded budget rather than an expired signal.
+     const dayDeadline=AbortSignal.timeout(15000);
+     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,dayDeadline),link,new Date().toISOString(),movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
      movie.advanceDayReports=days.filter(Boolean);
      movie.advanceDayReportsUnavailable=days.some(day=>!day);
     }
