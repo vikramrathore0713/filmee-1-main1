@@ -18,6 +18,17 @@ describe('Box Office opening and foreground recovery', () => {
     beforeEach(() => { vi.clearAllMocks(); mocks.visible = true; mocks.cached.mockReturnValue(null); mocks.fetch.mockImplementation(() => new Promise(() => {})); });
     afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+    it('rechecks delayed published reports after thirty seconds without clearing figures or waiting for the next five-minute poll',async()=>{
+        vi.useFakeTimers();const saved={...film('saved'),source:{...film('saved').source,releaseDate:new Date().toISOString().slice(0,10),advanceBookingUrl:'https://www.sacnilk.com/livetracker/Test_Advance-Booking-Live'},stale:true};
+        const next=deferred();mocks.fetch.mockResolvedValueOnce([saved]).mockReturnValueOnce(next.promise);
+        const {result,unmount}=renderHook(()=>useBoxOffice('Hindi'));
+        await act(async()=>{});expect(result.current.movies?.[0].source.id).toBe('saved');
+        await act(async()=>vi.advanceTimersByTime(30_000));expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(result.current.movies?.[0].source.id).toBe('saved');
+        await act(async()=>next.resolve([film('fresh')]));expect(result.current.movies?.[0].source.id).toBe('fresh');
+        unmount();await act(async()=>vi.advanceTimersByTime(30_000));expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    });
+
     it('paints cached figures immediately and updates them only after the refresh completes', async () => {
         const request = deferred(); mocks.fetch.mockReturnValue(request.promise); mocks.cached.mockReturnValue([film('saved')]);
         const { result } = renderHook(() => useBoxOffice('Hindi'));

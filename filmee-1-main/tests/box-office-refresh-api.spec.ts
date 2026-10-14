@@ -1,0 +1,37 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({read:vi.fn(),import:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
+vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn()}));
+vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
+vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
+vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));
+const now='2026-10-14T13:00:00Z';
+const movie=(time:string)=>({source:{id:'tracked',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Tracked_2026_Advance-Booking-Live',releaseDate:'2026-10-16',advanceFetchedAt:time,lastSuccessfulFetch:time,sourceUpdatedAt:time},records:[{metric:'advance_booking_gross',amount:1,importedAt:time}],advanceReport:{sourceUrl:'https://www.sacnilk.com/quicknews/Tracked_2026_Overall_Advance_Booking_Report',importedAt:time,dataAsOf:time,summary:{gross:{value:1}},dates:[{showDate:'2026-10-16'}]},storage:'firestore',stale:false,refreshStatus:'hourly'});
+const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};res.status.mockReturnValue(res);return res;};
+beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','test-configured');mocks.authorize.mockResolvedValue(false);});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
+describe('prepared response and background import lifetime',()=>{
+ it('sends complete saved data immediately while the runtime retains a pending leased recovery',async()=>{
+  const saved=movie('2026-10-14T09:00:00Z');mocks.read.mockResolvedValue(saved);
+  let finish!:(value:null)=>void;mocks.import.mockImplementation(()=>new Promise(resolve=>finish=resolve));
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'GET',query:{language:'Hindi',movie:'tracked',verify:'cold'}},res);
+  expect(res.status).toHaveBeenCalledWith(200);expect(res.json).toHaveBeenCalledOnce();
+  expect(res.json.mock.calls[0][0].movies[0].advanceReport).toEqual(saved.advanceReport);
+  expect(res.json.mock.calls[0][0].movies[0].source.sourceUpdatedAt).toBe('2026-10-14T09:00:00Z');
+  expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control','no-store');
+  expect(mocks.retain).toHaveBeenCalledOnce();expect(mocks.import.mock.calls[0][5]).toEqual({onlyIfOverdue:true,detailMovieId:'tracked'});
+  finish(null);await mocks.retain.mock.calls[0][0];
+ });
+ it('does not start background work for fresh data or a missing film',async()=>{
+  mocks.read.mockResolvedValueOnce(movie(now)).mockResolvedValueOnce(null);
+  const handler=(await import('../api/box-office.js')).default;
+  await handler({method:'GET',query:{language:'Hindi',movie:'tracked',verify:'fresh'}},response());
+  const missing=response();await handler({method:'GET',query:{language:'Hindi',movie:'missing',verify:'missing'}},missing);
+  expect(missing.json.mock.calls[0][0].movies).toEqual([]);expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
+ });
+ it('keeps explicit POST imports protected and cannot select a source URL through public query parameters',async()=>{
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{language:'Hindi',url:'https://example.com/private'},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(401);expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
+ });
+});
