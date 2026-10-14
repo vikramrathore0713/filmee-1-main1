@@ -1,11 +1,11 @@
 import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 const languages=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
-const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','import_overlap','import_cooldown','database_import','endpoint_unavailable']);
-export function workflowTiming(createdAt,startedAt=Date.now(),sourceStartedAt=startedAt){
+const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','source_queue_deadline','import_overlap','import_cooldown','database_import','endpoint_unavailable']);
+export function workflowTiming(createdAt,startedAt=Date.now(),sourceStartedAt=startedAt,scheduled=true){
  const created=Date.parse(createdAt);if(!Number.isFinite(created))return {};
  const due=new Date(created);due.setUTCMinutes(17,0,0);if(+due>created)due.setUTCHours(due.getUTCHours()-1);
- return {schedulerDelayLowerBoundMs:created-Number(due),runnerQueueMs:Math.max(0,startedAt-created),setupAndDeploymentWaitMs:Math.max(0,sourceStartedAt-startedAt)};
+ return {schedulerDelayLowerBoundMs:scheduled?created-Number(due):null,runnerQueueMs:Math.max(0,startedAt-created),setupAndDeploymentWaitMs:Math.max(0,sourceStartedAt-startedAt)};
 }
 export function validResult(value,mode){
  return value?.mode===mode && ['complete','partial'].includes(value.status) && Number.isInteger(value.movies) && value.movies>0 && Array.isArray(value.failures) && (value.status==='complete')===(value.failures.length===0) && (mode!=='validate' || value.importedAt===null);
@@ -42,7 +42,7 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
  const sourceStarted=Date.now(),jobStarted=Date.parse(process.env.JOB_STARTED_AT);
- console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT,Number.isFinite(jobStarted)?jobStarted:sourceStarted,sourceStarted)}));
+ console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT,Number.isFinite(jobStarted)?jobStarted:sourceStarted,sourceStarted,process.env.GITHUB_EVENT_NAME==='schedule')}));
  const identity=async()=>{
   const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);url.searchParams.set('audience','filmee-box-office');
   const response=await fetch(url,{headers:{Authorization:`bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`},signal:AbortSignal.timeout(15000)});
@@ -50,7 +50,7 @@ async function main(){
   console.log(`::add-mask::${data.value}`);return data.value;
  };
  const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity});
- if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Result | Failures |\n| --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
+ if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Required refresh | Historical details | Failures |\n| --- | --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.detailsStatus || 'unknown'} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
  const failed=results.filter(r=>r.status!=='complete');
  if(failed.length){for(const result of failed)console.error(`::error::${result.language}: ${result.status}; inspect the classified stage diagnostics above.`);process.exitCode=1;}
 }

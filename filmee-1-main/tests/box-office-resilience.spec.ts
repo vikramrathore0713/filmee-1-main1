@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {requestSource,diagnostic} from '../server/box-office/source-request.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
-import {combineTrackedCatalog,fetchTrackedCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
+import {combineTrackedCatalog,fetchTrackedCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies,requiredDayReport} from '../server/box-office/upcoming-source.js';
 import {fetchLanguageCatalog} from '../server/box-office/catalog-source.js';
 import {applyImport} from '../server/box-office/store.js';
 import {ingestCatalog} from '../server/box-office/catalog-store.js';
@@ -10,12 +10,31 @@ import {refreshLanguages,validResult,workflowTiming} from '../scripts/refresh-bo
 import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
 import {parseAdvanceReport,reportMetadata} from '../server/box-office/advance-report.js';
+import {createReportCache} from '../server/box-office/report-cache.js';
 const read=(file:string)=>readFileSync(new URL(`./fixtures/box-office/${file}`,import.meta.url),'utf8');
 const now='2026-10-14T13:00:00.000Z';
 const seed=upcomingMovies[0];
 const film=()=>parseUpcomingMovie(read('sacnilk-upcoming.html'),seed.source.advanceBookingUrl,now,seed.source);
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 describe('bounded source transport',()=>{
+ it('distinguishes a deadline reached in the queue from an HTTP request timeout',async()=>{
+  const queue=createSourceQueue(1),controller=new AbortController();let finish!:()=>void;
+  const first=queue(()=>new Promise<void>(resolve=>finish=resolve));await Promise.resolve();
+  const second=queue(vi.fn(),controller.signal),rejected=expect(second).rejects.toMatchObject({code:'source_queue_deadline',stage:'queue'});
+  controller.abort(new DOMException('expired','TimeoutError'));await rejected;finish();await first;
+ });
+ it('shares only complete reports for the same verified film and keeps their actual import clock',()=>{
+  let time=Date.parse(now);const cache=createReportCache({clock:()=>time,ttlMs:1000}),source=film().source;
+  const url='https://www.sacnilk.com/report',report={sourceUrl:url,importedAt:now,missingSections:[],summary:{gross:{value:42}}};
+  cache.put(url,source,report);const copy=cache.get(url,source);expect(copy.importedAt).toBe(now);copy.summary.gross.value=0;
+  expect(cache.get(url,source).summary.gross.value).toBe(42);expect(cache.get(url,{...source,releaseDate:'2026-01-01'})).toBeNull();
+  cache.put(url,source,{...report,missingSections:['cities']});expect(cache.get(url,source).summary.gross.value).toBe(42);
+  time+=1000;expect(cache.get(url,source)).toBeNull();
+ });
+ it('bounds the report cache without accepting an oversized source record',()=>{
+  const cache=createReportCache({clock:()=>Date.parse(now),maxBytes:100}),source=film().source,url='https://www.sacnilk.com/report';
+  cache.put(url,source,{sourceUrl:url,importedAt:now,missingSections:[],large:'x'.repeat(1000)});expect(cache.get(url,source)).toBeNull();
+ });
  it('paces source starts across completed requests rather than only limiting concurrent sockets',async()=>{
   vi.useFakeTimers();const started:number[]=[],queue=createSourceQueue(2,{spacingMs:400});
   const jobs=[0,1,2].map(()=>queue(async()=>{started.push(performance.now());}));
@@ -56,6 +75,23 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it('keeps current/future day failures required and distinguishes source-final historical details',()=>{
+  const url='https://www.sacnilk.com/day';
+  expect(requiredDayReport({dates:[{reportUrl:url,showDate:'2026-09-22',status:'Final (6:00 AM)'}]},url,'2026-10-14')).toBe(false);
+  expect(requiredDayReport({dates:[{reportUrl:url,showDate:'2026-10-14',status:'Final'}]},url,'2026-10-14')).toBe(true);
+  expect(requiredDayReport({dates:[{reportUrl:url,showDate:'2026-09-22',status:'Open'}]},url,'2026-10-14')).toBe(true);
+  expect(requiredDayReport({dates:[]},url,'2026-10-14')).toBe(true);
+ });
+ it('reports an unavailable historical breakdown separately while required financial data remains validated',()=>{
+  const saved={...film(),advanceDayReportsUnavailable:true,refreshDiagnostics:{days:{status:'failed',failures:[{code:'parser_changed',required:false}]}}};
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)})).toMatchObject({status:'complete',detailsStatus:'partial',failures:[],warnings:[expect.objectContaining({source:'historical_reports'})]});
+  saved.refreshDiagnostics.days.failures.push({code:'http_timeout',required:true});
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('partial');
+ });
+ it('does not announce complete success when storage retained a report after section loss',()=>{
+  const saved={...film(),advanceReport: {},advanceReportUnavailable:true,advanceDayReportsUnavailable:true,refreshDiagnostics:{report:{status:'validated'},days:{status:'validated'}}};
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)})).toMatchObject({status:'partial',failures:expect.arrayContaining([expect.objectContaining({source:'report'}),expect.objectContaining({source:'days'})])});
+ });
  it.each([['ranabaali-missing-atp.html','Ranabaali_2026_Fourth_Day_Advance_Booking_Report'],['digger-missing-atp.html','Digger_2026_Third_Day_Advance_Booking_Report']])('accepts an explicitly unavailable ATP in captured %s without rejecting other figures',(file,slug)=>{
   const html=read(file),meta=reportMetadata(html);const source={verifiedTitle:meta.name,releaseDate:meta.releaseDate,releaseYear:2026,advanceBookingUrl:'https://www.sacnilk.com/livetracker/'+slug.replace(/_(?:Fourth|Third)_Day_Advance_Booking_Report$/,'_Advance-Booking-Live')};
   const report=parseAdvanceReport(html,'https://www.sacnilk.com/quicknews/'+slug,now,source);
@@ -147,6 +183,9 @@ describe('independent source results and retained observations',()=>{
  });
 });
 describe('workflow contract and notification accuracy',()=>{
+ it('does not report a timer delay for push or manual-dispatch runs',()=>{
+  expect(workflowTiming(now,Date.parse(now),Date.parse(now),false).schedulerDelayLowerBoundMs).toBeNull();
+ });
  it('does not blame a scraper for a non-JSON serverless failure',async()=>{
   const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher:async()=>new Response('FUNCTION_INVOCATION_TIMEOUT',{status:504}),identity:async()=>'test',selected:['Hindi'],wait:async()=>{},log:()=>{}});
   expect(results[0]).toMatchObject({stage:'endpoint',code:'endpoint_unavailable',httpStatus:504});

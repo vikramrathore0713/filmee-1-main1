@@ -12,7 +12,17 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
   if(activeAdvance(movie,now) && !freshAdvanceBookings(movie,now))failures.push({movie:source.id,source:'tracker',elapsedMs:detail?.elapsedMs ?? null,...(detail?.tracker || {}),stage:detail?.tracker?.stage || 'validate',code:detail?.tracker?.code || 'missing_expected_data'});
   // Missing articles that have never been published are expected. A known
   // report or linked date failing validation must remain visible as partial.
-  for(const section of ['report','days'])if(detail?.[section]?.status==='failed')failures.push({movie:source.id,source:section,elapsedMs:detail.elapsedMs ?? null,...detail[section]});
+  for(const section of ['report','days'])if(detail?.[section]?.status==='failed'){
+   const outcome={movie:source.id,source:section,elapsedMs:detail.elapsedMs ?? null,...detail[section]};
+   if(section==='days' && outcome.failures?.length){
+    const historical=outcome.failures.filter(failure=>failure.required===false);
+    if(historical.length)warnings.push({movie:source.id,source:'historical_reports',code:'historical_report_unavailable',failures:historical});
+    const required=outcome.failures.filter(failure=>failure.required!==false);
+    if(required.length)failures.push({...outcome,failures:required});
+   }else failures.push(outcome);
+  }
+  if(movie.advanceReport && movie.advanceReportUnavailable && detail?.report?.status!=='failed' && detail?.report?.status!=='not_published')failures.push({movie:source.id,source:'report',stage:'validate',code:'missing_expected_data'});
+  if(movie.advanceDayReportsUnavailable && detail?.days?.status!=='failed')failures.push({movie:source.id,source:'days',stage:'validate',code:'missing_expected_data'});
  }
- return {mode,status:failures.length?'partial':'complete',attemptedAt:catalog.refreshSummary?.attemptedAt || new Date(now).toISOString(),importedAt:mode==='import'?catalog.lastSuccessfulFetch || null:null,movies:catalog.movies.length,failures:failures.slice(0,100),warnings:warnings.slice(0,10)};
+ return {mode,status:failures.length?'partial':'complete',detailsStatus:failures.some(failure=>['report','days','collection_detail'].includes(failure.source)) || warnings.some(warning=>warning.source==='historical_reports')?'partial':'complete',attemptedAt:catalog.refreshSummary?.attemptedAt || new Date(now).toISOString(),importedAt:mode==='import'?catalog.lastSuccessfulFetch || null:null,movies:catalog.movies.length,failures:failures.slice(0,100),warnings:warnings.slice(0,30)};
 }
