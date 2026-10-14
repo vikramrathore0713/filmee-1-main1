@@ -9,11 +9,11 @@ export function createSourceQueue(limit=8) {
    Promise.resolve().then(job.task).then(job.resolve,job.reject).finally(()=>{active--;drain();});
   }
  };
- return (task,signal)=>new Promise((resolve,reject)=>{
+ return (task,signal,priority=false)=>new Promise((resolve,reject)=>{
   if(signal?.aborted){reject(signal.reason);return;}
   const job={task,signal,resolve,reject,cancel:()=>{
    const index=waiting.indexOf(job);if(index>=0){waiting.splice(index,1);reject(signal.reason);}
   }};
-  signal?.addEventListener('abort',job.cancel,{once:true});waiting.push(job);drain();
+  signal?.addEventListener('abort',job.cancel,{once:true});if(priority)waiting.unshift(job);else waiting.push(job);drain();
  });
 }

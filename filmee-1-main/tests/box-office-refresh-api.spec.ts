@@ -19,7 +19,7 @@ describe('prepared response and background import lifetime',()=>{
   expect(res.json.mock.calls[0][0].movies[0].advanceReport).toEqual(saved.advanceReport);
   expect(res.json.mock.calls[0][0].movies[0].source.sourceUpdatedAt).toBe('2026-10-14T09:00:00Z');
   expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control','no-store');
-  expect(mocks.retain).toHaveBeenCalledOnce();expect(mocks.import.mock.calls[0][5]).toEqual({onlyIfOverdue:true,detailMovieId:undefined});
+  expect(mocks.retain).toHaveBeenCalledOnce();expect(mocks.import.mock.calls[0][5]).toEqual({onlyIfOverdue:true,detailMovieId:'tracked'});
   finish(null);await mocks.retain.mock.calls[0][0];
  });
  it('does not start background work for fresh data or a missing film',async()=>{

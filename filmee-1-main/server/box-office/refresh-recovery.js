@@ -8,7 +8,7 @@ export function createRefreshRecovery(refresh,retain,{clock=Date.now,onError=con
   const partial=data?.source && data.advanceReport && (data.advanceReportUnavailable || data.advanceDayReportsUnavailable) ? data.source.id : undefined;
   if(!movies.some(movie=>(movie.storage || data.storage)==='firestore' && activeAdvance(movie,clock()) && (!freshAdvanceBookings(movie,clock()) || partial===movie.source.id)))return false;
   if(running.has(language) || (retryAt.get(language) || 0)>clock())return true;
-  const pending=Promise.resolve().then(()=>refresh(language,{detailMovieId:partial})).catch(error=>{
+  const pending=Promise.resolve().then(()=>refresh(language,{detailMovieId:data?.source?.id})).catch(error=>{
    onError('Background booking recovery delayed:',error.code || 'unavailable');
   }).finally(()=>running.delete(language));
   running.set(language,pending);

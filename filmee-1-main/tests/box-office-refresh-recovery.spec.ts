@@ -1,8 +1,8 @@
 import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
-import {ingestCatalog,readMovie} from '../server/box-office/catalog-store.js';
-import {fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
+import {compactCatalog,ingestCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {fetchBookingRecoveryCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
@@ -125,6 +125,34 @@ describe('independent detailed-report budgets and Nayyi Navelli observations',()
   const controller=new AbortController(),unwanted=vi.fn(),second=queue(unwanted,controller.signal);const rejected=expect(second).rejects.toThrow('Expired');
   controller.abort(new Error('Expired'));await rejected;await Promise.resolve();finish();await first;
   expect(unwanted).not.toHaveBeenCalled();expect(await queue(async()=>42)).toBe(42);
+ });
+ it('starts linked report work before unrelated queued overview reads can exhaust its deadline',async()=>{
+  const queue=createSourceQueue(1),started:string[]=[];let finish!:()=>void;
+  const first=queue(()=>new Promise<void>(resolve=>finish=resolve));await Promise.resolve();
+  const other=queue(async()=>{started.push('unrelated');});
+  const day=queue(async()=>{started.push('linked-day');},undefined,true);
+  finish();await Promise.all([first,other,day]);expect(started).toEqual(['linked-day','unrelated']);
+ });
+ it('recovers a selected trusted tracker without archive listing, discovery, artwork or other movies and preserves the rest of the catalogue',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const url='https://www.sacnilk.com/livetracker/Nayyi_Navelli_2026_Advance-Booking-Live';
+  const selected=parseUpcomingMovie(read('sacnilk-nayyi-live-captured.html'),url,'2026-10-14T09:00:00Z');
+  const other=film(),overall=overallReportUrl(url),requests:string[]=[];
+  const fetcher=async(request:string)=>{
+   requests.push(request);
+   if(request===url)return new Response(read('sacnilk-nayyi-live-captured.html'));
+   if(request===overall)return new Response(read('sacnilk-nayyi-overall-captured.html'));
+   if(request.includes('Nayyi_Navelli_2026_First_Day'))return new Response(read('sacnilk-nayyi-first-captured.html'));
+   throw new Error('Unrelated request must not block recovery');
+  };
+  const {db,data}=memoryDb(catalog([other]));data.set('box_office_catalog/hindi-2026',{language:'Hindi',movies:[other,selected],lastSuccessfulFetch:'2026-10-14T09:00:00Z'});
+  await ingestCatalog(db,'Hindi',true,(language:string,known:any[])=>fetchBookingRecoveryCatalog(language,known,selected.source.id,fetcher),async()=>null,{onlyIfOverdue:true,detailMovieId:selected.source.id});
+  expect(requests).toHaveLength(3);expect(requests.every(request=>request.includes('Nayyi_Navelli'))).toBe(true);
+  const stored=data.get('box_office_catalog/hindi-2026');
+  expect(stored.movies.find((movie:any)=>movie.source.id===other.source.id)).toEqual(compactCatalog(catalog([other])).movies[0]);
+  expect(stored.movies.find((movie:any)=>movie.source.id===selected.source.id).source.advanceFetchedAt).toBe('2026-10-14T13:00:00.000Z');
+  expect(data.get(`box_office_advance_reports/${selected.source.id}`).advanceDayReports).toHaveLength(1);
+  expect((await fetchBookingRecoveryCatalog('Hindi',[selected],'unregistered',fetcher)).movies).toEqual([]);
  });
  it('fetches linked day tables with a live signal after the overview budget expires',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);

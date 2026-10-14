@@ -6,6 +6,7 @@ import {fetchPage} from './sacnilk.js';
 import {matchMovie} from './match.js';
 import {overallReportUrl,discoverReports,parseAdvanceReport,reportRecords,newestReport,reportMetadata} from './advance-report.js';
 import {createSourceQueue} from './source-queue.js';
+import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
 export const upcomingMovies=seed.movies;
@@ -57,11 +58,11 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true}={}) {
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true}={}) {
  const queue=createSourceQueue();
- const page=(url,signal)=>queue(()=>fetchPage(url,fetcher,signal),signal);
+ const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,signal),signal,priority);
  const today=new Date().toISOString().slice(0,10);const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
- const registered=[...known,...upcomingMovies].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
+ const registered=[...known,...(includeSeed?upcomingMovies:[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
  const prioritised=[...registered].sort((a,b)=>Number(a.source.releaseDate<today)-Number(b.source.releaseDate<today)
   || (a.source.releaseDate>=today ? a.source.releaseDate.localeCompare(b.source.releaseDate) : b.source.releaseDate.localeCompare(a.source.releaseDate)));
  const registeredUrls=[...new Set(prioritised.map(movie=>advanceUrl(movie.source.advanceBookingUrl)).filter(Boolean))];
@@ -118,7 +119,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
      // Tracker discovery and overview reads may use the whole first budget.
      // Linked reports need their own bounded budget rather than an expired signal.
      const dayDeadline=AbortSignal.timeout(15000);
-     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await page(link,dayDeadline),link,new Date().toISOString(),movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
+     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await page(link,dayDeadline,true),link,new Date().toISOString(),movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
      movie.advanceDayReports=days.filter(Boolean);
      movie.advanceDayReportsUnavailable=days.some(day=>!day);
     }
@@ -130,6 +131,16 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
   }catch{return previous ? {...previous,advanceUnavailable:true} : null;}
  }));
  return {movies:movies.filter(Boolean),discoveryFailed};
+}
+
+// A prepared-read recovery should not depend on archive pagination, discovery,
+// artwork or unrelated films. The importer merges these observations into the
+// existing catalogue under the same lease and preserves every untouched movie.
+export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch) {
+ const targets=known.filter(movie=>activeAdvance(movie) && (detailMovieId ? movie.source.id===detailMovieId
+  : !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
+ const advance=await fetchUpcomingMovies(language,targets,fetcher,{discover:false,matchArtwork:false,includeSeed:false});
+ return {language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies};
 }
 
 export function combineTrackedCatalog(catalog,advance,known=[]) {

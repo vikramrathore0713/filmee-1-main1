@@ -8,6 +8,7 @@ import {createStoredReader} from '../server/box-office/stored-reader.js';
 import {activeAdvance,advanceFetchTime,bookingRefreshStatus,freshAdvanceBookings} from '../server/box-office/advance-observation.js';
 import {waitUntil} from '@vercel/functions';
 import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
+import {fetchBookingRecoveryCatalog} from '../server/box-office/upcoming-source.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -18,9 +19,9 @@ const readStored=createStoredReader(async key=>{
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
 const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
- // Recovery prepares all booking tables; unrelated archive-detail rotation
- // stays in the scheduled importer so this work fits the function lifetime.
- await ingestCatalog(database(),language,true,undefined,async()=>null,{onlyIfOverdue:true,detailMovieId});
+ // Recovery fetches the trusted active tracker and its linked tables without
+ // depending on unrelated collection pagination, discovery or archive details.
+ await ingestCatalog(database(),language,true,(language,known)=>fetchBookingRecoveryCatalog(language,known,detailMovieId),async()=>null,{onlyIfOverdue:true,detailMovieId});
  readStored.clear();
 },waitUntil);
 const ADVANCE_REFRESH_AGE=60*60_000;
