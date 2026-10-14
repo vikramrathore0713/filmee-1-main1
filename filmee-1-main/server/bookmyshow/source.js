@@ -47,7 +47,11 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
     if (!bookMyShowMovieUrl(sourceUrl)) throw new Error('Invalid BookMyShow movie URL');
     const $ = load(html);
     const title = clean($('h1').first().text());
-    if (!title || !possibleListing({ title }, movie)) throw new LookupError('source_title_mismatch');
+    const verified=sourceUrl.split('/').pop()===verifiedEventId && /^ET\d{8}$/.test(verifiedEventId || '');
+    // A verified TBA event can carry an editorial subtitle on BMS. Its base
+    // title still has to match, followed by independent director/cast checks.
+    const subtitle=allowUndated && verified && !movie.release_date && title.includes(':') && possibleListing({title:title.split(':')[0]},movie);
+    if (!title || !possibleListing({ title }, movie) && !subtitle) throw new LookupError('source_title_mismatch');
     $('script, style, svg, header, nav, footer').remove();
     $('br').replaceWith(' ');
     $('div, p, section, h1, h2, h3, h4, a, span').append(' ');
@@ -56,8 +60,9 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
     const date = header.match(/Releasing on\s+(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})/i);
     const month = date && MONTHS.indexOf(date[2].slice(0, 3).toLowerCase());
     const releaseDate = date && month >= 0 ? `${date[3]}-${String(month + 1).padStart(2, '0')}-${date[1].padStart(2, '0')}` : null;
-    // Only a server-verified tracker event may accept TBA on both sources.
-    const undated=allowUndated && !movie.release_date && !date && sourceUrl.split('/').pop()===verifiedEventId;
+    // Filmee may still have TBA while BMS publishes a future date. Retain
+    // Filmee's TBA metadata; the independent BMS date must not be released.
+    const undated=allowUndated && !movie.release_date && verified && (!date || upcomingInterestWindow(releaseDate,now));
     if (!undated && !upcomingInterestWindow(releaseDate, now)) throw new LookupError('source_release_not_eligible');
     const indiaDates = (movie.release_dates?.results || []).filter(item => item.iso_3166_1 === 'IN').flatMap(item => item.release_dates || []).map(item => item.release_date?.slice(0, 10));
     if (!undated && ![movie.release_date, ...indiaDates].includes(releaseDate)) throw new LookupError('source_release_mismatch');

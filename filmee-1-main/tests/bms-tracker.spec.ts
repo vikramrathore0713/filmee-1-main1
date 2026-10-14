@@ -19,14 +19,14 @@ describe('source figures and real dated history',()=>{
  it('keeps absent history distinct from a recorded zero and ignores noncomparable days',()=>{expect(historicalGain(100,'2026-10-14',[{period:'2026-10-12',count:100}],1)).toBeNull();expect(historicalGain(100,'2026-10-14',[{period:'2026-10-13',count:100}],1)).toBe(0);});
  it('rejects wrong event histories, invalid clocks and invalid totals',()=>{expect(()=>parseTrackerHistory(fixture('ET00452121'),'ET00439706')).toThrow('identity');for(const html of [fixture('list').replace(source.updatedAt,'2025-10-14T03:42:01Z'),fixture('list').replace('3,83,000','invalid')])expect(()=>parseTrackerSource(html,now)).toThrow();});
  it('preserves snapshots across repeated/concurrent runs and appends source corrections',async()=>{const {db,saved}=store();const h=[{period:'2026-10-13',count:381000}];await Promise.all([saveDailySnapshots(db,'1003596','ET00439706',h,source.updatedAt,clock),saveDailySnapshots(db,'1003596','ET00439706',h,source.updatedAt,clock)]);await saveDailySnapshots(db,'1003596','ET00439706',[{...h[0],count:382000}],source.updatedAt,clock);const record=[...saved.values()][0];expect(saved.size).toBe(1);expect(record.observations.map((o:any)=>o.count)).toEqual([381000,382000]);expect(record.timezone).toBe('Asia/Kolkata');});
- it('publishes Filmee BMS totals and own history rather than lagging reference figures',async()=>{
+ it('publishes Filmee totals with the requested independently verified reference gains',async()=>{
   const {db,saved}=store();const listing={eventId:'ET00439706',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/avengers-doomsday/ET00439706',publishedCount:'384K+',checkedAt:now.toISOString()};
   saved.set('bookmyshow_interest_cache/movie-1003596',{movie:{id:'1003596',title:'Avengers: Doomsday',posterPath:'/poster.jpg',releaseDate:'2026-12-16',updatedAt:now.toISOString()},listings:[listing]});
   for(const [days,count] of [[1,380000],[7,365000]])await saveBmsObservation(db,'1003596',{...listing,checkedAt:new Date(+now-days*86400000).toISOString()},count,clock);
-  const fetcher=vi.fn(async()=>new Response(fixture('list'),{headers:{'content-type':'text/html'}}));
-  const result=await publishTracker(db,{fetcher,clock});expect(result.movies).toBe(1);expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:4000,weeklyGain:19000,releaseDate:'2026-12-16'});expect(fetcher).toHaveBeenCalledTimes(1);
+  const fetcher=vi.fn(async(input:any)=>new Response(fixture(String(input).includes('?film=')?'ET00439706':'list'),{headers:{'content-type':'text/html'}}));
+  const result=await publishTracker(db,{fetcher,clock});expect(result.movies).toBe(1);expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:2000,weeklyGain:16000,releaseDate:'2026-12-16'});expect(fetcher).toHaveBeenCalledTimes(2);
   saved.get('bookmyshow_interest_cache/movie-1003596').listings[0]={...listing,publishedCount:'386K+',checkedAt:new Date(+now+300000).toISOString()};
-  const read=await readTracker(db,new Date(+now+300000));expect(read.movies[0]).toMatchObject({totalInterested:386000,dailyGain:6000,weeklyGain:21000});
+  const read=await readTracker(db,new Date(+now+300000));expect(read.movies[0]).toMatchObject({totalInterested:386000,dailyGain:2000,weeklyGain:16000});
   await publishTracker(db,{fetcher:async()=>new Response('',{status:503}),clock});expect(saved.get('bookmyshow_tracker/current').movies[0].totalInterested).toBe(386000);
  });
  it('preserves real snapshots idempotently and never treats imported reference history as timed observations',async()=>{

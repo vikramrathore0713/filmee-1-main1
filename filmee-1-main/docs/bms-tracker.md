@@ -39,13 +39,18 @@ The period uses fixed UTC-5 (Etc/GMT+5), with 10 AM / 10 PM scheduled readings.
 Firestore transactions preserve all observations and deduplicate repeated
 movie/event/count/observation-time records. True zero changes remain zero.
 
-Daily and weekly gains compare the current reading with the closest real BMS
-observation around 24 hours / seven days earlier (maximum three-hour tolerance
-for scheduler/provider delays). Comparisons span adjacent dates at midnight.
-Missing or noncomparable history is null, displayed as —. No source-table date
-is converted into an invented capture time and no history is overwritten.
-Daily gains become available after comparable observations accumulate; weekly
-gains need seven days. This can differ from the reference's older daily figures.
+As requested, displayed Today / 7-day gains come from Films Discourse's reported
+gains, verified against its real dated historical counts. They are independent
+of Filmee's newer BMS totals and are never recalculated by mixing those clocks.
+Missing/inconsistent reference history remains —; recent verified reference
+gains can survive a temporary source outage for up to two days. The imported
+reference history remains in its original Asia/Kolkata daily documents.
+
+Filmee continues recording its own timed BMS history for future use. Its daily
+and weekly calculations compare actual observations around 24 hours / seven
+days earlier, with a three-hour tolerance for scheduler/provider delays. These
+are not substituted into the current reference-based gain rankings. Precise
+24-hour/seven-day own-history coverage still needs to accumulate.
 
 ## Shared refresh and reliability
 
@@ -58,8 +63,10 @@ it no longer has a competing scheduled job. GitHub may start schedules late.
 
 Each event refresh is a bounded private invocation of the existing extractor,
 TMDB identity/credits checks and persistent movie cache. Only server-verified
-TBA events can bypass a missing release date; title, director and cast checks
-still apply. There is no new extraction provider or paid API.
+TBA events can accept a missing Filmee date or an explicit BMS subtitle; the
+base title, director and cast must still match. A published BMS date must be a
+future release. Filmee's release metadata remains TBA when its own date is
+unknown rather than inventing or copying a release date. There is no new extraction provider or paid API.
 
 GitHub OIDC authorization requires the exact repository, workflow, branch and
 short-lived audience. The combined main workflow can request the tracker
