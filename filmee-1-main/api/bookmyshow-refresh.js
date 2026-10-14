@@ -1,6 +1,7 @@
 import {createInterestService} from '../server/bookmyshow/service.js';
 import {createRefreshService} from '../server/bookmyshow/refresh.js';
-import {verifyGitHubToken} from '../server/bookmyshow/github-auth.js';
+import {verifyGitHubToken,validClaims,validTrackerClaims} from '../server/bookmyshow/github-auth.js';
+import {publishTracker} from '../server/bookmyshow/tracker.js';
 import {stageError} from '../server/bookmyshow/errors.js';
 import {database} from '../server/box-office/store.js';
 import {CATALOGUE_URLS} from '../server/bookmyshow/source.js';
@@ -11,8 +12,14 @@ export default async function handler(req,res){
     res.setHeader('Cache-Control','no-store');
     if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'Method not allowed'});}
     const token=(req.headers?.authorization || '').replace(/^Bearer /,'');
-    if(!await verifyGitHubToken(token))return res.status(401).json({error:'Unauthorized'});
     const query=req.query || Object.fromEntries(new URL(req.url,'https://filmee.local').searchParams);
+    if(!await verifyGitHubToken(token,fetch,query.tracker==='1'?validTrackerClaims:validClaims))return res.status(401).json({error:'Unauthorized'});
+    if(query.tracker==='1'){
+        try{return res.status(200).json(await publishTracker(database()));}
+        catch(error){const reason=stageError(error,'tracker').reason;console.warn('BMS tracker refresh',{reason});
+            try{const ref=database().doc('bookmyshow_tracker/current');if((await ref.get()).exists)await ref.set({lastFailure:true},{merge:true});}catch{/* Keep the prior successful publication. */}
+            return res.status(503).json({status:'unavailable',reason});}
+    }
     const source=query.source===undefined?null:String(query.source);
     const movie=query.movie===undefined?null:String(query.movie);
     if(source!==null && (movie!==null || !/^\d{1,2}$/.test(source) || Number(source)>=CATALOGUE_URLS.length))return res.status(400).json({error:'Invalid source'});
