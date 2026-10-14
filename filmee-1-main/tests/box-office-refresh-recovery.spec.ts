@@ -183,8 +183,9 @@ describe('independent detailed-report budgets and Nayyi Navelli observations',()
   vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===25000?overviewDeadline.signal:new AbortController().signal);
   const overall=overallReportUrl(seed.source.advanceBookingUrl);
   const fetcher=vi.fn(async(url:string,options:any)=>{
-   if(url===overall){overviewDeadline.abort();return new Response(read('sacnilk-overall-advance-captured.html'));}
+   if(url===overall)return new Response(read('sacnilk-overall-advance-captured.html'));
    if(url.includes('_Day_')){
+    overviewDeadline.abort();
     expect(options.signal.aborted).toBe(false);
     const token=url.match(/_(First|Second|Third)_Day_/)![1].toLowerCase();
     return new Response(read(`sacnilk-${token}-advance-captured.html`));

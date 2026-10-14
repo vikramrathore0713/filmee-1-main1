@@ -1,0 +1,133 @@
+import {readFileSync} from 'node:fs';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {requestSource,diagnostic} from '../server/box-office/source-request.js';
+import {refreshResult} from '../server/box-office/refresh-result.js';
+import {combineTrackedCatalog,fetchTrackedCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
+import {fetchLanguageCatalog} from '../server/box-office/catalog-source.js';
+import {applyImport} from '../server/box-office/store.js';
+import {ingestCatalog} from '../server/box-office/catalog-store.js';
+import {refreshLanguages,validResult,workflowTiming} from '../scripts/refresh-box-office.mjs';
+import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
+const read=(file:string)=>readFileSync(new URL(`./fixtures/box-office/${file}`,import.meta.url),'utf8');
+const now='2026-10-14T13:00:00.000Z';
+const seed=upcomingMovies[0];
+const film=()=>parseUpcomingMovie(read('sacnilk-upcoming.html'),seed.source.advanceBookingUrl,now,seed.source);
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+describe('bounded source transport',()=>{
+ it('retries a transient HTTP failure with bounded jitter, then returns a validated body',async()=>{
+  const fetcher=vi.fn().mockResolvedValueOnce(new Response('busy',{status:503})).mockResolvedValueOnce(new Response('valid'));
+  const sleep=vi.fn().mockResolvedValue(undefined);
+  expect(await requestSource('https://www.sacnilk.com/test',{fetcher,sleep,random:()=>0.5})).toBe('valid');
+  expect(fetcher).toHaveBeenCalledTimes(2);expect(sleep).toHaveBeenCalledWith(500);
+ });
+ it.each([403,404,429])('does not hammer HTTP %s or ignore a long Retry-After',async status=>{
+  const fetcher=vi.fn(async()=>new Response('unavailable',{status,headers:{'Retry-After':'60'}}));
+  await expect(requestSource('https://www.sacnilk.com/test',{fetcher})).rejects.toMatchObject({httpStatus:status});expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it('bounds a stalled response body and can recover on the second read',async()=>{
+  vi.useFakeTimers();
+  const fetcher=vi.fn().mockResolvedValueOnce({ok:true,text:()=>new Promise(()=>{})}).mockResolvedValueOnce(new Response('recovered'));
+  const result=requestSource('https://www.sacnilk.com/test',{fetcher,timeoutMs:10,deadline:new AbortController().signal,sleep:async()=>{}});
+  const assertion=expect(result).resolves.toBe('recovered');await vi.advanceTimersByTimeAsync(11);await assertion;expect(fetcher).toHaveBeenCalledTimes(2);
+ });
+ it.each(['','  '])('rejects an empty successful response without retrying it',async body=>{
+  const fetcher=vi.fn(async()=>new Response(body));await expect(requestSource('https://www.sacnilk.com/test',{fetcher})).rejects.toMatchObject({code:'missing_expected_data'});expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it('never returns credentials or raw errors in classified diagnostics',()=>{
+  expect(JSON.stringify(diagnostic(new Error('secret-token database password'),'database'))).not.toContain('secret-token');
+  expect(diagnostic(new DOMException('expired','TimeoutError'),'fetch')).toMatchObject({code:'http_timeout'});
+  expect(diagnostic(new Error('Import locked or backing off'),'database')).toMatchObject({code:'import_overlap'});
+ });
+});
+describe('independent source results and retained observations',()=>{
+ it('accepts unchanged valid values while retaining the older source publication clock',()=>{
+  const saved=film();saved.source.advanceUpdatedAt='2026-10-14T10:00:00Z';
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('complete');
+  expect(saved.source.advanceUpdatedAt).toBe('2026-10-14T10:00:00Z');
+ });
+ it('does not duplicate retained booking records when retrying a released-film catalogue',()=>{
+  const booking=film();const listed={...booking,source:{...booking.source,advanceOnly:false},records:[{id:'collection',amount:42,metric:'india_net'},...booking.records]};
+  const combined=combineTrackedCatalog({movies:[listed]},{movies:[booking],discoveryFailed:false},[listed]);
+  expect(new Set(combined.movies[0].records.map((r:any)=>r.id)).size).toBe(combined.movies[0].records.length);
+  expect(()=>applyImport(listed,combined.movies[0],now)).not.toThrow();
+ });
+ it('keeps validated bookings when collection pagination fails, with a partial result',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);const saved=film();
+  const fetcher=async(url:string)=>{
+   if(url.includes('Box_Office_Collection'))return new Response('{}',{status:403});
+   if(url===seed.source.advanceBookingUrl)return new Response(read('sacnilk-upcoming.html'));
+   return new Response('',{status:404});
+  };
+  const result=await fetchTrackedCatalog('Tamil',[saved],fetcher);
+  const updated=result.movies.find((movie:any)=>movie.source.id===saved.source.id);
+  expect(updated.advanceUnavailable).toBe(false);expect(updated.records).toEqual(saved.records);
+  expect(result.lastSuccessfulFetch).toBeUndefined();
+  expect(refreshResult(result,{mode:'validate'})).toMatchObject({status:'partial',failures:expect.arrayContaining([expect.objectContaining({source:'collections',httpStatus:403})])});
+ });
+ it('preserves every old value and timestamp when both booking representations fail',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);const saved=film();
+  const result=await fetchUpcomingMovies('Tamil',[saved],async()=>new Response('restricted',{status:403}),{discover:false,matchArtwork:false,includeSeed:false});
+  expect(result.movies[0]).toMatchObject({source:saved.source,records:saved.records,advanceUnavailable:true});
+  expect(result.movies[0].refreshDiagnostics.tracker).toMatchObject({status:'failed',code:'source_access_restricted'});
+  expect(refreshResult({movies:result.movies})).toMatchObject({status:'partial'});
+ });
+ it('does not repeat successful tracker requests during a bounded retry',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);const saved={...film(),refreshDiagnostics:{attemptedAt:now,tracker:{status:'validated'},report:{status:'not_published'}}};
+  const fetcher=vi.fn();const result=await fetchUpcomingMovies('Tamil',[saved],fetcher,{retryOnly:true,includeSeed:false,discover:false,matchArtwork:false});
+  expect(fetcher).not.toHaveBeenCalled();expect(result.movies[0]).toBe(saved);
+ });
+ it('does not require a separate article that has never been published',()=>{
+  const saved={...film(),refreshDiagnostics:{report:{status:'not_published'},days:{status:'not_published'}}};
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('complete');
+  saved.refreshDiagnostics.report={status:'failed'};
+  expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('partial');
+ });
+ it('rejects an unexpectedly empty catalogue rather than accepting a blank import',async()=>{
+  await expect(fetchLanguageCatalog('Hindi',async()=>new Response(JSON.stringify({success:true,html:'',count:0,total_count:0,has_more:false,current_offset:0})))).rejects.toThrow('Empty source');
+ });
+ it.each([null,NaN,-1])('rejects invalid collection amount %s before merging it over a valid value',amount=>{
+  const previous={records:[{id:'same',amount:42}]};expect(()=>applyImport(previous,{records:[{id:'same',amount}]},now)).toThrow('Invalid');expect(previous.records[0].amount).toBe(42);
+ });
+ it('rejects conflicting duplicates while allowing real zero and newer downward corrections',()=>{
+  expect(()=>applyImport(null,{records:[{id:'same',amount:1},{id:'same',amount:2}]},now)).toThrow('duplicate');
+  expect(applyImport({records:[{id:'same',amount:42}]},{records:[{id:'same',amount:0}]},now).records[0].amount).toBe(0);
+ });
+ it('recovers an expired lease left by an interrupted worker without deleting old records',async()=>{
+  let data:any={movies:[film()],lease:{token:'dead-worker',expiresAt:0},lastSuccessfulFetch:now};
+  const ref={get:async()=>({data:()=>structuredClone(data)})};
+  const db={doc:()=>ref,runTransaction:async(fn:any)=>fn({get:ref.get,set:(_ref:any,next:any)=>{data=structuredClone(next);}})};
+  await ingestCatalog(db,'Tamil',true,async()=>({movies:[film()],lastSuccessfulFetch:now}),async()=>null);
+  expect(data.lease).toBeNull();expect(data.movies[0].records).toEqual(film().records);
+ });
+});
+describe('workflow contract and notification accuracy',()=>{
+ it('honors a source Retry-After across workflow attempts',async()=>{
+  const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'partial',movies:1,importedAt:null,failures:[{code:'source_rate_limited',retryAfterMs:15000}]}))).mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'complete',movies:1,importedAt:null,failures:[]})));
+  const wait=vi.fn().mockResolvedValue(undefined);
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{},random:()=>0});
+  expect(wait).toHaveBeenCalledWith(15000);expect(results[0].status).toBe('complete');
+ });
+ it('rejects legacy, empty and internally inconsistent success payloads',()=>{
+  for(const value of [{},{advanceBookings:{delayed:0}},{mode:'validate',status:'complete',movies:2,failures:[{}],importedAt:null}])expect(validResult(value,'validate')).toBe(false);
+ });
+ it('continues independent languages and fails a persistent partial result',async()=>{
+  const active=new Set(),counts=new Map();let peak=0;
+  const fetcher=async(url:URL)=>{
+   const language=url.searchParams.get('language');active.add(language);peak=Math.max(peak,active.size);await Promise.resolve();active.delete(language);
+   const count=(counts.get(language)||0)+1;counts.set(language,count);
+   return new Response(JSON.stringify({mode:'validate',status:language==='Hindi'?'partial':'complete',movies:1,importedAt:null,failures:language==='Hindi'?[{code:'http_timeout'}]:[]}));
+  };
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>'test',wait:async()=>{},log:()=>{}});
+  expect(peak).toBeLessThanOrEqual(2);expect(results).toHaveLength(6);expect(counts.get('Hindi')).toBe(3);expect(counts.get('Tamil')).toBe(1);expect(results.find(r=>r.language==='Hindi').status).toBe('partial');
+ });
+ it('never treats an empty public catalogue as a vacuously fresh success',async()=>{
+  expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',{fetcher:async()=>new Response('{"movies":[]}'),log:()=>{}})).toHaveLength(6);
+ });
+ it('reports UTC scheduling delay separately from runner queue time across DST dates',()=>{
+  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'))).toEqual({schedulerDelayLowerBoundMs:480000,runnerQueueMs:120000});
+ });
+ it('keeps the hourly cron, validation-only previews, matching deployment gate and visible failures',()=>{
+  const yaml=readFileSync(new URL('../../.github/workflows/box-office-refresh.yml',import.meta.url),'utf8');
+  expect(yaml).toContain("cron: '17 * * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
+ });
+});

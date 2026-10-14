@@ -10,6 +10,11 @@ export function database() {
   return getFirestore();
 }
 export function applyImport(previous, incoming, now) {
+  const ids=new Set();
+  for(const row of incoming.records){
+    if(typeof row.id!=='string' || ids.has(row.id) || !Number.isFinite(row.amount) || row.amount<0)throw new Error('Invalid or duplicate collection record');
+    ids.add(row.id);
+  }
   const before=new Map((previous?.records || []).map(r=>[r.id,r]));
   const changes=[];
   for(const r of incoming.records) {

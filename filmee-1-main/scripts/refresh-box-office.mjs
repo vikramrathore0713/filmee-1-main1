@@ -1,0 +1,54 @@
+import {appendFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const languages=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
+const transient=new Set(['http_timeout','source_unavailable','source_rate_limited','import_overlap','import_cooldown','database_import']);
+export function workflowTiming(createdAt,startedAt=Date.now()){
+ const created=Date.parse(createdAt);if(!Number.isFinite(created))return {};
+ const due=new Date(created);due.setUTCMinutes(17,0,0);if(+due>created)due.setUTCHours(due.getUTCHours()-1);
+ return {schedulerDelayLowerBoundMs:created-Number(due),runnerQueueMs:Math.max(0,startedAt-created)};
+}
+export function validResult(value,mode){
+ return value?.mode===mode && ['complete','partial'].includes(value.status) && Number.isInteger(value.movies) && value.movies>0 && Array.isArray(value.failures) && (value.status==='complete')===(value.failures.length===0) && (mode!=='validate' || value.importedAt===null);
+}
+export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,identity,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log,random=Math.random,selected=languages}){
+ const base=new URL(endpoint);if(base.protocol!=='https:' || !base.hostname.endsWith('.vercel.app') || base.pathname!=='/api/box-office')throw new Error('Unexpected refresh endpoint');
+ const results=[];let index=0;
+ async function worker(){while(index<selected.length){
+  const language=selected[index++],started=performance.now();let last;
+  for(let attempt=1;attempt<=3;attempt++){
+   try{
+    const token=await identity();const url=new URL(base);url.searchParams.set('language',language);url.searchParams.set('mode',mode);url.searchParams.set('attempt',String(attempt));
+    const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(65000)});
+    let body;try{body=await response.json();}catch{body={code:'invalid_endpoint_response'};}
+    if(!response.ok){last={language,status:'failed',code:body.code || (response.status>=500?'source_unavailable':'import_configuration'),httpStatus:response.status,retryAfterMs:body.retryAfterMs || null};}
+    else if(!validResult(body,mode)){last={language,status:'failed',code:'invalid_endpoint_response'};}
+    else last={...body,language};
+   }catch(error){last={language,status:'failed',code:error?.name==='TimeoutError'?'http_timeout':'source_unavailable'};}
+   log(JSON.stringify({...last,attempt,elapsedMs:Math.round(performance.now()-started)}));
+   if(last.status==='complete')break;
+   const retry=last.code?transient.has(last.code):last.failures?.some(f=>transient.has(f.code) || f.failures?.some(d=>transient.has(d.code)));
+   const retryAfter=Math.max(0,last.retryAfterMs || 0,...(last.failures || []).flatMap(f=>[f.retryAfterMs || 0,...(f.failures || []).map(d=>d.retryAfterMs || 0)]));
+   if(!retry || attempt===3 || retryAfter>60000)break;
+   await wait(Math.max(retryAfter,2000*2**(attempt-1)+Math.floor(random()*500)));
+  }
+  results.push(last);
+ }}
+ // Two languages limit aggregate source pressure; each backend already bounds
+ // page reads. Failed languages never stop another language from being checked.
+ await Promise.all([worker(),worker()]);return results;
+}
+async function main(){
+ const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
+ console.log(JSON.stringify({event:'workflow_timing',...workflowTiming(process.env.RUN_CREATED_AT)}));
+ const identity=async()=>{
+  const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);url.searchParams.set('audience','filmee-box-office');
+  const response=await fetch(url,{headers:{Authorization:`bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`},signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error('OIDC request failed');const data=await response.json();if(typeof data.value!=='string' || data.value.split('.').length!==3)throw new Error('OIDC response invalid');
+  console.log(`::add-mask::${data.value}`);return data.value;
+ };
+ const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity});
+ if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Result | Failures |\n| --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
+ const failed=results.filter(r=>r.status!=='complete');
+ if(failed.length){for(const result of failed)console.error(`::error::${result.language}: ${result.status}; inspect the classified stage diagnostics above.`);process.exitCode=1;}
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main();
