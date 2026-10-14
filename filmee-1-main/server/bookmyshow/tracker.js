@@ -102,8 +102,11 @@ export async function readTracker(db,now=new Date()){
    const movies=(await Promise.all(data.movies.map(async(movie,i)=>{
     const listing=cachedListing(records[i].data(),movie.eventId,now);if(!listing)return data.countSource==='bookmyshow'?[movie]:[];
     const count=publishedInterestCount(listing.publishedCount);
-    const gains=data.gainSource==='filmsdiscourse' || data.countSource==='bookmyshow' && movie.totalInterested===count && movie.observedAt===listing.checkedAt
-     ?{dailyGain:movie.dailyGain,weeklyGain:movie.weeklyGain}:await readBmsGains(db,movie.movieId,listing,count);
+    const referenceAge=+now-Date.parse(data.referenceUpdatedAt);
+    const gains=data.gainSource==='filmsdiscourse'
+     ?Number.isFinite(referenceAge)&&referenceAge>=-300000&&referenceAge<INTEREST_MAX_AGE_MS?{dailyGain:movie.dailyGain,weeklyGain:movie.weeklyGain}:{dailyGain:null,weeklyGain:null}
+     :data.countSource==='bookmyshow' && movie.totalInterested===count && movie.observedAt===listing.checkedAt
+      ?{dailyGain:movie.dailyGain,weeklyGain:movie.weeklyGain}:await readBmsGains(db,movie.movieId,listing,count);
     return [{...movie,totalInterested:count,publishedCount:listing.publishedCount,...gains,observedAt:listing.checkedAt}];
    }))).flat();return validateTracker({...data,movies},now);
   })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new LookupError('server_cache_read_failed')),2500);timer.unref?.();})]);

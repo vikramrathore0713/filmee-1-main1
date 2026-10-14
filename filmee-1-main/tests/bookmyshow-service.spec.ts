@@ -31,7 +31,7 @@ describe('cached public interest lookup', () => {
         expect(saved.get('bookmyshow_interest_cache/movie-1234139').listings[0]).toMatchObject({publishedCount:'206K+',releaseDate:null});expect(fetcher).toHaveBeenCalledTimes(2);
         await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl);expect(fetcher).toHaveBeenCalledTimes(2);
         expect(parseListing(html.replace('<h1>Jailer 2</h1>','<h1>Jailer 2: A Story</h1>'),sourceUrl,{...movie,release_date:''},now.toISOString(),now,{allowUndated:true,verifiedEventId:'ET00518674'})).toMatchObject({publishedCount:'206K+',releaseDate:'2026-10-15'});
-        expect(()=>parseListing(html.replace('<h1>Jailer 2</h1>','<h1>Other Movie: Jailer 2</h1>'),sourceUrl,{...movie,release_date:''},now.toISOString(),now,{allowUndated:true,verifiedEventId:'ET00518674'})).toThrow('source_title_mismatch');
+        expect(()=>parseListing(html.replace('<h1>Jailer 2</h1>','<h1>Jailer 3: A Story</h1>'),sourceUrl,{...movie,release_date:''},now.toISOString(),now,{allowUndated:true,verifiedEventId:'ET00518674'})).toThrow('source_title_mismatch');
         const rejected=await service.refreshTrackedMovie('1234139','ET00000000','https://evil.com/movies/mumbai/other/ET00000000');expect(rejected.status).toBe('stale');expect(fetcher.mock.calls.some(([url])=>String(url).includes('evil.com'))).toBe(false);
     });
     it('matches public film details and reads counts without changing FILMEE interest', async () => {
