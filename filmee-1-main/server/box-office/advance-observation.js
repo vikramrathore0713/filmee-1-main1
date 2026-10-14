@@ -14,7 +14,7 @@ export function compareAdvanceObservations(candidate,current) {
  return advanceFetchTime(candidate)-advanceFetchTime(current);
 }
 export function activeAdvance(movie,now=Date.now()) {
- return !!movie?.source.advanceBookingUrl && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10);
+ return !!movie?.source.advanceBookingUrl && !movie.source.advanceTrackingDisabled && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10);
 }
 export function freshAdvanceBookings(movie,now=Date.now()) {
  const time=Date.parse(movie?.source.advanceFetchedAt || '');

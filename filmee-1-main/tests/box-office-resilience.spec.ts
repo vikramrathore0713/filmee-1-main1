@@ -5,7 +5,8 @@ import {refreshResult} from '../server/box-office/refresh-result.js';
 import {combineTrackedCatalog,fetchTrackedCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies,requiredDayReport} from '../server/box-office/upcoming-source.js';
 import {fetchLanguageCatalog} from '../server/box-office/catalog-source.js';
 import {applyImport} from '../server/box-office/store.js';
-import {ingestCatalog} from '../server/box-office/catalog-store.js';
+import {ingestCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {activeAdvance} from '../server/box-office/advance-observation.js';
 import {refreshLanguages,validResult,workflowTiming} from '../scripts/refresh-box-office.mjs';
 import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
@@ -76,6 +77,31 @@ describe('bounded source transport',()=>{
  });
 });
 describe('independent source results and retained observations',()=>{
+ it('retires a verified unavailable language without changing old figures and reactivates it when republished',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const saved=film(),options={includeSeed:false,discover:false,matchArtwork:false,includeDayReports:false,pageSpacingMs:0};
+  const otherLanguage=read('sacnilk-upcoming.html').replace('Tamil · Telugu · Hindi','English · Hindi');
+  const retired=await fetchUpcomingMovies('Tamil',[saved],async(url:string)=>new Response(url.includes('/livetracker/')?otherLanguage:'',{status:url.includes('/livetracker/')?200:404}),options);
+  const movie=retired.movies[0];expect(movie.records).toEqual(saved.records);expect(movie.source.advanceFetchedAt).toBe(saved.source.advanceFetchedAt);
+  expect(movie.source).toMatchObject({advanceTrackingDisabled:true,advanceAvailableLanguages:['English','Hindi']});expect(activeAdvance(movie)).toBe(false);
+  expect(refreshResult(retired,{now:Date.parse(now)})).toMatchObject({status:'complete',warnings:[expect.objectContaining({code:'language_not_available'})]});
+  const restored=await fetchUpcomingMovies('Tamil',retired.movies,async(url:string)=>new Response(url.includes('/livetracker/')?read('sacnilk-upcoming.html'):'',{status:url.includes('/livetracker/')?200:404}),options);
+  expect(activeAdvance(restored.movies[0])).toBe(true);expect(restored.movies[0].source.advanceTrackingDisabled).toBe(false);
+  const listed={...movie,source:{...movie.source,advanceOnly:false}};
+  expect(combineTrackedCatalog({movies:[listed]},{movies:restored.movies},retired.movies).movies[0].source.advanceTrackingDisabled).toBe(false);
+ });
+ it('does not disable language tracking when source requests fail',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const result=await fetchUpcomingMovies('Tamil',[film()],async()=>new Response('',{status:403}),{includeSeed:false,discover:false,matchArtwork:false,pageSpacingMs:0});
+  expect(result.movies[0].source.advanceTrackingDisabled).toBe(false);expect(refreshResult(result).status).toBe('partial');
+ });
+ it('carries verified language availability into individual prepared reads without changing booking clocks',async()=>{
+  const saved=film(),summary={...saved,source:{...saved.source,advanceTrackingDisabled:true,advanceAvailableLanguages:['English','Hindi'],advanceTrackingVerifiedAt:now}};
+  const values=new Map([['box_office_catalog/tamil-2026',{movies:[summary]}],['box_office_movies/'+saved.source.id,saved]]);
+  const db={doc:(path:string)=>({get:async()=>({data:()=>values.get(path)})})};
+  const detail=await readMovie(db,saved.source.id,'Tamil',{readOnly:true});
+  expect(detail.source).toMatchObject({advanceTrackingDisabled:true,advanceFetchedAt:saved.source.advanceFetchedAt});
+ });
  it('partitions every registered tracker exactly once without changing source identity',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const saved=[0,1,2,3,4,5,6,7,8].map(n=>{const item=film();item.source={...item.source,id:`film-${n}`,advanceBookingUrl:`https://www.sacnilk.com/livetracker/Film_${n}_2026_Advance-Booking-Live`};return item;});
@@ -223,6 +249,12 @@ describe('independent source results and retained observations',()=>{
  });
 });
 describe('workflow contract and notification accuracy',()=>{
+ it('excludes only explicitly verified unavailable-language entries from public freshness checks',async()=>{
+  const saved=film();saved.source.advanceFetchedAt='2026-10-14T09:00:00Z';saved.source.advanceTrackingDisabled=true;
+  const options={fetcher:async()=>new Response(JSON.stringify({movies:[saved]})),now:Date.parse(now),log:()=>{}};
+  expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',options)).toEqual([]);
+  saved.source.advanceTrackingDisabled=false;expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',options)).toHaveLength(6);
+ });
  it('requires all batches and keeps checking later batches after one fails',async()=>{
   const calls:number[]=[];
   const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',identity:async()=>'test',selected:['Hindi'],batches:3,log:()=>{},fetcher:async(url:URL)=>{

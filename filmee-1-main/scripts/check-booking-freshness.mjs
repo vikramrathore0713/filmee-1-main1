@@ -7,7 +7,7 @@ export async function checkBookingFreshness(endpoint,{fetcher=fetch,now=Date.now
    const url=new URL(endpoint);url.searchParams.set('language',language);url.searchParams.set('verify',`${process.env.GITHUB_SHA || 'audit'}-${now}`);
    const response=await fetcher(url,{signal:AbortSignal.timeout(40000)});if(!response.ok)throw new Error(`HTTP ${response.status}`);
    const catalog=await response.json();if(!Array.isArray(catalog.movies) || !catalog.movies.length)throw new Error('Empty or malformed catalogue');
-   const tracked=catalog.movies.filter(movie=>movie.source?.advanceBookingUrl && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10));
+   const tracked=catalog.movies.filter(movie=>movie.source?.advanceBookingUrl && !movie.source.advanceTrackingDisabled && movie.source.releaseDate>=new Date(now-30*86400000).toISOString().slice(0,10));
    const fresh=time=>Number.isFinite(Date.parse(time)) && Date.parse(time)>now-3600000 && Date.parse(time)<=now+60000;
    const delayed=tracked.filter(movie=>!fresh(movie.source.advanceFetchedAt) || !movie.records?.some(row=>row.metric==='advance_booking_gross' && Number.isFinite(row.amount) && fresh(row.importedAt)));
    log(JSON.stringify({language,tracked:tracked.length,delayed:delayed.map(movie=>({id:movie.source.id,bookingFetchedAt:movie.source.advanceFetchedAt}))}));
