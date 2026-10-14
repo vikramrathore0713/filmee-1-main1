@@ -62,7 +62,9 @@ describe('scheduled refresh authentication',()=>{
     it('accepts only the exact workflow, audience, refs, expiry and supported events',()=>{
         expect(validClaims(claims,now)).toBe(true);
         const preview='refs/heads/preview/bookmyshow-interests';expect(validClaims({...claims,ref:preview,event_name:'push',workflow_ref:claims.workflow_ref.replace(ref,preview)},now)).toBe(true);
-        for(const changed of [{aud:'filmee-box-office'},{ref:'refs/pull/77/merge'},{repository:'other/repo'},{workflow_ref:'another'},{event_name:'push'},{exp:now-1}])expect(validClaims({...claims,...changed},now)).toBe(false);
+        const fix='refs/heads/preview/bookmyshow-refresh-fix';expect(validClaims({...claims,ref:fix,event_name:'push',workflow_ref:claims.workflow_ref.replace(ref,fix)},now)).toBe(true);
+        expect(validClaims({...claims,event_name:'push'},now)).toBe(true);
+        for(const changed of [{aud:'filmee-box-office'},{ref:'refs/pull/77/merge'},{ref:'refs/heads/preview/arbitrary'},{repository:'other/repo'},{workflow_ref:'another'},{event_name:'pull_request'},{exp:now-1}])expect(validClaims({...claims,...changed},now)).toBe(false);
     });
     it('verifies the issuer signature and rejects a forged identity',async()=>{
         const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});const jwk={...publicKey.export({format:'jwk'}),kid:'bms-refresh-test'};

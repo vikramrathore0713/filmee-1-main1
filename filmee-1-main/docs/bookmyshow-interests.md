@@ -112,7 +112,9 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test tests/
 
 The scheduled endpoint uses a short-lived GitHub Actions OIDC identity scoped to
 this repository, exact workflow, audience and main/preview refs. No new secret is
-required. The daily schedule activates only after approval and merge into main.
+required. Main and the two explicitly allowed BookMyShow preview refs can run
+the refresh after a matching deployment succeeds. Unrelated branches and
+workflows remain unauthorized.
 An optional manual workflow input probes ordinary logged-out browser access on a
 GitHub runner using its existing TLS trust. It is a diagnostic of the direct route
 and does not run as a prerequisite for the working extracted-source refresh. It uses no account cookies, stealth settings,
@@ -131,3 +133,20 @@ Visible pages revalidate at the 7am boundary, periodically read the saved result
 while a background job finishes, and remove counts at India midnight on release
 day. Navigation and document-visibility recovery keep the existing cancellation
 behavior. Final deployed API and scheduled-job readbacks are recorded in PR #77.
+
+14 October 2026 scheduled-run failure: the job requested the old apex domain
+`https://filmeeweb.com`, which returned HTTP 308 with `Redirecting...` to the
+canonical `https://www.filmeeweb.com`. Curl's `--fail` accepts redirects, so the
+inventory JSON parser exited with code 5 before any regional source or movie
+refresh. This failure concerns BMS interest observations; it does not run or
+invalidate the independent box-office importer or Filmee interest saves.
+
+The workflow now calls the canonical production host and runs
+`scripts/refresh-bookmyshow.sh`. Authenticated requests require HTTP 200 with a
+JSON object and never follow redirects carrying the refresh identity. Redirects,
+authorization failures and malformed responses have explicit diagnostics.
+Network errors, HTTP 429 and HTTP 5xx get one automatic retry, with a new
+short-lived identity. Exhausted failures still fail the job and notify the owner;
+alerts have not been disabled. The same daily source verification, six-month
+window and bounded stale observations continue to apply. The optional
+`browser-access` diagnostic is normally skipped and is not a refresh failure.
