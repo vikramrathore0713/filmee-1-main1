@@ -6,7 +6,7 @@ import {applyImport,failureState} from './store.js';
 import {LANGUAGES} from './catalog-source.js';
 import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {compactReport,newestReport,reportUrl} from './advance-report.js';
-import {activeAdvance,compareAdvanceObservations,freshAdvanceBookings} from './advance-observation.js';
+import {activeAdvance,advanceFetchTime,compareAdvanceObservations,freshAdvanceBookings} from './advance-observation.js';
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
 export function mergeCatalog(previous,incoming,now){
@@ -80,7 +80,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
    const tracked=old.movies.filter(movie=>activeAdvance(movie));
    const detail=tracked.find(movie=>movie.source.id===detailMovieId);
    const retryDetail=detail?.advanceReport && (detail.advanceReportUnavailable || detail.advanceDayReportsUnavailable)
-    && Date.now()-(Date.parse(old.lastScheduledImportAt || old.lastSuccessfulFetch || '') || 0)>=5*60_000;
+    && Date.now()-(advanceFetchTime(detail) || Date.parse(detail.advanceReport.importedAt || '') || 0)>=5*60_000;
    if(blocked || !retryDetail && !tracked.some(movie=>!freshAdvanceBookings(movie)))return false;
   }else if(blocked)throw new Error('Import locked or backing off');
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;

@@ -25,10 +25,17 @@ describe('missed-schedule backend recovery',()=>{
  it('returns immediately, coalesces concurrent readers and retains background work after the response',async()=>{
   let finish!:()=>void;const refresh=vi.fn(()=>new Promise<void>(resolve=>finish=resolve));const retain=vi.fn();
   const recover=createRefreshRecovery(refresh,retain,{clock:()=>Date.parse(now)});
-  expect(recover('Tamil',film())).toBe(true);expect(recover('Tamil',catalog([film()]))).toBe(true);
+  expect(recover('Tamil',film())).toBe(true);expect(recover('Tamil',film())).toBe(true);
   expect(retain).toHaveBeenCalledOnce();await Promise.resolve();expect(refresh).toHaveBeenCalledOnce();
   finish();await retain.mock.calls[0][0];
   recover('Tamil',film());expect(retain).toHaveBeenCalledOnce();
+ });
+ it('coalesces detail readers into an already running catalogue recovery',async()=>{
+  let finish!:()=>void;const refresh=vi.fn(()=>new Promise<void>(resolve=>finish=resolve)),retain=vi.fn();
+  const recover=createRefreshRecovery(refresh,retain,{clock:()=>Date.parse(now)});
+  recover('Tamil',{...catalog([film()]),storage:'firestore'});await Promise.resolve();
+  recover('Tamil',film());expect(retain).toHaveBeenCalledOnce();
+  finish();await retain.mock.calls[0][0];expect(refresh).toHaveBeenCalledOnce();
  });
  it('leaves fresh reports, missing movies, archived trackers and snapshot fallbacks alone',()=>{
   const retain=vi.fn(),recover=createRefreshRecovery(vi.fn(),retain,{clock:()=>Date.parse(now)});
@@ -70,11 +77,27 @@ describe('missed-schedule backend recovery',()=>{
  });
  it('retries a published partial detail after five minutes without treating missing articles as fresh-report failures',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
-  const partial={...film(true),advanceDayReportsUnavailable:true};
+  const partial={...film(true),advanceDayReportsUnavailable:true};partial.source.advanceFetchedAt='2026-10-14T12:57:00Z';partial.records=partial.records.map(row=>({...row,importedAt:'2026-10-14T12:57:00Z'}));
   const {db}=memoryDb({...catalog([partial]),lastScheduledImportAt:'2026-10-14T12:57:00Z'});
   const fetcher=vi.fn(async()=>catalog([film(true)]));
   expect(await ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true,detailMovieId:seed.source.id})).toBeNull();
   vi.setSystemTime('2026-10-14T13:03:00Z');
+  await ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true,detailMovieId:seed.source.id});
+  expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it('queues distinct films in one language while coalescing readers of the same film',async()=>{
+  let finish!:()=>void;const first=film(),second=film();second.source.id='second-trusted-film';
+  const refresh=vi.fn().mockImplementationOnce(()=>new Promise<void>(resolve=>finish=resolve)).mockResolvedValue(undefined);
+  const retain=vi.fn(),recover=createRefreshRecovery(refresh,retain,{clock:()=>Date.parse(now)});
+  recover('Tamil',first);await Promise.resolve();recover('Tamil',second);recover('Tamil',second);
+  expect(refresh).toHaveBeenCalledOnce();expect(retain).toHaveBeenCalledOnce();
+  finish();await retain.mock.calls[0][0];
+  expect(refresh.mock.calls.map(call=>call[1].detailMovieId)).toEqual([first.source.id,second.source.id]);
+ });
+ it('retries a films partial report using its own observation clock after another film was just imported',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const partial={...film(true),advanceDayReportsUnavailable:true};partial.source.advanceFetchedAt='2026-10-14T12:50:00Z';partial.records=partial.records.map(row=>({...row,importedAt:'2026-10-14T12:50:00Z'}));
+  const {db}=memoryDb({...catalog([partial]),lastScheduledImportAt:now}),fetcher=vi.fn(async()=>catalog([film(true)]));
   await ingestCatalog(db,'Tamil',true,fetcher,async()=>null,{onlyIfOverdue:true,detailMovieId:seed.source.id});
   expect(fetcher).toHaveBeenCalledOnce();
  });
