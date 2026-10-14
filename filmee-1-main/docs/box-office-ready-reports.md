@@ -47,6 +47,11 @@ minute. Foreground pages recheck delayed reports after thirty seconds.
 Linked day articles get a separate fifteen-second fetch budget. They previously
 inherited the overview/discovery budget and could fail immediately after that
 shared deadline expired. The source's identity and completeness checks remain.
+Discovery now has a separate five-second limit before the registered tracker
+budget begins. Complete page reads, including retries and bodies, are limited
+to eight concurrent tasks per import. Upcoming registered films are prioritised;
+all registered films remain in the refresh batch. Fresh upcoming booking rows
+are not marked stale by an unrelated old collection-detail failure.
 
 All covered languages use the same headline selection: a verified single-language
 release can use whole-film ticket and show observations for that language. A

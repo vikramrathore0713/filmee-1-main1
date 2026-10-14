@@ -5,6 +5,7 @@ import {ingestCatalog,readMovie} from '../server/box-office/catalog-store.js';
 import {fetchUpcomingMovies,parseUpcomingMovie,upcomingMovies} from '../server/box-office/upcoming-source.js';
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
+import {createSourceQueue} from '../server/box-office/source-queue.js';
 
 const now='2026-10-14T13:00:00Z';
 const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
@@ -49,6 +50,17 @@ describe('missed-schedule backend recovery',()=>{
   expect(await ingestCatalog(db,'Tamil',true,fetcher,vi.fn(),{onlyIfOverdue:true})).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();expect(data.get('box_office_catalog/tamil-2026')).toEqual(initial);
  });
+ it('does not let an old collection-detail failure mark freshly prepared upcoming bookings stale',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+  const fresh=film(true),{db,data}=memoryDb(catalog([fresh]));
+  data.set(`box_office_movies/${seed.source.id}`,{...fresh,lastFailure:{message:'Old collection page unavailable'}});
+  data.set(`box_office_advance_reports/${seed.source.id}`,{advanceReport:fresh.advanceReport,advanceDayReports:fresh.advanceDayReports});
+  expect((await readMovie(db,seed.source.id,'Tamil')).stale).toBe(false);
+  fresh.source.advanceOnly=false;fresh.source.releaseDate='2026-10-10';
+  data.set('box_office_catalog/tamil-2026',catalog([fresh]));
+  data.set(`box_office_movies/${seed.source.id}`,{...fresh,lastFailure:{message:'Collection refresh failed'}});
+  expect((await readMovie(db,seed.source.id,'Tamil')).stale).toBe(true);
+ });
  it.each(['lease','cooldown'])('respects an existing %s during public recovery',async kind=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const initial={...catalog([film()]),...(kind==='lease'?{lease:{token:'scheduled',expiresAt:Date.now()+30_000}}:{nextAttemptAt:'2026-10-14T13:15:00Z'})};
@@ -87,6 +99,33 @@ describe('missed-schedule backend recovery',()=>{
 });
 
 describe('independent detailed-report budgets and Nayyi Navelli observations',()=>{
+ it('keeps registered films refreshable after the discovery deadline is exhausted',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);const clocks:AbortController[]=[];
+  vi.spyOn(AbortSignal,'timeout').mockImplementation(()=>{const c=new AbortController();clocks.push(c);return c.signal;});
+  const overall=overallReportUrl(seed.source.advanceBookingUrl);
+  const fetcher=async(url:string,options:any)=>{
+   if(url.endsWith('advance-booking-live')){clocks[0].abort();throw new Error('Discovery timed out');}
+   expect(options.signal.aborted).toBe(false);
+   if(url===overall)return new Response(read('sacnilk-overall-advance-captured.html'));
+   const token=url.match(/_(First|Second|Third)_Day_/)?.[1].toLowerCase();
+   return new Response(token?read(`sacnilk-${token}-advance-captured.html`):'',{status:token?200:503});
+  };
+  const result=await fetchUpcomingMovies('Tamil',[seed],fetcher,{matchArtwork:false});
+  expect(result.discoveryFailed).toBe(true);expect(result.movies[0].advanceReportUnavailable).toBe(false);expect(result.movies[0].advanceDayReportsUnavailable).toBe(false);
+ });
+ it('bounds concurrent whole-page reads and drains later work without dropping films',async()=>{
+  const queue=createSourceQueue(2),finish:(()=>void)[]=[],started:number[]=[];
+  const jobs=[0,1,2,3].map(id=>queue(()=>new Promise<void>(resolve=>{started.push(id);finish.push(resolve);} )));
+  await Promise.resolve();expect(started).toEqual([0,1]);
+  finish[0]();finish[1]();await jobs[0];await jobs[1];await Promise.resolve();await Promise.resolve();
+  expect(started).toEqual([0,1,2,3]);finish[2]();finish[3]();await Promise.all(jobs);
+ });
+ it('removes cancelled queued source reads without starting them or blocking other reports',async()=>{
+  const queue=createSourceQueue(1);let finish!:()=>void;const first=queue(()=>new Promise<void>(resolve=>finish=resolve));
+  const controller=new AbortController(),unwanted=vi.fn(),second=queue(unwanted,controller.signal);const rejected=expect(second).rejects.toThrow('Expired');
+  controller.abort(new Error('Expired'));await rejected;await Promise.resolve();finish();await first;
+  expect(unwanted).not.toHaveBeenCalled();expect(await queue(async()=>42)).toBe(42);
+ });
  it('fetches linked day tables with a live signal after the overview budget expires',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const overviewDeadline=new AbortController();

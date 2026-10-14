@@ -5,6 +5,7 @@ import {fetchLanguageCatalog,YEAR} from './catalog-source.js';
 import {fetchPage} from './sacnilk.js';
 import {matchMovie} from './match.js';
 import {overallReportUrl,discoverReports,parseAdvanceReport,reportRecords,newestReport,reportMetadata} from './advance-report.js';
+import {createSourceQueue} from './source-queue.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
 export const upcomingMovies=seed.movies;
@@ -57,13 +58,19 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
 }
 
 export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true}={}) {
- const deadline=AbortSignal.timeout(25000);
+ const queue=createSourceQueue();
+ const page=(url,signal)=>queue(()=>fetchPage(url,fetcher,signal),signal);
  const today=new Date().toISOString().slice(0,10);const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
  const registered=[...known,...upcomingMovies].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
- const registeredUrls=[...new Set(registered.map(movie=>advanceUrl(movie.source.advanceBookingUrl)).filter(Boolean))];
+ const prioritised=[...registered].sort((a,b)=>Number(a.source.releaseDate<today)-Number(b.source.releaseDate<today)
+  || (a.source.releaseDate>=today ? a.source.releaseDate.localeCompare(b.source.releaseDate) : b.source.releaseDate.localeCompare(a.source.releaseDate)));
+ const registeredUrls=[...new Set(prioritised.map(movie=>advanceUrl(movie.source.advanceBookingUrl)).filter(Boolean))];
  const urls=new Set(registeredUrls);
  let discoveryFailed=false;
- if(discover)try {for(const url of discoverTrackedAdvance(await fetchPage(ADVANCE_LISTING_URL,fetcher,deadline)))urls.add(url);}catch{discoveryFailed=true;}
+ // Discovery is optional for already registered films. A slow listing must not
+ // spend their tracker budget before those reads even begin.
+ if(discover)try {for(const url of discoverTrackedAdvance(await page(ADVANCE_LISTING_URL,AbortSignal.timeout(5000))))urls.add(url);}catch{discoveryFailed=true;}
+ const deadline=AbortSignal.timeout(25000);
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=Math.floor(Date.now()/3600000)*12%Math.max(1,newUrls.length);
@@ -72,7 +79,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
   const previous=registered.find(movie=>movie.source.advanceBookingUrl===url);
   try {
    const reportLink=overallReportUrl(url);
-   const [live,overall]=await Promise.allSettled([fetchPage(url,fetcher,deadline),fetchPage(reportLink,fetcher,deadline)]);
+   const [live,overall]=await Promise.allSettled([page(url,deadline),page(reportLink,deadline)]);
    const at=new Date().toISOString();let movie=null;let report=null;
    if(live.status==='fulfilled'){try{movie=parseUpcomingMovie(live.value,url,at,previous?.source);}catch{/* A client-rendered tracker can still have a verified overall report. */}}
    let source=movie?.source || previous?.source;
@@ -111,7 +118,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
      // Tracker discovery and overview reads may use the whole first budget.
      // Linked reports need their own bounded budget rather than an expired signal.
      const dayDeadline=AbortSignal.timeout(15000);
-     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await fetchPage(link,fetcher,dayDeadline),link,new Date().toISOString(),movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
+     const days=await Promise.all(linked.map(async link=>{try{return parseAdvanceReport(await page(link,dayDeadline),link,new Date().toISOString(),movie.source);}catch(error){console.warn('Advance report rejected:',source.id,link.split('/').pop(),error.message);return null;}}));
      movie.advanceDayReports=days.filter(Boolean);
      movie.advanceDayReportsUnavailable=days.some(day=>!day);
     }
