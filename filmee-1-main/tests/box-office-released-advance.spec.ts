@@ -145,6 +145,7 @@ describe('released-film advance bookings retain their independent refresh path',
   const observation=(revision:string)=>({source:{...source,advanceFetchedAt:later,advanceUpdatedAt:revision},records:rows().map(row=>({...row,amount:4.4,importedAt:later}))});
   const older=mergeCatalog({movies:[current]},{movies:[observation('2026-10-13T16:30:00.000Z')]},later).movies[0];
   expect(older.records).toEqual(current.records);expect(older.source.advanceFetchedAt).toBe(now);expect(older.source.advanceUpdatedAt).toBe(current.source.advanceUpdatedAt);
+  expect(older.history).toEqual([]);
   const corrected=mergeCatalog({movies:[current]},{movies:[observation('2026-10-13T18:00:00.000Z')]},later).movies[0];
   expect(corrected.records.every((row:any)=>row.amount===4.4)).toBe(true);expect(corrected.source.advanceUpdatedAt).toBe('2026-10-13T18:00:00.000Z');
   expect(sourceObservation(current,observation('2026-10-13T16:30:00.000Z'))).toBe(current);
