@@ -11,7 +11,7 @@ on:
         options: [validate, import]
         default: validate
   push:
-    branches: [main, preview/box-office-resilience, preview/box-office-identity]
+    branches: [main, preview/box-office-resilience, preview/box-office-identity, preview/box-office-publish-recovery]
     paths:
       - '.github/workflows/box-office-refresh.yml'
       - 'filmee-1-main/server/box-office/**'
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-publish-recovery' && 'https://filmee-1-main1-git-preview-box-office-publish-recovery-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
       REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +66,7 @@ jobs:
           echo '::error::Matching deployment did not become ready; no import requested.'
           exit 1
       - name: Verify movie artwork and released-film identity
-        if: github.ref == 'refs/heads/preview/box-office-identity'
+        if: github.ref == 'refs/heads/preview/box-office-identity' || github.ref == 'refs/heads/preview/box-office-publish-recovery'
         run: node filmee-1-main/scripts/check-box-office-identity.mjs "$IMPORT_URL"
       - name: Validate or import six language catalogues with classified results
         id: refresh
@@ -78,7 +78,7 @@ jobs:
         if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-released-advance-parity.mjs "$IMPORT_URL"
       - name: Verify complete booking reports are prepared before visitors open them
-        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        if: always() && (env.REFRESH_MODE == 'import' || github.ref == 'refs/heads/preview/box-office-publish-recovery') && steps.deployment.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail

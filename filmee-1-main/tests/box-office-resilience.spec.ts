@@ -315,3 +315,12 @@ describe('workflow contract and notification accuracy',()=>{
   expect(yaml).toContain("cron: '17 * * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
  });
 });
+
+
+it('waits for a two-minute active lease without bypassing it or skipping the batch',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({stage:'lease',code:'import_overlap',retryAfterMs:113301}),{status:409})).mockResolvedValueOnce(new Response(JSON.stringify({mode:'import',status:'complete',movies:1,importedAt:now,failures:[]})));
+ const wait=vi.fn().mockResolvedValue(undefined),identity=vi.fn(async()=>'test');
+ const result=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',selected:['Hindi'],fetcher,identity,wait,log:()=>{},random:()=>0});
+ expect(wait.mock.calls.map(call=>call[0])).toEqual([60000,53301]);expect(identity).toHaveBeenCalledTimes(2);expect(result[0].status).toBe('complete');
+ expect(new URL(fetcher.mock.calls[1][0]).searchParams.get('attempt')).toBe('2');
+});

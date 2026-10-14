@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {mergeReleasedCollections,parseTrackerCollections,trackerCollectionUrl} from '../server/box-office/released-collections.js';
-import {fetchUpcomingMovies} from '../server/box-office/upcoming-source.js';
+import {fetchUpcomingMovies,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
 import {readCatalog,readMovie} from '../server/box-office/catalog-store.js';
 import {createArtworkReader} from '../server/box-office/artwork.js';
@@ -77,4 +77,14 @@ it('promotes a released tracker during the hourly import and retains collections
   expect(retried.movies[0].refreshDiagnostics.collections.status).toBe('failed');
   expect(refreshResult({movies:retried.movies}).failures).toEqual(expect.arrayContaining([expect.objectContaining({source:'collections'})]));
  }finally{vi.useRealTimers();}
+});
+
+
+it('keeps collection record identities when a promoted tracker also appears in the listing',()=>{
+ const promoted=collection(),listed={source:{...promoted.source,id:'sacnilk-14127'},records:promoted.records.filter((row:any)=>row.scope==='cumulative').map((row:any)=>row.metric==='worldwide_gross'?{...row,amount:45}:row)};
+ const result=combineTrackedCatalog({movies:[listed]},{movies:[promoted]},[booking()]).movies[0];
+ expect(new Set(result.records.map((row:any)=>row.id)).size).toBe(result.records.length);expect(total(result,'worldwide_gross')).toBe(45);
+ expect(result.records.filter((row:any)=>row.metric==='india_net' && row.scope==='daily').length).toBe(promoted.records.filter((row:any)=>row.metric==='india_net' && row.scope==='daily').length);
+ expect(result.records.filter((row:any)=>row.metric!=='advance_booking_gross').every((row:any)=>!row.id.includes('|advance_booking_gross|'))).toBe(true);
+ expect(result.source.id).toBe(booking().source.id);
 });
