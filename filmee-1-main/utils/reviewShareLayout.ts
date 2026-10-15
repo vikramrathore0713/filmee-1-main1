@@ -3,7 +3,7 @@ import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
 type Ctx = CanvasRenderingContext2D;
-type Artwork = { poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
+type Artwork = { backdrop?: HTMLImageElement | null; poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
 type Box = { x: number; y: number; width: number; height: number };
 type TextBlock = { size: number; lineHeight: number; lines: string[]; offsets?: number[]; height: number; complete: boolean };
 
@@ -364,8 +364,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
         const fadeBottom = dividerY - 18;
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, width, fadeBottom); ctx.clip();
-        // Gradients contain color only; no enlarged artwork or browser-specific
-        // canvas filter can leak recognizable figures behind the header.
+        // Keep the existing poster-color atmosphere unchanged.
         const atmosphere = ctx.createLinearGradient(0, 0, 0, fadeBottom);
         atmosphere.addColorStop(0, `rgba(${posterGlow},0.18)`);
         atmosphere.addColorStop(0.42, `rgba(${posterGlow},0.12)`);
@@ -385,6 +384,12 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
         const fade = ctx.createLinearGradient(0, fadeBottom - 260, 0, fadeBottom);
         fade.addColorStop(0, 'rgba(11,11,13,0)'); fade.addColorStop(1, color.background);
         ctx.fillStyle = fade; ctx.fillRect(0, fadeBottom - 260, width, 260);
+        ctx.restore();
+    }
+    if (format !== 'story' && artwork.backdrop) {
+        ctx.save();
+        ctx.globalAlpha = 0.15;
+        drawCover(ctx, artwork.backdrop, { x: 0, y: 0, width, height });
         ctx.restore();
     }
     ctx.save(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.clip();

@@ -259,10 +259,11 @@ async function renderReviewShareImage({
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
-    const [posterAsset, avatarAsset, markAsset] = await Promise.all([
+    const [posterAsset, avatarAsset, markAsset, backdropAsset] = await Promise.all([
         loadFirstImage([review.moviePoster, artwork?.poster, review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
+        format === 'story' ? null : loadFirstImage([review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
     ]);
 
     void url;
@@ -270,6 +271,7 @@ async function renderReviewShareImage({
     try {
         drawReviewShareLayout(context, review, format, accent, verdictLabel, {
             poster: posterAsset?.image || null,
+            backdrop: backdropAsset?.image || null,
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
         }, theme, getPosterGlow(posterAsset?.image || null, posterAsset?.source));
@@ -280,6 +282,7 @@ async function renderReviewShareImage({
         posterAsset?.release();
         avatarAsset?.release();
         markAsset?.release();
+        backdropAsset?.release();
     }
 }
 
