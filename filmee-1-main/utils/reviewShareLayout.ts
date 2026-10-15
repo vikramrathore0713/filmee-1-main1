@@ -3,7 +3,7 @@ import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
 type Ctx = CanvasRenderingContext2D;
-type Artwork = { poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
+type Artwork = { backdrop?: HTMLImageElement | null; poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
 type Box = { x: number; y: number; width: number; height: number };
 type TextBlock = { size: number; lineHeight: number; lines: string[]; offsets?: number[]; height: number; complete: boolean };
 
@@ -360,12 +360,11 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
     const theme: ReviewShareTheme = 'dark';
     const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
-    if (posterGlow) {
+    if (format === 'story' && posterGlow) {
         const fadeBottom = dividerY - 18;
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, width, fadeBottom); ctx.clip();
-        // Gradients contain color only; no enlarged artwork or browser-specific
-        // canvas filter can leak recognizable figures behind the header.
+        // Keep the existing poster-color atmosphere unchanged.
         const atmosphere = ctx.createLinearGradient(0, 0, 0, fadeBottom);
         atmosphere.addColorStop(0, `rgba(${posterGlow},0.18)`);
         atmosphere.addColorStop(0.42, `rgba(${posterGlow},0.12)`);
@@ -387,6 +386,12 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
         ctx.fillStyle = fade; ctx.fillRect(0, fadeBottom - 260, width, 260);
         ctx.restore();
     }
+    if (format !== 'story' && artwork.backdrop) {
+        ctx.save();
+        ctx.globalAlpha = 0.15;
+        drawCover(ctx, artwork.backdrop, { x: 0, y: 0, width, height: dividerY });
+        ctx.restore();
+    }
     ctx.save(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.clip();
     if (artwork.poster) drawCover(ctx, artwork.poster, poster); else { ctx.fillStyle = color.surface; ctx.fillRect(poster.x, poster.y, poster.width, poster.height);
         const placeholder = fitFixedSizes(ctx, review.movieTitle, poster.width - 32, poster.height - 48, [25, 22, 19], 700, 1.25, 6);
@@ -403,7 +408,8 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
             drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ratingBox.height - row.height) / 2, ratingSize, theme);
         } else drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, color.ink);
     }
-    ctx.fillStyle = 'rgba(167,139,218,0.78)'; ctx.fillRect(dividerX, dividerY, width - token.margin - dividerX, 1.5);
+    ctx.fillStyle = 'rgba(167,139,218,0.78)';
+    ctx.fillRect(format === 'story' ? dividerX : 0, dividerY, format === 'story' ? width - token.margin - dividerX : width, 1.5);
     const avatar = { x: authorX, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);
     drawTextBlock(ctx, author, avatar.x + avatar.width + 20, authorTextTop, 650, color.author);
     drawTextBlock(ctx, body, reviewX, reviewTop, 450, color.ink, REVIEW_TRACKING);

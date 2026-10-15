@@ -68,8 +68,10 @@ for (const format of ['story', 'square'] as const) {
             } finally { URL.revokeObjectURL(url); }
         }, format);
         expect([result.width, result.height]).toEqual(format === 'story' ? [1080, 1920] : [1080, 1080]);
-        expect(Math.max(...result.background)).toBeGreaterThan(22);
-        expect(result.background[2]).toBeGreaterThan(result.background[0]);
+        if (format === 'story') {
+            expect(Math.max(...result.background)).toBeGreaterThan(22);
+            expect(result.background[2]).toBeGreaterThan(result.background[0]);
+        } else expect(result.background).toEqual([11, 11, 13]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
