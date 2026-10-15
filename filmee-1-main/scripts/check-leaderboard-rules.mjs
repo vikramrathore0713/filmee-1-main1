@@ -35,6 +35,9 @@ const data = id => ({ reviewId: id, userId: 'member', contestId, approvedBy: app
     followedAccount: true, taggedAccount: true, sharedCardWithLink: true });
 const denied = work => assert.rejects(work, error => error.code === 'permission-denied');
 try {
+    for (const [id, username] of [[approverId, 'teamfilmee'], ['5kvpp31VZISnXojZQRFwzbcZvtp2', 'iamharryghai'], ['member', 'member']]) {
+        await seed(`users/${id}`, { username: { stringValue: username }, requiresEmailVerification: { booleanValue: false } });
+    }
     await seed('users/impostor', { username: { stringValue: 'teamfilmee' }, isAdmin: { booleanValue: true } });
     for (const [index, file] of ['firestore.rules', 'firestore.spark-deletion.rules'].entries()) {
         const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
