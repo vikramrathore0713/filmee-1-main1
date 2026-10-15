@@ -1,3 +1,5 @@
+import { isRaffleMovie } from '../utils/leaderboardContest';
+import { Link } from 'react-router-dom';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, Loader2, RectangleHorizontal, RectangleVertical, Send, Smartphone, Sparkles, X } from 'lucide-react';
 import type { Review } from '../types';
@@ -123,7 +125,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             const result = await sharePreparedImage(file, {
                 save: action === 'save',
                 title: action === 'share' ? `${review.userDisplayName}'s review of ${review.movieTitle}` : `FILMEE review image — ${review.movieTitle}`,
-                text: `A FILMEE review of ${review.movieTitle}`,
+                text: `A FILMEE review of ${review.movieTitle}${isRaffleMovie(review) ? ' @filmeeweb' : ''}`,
                 url: canonicalUrl,
             });
             setStatus(result === 'downloaded' || action === 'save' ? 'saved' : 'shared');
@@ -197,7 +199,11 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                             })}
                         </div>
                     </fieldset>
-                    <p className="mx-auto mt-3 max-w-md text-center text-[11px] leading-5 text-muted-foreground">Two-ticket contest: share your review, then send the published Twitter post link to <a href="https://x.com/iamharryghai" target="_blank" rel="noopener noreferrer" className="font-bold text-foreground underline underline-offset-2">@iamharryghai</a> for approval. Only reviews published October 31–December 10, 2026 qualify.</p>
+                    {isRaffleMovie(review) && <div className="mx-auto mt-3 max-w-md text-center text-[11px] leading-5 text-muted-foreground">
+                        <p>₹800 BookMyShow voucher raffle · November 4–30, 2026, EST. Follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer" className="font-bold underline">@filmeeweb on X</a>, then post this card on your X timeline with its review link and tag @filmeeweb. Send the published X link to <Link to="/profile/teamfilmee" onClick={onClose} className="font-bold underline">@teamfilmee on Filmee</Link> for verification.</p>
+                        <a className="mt-2 inline-flex min-h-11 items-center font-bold underline" href={`https://x.com/intent/post?${new URLSearchParams({ text: 'My Ramayana review on Filmee @filmeeweb', url: canonicalUrl })}`} target="_blank" rel="noopener noreferrer">Write X post with review link</a>
+                        <p>Save the review image above and attach it to your X post. Opening X does not verify your entry.</p>
+                    </div>}
                 </div>
 
                 <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-3 pt-3 sm:px-5 sm:pb-4">

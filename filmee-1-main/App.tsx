@@ -146,6 +146,8 @@ function AppRoutes() {
         <Route path="/user/:userId" element={lazyPage('profile', <Profile />, true)} />
         <Route path="/review/:reviewId" element={lazyPage('review-detail', <ReviewDetailPage />, true)} />
         <Route path="/box-office" element={lazyPage('box-office', <BoxOffice />, true)} />
+        <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
+        <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
         <Route path="/bms-tracker" element={lazyPage('bms-tracker', <BmsTracker />, true)} />
         <Route path="/box-office/:sourceId" element={lazyPage('box-office-detail', <BoxOffice />, true)} />
         <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
@@ -156,8 +158,6 @@ function AppRoutes() {
 
         <Route element={<AuthenticatedRoute />}>
           <Route path="/home" element={lazyPage('home', <Home />, true)} />
-          <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
-          <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
           <Route path="/experience" element={lazyPage('experience', <Experience />, true)} />
           <Route path="/experience/library" element={lazyPage('cinephile-library', <CinephileLibrary />, true)} />
           <Route path="/notifications" element={lazyPage('notifications', <Notifications />, true)} />

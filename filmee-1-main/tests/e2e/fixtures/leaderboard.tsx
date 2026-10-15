@@ -14,7 +14,8 @@ import Compose from '../../../pages/Compose';
 import '../../../src/index.css';
 
 const route = new URLSearchParams(location.search).get('page') || 'leaderboard';
-window.history.replaceState(null, '', route === 'approval' ? '/leaderboard/approval' : `/${route}`);
+const demo = new URLSearchParams(location.search).get('raffleDemo');
+window.history.replaceState(null, '', (route === 'approval' ? '/leaderboard/approval' : `/${route}`) + (demo ? `?raffleDemo=${demo}` : ''));
 createRoot(document.getElementById('root')!).render(<AuthProvider><NetworkProvider><ThemeProvider><PwaProvider>
     <BrowserRouter><Routes><Route element={<Layout />}>
         <Route path="/home" element={<Home />} /><Route path="/leaderboard" element={<Leaderboard />} />

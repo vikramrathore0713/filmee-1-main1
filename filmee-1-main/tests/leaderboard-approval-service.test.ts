@@ -24,8 +24,8 @@ describe('review approval service', () => {
     it('writes a single trusted approval with normalized post link and server timestamp', async () => {
         await setLeaderboardReviewApproval(review, 'https://twitter.com/member/status/12345?s=20');
         expect(fake.write).toHaveBeenCalledWith('leaderboard_approvals/review-one', {
-            reviewId: 'review-one', userId: 'member', contestId: 'launch-2026', approvedBy: LEADERBOARD_APPROVER_ID,
-            approvedAt: 'server-time', socialPostUrl: 'https://x.com/member/status/12345', contentHash: review.contentHash,
+            reviewId: 'review-one', userId: 'member', contestId: 'ramayana-raffle-2026', approvedBy: LEADERBOARD_APPROVER_ID,
+            approvedAt: 'server-time', socialPostUrl: 'https://x.com/member/status/12345', contentHash: review.contentHash, followedAccount: true, sharedCardWithLink: true, taggedAccount: true,
         });
     });
     it('rejects invalid links and revokes the approval document without touching the review', async () => {

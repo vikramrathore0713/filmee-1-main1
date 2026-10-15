@@ -30,26 +30,59 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == 'fsvk8oEyojbDkvSWdM68LdNUGvA3';
     }
 
-    // The existing @iamharryghai account is the contest approver. Usernames and
+    // The existing @teamfilmee account is the raffle approver. Usernames and
     // client-provided admin flags cannot grant approval privileges.
     function isLeaderboardApprover() {
-      return isAuthenticated() && request.auth.uid == '5kvpp31VZISnXojZQRFwzbcZvtp2';
+      return isAuthenticated() && request.auth.uid == 'fsvk8oEyojbDkvSWdM68LdNUGvA3';
     }
 
     match /leaderboard_approvals/{reviewId} {
       allow read: if true;
       allow create, update: if isLeaderboardApprover()
-        && request.resource.data.keys().hasOnly(['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash'])
+        && request.resource.data.keys().hasOnly(['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash', 'followedAccount', 'sharedCardWithLink', 'taggedAccount'])
         && request.resource.data.reviewId == reviewId
         && request.resource.data.userId == get(/databases/$(database)/documents/reviews/$(reviewId)).data.userId
-        && request.resource.data.contestId == 'launch-2026'
+        && request.resource.data.contestId == 'ramayana-raffle-2026'
+        && get(/databases/$(database)/documents/reviews/$(reviewId)).data.movieId == '656908'
+        && request.resource.data.followedAccount == true
+        && request.resource.data.sharedCardWithLink == true
+        && request.resource.data.taggedAccount == true
+        && request.time >= timestamp.date(2026, 11, 4) + duration.value(5, 'h')
+        && !exists(/databases/$(database)/documents/raffle_draws/ramayana-raffle-2026)
         && request.resource.data.approvedBy == request.auth.uid
         && request.resource.data.approvedAt == request.time
         && request.resource.data.contentHash is string
         && request.resource.data.contentHash.matches('[a-f0-9]{64}')
         && request.resource.data.socialPostUrl is string
         && request.resource.data.socialPostUrl.matches('https://x[.]com/[A-Za-z0-9_]{1,15}/status/[0-9]{1,25}');
-      allow delete: if isLeaderboardApprover() || (isDeletingAccount() && resource.data.userId == request.auth.uid);
+      allow delete: if (isLeaderboardApprover() && !exists(/databases/$(database)/documents/raffle_draws/ramayana-raffle-2026))
+        || (isDeletingAccount() && resource.data.userId == request.auth.uid);
+    }
+
+    // A single immutable result. Server time, not the organizer's device clock,
+    // opens the draw; competing tabs cannot overwrite or delete a saved winner.
+    match /raffle_draws/{contestId} {
+      allow read: if true;
+      allow create: if isLeaderboardApprover()
+        && contestId == 'ramayana-raffle-2026'
+        && request.time >= timestamp.date(2026, 12, 1) + duration.value(5, 'h')
+        && request.resource.data.keys().hasOnly(['contestId', 'winnerId', 'winnerName', 'winnerUsername', 'reviewId', 'poolSize', 'poolHash', 'drawnBy', 'drawnAt'])
+        && request.resource.data.contestId == contestId
+        && request.resource.data.drawnBy == request.auth.uid
+        && request.resource.data.drawnAt == request.time
+        && request.resource.data.poolSize is int && request.resource.data.poolSize > 0
+        && request.resource.data.poolHash is string && request.resource.data.poolHash.matches('[a-f0-9]{64}')
+        && request.resource.data.winnerName is string && request.resource.data.winnerName.size() <= 500
+        && request.resource.data.winnerUsername is string && request.resource.data.winnerUsername.size() <= 128
+        && request.resource.data.reviewId is string
+        && request.resource.data.winnerId == get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.userId
+        && get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.contestId == contestId
+        && get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.approvedBy == request.auth.uid
+        && get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.followedAccount == true
+        && get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.sharedCardWithLink == true
+        && get(/databases/$(database)/documents/leaderboard_approvals/$(request.resource.data.reviewId)).data.taggedAccount == true
+        && exists(/databases/$(database)/documents/reviews/$(request.resource.data.reviewId));
+      allow update, delete: if false;
     }
 
     // An immutable owner deletion marker locks activity before client cleanup.

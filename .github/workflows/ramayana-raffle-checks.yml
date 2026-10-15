@@ -1,0 +1,40 @@
+name: Ramayana raffle checks
+on:
+  push:
+    branches: [preview/ramayana-voucher-raffle]
+  pull_request:
+    paths:
+      - 'filmee-1-main/**leaderboard**'
+      - 'filmee-1-main/**/RaffleWheel.tsx'
+      - 'filmee-1-main/**/raffle*'
+      - 'filmee-1-main/firestore*.rules'
+      - '.github/workflows/ramayana-raffle-checks.yml'
+permissions:
+  contents: read
+jobs:
+  raffle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: filmee-1-main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test -- tests/leaderboard.test.ts tests/leaderboard-approval-service.test.ts tests/leaderboard-runtime.test.ts tests/raffle-draw.test.ts tests/raffle-preview.test.ts tests/review-share-sheet-avatar.test.tsx tests/review-artwork-loading.test.ts tests/tmdb-artwork.test.ts
+      - run: npm run build:verify
+        env:
+          VERCEL_ENV: preview
+      - run: npm run test:leaderboard-rules

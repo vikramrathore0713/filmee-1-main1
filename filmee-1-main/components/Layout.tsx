@@ -43,8 +43,8 @@ function getRouteLabel(pathname: string) {
     if (pathname === '/bms-tracker') return 'BMS Interest';
     if (pathname === '/search') return 'Search';
     if (pathname === '/experience') return 'Experience';
-    if (pathname === '/leaderboard') return 'Leaderboard';
-    if (pathname === '/leaderboard/approval') return 'Review approvals';
+    if (pathname === '/leaderboard') return 'Ramayana raffle';
+    if (pathname === '/leaderboard/approval') return 'Ramayana approvals';
     if (pathname === '/experience/library') return 'Cinephile Library';
     if (pathname === '/news') return 'News';
     if (pathname === '/popular' || pathname === '/videos') return 'Popular';

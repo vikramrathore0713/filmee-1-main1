@@ -984,7 +984,7 @@ export default function Home() {
         searchLeadingAction={
           <>
           <BmsTrackerButton />
-          <button type="button" className="home-header-leaderboard" aria-label="Open leaderboard" title="Leaderboard" onClick={() => navigate('/leaderboard')}>
+          <button type="button" className="home-header-leaderboard" aria-label="Open Ramayana raffle" title="Ramayana raffle" onClick={() => navigate('/leaderboard')}>
             <Trophy aria-hidden="true" />
           </button>
           <BoxOfficeButton />

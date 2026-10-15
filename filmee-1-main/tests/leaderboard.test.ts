@@ -6,87 +6,72 @@ import handler from '../api/leaderboard';
 const start = Date.parse(LEADERBOARD_CONTEST.startsAt);
 const end = Date.parse(LEADERBOARD_CONTEST.endsAt);
 const member = (id: string, extra = {}): LeaderboardDocument => ({ id, createTime: '2026-10-01T00:00:00Z', data: { username: id, displayName: `Member ${id}`, isProfileSetup: true, ...extra } });
-const post = (id: string, userId: string, time = start + 1000, extra = {}): LeaderboardDocument => ({ id, createTime: new Date(time).toISOString(), data: { userId, movieTitle: 'King', text: 'A review', rating: 4, ...extra } });
+const post = (id: string, userId: string, time = start + 1000, extra = {}): LeaderboardDocument => ({ id, createTime: new Date(time).toISOString(), data: { userId, movieId: '656908', movieTitle: 'Ramayana', text: 'A review', rating: 4, ...extra } });
 const approval = (review: LeaderboardDocument, extra = {}): LeaderboardDocument => ({ id: review.id, createTime: new Date(end + 100).toISOString(), data: {
     reviewId: review.id, userId: review.data.userId, contestId: LEADERBOARD_CONTEST.id,
-    approvedBy: LEADERBOARD_APPROVER_ID, approvedAt: new Date(end + 100).toISOString(), socialPostUrl: 'https://x.com/filmfan/status/1234567890', contentHash: reviewContentHash(review), ...extra,
+    approvedBy: LEADERBOARD_APPROVER_ID, followedAccount: true, taggedAccount: true, sharedCardWithLink: true, approvedAt: new Date(end + 100).toISOString(), socialPostUrl: 'https://x.com/filmfan/status/1234567890', contentHash: reviewContentHash(review), ...extra,
 } });
 const rank = (users: LeaderboardDocument[], reviews: LeaderboardDocument[], options = {}) => buildLeaderboard(users, reviews, { now: end + 1000, approvals: reviews.map(review => approval(review)), ...options });
 
-describe('launch leaderboard scoring', () => {
-    it('counts approved originals in the inclusive launch and exclusive close window using server time', () => {
-        const reviews = [post('launch', 'a', start), post('before', 'a', start - 1), post('last', 'a', end - 1), post('late', 'a', end),
-            post('future', 'a', end + 1, { createdAt: new Date(start).toISOString() }), post('repost', 'a', start + 1, { isRetweet: true }),
-            post('copy', 'a', start + 1, { originalId: 'launch' }), post('unknown', 'missing')];
-        expect(rank([member('a')], reviews).entries[0]).toMatchObject({ reviews: 2, points: 20, rank: 1 });
+describe('Ramayana raffle eligibility and equal entries', () => {
+    it('uses server publication time and includes only original Ramayana movie reviews within Nov 4–30 EST', () => {
+        const reviews = [post('start', 'a', start), post('last', 'a', end - 1), post('early', 'b', start - 1),
+            post('late', 'c', end), post('forged', 'd', end + 1, { createdAt: new Date(start).toISOString() }),
+            post('other', 'e', start, { movieId: 'other', movieTitle: 'Ramayana' }),
+            post('tv', 'f', start, { mediaType: 'tv' }), post('repost', 'g', start, { isRepost: true })];
+        const result = rank('abcdefg'.split('').map(id => member(id)), reviews);
+        expect(result.entries).toHaveLength(1);
+        expect(result.entries[0]).toMatchObject({ userId: 'a', reviews: 2, points: 10 });
+        expect(result.approvedParticipants).toBe(1);
+        const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Etc/GMT+5', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
+        expect(format.format(start)).toBe('04/11/2026, 00:00'); expect(format.format(end)).toBe('01/12/2026, 00:00');
+        expect(rank([], [], { now: end - 1 }).state).toBe('live'); expect(rank([], [], { now: end }).state).toBe('closed');
     });
-    it('shows no points or rankings before launch', () => {
-        expect(rank([member('a')], [post('r', 'a')], { now: start - 1, memberId: 'a' })).toMatchObject({ entries: [], participants: 0, state: 'upcoming', member: { points: 0, rank: 0 } });
-    });
-    it('keeps reviews pending until the owner approves them', () => {
-        const result = rank([member('a')], [post('r', 'a')], { approvals: [], memberId: 'a' });
+    it('keeps pending reviewers in the owner queue and out of the public trophy list', () => {
+        const review = post('r', 'a');
+        const result = rank([member('a')], [review], { approvals: [], memberId: 'a' });
+        expect(result).toMatchObject({ participants: 0, approvedParticipants: 0, member: { points: 0, pendingReviews: 1 } });
         expect(result.entries).toEqual([]);
-        expect(result.member).toMatchObject({ points: 0, reviews: 0, pendingReviews: 1 });
+        expect(buildApprovalQueue([member('a')], [review], [], { now: end + 1000 })).toMatchObject({ total: 1, pending: 1 });
+    });
+    it('gives one entry and ten participation points regardless of the number of approved reviews', () => {
+        const result = rank([member('a'), member('b')], [post('r1', 'a'), post('r2', 'a'), post('r3', 'a'), post('r4', 'b')]);
+        expect(result.entries.map(entry => entry.points)).toEqual([10, 10]);
+        expect(result.approvedParticipants).toBe(2);
+        expect(result.entries.every(entry => entry.rank === 0)).toBe(true);
     });
     it.each([
-        { approvedBy: 'a' }, { contestId: 'wrong' }, { userId: 'wrong' }, { reviewId: 'wrong' },
-        { socialPostUrl: 'javascript:alert(1)' }, { approvedAt: 'invalid' }, { approvedAt: new Date(end + 2000).toISOString() },
-        { contentHash: 'wrong' }, { approvedAt: new Date(start - 1).toISOString() },
-    ])('rejects forged or invalid approval %j', extra => {
+        { approvedBy: '5kvpp31VZISnXojZQRFwzbcZvtp2' }, { contestId: 'launch-2026' }, { userId: 'wrong' },
+        { followedAccount: false }, { taggedAccount: false }, { sharedCardWithLink: false },
+        { socialPostUrl: 'javascript:alert(1)' }, { contentHash: 'wrong' }, { approvedAt: new Date(start - 1).toISOString() },
+    ])('does not verify an entry with invalid proof %j', extra => {
         const review = post('r', 'a');
-        expect(rank([member('a')], [review], { approvals: [approval(review, extra)] }).entries).toEqual([]);
+        expect(rank([member('a')], [review], { approvals: [approval(review, extra)] }).approvedParticipants).toBe(0);
     });
-    it('does not count duplicate reads or suspended/incomplete members', () => {
-        const r = post('r', 'a');
-        const result = rank([member('a'), member('hidden', { isSuspended: true }), member('shadow', { isShadowBanned: true }), member('incomplete', { isProfileSetup: false })], [r, r, post('h', 'hidden'), post('s', 'shadow'), post('i', 'incomplete')]);
-        expect(result.entries).toHaveLength(1);
-        expect(result.entries[0]).toMatchObject({ points: 10, reviews: 1 });
+    it('does not use a user-editable approval flag or duplicated source rows', () => {
+        const review = post('r', 'a', start, { leaderboardApproval: true, points: 1000 });
+        expect(rank([member('a')], [review, review], { approvals: [], memberId: 'a' }).member).toMatchObject({ points: 0, pendingReviews: 1 });
+        expect(rank([member('a')], [review, review]).entries[0]).toMatchObject({ points: 10, reviews: 1 });
     });
-    it('ranks by points then earlier qualifying publication, with a stable final tie', () => {
-        const result = rank(['a', 'b', 'c', 'd'].map(id => member(id)), [post('ra', 'a', start + 2000), post('rb', 'b', start + 1000), post('rc', 'c', start + 1000), post('d1', 'd'), post('d2', 'd')]);
-        expect(result.entries.map(m => m.userId)).toEqual(['d', 'b', 'c', 'a']);
-        expect(result.entries.map(m => m.rank)).toEqual([1, 2, 3, 4]);
+    it('invalidates edited, deleted, revoked and suspended entries; likes do not invalidate proof', () => {
+        const review = post('r', 'a'), approvals = [approval(review)];
+        expect(rank([member('a')], [], { approvals }).entries).toEqual([]);
+        expect(rank([member('a')], [review], { approvals: [] }).approvedParticipants).toBe(0);
+        expect(rank([member('a')], [{ ...review, data: { ...review.data, text: 'Edited' } }], { approvals }).approvedParticipants).toBe(0);
+        expect(rank([member('a')], [{ ...review, data: { ...review.data, ratingMode: 'stars' } }], { approvals }).approvedParticipants).toBe(0);
+        expect(rank([member('a')], [{ ...review, data: { ...review.data, likes: 100 } }], { approvals }).approvedParticipants).toBe(1);
+        expect(rank([member('a', { isSuspended: true })], [review], { approvals }).entries).toEqual([]);
     });
-    it('returns top 10 plus the own member outside the top 10 and no private profile fields', () => {
-        const users = Array.from({ length: 12 }, (_, i) => member(`u${i}`, { email: 'private@example.test', password: 'secret' }));
-        const result = rank(users, users.map((u, i) => post(`r${i}`, u.id, start + i)), { memberId: 'u11' });
-        expect(result.entries).toHaveLength(10);
-        expect(result.participants).toBe(12);
-        expect(result.member).toMatchObject({ userId: 'u11', rank: 12, points: 10 });
-        expect(JSON.stringify(result)).not.toMatch(/private@example|secret|reachedAt|socialPostUrl/);
+    it('returns all 155 unique people, including entries beyond page one, without review text or private profile fields', () => {
+        const users = Array.from({ length: 155 }, (_, i) => member(`u${i}`, { email: 'private@example.test' }));
+        const result = rank(users, users.map((user, i) => post(`r${i}`, user.id)));
+        expect(result.entries).toHaveLength(155); expect(result.approvedParticipants).toBe(155);
+        expect(JSON.stringify(result)).not.toMatch(/private@example|A review|socialPostUrl|contentHash/);
     });
-    it('removes points for deletion, revocation and edits, while likes do not invalidate approval', () => {
-        const review = post('r', 'a'); const approved = [approval(review)];
-        expect(rank([member('a')], [review]).entries[0].points).toBe(10);
-        expect(rank([member('a')], [], { approvals: approved }).entries).toEqual([]);
-        expect(rank([member('a')], [review], { approvals: [] }).entries).toEqual([]);
-        expect(rank([member('a')], [{ ...review, data: { ...review.data, text: 'Edited text' } }], { approvals: approved }).entries).toEqual([]);
-        expect(rank([member('a')], [{ ...review, data: { ...review.data, likes: 100 } }], { approvals: approved }).entries[0].points).toBe(10);
-    });
-    it('preserves legacy reaction approval but invalidates a switch to the same numeric star value', () => {
-        const review = post('r', 'a');
-        const approved = [approval(review)];
-        expect(rank([member('a')], [{ ...review, data: { ...review.data, ratingMode: 'reaction' } }], { approvals: approved }).entries[0].points).toBe(10);
-        const stars = { ...review, data: { ...review.data, ratingMode: 'stars' } };
-        expect(rank([member('a')], [stars], { approvals: approved }).entries).toEqual([]);
-        expect(rank([member('a')], [stars]).entries[0].points).toBe(10);
-    });
-    it('keeps the contest live through the last millisecond of December 10 in India', () => {
-        expect(rank([], [], { now: end - 1 }).state).toBe('live'); expect(rank([], [], { now: end }).state).toBe('closed');
-        const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
-        expect(format.format(start)).toBe('31/10/2026, 00:00'); expect(format.format(end)).toBe('11/12/2026, 00:00');
-    });
-    it('does not trust an approval-like field written into a review', () => {
-        expect(rank([member('a')], [post('r', 'a', start, { leaderboardApproval: true, points: 1000 })], { approvals: [] }).entries).toEqual([]);
-    });
-    it('builds a queue only from eligible originals and current approval status', () => {
-        const r = post('r', 'a');
-        expect(buildApprovalQueue([member('a')], [r, r, post('old', 'a', start - 1), post('copy', 'a', start, { isRetweet: true })], [approval(r)], { now: end + 1000 }))
-            .toMatchObject({ total: 1, pending: 0, reviews: [{ id: 'r', approved: true }] });
-    });
-    it('paginates every eligible approval instead of hiding reviews beyond the first page', () => {
-        const posts = Array.from({ length: 55 }, (_, i) => post(`r${i}`, 'a', start + i));
-        const result = buildApprovalQueue([member('a')], posts, [], { now: end + 1000, offset: 50 });
+    it('shows no entrants before launch and paginates the complete approval queue', () => {
+        expect(rank([member('a')], [post('r', 'a')], { now: start - 1 })).toMatchObject({ state: 'upcoming', entries: [] });
+        const reviews = Array.from({ length: 55 }, (_, i) => post(`r${i}`, 'a', start + i));
+        const result = buildApprovalQueue([member('a')], reviews, [], { now: end + 1000, offset: 50 });
         expect(result).toMatchObject({ total: 55, pending: 55 }); expect(result.reviews).toHaveLength(5);
     });
 });
