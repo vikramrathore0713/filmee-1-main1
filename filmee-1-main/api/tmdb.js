@@ -1,3 +1,5 @@
+import { serveTmdbArtwork } from '../server/tmdb-artwork.js';
+
 const TMDB_API_BASE = "https://api.themoviedb.org/3";
 const ALLOWED_ENDPOINT = /^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/;
 
@@ -16,6 +18,8 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET, OPTIONS");
     return res.status(405).json({ error: "Method not allowed" });
   }
+
+  if (req.query?.image !== undefined) return serveTmdbArtwork(req, res);
 
   const tmdbKey = (process.env.TMDB_KEY || process.env.TMDB_API_KEY || "").trim();
   if (!tmdbKey) {

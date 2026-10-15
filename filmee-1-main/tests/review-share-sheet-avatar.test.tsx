@@ -38,8 +38,9 @@ it('waits for the current author photo and uses it for preview, format changes a
     await waitFor(() => expect(mocks.image).toHaveBeenCalledWith(expect.objectContaining({ review: resolved })));
     fireEvent.click(screen.getByRole('radio', { name: /Story/ }));
     await waitFor(() => expect(mocks.image).toHaveBeenLastCalledWith(expect.objectContaining({ review: resolved, format: 'story' })));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save review image' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Save review image' }));
-    await waitFor(() => expect(mocks.image).toHaveBeenCalledTimes(3));
+    expect(mocks.image).toHaveBeenCalledTimes(2);
     expect(mocks.image.mock.calls.every(([options]) => options.review.userAvatar === resolved.userAvatar)).toBe(true);
     expect(mocks.author).toHaveBeenCalledTimes(1);
 });
@@ -54,4 +55,34 @@ it('ignores an earlier author lookup after switching reviews', async () => {
     await waitFor(() => expect(mocks.image).toHaveBeenCalledWith(expect.objectContaining({ review: next })));
     await act(async () => finish({ ...review, userAvatar: '/wrong-author.jpg' }));
     expect(mocks.image.mock.calls.every(([options]) => options.review.userId === 'other-author')).toBe(true);
+});
+
+
+it('prevents incomplete downloads and retries generation without requiring another login', async () => {
+    mocks.author.mockResolvedValue(review);
+    mocks.image.mockRejectedValueOnce(new Error('Movie artwork could not load'));
+    render(<ReviewShareSheet isOpen onClose={() => {}} review={review} isSpoilerRevealed />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Movie artwork couldn’t load');
+    expect(screen.getByRole('button', { name: 'Save review image' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Artwork unavailable' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save review image' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save review image' }));
+    await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce());
+    expect(mocks.image).toHaveBeenCalledTimes(2);
+});
+
+it('keeps save and share unavailable until the selected preview is fully prepared', async () => {
+    mocks.author.mockResolvedValue(review);
+    let finish!: (blob: Blob) => void;
+    mocks.image.mockReturnValueOnce(new Promise<Blob>(resolve => { finish = resolve; }));
+    render(<ReviewShareSheet isOpen onClose={() => {}} review={review} isSpoilerRevealed />);
+    await waitFor(() => expect(mocks.image).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: 'Save review image' })).toBeDisabled();
+    await act(async () => finish(new Blob(['ready'], { type: 'image/png' })));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save review image' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save review image' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save review image' }));
+    await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce());
+    expect(mocks.image).toHaveBeenCalledOnce();
 });

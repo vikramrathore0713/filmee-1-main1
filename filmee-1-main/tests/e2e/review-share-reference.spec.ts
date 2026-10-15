@@ -9,6 +9,9 @@ const review = {
 
 test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
+    // This fixture intentionally has no artwork; distinguish that from a
+    // metadata outage, which must now block an incomplete export.
+    await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
     for (const [name, color] of [['green', '#356d51'], ['blue', '#4b659d']] as const) {
         await page.route(`**/__card-visual/${name}.svg`, route => route.fulfill({ contentType: 'image/svg+xml', body:
             `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="${color}"/></svg>` }));

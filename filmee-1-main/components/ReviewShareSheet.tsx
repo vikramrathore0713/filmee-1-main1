@@ -15,7 +15,7 @@ import {
 } from '../utils/reviewShareCard';
 import { Button, Modal, ModalContent } from './ui';
 import '../src/styles/review-share.css';
-import {saveBlob,isAppleMobileDevice} from '../utils/imageShareActions';
+import {sharePreparedImage} from '../utils/imageShareActions';
 
 interface ReviewShareSheetProps {
     isOpen: boolean;
@@ -42,6 +42,8 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewError, setPreviewError] = useState(false);
+    const [previewAttempt, setPreviewAttempt] = useState(0);
+    const [preparedImage, setPreparedImage] = useState<{ review: Review; format: ReviewShareFormat; theme: ReturnType<typeof getReviewShareTheme>; blob: Blob } | null>(null);
     const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
     const [preparedShare, setPreparedShare] = useState<{ source: Review; review: Review } | null>(null);
     const imageActionLockRef = useRef(false);
@@ -62,6 +64,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             : review
     ), [isSpoilerRevealed, review]);
     const preparedReview = preparedShare?.source === shareableReview ? preparedShare.review : null;
+    const readyImage = preparedImage?.review === preparedReview && preparedImage?.format === format && preparedImage?.theme === theme ? preparedImage.blob : null;
 
     useEffect(() => {
         if (!isOpen) {
@@ -89,55 +92,41 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
 
     useEffect(() => {
         setPreviewUrl('');
+        setPreparedImage(null);
         setPreviewError(false);
         if (!isOpen || !artworkByFormat || !preparedReview) return undefined;
         let cancelled = false;
         let objectUrl = '';
-        void createReviewShareImage({
-            review: preparedReview,
-            format,
-            theme,
-            url: canonicalUrl,
-            artwork: artworkByFormat[format],
-        }).then((blob) => {
-            if (cancelled) return;
+        void (async () => {
+            const sources = previewAttempt ? await getReviewShareArtworkSources(preparedReview) : artworkByFormat;
+            if (cancelled) return null;
+            return createReviewShareImage({ review: preparedReview, format, theme, url: canonicalUrl, artwork: sources[format] });
+        })().then((blob) => {
+            if (cancelled || !blob) return;
             objectUrl = URL.createObjectURL(blob);
             setPreviewUrl(objectUrl);
+            setPreparedImage({ review: preparedReview, format, theme, blob });
         }).catch(() => { if (!cancelled) setPreviewError(true); });
         return () => {
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [artworkByFormat, canonicalUrl, format, isOpen, preparedReview, theme]);
+    }, [artworkByFormat, canonicalUrl, format, isOpen, preparedReview, theme, previewAttempt]);
 
     const handleImageAction = async (action: 'share' | 'save') => {
-        if (imageActionLockRef.current || status === 'working' || !preparedReview) return;
+        if (imageActionLockRef.current || status === 'working' || !preparedReview || !readyImage) return;
         imageActionLockRef.current = true;
         setStatus('working');
         setErrorMessage('');
         try {
-            const artwork = artworkByFormat || await getReviewShareArtworkSources(shareableReview);
-            const blob = await createReviewShareImage({
-                review: preparedReview,
-                format,
-                theme: getReviewShareTheme(),
+            const file = new File([readyImage], reviewShareFileName(review, format), { type: 'image/png' });
+            const result = await sharePreparedImage(file, {
+                save: action === 'save',
+                title: action === 'share' ? `${review.userDisplayName}'s review of ${review.movieTitle}` : `FILMEE review image — ${review.movieTitle}`,
+                text: `A FILMEE review of ${review.movieTitle}`,
                 url: canonicalUrl,
-                artwork: artwork[format],
             });
-            const file = new File([blob], reviewShareFileName(review, format), { type: 'image/png' });
-            const canShare = typeof navigator.share === 'function'
-                && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }));
-            if (canShare && (action === 'share' || isAppleMobileDevice())) {
-                await navigator.share({
-                    title: action === 'share' ? `${review.userDisplayName}'s review of ${review.movieTitle}` : `FILMEE review image — ${review.movieTitle}`,
-                    ...(action === 'share' ? { text: `A FILMEE review of ${review.movieTitle}`, url: canonicalUrl } : {}),
-                    files: [file],
-                });
-                setStatus(action === 'share' ? 'shared' : 'saved');
-            } else {
-                saveBlob(blob, file.name);
-                setStatus('saved');
-            }
+            setStatus(result === 'downloaded' || action === 'save' ? 'saved' : 'shared');
         } catch (error) {
             if (error instanceof DOMException && error.name === 'AbortError') setStatus('idle');
             else {
@@ -183,6 +172,11 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                             : <div className="flex h-full items-center justify-center text-muted-foreground">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
                     </div>
 
+                    {previewError && <div role="alert" className="mt-3 text-center text-sm text-muted-foreground">
+                        <p>Movie artwork couldn’t load. Check your connection, then try again.</p>
+                        <button type="button" className="mt-2 min-h-11 rounded-xl px-4 font-bold text-primary" onClick={() => { setStatus('idle'); setErrorMessage(''); setPreviewAttempt(attempt => attempt + 1); }}>Try again</button>
+                    </div>}
+
                     <fieldset className="mt-5">
                         <legend className="text-xs font-extrabold text-foreground">Choose a format</legend>
                         {automaticFormat && <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-5 text-muted-foreground"><Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />{REVIEW_SHARE_FORMATS[automaticFormat].label} was selected from the rendered review length.</p>}
@@ -208,11 +202,11 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
 
                 <footer className="shrink-0 border-t border-border/65 bg-card px-4 pb-3 pt-3 sm:px-5 sm:pb-4">
                     <div className="grid grid-cols-[1fr_auto] gap-2">
-                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !artworkByFormat || !preparedReview} className="min-h-12 gap-2 rounded-xl">
-                            {status === 'working' || !artworkByFormat || !preparedReview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-                            {status === 'working' || !artworkByFormat || !preparedReview ? 'Preparing artwork' : 'Share image'}
+                        <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !readyImage} className="min-h-12 gap-2 rounded-xl">
+                            {previewError ? <ImageIcon className="h-4 w-4" aria-hidden="true" /> : status === 'working' || !readyImage ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+                            {previewError ? 'Artwork unavailable' : status === 'working' || !readyImage ? 'Preparing artwork' : 'Share image'}
                         </Button>
-                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !artworkByFormat || !preparedReview} aria-label="Save review image" className="h-12 w-12 rounded-xl"><Download className="h-4 w-4" aria-hidden="true" /></Button>
+                        <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !readyImage} aria-label="Save review image" className="h-12 w-12 rounded-xl"><Download className="h-4 w-4" aria-hidden="true" /></Button>
                     </div>
                     <button type="button" onClick={handleCopyLink} className="pressable mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold text-muted-foreground hover:bg-muted/55 hover:text-foreground">
                         {status === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
