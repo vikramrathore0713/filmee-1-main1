@@ -389,7 +389,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     if (format !== 'story' && artwork.backdrop) {
         ctx.save();
         ctx.globalAlpha = 0.15;
-        drawCover(ctx, artwork.backdrop, { x: 0, y: 0, width, height });
+        drawCover(ctx, artwork.backdrop, { x: 0, y: 0, width, height: dividerY });
         ctx.restore();
     }
     ctx.save(); roundedRectPath(ctx, poster.x, poster.y, poster.width, poster.height, token.posterRadius); ctx.clip();
