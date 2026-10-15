@@ -1,4 +1,3 @@
-import { isRaffleDemo, demoSavedDraw, demoDraw } from './raffleDemo';
 import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../src/firebase';
 import type { LeaderboardEntry, RaffleDraw } from '../types/leaderboard';
@@ -12,13 +11,11 @@ function readDraw(data: any): RaffleDraw {
     return { ...data, drawnAt: data.drawnAt?.toDate?.().toISOString() || data.drawnAt };
 }
 export async function fetchRaffleDraw(): Promise<RaffleDraw | null> {
-    if (isRaffleDemo()) return demoSavedDraw();
     const saved = await withDeadline(getDoc(reference()), { timeoutMs: 15_000 });
     return saved.exists() ? readDraw(saved.data()) : null;
 }
 
 export async function drawRaffle(): Promise<{ draw: RaffleDraw; pool: LeaderboardEntry[] }> {
-    if (isRaffleDemo()) return demoDraw();
     await withDeadline(auth.authStateReady(), { timeoutMs: 15_000 });
     if (auth.currentUser?.uid !== LEADERBOARD_APPROVER_ID) throw new Error('Only @teamfilmee can draw the winner.');
     if (Date.now() < Date.parse(LEADERBOARD_CONTEST.drawsAt)) throw new Error('The draw opens December 1, 2026, EST.');

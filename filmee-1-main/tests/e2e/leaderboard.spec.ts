@@ -177,36 +177,3 @@ test('Ramayana sharing shows X tag/link intent and Filmee team handoff', async (
     expect(new URL(intent!).searchParams.get('text')).toContain('@filmeeweb');
     expect(new URL(intent!).searchParams.get('url')).toContain('/review/posted-review');
 });
-
-
-test('20 dummy approvals populate only approved trophy names and unlock a repeatable preview draw', async ({ page }) => {
-    test.setTimeout(60_000);
-    await page.unroute('**/services/leaderboardApprovalService.ts*');
-    await page.unroute('**/services/raffleDrawService.ts*');
-    await page.goto('/leaderboard/approval?raffleDemo=1');
-    await expect(page.getByText('20 pending · 20 qualifying reviews')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Approve test entry' })).toHaveCount(20);
-    const spin = page.getByRole('button', { name: 'Spin for one winner' });
-    await expect(spin).toBeDisabled();
-    for (let count = 0; count < 20; count++) {
-        await page.getByRole('button', { name: 'Approve test entry' }).first().click();
-        await expect(page.getByRole('button', { name: 'Approve test entry' })).toHaveCount(19 - count);
-        if (count === 0) {
-            await page.getByRole('complementary', { name: 'Preview test' }).getByRole('link', { name: 'Trophy list' }).click();
-            await expect(page.getByRole('list', { name: 'Approved participants' }).getByRole('listitem')).toHaveCount(1);
-            await page.getByRole('complementary', { name: 'Preview test' }).getByRole('link', { name: 'Test approvals' }).click();
-        }
-    }
-    await expect(page.getByText('0 pending · 20 qualifying reviews')).toBeVisible();
-    await page.getByRole('complementary', { name: 'Preview test' }).getByRole('link', { name: 'Trophy list' }).click();
-    await expect(page.getByRole('list', { name: 'Approved participants' }).getByRole('listitem')).toHaveCount(20);
-    await page.getByRole('complementary', { name: 'Preview test' }).getByRole('link', { name: 'Test approvals' }).click();
-    await page.getByLabel(/I have finished checking the X steps/).check();
-    await expect(spin).toBeEnabled(); await spin.click();
-    await expect(page.locator('.raffle-winner')).toContainText('Test winner', { timeout: 10_000 });
-    const name = await page.locator('.raffle-winner strong').innerText();
-    await page.reload(); await expect(page.locator('.raffle-winner strong')).toHaveText(name);
-    await page.getByRole('button', { name: 'Reset test', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Approve test entry' })).toHaveCount(20);
-    await expect(page.locator('.raffle-winner')).toHaveCount(0);
-});

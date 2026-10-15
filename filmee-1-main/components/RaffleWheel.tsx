@@ -1,4 +1,3 @@
-import { isRaffleDemo } from '../services/raffleDemo';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { LeaderboardEntry, RaffleDraw } from '../types/leaderboard';
@@ -7,7 +6,6 @@ import { fetchLeaderboard } from '../services/leaderboardService';
 import { LEADERBOARD_CONTEST } from '../utils/leaderboardContest';
 
 export function RaffleWheel({ revision = 0, onFinalized }: { revision?: number; onFinalized?: (finalized: boolean) => void }) {
-    const demo = isRaffleDemo();
     const canvas = useRef<HTMLCanvasElement>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const lock = useRef(false);
@@ -51,7 +49,7 @@ export function RaffleWheel({ revision = 0, onFinalized }: { revision?: number; 
         }
     }, [pool]);
     const spin = async () => {
-        if (lock.current || loading || saved || error || !confirmed || (!demo && now < Date.parse(LEADERBOARD_CONTEST.drawsAt)) || (demo && pool.length !== 20)) return;
+        if (lock.current || loading || saved || error || !confirmed || now < Date.parse(LEADERBOARD_CONTEST.drawsAt)) return;
         lock.current = true; setSpinning(true); setError('');
         try {
             // Commit first: closing, refreshing or a second tab cannot reroll a result.
@@ -69,15 +67,15 @@ export function RaffleWheel({ revision = 0, onFinalized }: { revision?: number; 
         }
     };
     return <section className="raffle-wheel-section" aria-labelledby="draw-heading">
-        <h2 id="draw-heading">{demo ? 'Preview test draw' : 'The December 1 draw'}</h2>
+        <h2 id="draw-heading">The December 1 draw</h2>
         <p className="raffle-note">{pool.length} verified {pool.length === 1 ? 'participant' : 'participants'} · one equal segment per person. All entries are included, even when names are too small to label.</p>
         <div className="raffle-wheel"><canvas ref={canvas} width={760} height={760} style={{ transform: `rotate(${rotation}deg)` }} aria-label={`Raffle wheel with ${pool.length} equal entries`} role="img" /><span className="raffle-wheel-center">{spinning ? 'Drawing…' : `${pool.length} entries`}</span></div>
         {loading && <p role="status">Loading verified entries and saved result…</p>}
         {error && <div className="leaderboard-error" role="alert"><p>{error}</p><button disabled={spinning} onClick={() => setRetry(value => value + 1)}>Refresh draw</button></div>}
-        {saved && !spinning ? <div className="raffle-winner" role="status"><p>{demo ? 'Test winner · no real prize awarded' : 'Winner · ₹800 BookMyShow voucher'}</p><Link to={`/user/${encodeURIComponent(saved.winnerId)}`}><strong>{saved.winnerName}</strong>@{saved.winnerUsername}</Link><p className="raffle-note">Draw saved from {saved.poolSize} verified participants. This result cannot be replaced by another spin.</p></div> : <>
-            <p className="raffle-note">{demo ? 'Approve all 20 dummy participants to unlock the test spinner now.' : 'Entries close November 30 at 11:59 PM EST. Drawing opens December 1 at 12:00 AM EST.'}</p>
+        {saved && !spinning ? <div className="raffle-winner" role="status"><p>Winner · ₹800 BookMyShow voucher</p><Link to={`/user/${encodeURIComponent(saved.winnerId)}`}><strong>{saved.winnerName}</strong>@{saved.winnerUsername}</Link><p className="raffle-note">Draw saved from {saved.poolSize} verified participants. This result cannot be replaced by another spin.</p></div> : <>
+            <p className="raffle-note">Entries close November 30 at 11:59 PM EST. Drawing opens December 1 at 12:00 AM EST.</p>
             <label className="approval-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={loading || spinning || Boolean(error)} /><span>I have finished checking the X steps. Only verified participants will be included, with one entry each. This draw is final.</span></label>
-            <button className="approval-approve" disabled={loading || spinning || !pool.length || !confirmed || Boolean(error) || (!demo && now < Date.parse(LEADERBOARD_CONTEST.drawsAt)) || (demo && pool.length !== 20)} onClick={() => void spin()}>{spinning ? 'Saving and drawing…' : 'Spin for one winner'}</button>
+            <button className="approval-approve" disabled={loading || spinning || !pool.length || !confirmed || Boolean(error) || now < Date.parse(LEADERBOARD_CONTEST.drawsAt)} onClick={() => void spin()}>{spinning ? 'Saving and drawing…' : 'Spin for one winner'}</button>
         </>}
         <details className="leaderboard-rules"><summary>All verified names ({pool.length})</summary><ol className="raffle-pool-names">{pool.map((member, index) => <li key={member.userId}>{index + 1}. {member.displayName} · @{member.username}</li>)}</ol></details>
     </section>;

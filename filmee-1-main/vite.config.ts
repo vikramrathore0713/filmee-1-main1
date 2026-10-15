@@ -44,7 +44,6 @@ export default defineConfig(({ mode }) => {
       };
 
   return {
-    define: { __FILMEE_RAFFLE_PREVIEW__: JSON.stringify(process.env.VERCEL_ENV === 'preview') },
     build: {
       rollupOptions: {
         output: {

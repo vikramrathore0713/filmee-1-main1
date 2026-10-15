@@ -1,5 +1,3 @@
-import { isRaffleDemo } from '../services/raffleDemo';
-import { RafflePreviewBanner } from '../components/RafflePreviewBanner';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowUpRight, Check, RefreshCw, Ticket, Trophy } from 'lucide-react';
@@ -48,7 +46,7 @@ export default function Leaderboard() {
             <span className="leaderboard-header-title"><Trophy size={16} /> Ramayana raffle</span>
             <button className="leaderboard-icon-button" aria-label="Refresh participants" disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} /></button>
         </header>
-        <main className="leaderboard-content"><RafflePreviewBanner />
+        <main className="leaderboard-content">
             <section className="leaderboard-hero" aria-labelledby="raffle-heading">
                 <div className="leaderboard-hero-copy"><span className="leaderboard-eyebrow">Filmee · Ramayana raffle</span><h1 id="raffle-heading">One review.<br />One chance.</h1><p>Share your take on Ramayana.<br />Your next movie could be on us.</p></div>
                 <div className="leaderboard-trophy" aria-hidden="true"><Trophy strokeWidth={1.15} /><span>ONE WINNER</span></div>
@@ -71,7 +69,7 @@ export default function Leaderboard() {
             </section>
             {data?.member && <p className="raffle-note" role="status">{data.member.reviews ? 'Your entry is verified. You have one equal chance in the draw.' : data.member.pendingReviews ? 'Your Ramayana review is in @teamfilmee’s approval queue. Complete the X steps for verification.' : 'Your qualifying Ramayana review will appear here after publication.'}</p>}
             {!closed && <Link to="/compose" state={{ composeType: 'review' }} className="leaderboard-create">Review Ramayana <ArrowUpRight size={18} /></Link>}
-            {(isRaffleDemo() || user?.id === LEADERBOARD_APPROVER_ID) && <Link className="leaderboard-create" to="/leaderboard/approval">Approvals &amp; winner draw</Link>}
+            {(user?.id === LEADERBOARD_APPROVER_ID) && <Link className="leaderboard-create" to="/leaderboard/approval">Approvals &amp; winner draw</Link>}
             <details className="leaderboard-rules"><summary>Raffle rules</summary><ul>
                 <li><Check size={14} /> Publish an original review of Ramayana on Filmee between November 4 at 12:00 AM and November 30 at 11:59 PM, 2026, fixed EST (UTC−5).</li>
                 <li><Check size={14} /> Follow @filmeeweb on X. Share the Ramayana review card on your own public X timeline with its Filmee review link and tag @filmeeweb before entries close.</li>

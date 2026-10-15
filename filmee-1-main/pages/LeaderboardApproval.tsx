@@ -1,5 +1,3 @@
-import { isRaffleDemo } from '../services/raffleDemo';
-import { RafflePreviewBanner } from '../components/RafflePreviewBanner';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -15,10 +13,9 @@ function ApprovalReview({ review, onChanged, finalized }: { finalized: boolean; 
     const [working, setWorking] = useState(false);
     const [error, setError] = useState('');
     const normalized = normalizeTwitterPostUrl(url);
-    const demo = isRaffleDemo();
-    const [confirmed, setConfirmed] = useState(demo);
-    const [followed, setFollowed] = useState(demo);
-    const [tagged, setTagged] = useState(demo);
+    const [confirmed, setConfirmed] = useState(false);
+    const [followed, setFollowed] = useState(false);
+    const [tagged, setTagged] = useState(false);
     const act = async (approve: boolean) => {
         if (finalized || working || (approve && (!normalized || !confirmed || !followed || !tagged))) return;
         setWorking(true); setError('');
@@ -38,19 +35,19 @@ function ApprovalReview({ review, onChanged, finalized }: { finalized: boolean; 
         <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2>{review.movieTitle}</h2><p>{review.displayName} · @{review.username}</p></div>
             <span className={`approval-label ${review.approved ? 'approval-label-approved' : ''}`}>{review.approved ? 'Verified · 1 entry' : 'Awaiting verification'}</span></div>
         <p className="approval-date">Published {new Intl.DateTimeFormat('en-IN', { timeZone: 'Etc/GMT+5', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(review.publishedAt))} EST</p>
-        {demo ? <p>Dummy review · sample X follow, tag, card and link checks are prefilled for this test.</p> : <Link className="approval-review-link" to={`/review/${encodeURIComponent(review.id)}`} target="_blank" rel="noopener noreferrer">Read the review <ExternalLink size={13} /></Link>}
+        <Link className="approval-review-link" to={`/review/${encodeURIComponent(review.id)}`} target="_blank" rel="noopener noreferrer">Read the review <ExternalLink size={13} /></Link>
         {review.approved ? <div className="flex flex-wrap items-center justify-between gap-2">
-            {demo ? <p>Test verification saved</p> : <a className="approval-review-link" href={review.socialPostUrl!} target="_blank" rel="noopener noreferrer">Verified X post <ExternalLink size={13} /></a>}
+            <a className="approval-review-link" href={review.socialPostUrl!} target="_blank" rel="noopener noreferrer">Verified X post <ExternalLink size={13} /></a>
             <button className="approval-revoke" disabled={working || finalized} onClick={() => void act(false)}>{working ? 'Saving…' : 'Revoke verification'}</button>
         </div> : <>
-            {!demo && <><label className="approval-input-label" htmlFor={`social-${review.id}`}>Member’s public X post link</label>
+            <label className="approval-input-label" htmlFor={`social-${review.id}`}>Member’s public X post link</label>
             <input id={`social-${review.id}`} type="url" value={url} onChange={event => { setUrl(event.target.value); setConfirmed(false); setFollowed(false); setTagged(false); }} placeholder="https://x.com/username/status/…" className="approval-input" disabled={working || finalized} />
             {url && !normalized && <p className="approval-error">Enter a public Twitter/X post URL.</p>}
             {normalized && <a className="approval-review-link" href={normalized} target="_blank" rel="noopener noreferrer">Open X post <ExternalLink size={13} /></a>}
             <label className="approval-confirm"><input type="checkbox" checked={confirmed} disabled={working || finalized} onChange={event => setConfirmed(event.target.checked)} /><span>I checked this member’s X timeline post contains their Ramayana review card and its Filmee review link, published before November 30 at 11:59 PM EST.</span></label>
             <label className="approval-confirm"><input type="checkbox" checked={followed} disabled={working || finalized} onChange={event => setFollowed(event.target.checked)} /><span>I checked that this member follows @filmeeweb on X.</span></label>
             <label className="approval-confirm"><input type="checkbox" checked={tagged} disabled={working || finalized} onChange={event => setTagged(event.target.checked)} /><span>I checked that this post tags @filmeeweb.</span></label>
-            </>}<button className="approval-approve" onClick={() => void act(true)} disabled={finalized || working || !normalized || !confirmed || !followed || !tagged}><Check size={15} />{working ? 'Saving…' : demo ? 'Approve test entry' : 'Verify entry · 10 points'}</button>
+            <button className="approval-approve" onClick={() => void act(true)} disabled={finalized || working || !normalized || !confirmed || !followed || !tagged}><Check size={15} />{working ? 'Saving…' : 'Verify entry · 10 points'}</button>
         </>}
         {error && <p role="alert" className="approval-error">{error}</p>}
     </article>;
@@ -58,7 +55,7 @@ function ApprovalReview({ review, onChanged, finalized }: { finalized: boolean; 
 
 export default function LeaderboardApproval() {
     const { user } = useAuth();
-    const allowed = isRaffleDemo() || user?.id === LEADERBOARD_APPROVER_ID;
+    const allowed = user?.id === LEADERBOARD_APPROVER_ID;
     const [queue, setQueue] = useState<LeaderboardApprovalQueue>();
     const [offset, setOffset] = useState(0);
     const [retry, setRetry] = useState(0);
@@ -78,7 +75,7 @@ export default function LeaderboardApproval() {
     if (!allowed) return <div className="leaderboard-page app-content-inset"><div className="leaderboard-content py-16"><h1 className="text-xl font-bold">Approval is only available to the contest owner.</h1><Link className="leaderboard-create" to="/leaderboard">View leaderboard</Link></div></div>;
     return <div className="leaderboard-page app-content-inset">
         <header className="leaderboard-header"><Link to="/profile" className="leaderboard-icon-button" aria-label="Back to profile"><ArrowLeft size={20} /></Link><span className="leaderboard-header-title"><ShieldCheck size={17} /> Approval</span><button className="leaderboard-icon-button" aria-label="Refresh approvals" onClick={() => setRetry(value => value + 1)} disabled={loading}><RefreshCw size={18} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} /></button></header>
-        <main className="leaderboard-content pt-6"><RafflePreviewBanner /><span className="leaderboard-eyebrow">Contest owner · @teamfilmee</span><h1 className="mt-3 text-3xl font-bold tracking-tight">Ramayana approvals</h1>
+        <main className="leaderboard-content pt-6"><span className="leaderboard-eyebrow">Contest owner · @teamfilmee</span><h1 className="mt-3 text-3xl font-bold tracking-tight">Ramayana approvals</h1>
             <p className="mt-3 text-xs leading-6 text-[color:var(--cinema-meta,#a99db5)]">Qualifying Ramayana reviews arrive here automatically. Check the member’s X post, review card, Filmee link, @filmeeweb tag and follow before verifying their entry. Each person gets one chance; extra reviews never add chances.</p>
             {finalized && <p role="status" className="raffle-note">The winner has been saved. Entry approvals are locked.</p>}
             {queue && <p role="status" className="mt-5 text-xs text-[color:var(--cinema-gold,#ceb98e)]">{queue.pending} pending · {queue.total} qualifying {queue.total === 1 ? 'review' : 'reviews'}</p>}
