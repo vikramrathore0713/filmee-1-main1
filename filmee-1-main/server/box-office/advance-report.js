@@ -152,5 +152,13 @@ export function compactReport(report) {
 }
 export function newestReport(...reports) {
  const time=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
- return reports.filter(Boolean).sort((a,b)=>time(b.dataAsOf || b.updatedAt)-time(a.dataAsOf || a.updatedAt) || time(b.importedAt)-time(a.importedAt))[0] || null;
+ const ordered=value=>Array.isArray(value)?value.map(ordered):value && typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])):value;
+ const revision=report=>{const {importedAt,...observation}=compactReport(report);return JSON.stringify(ordered(observation));};
+ return reports.filter(Boolean).sort((a,b)=>{
+  const observed=time(b.dataAsOf || b.updatedAt)-time(a.dataAsOf || a.updatedAt);if(observed)return observed;
+  // A newer fetch of an identical compact observation cannot make its saved
+  // full tables stale. Changed figures at the same source clock still win.
+  if(time(a.dataAsOf || a.updatedAt) && !!a.dates?.length!==!!b.dates?.length && revision(a)===revision(b))return a.dates?.length?-1:1;
+  return time(b.importedAt)-time(a.importedAt);
+ })[0] || null;
 }

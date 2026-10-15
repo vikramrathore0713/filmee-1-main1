@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {describe,it,expect,vi,afterEach} from 'vitest';
-import {parseAdvanceReport,reportMetadata,overallReportUrl,reportUrl,discoverReports,reportRecords,compactReport} from '../server/box-office/advance-report.js';
+import {parseAdvanceReport,reportMetadata,overallReportUrl,reportUrl,discoverReports,reportRecords,compactReport,newestReport} from '../server/box-office/advance-report.js';
 import {upcomingMovies,fetchUpcomingMovies,withUpcomingSeed,combineTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {readMovie,ingestCatalog,compactCatalog,mergeCatalog} from '../server/box-office/catalog-store.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
@@ -181,5 +181,22 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
   const list=await call({language:'Hindi'});const entry=list.movies.find((m:any)=>m.source.id===source.id);expect(entry.advanceReport.states).toBeUndefined();expect(entry.advanceReport.formats).toHaveLength(5);expect(entry.advanceDayReports).toBeUndefined();
   const detail=(await call({language:'Hindi',movie:source.id})).movies[0];expect(detail.advanceReport.states).toHaveLength(7);expect(detail.advanceDayReports).toHaveLength(2);expect(detail.history).toBeUndefined();
   }finally{vi.doUnmock('../server/box-office/source-fallback.js');vi.resetModules();}
+ });
+});
+
+
+describe('identical source observations across catalogue languages',()=>{
+ it('keeps full tables when only a matching compact fetch time is newer',()=>{
+  const full=report(),compact={...compactReport(full),importedAt:'2026-10-11T17:30:00Z',summary:Object.fromEntries(Object.entries(full.summary).reverse())};
+  expect(newestReport(full,compact)).toBe(full);expect(newestReport(compact,full)).toBe(full);
+ });
+ it('does not hide changed figures at an unchanged source clock',()=>{
+  const full=report(),compact={...compactReport(full),importedAt:'2026-10-11T17:30:00Z',summary:{...full.summary,gross:{...full.summary.gross,value:99}}};
+  expect(newestReport(full,compact)).toBe(compact);
+ });
+ it('serves the saved full report without a false delay after another language fetched the same observation',async()=>{
+  const full=report(),summary=compactCatalog(catalog([film()]));summary.movies[0].advanceReport.importedAt='2026-10-11T17:30:00Z';
+  const {db}=memoryDb([['box_office_catalog/tamil-2026',summary],[`box_office_advance_reports/${source.id}`,{advanceReport:full,advanceDayReports:seed.advanceDayReports}]]);
+  const detail=await readMovie(db,source.id,'Tamil',{readOnly:true});expect(detail.advanceReport.dates).toHaveLength(2);expect(detail.advanceReportUnavailable).toBe(false);expect(detail.advanceReportStorage).toBe('firestore');
  });
 });

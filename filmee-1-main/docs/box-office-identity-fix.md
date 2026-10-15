@@ -29,3 +29,14 @@ Regression coverage includes Prahaar-style subtitles, two-day release difference
 Local verification: 240 backend regressions, 43 UI/cache regressions, four Chromium browser checks (mobile/desktop, dark/light), TypeScript, production build and PWA budgets. Browser layout tests use controlled image responses; the deployed preview identity check separately verifies actual TMDB poster paths.
 
 Preview source validation on commit `5cc0d54e2819f570ce3db1abcfd237e59ef579ea` passed all 18 batches across six languages on the first attempt (run 38647835684). Known historical VIBE/Daayra/Resident Evil articles and Citylights geographic sections remained explicitly flagged as partial details; current financial validation passed. Tamil Avengers live booking tracking remains inapplicable because its tracker currently offers English/Hindi only.
+
+
+## Production publication recovery
+
+The first main publication was deployed successfully, but its workflow exposed two confirmed recovery failures. Hindi's three imports met a background recovery lease with 111–113 seconds remaining; the workflow stopped because it refused retry delays over 60 seconds. The driver now waits for the existing two-minute lease in bounded chunks, renews its identity, and retries without bypassing the lock.
+
+A Telugu Jailer summary had a later fetch time than the shared full report, although both represented the same source observation and figures. The reader falsely marked its prepared report as delayed. `newestReport` now prefers complete tables over a matching compact observation, comparing source clocks and canonically ordered content. Different figures or source observations still retain freshness precedence.
+
+The release-transition regression also covers collection records arriving through a promoted tracker while the same film appears in its regular listing. Collection record IDs and daily rows remain intact; only actual booking rows receive booking IDs, and the listing remains authoritative for headline totals.
+
+The recovery preview starts at main commit `1d8da8895927c1f8e041785c7034068203b1bb31`. Its live checks include the four prepared report reads against the shared stored data without production writes. Local coverage is now 245 backend regressions, plus the previously passed 43 UI/cache and four browser checks.

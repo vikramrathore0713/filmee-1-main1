@@ -33,8 +33,10 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
    if(last.status==='complete')break;
    const retry=last.code?transient.has(last.code):last.failures?.some(f=>transient.has(f.code) || f.failures?.some(d=>transient.has(d.code)));
    const retryAfter=Math.max(0,last.retryAfterMs || 0,...(last.failures || []).flatMap(f=>[f.retryAfterMs || 0,...(f.failures || []).map(d=>d.retryAfterMs || 0)]));
-   if(!retry || attempt===3 || retryAfter>60000)break;
-   await wait(Math.max(retryAfter,2000*2**(attempt-1)+Math.floor(random()*500)));
+   const maxDelay=last.code==='import_overlap'?120000:60000;
+   if(!retry || attempt===3 || retryAfter>maxDelay)break;
+   let delay=Math.max(retryAfter,2000*2**(attempt-1)+Math.floor(random()*500));
+   while(delay>0){const chunk=Math.min(delay,60000);await wait(chunk);delay-=chunk;}
   }
   parts.push(last);
   }
