@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import leaderboardHandler from './api/leaderboard';
 import boxOfficeHandler from './api/box-office.js';
 import mediaHandler from './api/media.js';
+import { serveTmdbArtwork } from './server/tmdb-artwork.js';
 import bookMyShowHandler from './api/bookmyshow-interests.js';
 import bookMyShowRefreshHandler from './api/bookmyshow-refresh.js';
 
@@ -105,6 +106,21 @@ export default defineConfig(({ mode }) => {
       }
     },
     plugins: [
+      { name: 'local-tmdb-artwork', configureServer(server) {
+          server.middlewares.use('/api/tmdb', (req, res, next) => {
+              const params = new URL(req.url || '/', 'http://localhost').searchParams;
+              if (!params.has('image')) return next();
+              const query = Object.fromEntries([...new Set(params.keys())].map(key => {
+                  const values = params.getAll(key); return [key, values.length === 1 ? values[0] : values];
+              }));
+              const response = res as typeof res & {status:(code:number)=>typeof response;json:(body:unknown)=>void;send:(body:Buffer)=>void};
+              response.status = code => { res.statusCode = code; return response; };
+              response.json = body => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
+              response.send = body => { res.end(body); };
+              if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return; }
+              void serveTmdbArtwork({ method:req.method, query }, response);
+          });
+      } },
       { name: 'local-bookmyshow-api', configureServer(server) {
           server.middlewares.use('/api/bookmyshow-refresh', (req, res) => {
               const response = res as typeof res & { status: (code: number) => typeof response; json: (body: unknown) => void };

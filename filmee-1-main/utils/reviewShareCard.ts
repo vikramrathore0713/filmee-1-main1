@@ -4,6 +4,9 @@ import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
 import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 import { getPosterGlow } from './posterGlow';
+import { tmdbArtworkRequest } from '../shared/tmdbArtwork.js';
+import { limitedImageBytes } from '../shared/limitedImage';
+import { recordArtworkDiagnostic } from './artworkDiagnostics';
 
 export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape';
 export type ReviewShareTheme = 'dark' | 'light';
@@ -26,8 +29,8 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
 };
 
 type LoadedImage = { image: HTMLImageElement; source: string; release: () => void };
-type ImageLoadOptions = { tmdbArtwork?: boolean };
-export type ReviewShareArtworkSource = { backdrop?: string; poster?: string };
+type ImageLoadOptions = { tmdbArtwork?: boolean; tmdbSize?: 'w780' | 'w1280' };
+export type ReviewShareArtworkSource = { backdrop?: string; poster?: string; metadataUnavailable?: boolean };
 export type ReviewShareArtworkByFormat = Record<ReviewShareFormat, ReviewShareArtworkSource>;
 
 type TmdbImage = {
@@ -114,7 +117,10 @@ export function getReviewShareArtworkSources(review: Review): Promise<ReviewShar
 
     const request = fetchTMDB(`/${mediaType}/${review.movieId}/images`, { include_image_language: 'en,null' })
         .then((response: TmdbImagesResponse) => chooseReviewShareArtworkSources(review, response))
-        .catch(() => fallback);
+        .catch(() => {
+            artworkRequestCache.delete(cacheKey);
+            return Object.fromEntries(Object.entries(fallback).map(([format, source]) => [format, { ...source, metadataUnavailable: true }])) as ReviewShareArtworkByFormat;
+        });
     artworkRequestCache.set(cacheKey, request);
     return request;
 }
@@ -171,33 +177,56 @@ async function decodeImage(image: HTMLImageElement) {
     await waitForImage(image);
 }
 
-export async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
-    if (!source) return null;
-    let objectUrl: string | null = null;
-    let isLoaded = false;
+async function loadResolvedImage(source: string, route: 'filmee' | 'tmdb' | 'other'): Promise<LoadedImage | null> {
+    let objectUrl: string | null = null, isLoaded = false, timedOut = false;
+    let stage: 'network' | 'decode' = 'network';
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), IMAGE_LOAD_TIMEOUT_MS);
+    let timeoutId: number;
+    const deadline = new Promise<never>((_, reject) => {
+        timeoutId = window.setTimeout(() => {
+            timedOut = true; controller.abort(); reject(new DOMException('Artwork timed out', 'TimeoutError'));
+        }, IMAGE_LOAD_TIMEOUT_MS);
+    });
     try {
-        const resolvedSource = resolveImageSource(source, options);
-        const response = await fetch(resolvedSource, { mode: 'cors', signal: controller.signal });
-        if (!response.ok) return null;
-        const contentLength = Number(response.headers.get('content-length') || 0);
-        if (Number.isFinite(contentLength) && contentLength > MAX_SHARE_IMAGE_BYTES) return null;
-        const blob = await response.blob();
-        if (blob.size > MAX_SHARE_IMAGE_BYTES) return null;
-        objectUrl = URL.createObjectURL(blob);
-        const image = new Image();
-        image.decoding = 'async';
-        image.src = objectUrl;
-        await decodeImage(image);
-        isLoaded = true;
-        return { image, source: resolvedSource, release: () => URL.revokeObjectURL(objectUrl) };
-    } catch {
+        return await Promise.race([deadline, (async () => {
+            const response = await fetch(source, { mode: 'cors', signal: controller.signal });
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            if (!response.ok) { recordArtworkDiagnostic({ route, result: 'http', status: response.status }); return null; }
+            const bytes = await limitedImageBytes(response, MAX_SHARE_IMAGE_BYTES);
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            const blob = new Blob([bytes as BlobPart], { type: response.headers.get('content-type') || '' });
+            stage = 'decode';
+            objectUrl = URL.createObjectURL(blob);
+            const image = new Image(); image.decoding = 'async'; image.src = objectUrl;
+            await decodeImage(image);
+            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            isLoaded = true;
+            recordArtworkDiagnostic({ route, result: 'loaded' });
+            const loadedUrl = objectUrl;
+            return { image, source, release: () => URL.revokeObjectURL(loadedUrl) };
+        })()]);
+    } catch (error) {
+        recordArtworkDiagnostic({ route, result: timedOut ? 'timeout' : (error as Error)?.message === 'Image too large' ? 'size' : stage });
         return null;
     } finally {
-        window.clearTimeout(timeoutId);
+        window.clearTimeout(timeoutId!);
         if (!isLoaded && objectUrl) URL.revokeObjectURL(objectUrl);
     }
+}
+
+export async function loadImage(source?: string, options: ImageLoadOptions = {}): Promise<LoadedImage | null> {
+    if (!source) return null;
+    const artwork = options.tmdbArtwork ? tmdbArtworkRequest(source) : null;
+    if (artwork) {
+        const size = options.tmdbSize || artwork.size;
+        const query = new URLSearchParams({ image: artwork.path, size });
+        const local = await loadResolvedImage(`/api/tmdb?${query}`, 'filmee');
+        if (local) return local;
+        // Keep a public-CDN fallback for an unavailable Filmee edge/function.
+        return loadResolvedImage(`https://image.tmdb.org/t/p/${size}${artwork.path}`, 'tmdb');
+    }
+    try { return await loadResolvedImage(resolveImageSource(source, options), 'other'); }
+    catch { return null; }
 }
 
 export async function loadFirstImage(sources: Array<string | undefined>, options: ImageLoadOptions = {}) {
@@ -259,16 +288,26 @@ async function renderReviewShareImage({
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
+    const posters = [review.moviePoster, artwork?.poster];
+    const backdrops = [review.movieBackdrop, artwork?.backdrop];
+    const posterSources = posters.some(Boolean) ? posters : backdrops;
     const [posterAsset, avatarAsset, markAsset, backdropAsset] = await Promise.all([
-        loadFirstImage([review.moviePoster, artwork?.poster, review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
+        loadFirstImage(posterSources, { tmdbArtwork: true }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
-        format === 'story' ? null : loadFirstImage([review.movieBackdrop, artwork?.backdrop], { tmdbArtwork: true }),
+        format === 'story' ? null : loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }),
     ]);
 
     void url;
 
     try {
+        const missingPoster = posterSources.some(Boolean) && !posterAsset;
+        const missingBackdrop = format !== 'story' && backdrops.some(Boolean) && !backdropAsset;
+        const unresolvedArtwork = artwork?.metadataUnavailable
+            && (!posterSources.some(Boolean) || (format !== 'story' && !backdrops.some(Boolean)));
+        if (missingPoster || missingBackdrop || unresolvedArtwork) {
+            throw new Error('Movie artwork couldn’t load. Please try again.');
+        }
         drawReviewShareLayout(context, review, format, accent, verdictLabel, {
             poster: posterAsset?.image || null,
             backdrop: backdropAsset?.image || null,

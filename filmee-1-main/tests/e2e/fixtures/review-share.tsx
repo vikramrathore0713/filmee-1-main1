@@ -10,7 +10,8 @@ installVisualViewportCssVariableSync();
 
 const review: Review = {
     id: 'share-fixture', movieId: '27205', movieTitle: 'Inception', movieYear: 2010,
-    moviePoster: '', rating: 4, userId: 'fixture-author', userDisplayName: 'Film fan',
+    moviePoster: new URLSearchParams(location.search).has('artwork') ? 'https://image.tmdb.org/t/p/w780/recovery-poster.jpg' : '',
+    movieBackdrop: new URLSearchParams(location.search).has('artwork') ? 'https://image.tmdb.org/t/p/w1280/recovery-backdrop.jpg' : undefined, rating: 4, userId: 'fixture-author', userDisplayName: 'Film fan',
     userUsername: 'filmfan', text: new URLSearchParams(location.search).has('hundredWords')
         ? 'Every frame feels alive and the ending lands beautifully today. '.repeat(10).trim()
         : new URLSearchParams(location.search).has('long')
