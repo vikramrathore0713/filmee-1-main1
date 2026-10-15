@@ -360,7 +360,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
     const theme: ReviewShareTheme = 'dark';
     const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
-    if (posterGlow) {
+    if (format === 'story' && posterGlow) {
         const fadeBottom = dividerY - 18;
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, width, fadeBottom); ctx.clip();
@@ -408,7 +408,8 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
             drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ratingBox.height - row.height) / 2, ratingSize, theme);
         } else drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, color.ink);
     }
-    ctx.fillStyle = 'rgba(167,139,218,0.78)'; ctx.fillRect(dividerX, dividerY, width - token.margin - dividerX, 1.5);
+    ctx.fillStyle = 'rgba(167,139,218,0.78)';
+    ctx.fillRect(format === 'story' ? dividerX : 0, dividerY, format === 'story' ? width - token.margin - dividerX : width, 1.5);
     const avatar = { x: authorX, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);
     drawTextBlock(ctx, author, avatar.x + avatar.width + 20, authorTextTop, 650, color.author);
     drawTextBlock(ctx, body, reviewX, reviewTop, 450, color.ink, REVIEW_TRACKING);

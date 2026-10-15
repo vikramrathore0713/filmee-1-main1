@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
 });
 
-test('all four ratios keep the reference hierarchy, individual poster tint, and exact review text', async ({ page }) => {
+test('all four ratios keep the reference hierarchy and text, with poster tint limited to Story', async ({ page }) => {
     const cards = await page.evaluate(async review => {
         const { createReviewShareImage, REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -83,9 +83,14 @@ test('all four ratios keep the reference hierarchy, individual poster tint, and 
     for (const format of ['square', 'portrait', 'story', 'landscape']) {
         const green = cards.find(card => card.format === format && card.poster === 'green')!.heading;
         const blue = cards.find(card => card.format === format && card.poster === 'blue')!.heading;
-        expect(green[1]).toBeGreaterThan(green[0]);
-        expect(blue[2]).toBeGreaterThan(blue[0]);
-        expect(green).not.toEqual(blue);
+        if (format === 'story') {
+            expect(green[1]).toBeGreaterThan(green[0]);
+            expect(blue[2]).toBeGreaterThan(blue[0]);
+            expect(green).not.toEqual(blue);
+        } else {
+            expect(green).toEqual([11, 11, 13]);
+            expect(blue).toEqual([11, 11, 13]);
+        }
     }
 });
 

@@ -274,7 +274,7 @@ async function renderReviewShareImage({
             backdrop: backdropAsset?.image || null,
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
-        }, theme, getPosterGlow(posterAsset?.image || null, posterAsset?.source));
+        }, theme, format === 'story' ? getPosterGlow(posterAsset?.image || null, posterAsset?.source) : null);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });

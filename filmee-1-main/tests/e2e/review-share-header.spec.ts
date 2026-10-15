@@ -84,7 +84,7 @@ test('reported titles, metadata and both rating modes share one center in every 
     }
 });
 
-test('atmosphere never draws enlarged artwork even with canvas filters unavailable', async ({ page }) => {
+test('non-story backgrounds stay neutral even with poster colors and unavailable filters', async ({ page }) => {
     const result = await page.evaluate(async () => {
         const { drawReviewShareLayout } = await import('/utils/reviewShareLayout.ts');
         const image = new Image(); image.src = '/__header/poster.svg'; await image.decode();
@@ -105,8 +105,7 @@ test('atmosphere never draws enlarged artwork even with canvas filters unavailab
     });
     expect(result.draws).toHaveLength(1);
     expect(result.draws[0][2]).toBe(380);
-    expect(result.background[1]).toBeGreaterThan(result.background[0]);
-    expect(Math.max(...result.background)).toBeLessThan(90);
+    expect(result.background).toEqual([11, 11, 13]);
 });
 
 test('ticket surface and empty stars retain contrast over bright poster hues', async ({ page }) => {
