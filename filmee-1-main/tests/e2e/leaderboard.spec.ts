@@ -49,7 +49,7 @@ for (const width of [320, 390, 1440]) test(`names and voucher rules fit at ${wid
     await page.goto('/tests/e2e/fixtures/leaderboard.html');
     const list = page.getByRole('list', { name: 'Approved participants' });
     await expect(list.getByRole('listitem')).toHaveCount(4);
-    await expect(page.getByRole('heading', { name: '₹800 BookMyShow voucher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '₹1,000 BookMyShow Gift Card' })).toBeVisible();
     await expect(list).toContainText('You');
     await expect(list).not.toContainText('pts');
     await expect(page.getByText('4 participants · 4 verified')).toBeVisible();
@@ -78,7 +78,7 @@ test('prelaunch rules use November 4–30 EST and no leaderboard positions', asy
     await page.getByText('Raffle rules', { exact: true }).click();
     await expect(page.getByText(/Every approved participant has an equal chance/)).toBeVisible();
     await expect(page.getByText(/More reviews or points do not improve your odds/)).toBeVisible();
-    await expect(page.getByText(/₹800 BookMyShow voucher/).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: '₹1,000 BookMyShow Gift Card' })).toBeVisible();
 });
 
 test('failed reads retry and retain the last participant list', async ({ page }) => {

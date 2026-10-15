@@ -1,6 +1,6 @@
 # Ramayana voucher raffle
 
-The Home trophy opens `/leaderboard`, now a list of Ramayana reviewers, not a score ranking or review feed. The prize is one ₹800 BookMyShow voucher. Entries open November 4, 2026 at 00:00 fixed EST (UTC−5), close at the end of November 30 EST, and the organizer draws on December 1. The API uses the half-open UTC interval `[2026-11-04T05:00Z, 2026-12-01T05:00Z)` and Firestore's immutable document creation time.
+The Home trophy opens `/leaderboard`, now a list of Ramayana reviewers, not a score ranking or review feed. The prize is one ₹1,000 BMS Gift Card. Entries open November 4, 2026 at 00:00 fixed EST (UTC−5), close at the end of November 30 EST, and the organizer draws on December 1. The API uses the half-open UTC interval `[2026-11-04T05:00Z, 2026-12-01T05:00Z)` and Firestore's immutable document creation time.
 
 Only original movie reviews for the existing Ramayana TMDB identity 656908 qualify. Reviews appear automatically in the approval queue. Participants follow @filmeeweb on X and publish their Ramayana review card, Filmee review link and @filmeeweb tag on their public X timeline before closing. They send the X post URL to @teamfilmee on Filmee for manual verification. Opening the share sheet or X intent does not prove completion. X intent prepopulates the tag and link; members attach their saved review image themselves.
 
@@ -27,3 +27,5 @@ Run focused leaderboard/raffle tests, review-sharing regressions, `npm run typec
 The approved preview’s temporary 20-person demo, sample-data adapter, preview controls and temporary CI workflow have been removed. No dummy users, approval records or winner were written to Firebase. Real participation opens November 4, 2026; the actual draw opens December 1 EST.
 
 The preview was reviewed with 64 focused unit/regression checks, 26 desktop/mobile Chromium checks, TypeScript and production/PWA builds. The emulator script compiles both unchanged rules files and shifts calendar constants only inside loopback `demo-filmee` to exercise pre-launch, approval and post-close permissions. Production rules retain the confirmed real dates.
+
+The prize panel and saved winner use a transparent SVG BookMyShow wordmark with a red ticket mark and theme-aware lettering beside the ₹1,000 Gift Card value. The vector ticket mark is from Simple Icons (CC0); word outlines use bundled Manrope (SIL OFL).
