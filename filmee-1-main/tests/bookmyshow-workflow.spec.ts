@@ -2,12 +2,13 @@ import {createServer} from 'node:http';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
 import {describe,expect,it} from 'vitest';
 
 const execute=promisify(execFile);
 const script=fileURLToPath(new URL('../scripts/refresh-bookmyshow.sh',import.meta.url));
 const trackerScript=fileURLToPath(new URL('../scripts/refresh-bms-tracker.sh',import.meta.url));
-async function run(fixture:(url:URL,attempt:number)=>{status?:number;body:any},target=script){
+async function run(fixture:(url:URL,attempt:number)=>{status?:number;body:any},target=script,extraEnv:Record<string,string>={}){
     const calls:string[]=[];
     const attempts=new Map<string,number>();
     const server=createServer((req,res)=>{
@@ -23,7 +24,7 @@ async function run(fixture:(url:URL,attempt:number)=>{status?:number;body:any},t
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
     const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
     try{
-        const options={env:{...process.env,BASE_URL:origin,ACTIONS_ID_TOKEN_REQUEST_URL:`${origin}/identity?fixture=1`,ACTIONS_ID_TOKEN_REQUEST_TOKEN:'fixture-request'},timeout:15000};
+        const options={env:{...process.env,BASE_URL:origin,ACTIONS_ID_TOKEN_REQUEST_URL:`${origin}/identity?fixture=1`,ACTIONS_ID_TOKEN_REQUEST_TOKEN:'fixture-request',...extraEnv},timeout:15000};
         try{return {...await execute('bash',[target],options),code:0,calls};}
         catch(error:any){return {stdout:error.stdout as string,stderr:error.stderr as string,code:error.code as number,calls};}
     }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
@@ -35,6 +36,16 @@ const available=(url:URL)=>{
     return url.searchParams.get('movie')==='1'?{body:{status:'available',listings:[]}}:{body:{status:'unavailable',reason:'source_release_mismatch'}};
 };
 describe('authenticated background refresh requests',()=>{
+    it('keeps recovery checks separate from the broad scan and prioritizes the tracker',()=>{
+        const workflow=readFileSync(new URL('../../.github/workflows/bookmyshow-refresh.yml',import.meta.url),'utf8');
+        expect(workflow).toContain("cron: '0 3,15 * * *'");expect(workflow).toContain("cron: '17,47 * * * *'");
+        expect(workflow).toContain('needs: tracker');expect(workflow).toContain("if: always() && github.event.schedule != '17,47 * * * *'");
+        expect(workflow).toContain("if: steps.due.outputs.due == 'true'");
+    });
+    it('only forces a new current-period reading when explicitly requested by the private operator job',async()=>{
+        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:1}},trackerScript,{FORCE_BMS_REFRESH:'true'});
+        expect(result.code).toBe(0);expect(result.calls).toEqual(['?tracker=1&inventory=1','?tracker=1&movie=1&force=1','?tracker=1']);
+    });
     it('refreshes each tracker movie once before publishing the shared cached leaderboard',async()=>{
         const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'},{movieId:'2'},{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:2}},trackerScript);
         expect(result.code).toBe(0);expect(result.calls).toEqual(['?tracker=1&inventory=1','?tracker=1&movie=1','?tracker=1&movie=2','?tracker=1']);

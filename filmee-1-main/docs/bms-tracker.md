@@ -55,11 +55,33 @@ are not substituted into the current reference-based gain rankings. Precise
 ## Shared refresh and reliability
 
 `bookmyshow-refresh.yml` schedules **10 AM and 10 PM fixed EST (UTC-5)** year-round,
-cron `0 3,15 * * *`. Movie discovery/refresh runs first, then the existing tracker
-script refreshes its verified event pool and publishes from the same records.
+cron `0 3,15 * * *`. Its priority tracker job refreshes the small verified event
+pool before broad movie discovery can consume the extraction provider's quota.
+The broad scan republishes from those same records afterwards.
 Current-period successful movie readings are reused, not scraped twice.
+Lightweight recovery checks at minutes 17 and 47 inspect saved public timestamps;
+they do not scrape when eligible movie readings and publication are current for
+the 03:00/15:00 UTC period. They retry incomplete/missed periods independently
+of the broad scan. GitHub schedules remain best effort, not exact-time guarantees.
 The standalone tracker workflow remains for manual recovery/preview validation;
-it no longer has a competing scheduled job. GitHub may start schedules late.
+it has no competing scheduled job. Its explicit `force_refresh` dispatch input
+can recheck verified BMS events within the current period; default runs still reuse
+current counts. This option requires the existing private OIDC producer identity.
+
+Public reconciliation updates `sourceUpdatedAt` from actual movie observations,
+never replaces a newer published observation with an older cache record, and
+recomputes per-period failure status after recovery. Cards show their actual
+count-check times; the footer labels the latest count check, rather than the
+aggregate publication time. All tracker timestamps use fixed EST, UTC-5 year-round.
+
+On October 15 the 03:00 UTC run began at 07:49 UTC. Its broad scan hit extractor
+HTTP 429s and left two eligible tracker events stale. The 15:00 UTC scheduled
+run had not started by 17:10 UTC. Ramayana's shared movie cache held a 169K+
+reading at 15:43 UTC, while a direct verified BMS page read at 17:12 UTC showed
+172K+. Reconciliation had updated the card but retained the older 08:05 UTC
+publication clock, explaining the misleading footer. The twice-daily cadence
+can still differ from BMS between cutoffs; no counts are fabricated to match a
+screenshot and no visitor-specific tracker scrape is introduced.
 
 Each event refresh is a bounded private invocation of the existing extractor,
 TMDB identity/credits checks and persistent movie cache. Only server-verified

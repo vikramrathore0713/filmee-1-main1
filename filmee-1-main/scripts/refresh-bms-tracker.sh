@@ -25,7 +25,9 @@ inventory=$(request '&inventory=1') || exit 1
 jq -e '.movies | type == "array" and length > 0 and length <= 100' <<< "$inventory" >/dev/null
 failed=0
 for id in $(jq -r '.movies[].movieId' <<< "$inventory" | sort -u); do
-  if result=$(request "&movie=${id}"); then
+  extra=''
+  if [[ "${FORCE_BMS_REFRESH:-false}" == true ]]; then extra='&force=1'; fi
+  if result=$(request "&movie=${id}${extra}"); then
     jq -c . <<< "$result"
     if ! jq -e '.status == "available"' <<< "$result" >/dev/null; then failed=$((failed+1)); fi
   else failed=$((failed+1)); fi

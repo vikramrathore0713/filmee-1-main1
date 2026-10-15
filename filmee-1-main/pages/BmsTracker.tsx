@@ -5,7 +5,7 @@ import {FilmPoster} from '../components/FilmPoster';
 import {useAuth} from '../components/AuthProvider';
 import {useRouteVisible} from '../components/RouteVisibility';
 import {navigateBackOrHome} from '../utils/navigation';
-import {rankTracker} from '../utils/bmsTracker.js';
+import {rankTracker,formatTrackerCheckTime} from '../utils/bmsTracker.js';
 import {cachedBmsTracker,getBmsTracker,type BmsTrackerData,type TrackerSort} from '../services/bmsTrackerService';
 import '../src/styles/bms-tracker.css';
 import {BmsTrackerShareSheet} from '../components/BmsTrackerShareSheet';
@@ -53,12 +53,14 @@ export default function BmsTracker(){
         <span className="bms-tracker-total"><strong>{number.format(movie.totalInterested)}</strong><span>interested</span></span>
         <span className="bms-tracker-gains"><span className={movie.dailyGain===null?'bms-gain-missing':'bms-daily-gain'}>{gain(movie.dailyGain)} today</span><span aria-hidden="true" className="bms-gain-dot">·</span><span className={movie.weeklyGain===null?'bms-gain-missing':'bms-weekly-gain'}>{gain(movie.weeklyGain)} 7D</span></span>
         <span className="bms-tracker-release">{movie.releaseDate?new Date(movie.releaseDate+'T00:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Release date TBA'}</span>
+        <span className="bms-tracker-release">Checked <time dateTime={movie.observedAt}>{formatTrackerCheckTime(movie.observedAt)}</time></span>
        </span><span className="bms-tracker-rank" aria-label={`Rank ${index+1}`}>#{index+1}</span>
       </Link>
      </li>)}</ol>}
    </section>
    {data && <footer className="bms-tracker-footer">
-    <p>{error || data.status==='stale'?'Showing last saved update · ':''}Filmee updated <time dateTime={data.preparedAt}>{new Date(data.preparedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time></p>
+    {error?<p>Showing last saved update</p>:data.status==='stale'?<p>Some figures are awaiting scheduled refresh.</p>:null}
+    <p>Latest count check · <time dateTime={data.sourceUpdatedAt}>{formatTrackerCheckTime(data.sourceUpdatedAt)}</time></p>
     <p>Refreshes 10 AM &amp; 10 PM EST</p>
     {movies.some(m=>m.dailyGain===null || m.weeklyGain===null) && <p>— means there isn’t enough recorded history yet.</p>}
     <button className="bms-share-button" onClick={share} disabled={!rankedForShare.length} aria-haspopup="dialog"><Share2 size={16} aria-hidden="true"/>Share tracker</button>

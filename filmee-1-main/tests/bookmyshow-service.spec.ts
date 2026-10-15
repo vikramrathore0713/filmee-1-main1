@@ -23,6 +23,21 @@ describe('cached public interest lookup', () => {
         const {service,fetcher}=setup();await service('1234139');const calls=fetcher.mock.calls.length;
         expect(await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl)).toEqual({status:'available',movie:'1234139'});expect(fetcher).toHaveBeenCalledTimes(calls);
     });
+    it('supports an explicit private recovery without changing normal twice-daily cache reuse',async()=>{
+        const {service,fetcher}=setup();await service('1234139');const calls=fetcher.mock.calls.length;
+        await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl,{force:true});
+        expect(fetcher).toHaveBeenCalledTimes(calls+2);
+        await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl);
+        expect(fetcher).toHaveBeenCalledTimes(calls+2);
+    });
+    it('rechecks an old event even if a different event updated the parent movie record',async()=>{
+        const saved=new Map<string,any>();
+        const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
+        saved.set('bookmyshow_interest_cache/movie-1234139',{lookupVersion:8,failed:false,checkedAt:now.toISOString(),listings:[{eventId:'ET00518674',sourceUrl,publishedCount:'100K+',checkedAt:new Date(+now-86400000).toISOString()}]});
+        const fetcher=vi.fn(async(input:any)=>String(input).includes('themoviedb.org')?new Response(JSON.stringify(movie)):page(html));
+        await createInterestService({db,fetcher,clock:()=>now}).refreshTrackedMovie('1234139','ET00518674',sourceUrl);
+        expect(fetcher).toHaveBeenCalledTimes(2);expect(saved.get('bookmyshow_interest_cache/movie-1234139').listings[0].publishedCount).toBe('206K+');
+    });
     it('refreshes a verified TBA tracker event through the existing extractor and movie cache',async()=>{
         const saved=new Map<string,any>(),db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
         const undated=html.replace('Releasing on 15 Oct, 2026','Release date to be announced');
