@@ -3,6 +3,11 @@ on:
   # Regular publication runs after movie refresh in bookmyshow-refresh.yml.
   # This workflow remains available for deployment verification and recovery.
   workflow_dispatch:
+    inputs:
+      force_refresh:
+        description: Recheck verified BMS counts now, even within the current period
+        type: boolean
+        default: false
   push:
     branches: [preview/bms-tracker, preview/bms-tracker-accuracy]
     paths:
@@ -46,5 +51,6 @@ jobs:
           exit 1
       - name: Publish prepared tracker figures and dated snapshots
         env:
+          FORCE_BMS_REFRESH: ${{ github.event.inputs.force_refresh || 'false' }}
           BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bms-tracker-accuracy' && 'https://filmee-1-main1-git-preview-bms-tracker-accuracy-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bms-tracker-harry-team3.vercel.app' }}
         run: bash filmee-1-main/scripts/refresh-bms-tracker.sh

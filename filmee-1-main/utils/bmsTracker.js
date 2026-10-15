@@ -24,6 +24,17 @@ export function trackerRefreshBoundary(now=new Date()){
  const d=new Date(now);d.setUTCMinutes(0,0,0);const h=d.getUTCHours();
  if(h>=15)d.setUTCHours(15);else if(h>=3)d.setUTCHours(3);else {d.setUTCDate(d.getUTCDate()-1);d.setUTCHours(15);}return d;
 }
+// Recovery checks never scrape when the eligible pool has already been read
+// successfully in this period. They also republish a missed aggregate.
+export function trackerNeedsRefresh(payload,now=new Date()){
+ const data=validateTracker(payload,now);
+ if(!data || !data.movies.length || Date.parse(data.preparedAt)<+trackerRefreshBoundary(now))return true;
+ const rows=data.movies.filter(m=>trackerEligible(m,data.windowDays || TRACKER_DEFAULT_DAYS,now));
+ return !rows.length || rows.some(m=>Date.parse(m.observedAt)<+trackerRefreshBoundary(now));
+}
+export function formatTrackerCheckTime(timestamp){
+ return new Date(timestamp).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Etc/GMT+5'})+' EST';
+}
 export function validateTracker(payload,now=new Date()){
  if(!payload || payload.schemaVersion!==1 || !Array.isArray(payload.movies) || payload.movies.length>100)return null;
  const preparedAge=+now-Date.parse(payload.preparedAt);if(!Number.isFinite(preparedAge) || preparedAge< -300000 || preparedAge>=TRACKER_MAX_AGE)return null;

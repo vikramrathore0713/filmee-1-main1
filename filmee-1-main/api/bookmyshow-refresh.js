@@ -19,7 +19,8 @@ export default async function handler(req,res){
             const db=database();
             if(query.inventory==='1')return res.status(200).json({movies:await trackerInventory(db)});
             if(query.movie!==undefined){const movie=String(query.movie);if(!/^[1-9]\d{0,8}$/.test(movie))return res.status(400).json({error:'Invalid movie'});
-                if(!getInterests)getInterests=createInterestService({db});return res.status(200).json(await refreshTrackerMovie(db,getInterests,movie));}
+                if(query.force!==undefined && query.force!=='1')return res.status(400).json({error:'Invalid refresh option'});
+                if(!getInterests)getInterests=createInterestService({db});return res.status(200).json(await refreshTrackerMovie(db,getInterests,movie,new Date(),{force:query.force==='1'}));}
             return res.status(200).json(await publishTracker(db));
         }
         catch(error){const reason=stageError(error,'tracker').reason;console.warn('BMS tracker refresh',{reason});

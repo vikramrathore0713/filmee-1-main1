@@ -4,7 +4,7 @@ import {parseTrackerSource,parseTrackerHistory,TRACKER_SOURCE} from '../server/b
 import {saveBmsObservation,readBmsGains,comparableBmsGain} from '../server/bookmyshow/tracker-history.js';
 import {publishedInterestCount} from '../utils/bookMyShow.js';
 import {historicalGain,publishTracker,saveDailySnapshots,readTracker,clearTrackerRead} from '../server/bookmyshow/tracker.js';
-import {rankTracker,trackerEligible,validateTracker,trackerRefreshBoundary} from '../utils/bmsTracker.js';
+import {rankTracker,trackerEligible,validateTracker,trackerRefreshBoundary,trackerNeedsRefresh,formatTrackerCheckTime} from '../utils/bmsTracker.js';
 import {validTrackerClaims,validClaims} from '../server/bookmyshow/github-auth.js';
 const now=new Date('2026-10-14T12:00:00Z'),clock=()=>now;
 const fixture=(name:string)=>readFileSync(new URL(`./fixtures/bms-tracker/${name}.html`,import.meta.url),'utf8');
@@ -27,6 +27,7 @@ describe('source figures and real dated history',()=>{
   const result=await publishTracker(db,{fetcher,clock});expect(result.movies).toBe(1);expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:2000,weeklyGain:16000,releaseDate:'2026-12-16'});expect(fetcher).toHaveBeenCalledTimes(2);
   saved.get('bookmyshow_interest_cache/movie-1003596').listings[0]={...listing,publishedCount:'386K+',checkedAt:new Date(+now+300000).toISOString()};
   const read=await readTracker(db,new Date(+now+300000));expect(read.movies[0]).toMatchObject({totalInterested:386000,dailyGain:2000,weeklyGain:16000});
+  expect(read.sourceUpdatedAt).toBe(new Date(+now+300000).toISOString());
   await publishTracker(db,{fetcher:async()=>new Response('',{status:503}),clock});expect(saved.get('bookmyshow_tracker/current').movies[0].totalInterested).toBe(386000);
  });
  it('preserves real snapshots idempotently and never treats imported reference history as timed observations',async()=>{
@@ -48,6 +49,20 @@ describe('eligibility and ranking',()=>{
  it('uses configurable release windows and filters before selecting five',()=>{expect(rankTracker([movie()],'total','',30,now)).toHaveLength(0);expect(rankTracker([movie()],'total','avengers',120,now)).toHaveLength(1);expect(rankTracker([movie()],'total','King',120,now)).toHaveLength(0);});
 });
 describe('prepared public reads and schedule security',()=>{
+ it('recovers missed periods without rescraping current counts and ignores out-of-window films',()=>{
+  const fresh=payload([movie({observedAt:now.toISOString()})]);expect(trackerNeedsRefresh(fresh,now)).toBe(false);
+  expect(trackerNeedsRefresh({...fresh,preparedAt:'2026-10-13T12:00:00Z'},now)).toBe(true);
+  expect(trackerNeedsRefresh(payload([movie({observedAt:'2026-10-13T16:00:00Z'})]),now)).toBe(true);
+  expect(trackerNeedsRefresh({...fresh,movies:[...fresh.movies,movie({movieId:'2',releaseDate:'2027-05-01',observedAt:'2026-10-13T16:00:00Z'})]},now)).toBe(false);
+  expect(trackerNeedsRefresh(null,now)).toBe(true);
+  for(const month of ['01','07'])expect(formatTrackerCheckTime(`2026-${month}-14T15:00:00Z`)).toMatch(/10:00 am EST/i);
+ });
+ it('clears recovered per-period failures without reverting a newer published observation',async()=>{
+  const {db,saved}=store();const observedAt=now.toISOString();
+  saved.set('bookmyshow_tracker/current',{...payload([movie({observedAt,totalInterested:172000})]),countSource:'bookmyshow',gainSource:'filmsdiscourse',referenceUpdatedAt:source.updatedAt,lastFailure:true});
+  saved.set('bookmyshow_interest_cache/movie-1003596',{listings:[{eventId:'ET00439706',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/avengers-doomsday/ET00439706',publishedCount:'169K+',checkedAt:new Date(+now-60000).toISOString()}]});
+  const read=await readTracker(db,now);expect(read.movies[0].totalInterested).toBe(172000);expect(read.lastFailure).toBe(false);expect(read.status).toBe('available');expect(read.sourceUpdatedAt).toBe(observedAt);
+ });
  it('reads prepared/cache documents once, shares concurrent reads and performs no source requests',async()=>{const {db,saved}=store();saved.set('bookmyshow_tracker/current',payload());const spy=vi.spyOn(db,'doc');await Promise.all([readTracker(db,now),readTracker(db,now)]);await readTracker(db,now);expect(spy).toHaveBeenCalledTimes(2);expect(spy).toHaveBeenCalledWith('bookmyshow_tracker/current');});
  it('rejects expired counts and malformed data, and labels delayed updates stale',()=>{expect(validateTracker(payload(),new Date('2026-10-17T12:00:00Z'))).toBeNull();expect(validateTracker(payload([movie({totalInterested:-1})]),now)?.movies).toHaveLength(0);expect(validateTracker({...payload(),lastFailure:true},now)?.status).toBe('stale');});
  it('uses fixed EST in winter and summer, and validates only the exact tracker workflow identity',()=>{for(const month of ['01','07']){expect(trackerRefreshBoundary(new Date(`2026-${month}-14T14:59:59Z`)).toISOString()).toBe(`2026-${month}-14T03:00:00.000Z`);expect(trackerRefreshBoundary(new Date(`2026-${month}-14T15:00:00Z`)).getUTCHours()).toBe(15);}const at=Math.floor(+now/1000),ref='refs/heads/main',repo='vikramrathore0713/filmee-1-main1';const claims={iss:'https://token.actions.githubusercontent.com',aud:'filmee-bms-tracker',repository:repo,ref,workflow_ref:`${repo}/.github/workflows/bms-tracker-refresh.yml@${ref}`,event_name:'schedule',iat:at,nbf:at,exp:at+300};expect(validTrackerClaims(claims,at)).toBe(true);expect(validTrackerClaims({...claims,workflow_ref:`${repo}/.github/workflows/bookmyshow-refresh.yml@${ref}`},at)).toBe(true);expect(validClaims(claims,at)).toBe(false);for(const change of [{aud:'filmee-bookmyshow'},{repository:'other/repo'},{workflow_ref:'another'},{ref:'refs/heads/other'},{event_name:'pull_request'},{exp:at-1}])expect(validTrackerClaims({...claims,...change},at)).toBe(false);const workflow=readFileSync(new URL('../../.github/workflows/bookmyshow-refresh.yml',import.meta.url),'utf8');expect(workflow).toContain("cron: '0 3,15 * * *'");});

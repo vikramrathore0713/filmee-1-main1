@@ -120,10 +120,10 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
     };
     // The scheduled tracker reuses this extractor, identity verification and
     // movie cache. One invocation per event stays within the serverless limit.
-    getInterests.refreshTrackedMovie = async (movieId,eventId,sourceUrl) => {
+    getInterests.refreshTrackedMovie = async (movieId,eventId,sourceUrl,{force=false}={}) => {
         const previous=await read(`movie-${movieId}`);
         const current=previous?.lookupVersion===LOOKUP_VERSION && !previous.failed && Date.parse(previous.checkedAt)>=+interestRefreshBoundary(clock());
-        if(current && previous.listings?.some(row=>row.eventId===eventId))return {status:'available',movie:movieId};
+        if(!force && current && previous.listings?.some(row=>row.eventId===eventId && Date.parse(row.checkedAt)>=+interestRefreshBoundary(clock())))return {status:'available',movie:movieId};
         const record=await cached(`movie-${movieId}`,async old=>{
             const key=(process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();if(!key)throw new LookupError('server_tmdb_missing');
             const signal=AbortSignal.timeout(55_000),url=new URL(`https://api.themoviedb.org/3/movie/${movieId}`);url.searchParams.set('api_key',key);url.searchParams.set('append_to_response','credits,release_dates,alternative_titles');

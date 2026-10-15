@@ -25,6 +25,16 @@ test('tabs update ranking without new requests; all cards open the native public
  await page.getByRole('tab',{name:'Total',exact:true}).click();await expect(cards.nth(1)).toContainText('Love & War');await expect(cards.nth(4)).toContainText('Maatrubhumi');await expect(cards.nth(4)).toContainText('Release date TBA');
  expect(requests).toBe(1);await expect(cards.first()).toHaveAttribute('href','/movie/1003596');await cards.first().click();await expect(page.getByRole('heading',{name:'Public movie detail'})).toBeVisible();
 });
+test('shows actual per-movie checks and the latest count time in fixed EST, not the publication time or device timezone',async({page})=>{
+ await prepare(page);await page.emulateMedia({colorScheme:'dark'});
+ const observedAt='2026-10-14T11:45:00.000Z';
+ await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:{...payload,sourceUpdatedAt:observedAt,movies:movies.map(m=>m.movieId==='656908'?{...m,observedAt}:m)}}));
+ await page.goto('/tests/e2e/fixtures/bms-tracker.html');
+ await expect(page.locator('[data-bms-movie="656908"] time')).toHaveAttribute('datetime',observedAt);
+ await expect(page.locator('[data-bms-movie="656908"] time')).toHaveText(/6:45 am EST/i);
+ await expect(page.locator('.bms-tracker-footer time')).toHaveAttribute('datetime',observedAt);
+ await expect(page.locator('.bms-tracker-footer')).toContainText(/Latest count check.*6:45 am EST/i);
+});
 test('missing history is neutral, true zero is zero, and cached figures survive a failed request',async({page})=>{
  await prepare(page);const data={...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,dailyGain:null,weeklyGain:null}:m)};
  await page.addInitScript(value=>localStorage.setItem('filmee:bms-tracker:v1',JSON.stringify(value)),data);

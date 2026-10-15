@@ -21,10 +21,10 @@ export async function trackerInventory(db,now=new Date()){
   return {movieId,eventId,sourceUrl:cachedListing(record,eventId,now)?.sourceUrl || `https://in.bookmyshow.com/movies/${TRACKER_URLS[eventId]}/${eventId}`};
  }));return entries.filter(Boolean);
 }
-export async function refreshTrackerMovie(db,getInterests,movieId,now=new Date()){
+export async function refreshTrackerMovie(db,getInterests,movieId,now=new Date(),{force=false}={}){
  const entry=(await trackerInventory(db,now)).find(row=>row.movieId===movieId);
  if(!entry)throw new LookupError('tracker_movie_not_eligible');
- return getInterests.refreshTrackedMovie(entry.movieId,entry.eventId,entry.sourceUrl);
+ return getInterests.refreshTrackedMovie(entry.movieId,entry.eventId,entry.sourceUrl,{force});
 }
 export async function saveDailySnapshots(db,movieId,eventId,history,sourceUpdatedAt,clock=()=>new Date()){
  await Promise.all(history.map(async row=>{
@@ -100,7 +100,7 @@ export async function readTracker(db,now=new Date()){
    // Reconcile newer successful movie readings without scraping on public reads.
    const records=await Promise.all(data.movies.map(m=>db.doc(`bookmyshow_interest_cache/movie-${m.movieId}`).get()));
    const movies=(await Promise.all(data.movies.map(async(movie,i)=>{
-    const listing=cachedListing(records[i].data(),movie.eventId,now);if(!listing)return data.countSource==='bookmyshow'?[movie]:[];
+    const listing=cachedListing(records[i].data(),movie.eventId,now);if(!listing || Date.parse(listing.checkedAt)<Date.parse(movie.observedAt))return data.countSource==='bookmyshow'?[movie]:[];
     const count=publishedInterestCount(listing.publishedCount);
     const referenceAge=+now-Date.parse(data.referenceUpdatedAt);
     const gains=data.gainSource==='filmsdiscourse'
@@ -108,7 +108,11 @@ export async function readTracker(db,now=new Date()){
      :data.countSource==='bookmyshow' && movie.totalInterested===count && movie.observedAt===listing.checkedAt
       ?{dailyGain:movie.dailyGain,weeklyGain:movie.weeklyGain}:await readBmsGains(db,movie.movieId,listing,count);
     return [{...movie,totalInterested:count,publishedCount:listing.publishedCount,...gains,observedAt:listing.checkedAt}];
-   }))).flat();return validateTracker({...data,movies},now);
+   }))).flat();
+   const sourceUpdatedAt=movies.length?new Date(Math.max(...movies.map(m=>Date.parse(m.observedAt)))).toISOString():data.sourceUpdatedAt;
+   const days=Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120);
+   const lastFailure=movies.some(m=>trackerEligible(m,days,now) && Date.parse(m.observedAt)<+interestRefreshBoundary(now));
+   return validateTracker({...data,movies,sourceUpdatedAt,lastFailure},now);
   })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new LookupError('server_cache_read_failed')),2500);timer.unref?.();})]);
   if(data)cached={data,expires:+now+60000};return data;
  }catch{return cached?.data?validateTracker({...cached.data,lastFailure:true},now):null;}finally{clearTimeout(timer);pending=null;}})();return pending;
