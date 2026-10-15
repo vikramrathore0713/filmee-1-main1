@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, ArrowUpRight, Check, RefreshCw, Ticket, Trophy } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpRight, Check, RefreshCw, Trophy } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { fetchLeaderboard, readLeaderboardCache } from '../services/leaderboardService';
 import type { LeaderboardData } from '../types/leaderboard';
 import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import '../src/styles/leaderboard.css';
+import { BookMyShowLogo } from '../components/BookMyShowLogo';
 
 export default function Leaderboard() {
     const { user } = useAuth();
@@ -51,7 +52,16 @@ export default function Leaderboard() {
                 <div className="leaderboard-hero-copy"><span className="leaderboard-eyebrow">Filmee · Ramayana raffle</span><h1 id="raffle-heading">One review.<br />One chance.</h1><p>Share your take on Ramayana.<br />Your next movie could be on us.</p></div>
                 <div className="leaderboard-trophy" aria-hidden="true"><Trophy strokeWidth={1.15} /><span>ONE WINNER</span></div>
             </section>
-            <section className="leaderboard-prize"><span className="leaderboard-ticket"><Ticket aria-hidden="true" /></span><div><span className="leaderboard-eyebrow">The prize</span><h2>₹1,000 BMS Gift Card</h2><p>One randomly selected, verified participant wins on December 1, 2026. Every approved participant has an equal chance.</p></div></section>
+            <section className="leaderboard-prize" aria-label="Raffle prize">
+                <div className="leaderboard-prize-body">
+                    <span className="leaderboard-eyebrow">The prize</span>
+                    <div className="leaderboard-prize-identity">
+                        <BookMyShowLogo className="leaderboard-prize-logo" />
+                        <h2 className="leaderboard-prize-value" aria-label="₹1,000 BookMyShow Gift Card"><span>₹1,000</span><small>Gift Card</small></h2>
+                    </div>
+                    <p>One randomly selected, verified participant wins on December 1, 2026. Every approved participant has an equal chance.</p>
+                </div>
+            </section>
             <div className="leaderboard-dates"><div><span>Opens · 12:00 AM EST</span><strong>4 Nov 2026</strong></div><span className="leaderboard-date-line" aria-hidden="true" /><div><span>Closes · 11:59 PM EST</span><strong>30 Nov 2026</strong></div></div>
             <div className="leaderboard-share-rule"><p>Post a Ramayana review on Filmee, follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer">@filmeeweb on X</a>, and share your review card on your X timeline with the review link and a tag for @filmeeweb. Your review goes directly to <Link to="/profile/teamfilmee">@teamfilmee</Link> for manual verification.</p></div>
             {data && <div className="leaderboard-status" role="status"><span className={`leaderboard-status-dot ${closed ? 'leaderboard-status-closed' : ''}`} /><span>{upcoming ? 'Entries open November 4' : closed ? 'Entries closed · Verification before the December 1 draw' : 'Entries are open'}</span></div>}

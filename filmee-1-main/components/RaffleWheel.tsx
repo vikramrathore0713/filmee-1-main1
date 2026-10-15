@@ -1,3 +1,4 @@
+import { BookMyShowLogo } from './BookMyShowLogo';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { LeaderboardEntry, RaffleDraw } from '../types/leaderboard';
@@ -72,7 +73,7 @@ export function RaffleWheel({ revision = 0, onFinalized }: { revision?: number; 
         <div className="raffle-wheel"><canvas ref={canvas} width={760} height={760} style={{ transform: `rotate(${rotation}deg)` }} aria-label={`Raffle wheel with ${pool.length} equal entries`} role="img" /><span className="raffle-wheel-center">{spinning ? 'Drawing…' : `${pool.length} entries`}</span></div>
         {loading && <p role="status">Loading verified entries and saved result…</p>}
         {error && <div className="leaderboard-error" role="alert"><p>{error}</p><button disabled={spinning} onClick={() => setRetry(value => value + 1)}>Refresh draw</button></div>}
-        {saved && !spinning ? <div className="raffle-winner" role="status"><p>Winner · ₹1,000 BMS Gift Card</p><Link to={`/user/${encodeURIComponent(saved.winnerId)}`}><strong>{saved.winnerName}</strong>@{saved.winnerUsername}</Link><p className="raffle-note">Draw saved from {saved.poolSize} verified participants. This result cannot be replaced by another spin.</p></div> : <>
+        {saved && !spinning ? <div className="raffle-winner" role="status"><BookMyShowLogo className="raffle-winner-logo" /><p>Winner · ₹1,000 Gift Card</p><Link to={`/user/${encodeURIComponent(saved.winnerId)}`}><strong>{saved.winnerName}</strong>@{saved.winnerUsername}</Link><p className="raffle-note">Draw saved from {saved.poolSize} verified participants. This result cannot be replaced by another spin.</p></div> : <>
             <p className="raffle-note">Entries close November 30 at 11:59 PM EST. Drawing opens December 1 at 12:00 AM EST.</p>
             <label className="approval-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={loading || spinning || Boolean(error)} /><span>I have finished checking the X steps. Only verified participants will be included, with one entry each. This draw is final.</span></label>
             <button className="approval-approve" disabled={loading || spinning || !pool.length || !confirmed || Boolean(error) || now < Date.parse(LEADERBOARD_CONTEST.drawsAt)} onClick={() => void spin()}>{spinning ? 'Saving and drawing…' : 'Spin for one winner'}</button>

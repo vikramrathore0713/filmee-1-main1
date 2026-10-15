@@ -27,3 +27,5 @@ Run focused leaderboard/raffle tests, review-sharing regressions, `npm run typec
 The approved preview’s temporary 20-person demo, sample-data adapter, preview controls and temporary CI workflow have been removed. No dummy users, approval records or winner were written to Firebase. Real participation opens November 4, 2026; the actual draw opens December 1 EST.
 
 The preview was reviewed with 64 focused unit/regression checks, 26 desktop/mobile Chromium checks, TypeScript and production/PWA builds. The emulator script compiles both unchanged rules files and shifts calendar constants only inside loopback `demo-filmee` to exercise pre-launch, approval and post-close permissions. Production rules retain the confirmed real dates.
+
+The prize panel and saved winner use a transparent SVG BookMyShow wordmark with a red ticket mark and theme-aware lettering beside the ₹1,000 Gift Card value. The vector ticket mark is from Simple Icons (CC0); word outlines use bundled Manrope (SIL OFL).
