@@ -1,6 +1,6 @@
 # Ramayana voucher raffle
 
-The Home trophy opens `/leaderboard`, now a list of Ramayana reviewers, not a score ranking or review feed. The prize is one ₹800 BookMyShow voucher. Entries open November 4, 2026 at 00:00 fixed EST (UTC−5), close at the end of November 30 EST, and the organizer draws on December 1. The API uses the half-open UTC interval `[2026-11-04T05:00Z, 2026-12-01T05:00Z)` and Firestore's immutable document creation time.
+The Home trophy opens `/leaderboard`, now a list of Ramayana reviewers, not a score ranking or review feed. The prize is one ₹1,000 BMS Gift Card. Entries open November 4, 2026 at 00:00 fixed EST (UTC−5), close at the end of November 30 EST, and the organizer draws on December 1. The API uses the half-open UTC interval `[2026-11-04T05:00Z, 2026-12-01T05:00Z)` and Firestore's immutable document creation time.
 
 Only original movie reviews for the existing Ramayana TMDB identity 656908 qualify. Reviews appear automatically in the approval queue. Participants follow @filmeeweb on X and publish their Ramayana review card, Filmee review link and @filmeeweb tag on their public X timeline before closing. They send the X post URL to @teamfilmee on Filmee for manual verification. Opening the share sheet or X intent does not prove completion. X intent prepopulates the tag and link; members attach their saved review image themselves.
 

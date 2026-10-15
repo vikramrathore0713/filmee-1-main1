@@ -200,7 +200,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                         </div>
                     </fieldset>
                     {isRaffleMovie(review) && <div className="mx-auto mt-3 max-w-md text-center text-[11px] leading-5 text-muted-foreground">
-                        <p>₹800 BookMyShow voucher raffle · November 4–30, 2026, EST. Follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer" className="font-bold underline">@filmeeweb on X</a>, then post this card on your X timeline with its review link and tag @filmeeweb. Send the published X link to <Link to="/profile/teamfilmee" onClick={onClose} className="font-bold underline">@teamfilmee on Filmee</Link> for verification.</p>
+                        <p>₹1,000 BMS Gift Card raffle · November 4–30, 2026, EST. Follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer" className="font-bold underline">@filmeeweb on X</a>, then post this card on your X timeline with its review link and tag @filmeeweb. Send the published X link to <Link to="/profile/teamfilmee" onClick={onClose} className="font-bold underline">@teamfilmee on Filmee</Link> for verification.</p>
                         <a className="mt-2 inline-flex min-h-11 items-center font-bold underline" href={`https://x.com/intent/post?${new URLSearchParams({ text: 'My Ramayana review on Filmee @filmeeweb', url: canonicalUrl })}`} target="_blank" rel="noopener noreferrer">Write X post with review link</a>
                         <p>Save the review image above and attach it to your X post. Opening X does not verify your entry.</p>
                     </div>}

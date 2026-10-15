@@ -51,7 +51,7 @@ export default function Leaderboard() {
                 <div className="leaderboard-hero-copy"><span className="leaderboard-eyebrow">Filmee · Ramayana raffle</span><h1 id="raffle-heading">One review.<br />One chance.</h1><p>Share your take on Ramayana.<br />Your next movie could be on us.</p></div>
                 <div className="leaderboard-trophy" aria-hidden="true"><Trophy strokeWidth={1.15} /><span>ONE WINNER</span></div>
             </section>
-            <section className="leaderboard-prize"><span className="leaderboard-ticket"><Ticket aria-hidden="true" /></span><div><span className="leaderboard-eyebrow">The prize</span><h2>₹800 BookMyShow voucher</h2><p>One randomly selected, verified participant wins on December 1, 2026. Every approved participant has an equal chance.</p></div></section>
+            <section className="leaderboard-prize"><span className="leaderboard-ticket"><Ticket aria-hidden="true" /></span><div><span className="leaderboard-eyebrow">The prize</span><h2>₹1,000 BMS Gift Card</h2><p>One randomly selected, verified participant wins on December 1, 2026. Every approved participant has an equal chance.</p></div></section>
             <div className="leaderboard-dates"><div><span>Opens · 12:00 AM EST</span><strong>4 Nov 2026</strong></div><span className="leaderboard-date-line" aria-hidden="true" /><div><span>Closes · 11:59 PM EST</span><strong>30 Nov 2026</strong></div></div>
             <div className="leaderboard-share-rule"><p>Post a Ramayana review on Filmee, follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer">@filmeeweb on X</a>, and share your review card on your X timeline with the review link and a tag for @filmeeweb. Your review goes directly to <Link to="/profile/teamfilmee">@teamfilmee</Link> for manual verification.</p></div>
             {data && <div className="leaderboard-status" role="status"><span className={`leaderboard-status-dot ${closed ? 'leaderboard-status-closed' : ''}`} /><span>{upcoming ? 'Entries open November 4' : closed ? 'Entries closed · Verification before the December 1 draw' : 'Entries are open'}</span></div>}
@@ -76,7 +76,7 @@ export default function Leaderboard() {
                 <li><Check size={14} /> Your review enters @teamfilmee’s queue automatically. Send your X post link to @teamfilmee on Filmee so the team can check the post, tag, link and follow. A share button tap does not verify these steps.</li>
                 <li><Check size={14} /> Verification awards 10 participation points and one raffle entry per person. More reviews or points do not improve your odds. The trophy page lists names; read reviews on the timeline.</li>
                 <li><Check size={14} /> Keep your review published. Editing it requires fresh verification; deleting it removes eligibility. Reposts, replies and reviews of other films do not qualify.</li>
-                <li><Check size={14} /> @teamfilmee verifies pending entries, then spins the wheel on December 1, 2026. One eligible participant wins a ₹800 BookMyShow voucher. The saved draw is final.</li>
+                <li><Check size={14} /> @teamfilmee verifies pending entries, then spins the wheel on December 1, 2026. One eligible participant wins a ₹1,000 BMS Gift Card. The saved draw is final.</li>
             </ul></details>
         </main>
     </div>;
