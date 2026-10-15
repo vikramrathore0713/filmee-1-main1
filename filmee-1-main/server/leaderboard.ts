@@ -1,5 +1,5 @@
 import type { LeaderboardApprovalQueue, LeaderboardData, LeaderboardEntry } from '../types/leaderboard';
-import { LEADERBOARD_CONTEST, LEADERBOARD_APPROVER_ID, normalizeTwitterPostUrl } from '../utils/leaderboardContest.js';
+import { LEADERBOARD_CONTEST, LEADERBOARD_APPROVER_ID, normalizeTwitterPostUrl, isRaffleMovie } from '../utils/leaderboardContest.js';
 import { createHash } from 'node:crypto';
 export { LEADERBOARD_CONTEST } from '../utils/leaderboardContest.js';
 
@@ -11,7 +11,7 @@ export interface LeaderboardDocument {
 
 function isQualifyingPost(post: LeaderboardDocument, now: number) {
     const created = Date.parse(post.createTime);
-    return !post.data.isRetweet && !post.data.isRepost && !post.data.originalId
+    return isRaffleMovie(post.data) && !post.data.isRetweet && !post.data.isRepost && !post.data.originalId
         && Number.isFinite(created) && created >= Date.parse(LEADERBOARD_CONTEST.startsAt)
         && created < Date.parse(LEADERBOARD_CONTEST.endsAt) && created <= now;
 }
@@ -24,6 +24,7 @@ function approvedReviews(reviews: LeaderboardDocument[], approvals: LeaderboardD
         const approved = Date.parse(String(data.approvedAt || ''));
         return post && data.reviewId === post.id && data.userId === post.data.userId
             && data.contestId === LEADERBOARD_CONTEST.id && data.approvedBy === LEADERBOARD_APPROVER_ID
+            && data.followedAccount === true && data.sharedCardWithLink === true && data.taggedAccount === true
             && data.contentHash === reviewContentHash(post)
             && normalizeTwitterPostUrl(String(data.socialPostUrl || '')) !== null
             && Number.isFinite(approved) && approved >= Date.parse(post.createTime) && approved <= now;
@@ -71,23 +72,26 @@ export function buildLeaderboard(
             if (!member) continue;
             if (!approved.has(post.id)) { member.pendingReviews += 1; continue; }
             member.reviews += 1;
-            member.points += 10;
+            member.points = 10;
+            member.reviewId = post.id;
             member.reachedAt = Math.max(member.reachedAt, created);
         }
     };
     if (state !== 'upcoming') {
         count(reviews);
     }
-    const ranked = [...members.values()].filter(member => member.points > 0).sort((a, b) => (
-        b.points - a.points || a.reachedAt - b.reachedAt
-        || a.userId.localeCompare(b.userId, 'en')
-    )).map(({ reachedAt: _reachedAt, ...member }, index) => ({ ...member, rank: index + 1 }));
-    const own = ranked.find(member => member.userId === memberId)
+    // The public list includes only approved participants. Pending reviews are
+    // retained in the owner queue and the member’s own status. One approved member gets one entry, regardless of review count.
+    const participants = [...members.values()].filter(member => member.reviews + member.pendingReviews > 0)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName, 'en') || a.userId.localeCompare(b.userId, 'en'))
+        .map(({ reachedAt: _reachedAt, ...member }) => member);
+    const own = participants.find(member => member.userId === memberId)
         || (members.has(memberId) ? (({ reachedAt: _reachedAt, ...member }) => member)(members.get(memberId)!) : null);
     return {
         contestId: LEADERBOARD_CONTEST.id, startsAt: LEADERBOARD_CONTEST.startsAt,
         endsAt: LEADERBOARD_CONTEST.endsAt, state, updatedAt: new Date(now).toISOString(),
-        participants: ranked.length, entries: ranked.slice(0, 10), member: own,
+        participants: participants.filter(member => member.reviews > 0).length, approvedParticipants: participants.filter(member => member.reviews > 0).length,
+        entries: participants.filter(member => member.reviews > 0), member: own,
     };
 }
 
@@ -117,7 +121,7 @@ export function buildApprovalQueue(
 const FIELDS = {
     users: ['username', 'displayName', 'profileImageUrl', 'isProfileSetup', 'isSuspended', 'isShadowBanned'],
     reviews: ['userId', 'isRetweet', 'isRepost', 'originalId', 'movieId', 'movieTitle', 'mediaType', 'text', 'rating', 'ratingMode', 'isSpoiler'],
-    leaderboard_approvals: ['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash'],
+    leaderboard_approvals: ['reviewId', 'userId', 'contestId', 'approvedBy', 'approvedAt', 'socialPostUrl', 'contentHash', 'followedAccount', 'sharedCardWithLink', 'taggedAccount'],
 } as const;
 
 function decodeField(value: Record<string, unknown>): unknown {

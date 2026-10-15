@@ -14,7 +14,7 @@ export const fetchLeaderboardApprovalQueue = (offset = 0, signal?: AbortSignal) 
 
 export async function setLeaderboardReviewApproval(review: LeaderboardReview, socialPostUrl: string | null) {
     await withDeadline(auth.authStateReady(), { timeoutMs: 15_000 });
-    if (auth.currentUser?.uid !== LEADERBOARD_APPROVER_ID) throw new Error('Only the contest owner can approve points.');
+    if (auth.currentUser?.uid !== LEADERBOARD_APPROVER_ID) throw new Error('Only the contest owner @teamfilmee can approve entries.');
     const reference = doc(db, 'leaderboard_approvals', review.id);
     if (socialPostUrl === null) return withDeadline(deleteDoc(reference), { timeoutMs: 15_000 });
     const normalized = normalizeTwitterPostUrl(socialPostUrl);
@@ -22,6 +22,6 @@ export async function setLeaderboardReviewApproval(review: LeaderboardReview, so
     return withDeadline(setDoc(reference, {
         reviewId: review.id, userId: review.userId, contestId: LEADERBOARD_CONTEST.id,
         approvedBy: auth.currentUser.uid, approvedAt: serverTimestamp(), socialPostUrl: normalized,
-        contentHash: review.contentHash,
+        contentHash: review.contentHash, followedAccount: true, sharedCardWithLink: true, taggedAccount: true,
     }), { timeoutMs: 15_000 });
 }

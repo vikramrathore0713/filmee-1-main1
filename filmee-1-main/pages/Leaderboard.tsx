@@ -1,49 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, ArrowUpRight, Check, Crown, Film, RefreshCw, Ticket, Trophy } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpRight, Check, RefreshCw, Ticket, Trophy } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { fetchLeaderboard, readLeaderboardCache } from '../services/leaderboardService';
-import type { LeaderboardData, LeaderboardEntry } from '../types/leaderboard';
+import type { LeaderboardData } from '../types/leaderboard';
+import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import '../src/styles/leaderboard.css';
-
-function MemberAvatar({ member, large = false }: { member: LeaderboardEntry; large?: boolean }) {
-    const [failed, setFailed] = useState(false);
-    useEffect(() => setFailed(false), [member.avatar]);
-    return <span className={`leaderboard-avatar ${large ? 'leaderboard-avatar-large' : ''}`} aria-hidden="true">
-        {member.avatar && !failed
-            ? <img src={member.avatar} alt="" loading="lazy" onError={() => setFailed(true)} />
-            : member.displayName.trim().slice(0, 1).toUpperCase() || 'F'}
-    </span>;
-}
-
-function Ranking({ data, currentUserId }: { data: LeaderboardData; currentUserId?: string }) {
-    return <ol className="leaderboard-ranks" aria-label="Top 10 members">
-        {Array.from({ length: 10 }, (_, index) => {
-            const member = data.entries[index];
-            const own = member?.userId === currentUserId;
-            return <li key={index} className={`leaderboard-row ${member ? '' : 'leaderboard-row-empty'} ${index === 0 && member ? 'leaderboard-row-first' : ''} ${own ? 'leaderboard-row-own' : ''}`} data-rank={index + 1}>
-                <span className={`leaderboard-rank ${index < 3 ? `leaderboard-medal-${index + 1}` : ''}`}>
-                    {index === 0 && member ? <Crown size={19} aria-hidden="true" /> : String(index + 1).padStart(2, '0')}
-                    {index === 0 && member && <span className="sr-only">1</span>}
-                </span>
-                {member ? <>
-                    <Link to={`/user/${encodeURIComponent(member.userId)}`} className="leaderboard-member" aria-label={`View ${member.displayName}'s profile`}>
-                        <MemberAvatar member={member} />
-                        <span className="min-w-0">
-                            <span className="leaderboard-member-name">{member.displayName}{own && <span className="leaderboard-you">You</span>}</span>
-                            <span className="leaderboard-member-handle">@{member.username}</span>
-                        </span>
-                    </Link>
-                    <span className="leaderboard-counts">{member.reviews} approved {member.reviews === 1 ? 'review' : 'reviews'}</span>
-                    <span className="leaderboard-score"><strong>{member.points.toLocaleString('en-IN')}</strong><span>pts</span></span>
-                </> : <>
-                    <span className="leaderboard-empty-name" aria-label={`Position ${index + 1} is open`}>-</span>
-                    <span className="leaderboard-score" aria-hidden="true">-</span>
-                </>}
-            </li>;
-        })}
-    </ol>;
-}
 
 export default function Leaderboard() {
     const { user } = useAuth();
@@ -53,122 +15,69 @@ export default function Leaderboard() {
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState(false);
     const [retry, setRetry] = useState(0);
+    const [search, setSearch] = useState('');
+    const [page, setPage] = useState(0);
     const refresh = useCallback(() => setRetry(value => value + 1), []);
-
     useEffect(() => {
         const controller = new AbortController();
         let loading = false;
         setData(readLeaderboardCache(memberId));
         const load = async () => {
             if (loading || controller.signal.aborted) return;
-            loading = true;
-            setRefreshing(true);
+            loading = true; setRefreshing(true);
             try {
                 const next = await fetchLeaderboard(memberId, controller.signal);
                 if (!controller.signal.aborted) { setData(next); setError(false); }
-            } catch {
-                if (!controller.signal.aborted) setError(true);
-            } finally {
-                loading = false;
-                if (!controller.signal.aborted) setRefreshing(false);
-            }
+            } catch { if (!controller.signal.aborted) setError(true); }
+            finally { loading = false; if (!controller.signal.aborted) setRefreshing(false); }
         };
         void load();
-        const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
-        const interval = window.setInterval(onVisible, 60_000);
-        window.addEventListener('online', onVisible);
-        document.addEventListener('visibilitychange', onVisible);
-        return () => {
-            controller.abort(); window.clearInterval(interval);
-            window.removeEventListener('online', onVisible);
-            document.removeEventListener('visibilitychange', onVisible);
-        };
+        const visible = () => { if (document.visibilityState === 'visible') void load(); };
+        const interval = window.setInterval(visible, 60_000);
+        window.addEventListener('online', visible); document.addEventListener('visibilitychange', visible);
+        return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener('online', visible); document.removeEventListener('visibilitychange', visible); };
     }, [memberId, retry]);
-
-    const upcoming = !data || data.state === 'upcoming';
-    const closed = data?.state === 'closed';
-    const leader = data?.entries[0];
-
+    const filtered = (data?.entries || []).filter(member => `${member.displayName} ${member.username}`.toLowerCase().includes(search.trim().toLowerCase()));
+    const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
+    const upcoming = data?.state === 'upcoming', closed = data?.state === 'closed';
     return <div className="leaderboard-page app-content-inset">
         <header className="leaderboard-header">
-            <button className="leaderboard-icon-button" type="button" aria-label="Back to Home" onClick={() => navigate('/home')}><ArrowLeft size={20} /></button>
-            <span className="leaderboard-header-title"><Trophy size={16} /> Leaderboard</span>
-            <button className="leaderboard-icon-button" type="button" aria-label="Refresh leaderboard" disabled={refreshing} onClick={refresh}>
-                <RefreshCw size={18} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} />
-            </button>
+            <button className="leaderboard-icon-button" aria-label="Back to Home" onClick={() => navigate('/home')}><ArrowLeft size={20} /></button>
+            <span className="leaderboard-header-title"><Trophy size={16} /> Ramayana raffle</span>
+            <button className="leaderboard-icon-button" aria-label="Refresh participants" disabled={refreshing} onClick={refresh}><RefreshCw size={18} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} /></button>
         </header>
         <main className="leaderboard-content">
-            <section className="leaderboard-hero" aria-labelledby="leaderboard-heading">
-                <div className="leaderboard-hero-copy">
-                    <span className="leaderboard-eyebrow">Filmee · First edition</span>
-                    <h1 id="leaderboard-heading">The spotlight<br />is earned.</h1>
-                    <p>Good cinema starts conversations.<br />Make yours count.</p>
-                </div>
-                <div className="leaderboard-trophy" aria-hidden="true"><Trophy strokeWidth={1.15} /><span>TOP 10</span></div>
+            <section className="leaderboard-hero" aria-labelledby="raffle-heading">
+                <div className="leaderboard-hero-copy"><span className="leaderboard-eyebrow">Filmee · Ramayana raffle</span><h1 id="raffle-heading">One review.<br />One chance.</h1><p>Share your take on Ramayana.<br />Your next movie could be on us.</p></div>
+                <div className="leaderboard-trophy" aria-hidden="true"><Trophy strokeWidth={1.15} /><span>ONE WINNER</span></div>
             </section>
-
-            <section className="leaderboard-prize" aria-labelledby="leaderboard-prize-heading">
-                <span className="leaderboard-ticket"><Ticket strokeWidth={1.4} aria-hidden="true" /></span>
-                <div>
-                    <span className="leaderboard-eyebrow">A seat on us</span>
-                    <h2 id="leaderboard-prize-heading">Two free movie tickets.</h2>
-                    <p>Finish in first place when the contest closes on December 10, 2026 to win.</p>
-                </div>
+            <section className="leaderboard-prize"><span className="leaderboard-ticket"><Ticket aria-hidden="true" /></span><div><span className="leaderboard-eyebrow">The prize</span><h2>₹800 BookMyShow voucher</h2><p>One randomly selected, verified participant wins on December 1, 2026. Every approved participant has an equal chance.</p></div></section>
+            <div className="leaderboard-dates"><div><span>Opens · 12:00 AM EST</span><strong>4 Nov 2026</strong></div><span className="leaderboard-date-line" aria-hidden="true" /><div><span>Closes · 11:59 PM EST</span><strong>30 Nov 2026</strong></div></div>
+            <div className="leaderboard-share-rule"><p>Post a Ramayana review on Filmee, follow <a href="https://x.com/filmeeweb" target="_blank" rel="noopener noreferrer">@filmeeweb on X</a>, and share your review card on your X timeline with the review link and a tag for @filmeeweb. Your review goes directly to <Link to="/profile/teamfilmee">@teamfilmee</Link> for manual verification.</p></div>
+            {data && <div className="leaderboard-status" role="status"><span className={`leaderboard-status-dot ${closed ? 'leaderboard-status-closed' : ''}`} /><span>{upcoming ? 'Entries open November 4' : closed ? 'Entries closed · Verification before the December 1 draw' : 'Entries are open'}</span></div>}
+            <section className="leaderboard-board" aria-labelledby="participants-heading" aria-busy={refreshing && !data}>
+                <div className="leaderboard-board-heading"><h2 id="participants-heading">Approved participants</h2><span>{data ? `${data.participants} participants · ${data.approvedParticipants} verified` : 'Loading participants'}</span></div>
+                <label className="raffle-search">Find a participant<input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Name or username" /></label>
+                {error && <div className="leaderboard-error" role="alert"><AlertCircle size={18} /><p>{data ? 'Showing the last loaded participants. Refresh to try again.' : 'Participants could not be loaded. Please try again.'}</p><button onClick={refresh} disabled={refreshing}>Retry</button></div>}
+                {!data && !error && <p className="raffle-note" role="status">Loading participants…</p>}
+                <ul className="raffle-participants" aria-label="Approved participants">{filtered.slice(currentPage * 50, (currentPage + 1) * 50).map(member => <li key={member.userId}>
+                    <Link to={`/user/${encodeURIComponent(member.userId)}`}><strong>{member.displayName}{member.userId === memberId ? ' · You' : ''}</strong><span>@{member.username}</span></Link>
+                    <span className={member.reviews ? 'raffle-verified' : ''}>{member.reviews ? 'Verified · 1 entry' : 'Awaiting verification'}</span>
+                </li>)}</ul>
+                {data && !filtered.length && <p className="raffle-note">{search ? 'No matching participants.' : upcoming ? 'The approved participant list opens with the raffle on November 4.' : 'No approved participants yet.'}</p>}
+                {filtered.length > 50 && <div className="raffle-pagination"><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button><span>{currentPage * 50 + 1}–{Math.min((currentPage + 1) * 50, filtered.length)} of {filtered.length}</span><button disabled={(currentPage + 1) * 50 >= filtered.length} onClick={() => setPage(currentPage + 1)}>Next</button></div>}
             </section>
-
-            <div className="leaderboard-dates">
-                <div><span>Starts</span><strong>31 Oct 2026</strong></div>
-                <span className="leaderboard-date-line" aria-hidden="true" />
-                <div><span>Closes · 11:59 p.m. IST</span><strong>10 Dec 2026</strong></div>
-            </div>
-
-            <section className="leaderboard-scoring" aria-label="How to earn points">
-                <div><Film size={17} aria-hidden="true" /><span>Approved review</span><strong>+10 <small>pts</small></strong></div>
-            </section>
-
-            <div className="leaderboard-share-rule"><p>Share your review, then send the Twitter post link to <a href="https://x.com/iamharryghai" target="_blank" rel="noopener noreferrer">@iamharryghai</a> for confirmation. Review points are added after approval.</p></div>
-
-            {data && <div className="leaderboard-status" role="status">
-                <span className={`leaderboard-status-dot ${closed ? 'leaderboard-status-closed' : ''}`} />
-                <span>{upcoming ? 'The race begins October 31' : closed ? 'Contest closed · Results subject to verification' : 'The race is on'}</span>
-                {!upcoming && !closed && <span className="leaderboard-status-meta">Refreshes every minute</span>}
-            </div>}
-
-            {leader && <section className="leaderboard-leader" aria-label="Current leader">
-                <div className="leaderboard-leader-kicker"><Crown size={15} /> {closed ? 'Top position' : 'Leading the way'}</div>
-                <Link to={`/user/${encodeURIComponent(leader.userId)}`} className="leaderboard-leader-profile">
-                    <MemberAvatar member={leader} large />
-                    <div className="min-w-0"><h2>{leader.displayName}</h2><p>@{leader.username}</p></div>
-                    <span className="leaderboard-leader-score">{leader.points.toLocaleString('en-IN')}<small>points</small></span>
-                </Link>
-            </section>}
-
-            <section className="leaderboard-board" aria-labelledby="leaderboard-top-heading" aria-busy={refreshing && !data}>
-                <div className="leaderboard-board-heading"><h2 id="leaderboard-top-heading">The top 10</h2><span>{data ? `${data.participants} ${data.participants === 1 ? 'contender' : 'contenders'}` : 'Loading rankings'}</span></div>
-                {error && <div className="leaderboard-error" role="alert"><AlertCircle size={18} /><p>{data ? 'Showing the last loaded standings. Refresh to try again.' : 'Rankings could not be loaded. Please try again.'}</p><button onClick={refresh} disabled={refreshing}>Retry</button></div>}
-                {!data && !error ? <div className="leaderboard-loading" role="status"><span className="sr-only">Loading leaderboard</span>{Array.from({ length: 10 }, (_, index) => <div key={index} className="leaderboard-skeleton animate-pulse motion-reduce:animate-none" aria-hidden="true"><span /><span /><span /></div>)}</div>
-                    : data && <Ranking data={data} currentUserId={memberId} />}
-                {data && !leader && <p className="leaderboard-board-note">{upcoming ? 'Your place in the spotlight is waiting. Only reviews published from October 31 can earn points.' : 'The first spot is waiting. Share a review and get it approved to join the race.'}</p>}
-            </section>
-
-            {data?.member && <section className="leaderboard-personal" aria-label="Your standing">
-                <span className="leaderboard-personal-rank">{data.member.rank ? `#${data.member.rank}` : '-'}</span>
-                <div><h2>Your standing</h2><p>{upcoming ? 'Your points start at launch.' : data.member.pendingReviews ? `${data.member.pendingReviews} ${data.member.pendingReviews === 1 ? 'review awaits' : 'reviews await'} approval.` : data.member.rank ? `${data.member.reviews} approved reviews` : 'Publish your first qualifying review.'}</p></div>
-                <strong>{data.member.points}<small>pts</small></strong>
-            </section>}
-
-            {!closed && <Link to="/compose" state={{ composeType: 'review' }} className="leaderboard-create">Write your next review <ArrowUpRight size={18} aria-hidden="true" /></Link>}
-
-            <details className="leaderboard-rules"><summary>How the leaderboard works</summary>
-                <ul>
-                    <li><Check size={14} /> Only original reviews published from October 31, 2026 count. Older posts, edits, reposts and replies earn no extra points.</li>
-                    <li><Check size={14} /> Points reflect reviews that are still published. Deleting a review removes its points. Editing the review requires approval of the updated version.</li>
-                    <li><Check size={14} /> Each review earns 10 points after you share it and send the Twitter post link to @iamharryghai for approval.</li>
-                    <li><Check size={14} /> Equal scores are ordered by who published their qualifying reviews first. An exact tie uses a stable account order.</li>
-                    <li><Check size={14} /> The contest closes at the end of December 10 in India time. The first-place member wins two free movie tickets after pending reviews are verified.</li>
-                </ul>
-            </details>
-            {data && <p className="leaderboard-updated">Last updated {new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(data.updatedAt))} IST</p>}
+            {data?.member && <p className="raffle-note" role="status">{data.member.reviews ? 'Your entry is verified. You have one equal chance in the draw.' : data.member.pendingReviews ? 'Your Ramayana review is in @teamfilmee’s approval queue. Complete the X steps for verification.' : 'Your qualifying Ramayana review will appear here after publication.'}</p>}
+            {!closed && <Link to="/compose" state={{ composeType: 'review' }} className="leaderboard-create">Review Ramayana <ArrowUpRight size={18} /></Link>}
+            {(user?.id === LEADERBOARD_APPROVER_ID) && <Link className="leaderboard-create" to="/leaderboard/approval">Approvals &amp; winner draw</Link>}
+            <details className="leaderboard-rules"><summary>Raffle rules</summary><ul>
+                <li><Check size={14} /> Publish an original review of Ramayana on Filmee between November 4 at 12:00 AM and November 30 at 11:59 PM, 2026, fixed EST (UTC−5).</li>
+                <li><Check size={14} /> Follow @filmeeweb on X. Share the Ramayana review card on your own public X timeline with its Filmee review link and tag @filmeeweb before entries close.</li>
+                <li><Check size={14} /> Your review enters @teamfilmee’s queue automatically. Send your X post link to @teamfilmee on Filmee so the team can check the post, tag, link and follow. A share button tap does not verify these steps.</li>
+                <li><Check size={14} /> Verification awards 10 participation points and one raffle entry per person. More reviews or points do not improve your odds. The trophy page lists names; read reviews on the timeline.</li>
+                <li><Check size={14} /> Keep your review published. Editing it requires fresh verification; deleting it removes eligibility. Reposts, replies and reviews of other films do not qualify.</li>
+                <li><Check size={14} /> @teamfilmee verifies pending entries, then spins the wheel on December 1, 2026. One eligible participant wins a ₹800 BookMyShow voucher. The saved draw is final.</li>
+            </ul></details>
         </main>
     </div>;
 }

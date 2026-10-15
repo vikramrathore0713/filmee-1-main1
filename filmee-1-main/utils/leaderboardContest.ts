@@ -1,10 +1,16 @@
-// This is the verified, existing @iamharryghai account, not a mutable username check.
-export const LEADERBOARD_APPROVER_ID = '5kvpp31VZISnXojZQRFwzbcZvtp2';
+// The existing @teamfilmee account. Approval authority never depends on a mutable handle.
+export const LEADERBOARD_APPROVER_ID = 'fsvk8oEyojbDkvSWdM68LdNUGvA3';
 export const LEADERBOARD_CONTEST = {
-    id: 'launch-2026',
-    startsAt: '2026-10-30T18:30:00.000Z',
-    endsAt: '2026-12-10T18:30:00.000Z',
+    id: 'ramayana-raffle-2026',
+    startsAt: '2026-11-04T05:00:00.000Z',
+    endsAt: '2026-12-01T05:00:00.000Z',
+    drawsAt: '2026-12-01T05:00:00.000Z',
+    movieId: '656908',
 } as const;
+
+export function isRaffleMovie(review: { movieId?: unknown; mediaType?: unknown }) {
+    return String(review.movieId) === LEADERBOARD_CONTEST.movieId && (!review.mediaType || review.mediaType === 'movie');
+}
 
 export function normalizeTwitterPostUrl(input: string): string | null {
     try {

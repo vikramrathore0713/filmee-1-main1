@@ -122,3 +122,26 @@
     .leaderboard-member-name { font-size: 13px; }
     .leaderboard-eyebrow { font-size: 10px; }
 }
+
+.raffle-search { display: block; padding: 1rem; font-size: 12px; }
+.raffle-search input { display: block; width: 100%; min-height: 44px; margin-top: .5rem; padding: .7rem; border: 1px solid var(--cinema-rule, #ffffff25); border-radius: 10px; background: var(--cinema-soft, #101014); color: inherit; }
+.raffle-participants { list-style: none; padding: 0; margin: 0; }
+.raffle-participants li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: 1rem; border-top: 1px solid var(--cinema-rule, #ffffff12); }
+.raffle-participants a { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.raffle-participants a span { display: block; margin-top: .3rem; font-size: 11px; color: var(--cinema-meta, #a99db5); }
+.raffle-participants li > span { max-width: 8rem; flex-shrink: 0; font-size: 10px; color: var(--cinema-meta, #a99db5); }
+.raffle-participants .raffle-verified { color: var(--cinema-success, #a2d5bf); }
+.raffle-note { padding: 1.25rem 1rem; font-size: 12px; line-height: 1.8; color: var(--cinema-secondary, #b7a9c6); }
+.raffle-pagination { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .5rem 1rem; font-size: 12px; }
+.raffle-pagination button { min-height: 44px; }
+.raffle-pagination button:disabled { opacity: .4; }
+.raffle-wheel-section { padding: 1.5rem 0; text-align: center; }
+.raffle-wheel-section h2 { font-size: 22px; font-weight: 750; }
+.raffle-wheel { position: relative; width: min(100%, 380px); margin: 1.5rem auto; }
+.raffle-wheel::before { content: ''; position: absolute; z-index: 1; left: calc(50% - 12px); top: -5px; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 25px solid #e4c78b; }
+.raffle-wheel canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 4px solid #c3a571; transition: transform 5s cubic-bezier(.12,.75,.12,1); }
+.raffle-wheel-center { position: absolute; inset: 36%; border-radius: 50%; display: grid; place-content: center; background: var(--cinema-card, #18141e); color: var(--cinema-ink, #fff); box-shadow: 0 0 0 2px #c3a571; font-size: 12px; font-weight: 700; }
+.raffle-winner { margin-top: 1rem; padding: 1.5rem; border: 1px solid #d6b47555; border-radius: 16px; background: var(--cinema-card, #18141e); overflow-wrap: anywhere; }
+.raffle-winner strong { display: block; font-size: 24px; color: var(--cinema-gold, #e4c78b); }
+@media (prefers-reduced-motion: reduce) { .raffle-wheel canvas { transition-duration: .01s; } }
+.raffle-pool-names { max-height: 20rem; overflow-y: auto; padding: 1rem; font-size: 12px; line-height: 2; overflow-wrap: anywhere; }
