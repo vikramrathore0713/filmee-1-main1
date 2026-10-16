@@ -1,3 +1,4 @@
+import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {randomUUID} from 'node:crypto';
 import {LANGUAGES,fetchLanguageCatalog} from './catalog-source.js';
@@ -14,7 +15,7 @@ function state(record,now,scope){
  return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,scopeMatched:sameScope(record?.scope,scope)};
 }
 async function prepared(db,{language,movie}){
- return language==='All' ? readAllReleases(db,{movie}) : movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
+ return ['All','Advance'].includes(language) ? readAllReleases(db,{movie}) : movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
 }
 /** Preview imports exercise the real producer against an in-memory, read-through
  * store. Only job metadata is shared; financial observations are never published. */
@@ -29,8 +30,8 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
  return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
 }
 async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
- let languages=scope.language==='All'?LANGUAGES:[scope.language];
- if(scope.movie && scope.language==='All'){
+ let languages=['All','Advance'].includes(scope.language)?LANGUAGES:[scope.language];
+ if(scope.movie && ['All','Advance'].includes(scope.language)){
   const target=await prepared(db,scope);
   const catalogs=await Promise.all(LANGUAGES.map(async language=>({language,...await readCatalog(db,language,{readOnly:true})})));
   const owner=catalogs.find(catalog=>catalog.movies.some(item=>item.source.id===target?.source.id));
@@ -44,6 +45,14 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
    if(!target || !catalog.movies.some(item=>item.source.id===target.source.id))return false;
   }
   const producer=async(_language,known)=>{
+   if(!target && scope.language==='Advance'){
+    const visible=await readCatalog(db,language,{readOnly:true});
+    const upcoming=visible.movies.filter(movie=>upcomingWithBookings(movie));
+    if(!upcoming.length)return {language,year:2026,movies:[]};
+    const result=await fetchBookingRecoveryCatalog(language,upcoming,undefined,fetcher,{force:true});
+    if(result.movies.some(movie=>movie.advanceUnavailable))throw new Error('Booking refresh delayed');
+    return result;
+   }
    if(!target)return fetchLanguageCatalog(language,fetcher);
    // Prepared reads may have resolved a retired tracker through another
    // language's verified collection. Its canonical source is still server-owned.

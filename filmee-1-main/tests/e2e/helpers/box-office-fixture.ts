@@ -3,7 +3,7 @@ import {readCatalog,readMovie,readAllReleases} from '../../../server/box-office/
 import {compactReport} from '../../../server/box-office/advance-report.js';
 
 export async function boxOfficeFixture(language='Tamil',movie?:string){
- const data=language==='All' ? await readAllReleases(null,{movie}) : movie ? await readMovie(null,movie,language) : await readCatalog(null,language);
+ const data=['All','Advance'].includes(language) ? await readAllReleases(null,{movie}) : movie ? await readMovie(null,movie,language) : await readCatalog(null,language);
  const movies=movie ? data ? [data] : [] : data.movies;
  return structuredClone({language,movies:movies.map(item=>({...item,...(!movie && item.advanceReport ? {advanceReport:compactReport(item.advanceReport)} : {})}))});
 }

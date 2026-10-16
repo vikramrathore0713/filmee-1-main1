@@ -23,7 +23,7 @@ export interface BoxOfficeMovie {
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
 }
 export const BOX_OFFICE_LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'] as const;
-export const BOX_OFFICE_FILTERS=['All',...BOX_OFFICE_LANGUAGES] as const;
+export const BOX_OFFICE_FILTERS=['All','Advance',...BOX_OFFICE_LANGUAGES] as const;
 export async function fetchBoxOffice(signal?:AbortSignal,language='All',movie?:string):Promise<BoxOfficeMovie[]> {
  const res=await fetch(`/api/box-office?language=${encodeURIComponent(language)}${movie ? '&movie='+encodeURIComponent(movie) : ''}`,{signal});if(!res.ok) throw new Error('Box office unavailable');
  return sortBoxOfficeMovies((await res.json()).movies);
@@ -40,7 +40,7 @@ export function newerAdvanceHeadline(movie:BoxOfficeMovie):AdvanceHeadline|null 
  return !Number.isFinite(reportTime) || Date.parse(headline.dataAsOf)>reportTime ? headline : null;
 }
 export function advanceHeadlineForLanguage(movie:BoxOfficeMovie,headline:AdvanceHeadline,language:string):AdvanceRow|null {
- const selected=language.toLowerCase();
+ const selected=language.toLowerCase()==='advance'?'all':language.toLowerCase();
  if(selected==='all')return headline.summary;
  const row=headline.languageTotals.find(item=>item.language===selected);
  const available=movie.source.availableLanguages || [];
@@ -67,7 +67,7 @@ export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
  const report=movie.advanceReport;
  const newerLive=movie.source.sourceUpdatedAt && report && rows.some(row=>row.sourceUrl!==report.sourceUrl) && movie.source.sourceUpdatedAt>(report.dataAsOf || report.updatedAt || '');
  const summary=report?.period==='all' && !newerLive ? report.summary : null;
- if(language.toLowerCase()!=='all'){
+ if(!['all','advance'].includes(language.toLowerCase())){
   const formats=report?.formats?.filter(row=>row.language===language.toLowerCase()) || [];
   const add=(field:'gross'|'tickets'|'shows')=>formats.length && formats.every(row=>field==='shows'?row.shows!=null:row[field].value!=null) ? Number(formats.reduce((value,row)=>value+(field==='shows'?row.shows!:row[field].value!),0).toFixed(8)) : undefined;
   const published=report?.languageTotals?.find(row=>row.language===language.toLowerCase());
@@ -82,6 +82,7 @@ export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=boxOfficeToday
  return (coalesceReleasedMovies(movies,today) as BoxOfficeMovie[]).sort((a,b)=>group(a)-group(b) || (group(a)===1 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)<3 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
 }
 
+export const boxOfficeFilterLabel=(filter:string)=>filter==='All'?'All releases':filter==='Advance'?'Advance bookings':filter;
 export const boxOfficeTitle=(movie:BoxOfficeMovie)=>movie.source.filmeeTitle || movie.source.verifiedTitle;
 
 export interface CollectionsRefresh {

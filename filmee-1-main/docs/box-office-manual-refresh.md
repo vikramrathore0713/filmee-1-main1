@@ -36,3 +36,32 @@ collections, preview write isolation, partial failures, concurrent visitors,
 shared cooldowns, scheduler leases, expired jobs, request boundaries, client cache
 ordering and phone browser flows. No test accounts or production test figures are
 created.
+
+## Collection and advance filters
+
+The selector now includes All releases, Advance bookings, and the six languages.
+All releases and language views show released films only after a source-published
+cumulative collection becomes positive. A zero or missing collection stays hidden;
+booking gross cannot establish actual collections. If worldwide is still zero but
+another published collection metric is positive, the card labels and displays that
+metric instead. Advance bookings contains only dated, unreleased films with active
+bookings. At midnight in India the film leaves Advance; it enters the release view
+once collections are published. Later-day bookings stay inside its existing daily
+collection details, without a separate released advance card. Detail navigation
+retains the selected filter.
+
+Pending zero-collection observations are eligible at fixed 10 AM / 10 PM EST slots
+(15:00 / 03:00 UTC), processed by the first successful hourly import after each
+slot. This uses the existing scheduler and catalogue lease, without a new timer.
+Between slots, normal listing fetches continue for established films, but financial
+updates to pending zero films are deferred and they do not occupy rotating daily
+collection detail slots. Booking observations keep their normal cadence. Manual
+refresh can check pending collections immediately; published positive films then
+return to ordinary collection updates. Failed listing validation does not consume
+a pending slot. Scheduled jobs can start late, so slot times are not guaranteed
+completion times.
+
+The Advance refresh uses the existing verified upcoming inventory and forces current
+booking checks even when stored observations are still fresh. Manual responses now
+apply the same overdue-booking transformation as normal GETs, preserving stale and
+incomplete-report labels when a collections refresh leaves bookings untouched.

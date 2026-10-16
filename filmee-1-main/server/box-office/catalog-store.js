@@ -1,3 +1,5 @@
+import {pendingCollectionSlot,deferPendingCollections} from './pending-collections.js';
+import {awaitingCollections} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {mergeReleasedCollections,sameRelease} from './released-collections.js';
 import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
@@ -160,12 +162,18 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;
- try{const previous=(await ref.get()).data();let known=coalesceReleasedMovies(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous,batch}]:[]));
+ try{const previous=(await ref.get()).data();let known=coalesceReleasedMovies(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);let incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous,batch}]:[]));
+ // Pending zero-collection films are eligible twice daily, or on an explicit
+ // manual refresh (which uses scheduled=false). Booking refreshes stay hourly.
+ const pendingSlot=pendingCollectionSlot();
+ const checkPending=!scheduled || previous?.pendingCollectionsCheckSlot!==pendingSlot && !(batch?.index>0);
+ if(scheduled && !checkPending)incoming=deferPendingCollections(previous,incoming);
+ if(scheduled && checkPending && incoming.refreshSummary?.collections?.status==='validated')incoming.pendingCollectionsCheckSlot=pendingSlot;
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
  const today=boxOfficeToday();
- const candidates=enriched.movies.filter(movie=>!movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
+ const candidates=enriched.movies.filter(movie=>!awaitingCollections(movie) && !movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
   && (!retryFailedImport || movie.detailRefresh?.status==='failed' && Date.now()-Date.parse(movie.detailRefresh.attemptedAt)<10*60_000)).sort((a,b)=>{
   const rank=m=>previous?.movies?.some(old=>old.source.id===m.source.id && old.source.advanceOnly && !m.source.advanceOnly) ? -1 : !m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
   return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));
