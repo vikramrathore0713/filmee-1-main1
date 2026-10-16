@@ -98,6 +98,35 @@ remain observable rather than disabling failure alerts. Counts expire after
 two days. Public prepared/cache reads have a 2.5s deadline and 60s server/CDN
 caching; the browser retains bounded figures and retries automatically.
 
+## Public manual refresh
+
+The small refresh icon at the tracker header's top right is available to guests
+and members. An explicit POST to the existing
+`/api/bookmyshow-interests?tracker=1&refresh=1` forces current BMS readings for
+the server-verified tracker pool, then republishes the Films Discourse pool and
+verified reported gains. Opening the tracker or reading refresh status never
+starts scraping. Client-supplied movies, URLs or figures cannot choose what the
+public producer writes. The existing private producer still requires GitHub OIDC.
+
+A Firestore transaction gives one public job a 90-second lease and a shared
+two-minute cooldown from its start. Concurrent visitors join the same job;
+subsequent requests load its saved figures. Two bounded workers reuse the
+existing extractor, movie identity verification, persistent cache and history.
+Network requests share a 42-second budget within the existing 60-second function.
+Interrupted jobs expire; failure permits retry after 30 seconds. No new paid
+provider, scraping dependency or scheduled job is introduced.
+
+Saved cards remain readable while the refresh runs. Partial source failures are
+reported rather than shown as complete success; previous verified counts and
+bounded reference gains remain intact. A source-clock failure is never replaced
+with invented gains. Normal 10 AM / 10 PM fixed-EST schedules remain unchanged.
+
+The completed shared job returns fresh tracker figures directly, bypassing the
+normal public-response cache. In the refreshing browser, movie-detail memory
+cache and URL version are invalidated together, including across local-storage
+tabs. An older in-flight request cannot repopulate that cache after invalidation.
+Tracker and movie details continue using the same backend BMS records.
+
 ## Sharing
 
 See `bms-tracker-sharing.md` for the reused review-sharing utilities, current

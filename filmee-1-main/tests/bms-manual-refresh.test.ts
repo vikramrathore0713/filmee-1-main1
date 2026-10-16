@@ -1,0 +1,34 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({db:{},start:vi.fn(),read:vi.fn()}));
+vi.mock('../server/box-office/store.js',()=>({database:()=>mocks.db}));
+vi.mock('../server/bookmyshow/manual-refresh.js',()=>({manualRefresh:mocks.start,readManualRefresh:mocks.read}));
+import handler from '../api/bookmyshow-interests.js';
+import {getBookMyShowInterests,bmsMovieCountsRefreshed} from '../services/bookMyShowService';
+const response=()=>({setHeader:vi.fn(),status:vi.fn().mockReturnThis(),json:vi.fn()});
+const now=new Date('2026-10-16T12:00:00Z');
+beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(now);mocks.start.mockReset();mocks.read.mockReset();localStorage.clear();bmsMovieCountsRefreshed('2026-10-16T10:00:00Z');});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+describe('public refresh endpoint boundaries',()=>{
+ it('allows guests to explicitly start the fixed tracker refresh without Firebase login or a producer token',async()=>{
+  mocks.start.mockResolvedValue({status:'refreshed',retryAfter:120});const res=response();await handler({method:'POST',query:{tracker:'1',refresh:'1'},headers:{},body:{url:'https://evil.example',count:1}},res);
+  expect(res.status).toHaveBeenCalledWith(200);expect(mocks.start).toHaveBeenCalledWith(mocks.db,expect.objectContaining({keepAlive:expect.any(Function)}));expect(res.setHeader).toHaveBeenCalledWith('Cache-Control','no-store');
+ });
+ it('checks an existing job without starting scraping, and reports shared work as HTTP 202',async()=>{
+  mocks.read.mockResolvedValue({status:'running',retryAfter:30});const res=response();await handler({method:'GET',query:{tracker:'1',refresh:'1'}},res);expect(mocks.read).toHaveBeenCalledOnce();expect(mocks.start).not.toHaveBeenCalled();expect(res.status).toHaveBeenCalledWith(202);
+ });
+ it('rejects caller-selected movies/URLs and preserves non-tracker write restrictions',async()=>{
+  for(const query of [{tracker:'1',movie:'656908'},{tracker:'1',url:'https://evil.example'},{tracker:'1',refresh:'1',count:'1'}]){const res=response();await handler({method:'POST',query},res);expect(res.status).toHaveBeenCalledWith(400);}
+  const res=response();await handler({method:'POST',query:{movie:'656908'}},res);expect(res.status).toHaveBeenCalledWith(405);expect(mocks.start).not.toHaveBeenCalled();
+ });
+});
+describe('movie-detail consistency after an explicit tracker refresh',()=>{
+ const data=(count:string)=>({status:'available',listings:[{eventId:'ET00451914',title:'Ramayana',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/ramayana/ET00451914',publishedCount:count,releaseDate:'2026-11-05',languages:['Hindi'],checkedAt:now.toISOString()}]});
+ it('invalidates browser and CDN cache keys, and an older in-flight reading cannot overwrite newer totals',async()=>{
+  let resolveOld!:(value:Response)=>void;const fetch=vi.fn().mockImplementationOnce(()=>new Promise<Response>(r=>resolveOld=r)).mockResolvedValue(new Response(JSON.stringify(data('172K+'))));vi.stubGlobal('fetch',fetch);
+  const old=getBookMyShowInterests('656908',new AbortController().signal);
+  bmsMovieCountsRefreshed('2026-10-16T11:00:00Z');
+  expect((await getBookMyShowInterests('656908',new AbortController().signal)).listings[0].publishedCount).toBe('172K+');
+  resolveOld(new Response(JSON.stringify(data('169K+'))));await old;
+  expect((await getBookMyShowInterests('656908',new AbortController().signal)).listings[0].publishedCount).toBe('172K+');expect(fetch).toHaveBeenCalledTimes(2);expect(fetch.mock.calls[1][0]).toContain('refreshVersion=2026-10-16T11%3A00%3A00Z');
+ });
+});

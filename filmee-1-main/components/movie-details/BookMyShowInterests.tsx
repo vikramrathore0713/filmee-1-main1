@@ -21,6 +21,7 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
         const timer = setTimeout(reload, Math.max(1, Math.min(300_000, +nextInterestRefresh(now) - +now + 1, +midnight - +now + 1)));
         document.addEventListener('visibilitychange', reload);
         window.addEventListener('online', reload);
+        window.addEventListener('filmee:bms-counts-refreshed',reload);
         void getBookMyShowInterests(movieId, controller.signal).then(data => {
             if (!controller.signal.aborted) setResult({ movieId, data });
         }).catch(() => {
@@ -30,6 +31,7 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
             controller.abort(); clearTimeout(timer);
             document.removeEventListener('visibilitychange', reload);
             window.removeEventListener('online', reload);
+            window.removeEventListener('filmee:bms-counts-refreshed',reload);
         };
     }, [movieId, releaseDate, eligible, visible, revision]);
     if (!eligible) return null;
