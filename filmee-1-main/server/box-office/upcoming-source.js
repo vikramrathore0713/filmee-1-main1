@@ -1,3 +1,4 @@
+import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {load} from 'cheerio';
 import seed from './upcoming-snapshot.json' with {type:'json'};
 import {advanceMetadata,parseAdvance,parseAdvanceHeadline} from './advance.js';
@@ -45,7 +46,7 @@ export function registerAdvanceMovie(movie,previous=null) {
 }
 export function withUpcomingSeed(catalog,language) {
  if(!catalog?.movies)return catalog;
- const additions=upcomingMovies.filter(movie=>movie.source.availableLanguages.includes(language) && !catalog.movies.some(old=>old.source.id===movie.source.id || old.source.advanceBookingUrl===movie.source.advanceBookingUrl));
+ const additions=upcomingMovies.filter(movie=>movie.source.availableLanguages.includes(language) && !catalog.movies.some(old=>old.source.id===movie.source.id || old.source.aliasIds?.includes(movie.source.id) || old.source.advanceBookingUrl===movie.source.advanceBookingUrl));
  let upgraded=false;
  const movies=catalog.movies.map(movie=>{
   const seed=upcomingMovies.find(item=>item.source.id===movie.source.id || item.source.advanceBookingUrl===movie.source.advanceBookingUrl);
@@ -74,8 +75,9 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  // Queue overviews before their linked reports. With paced starts, repeatedly
  // jumping new day work ahead would starve later registered trackers.
  const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,priority?AbortSignal.any([signal,AbortSignal.timeout(15000)]):signal),signal);
- const today=new Date().toISOString().slice(0,10);const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
- const registered=[...known,...(includeSeed?upcomingMovies:[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
+ const today=boxOfficeToday();const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+ const retiredSeeds=upcomingMovies.filter(seed=>known.some(movie=>movie.source.aliasIds?.includes(seed.source.id)));
+ const registered=[...known,...(includeSeed?upcomingMovies.filter(seed=>!retiredSeeds.includes(seed)):[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
  const prioritised=[...registered].sort((a,b)=>Number(a.source.releaseDate<today)-Number(b.source.releaseDate<today)
   || (a.source.releaseDate>=today ? a.source.releaseDate.localeCompare(b.source.releaseDate) : b.source.releaseDate.localeCompare(a.source.releaseDate)));
  const registeredUrls=[...new Set(prioritised.map(movie=>advanceUrl(movie.source.advanceBookingUrl)).filter(Boolean))];
@@ -83,7 +85,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  let discoveryFailed=false;
  // Discovery is optional for already registered films. A slow listing must not
  // spend their tracker budget before those reads even begin.
- if(discover)try {for(const url of discoverTrackedAdvance(await page(ADVANCE_LISTING_URL,AbortSignal.timeout(5000))))urls.add(url);}catch{discoveryFailed=true;}
+ if(discover)try {for(const url of discoverTrackedAdvance(await page(ADVANCE_LISTING_URL,AbortSignal.timeout(5000))))if(!retiredSeeds.some(seed=>seed.source.advanceBookingUrl===url))urls.add(url);}catch{discoveryFailed=true;}
  // Batch zero also rotates collection details after this phase; leave their
  // 15-second budget and storage commit room within the 60-second invocation.
  const importDeadline=AbortSignal.timeout(batch?.index===0?30000:40000);
@@ -217,18 +219,18 @@ export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,f
 }
 
 export function combineTrackedCatalog(catalog,advance,known=[]) {
- const movies=[...catalog.movies];
+ const movies=coalesceReleasedMovies(catalog.movies);
  for(const booking of advance.movies){
   const matches=movies.filter(movie=>movie.source.verifiedTitle===booking.source.verifiedTitle && movie.source.releaseYear===booking.source.releaseYear && (!movie.source.releaseDate || movie.source.releaseDate===booking.source.releaseDate));
   if(matches.length!==1){movies.push(booking);continue;}
   const listed=matches[0];const old=[...known,...upcomingMovies].find(movie=>movie.source.advanceBookingUrl===booking.source.advanceBookingUrl);
-  const id=old?.source.id || listed.source.id;
+  const id=booking.source.releaseDate<=boxOfficeToday() && listed.source.sourceMovieId && listed.source.canonicalUrl.includes('/movie/') ? listed.source.id : old?.source.id || listed.source.id;
   // Keep a pre-release entry's route and booking identities when collection totals arrive.
-  const source={...booking.source,...listed.source,id,releaseDate:booking.source.releaseDate,advanceBookingUrl:booking.source.advanceBookingUrl,advanceFetchedAt:booking.source.advanceFetchedAt || listed.source.advanceFetchedAt || null,advanceUpdatedAt:booking.source.advanceUpdatedAt || listed.source.advanceUpdatedAt || null,sourceUpdatedAt:booking.source.sourceUpdatedAt || listed.source.sourceUpdatedAt || null,...(booking.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:booking.source.advanceTrackingDisabled,advanceAvailableLanguages:booking.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:booking.source.advanceTrackingVerifiedAt}:{}),advanceOnly:false,collectionFromTracker:false,advanceRecordId:old?.source.advanceRecordId || old?.source.sourceMovieId || old?.source.id || listed.source.sourceMovieId || listed.source.id,availableLanguages:[...new Set([...listed.source.availableLanguages,...booking.source.availableLanguages])],filmeeMovieId:listed.source.filmeeMovieId || booking.source.filmeeMovieId,tmdbId:listed.source.tmdbId || booking.source.tmdbId,posterPath:listed.source.posterPath || booking.source.posterPath,lastDetailSuccessfulFetch:booking.source.lastDetailSuccessfulFetch};
-  const records=[...listed.records.filter(record=>record.metric!=='advance_booking_gross').map(record=>({...record,movieId:id})),...booking.records.map(record=>({...record,movieId:id,id:['sacnilk',source.advanceRecordId,record.collectionDate,'India',record.language,'advance_booking_gross','daily'].join('|')}))];
-  movies[movies.indexOf(listed)]={...listed,...booking,source,records,advanceUnavailable:!!booking.advanceUnavailable};
+  const source={...booking.source,...listed.source,id,...(old && old.source.id!==id ? {aliasIds:[...new Set([...(listed.source.aliasIds || []),old.source.id,...(old.source.aliasIds || [])])]} : {}),releaseDate:booking.source.releaseDate,advanceBookingUrl:booking.source.advanceBookingUrl,advanceFetchedAt:booking.source.advanceFetchedAt || listed.source.advanceFetchedAt || null,advanceUpdatedAt:booking.source.advanceUpdatedAt || listed.source.advanceUpdatedAt || null,sourceUpdatedAt:booking.source.sourceUpdatedAt || listed.source.sourceUpdatedAt || null,...(booking.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:booking.source.advanceTrackingDisabled,advanceAvailableLanguages:booking.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:booking.source.advanceTrackingVerifiedAt}:{}),advanceOnly:false,collectionFromTracker:false,advanceRecordId:old?.source.advanceRecordId || old?.source.sourceMovieId || old?.source.id || listed.source.sourceMovieId || listed.source.id,availableLanguages:[...new Set([...listed.source.availableLanguages,...booking.source.availableLanguages])],filmeeMovieId:listed.source.filmeeMovieId || booking.source.filmeeMovieId,tmdbId:listed.source.tmdbId || booking.source.tmdbId,posterPath:listed.source.posterPath || booking.source.posterPath,lastDetailSuccessfulFetch:booking.source.lastDetailSuccessfulFetch};
+  const records=[...listed.records.filter(record=>record.metric!=='advance_booking_gross').map(record=>({...record,movieId:id})),...booking.records.map(record=>record.metric==='advance_booking_gross' ? {...record,movieId:id,id:['sacnilk',source.advanceRecordId,record.collectionDate,'India',record.language,'advance_booking_gross','daily'].join('|')} : {...record,movieId:id})];
+  movies[movies.indexOf(listed)]={...listed,...booking,source,records:mergeBoxOfficeRecords(records,id),advanceUnavailable:!!booking.advanceUnavailable};
  }
- return {...catalog,movies,advanceDiscoveryFailed:advance.discoveryFailed};
+ return {...catalog,movies:coalesceReleasedMovies(movies),advanceDiscoveryFailed:advance.discoveryFailed};
 }
 export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null,batch=null}={}) {
  const attemptedAt=new Date().toISOString();

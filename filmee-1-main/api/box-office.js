@@ -1,5 +1,5 @@
 import {readArtwork} from '../server/box-office/artwork.js';
-import {readCatalog,readMovie,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
+import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
 import { timingSafeEqual } from 'node:crypto';
 import { database } from '../server/box-office/store.js';
@@ -18,9 +18,11 @@ export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
  const db=process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null;
+ if(language==='All')return readAllReleases(db,{movie});
  return movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
 },async key=>{
  const {language,movie}=JSON.parse(key);
+ if(language==='All')return readAllReleases(null,{movie});
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
 const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
@@ -46,7 +48,7 @@ async function authorized(req) {
 export default async function handler(req,res) {
  const query=req.query || Object.fromEntries(new URL(req.url,'https://filmee.local').searchParams);
  const language=String(query.language || 'Hindi');
- if(!LANGUAGES.includes(language))return res.status(400).json({error:'Unsupported language'});
+ if(!LANGUAGES.includes(language) && !(language==='All' && req.method==='GET'))return res.status(400).json({error:'Unsupported language'});
  if(req.method==='POST') {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
@@ -82,7 +84,7 @@ export default async function handler(req,res) {
   }
   // Preview visitors read the shared catalogue without publishing recovery
   // observations. Production retains its existing traffic-triggered recovery.
-  const recovering=process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
+  const recovering=language!=='All' && process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
   if(recovering)res.setHeader('Cache-Control','no-store');
   const movies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   // Send only public source records; keep leases, failures and change history private.

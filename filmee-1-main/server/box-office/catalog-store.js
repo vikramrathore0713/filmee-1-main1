@@ -1,3 +1,4 @@
+import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {mergeReleasedCollections,sameRelease} from './released-collections.js';
 import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
 import {refreshDetail} from './detail-refresh.js';
@@ -25,10 +26,10 @@ export function mergeCatalog(previous,incoming,now){
   return merged;});
  // Retain previously verified 2026 entries if the source removes an archive row.
  for(const old of before.values())if(!movies.some(m=>m.source.id===old.source.id))movies.push(old);
- return {...previous,...incoming,movies,lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
+ return {...previous,...incoming,movies:coalesceReleasedMovies(movies),lastCheckedAt:now,lastFailure:null,failureCount:0,nextAttemptAt:null,lease:null};
 }
 async function joinReleasedCatalog(db,catalog,language){
- const pending=catalog.movies.filter(movie=>movie.source.advanceOnly && movie.source.releaseDate<new Date().toISOString().slice(0,10));
+ const pending=catalog.movies.filter(movie=>(movie.source.advanceOnly || !movie.source.sourceMovieId && movie.source.advanceBookingUrl) && movie.source.releaseDate<=boxOfficeToday());
  if(!pending.length)return catalog;
  // Runtime discoveries must not depend on the checked-in seed knowing a film.
  const languages=LANGUAGES.filter(other=>other!==language);
@@ -37,7 +38,7 @@ async function joinReleasedCatalog(db,catalog,language){
  return {...catalog,movies:await Promise.all(catalog.movies.map(async movie=>{
   if(!pending.includes(movie))return movie;
   const identities=new Map();
-  for(const other of counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source))){
+  for(const other of counterparts.filter(other=>!other.source.advanceOnly && other.source.sourceMovieId && sameRelease(movie.source,other.source))){
    const key=JSON.stringify([other.source.sourceMovieId,other.source.canonicalUrl]),old=identities.get(key);
    if(!old || (Date.parse(other.source.lastSuccessfulFetch)||0)>(Date.parse(old.source.lastSuccessfulFetch)||0))identities.set(key,other);
   }
@@ -49,7 +50,12 @@ async function joinReleasedCatalog(db,catalog,language){
    for(const row of collection.records){const previous=records.get(row.id);if(!previous || (Date.parse(row.importedAt)||0)>=(Date.parse(previous.importedAt)||0))records.set(row.id,row);}
    collection={...collection,source:{...detail.source,...collection.source,identityEvidence:collection.source.identityEvidence || detail.source.identityEvidence},records:[...records.values()]};
   }
-  return mergeReleasedCollections(movie,collection);
+  const joined=mergeReleasedCollections(movie,collection);
+  if(joined!==movie)return joined;
+  // Legacy tracker slugs can retain an obsolete year after the verified release
+  // date changes. Exact release identity can still resolve to one current film.
+  const unified=coalesceReleasedMovies([collection,movie]);
+  return unified.length===1 ? unified[0] : movie;
  }))};
 }
 export async function readCatalog(db,language,{readOnly=false}={}){
@@ -58,30 +64,32 @@ export async function readCatalog(db,language,{readOnly=false}={}){
   const prepared=registerAdvanceMovie(movie,snapshot.details[movie.source.id]);const stored=persisted.find(item=>item.source.id===prepared.source.id);
   return prepared.advanceReport ? {...prepared,advanceReportStorage:stored?.advanceReport===prepared.advanceReport?'firestore':'verified-snapshot'} : prepared;
  })});
- const seed=snapshot.catalogs[language];if(!db)return {...await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language),storage:'verified-snapshot'};
+ const complete=catalog=>({...catalog,movies:coalesceReleasedMovies(catalog.movies)});
+ const seed=snapshot.catalogs[language];if(!db)return {...complete(await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language)),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
- if(readOnly)return {...await joinReleasedCatalog(db,registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),language),storage:'firestore'};
+ if(readOnly)return {...complete(await joinReleasedCatalog(db,registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),language)),storage:'firestore'};
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
- return {...registered(withUpcomingSeed(stored,language),stored.movies),storage:'firestore'};
+ return {...complete(registered(withUpcomingSeed(stored,language),stored.movies)),storage:'firestore'};
 }
 export async function readMovie(db,id,language,{readOnly=false}={}){
- const seed=snapshot.details[id] || upcomingMovies.find(movie=>movie.source.id===id);
- const [catalog,storedReports,storedDetail]=await Promise.all([
-  readCatalog(db,language,{readOnly}),
-  db ? db.doc(`box_office_advance_reports/${id}`).get().then(doc=>doc.data()) : null,
-  db ? db.doc(`box_office_movies/${id}`).get().then(doc=>doc.data()) : seed,
+ const catalog=await readCatalog(db,language,{readOnly});
+ const summary=catalog.movies?.find(m=>m.source.id===id || m.source.aliasIds?.includes(id)) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
+ const resolvedId=summary?.source.id || id;
+ const seed=snapshot.details[resolvedId] || upcomingMovies.find(movie=>movie.source.id===resolvedId);
+ const [storedReports,storedDetail]=await Promise.all([
+  db ? db.doc(`box_office_advance_reports/${resolvedId}`).get().then(doc=>doc.data()) : null,
+  db ? db.doc(`box_office_movies/${resolvedId}`).get().then(doc=>doc.data()) : seed,
  ]);
- const summary=catalog.movies?.find(m=>m.source.id===id) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
  if(!summary&&!seed)return null;
  let detail=storedDetail;
- if(db && !detail?.source && snapshot.details[id])detail=readOnly ? seed : await db.runTransaction(async tx=>{const ref=db.doc(`box_office_movies/${id}`);const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});
+ if(db && !detail?.source && snapshot.details[resolvedId])detail=readOnly ? seed : await db.runTransaction(async tx=>{const ref=db.doc(`box_office_movies/${resolvedId}`);const old=(await tx.get(ref)).data();if(old?.source||old?.lease)return old;tx.set(ref,seed);return seed;});
  if(detail?.source && seed?.source && upgradedSource(detail.source,seed.source)!==detail.source){
   if(readOnly)detail={...detail,source:upgradedSource(detail.source,seed.source)};
-  else if(db){const ref=db.doc(`box_office_movies/${id}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
+  else if(db){const ref=db.doc(`box_office_movies/${resolvedId}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
  }
  const data=detail||summary||seed;const records=new Map((data.records||[]).map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
- const transitioned=data.source.advanceOnly && summary?.source.advanceOnly===false && data.source.id===summary.source.id && data.source.advanceBookingUrl===summary.source.advanceBookingUrl;
+ const transitioned=summary?.source.aliasIds?.includes(id) || data.source.advanceOnly && summary?.source.advanceOnly===false && data.source.id===summary.source.id && data.source.advanceBookingUrl===summary.source.advanceBookingUrl;
  const displaySource={...(transitioned ? {...data.source,...summary.source} : upgradedSource(data.source,summary?.source)),...(summary?.source.advanceBookingUrl ? {advanceBookingUrl:summary.source.advanceBookingUrl,advanceOnly:summary.source.advanceOnly,...(summary.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:summary.source.advanceTrackingDisabled,advanceAvailableLanguages:summary.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:summary.source.advanceTrackingVerifiedAt}:{}),advanceFetchedAt:summary.source.advanceFetchedAt || data.source.advanceFetchedAt,advanceUpdatedAt:summary.source.advanceUpdatedAt || data.source.advanceUpdatedAt} : {})};
  const sameTracker=report=>!displaySource.advanceBookingUrl || !!reportUrl(report?.sourceUrl,displaySource.advanceBookingUrl);
  const advanceReport=newestReport(...[storedReports?.advanceReport,detail?.advanceReport,summary?.advanceReport?.dates ? summary.advanceReport : null,seed?.advanceReport].filter(report=>report && sameTracker(report)));
@@ -90,9 +98,38 @@ export async function readMovie(db,id,language,{readOnly=false}={}){
  const daysStored=!!db && (availableDays===storedReports?.advanceDayReports || availableDays===storedDetail?.advanceDayReports);
  const advanceDayReports=availableDays.filter(sameTracker);
  const advanceHeadline=newestReport(storedReports?.advanceHeadline,detail?.advanceHeadline,summary?.advanceHeadline,seed?.advanceHeadline);
- const bookingView=displaySource.advanceOnly || displaySource.releaseDate>new Date().toISOString().slice(0,10);
+ const bookingView=displaySource.advanceOnly || displaySource.releaseDate>boxOfficeToday();
  const unrelatedDetailFailure=bookingView && !summary?.advanceUnavailable && freshAdvanceBookings({source:displaySource,records:[...records.values()]});
  return {...data,records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : {}),...(advanceReport ? {advanceReport,advanceDayReports,advanceReportStorage:reportStored?'firestore':'verified-snapshot',advanceDayReportsStorage:daysStored?'firestore':'verified-snapshot'} : {}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure && !unrelatedDetailFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
+}
+/** Cached public aggregate; reads prepared records and never starts a producer. */
+export async function readAllReleases(db,{movie}={}){
+ const reads=new Map();
+ // Cross-language reconciliation shares document reads within this request.
+ const reader=db ? {doc:path=>({get:()=>{if(!reads.has(path))reads.set(path,db.doc(path).get());return reads.get(path);}})} : null;
+ const results=await Promise.allSettled(LANGUAGES.map(async language=>({language,...await readCatalog(reader,language,{readOnly:true})})));
+ const catalogs=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
+ if(!catalogs.length)throw new Error('Prepared catalogues unavailable');
+ const byId=new Map();
+ for(const item of coalesceReleasedMovies(catalogs.flatMap(catalog=>catalog.movies.map(item=>({...item,storage:item.storage || catalog.storage,stale:!!item.stale || !!catalog.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'}))))){
+  const old=byId.get(item.source.id);
+  if(!old){byId.set(item.source.id,item);continue;}
+  // These are repeated observations of one source, not extra collections to add.
+  if(old.source.canonicalUrl!==item.source.canonicalUrl || old.source.releaseDate!==item.source.releaseDate)continue;
+  const newer=(Date.parse(item.source.lastSuccessfulFetch)||0)>(Date.parse(old.source.lastSuccessfulFetch)||0);
+  const main=newer?item:old,other=newer?old:item;
+  const report=newestReport(item.advanceReport,old.advanceReport),headline=newestReport(item.advanceHeadline,old.advanceHeadline);
+  byId.set(item.source.id,{...other,...main,source:{...other.source,...main.source,availableLanguages:[...new Set([...(old.source.availableLanguages || []),...(item.source.availableLanguages || [])])],aliasIds:[...new Set([...(old.source.aliasIds || []),...(item.source.aliasIds || [])])]},records:mergeBoxOfficeRecords([...old.records,...item.records],item.source.id),...(report?{advanceReport:report}:{}),...(headline?{advanceHeadline:headline}:{})});
+ }
+ const movies=[...byId.values()];
+ if(movie){
+  const summary=movies.find(item=>item.source.id===movie || item.source.aliasIds?.includes(movie));if(!summary)return null;
+  const owner=catalogs.find(catalog=>catalog.movies.some(item=>item.source.id===summary.source.id)) || catalogs.find(catalog=>catalog.movies.some(item=>item.source.id===movie || item.source.aliasIds?.includes(movie)));
+  const detail=await readMovie(reader,summary.source.id,owner.language,{readOnly:true});
+  return detail ? {...detail,source:{...detail.source,aliasIds:summary.source.aliasIds || []},records:mergeBoxOfficeRecords([...detail.records,...summary.records],summary.source.id)} : summary;
+ }
+ const latest=field=>catalogs.map(catalog=>catalog[field]).filter(value=>Number.isFinite(Date.parse(value))).sort().at(-1) || null;
+ return {language:'All',year:2026,movies,storage:'prepared-catalogues',lastSuccessfulFetch:latest('lastSuccessfulFetch'),lastScheduledImportAt:catalogs.every(catalog=>catalog.lastScheduledImportAt)?latest('lastScheduledImportAt'):null,lastFailure:catalogs.length!==LANGUAGES.length || catalogs.some(catalog=>catalog.lastFailure)};
 }
 export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
 export async function hydrateAdvanceReports(db,movies){
@@ -123,11 +160,11 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;
- try{const previous=(await ref.get()).data();let known=(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous,batch}]:[]));
+ try{const previous=(await ref.get()).data();let known=coalesceReleasedMovies(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[fetch,{retryOnly:retryFailedImport,previousCatalog:previous,batch}]:[]));
  // Rotate three detail pages per language, prioritising new / recently released
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
- const today=new Date().toISOString().slice(0,10);
+ const today=boxOfficeToday();
  const candidates=enriched.movies.filter(movie=>!movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
   && (!retryFailedImport || movie.detailRefresh?.status==='failed' && Date.now()-Date.parse(movie.detailRefresh.attemptedAt)<10*60_000)).sort((a,b)=>{
   const rank=m=>previous?.movies?.some(old=>old.source.id===m.source.id && old.source.advanceOnly && !m.source.advanceOnly) ? -1 : !m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
@@ -152,21 +189,24 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   const next=compactCatalog(mergeCatalog(old,incoming,new Date().toISOString()));if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
   for(let index=0;index<reports.length;index++){
    const movie=reports[index];const before=saved[index].data();
+   const summary=next.movies.find(item=>item.source.id===movie.source.id);
+   // An absorbed legacy report cannot overwrite the canonical film's tracker.
+   if(!summary)continue;
    const lostSections=before?.advanceReport && movie.advanceReport.missingSections?.some(key=>before.advanceReport[key]?.length);
    const days=new Map((before?.advanceDayReports || []).map(report=>[report.sourceUrl,report]));
    for(const day of movie.advanceDayReports || []){
     const previous=days.get(day.sourceUrl);
-    if(previous && day.missingSections?.some(key=>previous[key]?.length)){next.movies.find(item=>item.source.id===movie.source.id).advanceDayReportsUnavailable=true;movie.advanceDayReportsUnavailable=true;continue;}
+    if(previous && day.missingSections?.some(key=>previous[key]?.length)){summary.advanceDayReportsUnavailable=true;movie.advanceDayReportsUnavailable=true;continue;}
     days.set(day.sourceUrl,newestReport(day,previous));
    }
    const headline=newestReport(movie.advanceHeadline,before?.advanceHeadline);
    const payload={advanceReport:lostSections ? before.advanceReport : newestReport(movie.advanceReport,before?.advanceReport),...(headline ? {advanceHeadline:headline} : {}),advanceDayReports:[...days.values()].sort((a,b)=>String(a.showDate).localeCompare(String(b.showDate))).slice(0,20)};
-   const summary=next.movies.find(item=>item.source.id===movie.source.id);summary.advanceReport=compactReport(payload.advanceReport);if(headline){summary.advanceHeadline=headline;if((Date.parse(headline.dataAsOf)||0)>(Date.parse(payload.advanceReport.dataAsOf || payload.advanceReport.updatedAt || '')||0))summary.source.sourceUpdatedAt=headline.dataAsOf;}
+   summary.advanceReport=compactReport(payload.advanceReport);if(headline){summary.advanceHeadline=headline;if((Date.parse(headline.dataAsOf)||0)>(Date.parse(payload.advanceReport.dataAsOf || payload.advanceReport.updatedAt || '')||0))summary.source.sourceUpdatedAt=headline.dataAsOf;}
    if(lostSections){summary.advanceReportUnavailable=true;movie.advanceReportUnavailable=true;}
    if(Buffer.byteLength(JSON.stringify(payload))>900000)throw new Error('Advance reports exceed safe detail budget');
    tx.set(db.doc(`box_office_advance_reports/${movie.source.id}`),payload);
   }
-  for(const movie of incoming.movies)if(movie.source.advanceBookingUrl && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
+  for(const movie of next.movies)if(movie.source.advanceBookingUrl && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
  });return incoming;
  }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
 }

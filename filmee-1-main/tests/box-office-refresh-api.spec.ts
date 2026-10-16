@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const mocks=vi.hoisted(()=>({read:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),all:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
 vi.mock('../server/box-office/upcoming-source.js',async original=>({...await original(),fetchTrackedCatalog:mocks.validate}));
-vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
+vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,readAllReleases:mocks.all,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
 vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
 vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
 vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));
@@ -72,4 +72,14 @@ it('serves artwork metadata without starting production financial recovery',asyn
  await handler({method:'GET',query:{language:'Hindi',movie:'tracked',artwork:'1',verify:'artwork'},headers:{}},res);
  expect(res.json.mock.calls[0][0]).toEqual({posterPath:'/verified.jpg',tmdbId:123,filmeeMovieId:'123'});
  expect(mocks.import).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
+});
+
+
+it('serves cached All releases publicly without starting per-visitor imports and rejects an All import',async()=>{
+ vi.stubEnv('VERCEL_ENV','production');mocks.all.mockResolvedValue({movies:[movie(now)],lastSuccessfulFetch:now});
+ const handler=(await import('../api/box-office.js')).default,res=response();
+ await handler({method:'GET',query:{language:'All'},headers:{}},res);
+ expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies).toHaveLength(1);
+ expect(mocks.all).toHaveBeenCalledOnce();expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
+ const denied=response();await handler({method:'POST',query:{language:'All'},headers:{}},denied);expect(denied.status).toHaveBeenCalledWith(400);
 });
