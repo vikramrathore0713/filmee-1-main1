@@ -169,3 +169,15 @@ it('collapses stored released-film advance aliases and opens their cached canoni
  const movies=getCachedBoxOffice('Hindi');expect(movies).toHaveLength(1);expect(movies![0].source.aliasIds).toContain(old.source.id);
  expect(getCachedBoxOffice('Hindi',old.source.id)?.[0].source.id).toBe(base.source.id);
 });
+
+it('retains full cached daily rows and reports when revisiting an old alias offline',async()=>{
+ vi.resetModules();localStorage.clear();let cache=await import('../utils/boxOfficeCache');
+ const full=movieWithLiveHeadline();full.source.aliasIds=['legacy-advance-link'];
+ full.records.push({id:'cached-daily',movieId:full.source.id,metric:'india_net',scope:'daily',language:'all',amount:59.7,importedAt:full.source.lastSuccessfulFetch} as any);
+ const summary={...full,records:full.records.filter(row=>row.scope==='cumulative'||row.metric==='advance_booking_gross'),advanceReport:{...full.advanceReport!,dates:undefined,cities:undefined}};
+ cache.cacheBoxOffice([summary],'All');cache.cacheBoxOffice([full],'All','legacy-advance-link');
+ expect(cache.getCachedBoxOffice('All','legacy-advance-link')?.[0].records.some(row=>row.id==='cached-daily')).toBe(true);
+ vi.resetModules();cache=await import('../utils/boxOfficeCache');
+ const restored=cache.getCachedBoxOffice('All','legacy-advance-link')![0];
+ expect(restored.records.some(row=>row.id==='cached-daily')).toBe(true);expect(restored.advanceReport?.dates).toEqual(full.advanceReport?.dates);
+});

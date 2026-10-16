@@ -39,13 +39,14 @@ test('released bookings refresh from the captured source independently of collec
 test('a released Jailer has one collection card and old advance links open daily collection details',async({page})=>{
  await page.clock.install({time:new Date('2026-10-16T12:00:00Z')});await page.emulateMedia({reducedMotion:'reduce'});
  const canonical={source:{...source,id:'sacnilk-9463',verifiedTitle:'Jailer 2',releaseDate:'2026-10-15',sourceMovieId:'9463',canonicalUrl:'https://www.sacnilk.com/movie/Jailer_2_2026',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2026_Advance-Booking-Live',availableLanguages:['Tamil'],aliasIds:['sacnilk-advance-Jailer_2_2025']},records:[{id:'net',metric:'india_net',scope:'cumulative',language:'all',amount:59.7,importedAt:'2026-10-16T12:00:00Z'},{id:'ww',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:127.25,importedAt:'2026-10-16T12:00:00Z'},{id:'day1',metric:'india_net',scope:'daily',collectionDate:'2026-10-15',releaseDay:1,language:'all',amount:59.7,importedAt:'2026-10-16T12:00:00Z'},{id:'booking2',metric:'advance_booking_gross',scope:'daily',collectionDate:'2026-10-16',releaseDay:2,language:'all',amount:10.2,tickets:569000,importedAt:'2026-10-16T12:00:00Z'}],storage:'fixture',stale:false};
+ let offline=false;
  const compact={...canonical,records:canonical.records.filter(row=>row.scope==='cumulative'||row.metric==='advance_booking_gross')};
  const old={...compact,source:{...canonical.source,id:'sacnilk-advance-Jailer_2_2025',sourceMovieId:null,canonicalUrl:'https://www.sacnilk.com/livetracker/Jailer_2_2025_Advance-Booking-Live',advanceOnly:false,aliasIds:undefined},records:canonical.records.filter(row=>row.metric==='advance_booking_gross')};
  await page.addInitScript(({movies})=>localStorage.setItem('filmee_box_office_v1:All',JSON.stringify({savedAt:Date.now(),movies})),{movies:[compact,old]});
  await page.route('https://**/*',route=>route.abort());
  await page.route('**/components/AuthProvider.tsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>({user:{id:'preview-reader'},loading:false});"}));
  await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:"export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';export const mockDb={getMe:async()=>null,getUserMovies:async()=>[],subscribeToUnreadNotificationCount:()=>()=>{}};"}));
- await page.route('**/api/box-office?**',async route=>{const detail=new URL(route.request().url()).searchParams.has('movie');if(detail)await new Promise(resolve=>setTimeout(resolve,150));await route.fulfill({json:{movies:detail?[canonical]:[compact,old]}});});
+ await page.route('**/api/box-office?**',async route=>{if(offline){await route.abort();return;}const detail=new URL(route.request().url()).searchParams.has('movie');if(detail)await new Promise(resolve=>setTimeout(resolve,150));await route.fulfill({json:{movies:detail?[canonical]:[compact,old]}});});
  await page.goto('/tests/e2e/fixtures/box-office.html');await page.getByRole('button',{name:'Box Office',exact:true}).click();
  const catalog=page.locator('main.box-office-catalog');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue('All');await expect(catalog.locator('[data-box-office-card]')).toHaveCount(1);
  await expect(catalog.locator('[data-box-office-card]')).toContainText('₹127.25 cr');await expect(catalog).not.toContainText('India net Unavailable');
@@ -56,6 +57,9 @@ test('a released Jailer has one collection card and old advance links open daily
  await expect(detail.getByRole('heading',{name:'Advance bookings',exact:true})).toHaveCount(0);await expect(detail.getByRole('region',{name:'Advance booking summary'})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`/tmp/filmee-release-transition-${test.info().project.name}.png`,fullPage:true});
+ offline=true;await detail.getByRole('button',{name:'Go back',exact:true}).click();
+ await page.evaluate(()=>{history.pushState(null,'','/box-office/movie-advance-Jailer_2_2025');window.dispatchEvent(new PopStateEvent('popstate'));});
+ await expect(page.locator('main.box-office-detail').getByRole('row',{name:/D1/})).toContainText('₹59.7 cr',{timeout:1500});
 });
 
 test('upcoming films keep their advance booking fallback until India release day',async({page})=>{
