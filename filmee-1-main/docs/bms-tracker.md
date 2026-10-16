@@ -125,6 +125,7 @@ The completed shared job returns fresh tracker figures directly, bypassing the
 normal public-response cache. In the refreshing browser, movie-detail memory
 cache and URL version are invalidated together, including across local-storage
 tabs. An older in-flight request cannot repopulate that cache after invalidation.
+An older automatic tracker response also cannot replace a newer manual result.
 Tracker and movie details continue using the same backend BMS records.
 
 ## Sharing

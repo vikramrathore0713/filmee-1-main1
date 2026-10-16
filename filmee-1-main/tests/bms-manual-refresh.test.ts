@@ -4,6 +4,7 @@ vi.mock('../server/box-office/store.js',()=>({database:()=>mocks.db}));
 vi.mock('../server/bookmyshow/manual-refresh.js',()=>({manualRefresh:mocks.start,readManualRefresh:mocks.read}));
 import handler from '../api/bookmyshow-interests.js';
 import {getBookMyShowInterests,bmsMovieCountsRefreshed} from '../services/bookMyShowService';
+import {saveBmsTracker} from '../services/bmsTrackerService';
 const response=()=>({setHeader:vi.fn(),status:vi.fn().mockReturnThis(),json:vi.fn()});
 const now=new Date('2026-10-16T12:00:00Z');
 beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(now);mocks.start.mockReset();mocks.read.mockReset();localStorage.clear();bmsMovieCountsRefreshed('2026-10-16T10:00:00Z');});
@@ -30,5 +31,11 @@ describe('movie-detail consistency after an explicit tracker refresh',()=>{
   expect((await getBookMyShowInterests('656908',new AbortController().signal)).listings[0].publishedCount).toBe('172K+');
   resolveOld(new Response(JSON.stringify(data('169K+'))));await old;
   expect((await getBookMyShowInterests('656908',new AbortController().signal)).listings[0].publishedCount).toBe('172K+');expect(fetch).toHaveBeenCalledTimes(2);expect(fetch.mock.calls[1][0]).toContain('refreshVersion=2026-10-16T11%3A00%3A00Z');
+ });
+ it('an older automatic tracker response cannot replace the completed manual result',()=>{
+  const movie={movieId:'656908',eventId:'ET00451914',title:'Ramayana',posterPath:'/poster.jpg',releaseDate:'2026-11-05',upcoming:true,totalInterested:172000,dailyGain:3000,weeklyGain:14000,observedAt:now.toISOString()};
+  const current={schemaVersion:1,preparedAt:now.toISOString(),sourceUpdatedAt:now.toISOString(),movies:[movie],windowDays:120};
+  saveBmsTracker(current);const old='2026-10-16T11:00:00.000Z';
+  expect(saveBmsTracker({...current,preparedAt:old,sourceUpdatedAt:old,movies:[{...movie,totalInterested:169000,observedAt:old}]}).movies[0].totalInterested).toBe(172000);
  });
 });

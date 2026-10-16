@@ -14,6 +14,9 @@ export async function getBmsTracker(signal:AbortSignal):Promise<BmsTrackerData>{
 }
 export function saveBmsTracker(value:unknown):BmsTrackerData{
  const payload=validateTracker(value) as BmsTrackerData|null;if(!payload)throw new Error('Tracker unavailable');
+ const previous=cachedBmsTracker();
+ if(previous && (Date.parse(previous.sourceUpdatedAt)>Date.parse(payload.sourceUpdatedAt)
+  || previous.sourceUpdatedAt===payload.sourceUpdatedAt && Date.parse(previous.preparedAt)>Date.parse(payload.preparedAt)))return previous;
  const days=payload.windowDays;payload.windowDays=Number.isInteger(days)&&days>=1&&days<=365?days:120;
  cached=payload;writeLocalStorage(KEY,JSON.stringify(payload));return payload;
 }
