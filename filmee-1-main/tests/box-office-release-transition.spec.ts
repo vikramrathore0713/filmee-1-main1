@@ -67,7 +67,7 @@ describe('released-film advance lifecycle',()=>{
   expect(movie.records.some((r:any)=>r.id==='actual-day-1')).toBe(true);expect(db.runTransaction).not.toHaveBeenCalled();
  });
  it('resolves a stale year-slug tracker through a unique verified release in another language',async()=>{
-  const {db}=store([['box_office_catalog/hindi-2026',{movies:[legacy()]}],['box_office_catalog/tamil-2026',{movies:[collection()]}]]);
+  const {db}=store([['box_office_catalog/hindi-2026',{movies:[legacy()]}],['box_office_catalog/tamil-2026',{movies:[collection()]}],['box_office_catalog/telugu-2026',{movies:[legacy()]}]]);
   const movie=await readMovie(db,legacy().source.id,'Hindi',{readOnly:true});expect(movie.source.id).toBe('sacnilk-9463');expect(total(movie,'worldwide_gross')).toBe(127.25);
   expect(movie.source.aliasIds).toContain(legacy().source.id);expect(db.runTransaction).not.toHaveBeenCalled();
  });

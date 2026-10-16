@@ -38,7 +38,7 @@ async function joinReleasedCatalog(db,catalog,language){
  return {...catalog,movies:await Promise.all(catalog.movies.map(async movie=>{
   if(!pending.includes(movie))return movie;
   const identities=new Map();
-  for(const other of counterparts.filter(other=>!other.source.advanceOnly && sameRelease(movie.source,other.source))){
+  for(const other of counterparts.filter(other=>!other.source.advanceOnly && other.source.sourceMovieId && sameRelease(movie.source,other.source))){
    const key=JSON.stringify([other.source.sourceMovieId,other.source.canonicalUrl]),old=identities.get(key);
    if(!old || (Date.parse(other.source.lastSuccessfulFetch)||0)>(Date.parse(old.source.lastSuccessfulFetch)||0))identities.set(key,other);
   }

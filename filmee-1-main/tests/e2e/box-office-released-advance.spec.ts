@@ -7,7 +7,7 @@ const html=readFileSync(new URL('../fixtures/box-office/sacnilk-drishyam-advance
 function film(fresh:boolean){
  const at=fresh?'2026-10-13T18:00:00Z':'2026-10-12T13:31:45Z';
  const rows=parseAdvance(html,source.advanceBookingUrl,at,source).map((row:any)=>!fresh && row.collectionDate==='2026-10-13'?{...row,amount:4.4010976,tickets:244481}:row);
- return {source:{...source,advanceFetchedAt:at,lastSuccessfulFetch:at},records:[{id:'net',metric:'india_net',scope:'cumulative',language:'all',amount:59.7,importedAt:'2026-10-16T12:00:00Z'},{id:'ww',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:501.8,importedAt:at},...rows],storage:'fixture',stale:false};
+ return {source:{...source,advanceFetchedAt:at,lastSuccessfulFetch:at},records:[{id:'ww',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:501.8,importedAt:at},...rows],storage:'fixture',stale:false};
 }
 test('released bookings refresh from the captured source independently of collections and disclose their age',async({page})=>{
  await page.clock.install({time:new Date('2026-10-13T18:00:00Z')});
@@ -67,7 +67,8 @@ test('upcoming films keep their advance booking fallback until India release day
  await page.route('**/api/box-office?**',route=>route.fulfill({json:{movies:[movie]}}));
  await page.goto('/tests/e2e/fixtures/box-office.html');await page.getByRole('button',{name:'Box Office',exact:true}).click();
  await page.getByRole('link').filter({hasText:'Upcoming fixture'}).click();
- const detail=page.locator('main.box-office-detail');await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText('₹2.5 cr');
+ const detail=page.locator('main.box-office-detail');await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText('Total advance gross');
  await expect(detail.getByRole('region',{name:'Advance bookings',exact:true})).toContainText('1,000');
+ await expect(detail.getByRole('region',{name:'Advance bookings',exact:true})).toContainText('₹2.5 cr');
  await expect(detail.getByRole('heading',{name:'Daily collections',exact:true})).toHaveCount(0);
 });
