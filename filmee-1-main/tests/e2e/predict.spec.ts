@@ -456,3 +456,30 @@ test("reference design uses centered amounts, clean rows and Done without discar
     page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
   ).toHaveCount(1);
 });
+
+test("browser Back cancels sign-in intent while preserving the draft", async ({
+  page,
+}) => {
+  const state = await mockPredict(page);
+  await openPredict(page);
+  await complete(page, 0, "ATBB");
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=predictions/);
+  await expand(page, 0);
+  await expect(
+    card(page, 0).getByRole("radio", { name: "ATBB", exact: true }),
+  ).toBeChecked();
+  await page.evaluate(() => {
+    localStorage.setItem("predict-fixture-user", "member");
+    window.dispatchEvent(new Event("predict-fixture-auth"));
+  });
+  await expect(
+    page.getByRole("navigation", { name: "Primary navigation" }),
+  ).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(state.submissions).toHaveLength(0);
+});

@@ -82,6 +82,8 @@ export default function PredictExperience({
     subscribePredictDraft,
     getPredictDraftSnapshot,
   );
+  const initialIntent = useRef(draft.intent?.id);
+  const leftForAuth = useRef(false);
   const [rows, setRows] = useState<PredictRow[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -107,6 +109,27 @@ export default function PredictExperience({
   const myRequest = useRef(false),
     myController = useRef<AbortController | null>(null);
   const rowIds = rows.map((row) => row.movie.movieId).join(",");
+  useEffect(() => {
+    if (!visible) {
+      leftForAuth.current = true;
+      return;
+    }
+    if (
+      authLoading ||
+      user ||
+      draft.intent?.owner !== null ||
+      draft.intent.state !== "pending"
+    )
+      return;
+    // Browser Back is also auth cancellation. A newly created Submit intent
+    // on this mounted page stays armed; returning as a guest disarms it.
+    if (leftForAuth.current || initialIntent.current === draft.intent.id) {
+      updatePredictDraft((current) => ({ ...current, intent: null }), true);
+      initialIntent.current = undefined;
+      leftForAuth.current = false;
+      setMessage("Sign-in canceled. Your prediction draft is still here.");
+    }
+  }, [visible, authLoading, user?.id, draft.intent?.id]);
   useEffect(() => {
     if (!visible || view === "mine") return;
     if (dataAt.current > Date.now() - 60000 && rows.length && !retry) return;
