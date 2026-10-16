@@ -63,6 +63,9 @@ describe('optional public Box Office cache', () => {
         expect(cache.getCachedBoxOffice('Hindi')![0].records[0].amount).toBe(47);
         const correction=structuredClone(fresh);correction.records[0].amount=46;correction.records[0].importedAt='2026-10-13T12:00:00Z';cache.cacheBoxOffice([correction],'Hindi');
         expect(cache.getCachedBoxOffice('Hindi')![0].records[0].amount).toBe(46);
+        const latest=structuredClone(correction);latest.records.push({...latest.records[0],id:'new-day',scope:'daily',amount:9,importedAt:'2026-10-13T13:00:00Z'});
+        cache.cacheBoxOffice([latest],'Hindi',old.source.id);cache.cacheBoxOffice([old],'Hindi',old.source.id);
+        expect(cache.getCachedBoxOffice('Hindi',old.source.id)![0].records.find(row=>row.id==='new-day')?.amount).toBe(9);
     });
     it('reuses the latest same-film observation when switching to a language whose response is older',async()=>{
         const cache=await import('../utils/boxOfficeCache');const old=movieWithLiveHeadline();const fresh=structuredClone(old);

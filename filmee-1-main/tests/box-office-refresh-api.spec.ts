@@ -83,3 +83,11 @@ it('serves cached All releases publicly without starting per-visitor imports and
  expect(mocks.all).toHaveBeenCalledOnce();expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
  const denied=response();await handler({method:'POST',query:{language:'All'},headers:{}},denied);expect(denied.status).toHaveBeenCalledWith(400);
 });
+
+it('reads only unreleased active trackers for Advance while keeping private imports restricted',async()=>{
+ const upcoming=movie(now),released={...movie(now),source:{...movie(now).source,id:'released',advanceOnly:false,releaseDate:'2026-10-01'},records:[{metric:'worldwide_gross',scope:'cumulative',language:'all',amount:5}]};
+ mocks.all.mockResolvedValue({movies:[upcoming,released]});
+ const handler=(await import('../api/box-office.js')).default,res=response();await handler({method:'GET',query:{language:'Advance'},headers:{}},res);
+ expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies.map((item:any)=>item.source.id)).toEqual(['tracked']);expect(mocks.import).not.toHaveBeenCalled();
+ const denied=response();await handler({method:'POST',query:{language:'Advance'},headers:{}},denied);expect(denied.status).toHaveBeenCalledWith(400);
+});

@@ -1,3 +1,6 @@
+import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
+import {markOverdue} from '../server/box-office/public-data.js';
+import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
 import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
@@ -6,7 +9,7 @@ import { database } from '../server/box-office/store.js';
 import { verifyGitHubToken } from '../server/box-office/github-auth.js';
 import {compactReport} from '../server/box-office/advance-report.js';
 import {createStoredReader} from '../server/box-office/stored-reader.js';
-import {activeAdvance,advanceFetchTime,bookingRefreshStatus,freshAdvanceBookings} from '../server/box-office/advance-observation.js';
+import {bookingRefreshStatus,freshAdvanceBookings} from '../server/box-office/advance-observation.js';
 import {waitUntil} from '@vercel/functions';
 import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
 import {fetchBookingRecoveryCatalog} from '../server/box-office/upcoming-source.js';
@@ -18,11 +21,11 @@ export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
  const db=process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null;
- if(language==='All')return readAllReleases(db,{movie});
+ if(['All','Advance'].includes(language))return readAllReleases(db,{movie});
  return movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
 },async key=>{
  const {language,movie}=JSON.parse(key);
- if(language==='All')return readAllReleases(null,{movie});
+ if(['All','Advance'].includes(language))return readAllReleases(null,{movie});
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
 const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
@@ -31,13 +34,6 @@ const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
  await ingestCatalog(database(),language,true,(language,known)=>fetchBookingRecoveryCatalog(language,known,detailMovieId),async()=>null,{onlyIfOverdue:true,detailMovieId});
  readStored.clear();
 },waitUntil);
-const ADVANCE_REFRESH_AGE=60*60_000;
-function overdueAdvance(movie){
- if(!activeAdvance(movie))return false;
- const checked=advanceFetchTime(movie) || Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || '');
- return !Number.isFinite(checked) || Date.now()-checked>=ADVANCE_REFRESH_AGE;
-}
-function markOverdue(movie){return overdueAdvance(movie) ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;}
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');
@@ -48,7 +44,20 @@ async function authorized(req) {
 export default async function handler(req,res) {
  const query=req.query || Object.fromEntries(new URL(req.url,'https://filmee.local').searchParams);
  const language=String(query.language || 'Hindi');
- if(!LANGUAGES.includes(language) && !(language==='All' && req.method==='GET'))return res.status(400).json({error:'Unsupported language'});
+ if(!LANGUAGES.includes(language) && !(['All','Advance'].includes(language) && (req.method==='GET' || query.refresh==='1')))return res.status(400).json({error:'Unsupported language'});
+ if(query.refresh==='1'){
+  res.setHeader('Cache-Control','no-store');
+  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
+  if(Object.keys(query).some(key=>!['language','movie','refresh'].includes(key)) || query.movie!=null && !/^[A-Za-z0-9_-]{1,160}$/.test(String(query.movie)) || req.body && Object.keys(req.body).length)return res.status(400).json({error:'Invalid refresh request'});
+  const scope={language,...(query.movie?{movie:String(query.movie)}:{})};
+  try{
+   const db=database();
+   const result=req.method==='POST'?await manualCollections(db,scope,{keepAlive:work=>{if(process.env.VERCEL)waitUntil(work);}}):await readManualCollections(db,scope);
+   if(req.method==='POST')readStored.clear();
+   if(result.retryAfter)res.setHeader('Retry-After',String(result.retryAfter));
+   return res.status(result.status==='running'?202:result.status==='failed'?503:200).json(result);
+  }catch(error){return res.status(error.statusCode || 503).json({status:'failed',error:'Refresh unavailable. Saved collections are preserved.'});}
+ }
  if(req.method==='POST') {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
@@ -84,9 +93,10 @@ export default async function handler(req,res) {
   }
   // Preview visitors read the shared catalogue without publishing recovery
   // observations. Production retains its existing traffic-triggered recovery.
-  const recovering=language!=='All' && process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
+  const recovering=!['All','Advance'].includes(language) && process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
   if(recovering)res.setHeader('Cache-Control','no-store');
-  const movies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
+  const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
+  const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.
   return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(m=>({source:m.source,records:m.records,...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});
  }catch(e){console.error('Box office read failed:',e.message);return res.status(503).json({error:'Collections unavailable'});}

@@ -211,9 +211,9 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
 // A prepared-read recovery should not depend on archive pagination, discovery,
 // artwork or unrelated films. The importer merges these observations into the
 // existing catalogue under the same lease and preserves every untouched movie.
-export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch) {
+export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch,{force=false}={}) {
  const targets=known.filter(movie=>activeAdvance(movie) && (detailMovieId ? movie.source.id===detailMovieId
-  : !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
+  : force || !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
  const advance=await fetchUpcomingMovies(language,targets,fetcher,{discover:false,matchArtwork:false,includeSeed:false});
  return {language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies};
 }
