@@ -1,0 +1,76 @@
+import {describe,it,expect,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
+import snapshot from '../server/box-office/catalog-snapshot.json' with {type:'json'};
+const now=new Date('2026-10-16T19:00:00Z'),scope={language:'Hindi'};
+function store(){
+ const saved=new Map<string,any>();let chain=Promise.resolve();
+ for(const [language,catalog]of Object.entries(snapshot.catalogs))saved.set(`box_office_catalog/${language.toLowerCase()}-2026`,structuredClone(catalog));
+ const db={doc:(path:string)=>({path,get:async()=>({data:()=>structuredClone(saved.get(path))})}),runTransaction:(fn:any)=>{
+  const work=chain.then(async()=>{const pending:any[]=[];const value=await fn({get:(ref:any)=>ref.get(),set:(ref:any,data:any)=>pending.push([ref.path,structuredClone(data)])});for(const [path,data]of pending)saved.set(path,data);return value;});chain=work.catch(()=>{});return work;
+ }};return {db,saved};
+}
+const raw=JSON.parse(readFileSync(new URL('./fixtures/box-office/sacnilk-catalog-response.json',import.meta.url),'utf8'));
+const source=()=>vi.fn(async()=>new Response(JSON.stringify({...raw,has_more:false,total_count:20,count:20,current_offset:0})));
+describe('manual collection source refresh',()=>{
+ it('scrapes listing totals through the real importer, preserving scheduled timestamps and saved films',async()=>{
+  const {db,saved}=store(),fetcher=source(),before=saved.get('box_office_catalog/hindi-2026');
+  const result=await manualCollections(db,scope,{clock:()=>now,preview:false,fetcher});
+  expect(fetcher).toHaveBeenCalledOnce();expect(result.status).toBe('refreshed');expect(result.retryAfter).toBe(120);
+  const after=saved.get('box_office_catalog/hindi-2026');expect(after.lastScheduledImportAt).toBe(before.lastScheduledImportAt);
+  expect(after.movies.length).toBeGreaterThanOrEqual(before.movies.length);
+  const title='Drishyam 3: The Conclusion';expect(result.data.movies.find((movie:any)=>movie.source.verifiedTitle===title).records.find((row:any)=>row.metric==='worldwide_gross').amount).toBe(366.5);
+  expect(JSON.stringify(result)).not.toContain('"token"');expect(result.data.movies.every((movie:any)=>!movie.history && !movie.lease)).toBe(true);
+ });
+ it('validates the same real pipeline in preview without writing production financial documents',async()=>{
+  const {db,saved}=store(),before=structuredClone([...saved.entries()]);
+  const result=await manualCollections(db,scope,{clock:()=>now,preview:true,fetcher:source()});
+  expect(result.status).toBe('refreshed');expect(result.preview).toBe(true);
+  expect([...saved.entries()].filter(([path])=>!path.startsWith('box_office_public_refresh/'))).toEqual(before);
+  expect(result.data.movies.some((movie:any)=>movie.records.some((row:any)=>row.amount===366.5))).toBe(true);
+ });
+ it('coalesces visitors, makes status reads read-only, and enforces a shared cooldown',async()=>{
+  const {db}=store();let finish!:()=>void;const waiting=new Promise<void>(resolve=>finish=resolve);
+  const run=vi.fn(async()=>{await waiting;return 'refreshed';});
+  const pending=manualCollections(db,scope,{clock:()=>now,preview:false,run});await vi.waitFor(()=>expect(run).toHaveBeenCalledOnce());
+  expect((await manualCollections(db,scope,{clock:()=>now,preview:false,run})).status).toBe('running');
+  expect((await readManualCollections(db,scope,{clock:()=>now,preview:false})).status).toBe('running');expect(run).toHaveBeenCalledOnce();
+  finish();await pending;
+  const cooldown=await manualCollections(db,{language:'Tamil'},{clock:()=>now,preview:false,run});
+  expect(cooldown.status).toBe('cooldown');expect(cooldown.scopeMatched).toBe(false);expect(run).toHaveBeenCalledOnce();
+ });
+ it('preserves verified figures on source failure and respects scheduler leases',async()=>{
+  const {db,saved}=store(),before=structuredClone(saved.get('box_office_catalog/hindi-2026').movies);
+  const result=await manualCollections(db,scope,{clock:()=>now,preview:false,fetcher:async()=>new Response('blocked',{status:403})});
+  expect(result.status).toBe('failed');expect(result.retryAfter).toBe(30);expect(saved.get('box_office_catalog/hindi-2026').movies).toEqual(before);
+  const other=store();other.saved.get('box_office_catalog/hindi-2026').lease={token:'scheduler',expiresAt:Date.now()+120000};const fetcher=source();
+  expect((await manualCollections(other.db,scope,{clock:()=>now,preview:false,fetcher})).status).toBe('failed');expect(fetcher).not.toHaveBeenCalled();
+  expect(other.saved.get('box_office_catalog/hindi-2026').lease.token).toBe('scheduler');
+ });
+ it('reports a partial All releases refresh when one language source fails',async()=>{
+  const {db}=store(),fetcher=vi.fn(async(_url:any,options:any)=>new URLSearchParams(options.body).get('language')==='Tamil'?new Response('blocked',{status:403}):source()());
+  const result=await manualCollections(db,{language:'All'},{clock:()=>now,preview:false,fetcher});
+  expect(result.status).toBe('partial');expect(fetcher).toHaveBeenCalledTimes(6);expect(result.data.movies.length).toBeGreaterThan(0);
+ });
+ it('rejects unknown film identities before any source or job writes',async()=>{
+  const {db,saved}=store(),before=structuredClone([...saved]),fetcher=source();
+  await expect(manualCollections(db,{language:'All',movie:'not-a-film'},{preview:false,fetcher})).rejects.toMatchObject({statusCode:404});
+  expect(fetcher).not.toHaveBeenCalled();expect([...saved]).toEqual(before);
+ });
+ it('an expired public lease can be retried and does not reveal private job state',async()=>{
+  const {db,saved}=store();saved.set('box_office_public_refresh/current',{status:'running',token:'hidden',leaseUntil:new Date(+now-1).toISOString(),nextAllowedAt:new Date(+now-1).toISOString()});
+  const result=await readManualCollections(db,scope,{clock:()=>now,preview:false});expect(result.status).toBe('failed');expect(JSON.stringify(result)).not.toContain('hidden');
+  expect((await manualCollections(db,scope,{clock:()=>now,preview:false,fetcher:source()})).status).toBe('refreshed');
+ });
+});
+
+it('refreshes the requested film daily table through the trusted canonical detail page',async()=>{
+ const {db,saved}=store();
+ const html=readFileSync(new URL('./fixtures/box-office/sacnilk-pilot.html',import.meta.url),'utf8');
+ const advance=readFileSync(new URL('./fixtures/box-office/sacnilk-advance.html',import.meta.url),'utf8');
+ const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('/movie/')?html:advance));
+ const result=await manualCollections(db,{language:'All',movie:'sacnilk-drishyam-conclusion-2026'},{clock:()=>now,preview:false,fetcher});
+ expect(result.status).toBe('refreshed');expect(fetcher.mock.calls[0][0]).toBe('https://www.sacnilk.com/movie/drishyam_3_hindi_2026');
+ expect(result.data.movies).toHaveLength(1);expect(result.data.movies[0].records.some((row:any)=>row.scope==='daily')).toBe(true);
+ expect(saved.get('box_office_movies/sacnilk-drishyam-conclusion-2026').detailRefresh.status).toBe('validated');
+});

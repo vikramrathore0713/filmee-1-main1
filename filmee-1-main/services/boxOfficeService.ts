@@ -83,3 +83,13 @@ export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=boxOfficeToday
 }
 
 export const boxOfficeTitle=(movie:BoxOfficeMovie)=>movie.source.filmeeTitle || movie.source.verifiedTitle;
+
+export interface CollectionsRefresh {
+ status:'refreshed'|'partial'|'failed'|'running'|'cooldown'|'idle';retryAfter:number;scopeMatched:boolean;preview:boolean;data?:{movies:BoxOfficeMovie[]};
+}
+export async function refreshBoxOffice(signal:AbortSignal,language:string,movie?:string,checkOnly=false):Promise<CollectionsRefresh>{
+ const response=await fetch(`/api/box-office?language=${encodeURIComponent(language)}${movie?'&movie='+encodeURIComponent(movie):''}&refresh=1`,{method:checkOnly?'GET':'POST',cache:'no-store',signal});
+ const body=await response.json();
+ if(!['refreshed','partial','failed','running','cooldown','idle'].includes(body.status))throw new Error('Refresh unavailable');
+ return {...body,retryAfter:Number.isFinite(body.retryAfter)?Math.min(120,Math.max(0,body.retryAfter)):30};
+}

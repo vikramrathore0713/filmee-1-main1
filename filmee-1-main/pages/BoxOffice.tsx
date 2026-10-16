@@ -1,6 +1,7 @@
+import {useCollectionsRefresh} from '../hooks/useCollectionsRefresh';
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Film, RefreshCw, Search } from 'lucide-react';
 import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_FILTERS, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
 import { boxOfficePath, boxOfficeSourceId } from '../utils/boxOfficeIds.js';
 import { navigateBackOrHome } from '../utils/navigation';
@@ -186,16 +187,19 @@ export default function BoxOffice() {
     const location = useLocation(); const sourceId = location.pathname.startsWith('/box-office/') ? boxOfficeSourceId(decodeURIComponent(location.pathname.split('/')[2])) : undefined; const navigate = useNavigate(); const params = new URLSearchParams(location.search); const requested = params.get('language') || 'All'; const language = BOX_OFFICE_FILTERS.includes(requested as typeof BOX_OFFICE_FILTERS[number]) ? requested : 'All';
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
     const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId);
+    const manual = useCollectionsRefresh(language, sourceId);
+    const refreshButton = <button type="button" className="bo-refresh-button" aria-label="Refresh box office collections" title={manual.disabled ? 'A source refresh is already running or available again shortly' : 'Fetch current figures from the source'} disabled={manual.disabled} aria-busy={manual.refreshing} onClick={() => void manual.refresh()}><RefreshCw size={20} aria-hidden="true" className={manual.refreshing ? 'animate-spin motion-reduce:animate-none' : ''}/></button>;
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies?.filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId || item.source.aliasIds?.includes(sourceId));
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
-        {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · Film collections</p></div><DollarSign aria-hidden="true" className="ml-auto shrink-0 text-primary" /></header> : <>
-            <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><span className="bo-catalog-year">2026</span></header>
+        {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · Film collections</p></div>{refreshButton}</header> : <>
+            <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><div className="bo-catalog-actions"><span className="bo-catalog-year">2026</span>{refreshButton}</div></header>
             <section className="bo-catalog-controls" aria-label="Find box office films">
                 <label className="bo-catalog-search"><span className="sr-only">Search 2026 films</span><Search aria-hidden="true"/><input type="search" placeholder="Search films" value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }}/></label>
                 <label className="bo-catalog-language" style={{ '--bo-language-length': (language==='All'?'All releases':language).length } as React.CSSProperties}><span className="sr-only">Box Office language</span><select value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }}>{BOX_OFFICE_FILTERS.map(item => <option key={item} value={item}>{item==='All'?'All releases':item}</option>)}</select><ChevronDown aria-hidden="true"/></label>
             </section>
         </>}
+        {manual.message && <p role="status" aria-live="polite" className="bo-refresh-message">{manual.message}</p>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}
         {Boolean(movies?.length) && <span role="status" className="sr-only">{refreshing ? 'Checking for updated figures' : ''}</span>}
         {((error && !movies?.length) || (movies && (!movies.length || (sourceId && !movie)))) && <section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-bold">Collections unavailable</h2><p className="mt-2 text-sm text-muted-foreground">We could not load verified collections. Please try again.</p><button className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={retry}><RefreshCw size={16} />Retry</button></section>}

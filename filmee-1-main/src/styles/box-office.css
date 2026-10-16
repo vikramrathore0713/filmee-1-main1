@@ -179,3 +179,10 @@ details[open] > summary .bo-chevron { transform: rotate(180deg); }
   .bo-catalog-copy { width: 100%; min-height: 0; }
   .bo-catalog-figures { margin-top: 0; padding-top: .75rem; }
 }
+
+.bo-catalog-actions { display: flex; align-items: center; gap: .45rem; flex: none; }
+.bo-refresh-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--muted-foreground); outline: none; }
+.bo-refresh-button:hover { background: var(--muted); color: var(--foreground); }
+.bo-refresh-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.bo-refresh-button:disabled { opacity: .5; cursor: wait; }
+.bo-refresh-message { margin: .5rem 0 1rem; color: var(--muted-foreground); font-size: .75rem; line-height: 1.6; }

@@ -38,6 +38,11 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
             if(prior && (Date.parse(prior.importedAt)||0)>(Date.parse(record.importedAt)||0)){retained=true;return prior;}
             return record;
         });
+        // A cached response can predate an entirely new daily row, not only a
+        // correction to an existing row. Keep that observation after a manual refresh.
+        const incomingTime=Math.max(0,...movie.records.filter(row=>row.metric!=='advance_booking_gross').map(row=>Date.parse(row.importedAt)||0));
+        const ids=new Set(merged.map(row=>row.id));
+        for(const row of old.records)if(row.metric!=='advance_booking_gross' && !ids.has(row.id) && (Date.parse(row.importedAt)||0)>incomingTime){merged.push(row);retained=true;}
         const report=movie.advanceReport, prior=old.advanceReport;
         const full=report && prior?.dates && !report.dates && sameTracker
             ? {...prior,...Object.fromEntries(Object.entries(report).filter(([,value])=>value!==undefined)),...(observed(report)>observed(prior) ? {breakdownDataAsOf:prior.breakdownDataAsOf || prior.dataAsOf || prior.updatedAt || prior.importedAt} : {})} : report;

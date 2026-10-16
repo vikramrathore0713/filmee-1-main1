@@ -1,0 +1,94 @@
+import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
+import {randomUUID} from 'node:crypto';
+import {LANGUAGES,fetchLanguageCatalog} from './catalog-source.js';
+import {readCatalog,readMovie,readAllReleases,ingestCatalog} from './catalog-store.js';
+import {refreshDetail} from './detail-refresh.js';
+import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
+import {publicBoxOfficeData} from './public-data.js';
+
+const COOLDOWN=120000,LEASE=90000;
+const jobPath=preview=>`box_office_public_refresh/${preview?'preview':'current'}`;
+const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
+function state(record,now,scope){
+ const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
+ return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,scopeMatched:sameScope(record?.scope,scope)};
+}
+async function prepared(db,{language,movie}){
+ return language==='All' ? readAllReleases(db,{movie}) : movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
+}
+/** Preview imports exercise the real producer against an in-memory, read-through
+ * store. Only job metadata is shared; financial observations are never published. */
+export function validationStore(db){
+ const writes=new Map();let chain=Promise.resolve();
+ const store={doc:path=>({path,get:async()=>writes.has(path)?{data:()=>structuredClone(writes.get(path))}:db.doc(path).get()})};
+ store.runTransaction=fn=>{const work=chain.then(async()=>{const pending=[];const result=await fn({get:ref=>ref.get(),set:(ref,data)=>pending.push([ref.path,structuredClone(data)])});for(const [path,data]of pending)writes.set(path,data);return result;});chain=work.catch(()=>{});return work;};
+ return store;
+}
+export async function readManualCollections(db,scope,{clock=()=>new Date(),preview=process.env.VERCEL_ENV==='preview'}={}){
+ const result=state((await db.doc(jobPath(preview)).get()).data(),clock(),scope);
+ return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
+}
+async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
+ let languages=scope.language==='All'?LANGUAGES:[scope.language];
+ if(scope.movie && scope.language==='All'){
+  const target=await prepared(db,scope);
+  const catalogs=await Promise.all(LANGUAGES.map(async language=>({language,...await readCatalog(db,language,{readOnly:true})})));
+  const owner=catalogs.find(catalog=>catalog.movies.some(item=>item.source.id===target?.source.id));
+  if(!owner)return 'failed';
+  languages=[owner.language];
+ }
+ const results=await Promise.allSettled(languages.map(async language=>{
+  let target;
+  if(scope.movie){target=await readMovie(db,scope.movie,language,{readOnly:true});
+   const catalog=await readCatalog(db,language,{readOnly:true});
+   if(!target || !catalog.movies.some(item=>item.source.id===target.source.id))return false;
+  }
+  const producer=async(_language,known)=>{
+   if(!target)return fetchLanguageCatalog(language,fetcher);
+   // Prepared reads may have resolved a retired tracker through another
+   // language's verified collection. Its canonical source is still server-owned.
+   const trusted=known.find(item=>item.source.id===target.source.id) || target;
+   if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
+    const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher);
+    if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable))throw new Error('Booking refresh delayed');
+    return result;
+   }
+   const movie=await detail(db,{...target,source:{...target.source,...trusted.source}},{fetcher});
+   if(movie.detailRefresh?.status!=='validated')throw new Error('Collection refresh delayed');
+   return {language,year:2026,movies:[movie],lastSuccessfulFetch:movie.source.lastSuccessfulFetch};
+  };
+  await ingest(db,language,false,producer,async()=>null);
+  return true;
+ }));
+ const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
+ return checked===0?'failed':results.some(result=>result.status==='rejected')?'partial':'refreshed';
+}
+/** Explicit button only. One transaction-backed public job, bounded cooldown,
+ * verified catalogue identities, and the same per-language lease as the scheduler. */
+export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=fetch,preview=process.env.VERCEL_ENV==='preview',run=refreshScope,keepAlive=()=>{}}={}){
+ // Resolve unknown IDs before claiming a job or contacting any source.
+ if(scope.movie && !(await prepared(db,scope))?.source)throw Object.assign(new Error('Unknown film'),{statusCode:404});
+ const ref=db.doc(jobPath(preview)),now=clock(),token=randomUUID();
+ const claim=await db.runTransaction(async tx=>{
+  const old=(await tx.get(ref)).data();
+  if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {...state(old,now,scope)};
+  if(Date.parse(old?.nextAllowedAt)>+now)return {...state(old,now,scope),status:'cooldown'};
+  tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+COOLDOWN).toISOString()});return null;
+ });
+ if(claim)return {...claim,preview,...(claim.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
+ const work=(async()=>{
+  const store=preview?validationStore(db):db;
+  let status='failed';
+  try{
+   const deadline=AbortSignal.timeout(42000);
+   const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
+   status=await run(store,scope,{fetcher:boundedFetch});
+  }catch{/* Last verified figures remain available on source failure. */}
+  const completed=clock();
+  await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;
+   tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(status==='failed'?{nextAllowedAt:new Date(+completed+30000).toISOString()}:{})});
+  });
+  return {...state((await ref.get()).data(),completed,scope),preview,data:publicBoxOfficeData(await prepared(store,scope),scope)};
+ })();
+ keepAlive(work);return work;
+}

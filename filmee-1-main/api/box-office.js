@@ -1,3 +1,4 @@
+import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
 import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
@@ -48,7 +49,20 @@ async function authorized(req) {
 export default async function handler(req,res) {
  const query=req.query || Object.fromEntries(new URL(req.url,'https://filmee.local').searchParams);
  const language=String(query.language || 'Hindi');
- if(!LANGUAGES.includes(language) && !(language==='All' && req.method==='GET'))return res.status(400).json({error:'Unsupported language'});
+ if(!LANGUAGES.includes(language) && !(language==='All' && (req.method==='GET' || query.refresh==='1')))return res.status(400).json({error:'Unsupported language'});
+ if(query.refresh==='1'){
+  res.setHeader('Cache-Control','no-store');
+  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Method not allowed'});}
+  if(Object.keys(query).some(key=>!['language','movie','refresh'].includes(key)) || query.movie!=null && !/^[A-Za-z0-9_-]{1,160}$/.test(String(query.movie)) || req.body && Object.keys(req.body).length)return res.status(400).json({error:'Invalid refresh request'});
+  const scope={language,...(query.movie?{movie:String(query.movie)}:{})};
+  try{
+   const db=database();
+   const result=req.method==='POST'?await manualCollections(db,scope,{keepAlive:work=>{if(process.env.VERCEL)waitUntil(work);}}):await readManualCollections(db,scope);
+   if(req.method==='POST')readStored.clear();
+   if(result.retryAfter)res.setHeader('Retry-After',String(result.retryAfter));
+   return res.status(result.status==='running'?202:result.status==='failed'?503:200).json(result);
+  }catch(error){return res.status(error.statusCode || 503).json({status:'failed',error:'Refresh unavailable. Saved collections are preserved.'});}
+ }
  if(req.method==='POST') {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
