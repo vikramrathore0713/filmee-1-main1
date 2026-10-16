@@ -16,10 +16,10 @@ export interface BookMyShowInterests {
 }
 
 const cache = new Map<string, { expires: number; data: BookMyShowInterests }>();
-const MANUAL_KEY='filmee:bms-manual-refresh';let manualRevision='';
+export const BMS_MANUAL_REFRESH_KEY='filmee:bms-manual-refresh';let manualRevision='';
 export function bmsMovieCountsRefreshed(completedAt:string){
  if(!Number.isFinite(Date.parse(completedAt)))return;
- manualRevision=completedAt;cache.clear();writeLocalStorage(MANUAL_KEY,completedAt);window.dispatchEvent(new Event('filmee:bms-counts-refreshed'));
+ manualRevision=completedAt;cache.clear();writeLocalStorage(BMS_MANUAL_REFRESH_KEY,completedAt);window.dispatchEvent(new Event('filmee:bms-counts-refreshed'));
 }
 export function validateInterests(body: unknown, now = new Date()): BookMyShowInterests {
     const payload = body as Partial<BookMyShowInterests> | null;
@@ -41,7 +41,7 @@ export function validateInterests(body: unknown, now = new Date()): BookMyShowIn
 }
 
 export async function getBookMyShowInterests(movieId: string, signal: AbortSignal): Promise<BookMyShowInterests> {
-    const latest=readLocalStorage(MANUAL_KEY) || '';
+    const latest=readLocalStorage(BMS_MANUAL_REFRESH_KEY) || '';
     if(latest!==manualRevision){manualRevision=latest;cache.clear();}
     const previous = cache.get(movieId);
     if (previous && previous.expires > Date.now()) return validateInterests(previous.data);
@@ -51,6 +51,6 @@ export async function getBookMyShowInterests(movieId: string, signal: AbortSigna
     if (!response.ok) throw new Error('BookMyShow interests unavailable');
     const data = validateInterests(await response.json());
     if (cache.size >= 100) cache.delete(cache.keys().next().value);
-    if(requestRevision===(readLocalStorage(MANUAL_KEY) || ''))cache.set(movieId, { expires: Math.min(+nextInterestRefresh(), Date.now() + (data.status === 'available' ? 300_000 : 60_000)), data });
+    if(requestRevision===(readLocalStorage(BMS_MANUAL_REFRESH_KEY) || ''))cache.set(movieId, { expires: Math.min(+nextInterestRefresh(), Date.now() + (data.status === 'available' ? 300_000 : 60_000)), data });
     return data;
 }
