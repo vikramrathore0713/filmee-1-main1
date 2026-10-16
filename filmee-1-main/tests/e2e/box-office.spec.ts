@@ -50,7 +50,7 @@ test('compact daily list shows exact values, changes and expands beyond three da
 });
 
 test('advance booking preview and expandable details expose only source-backed fields',async({page})=>{
- await detail(page);const card=page.getByRole('heading',{name:'Advance bookings'}).locator('..');await expect(card).toContainText('Advance gross');await expect(card).toContainText('Tickets sold');await expect(card).toContainText('Occupancy');const toggle=page.getByRole('button',{name:/Booking breakdown/});await expect(toggle).toHaveAttribute('aria-expanded','false');await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(page.getByText('Shows',{exact:true}).first()).toBeVisible();await expect(card).not.toContainText(/Seats booked|Total capacity/);
+ await detail(page);const card=page.getByRole('heading',{name:'Day-wise bookings'}).locator('..');await expect(card).toContainText('Advance gross');await expect(card).toContainText('Tickets sold');await expect(card).toContainText('Occupancy');const toggle=page.getByRole('button',{name:/Booking breakdown/});await expect(toggle).toHaveAttribute('aria-expanded','false');await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(page.getByText('Shows',{exact:true}).first()).toBeVisible();await expect(card).not.toContainText(/Seats booked|Total capacity/);
 });
 
 test('Jailer 2 appears without searching in the Tamil and Hindi catalogues',async({page},testInfo)=>{

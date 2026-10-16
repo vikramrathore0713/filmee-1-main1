@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
-import {describe,expect,it,vi} from 'vitest';
+import {afterEach,describe,expect,it,vi} from 'vitest';
 import {fetchUpcomingMovies,upcomingMovies} from '../server/box-office/upcoming-source.js';
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {createAdvanceDetailReader} from '../server/box-office/advance-detail-cache.js';
 import {createSourceFallback} from '../server/box-office/source-fallback.js';
 
+afterEach(()=>vi.useRealTimers());
 const seed=upcomingMovies[0];
 const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
 const overall=read('sacnilk-overall-advance-captured.html');
@@ -25,6 +26,7 @@ describe('lightweight catalogue observations and independent detail breakdowns',
   expect(fetcher.mock.calls[0][2]).toEqual({discoveryNeeded:false});
  });
  it('refreshes list figures without fetching date reports that only the detail page needs',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(at);
   const fetcher=vi.fn(async(url:string)=>new Response(url===seed.source.advanceBookingUrl ? tracker : url===overallReportUrl(seed.source.advanceBookingUrl) ? overall : ''));
   const data=await fetchUpcomingMovies('Hindi',[seed],fetcher,{includeDayReports:false,discover:false,matchArtwork:false});
   expect(data.movies[0].advanceReport.formats.length).toBeGreaterThan(0);

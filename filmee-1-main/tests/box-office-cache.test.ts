@@ -160,3 +160,12 @@ describe('optional public Box Office cache', () => {
         expect((await import('../utils/boxOfficeCache')).getCachedBoxOffice('Hindi')).toBeNull();
     });
 });
+
+it('collapses stored released-film advance aliases and opens their cached canonical summary',async()=>{
+ vi.resetModules();localStorage.clear();const {getCachedBoxOffice}=await import('../utils/boxOfficeCache');
+ const base=film('sacnilk-77777');base.source={...base.source,sourceMovieId:'77777',verifiedTitle:'Release transition fixture',canonicalUrl:'https://www.sacnilk.com/movie/Release_Transition_2026',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Release_Transition_2026_Advance-Booking-Live'};
+ const old={...base,source:{...base.source,id:'sacnilk-advance-legacy-fixture',sourceMovieId:null,canonicalUrl:base.source.advanceBookingUrl!,advanceOnly:false}};
+ localStorage.setItem('filmee_box_office_v1:Hindi',JSON.stringify({savedAt:Date.now(),movies:[base,old]}));
+ const movies=getCachedBoxOffice('Hindi');expect(movies).toHaveLength(1);expect(movies![0].source.aliasIds).toContain(old.source.id);
+ expect(getCachedBoxOffice('Hindi',old.source.id)?.[0].source.id).toBe(base.source.id);
+});

@@ -76,11 +76,12 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
 function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
     const rows = useMemo(() => movie.records.filter(record => record.scope === 'daily' && record.metric === 'india_net').sort((a, b) => (a.releaseDay || 0) - (b.releaseDay || 0)), [movie.records]);
     const languages = useMemo(() => [...new Set(rows.map(record => record.language))], [rows]);
-    const [language, setLanguage] = useState(languages[0] || '');
+    const [selectedLanguage, setLanguage] = useState(languages[0] || '');
+    const language=languages.includes(selectedLanguage) ? selectedLanguage : languages[0] || '';
     const visible = useMemo(() => rows.filter(record => record.language === language), [rows, language]);
     const [expanded, setExpanded] = useState(false);
     const breakdownId = useId();
-    if (!rows.length) return null;
+    if (!rows.length && (showsAdvanceSummary(movie) || !movie.records.some(row=>row.metric==='advance_booking_gross'))) return null;
     const change = (index: number) => {
         const current = visible[index]?.amount;
         const previous = visible[index - 1]?.amount;
@@ -96,7 +97,7 @@ function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
     };
 
     return <section className="bo-card bo-section" aria-labelledby="daily-heading">
-        <div className="bo-daily-heading"><div><h2 id="daily-heading" className="bo-section-title">Daily collections</h2><p className="bo-section-scope capitalize">{language === 'all' ? 'All languages' : language} · India net</p></div>
+        <div className="bo-daily-heading"><div><h2 id="daily-heading" className="bo-section-title">Daily collections</h2><p className="bo-section-scope capitalize">{!rows.length ? 'Collections and bookings by show date' : `${language === 'all' ? 'All languages' : language} · India net`}</p></div>
             {languages.length > 1 && <label className="bo-select"><span className="sr-only">Daily collection language</span><select aria-label="Daily collection language" value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(item => <option key={item} value={item}>{item === 'all' ? 'All languages' : item}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>}
         </div>
         {visible.length > 0 && <div className="bo-latest-day" aria-label="Latest reported daily collection">
@@ -104,16 +105,18 @@ function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
             <strong>{crore(visible[visible.length - 1].amount)}</strong>
             <p className="bo-section-scope">Day {visible[visible.length - 1].releaseDay ?? '—'} · India net · {language === 'all' ? 'All languages' : language}</p>
         </div>}
-        <div role="table" aria-label={`${language} day-wise India net collections`} className="mt-4">
+        {rows.length>0 && <div role="table" aria-label={`${language} day-wise India net collections`} className="mt-4">
             <div role="row" className="grid grid-cols-[3.25rem_1fr_auto] gap-2 border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><span role="columnheader">Day</span><span role="columnheader">Date</span><span role="columnheader" className="text-right">India net</span></div>
             <div>{visible.slice(0, 3).map(renderRow)}</div>
             <div id={breakdownId} aria-hidden={!expanded} inert={!expanded || undefined} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div role="rowgroup" className="overflow-hidden">{visible.slice(3).map(renderRow)}</div></div>
         </div>
+        }
         {visible.length > 3 && <button type="button" aria-expanded={expanded} aria-controls={breakdownId} onClick={() => setExpanded(value => !value)} className="pressable mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg text-sm font-semibold text-primary outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none">{expanded ? 'Show first 3 days' : `View all days (${visible.length})`}<ChevronDown aria-hidden="true" size={17} className={`transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} /></button>}
+        {!showsAdvanceSummary(movie) && <AdvanceBookings movie={movie} embedded/>}
     </section>;
 }
 
-function AdvanceBookings({ movie }: { movie: BoxOfficeMovie }) {
+function AdvanceBookings({ movie, embedded=false }: { movie: BoxOfficeMovie; embedded?:boolean }) {
     const rows = useMemo(() => movie.records.filter(record => record.metric === 'advance_booking_gross'), [movie.records]);
     const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     const ordered = useMemo(() => { const relevant = rows.filter(row => row.collectionDate && row.collectionDate >= today).sort((a, b) => (a.collectionDate || '').localeCompare(b.collectionDate || '')); const historical = rows.filter(row => !row.collectionDate || row.collectionDate < today).sort((a, b) => (b.collectionDate || '').localeCompare(a.collectionDate || '')); return [...relevant, ...historical]; }, [rows,today]);
@@ -122,13 +125,14 @@ function AdvanceBookings({ movie }: { movie: BoxOfficeMovie }) {
     const preview = ordered[0]; const languages = [...new Set(rows.map(row => row.language === 'all' ? 'All languages' : row.language))].join(', '); const shown = showAll ? ordered : ordered.slice(0, 4);
     const fetchedAt=rows.reduce((latest,row)=>Math.max(latest,Date.parse(row.importedAt)||0),0);
     const delayed=!fetchedAt || Date.now()-fetchedAt>=60*60_000;
-    return <section className="bo-card bo-section" aria-labelledby="booking-heading"><h2 id="booking-heading" className="text-lg font-bold">Advance bookings</h2><p className="mt-0.5 text-xs capitalize text-muted-foreground">{languages} · By show date</p>
+    const Container=embedded ? 'div' : 'section';const Heading=embedded ? 'h3' : 'h2';
+    return <Container className={embedded ? "mt-4 border-t border-border pt-4" : "bo-card bo-section"} role="region" aria-labelledby="booking-heading"><Heading id="booking-heading" className={embedded ? "text-base font-semibold" : "text-lg font-bold"}>{embedded ? 'Day-wise bookings' : 'Advance bookings'}</Heading><p className="mt-0.5 text-xs capitalize text-muted-foreground">{languages} · By show date</p>
         <p className="mt-2 text-[11px] text-muted-foreground">{movie.source.advanceUpdatedAt && <>Source updated {boxOfficeTimestamp(movie.source.advanceUpdatedAt)} · </>}Filmee checked {fetchedAt ? boxOfficeTimestamp(new Date(fetchedAt).toISOString()) : 'Unavailable'}</p>
         {delayed && <p role="status" className="mt-1 text-xs text-muted-foreground">Booking refresh delayed · Showing the last verified bookings</p>}
         <div className="mt-4 rounded-xl bg-muted/55 px-3 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{dateLabel(preview.collectionDate, { weekday: 'short', day: 'numeric', month: 'short' })}</p>{preview.sourceStatus && <span className="text-[10px] text-muted-foreground">{preview.sourceStatus}</span>}</div><dl className="mt-3 grid grid-cols-3 gap-2"><div><dt className="text-[10px] text-muted-foreground">Advance gross</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums">{bookingGross(preview.amount)}</dd></div>{preview.tickets != null && <div><dt className="text-[10px] text-muted-foreground">Tickets sold</dt><dd className="mt-1 text-sm font-semibold tabular-nums">{count(preview.tickets)}</dd></div>}{preview.occupancyPercent != null && <div><dt className="text-[10px] text-muted-foreground">Occupancy</dt><dd className="mt-1 text-sm font-semibold tabular-nums">{preview.occupancyPercent}%</dd></div>}</dl></div>
         <button type="button" aria-expanded={expanded} aria-controls={breakdownId} onClick={() => setExpanded(value => !value)} className="pressable mt-2 flex min-h-11 w-full items-center justify-between gap-3 border-t border-border py-2 text-left text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary"><span>Booking breakdown</span><span className="flex items-center gap-1 text-xs text-muted-foreground">{rows.length} {rows.length === 1 ? 'date' : 'dates'}<ChevronDown aria-hidden="true" size={17} className={`text-primary transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} /></span></button>
         <div id={breakdownId} aria-hidden={!expanded} inert={!expanded || undefined} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div className="overflow-hidden"><ul className="divide-y divide-border/70">{shown.map(record => <li key={record.id} className="py-3"><div className="flex items-start justify-between gap-3"><div><h3 className="text-xs font-bold uppercase tracking-wide">{dateLabel(record.collectionDate, { weekday: 'long', day: 'numeric', month: 'short' })}</h3><p className="mt-0.5 text-[10px] capitalize text-muted-foreground">{record.language}{record.periodLabel ? ` · ${record.periodLabel}` : ''}</p></div>{record.sourceStatus && <span className="text-right text-[10px] text-muted-foreground">{record.sourceStatus}</span>}</div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs"><div className="flex justify-between gap-2"><dt className="text-muted-foreground">Advance gross</dt><dd className="font-semibold tabular-nums">{bookingGross(record.amount)}</dd></div>{record.tickets != null && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Tickets</dt><dd className="font-semibold tabular-nums">{count(record.tickets)}</dd></div>}{record.occupancyPercent != null && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Occupancy</dt><dd className="font-semibold tabular-nums">{record.occupancyPercent}%</dd></div>}{record.shows != null && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Shows</dt><dd className="font-semibold tabular-nums">{count(record.shows)}</dd></div>}</dl></li>)}</ul>{ordered.length > 4 && <button type="button" onClick={() => setShowAll(value => !value)} className="min-h-11 w-full rounded-lg text-sm font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary">{showAll ? 'Show fewer dates' : `Show all ${ordered.length} dates`}</button>}</div></div>
-    </section>;
+    </Container>;
 }
 
 function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detailed?: boolean }) {
@@ -183,7 +187,7 @@ export default function BoxOffice() {
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
     const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId);
     useEffect(() => { setLimit(30); }, [language, sourceId]);
-    const filtered = movies?.filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId);
+    const filtered = movies?.filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId || item.source.aliasIds?.includes(sourceId));
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
         {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · Film collections</p></div><DollarSign aria-hidden="true" className="ml-auto shrink-0 text-primary" /></header> : <>
             <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><span className="bo-catalog-year">2026</span></header>
@@ -203,7 +207,7 @@ export default function BoxOffice() {
             </> : <>
                 <CollectionSummary movie={movie} language={language}/>
                 <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
-                <AdvanceBookings movie={movie}/>
+                {showsAdvanceSummary(movie) && <AdvanceBookings movie={movie}/>}
             </>}
             {movie.detailUnavailable && <p className="mt-4 text-sm text-muted-foreground">Day-wise figures are unavailable.</p>}
             <Freshness movie={movie} detailed/>

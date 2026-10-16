@@ -117,7 +117,7 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
         } catch { /* Corrupt or unavailable storage must never block the route. */ }
     }
     if (!entry && movie) {
-        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
+        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie || item.source.aliasIds?.includes(movie));
         return summary ? [summary] : null;
     }
     if (!entry) return null;
@@ -126,7 +126,8 @@ export function getCachedBoxOffice(language: string, movie?: string): BoxOfficeM
     remember(key, entry);
     const movies=sortBoxOfficeMovies(entry.movies).map(item => ({ ...item, stale: item.stale || age > FRESH_MS }));
     if(movie) {
-        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie);
+        const summary=getCachedBoxOffice(language)?.find(item=>item.source.id===movie || item.source.aliasIds?.includes(movie));
+        if(summary?.source.aliasIds?.includes(movie))return [summary];
         if(summary && movies[0] && summary.source.canonicalUrl===movies[0].source.canonicalUrl && summary.source.releaseDate===movies[0].source.releaseDate && summary.source.advanceBookingUrl===movies[0].source.advanceBookingUrl){
             const ids=new Set(summary.records.map(row=>row.id));
             return keepNewerBoxOfficeFigures(movies,[{...summary,advanceDayReports:movies[0].advanceDayReports,
