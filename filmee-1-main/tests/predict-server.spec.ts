@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createPredictService } from "../server/predict/service.js";
-import { createPredictHandler } from "../api/predict.js";
+import { createPredictHandler } from "../server/predict/handler.js";
 import {
   predictTopFive,
   challengeState,

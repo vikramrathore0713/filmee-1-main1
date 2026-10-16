@@ -598,28 +598,6 @@
   line-height: 1.5;
   color: var(--muted-foreground);
 }
-.predict-submit.is-floating {
-  position: fixed;
-  z-index: 45;
-  bottom: calc(var(--app-content-bottom, 4.5rem) + 8px);
-  left: max(16px, var(--safe-area-left, 0px));
-  right: max(16px, var(--safe-area-right, 0px));
-  max-width: 40rem;
-  margin: auto;
-  padding: 12px;
-  border: 1px solid var(--border);
-  background: var(--predict-surface);
-  box-shadow: 0 4px 20px #0003;
-}
-.predict-submit.is-floating .predict-submit-heading,
-.predict-submit.is-floating .predict-submit-auth,
-.predict-submit.is-floating .predict-submit-films {
-  display: none;
-}
-.predict-submit.is-floating .predict-submit-count {
-  margin: 0 0 7px;
-  font-size: 11px;
-}
 .predict-secondary {
   display: inline-flex;
   align-items: center;
@@ -878,10 +856,6 @@
   }
   .predict-intro {
     margin-bottom: 24px;
-  }
-  .predict-submit.is-floating {
-    left: calc(var(--sidebar-width, 4.75rem) + 16px);
-    bottom: 16px;
   }
   .predict-amount {
     font-size: 32px;

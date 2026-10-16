@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { FieldPath } from "firebase-admin/firestore";
-import { getAuth } from "firebase-admin/auth";
 import { readTracker } from "../bookmyshow/tracker.js";
 import {
   PREDICT_CONFIG,
@@ -73,7 +72,10 @@ export function createPredictService({
   db,
   tracker = () => readTracker(db),
   clock = () => new Date(),
-  verify = (token) => getAuth().verifyIdToken(token, true),
+  verify = async (token) => {
+    const { getAuth } = await import("firebase-admin/auth");
+    return getAuth().verifyIdToken(token, true);
+  },
 } = {}) {
   async function identity(req, { deleting = false } = {}) {
     const token = (req.headers?.authorization || "").match(
