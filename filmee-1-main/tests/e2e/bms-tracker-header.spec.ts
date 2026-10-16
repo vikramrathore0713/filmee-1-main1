@@ -1,6 +1,7 @@
 import {expect,test} from '@playwright/test';
 const account={id:'bms-header-member',username:'filmfan',displayName:'Film fan',isProfileSetup:true,profileImageUrl:'/filmee-mark.svg',lastHomeOpenedAt:'2026-10-01T00:00:00Z'};
 for(const width of [320,360,393,430,1440])test(`${width}px native home header places matching hype icon immediately left of trophy`,async({page},info)=>{
+ await page.addInitScript(id=>localStorage.setItem(`filmee:pwa-install-help-acknowledged:${id}`,'true'),account.id);
  await page.setViewportSize({width,height:852});await page.route('https://**/*',route=>route.abort());await page.route('**/api/tmdb*',route=>route.fulfill({json:{results:[],total_pages:1}}));
  await page.route('**/services/authSessionService.ts*',route=>route.fulfill({contentType:'application/javascript',body:`const account=${JSON.stringify(account)};export const authSessionService={getCachedUser:()=>account,subscribe:cb=>{cb(account);return()=>{}}};`}));
  await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:`export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_API='/api/tmdb';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';const account=${JSON.stringify(account)};export const mockDb={currentUser:account,getMe:async()=>account,updateUser:async()=>{},getUserMovies:async()=>[],subscribeToUnreadNotificationCount:(_id,cb)=>{cb(0);return()=>{}},subscribeToDialogs:cb=>{cb([]);return()=>{}},subscribeToReviews:cb=>{cb([]);return()=>{}},getBadgeEligibleReviewCounts:async()=>({})};`}));

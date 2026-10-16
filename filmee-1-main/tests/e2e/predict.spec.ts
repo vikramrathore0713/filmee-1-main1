@@ -298,9 +298,7 @@ test("new signup preserves submission through delayed email verification and rep
   await openPredict(page);
   await expect
     .poll(() =>
-      card(page, 0)
-        .getByText(/₹50.5 Cr · HIT/)
-        .count(),
+      card(page, 0).getByText("₹50.5 Cr opening", { exact: true }).count(),
     )
     .toBe(1);
   expect(state.submissions).toHaveLength(1);
@@ -405,6 +403,9 @@ test("signed-in mobile submission stays above the existing navigation and keyboa
   await page.keyboard.press("End");
   await expect(slider).toHaveAttribute("aria-valuetext", "₹300 Cr");
   await card(page, 0).getByRole("radio", { name: "HIT", exact: true }).check();
+  await page
+    .getByRole("region", { name: "Submit selected predictions" })
+    .scrollIntoViewIfNeeded();
   const action = await page
       .getByRole("region", { name: "Submit selected predictions" })
       .boundingBox(),
@@ -415,4 +416,43 @@ test("signed-in mobile submission stays above the existing navigation and keyboa
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );
+});
+
+test("reference design uses centered amounts, clean rows and Done without discarding selection", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockPredict(page);
+  await openPredict(page);
+  await complete(page, 0, "BLOCKBUSTER");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(card(page, 0).locator(".predict-row-end")).toHaveCount(0);
+  const amount = await card(page, 0).locator(".predict-amount").boundingBox(),
+    body = await card(page, 0).locator(".predict-card-body").boundingBox();
+  expect(
+    Math.abs(amount!.x + amount!.width / 2 - (body!.x + body!.width / 2)),
+  ).toBeLessThan(1);
+  await page.screenshot({
+    path: info.outputPath("predict-reference-open.png"),
+    fullPage: true,
+  });
+  await card(page, 0)
+    .getByRole("button", {
+      name: "Done with " + predictRows[0].movie.title + " prediction",
+    })
+    .click();
+  await expect(card(page, 0).getByRole("slider")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
+  ).toBeEnabled();
+  await expand(page, 0);
+  await expect(
+    card(page, 0).getByRole("radio", { name: "BLOCKBUSTER", exact: true }),
+  ).toBeChecked();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
+  ).toHaveCount(1);
 });

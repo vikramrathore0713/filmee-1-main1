@@ -456,28 +456,28 @@ export default function PredictExperience({
     navigate("/login", {
       state: { from: location.pathname + location.search },
     });
+  const viewsNavigation = (
+    <nav className="predict-view-nav" aria-label="Prediction views">
+      {view !== "discovery" && <Link to={PREDICT_HOME}>Top 5</Link>}
+      <Link to="/box-office/predict/mine">My Predictions</Link>
+      {user?.isAdmin && (
+        <Link to="/box-office/predict/manage">Manage cutoffs</Link>
+      )}
+    </nav>
+  );
   return (
     <div className="predict-experience">
-      <nav className="predict-view-nav" aria-label="Prediction views">
-        <Link to={PREDICT_HOME}>Top 5</Link>
-        <Link to="/box-office/predict/mine">My Predictions</Link>
-        {user?.isAdmin && (
-          <Link to="/box-office/predict/manage">Manage cutoffs</Link>
-        )}
-      </nav>
+      {view !== "discovery" && viewsNavigation}
       {view === "discovery" && (
         <header className="predict-intro">
-          <p className="predict-eyebrow">FILMEE PREDICT</p>
-          <h2>
-            Call the opening.
-            <br />
-            Predict the verdict.
-          </h2>
-          <p>
-            Predict the box office for the most anticipated upcoming movies.
+          <p className="predict-eyebrow" title="Live Top 5 from BMS Tracker">
+            FILMEE PREDICT · BMS TOP 5
           </p>
-          <span className="predict-source-label">TOP 5 FROM BMS TRACKER</span>
-          <small>No stakes. No prizes. Just your cinema instincts.</small>
+          <h2>Call the opening.</h2>
+          <p>
+            Predict the opening-day collection and final box-office verdict. Tap
+            a film to begin.
+          </p>
         </header>
       )}
       {stale && (
@@ -657,6 +657,7 @@ export default function PredictExperience({
               />
             ))}
           </div>
+          {view === "discovery" && viewsNavigation}
           {rows.length > 0 && (
             <div className="predict-submit-spacer">
               <div
@@ -664,19 +665,23 @@ export default function PredictExperience({
                 role="region"
                 aria-label="Submit selected predictions"
               >
-                <div>
+                <div className="predict-submit-heading">
+                  <h2>Your predictions</h2>
                   <strong>
-                    {ready.length} of {rows.length}{" "}
-                    {rows.length === 1 ? "movie" : "movies"} ready
+                    {ready.length}/{rows.length}
                   </strong>
-                  <span>
-                    {ready.length
-                      ? ready.map((row) => row.movie.title).join(" · ")
-                      : "Choose or confirm an amount and verdict. Verified open cutoffs are required."}
-                  </span>
                 </div>
+                <p className="predict-submit-count">
+                  {ready.length} of {rows.length}{" "}
+                  {rows.length === 1 ? "movie" : "movies"} ready
+                </p>
+                <p className="predict-submit-films">
+                  {ready.length
+                    ? ready.map((row) => row.movie.title).join(" · ")
+                    : "Choose an amount and verdict for any film."}
+                </p>
                 <button
-                  className="predict-primary"
+                  className="predict-primary predict-submit-button"
                   disabled={!ready.length || busy || authLoading || !!ownError}
                   onClick={submit}
                 >
@@ -685,6 +690,12 @@ export default function PredictExperience({
                     : `Submit ${ready.length || ""} ${ready.length === 1 ? "Prediction" : "Predictions"}`}
                   <ArrowRight size={17} aria-hidden="true" />
                 </button>
+                {!user && (
+                  <p className="predict-submit-auth">
+                    <LockKeyhole size={14} aria-hidden="true" />
+                    Sign in to save. Your choices stay with you.
+                  </p>
+                )}
               </div>
             </div>
           )}

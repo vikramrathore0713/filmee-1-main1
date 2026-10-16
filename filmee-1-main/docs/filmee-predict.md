@@ -17,7 +17,7 @@ The canonical source is `server/bookmyshow/tracker.js:readTracker`: it reconcile
 
 Opening amounts are **first-day India net only**, ₹1–300 crore in ₹0.5 crore steps, stored as integer lakh (100 lakh = ₹1 crore). Verdicts describe the **lifetime theatrical run**: FLOP, AVERAGE, HIT, BLOCKBUSTER, ATBB. Configuration and formatting are centralized in `utils/predict.js`.
 
-The range uses native keyboard/touch controls, CSS progress/press effects, reduced-motion support and the existing haptic bridge (unsupported devices simply do not vibrate). Verdicts retain practical 44-pixel targets; the single-line strip can scroll within itself if necessary on very narrow screens. The sticky submission action respects the existing navigation and safe-area variables. Guests can explore without login; untouched default amounts require explicit confirmation.
+The reference-inspired layout uses clean charcoal rows, a centered lavender amount, a thick slider with a white thumb, and a Done action that collapses a completed row without submitting it. The range uses native keyboard/touch controls, CSS progress/press effects, reduced-motion support and the existing haptic bridge (unsupported devices simply do not vibrate). Verdicts retain practical 44-pixel targets; the single-line strip can scroll within itself if necessary on very narrow screens. The submission panel sits after the movie list, matching the supplied reference without covering prediction controls; page padding respects navigation and safe areas. Guests can explore without login; untouched default amounts require explicit confirmation.
 
 ## Persistence and schema migration
 

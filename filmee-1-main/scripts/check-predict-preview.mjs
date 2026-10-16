@@ -13,15 +13,39 @@ async function get(path, options = {}) {
     redirect: "error",
     ...options,
   });
-  return { response, data: await response.json() };
+  const body = await response.text();
+  assert.match(
+    response.headers.get("content-type") || "",
+    /json/,
+    `${path} returned HTTP ${response.status} (${response.headers.get("x-vercel-error") || "no Vercel code"}): ${body.slice(0, 250)}`,
+  );
+  return { response, data: JSON.parse(body) };
 }
-const tracker = await get("/api/bookmyshow-interests?tracker=1");
+const checks = await Promise.allSettled([
+  get("/api/bookmyshow-interests?tracker=1"),
+  get("/api/predict?action=discovery"),
+  get("/api/predict?action=community&movie=1"),
+]);
+for (let index = 0; index < checks.length; index++) {
+  const result = checks[index];
+  console.log(
+    `Preview endpoint ${index + 1}:`,
+    result.status === "fulfilled"
+      ? `HTTP ${result.value.response.status}`
+      : result.reason.message,
+  );
+}
+const tracker = checks[0].status === "fulfilled" ? checks[0].value : null,
+  discovery = checks[1].status === "fulfilled" ? checks[1].value : null;
+assert.ok(
+  tracker && discovery,
+  "The deployed BMS and Predict endpoints must return JSON. See the endpoint diagnostics above.",
+);
 assert.equal(
   tracker.response.status,
   200,
   "Canonical BMS Tracker must be available.",
 );
-const discovery = await get("/api/predict?action=discovery");
 assert.equal(
   discovery.response.status,
   200,

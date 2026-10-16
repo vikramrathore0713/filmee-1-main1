@@ -34,19 +34,31 @@ export const PredictionCard = memo(function PredictionCard({
   now,
   initiallyExpanded = false,
 }: Props) {
-  const instance = useId();
-  const { movie, challenge } = row,
+  const instance = useId(),
+    { movie, challenge } = row,
     id = movie.movieId,
     sliderId = `predict-opening-${instance}`;
   const [expanded, setExpanded] = useState(initiallyExpanded),
-    [communityOpen, setCommunityOpen] = useState(false);
-  const [active, setActive] = useState(false),
-    milestone = useRef(Math.floor(draft.openingLakh / 5000));
+    [communityOpen, setCommunityOpen] = useState(false),
+    [active, setActive] = useState(false);
+  const milestone = useRef(Math.floor(draft.openingLakh / 5000));
   const open =
-    challenge.accepting &&
-    (!challenge.deadlineAt || Date.parse(challenge.deadlineAt) > now);
-  const editing = draft.editing && !!saved;
-  const ready = completePrediction(draft);
+      challenge.accepting &&
+      (!challenge.deadlineAt || Date.parse(challenge.deadlineAt) > now),
+    editing = draft.editing && !!saved,
+    ready = completePrediction(draft);
+  const preview = saved && !editing ? saved : ready ? draft : null;
+  const release = movie.releaseDate
+    ? new Date(movie.releaseDate + "T12:00:00+05:30").toLocaleDateString(
+        "en-IN",
+        {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "Asia/Kolkata",
+        },
+      )
+    : "Release date to be announced";
   const update = (patch: Partial<MovieDraft>) => {
     const next = { ...draft, ...patch };
     onChange(id, patch);
@@ -64,7 +76,7 @@ export const PredictionCard = memo(function PredictionCard({
   };
   return (
     <article
-      className={`predict-card${ready && !draft.excluded ? " is-ready" : ""}`}
+      className={`predict-card${(ready && !draft.excluded) || saved ? " is-ready" : ""}`}
       aria-labelledby={`predict-title-${instance}`}
       data-predict-movie={id}
     >
@@ -93,7 +105,7 @@ export const PredictionCard = memo(function PredictionCard({
           />
           <span className="predict-movie-copy">
             <span className="predict-rank">
-              {row.rank ? `#${row.rank} · BMS TRACKER` : "FILMEE PREDICT"}
+              {row.rank ? `#${row.rank} · PREDICTION` : "FILMEE PREDICT"}
             </span>
             <span
               className="predict-movie-title"
@@ -103,36 +115,29 @@ export const PredictionCard = memo(function PredictionCard({
             >
               {movie.title}
             </span>
-            <span className="predict-release">
-              {movie.releaseDate
-                ? new Date(
-                    movie.releaseDate + "T12:00:00+05:30",
-                  ).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                    timeZone: "Asia/Kolkata",
-                  })
-                : "Release date to be announced"}
-            </span>
             <span className="predict-row-summary">
-              {saved
-                ? `${formatPrediction(saved.openingLakh)} · ${saved.verdict}`
-                : ready
-                  ? `${formatPrediction(draft.openingLakh)} · ${draft.verdict}`
-                  : "Opening day + lifetime verdict"}
+              {preview
+                ? `${formatPrediction(preview.openingLakh)} opening`
+                : "Opening day · India net"}
             </span>
+            {preview?.verdict && (
+              <span
+                className="predict-row-verdict"
+                data-verdict={preview.verdict}
+              >
+                {preview.verdict}
+                {saved && !editing ? " · Saved" : ""}
+              </span>
+            )}
+            {!open && !saved && (
+              <span className="predict-row-closed">{challenge.reason}</span>
+            )}
           </span>
-          <span className="predict-row-end">
-            <span className={`predict-status${open ? " is-open" : ""}`}>
-              {saved ? "Saved" : open ? "Open" : "Draft only"}
-            </span>
-            <ChevronDown
-              size={17}
-              aria-hidden="true"
-              className={expanded ? "is-expanded" : ""}
-            />
-          </span>
+          <ChevronDown
+            className={`predict-chevron${expanded ? " is-expanded" : ""}`}
+            size={18}
+            aria-hidden="true"
+          />
         </button>
       </header>
       <div
@@ -144,7 +149,7 @@ export const PredictionCard = memo(function PredictionCard({
           <div className="predict-saved">
             <span className="predict-eyebrow">
               <Check size={14} aria-hidden="true" />
-              Your prediction
+              YOUR PREDICTION
             </span>
             <strong>{formatPrediction(saved.openingLakh)}</strong>
             <p>Opening day · India net</p>
@@ -182,8 +187,12 @@ export const PredictionCard = memo(function PredictionCard({
         ) : (
           <>
             <div className="predict-amount-heading">
-              <label htmlFor={sliderId}>Opening Day — India Net</label>
-              <span>₹ crore</span>
+              <label htmlFor={sliderId}>Opening-day prediction</label>
+              <p>
+                India net collection ·{" "}
+                {formatPrediction(PREDICT_CONFIG.minLakh).replace(" Cr", "")}–
+                {formatPrediction(PREDICT_CONFIG.maxLakh).replace("₹", "")}
+              </p>
             </div>
             <output
               className="predict-amount"
@@ -192,6 +201,21 @@ export const PredictionCard = memo(function PredictionCard({
             >
               {formatPrediction(draft.openingLakh)}
             </output>
+            <div className="predict-amount-caption">
+              {draft.confirmed ? (
+                <span>Your selected opening-day estimate</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("selection");
+                    update({ confirmed: true });
+                  }}
+                >
+                  Use {formatPrediction(draft.openingLakh)} as my estimate
+                </button>
+              )}
+            </div>
             <div
               className="predict-slider"
               data-active={active}
@@ -223,33 +247,13 @@ export const PredictionCard = memo(function PredictionCard({
             </div>
             <div className="predict-slider-labels" aria-hidden="true">
               <span>{formatPrediction(PREDICT_CONFIG.minLakh)}</span>
-              <span>
-                {formatPrediction(
-                  Math.round(PREDICT_CONFIG.maxLakh / 200) * 100,
-                )}
-              </span>
               <span>{formatPrediction(PREDICT_CONFIG.maxLakh)}</span>
             </div>
-            {!draft.confirmed ? (
-              <button
-                className="predict-confirm-amount"
-                type="button"
-                onClick={() => {
-                  haptic("selection");
-                  update({ confirmed: true });
-                }}
-              >
-                Use {formatPrediction(draft.openingLakh)} as my opening
-                prediction
-              </button>
-            ) : (
-              <p className="predict-confirmed">
-                <Check size={13} aria-hidden="true" />
-                Opening amount chosen
-              </p>
-            )}
             <fieldset className="predict-verdicts">
-              <legend>Final Verdict — Lifetime</legend>
+              <legend>Final box-office verdict</legend>
+              <p className="predict-verdict-help">
+                Predict the result after the full theatrical run.
+              </p>
               <div className="predict-verdict-row">
                 {PREDICT_VERDICTS.map((verdict) => (
                   <label
@@ -265,6 +269,9 @@ export const PredictionCard = memo(function PredictionCard({
                       name={`verdict-${instance}`}
                       value={verdict}
                       checked={draft.verdict === verdict}
+                      aria-description={
+                        verdict === "ATBB" ? "All-Time Blockbuster" : undefined
+                      }
                       onChange={() => {
                         haptic("selection");
                         predictEvent("prediction_verdict_selected", {
@@ -279,51 +286,64 @@ export const PredictionCard = memo(function PredictionCard({
                 ))}
               </div>
             </fieldset>
-            <p className="predict-atbb-note">
-              Full theatrical run · ATBB means All-Time Blockbuster
-            </p>
-            {ready ? (
-              <label className="predict-selection">
-                <input
-                  type="checkbox"
-                  checked={!draft.excluded}
-                  onChange={(event) => {
-                    haptic("selection");
-                    update({ excluded: !event.target.checked });
-                  }}
-                />
-                <span>
-                  {draft.excluded ? "Keep as draft" : "Include in submission"}
-                </span>
-              </label>
-            ) : (
-              <p className="predict-draft-help">
-                {draft.confirmed
-                  ? "Choose a final verdict to complete this prediction."
-                  : draft.verdict
-                    ? "Choose or confirm an opening amount to complete this prediction."
-                    : "Choose an opening amount and final verdict. Only completed films are submitted."}
-              </p>
-            )}
-            <p className="predict-deadline">
-              {challenge.deadlineAt
-                ? `${open ? "Closes" : "Cutoff"} ${indiaPredictionTime(challenge.deadlineAt)}`
-                : challenge.reason}
-              {!open ? " · Not accepting submissions" : ""}
-            </p>
-            {!saved && (
-              <div className="predict-lock-teaser">
-                <LockKeyhole size={15} aria-hidden="true" />
-                <div>
-                  <strong>See what other fans predicted</strong>
-                  <p>
-                    Submit your prediction to unlock this movie’s community
-                    forecast.
-                  </p>
-                </div>
-              </div>
-            )}
+            <div className="predict-card-completion">
+              {ready ? (
+                <label className="predict-selection">
+                  <input
+                    type="checkbox"
+                    aria-label={
+                      draft.excluded ? "Keep as draft" : "Include in submission"
+                    }
+                    checked={!draft.excluded}
+                    onChange={(event) => {
+                      haptic("selection");
+                      update({ excluded: !event.target.checked });
+                    }}
+                  />
+                  <span>
+                    {draft.excluded ? "Keep as draft" : "Ready to submit"}
+                  </span>
+                </label>
+              ) : (
+                <p className="predict-draft-help">
+                  {draft.confirmed
+                    ? "Choose a final verdict."
+                    : draft.verdict
+                      ? "Choose or confirm an amount."
+                      : "Choose an amount and verdict."}
+                </p>
+              )}
+              <button
+                className="predict-done"
+                type="button"
+                disabled={!ready}
+                aria-label={`Done with ${movie.title} prediction`}
+                onClick={() => {
+                  haptic("selection");
+                  setExpanded(false);
+                }}
+              >
+                Done <Check size={13} aria-hidden="true" />
+              </button>
+            </div>
           </>
+        )}
+        <p className="predict-release">
+          {movie.releaseDate ? `Releases ${release}` : release}
+        </p>
+        <p className="predict-deadline">
+          {challenge.deadlineAt
+            ? `${open ? "Closes" : "Cutoff"} ${indiaPredictionTime(challenge.deadlineAt)}`
+            : challenge.reason}
+          {!open ? " · Not accepting submissions" : ""}
+        </p>
+        {!saved && (
+          <p className="predict-lock-teaser">
+            <LockKeyhole size={13} aria-hidden="true" />
+            <span>
+              Submit your prediction to unlock this movie’s community forecast.
+            </span>
+          </p>
         )}
         {saved && communityOpen && (
           <div id={`predict-community-${instance}`}>
