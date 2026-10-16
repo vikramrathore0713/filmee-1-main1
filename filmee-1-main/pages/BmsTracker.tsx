@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
-import {ArrowLeft,Search,Share2} from 'lucide-react';
+import {ArrowLeft,Search,Share2,RefreshCw} from 'lucide-react';
 import {FilmPoster} from '../components/FilmPoster';
 import {useAuth} from '../components/AuthProvider';
 import {useRouteVisible} from '../components/RouteVisibility';
 import {navigateBackOrHome} from '../utils/navigation';
 import {rankTracker,formatTrackerCheckTime} from '../utils/bmsTracker.js';
-import {cachedBmsTracker,getBmsTracker,type BmsTrackerData,type TrackerSort} from '../services/bmsTrackerService';
+import {cachedBmsTracker,getBmsTracker,refreshBmsTracker,type BmsTrackerData,type TrackerSort} from '../services/bmsTrackerService';
+import {bmsMovieCountsRefreshed} from '../services/bookMyShowService';
 import '../src/styles/bms-tracker.css';
 import {BmsTrackerShareSheet} from '../components/BmsTrackerShareSheet';
 import type {BmsShareSnapshot} from '../utils/bmsTrackerShareCard';
@@ -18,6 +19,30 @@ export default function BmsTracker(){
  const sort=(['daily','weekly','total'].includes(params.get('sort') || '')?params.get('sort'):'daily') as TrackerSort;
  const [data,setData]=useState<BmsTrackerData|null>(cachedBmsTracker),[error,setError]=useState(false),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
  const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false),[shareSnapshot,setShareSnapshot]=useState<BmsShareSnapshot|null>(null);const search=useRef<HTMLInputElement>(null);
+ const [refreshing,setRefreshing]=useState(false),[refreshMessage,setRefreshMessage]=useState(''),[cooldownUntil,setCooldownUntil]=useState(0);
+ const refreshLock=useRef(false),refreshController=useRef<AbortController|null>(null);
+ useEffect(()=>()=>refreshController.current?.abort(),[]);
+ useEffect(()=>{if(!cooldownUntil)return;const timer=setTimeout(()=>setCooldownUntil(0),Math.max(0,cooldownUntil-Date.now()));return()=>clearTimeout(timer);},[cooldownUntil]);
+ const refreshLive=async()=>{
+  if(refreshLock.current || cooldownUntil>Date.now())return;
+  refreshLock.current=true;setRefreshing(true);setRefreshMessage('Checking current BMS counts and interest gains…');
+  const controller=new AbortController();refreshController.current=controller;
+  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(65000)]);
+  try{
+   let result=await refreshBmsTracker(signal);
+   // A second visitor joins the same shared job. Polls only read saved state.
+   for(let attempt=0;result.status==='running'&&attempt<12;attempt++){
+    setRefreshMessage('A shared refresh is running. Your figures will update automatically.');
+    await new Promise<void>((resolve,reject)=>{const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));};const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},5000);if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});});
+    result=await refreshBmsTracker(signal,true);
+   }
+   if(result.data){setData(result.data);setError(false);setLoading(false);}
+   if(result.completedAt && result.status!=='running')bmsMovieCountsRefreshed(result.completedAt);
+   setCooldownUntil(Date.now()+result.retryAfter*1000);
+   setRefreshMessage(result.status==='refreshed'?'BMS counts and interest gains refreshed.':result.status==='cooldown'?'Latest shared figures loaded. Another refresh is available shortly.':result.status==='partial'?'Updated available figures. Some counts or gains are temporarily delayed.':'Refresh is delayed. Saved figures are still available; try again shortly.');
+  }catch{if(!controller.signal.aborted)setRefreshMessage('Refresh could not finish. Saved figures are still available.');}
+  finally{refreshLock.current=false;setRefreshing(false);}
+ };
  useEffect(()=>{
   if(!visible)return;let disposed=false,timer:ReturnType<typeof setTimeout>;const controller=new AbortController();
   const load=async(attempt=0)=>{try{const result=await getBmsTracker(AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]));if(!disposed){setData(result);setError(false);setLoading(false);timer=setTimeout(()=>{void load();},300000);}}
@@ -36,8 +61,10 @@ export default function BmsTracker(){
     <button className="bms-icon-button" aria-label="Go back" onClick={()=>navigateBackOrHome(navigate,user?'/home':'/')}><ArrowLeft aria-hidden="true"/></button>
     <h1>BMS Interest</h1>
     <button className="bms-icon-button" aria-label="Search movies" aria-expanded={searchOpen} onClick={()=>setSearchOpen(value=>!value)}><Search aria-hidden="true"/></button>
+    <button className="bms-icon-button" aria-label="Refresh BMS tracker" title={cooldownUntil>Date.now()?'A shared refresh is available again shortly':'Refresh current BMS counts and interest gains'} disabled={refreshing||cooldownUntil>Date.now()} aria-busy={refreshing} onClick={()=>void refreshLive()}><RefreshCw className={refreshing?'animate-spin motion-reduce:animate-none':''} aria-hidden="true"/></button>
    </header>
    <div className="bms-tracker-intro"><h2>What’s gaining hype?</h2><p>BookMyShow interest · Updated twice daily</p></div>
+   {refreshMessage&&<p role="status" aria-live="polite" className="bms-refresh-status">{refreshMessage}</p>}
    <div className="bms-tracker-tabs" role="tablist" aria-label="Rank movies by interest">
     {tabs.map((tab,index)=><button key={tab.key} id={`bms-tab-${tab.key}`} role="tab" aria-selected={sort===tab.key} aria-controls="bms-movies" tabIndex={sort===tab.key?0:-1} onClick={()=>setParams(tab.key==='daily'?{}:{sort:tab.key},{replace:true})} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?2:(index+(e.key==='ArrowRight'?1:2))%3;document.getElementById(`bms-tab-${tabs[next].key}`)?.click();document.getElementById(`bms-tab-${tabs[next].key}`)?.focus();}}}>{tab.label}</button>)}
    </div>

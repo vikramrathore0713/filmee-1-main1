@@ -60,6 +60,7 @@ export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={})
   const keepGains=Number.isFinite(Date.parse(referenceAt)) && +now-Date.parse(referenceAt)<INTEREST_MAX_AGE_MS;
   source={updatedAt:null,referenceAt:keepGains?referenceAt:null,movies:pool.map(row=>({eventId:row.eventId,dailyGain:keepGains?row.dailyGain:null,weeklyGain:keepGains?row.weeklyGain:null}))};
  }
+ let referenceFailed=!source.updatedAt;
  const documents=await db.collection('bookmyshow_interest_cache').get();const records=new Map();const identities=new Map(Object.entries(TRACKER_IDENTITIES));
  for(const doc of documents.docs){if(!/^movie-[1-9]\d{0,8}$/.test(doc.id))continue;const id=doc.id.slice(6),record=doc.data();records.set(id,record);for(const row of record.listings || []){if(!identities.has(row.eventId))identities.set(row.eventId,id);}}
  const movies=[],unmatched=[];
@@ -75,10 +76,11 @@ export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={})
    // Requested hybrid: current totals from Filmee; reported gains from the
    // reference's dated history, without recomputing them against newer totals.
    let history=[];
-   if(source.updatedAt){try{history=parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId);}catch{/* Missing reference history remains neutral. */}}
+   if(source.updatedAt){try{history=parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId);}catch{referenceFailed=true;/* Missing reference history remains neutral. */}}
    if(history.find(h=>h.period===source.period)?.count!==row.totalInterested)history=[];
    if(history.length)await saveDailySnapshots(db,id,row.eventId,history,source.updatedAt,clock);
    const daily=source.period?historicalGain(row.totalInterested,source.period,history,1):null,weekly=source.period?historicalGain(row.totalInterested,source.period,history,7):null;
+   if(source.updatedAt && (row.dailyGain!==null && daily!==row.dailyGain || row.weeklyGain!==null && weekly!==row.weeklyGain))referenceFailed=true;
    const gains=source.referenceAt?{dailyGain:row.dailyGain ?? null,weeklyGain:row.weeklyGain ?? null}:{dailyGain:daily===row.dailyGain?daily:null,weeklyGain:weekly===row.weeklyGain?weekly:null};
    return {movieId:id,title:metadata.title,posterPath:metadata.posterPath,releaseDate:metadata.releaseDate,eventId:row.eventId,upcoming:true,totalInterested:count,publishedCount:listing.publishedCount,...gains,observedAt:listing.checkedAt};
   }));movies.push(...batch.filter(Boolean));
@@ -87,7 +89,7 @@ export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={})
  const prepared={schemaVersion:1,countSource:'bookmyshow',gainSource:'filmsdiscourse',preparedAt:clock().toISOString(),sourceUpdatedAt:new Date(Math.max(...movies.map(m=>Date.parse(m.observedAt)))).toISOString(),referenceUpdatedAt:source.updatedAt || source.referenceAt,movies,lastFailure:movies.some(m=>trackerEligible(m,120,now) && Date.parse(m.observedAt)<+interestRefreshBoundary(now)),unmatched,snapshotTimezone:'Etc/GMT+5',snapshotCutoff:'10am/10pm-fixed-EST'};
  const validated=validateTracker(prepared,clock());if(!validated || validated.movies.length!==movies.length)throw new LookupError('server_tracker_data_invalid');
  await db.runTransaction(async tx=>{const ref=db.doc('bookmyshow_tracker/current'),old=(await tx.get(ref)).data();if(old?.countSource==='bookmyshow' && Date.parse(old.sourceUpdatedAt)>Date.parse(prepared.sourceUpdatedAt))throw new LookupError('tracker_source_older_revision');tx.set(ref,prepared);});clearTrackerRead();
- return {status:'available',movies:movies.length,eligibleMovies:movies.filter(m=>trackerEligible(m,120,now)).length,preparedAt:prepared.preparedAt,sourceUpdatedAt:prepared.sourceUpdatedAt,withDailyHistory:movies.filter(m=>m.dailyGain!==null).length,withWeeklyHistory:movies.filter(m=>m.weeklyGain!==null).length,unmatched};
+ return {status:'available',movies:movies.length,eligibleMovies:movies.filter(m=>trackerEligible(m,120,now)).length,preparedAt:prepared.preparedAt,sourceUpdatedAt:prepared.sourceUpdatedAt,referenceRefreshed:!referenceFailed,withDailyHistory:movies.filter(m=>m.dailyGain!==null).length,withWeeklyHistory:movies.filter(m=>m.weeklyGain!==null).length,unmatched};
 }
 let cached,pending;
 export function clearTrackerRead(){cached=null;}

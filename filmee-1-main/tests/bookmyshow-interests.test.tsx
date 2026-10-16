@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookMyShowInterests } from '../components/movie-details/BookMyShowInterests';
 import { RouteVisibility } from '../components/RouteVisibility';
-import { validateInterests } from '../services/bookMyShowService';
+import { BMS_MANUAL_REFRESH_KEY, validateInterests } from '../services/bookMyShowService';
 import { now, sourceUrl } from './helpers/bookmyshow';
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));
@@ -71,6 +71,18 @@ describe('BookMyShow movie detail section', () => {
         expect(screen.getByRole('region')).toHaveTextContent('206K+');
         await act(async()=>vi.advanceTimersByTimeAsync(60_001));
         expect(api.get).toHaveBeenCalledTimes(2);expect(screen.getByRole('region')).toHaveTextContent('223K+');
+    });
+    it('updates an open movie detail when another tab completes a shared refresh',async()=>{
+        api.get.mockResolvedValueOnce({status:'available',listings:[listing]})
+            .mockResolvedValue({status:'available',listings:[{...listing,publishedCount:'223K+'}]});
+        const view=render(<BookMyShowInterests movieId="1234139" releaseDate="2026-10-15"/>);await act(async()=>{});
+        await act(async()=>window.dispatchEvent(new StorageEvent('storage',{key:'unrelated',newValue:'value'})));
+        expect(api.get).toHaveBeenCalledOnce();
+        await act(async()=>window.dispatchEvent(new StorageEvent('storage',{key:BMS_MANUAL_REFRESH_KEY,newValue:now.toISOString()})));
+        expect(api.get).toHaveBeenCalledTimes(2);expect(screen.getByRole('region')).toHaveTextContent('223K+');
+        view.unmount();
+        await act(async()=>window.dispatchEvent(new StorageEvent('storage',{key:BMS_MANUAL_REFRESH_KEY,newValue:new Date(+now+1).toISOString()})));
+        expect(api.get).toHaveBeenCalledTimes(2);
     });
     it('removes the card at India midnight when the film is released',async()=>{
         const start=new Date('2026-10-14T18:29:00Z');vi.setSystemTime(start);

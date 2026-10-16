@@ -24,11 +24,20 @@ describe('source figures and real dated history',()=>{
   saved.set('bookmyshow_interest_cache/movie-1003596',{movie:{id:'1003596',title:'Avengers: Doomsday',posterPath:'/poster.jpg',releaseDate:'2026-12-16',updatedAt:now.toISOString()},listings:[listing]});
   for(const [days,count] of [[1,380000],[7,365000]])await saveBmsObservation(db,'1003596',{...listing,checkedAt:new Date(+now-days*86400000).toISOString()},count,clock);
   const fetcher=vi.fn(async(input:any)=>new Response(fixture(String(input).includes('?film=')?'ET00439706':'list'),{headers:{'content-type':'text/html'}}));
-  const result=await publishTracker(db,{fetcher,clock});expect(result.movies).toBe(1);expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:2000,weeklyGain:16000,releaseDate:'2026-12-16'});expect(fetcher).toHaveBeenCalledTimes(2);
+  const result=await publishTracker(db,{fetcher,clock});expect(result.movies).toBe(1);expect(result.referenceRefreshed).toBe(true);expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:2000,weeklyGain:16000,releaseDate:'2026-12-16'});expect(fetcher).toHaveBeenCalledTimes(2);
   saved.get('bookmyshow_interest_cache/movie-1003596').listings[0]={...listing,publishedCount:'386K+',checkedAt:new Date(+now+300000).toISOString()};
   const read=await readTracker(db,new Date(+now+300000));expect(read.movies[0]).toMatchObject({totalInterested:386000,dailyGain:2000,weeklyGain:16000});
   expect(read.sourceUpdatedAt).toBe(new Date(+now+300000).toISOString());
   await publishTracker(db,{fetcher:async()=>new Response('',{status:503}),clock});expect(saved.get('bookmyshow_tracker/current').movies[0].totalInterested).toBe(386000);
+ });
+ it('reports partial reference refresh when the list succeeds but reported gains cannot be verified',async()=>{
+  const {db,saved}=store();
+  saved.set('bookmyshow_interest_cache/movie-1003596',{movie:{id:'1003596',title:'Avengers: Doomsday',posterPath:'/poster.jpg',releaseDate:'2026-12-16',updatedAt:now.toISOString()},listings:[{eventId:'ET00439706',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/avengers-doomsday/ET00439706',publishedCount:'384K+',checkedAt:now.toISOString()}]});
+  for(const history of [new Response('',{status:503}),new Response(fixture('ET00452121'),{headers:{'content-type':'text/html'}})]){
+   const fetcher=async(input:any)=>String(input).includes('?film=')?history:new Response(fixture('list'),{headers:{'content-type':'text/html'}});
+   const result=await publishTracker(db,{fetcher,clock});expect(result.referenceRefreshed).toBe(false);
+   expect(saved.get('bookmyshow_tracker/current').movies[0]).toMatchObject({totalInterested:384000,dailyGain:null,weeklyGain:null});
+  }
  });
  it('preserves real snapshots idempotently and never treats imported reference history as timed observations',async()=>{
   const {db,saved}=store(),listing={eventId:'ET00451914',publishedCount:'163K+',checkedAt:now.toISOString()};
