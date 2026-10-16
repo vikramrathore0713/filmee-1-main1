@@ -26,6 +26,7 @@ export const predictRows = Array.from({ length: 5 }, (_, index) => ({
   },
 }));
 export async function mockPredict(page: Page, { signedIn = false } = {}) {
+  await page.clock.setFixedTime(new Date("2026-10-16T15:00:00.000Z"));
   const submissions: any[] = [],
     saved = new Map<string, any>(),
     communityRequests: string[] = [],
