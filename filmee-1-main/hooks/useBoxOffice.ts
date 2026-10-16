@@ -6,7 +6,7 @@ import { keepNewerBoxOfficeFigures } from '../utils/advanceReportFreshness';
 
 interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean; refreshing:boolean }
 
-export function useBoxOffice(language: string, movie?: string) {
+export function useBoxOffice(language: string, movie?: string, enabled=true) {
     const visible = useRouteVisible();
     const key = `${language}:${movie || 'catalog'}`;
     const cached = useMemo(() => getCachedBoxOffice(language, movie), [language, movie]);
@@ -18,7 +18,7 @@ export function useBoxOffice(language: string, movie?: string) {
     }),[key,language,movie]);
 
     useEffect(() => {
-        if (!visible) return;
+        if (!visible || !enabled) return;
         let active = true;
         let controller: AbortController | undefined;
         let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +86,7 @@ export function useBoxOffice(language: string, movie?: string) {
             window.removeEventListener('pageshow', resume);
             window.removeEventListener('online', resume);
         };
-    }, [key, language, movie, retry, visible]);
+    }, [key, language, movie, retry, visible, enabled]);
 
     // Never paint a previous language or another film while an effect catches up.
     return { ...(state.key === key ? state : { key, movies: cached, error: false, refreshing:true }), retry: () => setRetry(value => value + 1) };

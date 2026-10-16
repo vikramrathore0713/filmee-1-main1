@@ -1,3 +1,4 @@
+import predictHandler from './api/predict.js';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -137,6 +138,16 @@ export default defineConfig(({ mode }) => {
       } },
       { name: 'local-box-office-api', configureServer(server) {
           Object.assign(process.env, Object.fromEntries(Object.entries(env).filter(([k])=>!k.startsWith('VITE_'))));
+          server.middlewares.use('/api/predict', async (req,res)=>{
+            const response = res as typeof res & {status:(code:number)=>typeof response;json:(body:unknown)=>void};
+            response.status=code=>{res.statusCode=code;return response;};
+            response.json=body=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body));};
+            if(req.method==='POST'){
+              let body='';for await(const chunk of req){body+=chunk;if(body.length>12000){response.status(413).json({error:'Request too large.'});return;}}
+              (req as typeof req & {body:string}).body=body;
+            }
+            await predictHandler(req,response);
+          });
           server.middlewares.use('/api/box-office', (req,res)=>{
             const response = res as typeof res & {status:(code:number)=>typeof response;json:(body:unknown)=>void};
             response.status=code=>{res.statusCode=code;return response;};

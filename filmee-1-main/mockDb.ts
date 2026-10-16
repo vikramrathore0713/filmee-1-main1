@@ -1029,6 +1029,7 @@ class FirebaseStorage {
                 console.error("Dialog posted, but mention notifications could not be created:", error);
             });
 
+        void import('./utils/predictAnalytics').then(({predictFollowup})=>predictFollowup('discussion',dialogData.userId,docRef.id)).catch(()=>{});
         return { id: docRef.id, ...dialogData } as Dialog;
     }
 
@@ -2015,6 +2016,7 @@ class FirebaseStorage {
                 console.error("Review posted, but mention notifications could not be created:", error);
             });
 
+        void import('./utils/predictAnalytics').then(({predictFollowup})=>predictFollowup('review',newReview.userId,docRef.id)).catch(()=>{});
         const postedReview = { id: docRef.id, ...newReview };
         window.dispatchEvent(new CustomEvent('filmee:review-posted', { detail: postedReview }));
         return postedReview;

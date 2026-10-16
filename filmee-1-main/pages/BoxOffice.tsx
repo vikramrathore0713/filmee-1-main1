@@ -1,6 +1,7 @@
+import '../src/styles/predict.css';
 import {boxOfficeCatalogView,collectionHeadline} from '../utils/boxOfficeCatalogView.js';
 import {useCollectionsRefresh} from '../hooks/useCollectionsRefresh';
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ChevronRight, Film, RefreshCw, Search } from 'lucide-react';
 import { advanceBookingSummary, boxOfficeTitle, boxOfficeFilterLabel, BOX_OFFICE_FILTERS, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
@@ -186,22 +187,32 @@ function BoxOfficeLoading({ detail }: { detail: boolean }) {
     </div>;
 }
 
+const PredictExperience=lazy(()=>import('../components/predict/PredictExperience'));
+
 export default function BoxOffice() {
     const location = useLocation(); const sourceId = location.pathname.startsWith('/box-office/') ? boxOfficeSourceId(decodeURIComponent(location.pathname.split('/')[2])) : undefined; const navigate = useNavigate(); const params = new URLSearchParams(location.search); const requested = params.get('language') || 'All'; const language = BOX_OFFICE_FILTERS.includes(requested as typeof BOX_OFFICE_FILTERS[number]) ? requested : 'All';
+    const tab=!sourceId && params.get('tab')==='predictions'?'predictions':'collections';
+    const seenCollections=useRef(tab==='collections'),seenPredictions=useRef(tab==='predictions');
+    if(tab==='collections')seenCollections.current=true;
+    if(tab==='predictions')seenPredictions.current=true;
+    const selectTab=(next:string)=>{const query=new URLSearchParams(location.search);if(next==='predictions')query.set('tab',next);else query.delete('tab');navigate('/box-office'+(query.size?'?'+query:''));};
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
-    const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId);
+    const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId, seenCollections.current);
     const manual = useCollectionsRefresh(language, sourceId);
     const refreshButton = <button type="button" className="bo-refresh-button" aria-label="Refresh box office collections" title={manual.disabled ? 'A source refresh is already running or available again shortly' : 'Fetch current figures from the source'} disabled={manual.disabled} aria-busy={manual.refreshing} onClick={() => void manual.refresh()}><RefreshCw size={20} aria-hidden="true" className={manual.refreshing ? 'animate-spin motion-reduce:animate-none' : ''}/></button>;
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies && boxOfficeCatalogView(movies,language).filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId || item.source.aliasIds?.includes(sourceId));
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
         {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">Indian Box Office</h1><p className="text-xs text-muted-foreground">2026 · Film collections</p></div>{refreshButton}</header> : <>
-            <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><div className="bo-catalog-actions"><span className="bo-catalog-year">2026</span>{refreshButton}</div></header>
-            <section className="bo-catalog-controls" aria-label="Find box office films">
+            <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><div className="bo-catalog-actions" hidden={tab!=='collections'}><span className="bo-catalog-year">2026</span>{refreshButton}</div></header>
+            <div className="box-office-tabs" role="tablist" aria-label="Box office view">{['collections','predictions'].map((item,index)=><button key={item} type="button" id={`box-office-tab-${item}`} role="tab" aria-selected={tab===item} tabIndex={tab===item?0:-1} aria-controls={`box-office-panel-${item}`} onClick={()=>selectTab(item)} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'collections':event.key==='End'?'predictions':index===0?'predictions':'collections';selectTab(next);document.getElementById(`box-office-tab-${next}`)?.focus();}}}>{item==='collections'?'Collections':'Predictions'}</button>)}</div>
+            <section hidden={tab!=='collections'} className="bo-catalog-controls" aria-label="Find box office films">
                 <label className="bo-catalog-search"><span className="sr-only">Search 2026 films</span><Search aria-hidden="true"/><input type="search" placeholder="Search films" value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }}/></label>
                 <label className="bo-catalog-language" style={{ '--bo-language-length': boxOfficeFilterLabel(language).length } as React.CSSProperties}><span className="sr-only">Box Office language</span><select value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }}>{BOX_OFFICE_FILTERS.map(item => <option key={item} value={item}>{boxOfficeFilterLabel(item)}</option>)}</select><ChevronDown aria-hidden="true"/></label>
             </section>
         </>}
+        {!sourceId && seenPredictions.current && <div id="box-office-panel-predictions" role="tabpanel" aria-labelledby="box-office-tab-predictions" hidden={tab!=='predictions'}><Suspense fallback={<p role="status">Loading FILMEE PREDICT…</p>}><PredictExperience active={tab==='predictions'}/></Suspense></div>}
+        <div id={!sourceId?'box-office-panel-collections':undefined} role={!sourceId?'tabpanel':undefined} aria-labelledby={!sourceId?'box-office-tab-collections':undefined} hidden={tab!=='collections'}>
         {manual.message && <p role="status" aria-live="polite" className="bo-refresh-message">{manual.message}</p>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}
         {Boolean(movies?.length) && <span role="status" className="sr-only">{refreshing ? 'Checking for updated figures' : ''}</span>}
@@ -221,5 +232,6 @@ export default function BoxOffice() {
             {error && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
         </>}
         {!sourceId && error && Boolean(movies?.length) && <p role="status" className="mt-2 text-xs text-muted-foreground">Connection delayed · Updates will resume automatically.</p>}
+        </div>
     </main>;
 }

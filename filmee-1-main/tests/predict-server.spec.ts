@@ -1,0 +1,504 @@
+import { describe, it, expect, vi } from "vitest";
+import { createPredictService } from "../server/predict/service.js";
+import { createPredictHandler } from "../api/predict.js";
+import {
+  predictTopFive,
+  challengeState,
+  PREDICT_CONFIG,
+} from "../utils/predict.js";
+import { rankTracker } from "../utils/bmsTracker.js";
+import { predictStore } from "./helpers/predictStore";
+const at = "2026-10-16T15:00:00.000Z";
+const movie = (id: number) => ({
+  movieId: String(id),
+  eventId: "ET" + String(id).padStart(8, "0"),
+  title: `Verified film ${id}`,
+  releaseDate: "2026-11-05",
+  posterPath: null,
+  upcoming: true,
+  totalInterested: id * 100,
+  dailyGain: 1000 - id,
+  weeklyGain: 5000,
+  observedAt: at,
+});
+const movies = Array.from({ length: 8 }, (_, index) => movie(index + 101));
+const profile = (name = "member") => ({
+  username: name,
+  displayName: "Public name",
+  profileImageUrl: "/avatar.jpg",
+  isProfileSetup: true,
+  email: "private@example.com",
+  phone: "private-phone",
+});
+const challenge = (id = "101") => ({
+  movieId: id,
+  eventId: movies.find((movie) => movie.movieId === id)!.eventId,
+  movie: movies.find((movie) => movie.movieId === id),
+  releaseDateSnapshot: "2026-11-05",
+  status: "open",
+  opensAt: "2026-10-01T00:00:00.000Z",
+  deadlineAt: "2026-11-04T17:00:00.000Z",
+  firstShowAt: "2026-11-04T18:30:00.000Z",
+  revision: 1,
+});
+const account = { uid: "member", profile: profile() };
+function setup() {
+  const seed: any = {
+    "users/member": profile(),
+    "users/admin": { ...profile("admin"), isAdmin: true },
+  };
+  for (const row of movies)
+    seed["predict_challenges/" + row.movieId] = challenge(row.movieId);
+  const store = predictStore(seed);
+  let time = new Date(at),
+    pool = {
+      movies: structuredClone(movies),
+      status: "available",
+      sourceUpdatedAt: at,
+    };
+  const verify = vi.fn(async (token: string) => {
+    if (token !== "valid") throw Error("bad token");
+    return { uid: "member", email_verified: true };
+  });
+  const service = createPredictService({
+    db: store.db,
+    tracker: async () => pool,
+    clock: () => time,
+    verify,
+  });
+  return {
+    ...store,
+    service,
+    verify,
+    setTime: (value: string) => {
+      time = new Date(value);
+    },
+    setPool: (value: any) => {
+      pool = value;
+    },
+  };
+}
+const input = (
+  id = "101",
+  openingLakh = 6500,
+  verdict = "BLOCKBUSTER",
+  version = 0,
+) => ({ movieId: id, openingLakh, verdict, version });
+const batch = (
+  predictions = [input()],
+  requestId = "request-00000000000000001",
+) => ({ action: "submit", requestId, predictions });
+const res = () => ({
+  setHeader: vi.fn(),
+  status: vi.fn().mockReturnThis(),
+  json: vi.fn(),
+});
+describe("canonical discovery and configured cutoffs", () => {
+  it("uses the exact BMS default ranking and fills five eligible upcoming slots", () => {
+    const released = {
+      ...movie(100),
+      releaseDate: "2026-10-16",
+      dailyGain: 999999,
+    };
+    const pool = [...movies, released];
+    expect(predictTopFive({ movies: pool }, new Date(at))).toEqual(
+      rankTracker(movies, "daily", "", 120, new Date(at)),
+    );
+    expect(predictTopFive({ movies: pool }, new Date(at))).toHaveLength(5);
+  });
+  it("retains canonical tie breaks, nullable gains and unknown release dates", () => {
+    const pool = movies.slice(0, 4).map((row) => ({ ...row, dailyGain: null }));
+    pool[0].releaseDate = null as any;
+    expect(
+      predictTopFive({ movies: pool }, new Date(at)).map((row) => row.movieId),
+    ).toEqual(
+      rankTracker(pool, "daily", "", 120, new Date(at)).map(
+        (row) => row.movieId,
+      ),
+    );
+    expect(predictTopFive({ movies: pool }, new Date(at))).toHaveLength(4);
+  });
+  it("returns only challenge metadata before participation and never fabricates missing cutoffs", async () => {
+    const s = setup();
+    s.records.delete("predict_challenges/101");
+    s.setPool({
+      movies: [{ ...movies[0], releaseDate: null }, ...movies.slice(1)],
+      status: "available",
+      sourceUpdatedAt: at,
+    });
+    const data = await s.service.discovery();
+    expect(data.movies).toHaveLength(5);
+    expect(data.movies[0].challenge).toEqual({
+      accepting: false,
+      reason: "Awaiting verified cutoff",
+    });
+    expect(JSON.stringify(data)).not.toMatch(
+      /private@example|openingLakh|username/,
+    );
+  });
+  it("fails closed on changed releases and unknown current metadata", () => {
+    expect(
+      challengeState(
+        challenge(),
+        { ...movies[0], releaseDate: "2026-12-01" },
+        new Date(at),
+      ).accepting,
+    ).toBe(false);
+    expect(challengeState(challenge(), null, new Date(at)).accepting).toBe(
+      false,
+    );
+  });
+  it("only administrators configure verified timing, and closed challenges cannot be reopened", async () => {
+    const s = setup();
+    const fields = {
+      action: "configure",
+      movieId: "101",
+      opensAt: at,
+      deadlineAt: "2026-11-04T17:00:00.000Z",
+      firstShowAt: "2026-11-04T18:30:00.000Z",
+      evidence: "Verified official theatrical timing",
+      status: "open",
+    };
+    await expect(s.service.configure(account, fields)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      s.service.configure(
+        { uid: "admin", profile: { isAdmin: true } },
+        { ...fields, deadlineAt: "2026-11-05T05:00:00.000Z" },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    const configured = await s.service.configure(
+      { uid: "admin", profile: { isAdmin: true } },
+      fields,
+    );
+    expect(configured.challenge.accepting).toBe(true);
+    s.setTime("2026-11-04T17:01:00.000Z");
+    await expect(
+      s.service.configure(
+        { uid: "admin", profile: { isAdmin: true } },
+        { ...fields, deadlineAt: "2026-11-04T18:00:00.000Z" },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+});
+describe("authenticated, idempotent partial batches", () => {
+  it("authenticates server identity and rejects anonymous, invalid, unverified and suspended sessions", async () => {
+    const s = setup();
+    await expect(s.service.identity({ headers: {} })).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(
+      s.service.identity({ headers: { authorization: "Bearer invalid" } }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(
+      (await s.service.identity({ headers: { authorization: "Bearer valid" } }))
+        .uid,
+    ).toBe("member");
+    s.records.set("users/member", { ...profile(), isSuspended: true });
+    await expect(
+      s.service.identity({ headers: { authorization: "Bearer valid" } }),
+    ).rejects.toMatchObject({ status: 403 });
+    const unverified = createPredictService({
+      db: s.db,
+      verify: async () => ({ uid: "member", email_verified: false }),
+    });
+    s.records.set("users/member", {
+      ...profile(),
+      requiresEmailVerification: true,
+    });
+    await expect(
+      unverified.identity({ headers: { authorization: "Bearer valid" } }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+  it("saves one film only, keeps integer precision and mirrors its own exact community membership", async () => {
+    const s = setup(),
+      result = await s.service.submit(account, batch([input("101", 4250)]));
+    expect(result.results[0].prediction.openingLakh).toBe(4250);
+    expect(s.records.get("predict_members/member/entries/101").verdict).toBe(
+      "BLOCKBUSTER",
+    );
+    expect(s.records.has("predict_members/member/entries/102")).toBe(false);
+    expect(
+      [...s.records.keys()].filter((key) =>
+        key.startsWith("predict_communities/101/entries/"),
+      ),
+    ).toHaveLength(1);
+  });
+  it("submits all five complete selections and never requires the other three tracker films", async () => {
+    const s = setup();
+    const result = await s.service.submit(
+      account,
+      batch(movies.slice(0, 5).map((row) => input(row.movieId))),
+    );
+    expect(result.results.filter((row) => row.status === "saved")).toHaveLength(
+      5,
+    );
+  });
+  it.each([
+    input("101", 42.5),
+    input("101", 0),
+    input("101", 50),
+    input("101", -50),
+    input("101", 30050),
+    input("101", 50, "FAKE"),
+    { movieId: "101", verdict: "HIT", version: 0 },
+  ])("rejects incomplete/invalid numeric or verdict input %o", async (row) => {
+    const s = setup();
+    await expect(
+      s.service.submit(account, batch([row as any])),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(s.records.has("predict_members/member/entries/101")).toBe(false);
+  });
+  it("does not accept caller-selected user IDs or duplicate movie rows", async () => {
+    const s = setup();
+    await expect(
+      s.service.submit(account, { ...batch(), userId: "other" }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      s.service.submit(account, batch([input(), input()])),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+  it("coalesces repeated callbacks, refuses reused keys with different payloads, and creates no duplicate entries", async () => {
+    const s = setup();
+    const [a, b] = await Promise.all([
+      s.service.submit(account, batch()),
+      s.service.submit(account, batch()),
+    ]);
+    expect([a, b].filter((result) => result.replayed)).toHaveLength(1);
+    expect(s.records.get("predict_members/member/entries/101").version).toBe(1);
+    await expect(
+      s.service.submit(account, batch([input("101", 7000)])),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+  it("saves eligible films while individually rejecting closed and unknown films", async () => {
+    const s = setup();
+    s.records.set("predict_challenges/102", {
+      ...challenge("102"),
+      deadlineAt: "2026-10-16T14:00:00.000Z",
+    });
+    const result = await s.service.submit(
+      account,
+      batch([input(), input("102"), input("999")]),
+    );
+    expect(result.results.map((row) => row.status)).toEqual([
+      "saved",
+      "closed",
+      "closed",
+    ]);
+    expect(s.records.has("predict_members/member/entries/102")).toBe(false);
+  });
+  it("preserves submission time, tracks edits and enforces version conflicts before cutoff", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    s.setTime("2026-10-16T16:00:00.000Z");
+    const result = await s.service.submit(
+      account,
+      batch([input("101", 7000, "HIT", 1)], "request-00000000000000002"),
+    );
+    const updated = result.results[0].prediction;
+    expect(updated.submittedAt).toBe(at);
+    expect(updated.updatedAt).toBe("2026-10-16T16:00:00.000Z");
+    expect(updated.editCount).toBe(1);
+    expect(s.records.has("predict_members/member/entries/101/edits/2")).toBe(
+      true,
+    );
+    const conflict = await s.service.submit(
+      account,
+      batch([input("101", 7500, "HIT", 1)], "request-00000000000000003"),
+    );
+    expect(conflict.results[0].status).toBe("conflict");
+    expect(
+      s.records.get("predict_members/member/entries/101").openingLakh,
+    ).toBe(7000);
+  });
+  it("rejects both new predictions and edits at the deadline", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    s.setTime("2026-11-04T17:00:00.000Z");
+    const result = await s.service.submit(
+      account,
+      batch(
+        [input("101", 7500, "HIT", 1), input("102")],
+        "request-00000000000000002",
+      ),
+    );
+    expect(result.results.every((row) => row.status === "closed")).toBe(true);
+    expect(
+      s.records.get("predict_members/member/entries/101").openingLakh,
+    ).toBe(6500);
+  });
+  it("preserves stable saved identities when rankings change or a movie leaves the source pool", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    s.setPool({
+      movies: movies.slice(1),
+      status: "available",
+      sourceUpdatedAt: at,
+    });
+    const mine = await s.service.mine(account);
+    expect(mine.predictions[0].movieId).toBe("101");
+    expect(mine.predictions[0].movie.title).toBe(movies[0].title);
+    expect((await s.service.movie("101")).challenge.accepting).toBe(false);
+  });
+  it("throttles abusive authenticated reads while allowing safe receipt replays", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    for (let i = 0; i < 39; i++) await s.service.owned(account, ["101"]);
+    await expect(s.service.owned(account, ["101"])).rejects.toMatchObject({
+      status: 429,
+    });
+    expect((await s.service.submit(account, batch())).replayed).toBe(true);
+  });
+});
+describe("per-movie community privacy and pagination", () => {
+  it("a prediction for A never unlocks B and access is checked before community queries", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    await expect(s.service.community(account, "102")).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(s.queries).not.toContain("predict_communities/102/entries");
+    expect(
+      (await s.service.community(account, "101")).predictions,
+    ).toHaveLength(1);
+  });
+  it("only returns public profile fields, excludes deleted/restricted profiles and bounds pages", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    for (let i = 0; i < 24; i++) {
+      const uid = `reader-${i}`;
+      s.records.set("users/" + uid, profile(uid));
+      s.records.set("predict_communities/101/entries/" + uid, {
+        userId: uid,
+        openingLakh: 5000,
+        verdict: "HIT",
+        submittedAt: `2026-10-15T12:${String(i).padStart(2, "0")}:00.000Z`,
+        updatedAt: at,
+      });
+    }
+    s.records.delete("users/reader-23");
+    s.records.set("users/reader-22", { ...profile(), isShadowBanned: true });
+    const first = await s.service.community(account, "101");
+    expect(first.predictions.length).toBeLessThanOrEqual(20);
+    expect(first.nextCursor).toBeTruthy();
+    expect(JSON.stringify(first)).not.toMatch(
+      /private@example|private-phone|userId/,
+    );
+    const second = await s.service.community(account, "101", first.nextCursor);
+    expect(
+      second.predictions.some((row) =>
+        first.predictions.some((old) => old.id === row.id),
+      ),
+    ).toBe(false);
+  });
+  it("direct anonymous API calls cannot fetch community lists and all responses prohibit shared caching", async () => {
+    const s = setup(),
+      handler = createPredictHandler(() => s.service),
+      response = res();
+    await handler(
+      {
+        method: "GET",
+        query: { action: "community", movie: "101" },
+        headers: {},
+      },
+      response,
+    );
+    expect(response.status).toHaveBeenCalledWith(401);
+    expect(s.queries).toHaveLength(0);
+    expect(response.setHeader).toHaveBeenCalledWith(
+      "Cache-Control",
+      "private, no-store",
+    );
+    expect(response.setHeader).toHaveBeenCalledWith("Vary", "Authorization");
+  });
+  it("rejects oversized and malformed requests and unauthorized methods", async () => {
+    const s = setup(),
+      handler = createPredictHandler(() => s.service);
+    for (const [method, body, status] of [
+      ["DELETE", {}, 405],
+      ["POST", "{", 400],
+      ["POST", "x".repeat(12001), 413],
+    ] as const) {
+      const response = res();
+      await handler(
+        { method, body, headers: { authorization: "Bearer valid" } },
+        response,
+      );
+      expect(response.status).toHaveBeenCalledWith(status);
+    }
+  });
+});
+
+it("creates stable challenges using the approved previous-day 11:59 PM IST policy without inventing a first-show time", async () => {
+  const s = setup();
+  s.records.delete("predict_challenges/101");
+  const data = await s.service.discovery();
+  expect(data.movies[0].challenge.accepting).toBe(true);
+  const stored = s.records.get("predict_challenges/101");
+  expect(stored.deadlineAt).toBe("2026-11-04T18:29:59.999Z");
+  expect(stored.firstShowAt).toBeNull();
+  s.setPool({
+    movies: [{ ...movies[0], releaseDate: "2026-12-01" }, ...movies.slice(1)],
+    status: "available",
+    sourceUpdatedAt: at,
+  });
+  const next = await s.service.discovery();
+  expect(next.movies[0].challenge.accepting).toBe(false);
+  expect(s.records.get("predict_challenges/101").deadlineAt).toBe(
+    stored.deadlineAt,
+  );
+});
+
+describe("private data deletion", () => {
+  it("requires recent server-verified authentication and the immutable account deletion marker", async () => {
+    const s = setup();
+    await expect(
+      s.service.deleteAccountData({
+        uid: "member",
+        authTime: +new Date(at) / 1000,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    s.records.set("account_deletions/member", { requestedAt: at });
+    await expect(
+      s.service.deleteAccountData({
+        uid: "member",
+        authTime: +new Date(at) / 1000 - 301,
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+  it("removes only the deleting owner’s entries, community mirrors, edit history and receipts; retries are safe", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    s.records.set("predict_members/member/entries/101/edits/2", {
+      openingLakh: 5000,
+    });
+    s.records.set("predict_members/other/entries/101", { userId: "other" });
+    s.records.set("predict_communities/101/entries/other", { userId: "other" });
+    s.records.set("account_deletions/member", { requestedAt: at });
+    s.records.delete("users/member");
+    const deleting = createPredictService({
+      db: s.db,
+      verify: async () => ({ uid: "member", auth_time: +new Date(at) / 1000 }),
+      clock: () => new Date(at),
+    });
+    const owner = await deleting.identity(
+      { headers: { authorization: "Bearer valid" } },
+      { deleting: true },
+    );
+    await deleting.deleteAccountData(owner);
+    await deleting.deleteAccountData(owner);
+    expect(
+      [...s.records.keys()].some((path) =>
+        path.startsWith("predict_members/member"),
+      ),
+    ).toBe(false);
+    expect(s.records.has("predict_members/other/entries/101")).toBe(true);
+    expect(
+      [...s.records.keys()].filter((path) =>
+        path.startsWith("predict_communities/101/entries/"),
+      ),
+    ).toEqual(["predict_communities/101/entries/other"]);
+    expect(s.records.has("predict_challenges/101")).toBe(true);
+  });
+});

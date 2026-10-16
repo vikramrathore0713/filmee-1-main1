@@ -1,0 +1,87 @@
+# Filmee Predict
+
+## Product and repository audit
+
+The existing React 19 / TypeScript / Vite application uses React Router's retained route outlet, Firebase email/password authentication, verified-email onboarding, Firestore, public profile documents and lazy Firebase Analytics. It has no configured OAuth provider. The Indian Box Office catalogue and BMS Tracker are separate screens. The existing trophy raffle and sealed movie-theory `PredictionVault` use different data and remain intact.
+
+The canonical source is `server/bookmyshow/tracker.js:readTracker`: it reconciles the prepared `bookmyshow_tracker/current` publication with verified BMS caches, keeps a 60-second server cache and rejects snapshots beyond the existing maximum age. BMS's default Top 5 sorts by daily interest gain, then total interest and its existing tie breaks. Predict calls the same `rankTracker` helper. Known release-day/released films are filtered before ranking, preserving the same order while filling up to five upcoming slots. IDs are canonical TMDB movie IDs; event IDs and release snapshots detect identity/timing changes. No titles, participant predictions or totals are invented.
+
+## Interface and routes
+
+- `/box-office` defaults to Collections. The query `?tab=predictions` opens Predict. Collections stays mounted after its first visit; tab changes use browser history and preserve filters/search/data. Direct Predict entry avoids an unnecessary collections fetch.
+- Discovery uses BMS-style compact poster rows. Each row expands inline into its slider, one horizontal verdict strip and selection controls. Multiple movies can be selected independently. Community predictions also expand inside the submitted movie's row; no detail-page round trip is required.
+- `/box-office/predict/:movieId` is the stable movie URL, initially expanded. It survives discovery-rank changes.
+- `/box-office/predict/mine` paginates the signed-in member's saved films, including films no longer in the Top 5. The existing own-profile predictions area links here.
+- `/box-office/predict/manage` is the cutoff editor for existing Filmee administrators. It also accepts a canonical movie ID to revisit a saved challenge outside the Top 5.
+- Existing movie pages show a compact entry only for an accepting challenge or the member's saved prediction. Navigation icons and the raffle are unchanged.
+
+Opening amounts are **first-day India net only**, ₹1–300 crore in ₹0.5 crore steps, stored as integer lakh (100 lakh = ₹1 crore). Verdicts describe the **lifetime theatrical run**: FLOP, AVERAGE, HIT, BLOCKBUSTER, ATBB. Configuration and formatting are centralized in `utils/predict.js`.
+
+The range uses native keyboard/touch controls, CSS progress/press effects, reduced-motion support and the existing haptic bridge (unsupported devices simply do not vibrate). Verdicts retain practical 44-pixel targets; the single-line strip can scroll within itself if necessary on very narrow screens. The sticky submission action respects the existing navigation and safe-area variables. Guests can explore without login; untouched default amounts require explicit confirmation.
+
+## Persistence and schema migration
+
+Firestore is schemaless, so there is no SQL migration, destructive backfill or import. New namespaces are initialized on demand:
+
+| Path | Purpose |
+| --- | --- |
+| `predict_challenges/{movieId}` | Permanent canonical film identity, release snapshot, timing policy, explicit deadline, revision and independent opening/verdict result fields |
+| `predict_members/{uid}/entries/{movieId}` | One current prediction per member/film/metric, integer opening amount, verdict, original submittedAt, updatedAt, version, edit count and movie snapshot |
+| `predict_members/{uid}/entries/{movieId}/edits/{version}` | Previous values and replacement time; original submission timestamp is retained |
+| `predict_members/{uid}/requests/{requestId}` | Atomic idempotency receipt, request digest, result and expiry timestamp |
+| `predict_members/{uid}` | Bounded authenticated request rate metadata |
+| `predict_communities/{movieId}/entries/{sha256(uid)}` | Atomically mirrored per-film entries, read only after server membership checks |
+
+Both `firestore.rules` and `firestore.spark-deletion.rules` explicitly deny **all client reads and writes** under the three namespaces. Firebase Admin is used only in the server API. The pre-existing unmatched-path default deny also protects these namespaces before the explicit rules are deployed. No client-side access grant or composite index is required: lists query a path-scoped subcollection ordered by submittedAt and document ID using standard single-field indexes. Keep Firestore automatic single-field indexing enabled for submittedAt.
+
+Challenges for currently ranked films with a known future release date are created atomically using the user-approved **11:59 PM IST on the previous day** policy (the final millisecond of that minute). Unknown dates remain draft-only until an administrator supplies verified timing. No fictional first-show time is stored for the date policy. An event ID or release-date change pauses submissions until reviewed. Administrators can record a verified earlier preview/show and cutoff; expired challenges cannot be reopened. All writes recheck current canonical metadata, database profile, revision/version and server time. Saved data is never reassigned or deleted because rankings change.
+
+Receipts include an expiresAt Firestore timestamp. TTL cleanup is optional; without TTL they continue protecting against duplicate requests. If enabling a `requests` collection-group TTL policy, first confirm there are no unrelated collections using that name. The browser intent expires after 24 hours; drafts expire after seven days. The web account-deletion flow removes predictions, community mirrors, history and receipts after the existing immutable deletion marker and recent Firebase reauthentication. Community rows always exclude deleted, restricted, private/deactivated or incomplete profiles, including accounts deleted from older clients.
+
+## API and authorization
+
+All operations use `/api/predict`; responses are private/no-store and vary by Authorization.
+
+| Method / action | Access |
+| --- | --- |
+| GET `discovery` | Public canonical Top 5 and challenge metadata only |
+| GET `movie&movie=...` | Public stable movie/challenge metadata only |
+| GET `own&movies=...` | Authenticated caller's entries, at most five IDs |
+| GET `mine&cursor=...` | Authenticated caller's history, 20 rows/page |
+| GET `community&movie=...&cursor=...` | Authenticated caller must already have an active entry for this exact movie, 20 rows/page |
+| POST `submit` | Verified authenticated caller; 1–5 complete inputs, strict allowlists, idempotent request ID and optimistic versions |
+| POST `configure` | Existing server-verified administrator, explicit IST-derived timestamps and source note |
+| POST `delete-account-data` | Recently reauthenticated owner with an existing immutable account-deletion marker; no client UID accepted |
+
+Identity comes exclusively from a verified, revocation-checked Firebase ID token. Client-supplied user IDs/extra write fields, invalid verdicts, fractional integer units and out-of-range amounts are rejected. Profiles are checked again inside write transactions. A per-account transaction limits authenticated operations to 40/minute; 429 responses include Retry-After. Community authorization occurs **before** reading the film's list. Submitting Film A provides no access to Film B, including direct requests. Pagination uses validated opaque cursors. Responses contain only the existing public username/display name/avatar and forecast fields; no emails, phone numbers or auth data. There is no client Firestore query, realtime feed, shared private response cache, aggregate forecast or export bypass.
+
+## Authentication and state
+
+`utils/predictDraft.ts` is a shared external store with bounded localStorage persistence, seven-day drafts and a 24-hour explicitly requested submission snapshot. It stores no tokens or passwords. Slider writes are debounced; the Submit intent is flushed and checked before leaving for login. Cancel removes intent while retaining editable values. Login/signup links preserve the existing return route; a pending intent also survives full-page reload and delayed email verification. Existing email/password signup and verified-email infrastructure is reused. A future OAuth provider can return to the same route/intent mechanism; no new OAuth provider has been configured.
+
+Only a prior Submit intent triggers automatic saving. It binds to the authenticated account and uses one request UUID, shared in-flight suppression, server receipts and version checks. Ordinary login with a draft never submits. Partial closure saves remaining eligible films and reports the closed film; failed drafts survive. Network retry reuses the original request ID. Edits preserve original submission times and audit previous values. Newly saved cards cannot accidentally rejoin the batch.
+
+Analytics use existing lazy Firebase Analytics, with no private payloads: tab, slider, verdict, movie completion, submit click, auth start/completion, saved/edited, per-movie unlock/list viewed. A browser-scoped participant marker attributes subsequent successful review/discussion publication within 30 days; post IDs serve only as local deduplication keys. Analytics failure never blocks interaction.
+
+## Results and future scoring
+
+The challenge stores actualOpeningLakh and actualVerdict separately, initially null with resultStatus unresolved. There is no fabricated scoring or verdict inference. Before enabling future result resolution, record the opening-day **India net** figure and its verified source independently from the lifetime verdict. Lifetime verdicts require a documented editorial source/methodology applied consistently across films, including the basis of recovery/budget/distribution, and provenance/revision history; worldwide gross alone cannot establish HIT/FLOP. Leaderboards and automatic result resolution are intentionally outside this MVP.
+
+## Validation and deployment
+
+Commands:
+
+```sh
+npm run typecheck
+npm run test:predict
+npm run test:predict-rules
+npm run test:box-office
+npm run build:verify
+npx playwright test tests/e2e/predict.spec.ts --project=desktop-chromium --project=mobile-chromium --project=mobile-webkit
+```
+
+`test:predict` covers canonical ranking, released/unknown dates, cutoff creation/changes, authentication, precision, partial/all-five batches, duplicates/concurrent edits, locks, retained identities, per-film authorization, pagination/privacy, throttling, account deletion and auth draft expiry. Browser tests use actual app UI/auth routes with isolated **browser-only** test fixtures, never production account or participant writes. They cover signup/verification/reload, cancellation, no unintended auto-submit, inline expansion, same-ID retries, partial closures, My Predictions, collections retention, keyboard range, one-line verdicts, navigation clearance and 320/360/375/390/430/1024 widths. The `Filmee Predict checks` PR workflow additionally runs the Firestore emulator and Chromium/WebKit browsers without production credentials.
+
+The Vercel preview must have the existing **server-only** FIREBASE_SERVICE_ACCOUNT_JSON credential for project filmee-1-61498837-5c8e4, the app's existing Firebase web configuration and access to the canonical BMS Tracker. Reuse BMS_TRACKER_WINDOW_DAYS when configured (default 120), matching the tracker. There are no new client secrets, authentication providers, paid services or scheduled jobs. Administrators need their existing trusted isAdmin profile flag; the UI cannot grant it.
+
+Deploy the reviewed explicit Firestore rules using the existing project/rules workflow after approval; they grant no additional access. No backfill, movie duplication or fake participant seed is required. Verify live preview signup/save with an authorized real account before main approval. Local server/auth tests inject identities and an in-memory transactional store; they do not claim a live Firebase write. If emulator/WebKit downloads are unavailable locally, use the PR CI results and report the limitation explicitly rather than claiming those checks ran.

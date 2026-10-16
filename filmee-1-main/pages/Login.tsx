@@ -1,3 +1,4 @@
+import {predictAuthDestination,cancelPredictIntent} from '../utils/predictDraft';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
@@ -31,6 +32,8 @@ export default function Login() {
   const [artworkUrl, setArtworkUrl] = useState("");
 
   const handleReturnToLanding = () => {
+    const predictionReturn=predictAuthDestination();
+    if(predictionReturn){cancelPredictIntent();navigate(predictionReturn,{replace:true});return;}
     navigateBackOrHome(navigate, PUBLIC_LANDING_ROUTE);
   };
 
@@ -80,7 +83,7 @@ export default function Login() {
     try {
       await mockDb.login(sanitizedIdentifier, password);
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
-      const requestedPath = routeState?.from ?? routeState?.returnTo;
+      const requestedPath = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination();
       const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
         ? requestedPath
         : '/home';
@@ -226,7 +229,7 @@ export default function Login() {
 
           {!isResetMode && (
             <p className="auth-login-signup">
-              <span>New to Filmee?</span> <Link to="/signup" className="auth-login-text-link">Create an account</Link>
+              <span>New to Filmee?</span> <Link to="/signup" state={location.state} className="auth-login-text-link">Create an account</Link>
             </p>
           )}
         </section>

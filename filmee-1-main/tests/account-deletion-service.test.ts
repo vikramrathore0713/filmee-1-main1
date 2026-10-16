@@ -2,15 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     account: { uid: 'owner', email: 'owner@example.com', emailVerified: false, getIdToken: vi.fn() },
     auth: { currentUser: null as any }, credential: vi.fn(), reauthenticate: vi.fn(), cleanup: vi.fn(), remove: vi.fn(),
-    readCapability: vi.fn(),
+    readCapability: vi.fn(), predictions: vi.fn(),
 }));
 vi.mock('../src/firebase', () => ({ auth: mocks.auth, db: {} }));
 vi.mock('firebase/auth', () => ({ EmailAuthProvider: { credential: mocks.credential }, reauthenticateWithCredential: mocks.reauthenticate, deleteUser: mocks.remove }));
 vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, ...path: string[]) => path.join('/'), getDocFromServer: mocks.readCapability }));
+vi.mock('../services/predictService', () => ({ deletePredictAccountData: mocks.predictions }));
 vi.mock('../services/sparkAccountDeletion', () => ({ cleanupOwnedAccount: mocks.cleanup }));
 import { deleteOwnAccount } from '../services/accountDeletionService';
 beforeEach(() => {
-    vi.clearAllMocks(); mocks.auth.currentUser = mocks.account; mocks.credential.mockReturnValue('credential');
+    vi.clearAllMocks(); mocks.predictions.mockReset().mockResolvedValue({deleted:true}); mocks.auth.currentUser = mocks.account; mocks.credential.mockReturnValue('credential');
     mocks.reauthenticate.mockResolvedValue(undefined); mocks.account.getIdToken.mockResolvedValue('token');
     mocks.cleanup.mockReset().mockResolvedValue(undefined); mocks.remove.mockReset().mockResolvedValue(undefined);
     mocks.readCapability.mockReset().mockResolvedValue({ exists: () => false });
@@ -36,8 +37,13 @@ describe('account deletion authorization', () => {
         });
         await deleteOwnAccount('password', progress);
         expect(progress.mock.calls.map(call => call[0])).toEqual([
-            'Confirming your password…', 'Removing your lists and connections…', 'Finishing account deletion…',
+            'Confirming your password…', 'Removing your lists and connections…', 'Removing your box-office predictions…', 'Finishing account deletion…',
         ]);
+    });
+    it('retains Auth when private prediction cleanup fails, so account deletion can be retried', async () => {
+        mocks.predictions.mockRejectedValueOnce(new Error('retry prediction cleanup'));
+        await expect(deleteOwnAccount('password')).rejects.toThrow('retry prediction cleanup');
+        expect(mocks.remove).not.toHaveBeenCalled();
     });
     it('does not start cleanup with a wrong password or missing session', async () => {
         mocks.reauthenticate.mockRejectedValueOnce(new Error('wrong password'));
