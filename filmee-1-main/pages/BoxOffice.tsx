@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ChevronRight, DollarSign, Film, RefreshCw, Search } from 'lucide-react';
-import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_LANGUAGES, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
+import { advanceBookingSummary, boxOfficeTitle, BOX_OFFICE_FILTERS, type BoxOfficeMovie, crore, isUpcomingBoxOfficeMovie, newerAdvanceHeadline, showsAdvanceSummary, total } from '../services/boxOfficeService';
 import { boxOfficePath, boxOfficeSourceId } from '../utils/boxOfficeIds.js';
 import { navigateBackOrHome } from '../utils/navigation';
 import {useBoxOfficeArtwork} from '../hooks/useBoxOfficeArtwork';
@@ -29,7 +29,7 @@ function Poster({ movie, language }: { movie: BoxOfficeMovie; language:string })
 
 function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: string }) {
     const advance = showsAdvanceSummary(movie);
-    const booking = advance ? advanceBookingSummary(movie, language) : null;
+    const booking = advance ? advanceBookingSummary(movie, language.toLowerCase()) : null;
     const observed=boxOfficeTimestamp(advance ? newerAdvanceHeadline(movie)?.dataAsOf || movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || movie.source.sourceUpdatedAt : collectionFetchedAt(movie));
     const release = movie.source.releaseDate
         ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -41,7 +41,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
                 <div className="bo-catalog-card-heading"><h2>{boxOfficeTitle(movie)}</h2><ChevronRight size={18} aria-hidden="true"/></div>
                 <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>
                 <div className="bo-catalog-figures">
-                    <p className="bo-catalog-metric">{advance ? `Advance booking · ${language}` : 'Worldwide gross'}</p>
+                    <p className="bo-catalog-metric">{advance ? `Advance booking · ${language==='All'?'All languages':language}` : 'Worldwide gross'}</p>
                     <p className="bo-catalog-gross">{advance ? advanceGross(booking?.amount) : crore(total(movie, 'worldwide_gross'))}</p>
                     {!advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}
                 </div>
@@ -55,7 +55,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
 function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;language?:string }) {
     const advance = showsAdvanceSummary(movie);
     const booking = advanceBookingSummary(movie,language);
-    const scope=language==='all' ? 'All languages' : language;
+    const scope=language.toLowerCase()==='all' ? 'All languages' : language;
     return <BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
         status={advance ? 'Advance booking' : 'Box office collections'}
         label={advance ? 'Total advance gross' : 'Worldwide gross'}
@@ -183,7 +183,7 @@ function BoxOfficeLoading({ detail }: { detail: boolean }) {
 }
 
 export default function BoxOffice() {
-    const location = useLocation(); const sourceId = location.pathname.startsWith('/box-office/') ? boxOfficeSourceId(decodeURIComponent(location.pathname.split('/')[2])) : undefined; const navigate = useNavigate(); const params = new URLSearchParams(location.search); const requested = params.get('language') || 'Hindi'; const language = BOX_OFFICE_LANGUAGES.includes(requested as typeof BOX_OFFICE_LANGUAGES[number]) ? requested : 'Hindi';
+    const location = useLocation(); const sourceId = location.pathname.startsWith('/box-office/') ? boxOfficeSourceId(decodeURIComponent(location.pathname.split('/')[2])) : undefined; const navigate = useNavigate(); const params = new URLSearchParams(location.search); const requested = params.get('language') || 'All'; const language = BOX_OFFICE_FILTERS.includes(requested as typeof BOX_OFFICE_FILTERS[number]) ? requested : 'All';
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
     const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId);
     useEffect(() => { setLimit(30); }, [language, sourceId]);
@@ -193,7 +193,7 @@ export default function BoxOffice() {
             <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><span className="bo-catalog-year">2026</span></header>
             <section className="bo-catalog-controls" aria-label="Find box office films">
                 <label className="bo-catalog-search"><span className="sr-only">Search 2026 films</span><Search aria-hidden="true"/><input type="search" placeholder="Search films" value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }}/></label>
-                <label className="bo-catalog-language" style={{ '--bo-language-length': language.length } as React.CSSProperties}><span className="sr-only">Box Office language</span><select value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }}>{BOX_OFFICE_LANGUAGES.map(item => <option key={item} value={item}>{item}</option>)}</select><ChevronDown aria-hidden="true"/></label>
+                <label className="bo-catalog-language" style={{ '--bo-language-length': (language==='All'?'All releases':language).length } as React.CSSProperties}><span className="sr-only">Box Office language</span><select value={language} onChange={event => { setSearch(''); navigate(`/box-office?language=${encodeURIComponent(event.target.value)}`, { replace: true }); }}>{BOX_OFFICE_FILTERS.map(item => <option key={item} value={item}>{item==='All'?'All releases':item}</option>)}</select><ChevronDown aria-hidden="true"/></label>
             </section>
         </>}
         {!movies && !error && <BoxOfficeLoading detail={Boolean(sourceId)} />}

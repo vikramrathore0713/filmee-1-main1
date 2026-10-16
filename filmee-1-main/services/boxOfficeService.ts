@@ -23,7 +23,8 @@ export interface BoxOfficeMovie {
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
 }
 export const BOX_OFFICE_LANGUAGES=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'] as const;
-export async function fetchBoxOffice(signal?:AbortSignal,language='Hindi',movie?:string):Promise<BoxOfficeMovie[]> {
+export const BOX_OFFICE_FILTERS=['All',...BOX_OFFICE_LANGUAGES] as const;
+export async function fetchBoxOffice(signal?:AbortSignal,language='All',movie?:string):Promise<BoxOfficeMovie[]> {
  const res=await fetch(`/api/box-office?language=${encodeURIComponent(language)}${movie ? '&movie='+encodeURIComponent(movie) : ''}`,{signal});if(!res.ok) throw new Error('Box office unavailable');
  return sortBoxOfficeMovies((await res.json()).movies);
 }

@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../utils/boxOfficeRelease.js';
-import {mergeCatalog,readCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {mergeCatalog,readCatalog,readMovie,readAllReleases} from '../server/box-office/catalog-store.js';
 import {combineTrackedCatalog,withUpcomingSeed,fetchUpcomingMovies} from '../server/box-office/upcoming-source.js';
 import {showsAdvanceSummary,sortBoxOfficeMovies,total} from '../services/boxOfficeService';
 const at='2026-10-16T12:00:00Z';
@@ -70,5 +70,26 @@ describe('released-film advance lifecycle',()=>{
   const {db}=store([['box_office_catalog/hindi-2026',{movies:[legacy()]}],['box_office_catalog/tamil-2026',{movies:[collection()]}],['box_office_catalog/telugu-2026',{movies:[legacy()]}]]);
   const movie=await readMovie(db,legacy().source.id,'Hindi',{readOnly:true});expect(movie.source.id).toBe('sacnilk-9463');expect(total(movie,'worldwide_gross')).toBe(127.25);
   expect(movie.source.aliasIds).toContain(legacy().source.id);expect(db.runTransaction).not.toHaveBeenCalled();
+ });
+});
+
+
+describe('All releases prepared catalogue',()=>{
+ it('mixes languages once per film and preserves published all-language totals instead of summing versions',async()=>{
+  const first=collection(),second=collection();
+  first.records.push(record('india_net',43.35,{id:'tamil-day',scope:'daily',language:'tamil',collectionDate:'2026-10-15'}));
+  second.records.push(record('india_net',12.5,{id:'telugu-day',scope:'daily',language:'telugu',collectionDate:'2026-10-15'}));
+  const regional=collection();regional.source={...regional.source,id:'sacnilk-77777',sourceMovieId:'77777',verifiedTitle:'Unique Telugu release',canonicalUrl:'https://www.sacnilk.com/movie/Unique_Telugu_2026',availableLanguages:['Telugu']};
+  const {db}=store([['box_office_catalog/hindi-2026',{movies:[first]}],['box_office_catalog/tamil-2026',{movies:[second,legacy()]}],['box_office_catalog/telugu-2026',{movies:[regional]}]]);
+  const data=await readAllReleases(db);const movies=data.movies.filter((m:any)=>m.source.id==='sacnilk-9463');expect(movies).toHaveLength(1);
+  expect(total(movies[0],'worldwide_gross')).toBe(127.25);expect(total(movies[0],'india_net')).toBe(59.7);
+  expect(movies[0].records.filter((r:any)=>r.metric==='india_net'&&r.scope==='daily')).toHaveLength(2);
+  expect(data.movies.some((m:any)=>m.source.id==='sacnilk-77777')).toBe(true);expect(db.runTransaction).not.toHaveBeenCalled();
+ });
+ it('opens the canonical daily details through an old advance link in All releases',async()=>{
+  const detail=collection();detail.records.push(record('india_net',43.35,{id:'tamil-day',scope:'daily',language:'tamil',collectionDate:'2026-10-15'}));
+  const {db}=store([['box_office_catalog/hindi-2026',{movies:[legacy()]}],['box_office_catalog/tamil-2026',{movies:[collection()]}],['box_office_movies/sacnilk-9463',detail]]);
+  const movie=await readAllReleases(db,{movie:legacy().source.id});expect(movie.source.id).toBe('sacnilk-9463');expect(movie.source.aliasIds).toContain(legacy().source.id);
+  expect(total(movie,'worldwide_gross')).toBe(127.25);expect(movie.records.some((r:any)=>r.id==='tamil-day')).toBe(true);expect(db.runTransaction).not.toHaveBeenCalled();
  });
 });

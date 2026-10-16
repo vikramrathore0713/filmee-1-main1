@@ -1,9 +1,9 @@
 import type {Page} from '@playwright/test';
-import {readCatalog,readMovie} from '../../../server/box-office/catalog-store.js';
+import {readCatalog,readMovie,readAllReleases} from '../../../server/box-office/catalog-store.js';
 import {compactReport} from '../../../server/box-office/advance-report.js';
 
 export async function boxOfficeFixture(language='Tamil',movie?:string){
- const data=movie ? await readMovie(null,movie,language) : await readCatalog(null,language);
+ const data=language==='All' ? await readAllReleases(null,{movie}) : movie ? await readMovie(null,movie,language) : await readCatalog(null,language);
  const movies=movie ? data ? [data] : [] : data.movies;
  return structuredClone({language,movies:movies.map(item=>({...item,...(!movie && item.advanceReport ? {advanceReport:compactReport(item.advanceReport)} : {})}))});
 }

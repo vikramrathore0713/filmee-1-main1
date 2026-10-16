@@ -1,4 +1,4 @@
-import { BOX_OFFICE_LANGUAGES, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
+import { BOX_OFFICE_FILTERS, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './browserStorage';
 import { keepNewerBoxOfficeFigures } from './advanceReportFreshness';
 
@@ -58,7 +58,7 @@ function summaryOf(movie:BoxOfficeMovie):BoxOfficeMovie {
 
 /** Public API figures only. Browser receipt time never replaces source timestamps. */
 export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie?: string) {
-    if (!validMovies(movies) || !BOX_OFFICE_LANGUAGES.includes(language as typeof BOX_OFFICE_LANGUAGES[number])) return;
+    if (!validMovies(movies) || !BOX_OFFICE_FILTERS.includes(language as typeof BOX_OFFICE_FILTERS[number])) return;
     const key = keyFor(language, movie);
     if (!movies.length) {
         // An authoritative empty result invalidates old figures; a failed read does not.
@@ -70,7 +70,7 @@ export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie
     }
     missingDetails.delete(key);
     let verified=keepNewerBoxOfficeFigures(getCachedBoxOffice(language,movie),movies);
-    for(const other of BOX_OFFICE_LANGUAGES)if(other!==language)
+    for(const other of BOX_OFFICE_FILTERS)if(other!==language)
         verified=keepNewerBoxOfficeFigures(getCachedBoxOffice(other),verified);
     const entry = { savedAt: Date.now(), movies:verified };
     remember(key, entry);
@@ -82,7 +82,7 @@ export function cacheBoxOffice(movies: BoxOfficeMovie[], language: string, movie
     // Membership/filter choices stay separate. Observations for the same source
     // identity are shared, including its all-language advance report figures.
     const updates=new Map(entry.movies.map(item=>[item.source.id,summaryOf(item)]));
-    for(const target of BOX_OFFICE_LANGUAGES) {
+    for(const target of BOX_OFFICE_FILTERS) {
         const catalogKey=keyFor(target);
         if(!movie && target===language)continue;
         const catalog=getCachedBoxOffice(target);
@@ -143,7 +143,7 @@ function readSavedDetails():SavedDetail[] {
  try {
   const raw=readLocalStorage(DETAILS_KEY);if(!raw || raw.length>MAX_SIZE)return [];
   const items=JSON.parse(raw);if(!Array.isArray(items) || items.length>2)return [];
-  return items.filter(item=>typeof item.movie==='string' && BOX_OFFICE_LANGUAGES.includes(item.language) && Number.isFinite(item.entry?.savedAt)
+  return items.filter(item=>typeof item.movie==='string' && BOX_OFFICE_FILTERS.includes(item.language) && Number.isFinite(item.entry?.savedAt)
    && Date.now()>=item.entry.savedAt && Date.now()-item.entry.savedAt<=MAX_AGE_MS && validMovies(item.entry.movies) && item.entry.movies.length===1);
  }catch{return [];}
 }

@@ -35,3 +35,17 @@ Regression coverage includes stale advance flags, old year slugs, source identit
 conflicts, release-day India midnight, downward corrections, later imports,
 cross-language reads, old public links, persisted browser caches, delayed daily
 tables, booking freshness and mobile layouts.
+
+## All releases
+
+The default filter is All releases, followed by the six existing language filters.
+The same public endpoint accepts `language=All` for prepared GET reads. It combines
+all language catalogues under the existing 60-second cache, shares document reads
+within the request, and emits each source identity once. Movie details and old
+aliases retain this selection. Aggregate reads do not start scraping or ingestion;
+private scheduled POSTs still require an individual supported language.
+
+Amounts remain published observations: one all-language cumulative total is not
+added to its language versions or repeated catalogue observations. Per-language
+daily rows remain available in details. Newer corrections are accepted even when
+lower, and available movies survive a partially unavailable language catalogue.
