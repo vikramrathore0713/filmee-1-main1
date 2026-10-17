@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   Pencil,
   SlidersHorizontal,
+  UsersRound,
 } from "lucide-react";
 import { PredictionCommunity } from "./PredictionCommunity";
 import { FilmPoster } from "../FilmPoster";
@@ -150,6 +151,7 @@ export const PredictionCard = memo(function PredictionCard({
           aria-controls={`predict-body-${instance}`}
           onClick={() => {
             haptic("selection");
+            setCommunityOpen(false);
             setExpanded((value) => !value);
           }}
         >
@@ -213,10 +215,43 @@ export const PredictionCard = memo(function PredictionCard({
           />
         </button>
       </header>
+      {saved && (
+        <button
+          type="button"
+          className="predict-community-trigger"
+          aria-expanded={expanded && communityOpen}
+          aria-controls={`predict-community-${instance}`}
+          onClick={() => {
+            haptic("selection");
+            const show = !expanded || !communityOpen;
+            setCommunityOpen(show);
+            setExpanded(show);
+          }}
+        >
+          <span>
+            <UsersRound size={15} aria-hidden="true" />
+            {expanded && communityOpen
+              ? "Hide predictions"
+              : "View others’ predictions"}
+          </span>
+          <ChevronDown
+            size={15}
+            className={expanded && communityOpen ? "is-expanded" : ""}
+            aria-hidden="true"
+          />
+        </button>
+      )}
       <AnimatePresence initial={false}>
         {expanded && (
           <Expansion key="prediction-controls" id={`predict-body-${instance}`}>
-            {saved && !editing ? (
+            {saved && communityOpen ? (
+              <div
+                className="predict-community-panel"
+                id={`predict-community-${instance}`}
+              >
+                <PredictionCommunity movieId={id} title={movie.title} />
+              </div>
+            ) : saved && !editing ? (
               <div className="predict-saved">
                 <span className="predict-eyebrow">
                   <Check size={14} aria-hidden="true" />
@@ -247,15 +282,6 @@ export const PredictionCard = memo(function PredictionCard({
                       Edit prediction
                     </button>
                   )}
-                  <button
-                    type="button"
-                    aria-expanded={communityOpen}
-                    aria-controls={`predict-community-${instance}`}
-                    onClick={() => setCommunityOpen((value) => !value)}
-                  >
-                    {communityOpen ? "Hide Predictions" : "View Predictions"}
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </button>
                 </div>
               </div>
             ) : (
@@ -531,11 +557,6 @@ export const PredictionCard = memo(function PredictionCard({
                   forecast.
                 </span>
               </p>
-            )}
-            {saved && communityOpen && (
-              <div id={`predict-community-${instance}`}>
-                <PredictionCommunity movieId={id} title={movie.title} />
-              </div>
             )}
           </Expansion>
         )}

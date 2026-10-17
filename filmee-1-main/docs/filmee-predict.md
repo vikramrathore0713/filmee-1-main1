@@ -9,7 +9,7 @@ The canonical source is `server/bookmyshow/tracker.js:readTracker`: it reconcile
 ## Interface and routes
 
 - `/box-office` defaults to Collections. The query `?tab=predictions` opens Predict. Collections stays mounted after its first visit; tab changes use browser history and preserve filters/search/data. Direct Predict entry avoids an unnecessary collections fetch.
-- Discovery uses BMS-style compact poster rows. Each row expands inline into its slider, a three-column, two-row verdict grid and selection controls. Multiple movies can be selected independently. Community predictions also expand inside the submitted movie's row; no detail-page round trip is required.
+- Discovery uses BMS-style compact poster rows. Each row expands inline into its slider, a three-column, two-row verdict grid and selection controls. Multiple movies can be selected independently. Saved cards show a visible **View others’ predictions** action even when collapsed. It opens that movie’s community list directly in the card, with usernames, opening amounts and verdicts. Other films remain locked; no detail-page round trip is required.
 - `/box-office/predict/:movieId` is the stable movie URL, initially expanded. It survives discovery-rank changes.
 - `/box-office/predict/mine` paginates the signed-in member's saved films, including films no longer in the Top 5. The existing own-profile predictions area links here.
 - `/box-office/predict/manage` is the cutoff editor for existing Filmee administrators. It also accepts a canonical movie ID to revisit a saved challenge outside the Top 5.

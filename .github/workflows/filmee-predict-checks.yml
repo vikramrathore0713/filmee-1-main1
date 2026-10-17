@@ -59,7 +59,7 @@ jobs:
           retention-days: 7
 
   preview:
-    if: github.event_name == 'pull_request' && (github.head_ref == 'preview/filmee-predict' || github.head_ref == 'preview/filmee-predict-reference')
+    if: github.event_name == 'pull_request' && (github.head_ref == 'preview/filmee-predict' || github.head_ref == 'preview/filmee-predict-reference' || github.head_ref == 'preview/predict-community')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -88,5 +88,5 @@ jobs:
           exit 1
       - name: Check deployed discovery and unauthorized access
         env:
-          PREDICT_PREVIEW_URL: ${{ github.head_ref == 'preview/filmee-predict-reference' && 'https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app' }}
+          PREDICT_PREVIEW_URL: ${{ github.head_ref == 'preview/predict-community' && 'https://filmee-1-main1-git-preview-predict-community-harry-team3.vercel.app' || github.head_ref == 'preview/filmee-predict-reference' && 'https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app' }}
         run: node filmee-1-main/scripts/check-predict-preview.mjs
