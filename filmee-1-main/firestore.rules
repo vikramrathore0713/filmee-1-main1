@@ -442,6 +442,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // FILMEE PREDICT is accessible only through authenticated server endpoints.
+    // The legacy public Prediction Vault collection remains separate.
+    match /predict_challenges/{document=**} { allow read, write: if false; }
+    match /predict_members/{document=**} { allow read, write: if false; }
+    match /predict_communities/{document=**} { allow read, write: if false; }
+
     match /community_corrections/{correctionId} {
       allow read, write: if false;
     }

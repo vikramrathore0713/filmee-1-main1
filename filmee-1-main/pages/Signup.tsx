@@ -1,6 +1,7 @@
+import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useState, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Button, Input, Textarea } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { mockDb } from "../mockDb";
@@ -12,6 +13,8 @@ import { getUserFacingError } from "../utils/userFacingError";
 
 export default function Signup() {
     const navigate = useNavigate();
+    const location=useLocation();
+    const returnFromSignup=()=>{const target=predictAuthDestination();if(target){cancelPredictIntent();navigate(target,{replace:true});}else navigateBackOrHome(navigate,'/');};
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
         displayName: "",
@@ -208,6 +211,7 @@ export default function Signup() {
                 email: formData.email.trim().toLowerCase(),
                 username,
             });
+            confirmPredictAuthentication();
             navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
@@ -233,7 +237,7 @@ export default function Signup() {
     return (
         <AuthShell className="px-5 text-foreground sm:px-8">
             <div className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 sm:left-5 sm:top-[max(1.25rem,env(safe-area-inset-top))]">
-                <Button variant="ghost" onClick={() => step === 1 ? navigateBackOrHome(navigate, '/') : setStep(1)} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label={step === 1 ? "Back to landing page" : "Back to account details"}>
+                <Button variant="ghost" onClick={() => step === 1 ? returnFromSignup() : setStep(1)} className="h-11 gap-2 rounded-lg border border-slate-700 !bg-[#0d1628] px-3 text-xs text-slate-300 hover:!bg-[#13203a] hover:text-white" aria-label={step === 1 ? "Back to landing page" : "Back to account details"}>
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
                 </Button>
             </div>
@@ -323,7 +327,7 @@ export default function Signup() {
                         </Button>
                     </form>
 
-                    {step === 1 && <p className="mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/60 sm:text-sm">Already have an account? <Link to="/login" className="inline-flex min-h-10 items-center rounded-[10px] border border-white/15 bg-white/[0.04] px-3 font-bold text-white transition-colors hover:border-[#b8a4ff]/40 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8a4ff]/30">Sign in</Link></p>}
+                    {step === 1 && <p className="mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs text-white/60 sm:text-sm">Already have an account? <Link to="/login" state={location.state} className="inline-flex min-h-10 items-center rounded-[10px] border border-white/15 bg-white/[0.04] px-3 font-bold text-white transition-colors hover:border-[#b8a4ff]/40 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b8a4ff]/30">Sign in</Link></p>}
                 </div>
             </motion.main>
 

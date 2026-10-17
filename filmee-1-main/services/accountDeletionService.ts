@@ -1,6 +1,7 @@
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { auth, db } from '../src/firebase';
+import { deletePredictAccountData } from './predictService';
 import { cleanupOwnedAccount } from './sparkAccountDeletion';
 
 export async function deleteOwnAccount(password: string, onProgress: (message: string) => void = () => {}): Promise<void> {
@@ -28,6 +29,9 @@ export async function deleteOwnAccount(password: string, onProgress: (message: s
     }
     assertCurrent();
     await cleanupOwnedAccount(db, account.uid, assertCurrent, onProgress);
+    assertCurrent();
+    onProgress('Removing your box-office predictions…');
+    await deletePredictAccountData();
     assertCurrent();
     onProgress('Finishing account deletion…');
     await deleteUser(account);

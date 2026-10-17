@@ -32,6 +32,7 @@ const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Welcome = lazy(() => import('./pages/Welcome'));
+const Predict = lazy(() => import('./pages/Predict'));
 const BoxOffice = lazy(() => import('./pages/BoxOffice'));
 const BmsTracker = lazy(() => import('./pages/BmsTracker'));
 const MovieDetails = lazy(() => import('./pages/MovieDetails'));
@@ -149,6 +150,9 @@ function AppRoutes() {
         <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
         <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
         <Route path="/bms-tracker" element={lazyPage('bms-tracker', <BmsTracker />, true)} />
+        <Route path="/box-office/predict/mine" element={lazyPage('predict-mine', <Predict />, true)} />
+        <Route path="/box-office/predict/manage" element={lazyPage('predict-manage', <Predict />, true)} />
+        <Route path="/box-office/predict/:movieId" element={lazyPage('predict-film', <Predict />, true)} />
         <Route path="/box-office/:sourceId" element={lazyPage('box-office-detail', <BoxOffice />, true)} />
         <Route path="/movie/:id" element={lazyPage('movie', <MovieDetails />, true)} />
         <Route path="/movie/:id/experience" element={lazyPage('movie-experience', <MovieExperience />, true)} />

@@ -1,3 +1,4 @@
+import {MoviePredictEntry} from '../components/predict/MoviePredictEntry';
 import {boxOfficePath} from '../utils/boxOfficeIds.js';
 import { useOpenReview } from '../components/ReviewNavigation';
 import { useRouteVisible, useRouteVisibleRef } from '../components/RouteVisibility';
@@ -676,7 +677,7 @@ export default function MovieDetails() {
                                 Lock prediction
                             </button>
                         </div>
-                        {!isTv ? <BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /> : null}
+                        {!isTv ? <><BookMyShowInterests movieId={String(details.id)} releaseDate={details.release_date} /><MoviePredictEntry movieId={String(details.id)}/></> : null}
                     </div>
                 ) : null}
             </section>

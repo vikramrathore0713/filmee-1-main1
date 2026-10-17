@@ -10,7 +10,7 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useRe
 import { ProfileShareSheet } from '../components/ProfileShareSheet';
 import type { ProfileCardData } from '../shared/profileShareCard';
 import { ConfirmationModal } from "../components/ConfirmationModal";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Check, CircleCheckBig, Bookmark, LogOut, Camera, Users, RefreshCw, Lock, Instagram, Rows3, Film, Pencil, Link2, ChevronDown, ShieldCheck, Ban } from "lucide-react";
 import { LEADERBOARD_APPROVER_ID } from '../utils/leaderboardContest';
 import { Button, Modal, ModalContent } from "../components/ui";
@@ -1285,6 +1285,7 @@ export default function ProfilePage() {
 
                     {activeTab === 'predictions' && (
                         <div className="space-y-4">
+                            {isOwnProfile && !isGuest && <Link to="/box-office/predict/mine" className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-card p-4 text-sm font-semibold text-primary">My box-office predictions <span aria-hidden="true">→</span></Link>}
                             {isGuest ? (
                                 <div className="rounded-xl border border-border bg-card">
                                     <SignupCTA variant="locked" message="Sign up to see predictions" />

@@ -6,7 +6,7 @@ export function database() {
   if(!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not configured');
   const account=JSON.parse(raw);
   if(account.project_id!=='filmee-1-61498837-5c8e4') throw new Error('Firebase credential project does not match FILMEE');
-  if(!getApps().length) initializeApp({credential:cert(account)});
+  if(!getApps().length) initializeApp({projectId:account.project_id,credential:cert(account)});
   return getFirestore();
 }
 export function applyImport(previous, incoming, now) {
