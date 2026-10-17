@@ -206,6 +206,12 @@ test("Collections tabs preserve search, selection, draft values, browser history
     card(page, 0).getByRole("radio", { name: "HIT", exact: true }),
   ).toBeChecked();
   expect(state.collectionReads.length).toBe(count);
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByLabel("Email or username").fill("member");
+  await page.getByLabel("Password", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(1);
 });
 for (const width of [320, 360, 375, 390, 430, 1024])
   test(`premium cards and submit action fit at ${width}px`, async ({

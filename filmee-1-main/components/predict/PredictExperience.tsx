@@ -124,13 +124,10 @@ export default function PredictExperience({
       leftForAuth.current = true;
       return;
     }
-    if (
-      authLoading ||
-      draft.intent?.state !== "pending"
-    )
-      return;
+    if (authLoading) return;
     const returnedFromAuth = leftForAuth.current;
     leftForAuth.current = false;
+    if (draft.intent?.state !== "pending") return;
     if (!draft.intent.awaitingAuth && (user || draft.intent.owner !== null)) return;
     // Browser Back is also auth cancellation. A newly created Submit intent
     // on this mounted page stays armed; returning as a guest disarms it.
