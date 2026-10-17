@@ -98,7 +98,9 @@ export function createPredictService({
       // SDK startup, permissions and provider outages are server failures, not
       // proof that a member's valid session expired. Never log tokens/messages.
       console.error("predict_identity_unavailable", { code: typeof error?.code === "string" ? error.code : "auth/provider-unavailable" });
-      throw fail(503, "We couldn’t check your session. Please try again; your draft is preserved.");
+      const code = /^(?:(?:auth|app)\/[a-z-]+|ERR_[A-Z_]+|MODULE_NOT_FOUND)$/.test(error?.code || "")
+        ? error.code : error instanceof TypeError ? "AUTH_SDK_TYPE_ERROR" : "AUTH_PROVIDER_UNAVAILABLE";
+      throw Object.assign(fail(503, "We couldn’t check your session. Please try again; your draft is preserved."), { diagnostic: code });
     }
     if (typeof account.uid !== "string" || !/^[^/]{1,128}$/.test(account.uid))
       throw fail(401, "Invalid session.");

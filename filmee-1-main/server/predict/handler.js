@@ -86,6 +86,7 @@ export function createPredictHandler(
       const status = Number.isInteger(error.status) ? error.status : 503;
       if (status === 429) res.setHeader("Retry-After", "60");
       return res.status(status).json({
+        ...(error.diagnostic ? { code: error.diagnostic } : {}),
         error:
           status === 503
             ? "Predictions are temporarily unavailable. Your draft is preserved."

@@ -85,7 +85,7 @@ for (const [path, options] of [
   assert.equal(
     result.response.status,
     401,
-    "Anonymous and forged-token requests must be rejected.",
+    `Anonymous and forged-token requests must be rejected: ${path} returned ${result.response.status} ${JSON.stringify(result.data)}`,
   );
   assert.match(result.response.headers.get("cache-control"), /no-store/);
 }
