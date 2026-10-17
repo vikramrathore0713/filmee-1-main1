@@ -12,7 +12,6 @@ import {
   LockKeyhole,
   Pencil,
   SlidersHorizontal,
-  Sparkles,
 } from "lucide-react";
 import { PredictionCommunity } from "./PredictionCommunity";
 import { FilmPoster } from "../FilmPoster";
@@ -295,10 +294,7 @@ export const PredictionCard = memo(function PredictionCard({
                     </span>
                   </output>
                   <p>Your opening-day estimate</p>
-                  <span className="predict-panel-brand">
-                    <Sparkles size={12} aria-hidden="true" />
-                    FILMEE PREDICT
-                  </span>
+                  <span className="predict-panel-brand">FILMEE PREDICT</span>
                 </button>
                 <div
                   className="predict-slider"
