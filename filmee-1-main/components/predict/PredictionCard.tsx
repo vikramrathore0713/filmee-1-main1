@@ -1,10 +1,24 @@
 import React, { memo, useId, useRef, useState } from "react";
-import { Check, ChevronDown, LockKeyhole, Pencil } from "lucide-react";
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "framer-motion";
+import {
+  Check,
+  CircleCheck,
+  ChevronDown,
+  LockKeyhole,
+  Pencil,
+  SlidersHorizontal,
+} from "lucide-react";
 import { PredictionCommunity } from "./PredictionCommunity";
 import { FilmPoster } from "../FilmPoster";
 import {
   PREDICT_CONFIG,
   PREDICT_VERDICTS,
+  boundedPrediction,
   formatPrediction,
   indiaPredictionTime,
 } from "../../utils/predict.js";
@@ -16,38 +30,72 @@ import type {
   SavedPrediction,
   PredictVerdict,
 } from "../../types/predict";
+
 interface Props {
   row: PredictRow;
   draft: MovieDraft;
   saved?: SavedPrediction;
   onChange: (id: string, patch: Partial<MovieDraft>) => void;
   onEdit: (prediction: SavedPrediction) => void;
+  onSave: (id: string) => void;
+  saving: boolean;
   now: number;
   initiallyExpanded?: boolean;
 }
+function Expansion({
+  id,
+  children,
+}: {
+  id: string;
+  children: React.ReactNode;
+}) {
+  const present = useIsPresent(),
+    reduced = useReducedMotion();
+  return (
+    <motion.div
+      id={id}
+      className="predict-expansion"
+      inert={!present}
+      initial={reduced ? false : { height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: reduced ? 0 : 0.24, ease: [0.25, 0.1, 0.25, 1] }}
+    >
+      <div className="predict-card-body">{children}</div>
+    </motion.div>
+  );
+}
+const ADJUSTMENTS = [-10, -1, 1, 10];
+const PRESETS = [25, 50, 100, 150];
 export const PredictionCard = memo(function PredictionCard({
   row,
   draft,
   saved,
   onChange,
   onEdit,
+  onSave,
+  saving,
   now,
   initiallyExpanded = false,
 }: Props) {
   const instance = useId(),
     { movie, challenge } = row,
-    id = movie.movieId,
-    sliderId = `predict-opening-${instance}`;
+    id = movie.movieId;
+  const sliderId = `predict-opening-${instance}`,
+    reduced = useReducedMotion();
   const [expanded, setExpanded] = useState(initiallyExpanded),
     [communityOpen, setCommunityOpen] = useState(false),
-    [active, setActive] = useState(false);
+    [active, setActive] = useState(false),
+    [adjustment, setAdjustment] = useState<number | null>(null);
   const milestone = useRef(Math.floor(draft.openingLakh / 5000));
+  const latestAmount = useRef(draft.openingLakh);
+  latestAmount.current = draft.openingLakh;
   const open =
       challenge.accepting &&
       (!challenge.deadlineAt || Date.parse(challenge.deadlineAt) > now),
     editing = draft.editing && !!saved,
     ready = completePrediction(draft);
-  const preview = saved && !editing ? saved : ready ? draft : null;
+  const preview = saved && !editing ? saved : draft.confirmed ? draft : null;
   const release = movie.releaseDate
     ? new Date(movie.releaseDate + "T12:00:00+05:30").toLocaleDateString(
         "en-IN",
@@ -65,20 +113,33 @@ export const PredictionCard = memo(function PredictionCard({
     if (!ready && completePrediction(next))
       predictEvent("prediction_movie_completed", { movie_id: id }, id);
   };
-  const amount = (value: number) => {
+  const amount = (value: number, control: number | null = null) => {
+    const nextValue = boundedPrediction(value);
+    latestAmount.current = nextValue;
+    setAdjustment(control);
     predictEvent("prediction_slider_interacted", { movie_id: id }, id);
-    const next = Math.floor(value / 5000);
+    const next = Math.floor(nextValue / 5000);
     if (next !== milestone.current) {
       milestone.current = next;
       haptic("selection");
     }
-    update({ openingLakh: value, confirmed: true });
+    update({ openingLakh: nextValue, confirmed: true });
   };
+  const selectVerdict = (verdict: PredictVerdict) => {
+    if (draft.verdict === verdict) return;
+    haptic("selection");
+    predictEvent("prediction_verdict_selected", { movie_id: id, verdict });
+    update({ verdict });
+  };
+  const number = formatPrediction(draft.openingLakh)
+    .replace("₹", "")
+    .replace(" Cr", "");
   return (
     <article
-      className={`predict-card${(ready && !draft.excluded) || saved ? " is-ready" : ""}`}
+      className={`predict-card${saved ? " is-saved" : ""}`}
       aria-labelledby={`predict-title-${instance}`}
       data-predict-movie={id}
+      data-expanded={expanded}
     >
       <header className="predict-card-header">
         <button
@@ -100,12 +161,15 @@ export const PredictionCard = memo(function PredictionCard({
             }
             title={movie.title}
             className="predict-poster"
-            sizes="56px"
+            sizes="64px"
             decorative
           />
           <span className="predict-movie-copy">
             <span className="predict-rank">
-              {row.rank ? `#${row.rank} · PREDICTION` : "FILMEE PREDICT"}
+              {row.rank
+                ? `#${String(row.rank).padStart(2, "0")} · ${expanded ? "FILMEE PREDICT" : "PREDICTION"}`
+                : "FILMEE PREDICT"}
+              {saved && <CircleCheck size={11} aria-label="Saved" />}
             </span>
             <span
               className="predict-movie-title"
@@ -115,18 +179,27 @@ export const PredictionCard = memo(function PredictionCard({
             >
               {movie.title}
             </span>
-            <span className="predict-row-summary">
-              {preview
-                ? `${formatPrediction(preview.openingLakh)} opening`
-                : "Opening day · India net"}
-            </span>
-            {preview?.verdict && (
+            {preview && (!expanded || (saved && !editing)) ? (
+              <span
+                className="predict-row-price"
+                aria-label={`${formatPrediction(preview.openingLakh)} opening`}
+              >
+                <strong>{formatPrediction(preview.openingLakh)}</strong>
+                <small>Opening</small>
+              </span>
+            ) : (
+              <span className="predict-row-summary">
+                {expanded
+                  ? "Opening day · India net"
+                  : "Set your opening prediction"}
+              </span>
+            )}
+            {preview?.verdict && (!expanded || (saved && !editing)) && (
               <span
                 className="predict-row-verdict"
-                data-verdict={preview.verdict}
+                data-saved={!!saved && !editing}
               >
-                {preview.verdict}
-                {saved && !editing ? " · Saved" : ""}
+                {preview.verdict} · {saved && !editing ? "Saved" : "Unsaved"}
               </span>
             )}
             {!open && !saved && (
@@ -140,217 +213,333 @@ export const PredictionCard = memo(function PredictionCard({
           />
         </button>
       </header>
-      <div
-        className="predict-card-body"
-        id={`predict-body-${instance}`}
-        hidden={!expanded}
-      >
-        {saved && !editing ? (
-          <div className="predict-saved">
-            <span className="predict-eyebrow">
-              <Check size={14} aria-hidden="true" />
-              YOUR PREDICTION
-            </span>
-            <strong>{formatPrediction(saved.openingLakh)}</strong>
-            <p>Opening day · India net</p>
-            <span className="predict-verdict-chip" data-verdict={saved.verdict}>
-              {saved.verdict}
-            </span>
-            <p>
-              {open ? "Submitted successfully." : "Prediction locked"}
-              {saved.editCount > 0 ? " · Edited" : ""}
-            </p>
-            <div className="predict-saved-actions">
-              {open && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic("selection");
-                    onEdit(saved);
-                  }}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <Expansion key="prediction-controls" id={`predict-body-${instance}`}>
+            {saved && !editing ? (
+              <div className="predict-saved">
+                <span className="predict-eyebrow">
+                  <Check size={14} aria-hidden="true" />
+                  YOUR PREDICTION
+                </span>
+                <strong>{formatPrediction(saved.openingLakh)}</strong>
+                <p>Opening day · India net</p>
+                <span
+                  className="predict-verdict-chip"
+                  data-verdict={saved.verdict}
                 >
-                  <Pencil size={14} aria-hidden="true" />
-                  Edit prediction
-                </button>
-              )}
-              <button
-                type="button"
-                aria-expanded={communityOpen}
-                aria-controls={`predict-community-${instance}`}
-                onClick={() => setCommunityOpen((value) => !value)}
-              >
-                {communityOpen ? "Hide Predictions" : "View Predictions"}
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="predict-amount-heading">
-              <label htmlFor={sliderId}>Opening-day prediction</label>
-              <p>
-                India net collection ·{" "}
-                {formatPrediction(PREDICT_CONFIG.minLakh).replace(" Cr", "")}–
-                {formatPrediction(PREDICT_CONFIG.maxLakh).replace("₹", "")}
-              </p>
-            </div>
-            <output
-              className="predict-amount"
-              htmlFor={sliderId}
-              data-active={active}
-            >
-              {formatPrediction(draft.openingLakh)}
-            </output>
-            <div className="predict-amount-caption">
-              {draft.confirmed ? (
-                <span>Your selected opening-day estimate</span>
-              ) : (
+                  {saved.verdict}
+                </span>
+                <p>
+                  {open ? "Submitted successfully." : "Prediction locked"}
+                  {saved.editCount > 0 ? " · Edited" : ""}
+                </p>
+                <div className="predict-saved-actions">
+                  {open && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic("selection");
+                        onEdit(saved);
+                      }}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                      Edit prediction
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={communityOpen}
+                    aria-controls={`predict-community-${instance}`}
+                    onClick={() => setCommunityOpen((value) => !value)}
+                  >
+                    {communityOpen ? "Hide Predictions" : "View Predictions"}
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="predict-amount-heading">
+                  <label htmlFor={sliderId}>Opening-day prediction</label>
+                  <SlidersHorizontal size={17} aria-hidden="true" />
+                  <p>Estimate the India net opening collection.</p>
+                </div>
                 <button
                   type="button"
+                  className="predict-amount-panel"
+                  aria-label={`Use ${formatPrediction(draft.openingLakh)} as my estimate`}
                   onClick={() => {
                     haptic("selection");
                     update({ confirmed: true });
                   }}
                 >
-                  Use {formatPrediction(draft.openingLakh)} as my estimate
-                </button>
-              )}
-            </div>
-            <div
-              className="predict-slider"
-              data-active={active}
-              style={
-                {
-                  "--predict-progress": `${((draft.openingLakh - PREDICT_CONFIG.minLakh) / (PREDICT_CONFIG.maxLakh - PREDICT_CONFIG.minLakh)) * 100}%`,
-                } as React.CSSProperties
-              }
-            >
-              <span className="predict-slider-track" aria-hidden="true" />
-              <input
-                id={sliderId}
-                type="range"
-                aria-label={`Opening day India net for ${movie.title}`}
-                aria-valuetext={formatPrediction(draft.openingLakh)}
-                min={PREDICT_CONFIG.minLakh}
-                max={PREDICT_CONFIG.maxLakh}
-                step={PREDICT_CONFIG.stepLakh}
-                value={draft.openingLakh}
-                onChange={(event) => amount(Number(event.target.value))}
-                onPointerDown={() => {
-                  setActive(true);
-                  haptic("lightImpact");
-                }}
-                onPointerUp={() => setActive(false)}
-                onPointerCancel={() => setActive(false)}
-                onBlur={() => setActive(false)}
-              />
-            </div>
-            <div className="predict-slider-labels" aria-hidden="true">
-              <span>{formatPrediction(PREDICT_CONFIG.minLakh)}</span>
-              <span>{formatPrediction(PREDICT_CONFIG.maxLakh)}</span>
-            </div>
-            <fieldset className="predict-verdicts">
-              <legend>Final box-office verdict</legend>
-              <p className="predict-verdict-help">
-                Predict the result after the full theatrical run.
-              </p>
-              <div className="predict-verdict-row">
-                {PREDICT_VERDICTS.map((verdict) => (
-                  <label
-                    key={verdict}
-                    data-verdict={verdict}
-                    data-selected={draft.verdict === verdict}
-                    title={
-                      verdict === "ATBB" ? "All-Time Blockbuster" : verdict
-                    }
+                  <output
+                    className="predict-amount"
+                    htmlFor={sliderId}
+                    data-active={active}
+                    aria-label={formatPrediction(draft.openingLakh)}
                   >
-                    <input
-                      type="radio"
-                      name={`verdict-${instance}`}
-                      value={verdict}
-                      checked={draft.verdict === verdict}
-                      aria-description={
-                        verdict === "ATBB" ? "All-Time Blockbuster" : undefined
-                      }
-                      onChange={() => {
-                        haptic("selection");
-                        predictEvent("prediction_verdict_selected", {
-                          movie_id: id,
-                          verdict,
-                        });
-                        update({ verdict: verdict as PredictVerdict });
-                      }}
-                    />
-                    <span>{verdict}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <div className="predict-card-completion">
-              {ready ? (
-                <label className="predict-selection">
+                    <span
+                      className="predict-amount-currency"
+                      aria-hidden="true"
+                    >
+                      ₹
+                    </span>
+                    <motion.span
+                      key={draft.openingLakh}
+                      className="predict-amount-number"
+                      initial={reduced ? false : { y: 2, opacity: 0.82 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      {number}
+                    </motion.span>
+                    <span className="predict-amount-unit" aria-hidden="true">
+                      Cr
+                    </span>
+                  </output>
+                  <p>Your opening-day estimate</p>
+                  <span className="predict-panel-brand">FILMEE PREDICT</span>
+                </button>
+                <div
+                  className="predict-slider"
+                  data-active={active}
+                  style={
+                    {
+                      "--predict-progress": `${((draft.openingLakh - PREDICT_CONFIG.minLakh) / (PREDICT_CONFIG.maxLakh - PREDICT_CONFIG.minLakh)) * 100}%`,
+                    } as React.CSSProperties
+                  }
+                >
+                  <span className="predict-slider-track" aria-hidden="true" />
                   <input
-                    type="checkbox"
-                    aria-label={
-                      draft.excluded ? "Keep as draft" : "Include in submission"
-                    }
-                    checked={!draft.excluded}
-                    onChange={(event) => {
-                      haptic("selection");
-                      update({ excluded: !event.target.checked });
+                    id={sliderId}
+                    type="range"
+                    aria-label={`Opening day India net for ${movie.title}`}
+                    aria-valuetext={formatPrediction(draft.openingLakh)}
+                    min={PREDICT_CONFIG.minLakh}
+                    max={PREDICT_CONFIG.maxLakh}
+                    step={PREDICT_CONFIG.stepLakh}
+                    value={draft.openingLakh}
+                    onChange={(event) => amount(Number(event.target.value))}
+                    onPointerDown={() => {
+                      setActive(true);
+                      haptic("lightImpact");
                     }}
+                    onPointerUp={() => setActive(false)}
+                    onPointerCancel={() => setActive(false)}
+                    onLostPointerCapture={() => setActive(false)}
+                    onBlur={() => setActive(false)}
                   />
-                  <span>
-                    {draft.excluded ? "Keep as draft" : "Ready to submit"}
-                  </span>
-                </label>
-              ) : (
-                <p className="predict-draft-help">
-                  {draft.confirmed
-                    ? "Choose a final verdict."
-                    : draft.verdict
-                      ? "Choose or confirm an amount."
-                      : "Choose an amount and verdict."}
-                </p>
-              )}
-              <button
-                className="predict-done"
-                type="button"
-                disabled={!ready}
-                aria-label={`Done with ${movie.title} prediction`}
-                onClick={() => {
-                  haptic("selection");
-                  setExpanded(false);
-                }}
-              >
-                Done <Check size={13} aria-hidden="true" />
-              </button>
+                </div>
+                <div className="predict-slider-labels" aria-hidden="true">
+                  <span>₹1 Cr</span>
+                  <span>Drag to predict</span>
+                  <span>₹300 Cr</span>
+                </div>
+                <div
+                  className="predict-fine-tune"
+                  role="group"
+                  aria-label="Fine tune opening prediction"
+                >
+                  {ADJUSTMENTS.map((delta, index) => (
+                    <React.Fragment key={delta}>
+                      {index === 2 && (
+                        <span className="predict-fine-label">
+                          Fine
+                          <br />
+                          tune
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`${delta < 0 ? "Decrease" : "Increase"} opening prediction by ${Math.abs(delta)} crore`}
+                        aria-pressed={adjustment === delta}
+                        disabled={
+                          delta < 0
+                            ? draft.openingLakh <= PREDICT_CONFIG.minLakh
+                            : draft.openingLakh >= PREDICT_CONFIG.maxLakh
+                        }
+                        onClick={() => {
+                          haptic("selection");
+                          amount(latestAmount.current + delta * 100, delta);
+                        }}
+                      >
+                        <span aria-hidden="true">{delta < 0 ? "−" : "+"}</span>
+                        {Math.abs(delta)}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+                <div className="predict-presets">
+                  <p>Quick estimates</p>
+                  <div role="group" aria-label="Quick opening estimates">
+                    {PRESETS.map((value) => (
+                      <button
+                        type="button"
+                        key={value}
+                        aria-label={`Set opening prediction to ${value} crore`}
+                        aria-pressed={
+                          draft.confirmed && draft.openingLakh === value * 100
+                        }
+                        onClick={() => {
+                          haptic("selection");
+                          amount(value * 100);
+                        }}
+                      >
+                        ₹{value} Cr
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <fieldset className="predict-verdicts">
+                  <legend id={`predict-verdict-label-${instance}`}>
+                    Final box-office verdict
+                  </legend>
+                  <p className="predict-verdict-help">
+                    Predict the outcome after its theatrical run.
+                  </p>
+                  <div
+                    className="predict-verdict-row"
+                    role="radiogroup"
+                    aria-labelledby={`predict-verdict-label-${instance}`}
+                  >
+                    {PREDICT_VERDICTS.map((verdict, index) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        key={verdict}
+                        aria-checked={draft.verdict === verdict}
+                        tabIndex={
+                          draft.verdict
+                            ? draft.verdict === verdict
+                              ? 0
+                              : -1
+                            : index === 0
+                              ? 0
+                              : -1
+                        }
+                        data-verdict={verdict}
+                        data-selected={draft.verdict === verdict}
+                        title={
+                          verdict === "ATBB" ? "All-Time Blockbuster" : verdict
+                        }
+                        aria-description={
+                          verdict === "ATBB"
+                            ? "All-Time Blockbuster"
+                            : undefined
+                        }
+                        onClick={() => selectVerdict(verdict as PredictVerdict)}
+                        onKeyDown={(event) => {
+                          const direction =
+                            event.key === "ArrowRight" ||
+                            event.key === "ArrowDown"
+                              ? 1
+                              : event.key === "ArrowLeft" ||
+                                  event.key === "ArrowUp"
+                                ? -1
+                                : 0;
+                          if (
+                            !direction &&
+                            event.key !== "Home" &&
+                            event.key !== "End"
+                          )
+                            return;
+                          event.preventDefault();
+                          const next =
+                            event.key === "Home"
+                              ? 0
+                              : event.key === "End"
+                                ? PREDICT_VERDICTS.length - 1
+                                : (index +
+                                    direction +
+                                    PREDICT_VERDICTS.length) %
+                                  PREDICT_VERDICTS.length;
+                          event.currentTarget.parentElement
+                            ?.querySelectorAll<HTMLButtonElement>(
+                              '[role="radio"]',
+                            )
+                            [next]?.focus({ preventScroll: true });
+                          selectVerdict(
+                            PREDICT_VERDICTS[next] as PredictVerdict,
+                          );
+                        }}
+                      >
+                        {verdict}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="predict-card-completion">
+                  {ready ? (
+                    <label className="predict-selection">
+                      <input
+                        type="checkbox"
+                        aria-label={
+                          draft.excluded
+                            ? "Keep as draft"
+                            : "Include in submission"
+                        }
+                        checked={!draft.excluded}
+                        onChange={(event) => {
+                          haptic("selection");
+                          update({ excluded: !event.target.checked });
+                        }}
+                      />
+                      <span>
+                        {draft.excluded
+                          ? "Keep as draft"
+                          : "Include in submission"}
+                      </span>
+                    </label>
+                  ) : (
+                    <span className="sr-only">
+                      {draft.confirmed
+                        ? "Choose a final verdict."
+                        : "Choose or confirm an amount and verdict."}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="predict-primary predict-save-button"
+                    disabled={!ready || draft.excluded || !open || saving}
+                    aria-label={`Save ${movie.title} prediction`}
+                    onClick={() => onSave(id)}
+                  >
+                    <Check size={17} aria-hidden="true" />
+                    {saving ? "Saving…" : "Save prediction"}
+                  </button>
+                </div>
+              </>
+            )}
+            <div className={`predict-card-meta${open ? " sr-only" : ""}`}>
+              <p className="predict-release">
+                {movie.releaseDate ? `Releases ${release}` : release}
+              </p>
+              <p className="predict-deadline">
+                {challenge.deadlineAt
+                  ? `${open ? "Closes" : "Cutoff"} ${indiaPredictionTime(challenge.deadlineAt)}`
+                  : challenge.reason}
+                {!open ? " · Not accepting submissions" : ""}
+              </p>
             </div>
-          </>
+            {!saved && (
+              <p className="predict-lock-teaser sr-only">
+                <LockKeyhole size={13} aria-hidden="true" />
+                <span>
+                  Submit your prediction to unlock this movie’s community
+                  forecast.
+                </span>
+              </p>
+            )}
+            {saved && communityOpen && (
+              <div id={`predict-community-${instance}`}>
+                <PredictionCommunity movieId={id} title={movie.title} />
+              </div>
+            )}
+          </Expansion>
         )}
-        <p className="predict-release">
-          {movie.releaseDate ? `Releases ${release}` : release}
-        </p>
-        <p className="predict-deadline">
-          {challenge.deadlineAt
-            ? `${open ? "Closes" : "Cutoff"} ${indiaPredictionTime(challenge.deadlineAt)}`
-            : challenge.reason}
-          {!open ? " · Not accepting submissions" : ""}
-        </p>
-        {!saved && (
-          <p className="predict-lock-teaser">
-            <LockKeyhole size={13} aria-hidden="true" />
-            <span>
-              Submit your prediction to unlock this movie’s community forecast.
-            </span>
-          </p>
-        )}
-        {saved && communityOpen && (
-          <div id={`predict-community-${instance}`}>
-            <PredictionCommunity movieId={id} title={movie.title} />
-          </div>
-        )}
-      </div>
+      </AnimatePresence>
     </article>
   );
 });

@@ -57,7 +57,8 @@ function setup() {
       sourceUpdatedAt: at,
     };
   const verify = vi.fn(async (token: string) => {
-    if (token !== "valid") throw Object.assign(Error("bad token"), { code: "auth/argument-error" });
+    if (token !== "valid")
+      throw Object.assign(Error("bad token"), { code: "auth/argument-error" });
     return { uid: "member", email_verified: true };
   });
   const service = createPredictService({
@@ -183,16 +184,48 @@ describe("canonical discovery and configured cutoffs", () => {
   });
 });
 describe("authenticated, idempotent partial batches", () => {
+  it("saves SUPER HIT through the same secure prediction transaction and retains older verdicts", async () => {
+    const s = setup();
+    const result = await s.service.submit(
+      account,
+      batch([input("101", 4250, "SUPER HIT")]),
+    );
+    expect(result.results[0].prediction.verdict).toBe("SUPER HIT");
+    expect(
+      s.records.get("predict_members/member/entries/101").openingLakh,
+    ).toBe(4250);
+    await s.service.submit(
+      account,
+      batch([input("102", 6500, "HIT")], "request-other-verdict-00001"),
+    );
+    expect(s.records.get("predict_members/member/entries/102").verdict).toBe(
+      "HIT",
+    );
+  });
   it("does not misreport SDK startup, permissions or provider failures as an expired member session", async () => {
     const s = setup();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const code of ["ERR_MODULE_NOT_FOUND", "auth/insufficient-permission", "auth/internal-error"]) {
-      s.verify.mockRejectedValueOnce(Object.assign(Error("private provider detail"), { code }));
-      await expect(s.service.identity({ headers: { authorization: "Bearer valid" } })).rejects.toMatchObject({ status: 503 });
+    for (const code of [
+      "ERR_MODULE_NOT_FOUND",
+      "auth/insufficient-permission",
+      "auth/internal-error",
+    ]) {
+      s.verify.mockRejectedValueOnce(
+        Object.assign(Error("private provider detail"), { code }),
+      );
+      await expect(
+        s.service.identity({ headers: { authorization: "Bearer valid" } }),
+      ).rejects.toMatchObject({ status: 503 });
     }
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private provider detail|Bearer valid/);
-    s.verify.mockRejectedValueOnce(Object.assign(Error(), { code: "auth/id-token-expired" }));
-    await expect(s.service.identity({ headers: { authorization: "Bearer valid" } })).rejects.toMatchObject({ status: 401 });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(
+      /private provider detail|Bearer valid/,
+    );
+    s.verify.mockRejectedValueOnce(
+      Object.assign(Error(), { code: "auth/id-token-expired" }),
+    );
+    await expect(
+      s.service.identity({ headers: { authorization: "Bearer valid" } }),
+    ).rejects.toMatchObject({ status: 401 });
   });
   it("authenticates server identity and rejects anonymous, invalid, unverified and suspended sessions", async () => {
     const s = setup();

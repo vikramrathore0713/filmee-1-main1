@@ -15,6 +15,7 @@ export const PREDICT_VERDICTS = Object.freeze([
   "FLOP",
   "AVERAGE",
   "HIT",
+  "SUPER HIT",
   "BLOCKBUSTER",
   "ATBB",
 ]);
@@ -27,6 +28,14 @@ export const validOpening = (value) =>
   value % PREDICT_CONFIG.stepLakh === 0;
 export const formatPrediction = (value) =>
   `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value / 100)} Cr`;
+export const boundedPrediction = (value) =>
+  Math.min(
+    PREDICT_CONFIG.maxLakh,
+    Math.max(
+      PREDICT_CONFIG.minLakh,
+      Math.round(value / PREDICT_CONFIG.stepLakh) * PREDICT_CONFIG.stepLakh,
+    ),
+  );
 export function predictTopFive(tracker, now = new Date()) {
   if (!tracker) return [];
   // The tracker ranks by daily gain, then total interest and its own tie-breaks.

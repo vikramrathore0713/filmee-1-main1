@@ -20,6 +20,7 @@ import {
   releasePredictionCutoff,
   indiaInputToISO,
   validOpening,
+  boundedPrediction,
 } from "../utils/predict.js";
 const input = {
   movieId: "101",
@@ -37,6 +38,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("precise opening-day amounts and explicit selection", () => {
+  it("clamps fine adjustments at the configured bounds without losing half-crore precision", () => {
+    expect(boundedPrediction(4250 + 1000)).toBe(5250);
+    expect(boundedPrediction(100 - 1000)).toBe(100);
+    expect(boundedPrediction(30000 + 100)).toBe(30000);
+    expect(boundedPrediction(4275)).toBe(4300);
+    const draft = {
+      ...blankPrediction(),
+      confirmed: true,
+      verdict: "SUPER HIT" as const,
+    };
+    updatePredictDraft(
+      (current) => ({ ...current, movies: { "101": draft } }),
+      true,
+    );
+    expect(completePrediction(readPredictDraft().movies["101"])).toBe(true);
+  });
   it("formats integer lakh values consistently and enforces the ₹1–300 Cr half-crore range", () => {
     expect([100, 2500, 4250, 10000, 30000].map(formatPrediction)).toEqual([
       "₹1 Cr",
@@ -72,18 +89,31 @@ describe("precise opening-day amounts and explicit selection", () => {
 });
 describe("auth-safe browser drafts", () => {
   it("keeps reauthentication intent waiting across reloads until a successful auth callback", () => {
-    const intent = { ...createPredictIntent([input], "member"), awaitingAuth: true };
+    const intent = {
+      ...createPredictIntent([input], "member"),
+      awaitingAuth: true,
+    };
     updatePredictDraft((draft) => ({ ...draft, intent }), true);
     expect(readPredictDraft().intent?.awaitingAuth).toBe(true);
     confirmPredictAuthentication();
-    expect(readPredictDraft().intent).toMatchObject({ id: intent.id, awaitingAuth: false, state: "pending" });
+    expect(readPredictDraft().intent).toMatchObject({
+      id: intent.id,
+      awaitingAuth: false,
+      state: "pending",
+    });
     confirmPredictAuthentication();
     expect(readPredictDraft().intent?.id).toBe(intent.id);
   });
   it("a successful ordinary login never creates an intent or revives a cancelled auth request", () => {
     confirmPredictAuthentication();
     expect(readPredictDraft().intent).toBeNull();
-    updatePredictDraft((draft) => ({ ...draft, intent: { ...createPredictIntent([input], null), awaitingAuth: true } }), true);
+    updatePredictDraft(
+      (draft) => ({
+        ...draft,
+        intent: { ...createPredictIntent([input], null), awaitingAuth: true },
+      }),
+      true,
+    );
     cancelPredictIntent();
     confirmPredictAuthentication();
     expect(readPredictDraft().intent).toBeNull();

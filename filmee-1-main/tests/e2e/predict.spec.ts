@@ -27,11 +27,18 @@ async function complete(page: any, index: number, verdict = "BLOCKBUSTER") {
   const current = card(page, index);
   await current.getByRole("slider").focus();
   await page.keyboard.press("ArrowRight");
-  await current.getByRole("radio", { name: verdict, exact: true }).check();
+  const radio = current.getByRole("radio", { name: verdict, exact: true });
+  // The radio control fills its pill, including in Safari after a tab change.
+  const hitArea = await radio.boundingBox();
+  expect(hitArea!.height).toBeGreaterThanOrEqual(44);
+  expect(hitArea!.width).toBeGreaterThan(44);
+  await radio.check();
 }
 test("guest explores without login, submits two films, returns from real login, and unlocks each film independently", async ({
   page,
 }) => {
+  // Parallel WebKit browser/page startup counts against this full auth journey.
+  test.setTimeout(60_000);
   const state = await mockPredict(page);
   await openPredict(page);
   await expect(
@@ -49,7 +56,10 @@ test("guest explores without login, submits two films, returns from real login, 
   await page
     .getByRole("button", { name: "Submit 2 Predictions", exact: true })
     .click();
-  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Save your predictions" })
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Email or username").fill("member");
   await page.getByLabel("Password", { exact: true }).fill("password");
@@ -158,7 +168,10 @@ test("drafts survive full reloads, auth cancellation, and ordinary sign-in never
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
-  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Save your predictions" })
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await page.getByRole("button", { name: "Back to landing page" }).click();
   await expect(page).toHaveURL(/tab=predictions/);
   await expand(page, 0);
@@ -206,8 +219,13 @@ test("Collections tabs preserve search, selection, draft values, browser history
     card(page, 0).getByRole("radio", { name: "HIT", exact: true }),
   ).toBeChecked();
   expect(state.collectionReads.length).toBe(count);
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await page.getByLabel("Email or username").fill("member");
   await page.getByLabel("Password", { exact: true }).fill("password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -230,7 +248,7 @@ for (const width of [320, 360, 375, 390, 430, 1024])
       "₹50.5 Cr",
     );
     const pills = await card(page, 0)
-      .locator(".predict-verdicts label")
+      .locator(".predict-verdict-row [role=radio]")
       .evaluateAll((elements) =>
         elements.map((element) => ({
           width: element.getBoundingClientRect().width,
@@ -241,7 +259,8 @@ for (const width of [320, 360, 375, 390, 430, 1024])
     expect(pills.every((pill) => pill.height >= 44 && pill.width >= 44)).toBe(
       true,
     );
-    expect(new Set(pills.map((pill) => pill.top)).size).toBe(1);
+    expect(pills).toHaveLength(6);
+    expect(new Set(pills.map((pill) => pill.top)).size).toBe(2);
     await expect(
       page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
     ).toBeVisible();
@@ -275,13 +294,18 @@ test("movie rows expand and collapse locally without navigation or losing select
 test("new signup preserves submission through delayed email verification and repeated returns", async ({
   page,
 }) => {
+  // This journey includes signup, verification, authentication and a full reload.
+  test.setTimeout(60_000);
   const state = await mockPredict(page);
   await openPredict(page);
   await complete(page, 0, "HIT");
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
-  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Create account", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Save your predictions" })
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/signup$/);
   await page.getByLabel("Full name").fill("Cinema Fan");
   await page.getByLabel("Email address").fill("fixture@example.com");
@@ -305,7 +329,7 @@ test("new signup preserves submission through delayed email verification and rep
   await openPredict(page);
   await expect
     .poll(() =>
-      card(page, 0).getByText("₹50.5 Cr opening", { exact: true }).count(),
+      card(page, 0).getByLabel("₹50.5 Cr opening", { exact: true }).count(),
     )
     .toBe(1);
   expect(state.submissions).toHaveLength(1);
@@ -425,7 +449,7 @@ test("signed-in mobile submission stays above the existing navigation and keyboa
   );
 });
 
-test("reference design uses centered amounts, clean rows and Done without discarding selection", async ({
+test("reference design uses centered amounts, clean rows and collapse without discarding selection", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -445,7 +469,8 @@ test("reference design uses centered amounts, clean rows and Done without discar
   });
   await card(page, 0)
     .getByRole("button", {
-      name: "Done with " + predictRows[0].movie.title + " prediction",
+      name: "Predict " + predictRows[0].movie.title,
+      exact: true,
     })
     .click();
   await expect(card(page, 0).getByRole("slider")).toHaveCount(0);
@@ -473,7 +498,10 @@ test("browser Back cancels sign-in intent while preserving the draft", async ({
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
-  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Save your predictions" })
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goBack();
   await expect(page).toHaveURL(/tab=predictions/);
@@ -492,20 +520,38 @@ test("browser Back cancels sign-in intent while preserving the draft", async ({
   expect(state.submissions).toHaveLength(0);
 });
 
-test("Submit opens account choices without navigating, and dismissing the popup never arms auto-submit", async ({ page }, info) => {
+test("Submit opens account choices without navigating, and dismissing the popup never arms auto-submit", async ({
+  page,
+}, info) => {
   await page.setViewportSize({ width: 320, height: 760 });
   const state = await mockPredict(page);
   await openPredict(page);
   await complete(page, 0, "HIT");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Save your predictions" });
-  await expect(dialog.getByRole("heading", { name: "Save your predictions" })).toBeVisible();
+  await expect(
+    dialog.getByRole("heading", { name: "Save your predictions" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/tab=predictions/);
-  await expect(dialog.getByText("To submit predictions and see other predictions, create an account or log in.")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Create account", exact: true })).toBeEnabled();
-  await expect(dialog.getByRole("button", { name: "Log in", exact: true })).toBeEnabled();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.screenshot({ path: info.outputPath("predict-account-choice.png") });
+  await expect(
+    dialog.getByText(
+      "To submit predictions and see other predictions, create an account or log in.",
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Create account", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    dialog.getByRole("button", { name: "Log in", exact: true }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: info.outputPath("predict-account-choice.png"),
+  });
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   await expect(dialog).toHaveCount(0);
   await page.evaluate(() => {
@@ -515,65 +561,389 @@ test("Submit opens account choices without navigating, and dismissing the popup 
   await page.waitForTimeout(250);
   expect(state.submissions).toHaveLength(0);
   await expand(page, 0);
-  await expect(card(page, 0).getByRole("radio", { name: "HIT", exact: true })).toBeChecked();
-  await expect(page.getByRole("button", { name: "Submit 1 Prediction", exact: true })).toBeEnabled();
+  await expect(
+    card(page, 0).getByRole("radio", { name: "HIT", exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
+  ).toBeEnabled();
 });
 
-test("a member can submit another film after saving the first through login", async ({ page }) => {
+test("a member can submit another film after saving the first through login", async ({
+  page,
+}) => {
   const state = await mockPredict(page);
   await openPredict(page);
   await complete(page, 0, "HIT");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await page.getByLabel("Email or username").fill("member");
   await page.getByLabel("Password", { exact: true }).fill("password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect.poll(() => state.saved.size).toBe(1);
   await complete(page, 1, "ATBB");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
   await expect.poll(() => state.saved.size).toBe(2);
   expect(state.submissions).toHaveLength(2);
-  expect(state.submissions[1].predictions.map((item: any) => item.movieId)).toEqual(["102"]);
+  expect(
+    state.submissions[1].predictions.map((item: any) => item.movieId),
+  ).toEqual(["102"]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("an expired saved-predictions check offers login recovery instead of disabling Submit", async ({ page }) => {
+test("an expired saved-predictions check offers login recovery instead of disabling Submit", async ({
+  page,
+}) => {
   const state = await mockPredict(page, { signedIn: true });
   state.setOwnError(401);
   await openPredict(page);
-  await expect(page.getByRole("alert").filter({ hasText: /session expired/ })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /session expired/ }),
+  ).toBeVisible();
   await complete(page, 0, "ATBB");
-  const submit = page.getByRole("button", { name: "Submit 1 Prediction", exact: true });
+  const submit = page.getByRole("button", {
+    name: "Submit 1 Prediction",
+    exact: true,
+  });
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(page.getByRole("dialog").getByText("Your session needs a fresh login. Your selections are saved.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText(
+        "Your session needs a fresh login. Your selections are saved.",
+      ),
+  ).toBeVisible();
   state.setOwnError(0);
-  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/login$/);
   expect(state.submissions).toHaveLength(0);
   await page.getByLabel("Email or username").fill("member");
   await page.getByLabel("Password", { exact: true }).fill("password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect.poll(() => state.saved.size).toBe(1);
-  await expect(page.getByRole("status").filter({ hasText: /1 prediction saved/ })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: /1 prediction saved/ }),
+  ).toBeVisible();
   await complete(page, 1, "HIT");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
   await expect.poll(() => state.saved.size).toBe(2);
   expect(state.submissions).toHaveLength(2);
 });
 
-test("a saved-predictions outage does not block another film or resubmit the already saved film", async ({ page }) => {
+test("a saved-predictions outage does not block another film or resubmit the already saved film", async ({
+  page,
+}) => {
   const state = await mockPredict(page, { signedIn: true });
   await openPredict(page);
   await complete(page, 0, "HIT");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
   await expect.poll(() => state.saved.size).toBe(1);
   state.setOwnError(503);
   await openPredict(page);
-  await expect(page.getByRole("alert").filter({ hasText: /temporarily unavailable/ })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /temporarily unavailable/ }),
+  ).toBeVisible();
   await complete(page, 1, "ATBB");
-  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Submit 1 Prediction", exact: true })
+    .click();
   await expect.poll(() => state.saved.size).toBe(2);
   expect(state.submissions).toHaveLength(2);
-  expect(state.submissions[1].predictions.map((item: any) => item.movieId)).toEqual(["102"]);
+  expect(
+    state.submissions[1].predictions.map((item: any) => item.movieId),
+  ).toEqual(["102"]);
+});
+
+test("reference fine tuning and presets update immediately, keep half-crore precision and clamp both bounds", async ({
+  page,
+}) => {
+  await mockPredict(page);
+  await openPredict(page);
+  await expand(page, 0);
+  const current = card(page, 0),
+    slider = current.getByRole("slider");
+  for (const [name, expected] of [
+    ["Decrease opening prediction by 1 crore", "₹49 Cr"],
+    ["Decrease opening prediction by 10 crore", "₹39 Cr"],
+    ["Increase opening prediction by 1 crore", "₹40 Cr"],
+    ["Increase opening prediction by 10 crore", "₹50 Cr"],
+  ]) {
+    await current.getByRole("button", { name, exact: true }).click();
+    await expect(slider).toHaveAttribute("aria-valuetext", expected);
+    await expect(
+      current.getByRole("button", { name, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+  for (const value of [25, 50, 100, 150]) {
+    const preset = current.getByRole("button", {
+      name: `Set opening prediction to ${value} crore`,
+      exact: true,
+    });
+    await preset.click();
+    await expect(slider).toHaveAttribute("aria-valuetext", `₹${value} Cr`);
+    await expect(preset).toHaveAttribute("aria-pressed", "true");
+  }
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "₹150.5 Cr");
+  await current
+    .getByRole("button", {
+      name: "Increase opening prediction by 10 crore",
+      exact: true,
+    })
+    .click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "₹160.5 Cr");
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(
+    current.getByRole("button", {
+      name: "Increase opening prediction by 1 crore",
+      exact: true,
+    }),
+  ).toBeDisabled();
+  await slider.focus();
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", "₹1 Cr");
+  await expect(
+    current.getByRole("button", {
+      name: "Decrease opening prediction by 10 crore",
+      exact: true,
+    }),
+  ).toBeDisabled();
+});
+
+test("six verdicts are exclusive and a card save updates real saved progress without saving another ready film", async ({
+  page,
+}) => {
+  const state = await mockPredict(page, { signedIn: true });
+  await openPredict(page);
+  await complete(page, 0, "HIT");
+  await complete(page, 1, "SUPER HIT");
+  await card(page, 1)
+    .getByRole("radio", { name: "AVERAGE", exact: true })
+    .check();
+  await expect(
+    card(page, 1).getByRole("radio", { name: "SUPER HIT", exact: true }),
+  ).not.toBeChecked();
+  await card(page, 1)
+    .getByRole("radio", { name: "SUPER HIT", exact: true })
+    .check();
+  state.setOwnError(503);
+  await card(page, 1)
+    .getByRole("button", {
+      name: `Save ${predictRows[1].movie.title} prediction`,
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("progressbar", { name: "Saved predictions" }),
+  ).toHaveAttribute("aria-valuenow", "1");
+  expect(state.saved.size).toBe(1);
+  expect(state.submissions[0].predictions).toEqual([
+    { movieId: "102", openingLakh: 5050, verdict: "SUPER HIT", version: 0 },
+  ]);
+  await card(page, 0)
+    .getByRole("button", {
+      name: `Predict ${predictRows[0].movie.title}`,
+      exact: true,
+    })
+    .click();
+  await expect(
+    card(page, 0).getByText("HIT · Unsaved", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
+  ).toBeEnabled();
+});
+
+test("guest card save preserves its selected movie through the account popup and login", async ({
+  page,
+}) => {
+  const state = await mockPredict(page);
+  await openPredict(page);
+  await complete(page, 0, "HIT");
+  await complete(page, 1, "SUPER HIT");
+  await card(page, 1)
+    .getByRole("button", {
+      name: `Save ${predictRows[1].movie.title} prediction`,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Log in", exact: true })
+    .click();
+  await page.getByLabel("Email or username").fill("member");
+  await page.getByLabel("Password", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(1);
+  expect(
+    state.submissions[0].predictions.map((item: any) => item.movieId),
+  ).toEqual(["102"]);
+  await expect(
+    page.getByRole("progressbar", { name: "Saved predictions" }),
+  ).toHaveAttribute("aria-valuenow", "1");
+  await expect(
+    page.getByRole("button", { name: "Submit 1 Prediction", exact: true }),
+  ).toBeEnabled();
+});
+
+test("reference captures show saved and unsaved compact rows, progress and the expanded gradient slider", async ({
+  page,
+}, info) => {
+  const state = await mockPredict(page, { signedIn: true });
+  await page.setViewportSize({ width: 390, height: 920 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPredict(page);
+  await complete(page, 2, "HIT");
+  await card(page, 2)
+    .getByRole("button", {
+      name: `Save ${predictRows[2].movie.title} prediction`,
+      exact: true,
+    })
+    .click();
+  await expect.poll(() => state.saved.size).toBe(1);
+  await complete(page, 0, "AVERAGE");
+  await card(page, 0)
+    .getByRole("button", {
+      name: "Set opening prediction to 100 crore",
+      exact: true,
+    })
+    .click();
+  await card(page, 0)
+    .getByRole("button", {
+      name: `Predict ${predictRows[0].movie.title}`,
+      exact: true,
+    })
+    .click();
+  await card(page, 2)
+    .getByRole("button", {
+      name: `Predict ${predictRows[2].movie.title}`,
+      exact: true,
+    })
+    .click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: info.outputPath("reference-1-compact-list.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 430, height: 932 });
+  await page.screenshot({
+    path: info.outputPath("reference-2-top-and-progress.png"),
+    fullPage: true,
+  });
+  await expand(page, 1);
+  await card(page, 1)
+    .getByRole("button", {
+      name: "Set opening prediction to 50 crore",
+      exact: true,
+    })
+    .click();
+  await card(page, 1)
+    .getByRole("button", {
+      name: "Decrease opening prediction by 10 crore",
+      exact: true,
+    })
+    .click();
+  const slider = card(page, 1).getByRole("slider");
+  await slider.focus();
+  for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "₹42.5 Cr");
+  await slider.blur();
+  await card(page, 1).screenshot({
+    path: info.outputPath("reference-3-expanded-slider.png"),
+  });
+});
+
+test("native slider drag updates continuously and releases cleanly before half-crore keyboard tuning", async ({
+  page,
+}) => {
+  await mockPredict(page);
+  await openPredict(page);
+  await expand(page, 0);
+  const current = card(page, 0),
+    slider = current.getByRole("slider");
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const thumbPosition =
+    (Number(await slider.inputValue()) - 100) / (30000 - 100);
+  await page.mouse.move(box.x + 17 + thumbPosition * (box.width - 34), y);
+  await page.mouse.down();
+  await expect(current.locator(".predict-slider")).toHaveAttribute(
+    "data-active",
+    "true",
+  );
+  const start = Number(await slider.inputValue());
+  await page.mouse.move(box.x + box.width * 0.7, y, { steps: 8 });
+  const dragged = Number(await slider.inputValue());
+  expect(dragged).toBeGreaterThan(start);
+  expect(dragged % 50).toBe(0);
+  await page.mouse.up();
+  await expect(current.locator(".predict-slider")).toHaveAttribute(
+    "data-active",
+    "false",
+  );
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveValue(String(dragged + 50));
+});
+
+test("verdict pills keep taps and keyboard selection through animated expansion and focus scrolling", async ({
+  page,
+}) => {
+  await mockPredict(page);
+  await openPredict(page);
+  for (const index of [0, 1, 0]) {
+    await complete(page, index, "HIT");
+    const current = card(page, index);
+    await current
+      .getByRole("radio", { name: "HIT", exact: true })
+      .press("ArrowRight");
+    await expect(
+      current.getByRole("radio", { name: "SUPER HIT", exact: true }),
+    ).toBeChecked();
+    await expect(
+      current.getByRole("radio", { name: "SUPER HIT", exact: true }),
+    ).toBeFocused();
+    await current
+      .getByRole("radio", { name: "SUPER HIT", exact: true })
+      .press("End");
+    await expect(
+      current.getByRole("radio", { name: "ATBB", exact: true }),
+    ).toBeChecked();
+    await current
+      .getByRole("radio", { name: "ATBB", exact: true })
+      .press("ArrowRight");
+    await expect(
+      current.getByRole("radio", { name: "FLOP", exact: true }),
+    ).toBeChecked();
+    await expect(
+      current.locator('[role="radio"][aria-checked="true"]'),
+    ).toHaveCount(1);
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.documentElement).scrollBehavior,
+      ),
+    ).toBe("auto");
+  }
+  await page.getByRole("tab", { name: "Collections", exact: true }).click();
+  await expect.poll(() => page.evaluate(
+    () => getComputedStyle(document.documentElement).scrollBehavior,
+  )).toBe("smooth");
 });

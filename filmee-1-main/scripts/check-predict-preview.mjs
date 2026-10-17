@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { predictTopFive, PREDICT_CONFIG } from "../utils/predict.js";
 const base = process.env.PREDICT_PREVIEW_URL;
-assert.equal(
-  base,
-  "https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app",
-  "Only the reviewed Predict preview may be checked.",
+assert.ok(
+  ["https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app", "https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app"].includes(base),
+  "Only a reviewed Predict preview may be checked.",
 );
 async function get(path, options = {}) {
   const response = await fetch(base + path, {
