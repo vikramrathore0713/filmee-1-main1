@@ -1,4 +1,4 @@
-import {predictAuthDestination,cancelPredictIntent} from '../utils/predictDraft';
+import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useState, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -211,6 +211,7 @@ export default function Signup() {
                 email: formData.email.trim().toLowerCase(),
                 username,
             });
+            confirmPredictAuthentication();
             navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);

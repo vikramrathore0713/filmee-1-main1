@@ -1,4 +1,4 @@
-import {predictAuthDestination,cancelPredictIntent} from '../utils/predictDraft';
+import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
@@ -82,6 +82,7 @@ export default function Login() {
 
     try {
       await mockDb.login(sanitizedIdentifier, password);
+      confirmPredictAuthentication();
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
       const requestedPath = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination();
       const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') && !requestedPath.startsWith('//')

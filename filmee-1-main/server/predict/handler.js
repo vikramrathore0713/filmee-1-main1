@@ -1,7 +1,11 @@
 import { database } from "../box-office/store.js";
+import { getApp } from "firebase-admin/app";
 import { createPredictService } from "./service.js";
 export function createPredictHandler(
-  factory = () => createPredictService({ db: database() }),
+  factory = () => {
+    const db = database();
+    return createPredictService({ db, authApp: getApp() });
+  },
 ) {
   return async function handler(req, res) {
     res.setHeader("Cache-Control", "private, no-store");

@@ -6,6 +6,12 @@ import type {
   PredictInput,
   PredictResult,
 } from "../types/predict";
+export class PredictRequestError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+    this.name = "PredictRequestError";
+  }
+}
 async function request<T>(
   params: Record<string, string>,
   body?: unknown,
@@ -18,12 +24,19 @@ async function request<T>(
   let token: string | undefined;
   if (authenticated) {
     await auth.authStateReady();
-    if (!auth.currentUser) throw new Error("Sign in to continue.");
+    if (!auth.currentUser) throw new PredictRequestError("Sign in to continue.", 401);
     if (expectedUid && auth.currentUser.uid !== expectedUid)
       throw new Error(
         "Your account changed. Review your draft and submit again.",
       );
-    token = await auth.currentUser.getIdToken(!retry);
+    try {
+      token = await auth.currentUser.getIdToken(!retry);
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (["auth/user-token-expired", "auth/invalid-user-token", "auth/user-disabled"].includes(code || ""))
+        throw new PredictRequestError("Your session expired. Please log in again. Your draft is preserved.", 401);
+      throw new PredictRequestError("We couldn’t check your session. Please try again; your draft is preserved.", 503);
+    }
   }
   const response = await fetch("/api/predict?" + new URLSearchParams(params), {
     method: body ? "POST" : "GET",
@@ -41,7 +54,7 @@ async function request<T>(
     return request(params, body, signal, false, expectedUid);
   const data = await response.json();
   if (!response.ok)
-    throw new Error(data.error || "Predictions are temporarily unavailable.");
+    throw new PredictRequestError(data.error || "Predictions are temporarily unavailable.", response.status);
   return data;
 }
 export const discoverPredictions = (signal?: AbortSignal) =>

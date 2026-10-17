@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { FieldPath } from "firebase-admin/firestore";
 import { readTracker } from "../bookmyshow/tracker.js";
 import {
@@ -12,6 +13,14 @@ import {
   challengeState,
 } from "../../utils/predict.js";
 const fail = (status, message) => Object.assign(new Error(message), { status });
+// Keep Auth on the same CommonJS Admin registry as the app/Firestore wrappers.
+// A literal lazy require is also traceable by the serverless dependency packager.
+const require = createRequire(import.meta.url);
+const invalidSessionCodes = new Set([
+  "auth/argument-error", "auth/invalid-argument", "auth/invalid-id-token",
+  "auth/id-token-expired", "auth/id-token-revoked", "auth/user-disabled",
+  "auth/user-not-found", "auth/tenant-id-mismatch",
+]);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const memberRef = (db, uid, id) =>
   db.doc(`predict_members/${uid}/entries/${id}`);
@@ -70,12 +79,10 @@ const nextCursor = (doc) =>
   ).toString("base64url");
 export function createPredictService({
   db,
+  authApp,
   tracker = () => readTracker(db),
   clock = () => new Date(),
-  verify = async (token) => {
-    const { getAuth } = await import("firebase-admin/auth");
-    return getAuth().verifyIdToken(token, true);
-  },
+  verify = (token) => require("firebase-admin/auth").getAuth(authApp).verifyIdToken(token, true),
 } = {}) {
   async function identity(req, { deleting = false } = {}) {
     const token = (req.headers?.authorization || "").match(
@@ -85,8 +92,13 @@ export function createPredictService({
     let account;
     try {
       account = await verify(token);
-    } catch {
-      throw fail(401, "Your session expired. Please sign in again.");
+    } catch (error) {
+      if (invalidSessionCodes.has(error?.code))
+        throw fail(401, "Your session expired. Please sign in again.");
+      // SDK startup, permissions and provider outages are server failures, not
+      // proof that a member's valid session expired. Never log tokens/messages.
+      console.error("predict_identity_unavailable", { code: typeof error?.code === "string" ? error.code : "auth/provider-unavailable" });
+      throw fail(503, "We couldn’t check your session. Please try again; your draft is preserved.");
     }
     if (typeof account.uid !== "string" || !/^[^/]{1,128}$/.test(account.uid))
       throw fail(401, "Invalid session.");

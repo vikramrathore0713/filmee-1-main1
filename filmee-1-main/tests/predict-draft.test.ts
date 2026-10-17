@@ -7,6 +7,7 @@ import {
   savePredictDraft,
   predictAuthDestination,
   cancelPredictIntent,
+  confirmPredictAuthentication,
   clearPredictDraft,
   getPredictDraftSnapshot,
   updatePredictDraft,
@@ -70,6 +71,23 @@ describe("precise opening-day amounts and explicit selection", () => {
   });
 });
 describe("auth-safe browser drafts", () => {
+  it("keeps reauthentication intent waiting across reloads until a successful auth callback", () => {
+    const intent = { ...createPredictIntent([input], "member"), awaitingAuth: true };
+    updatePredictDraft((draft) => ({ ...draft, intent }), true);
+    expect(readPredictDraft().intent?.awaitingAuth).toBe(true);
+    confirmPredictAuthentication();
+    expect(readPredictDraft().intent).toMatchObject({ id: intent.id, awaitingAuth: false, state: "pending" });
+    confirmPredictAuthentication();
+    expect(readPredictDraft().intent?.id).toBe(intent.id);
+  });
+  it("a successful ordinary login never creates an intent or revives a cancelled auth request", () => {
+    confirmPredictAuthentication();
+    expect(readPredictDraft().intent).toBeNull();
+    updatePredictDraft((draft) => ({ ...draft, intent: { ...createPredictIntent([input], null), awaitingAuth: true } }), true);
+    cancelPredictIntent();
+    confirmPredictAuthentication();
+    expect(readPredictDraft().intent).toBeNull();
+  });
   it("preserves complete and incomplete films across reloads without creating submission intent", () => {
     updatePredictDraft(
       (draft) => ({

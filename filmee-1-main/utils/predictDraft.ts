@@ -27,6 +27,7 @@ export interface PredictIntent {
   owner: string | null;
   predictions: PredictInput[];
   state: "pending" | "settled";
+  awaitingAuth?: boolean;
 }
 export interface PredictDraft {
   schema: 1;
@@ -118,6 +119,16 @@ export function predictAuthDestination() {
 }
 export function cancelPredictIntent() {
   updatePredictDraft((draft) => ({ ...draft, intent: null }), true);
+}
+export function confirmPredictAuthentication() {
+  const intent = getPredictDraftSnapshot().intent;
+  if (!intent?.awaitingAuth || !predictIntentCurrent(intent)) return;
+  updatePredictDraft((draft) =>
+    draft.intent?.awaitingAuth && predictIntentCurrent(draft.intent)
+      ? { ...draft, intent: { ...draft.intent, awaitingAuth: false } }
+      : draft,
+    true,
+  );
 }
 export const predictIntentCurrent = (intent: PredictIntent) =>
   Date.now() - intent.createdAt < PREDICT_CONFIG.intentHours * 3600000 &&

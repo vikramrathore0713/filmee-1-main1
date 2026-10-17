@@ -11,12 +11,14 @@ import { useAuth } from "../AuthProvider";
 import { useRouteVisible } from "../RouteVisibility";
 import { PredictionCard } from "./PredictionCard";
 import { PredictManage } from "./PredictManage";
+import { Modal, ModalContent } from "../ui";
 import {
   discoverPredictions,
   fetchPredictMovie,
   fetchOwnPredictions,
   fetchMyPredictions,
   submitPredictions,
+  PredictRequestError,
 } from "../../services/predictService";
 import {
   blankPrediction,
@@ -98,6 +100,14 @@ export default function PredictExperience({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [now, setNow] = useState(Date.now());
+  const [authChoiceOpen, setAuthChoiceOpen] = useState(false),
+    [reauthRequired, setReauthRequired] = useState(false);
+  const authDestination = useRef<"/login" | "/signup" | null>(null);
+  const closeAuthChoice = () => {
+    authDestination.current = null;
+    setAuthChoiceOpen(false);
+    updatePredictDraft((current) => ({ ...current, intent: null }), true);
+  };
   const handled = useRef(new Set<string>()),
     clickLock = useRef(false),
     dataAt = useRef(0),
@@ -116,20 +126,21 @@ export default function PredictExperience({
     }
     if (
       authLoading ||
-      user ||
-      draft.intent?.owner !== null ||
-      draft.intent.state !== "pending"
+      draft.intent?.state !== "pending"
     )
       return;
+    const returnedFromAuth = leftForAuth.current;
+    leftForAuth.current = false;
+    if (!draft.intent.awaitingAuth && (user || draft.intent.owner !== null)) return;
     // Browser Back is also auth cancellation. A newly created Submit intent
     // on this mounted page stays armed; returning as a guest disarms it.
-    if (leftForAuth.current || initialIntent.current === draft.intent.id) {
+    if (returnedFromAuth || initialIntent.current === draft.intent.id) {
       updatePredictDraft((current) => ({ ...current, intent: null }), true);
       initialIntent.current = undefined;
       leftForAuth.current = false;
       setMessage("Sign-in canceled. Your prediction draft is still here.");
     }
-  }, [visible, authLoading, user?.id, draft.intent?.id]);
+  }, [visible, authLoading, user?.id, draft.intent?.id, draft.intent?.awaitingAuth]);
   useEffect(() => {
     if (!visible || view === "mine") return;
     if (dataAt.current > Date.now() - 60000 && rows.length && !retry) return;
@@ -180,24 +191,34 @@ export default function PredictExperience({
     return () => clearTimeout(timer);
   }, [rows, now]);
   useEffect(() => {
-    if (!visible || authLoading || !user || !rowIds) return;
+    if (!user) {
+      setOwnError("");
+      setReauthRequired(false);
+      return;
+    }
+    if (!visible || authLoading || !user || !rowIds || busy) return;
     const controller = new AbortController();
     setOwnError("");
     fetchOwnPredictions(rowIds.split(","), controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          setReauthRequired(false);
           setOwnership({
             uid: user.id,
             entries: Object.fromEntries(
               data.predictions.map((entry) => [entry.movieId, entry]),
             ),
           });
+        }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setOwnError(errorText(error));
+        if (!controller.signal.aborted) {
+          setOwnError(errorText(error));
+          setReauthRequired(error instanceof PredictRequestError && error.status === 401);
+        }
       });
     return () => controller.abort();
-  }, [visible, authLoading, user?.id, rowIds, retry]);
+  }, [visible, authLoading, user?.id, rowIds, retry, busy]);
   const updateMovie = useCallback((id: string, patch: Partial<MovieDraft>) => {
     updatePredictDraft((current) => ({
       ...current,
@@ -285,6 +306,7 @@ export default function PredictExperience({
       authLoading ||
       !user ||
       intent?.state !== "pending" ||
+      intent.awaitingAuth ||
       (intent.owner && intent.owner !== user.id) ||
       handled.current.has(intent.id)
     )
@@ -388,6 +410,10 @@ export default function PredictExperience({
         setRetry((value) => value + 1);
       })
       .catch((error) => {
+        if (error instanceof PredictRequestError && error.status === 401) {
+          setReauthRequired(true);
+          setAuthChoiceOpen(true);
+        }
         setMessage(
           errorText(error) +
             " Tap Submit to retry; your request is protected against duplicates.",
@@ -404,6 +430,7 @@ export default function PredictExperience({
     draft.intent?.id,
     draft.intent?.owner,
     draft.intent?.state,
+    draft.intent?.awaitingAuth,
     retry,
   ]);
   const ready = rows.filter((row) => {
@@ -421,8 +448,18 @@ export default function PredictExperience({
             item.verdict !== old.verdict)))
     );
   });
-  const submit = () => {
+  const submit = (destination?: "/login" | "/signup") => {
     if (clickLock.current || !ready.length || busy) return;
+    if (!destination)
+      predictEvent("prediction_submit_clicked", {
+        selected_count: ready.length,
+        authenticated: !!user,
+        entry_source: view,
+      });
+    if ((!user || reauthRequired) && !destination) {
+      setAuthChoiceOpen(true);
+      return;
+    }
     clickLock.current = true;
     setMessage("");
     const predictions = ready.map((row) => {
@@ -446,17 +483,11 @@ export default function PredictExperience({
             location.pathname + location.search,
           );
     handled.current.delete(intent.id);
-    updatePredictDraft((current) => ({ ...current, intent }), true);
-    predictEvent(
-      "prediction_submit_clicked",
-      {
-        selected_count: predictions.length,
-        authenticated: !!user,
-        entry_source: view,
-      },
-      intent.id,
+    updatePredictDraft(
+      (current) => ({ ...current, intent: { ...intent, awaitingAuth: !!destination } }),
+      true,
     );
-    if (!user) {
+    if (destination) {
       if (!persistPredictDraftNow()) {
         clickLock.current = false;
         setMessage(
@@ -469,7 +500,9 @@ export default function PredictExperience({
         { selected_count: predictions.length, entry_source: view },
         intent.id,
       );
-      navigate("/login", { state: { from: intent.returnTo } });
+      // The modal's history layer has finished closing before this navigation.
+      clickLock.current = false;
+      navigate(destination, { state: { from: intent.returnTo } });
     } else {
       clickLock.current = false;
       setRetry((value) => value + 1);
@@ -490,6 +523,32 @@ export default function PredictExperience({
   );
   return (
     <div className="predict-experience">
+      <Modal
+        isOpen={authChoiceOpen}
+        onClose={closeAuthChoice}
+        onAfterClose={() => {
+          const destination = authDestination.current;
+          authDestination.current = null;
+          if (destination) submit(destination);
+        }}
+        ariaLabel="Save your predictions"
+        className="max-w-sm"
+      >
+        <ModalContent className="predict-auth-dialog" onClose={closeAuthChoice}>
+          <LockKeyhole size={24} aria-hidden="true" />
+          <h2>Save your predictions</h2>
+          <p>To submit predictions and see other predictions, create an account or log in.</p>
+          {reauthRequired && <p>Your session needs a fresh login. Your selections are saved.</p>}
+          <button className="predict-primary" onClick={() => {
+            authDestination.current = "/signup";
+            setAuthChoiceOpen(false);
+          }}>Create account</button>
+          <button className="predict-secondary" onClick={() => {
+            authDestination.current = "/login";
+            setAuthChoiceOpen(false);
+          }}>Log in</button>
+        </ModalContent>
+      </Modal>
       {view !== "discovery" && viewsNavigation}
       {view === "discovery" && (
         <header className="predict-intro">
@@ -705,8 +764,8 @@ export default function PredictExperience({
                 </p>
                 <button
                   className="predict-primary predict-submit-button"
-                  disabled={!ready.length || busy || authLoading || !!ownError}
-                  onClick={submit}
+                  disabled={!ready.length || busy || authLoading}
+                  onClick={() => submit()}
                 >
                   {busy
                     ? "Saving…"

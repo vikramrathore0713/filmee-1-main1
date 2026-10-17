@@ -49,6 +49,7 @@ test("guest explores without login, submits two films, returns from real login, 
   await page
     .getByRole("button", { name: "Submit 2 Predictions", exact: true })
     .click();
+  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Email or username").fill("member");
   await page.getByLabel("Password", { exact: true }).fill("password");
@@ -157,6 +158,7 @@ test("drafts survive full reloads, auth cancellation, and ordinary sign-in never
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
+  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
   await page.getByRole("button", { name: "Back to landing page" }).click();
   await expect(page).toHaveURL(/tab=predictions/);
   await expand(page, 0);
@@ -273,9 +275,8 @@ test("new signup preserves submission through delayed email verification and rep
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
-  await page
-    .getByRole("link", { name: "Create an account", exact: true })
-    .click();
+  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page).toHaveURL(/\/signup$/);
   await page.getByLabel("Full name").fill("Cinema Fan");
   await page.getByLabel("Email address").fill("fixture@example.com");
   await page.getByLabel("Password", { exact: true }).fill("password");
@@ -466,6 +467,7 @@ test("browser Back cancels sign-in intent while preserving the draft", async ({
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();
+  await page.getByRole("dialog", { name: "Save your predictions" }).getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goBack();
   await expect(page).toHaveURL(/tab=predictions/);
@@ -482,4 +484,90 @@ test("browser Back cancels sign-in intent while preserving the draft", async ({
   ).toBeVisible();
   await page.waitForTimeout(300);
   expect(state.submissions).toHaveLength(0);
+});
+
+test("Submit opens account choices without navigating, and dismissing the popup never arms auto-submit", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  const state = await mockPredict(page);
+  await openPredict(page);
+  await complete(page, 0, "HIT");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save your predictions" });
+  await expect(dialog.getByRole("heading", { name: "Save your predictions" })).toBeVisible();
+  await expect(page).toHaveURL(/tab=predictions/);
+  await expect(dialog.getByText("To submit predictions and see other predictions, create an account or log in.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Create account", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Log in", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: info.outputPath("predict-account-choice.png") });
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem("predict-fixture-user", "member");
+    window.dispatchEvent(new Event("predict-fixture-auth"));
+  });
+  await page.waitForTimeout(250);
+  expect(state.submissions).toHaveLength(0);
+  await expand(page, 0);
+  await expect(card(page, 0).getByRole("radio", { name: "HIT", exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Submit 1 Prediction", exact: true })).toBeEnabled();
+});
+
+test("a member can submit another film after saving the first through login", async ({ page }) => {
+  const state = await mockPredict(page);
+  await openPredict(page);
+  await complete(page, 0, "HIT");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByLabel("Email or username").fill("member");
+  await page.getByLabel("Password", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(1);
+  await complete(page, 1, "ATBB");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(2);
+  expect(state.submissions).toHaveLength(2);
+  expect(state.submissions[1].predictions.map((item: any) => item.movieId)).toEqual(["102"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("an expired saved-predictions check offers login recovery instead of disabling Submit", async ({ page }) => {
+  const state = await mockPredict(page, { signedIn: true });
+  state.setOwnError(401);
+  await openPredict(page);
+  await expect(page.getByRole("alert").filter({ hasText: /session expired/ })).toBeVisible();
+  await complete(page, 0, "ATBB");
+  const submit = page.getByRole("button", { name: "Submit 1 Prediction", exact: true });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole("dialog").getByText("Your session needs a fresh login. Your selections are saved.")).toBeVisible();
+  state.setOwnError(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(state.submissions).toHaveLength(0);
+  await page.getByLabel("Email or username").fill("member");
+  await page.getByLabel("Password", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(1);
+  await expect(page.getByRole("status").filter({ hasText: /1 prediction saved/ })).toBeVisible();
+  await complete(page, 1, "HIT");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(2);
+  expect(state.submissions).toHaveLength(2);
+});
+
+test("a saved-predictions outage does not block another film or resubmit the already saved film", async ({ page }) => {
+  const state = await mockPredict(page, { signedIn: true });
+  await openPredict(page);
+  await complete(page, 0, "HIT");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(1);
+  state.setOwnError(503);
+  await openPredict(page);
+  await expect(page.getByRole("alert").filter({ hasText: /temporarily unavailable/ })).toBeVisible();
+  await complete(page, 1, "ATBB");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect.poll(() => state.saved.size).toBe(2);
+  expect(state.submissions).toHaveLength(2);
+  expect(state.submissions[1].predictions.map((item: any) => item.movieId)).toEqual(["102"]);
 });

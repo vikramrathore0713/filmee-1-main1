@@ -32,6 +32,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
     communityRequests: string[] = [],
     collectionReads: string[] = [];
   let fail = false,
+    ownError = 0,
     closed = false,
     trackerFailure = false,
     discoveryRows: any[] = predictRows;
@@ -162,6 +163,10 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
       return;
     }
     if (action === "own") {
+      if (ownError) {
+        await route.fulfill({ status: ownError, json: { error: ownError === 401 ? "Your session expired. Please sign in again." : "Predictions are temporarily unavailable. Your draft is preserved." } });
+        return;
+      }
       const ids = url.searchParams.get("movies")!.split(",");
       await route.fulfill({
         json: { predictions: ids.map((id) => saved.get(id)).filter(Boolean) },
@@ -225,6 +230,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
     setFailure: (value: boolean) => {
       fail = value;
     },
+    setOwnError: (status: number) => { ownError = status; },
     setClosed: (value: boolean) => {
       closed = value;
     },

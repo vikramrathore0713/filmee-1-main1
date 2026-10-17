@@ -896,3 +896,29 @@
 [role="tabpanel"][hidden] {
   display: none !important;
 }
+.predict-auth-dialog {
+  --predict-accent: var(--cinema-accent, var(--primary));
+  gap: 16px;
+  padding: 28px 24px 24px;
+  border-radius: 22px;
+  background: var(--card);
+  color: var(--foreground);
+}
+.predict-auth-dialog > svg {
+  color: var(--predict-accent);
+}
+.predict-auth-dialog h2 {
+  margin: 0;
+  padding-right: 30px;
+  font-size: 22px;
+  font-weight: 650;
+}
+.predict-auth-dialog p {
+  margin: 0;
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
+.predict-auth-dialog > button:not([aria-label="Close dialog"]) {
+  width: 100%;
+  justify-content: center;
+}

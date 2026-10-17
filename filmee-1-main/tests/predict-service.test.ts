@@ -8,6 +8,7 @@ import {
   submitPredictions,
   fetchCommunityPredictions,
   discoverPredictions,
+  fetchOwnPredictions,
 } from "../services/predictService";
 const input = {
   movieId: "101",
@@ -69,5 +70,16 @@ it("surfaces server per-movie denial without falling back to another data source
   await expect(fetchCommunityPredictions("102")).rejects.toThrow(
     "Submit for this movie first.",
   );
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+});
+it("exposes a recoverable expired-session status after refreshing once, without signing the member out", async () => {
+  mocks.fetch.mockResolvedValue({ status: 401, ok: false, json: async () => ({ error: "Your session expired. Please sign in again." }) });
+  await expect(fetchOwnPredictions(["101"])).rejects.toMatchObject({ status: 401 });
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.auth.currentUser.uid).toBe("member");
+});
+it("does not retry or label an Auth provider outage as session expiration", async () => {
+  mocks.fetch.mockResolvedValue({ status: 503, ok: false, json: async () => ({ error: "Predictions are temporarily unavailable. Your draft is preserved." }) });
+  await expect(fetchOwnPredictions(["101"])).rejects.toMatchObject({ status: 503 });
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });
