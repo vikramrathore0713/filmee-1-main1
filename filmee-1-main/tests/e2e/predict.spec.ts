@@ -81,7 +81,7 @@ test("guest explores without login, submits two films, returns from real login, 
     ),
   ).toBeVisible();
   await card(page, 0)
-    .getByRole("button", { name: "View Predictions", exact: true })
+    .getByRole("button", { name: "View others’ predictions", exact: true })
     .click();
   await expect(page).toHaveURL(/tab=predictions/);
   await expect(
@@ -387,7 +387,7 @@ test("My Predictions and stable URLs retain films that leave the current top fiv
   await page
     .locator(".predict-page")
     .filter({ visible: true })
-    .getByRole("button", { name: "View Predictions", exact: true })
+    .getByRole("button", { name: "View others’ predictions", exact: true })
     .click();
   await expect(page.getByText("@cinefan")).toBeVisible();
   expect(state.communityRequests).toEqual(["101"]);
@@ -943,7 +943,101 @@ test("verdict pills keep taps and keyboard selection through animated expansion 
     ).toBe("auto");
   }
   await page.getByRole("tab", { name: "Collections", exact: true }).click();
-  await expect.poll(() => page.evaluate(
-    () => getComputedStyle(document.documentElement).scrollBehavior,
-  )).toBe("smooth");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => getComputedStyle(document.documentElement).scrollBehavior,
+      ),
+    )
+    .toBe("smooth");
+});
+
+test("saved collapsed cards visibly open only their own community list", async ({
+  page,
+}, info) => {
+  const state = await mockPredict(page, { signedIn: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPredict(page);
+  await complete(page, 0, "ATBB");
+  await complete(page, 2, "SUPER HIT");
+  await page
+    .getByRole("button", { name: "Submit 2 Predictions", exact: true })
+    .click();
+  await expect(
+    page.getByRole("progressbar", { name: "Saved predictions" }),
+  ).toHaveAttribute("aria-valuenow", "2");
+  for (const index of [0, 2]) {
+    await card(page, index)
+      .getByRole("button", {
+        name: `Predict ${predictRows[index].movie.title}`,
+        exact: true,
+      })
+      .click();
+    await expect(
+      card(page, index).getByRole("button", {
+        name: "View others’ predictions",
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("button", { name: "View others’ predictions", exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    card(page, 1).getByRole("button", { name: /others’ predictions/ }),
+  ).toHaveCount(0);
+  expect(state.communityRequests).toEqual([]);
+  await card(page, 0)
+    .getByRole("button", { name: "View others’ predictions", exact: true })
+    .click();
+  await expect(card(page, 0).locator(".predict-expansion")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(
+    card(page, 0).getByRole("heading", {
+      name: `Community Predictions — ${predictRows[0].movie.title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    card(page, 0).getByText("@cinefan", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    card(page, 0).getByText("₹55 Cr", { exact: true }),
+  ).toBeVisible();
+  await expect(card(page, 0).getByText("HIT", { exact: true })).toBeVisible();
+  await expect(
+    card(page, 0).getByText("YOUR PREDICTION", { exact: true }),
+  ).toHaveCount(0);
+  expect(state.communityRequests).toEqual(["101"]);
+  await card(page, 0).screenshot({
+    path: info.outputPath("saved-card-community-action.png"),
+  });
+  await card(page, 0)
+    .getByRole("button", { name: "Hide predictions", exact: true })
+    .click();
+  await expect(
+    card(page, 0).getByRole("button", {
+      name: "View others’ predictions",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    card(page, 0).getByRole("heading", { name: /Community Predictions/ }),
+  ).toHaveCount(0);
+  await card(page, 2)
+    .getByRole("button", { name: "View others’ predictions", exact: true })
+    .click();
+  await expect(
+    card(page, 2).getByRole("heading", {
+      name: `Community Predictions — ${predictRows[2].movie.title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(state.communityRequests).toEqual(["101", "103"]);
+  await page.setViewportSize({ width: 320, height: 760 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });

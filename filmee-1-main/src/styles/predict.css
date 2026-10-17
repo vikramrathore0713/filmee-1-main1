@@ -271,6 +271,47 @@ html:has(.predict-experience:focus-within) {
 .predict-chevron.is-expanded {
   transform: rotate(180deg);
 }
+.predict-community-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(100% - 22px);
+  min-height: 44px;
+  margin: 0 11px;
+  border-top: 1px solid var(--predict-line);
+  color: var(--predict-accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 220ms,
+    background 220ms;
+}
+.predict-community-trigger > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.predict-community-trigger > svg {
+  flex: none;
+  transition: transform 240ms;
+}
+.predict-community-trigger > svg.is-expanded {
+  transform: rotate(180deg);
+}
+.predict-community-trigger:hover {
+  background: color-mix(in srgb, var(--predict-accent) 4%, transparent);
+}
+.predict-community-trigger:active {
+  color: var(--foreground);
+}
+.predict-community-trigger:focus-visible {
+  outline: 2px solid var(--predict-accent);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
 .predict-expansion {
   overflow: hidden;
 }
@@ -923,6 +964,11 @@ html:has(.predict-experience:focus-within) {
 }
 .predict-my-card .predict-saved-actions {
   justify-content: flex-start;
+}
+.predict-community-panel > .predict-community {
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 .predict-community {
   margin-top: 20px;
