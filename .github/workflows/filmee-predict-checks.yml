@@ -39,6 +39,17 @@ jobs:
       - run: npm run build:verify
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test tests/e2e/predict.spec.ts --project=desktop-chromium --project=mobile-chromium --project=mobile-webkit
+      - name: Capture the deployed reference UI with real BMS films
+        if: github.head_ref == 'preview/filmee-predict-reference'
+        env:
+          PREDICT_PREVIEW_URL: https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app
+        run: node scripts/check-predict-reference-preview.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && github.head_ref == 'preview/filmee-predict-reference'
+        with:
+          name: predict-reference-visuals
+          path: filmee-1-main/test-results/predict-reference-live
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -47,7 +58,7 @@ jobs:
           retention-days: 7
 
   preview:
-    if: github.event_name == 'pull_request' && github.head_ref == 'preview/filmee-predict'
+    if: github.event_name == 'pull_request' && (github.head_ref == 'preview/filmee-predict' || github.head_ref == 'preview/filmee-predict-reference')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -76,5 +87,5 @@ jobs:
           exit 1
       - name: Check deployed discovery and unauthorized access
         env:
-          PREDICT_PREVIEW_URL: https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app
+          PREDICT_PREVIEW_URL: ${{ github.head_ref == 'preview/filmee-predict-reference' && 'https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app' }}
         run: node filmee-1-main/scripts/check-predict-preview.mjs

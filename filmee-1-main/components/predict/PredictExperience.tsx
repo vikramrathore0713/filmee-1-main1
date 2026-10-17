@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, LockKeyhole, RefreshCw } from "lucide-react";
 import { useAuth } from "../AuthProvider";
 import { useRouteVisible } from "../RouteVisibility";
@@ -98,13 +99,21 @@ export default function PredictExperience({
     [ownError, setOwnError] = useState("");
   const saved = ownership.uid === user?.id ? ownership.entries : {};
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
+    [message, setMessageState] = useState(""),
     [now, setNow] = useState(Date.now());
+  const [successNotice, setSuccessNotice] = useState(false);
+  const setMessage = useCallback((text: string, success = false) => {
+    setMessageState(text);
+    setSuccessNotice(success);
+  }, []);
   const [authChoiceOpen, setAuthChoiceOpen] = useState(false),
     [reauthRequired, setReauthRequired] = useState(false);
   const authDestination = useRef<"/login" | "/signup" | null>(null);
+  const authMovies = useRef<string[] | undefined>(undefined);
+  const reducedMotion = useReducedMotion();
   const closeAuthChoice = () => {
     authDestination.current = null;
+    authMovies.current = undefined;
     setAuthChoiceOpen(false);
     updatePredictDraft((current) => ({ ...current, intent: null }), true);
   };
@@ -128,7 +137,8 @@ export default function PredictExperience({
     const returnedFromAuth = leftForAuth.current;
     leftForAuth.current = false;
     if (draft.intent?.state !== "pending") return;
-    if (!draft.intent.awaitingAuth && (user || draft.intent.owner !== null)) return;
+    if (!draft.intent.awaitingAuth && (user || draft.intent.owner !== null))
+      return;
     // Browser Back is also auth cancellation. A newly created Submit intent
     // on this mounted page stays armed; returning as a guest disarms it.
     if (returnedFromAuth || initialIntent.current === draft.intent.id) {
@@ -137,7 +147,13 @@ export default function PredictExperience({
       leftForAuth.current = false;
       setMessage("Sign-in canceled. Your prediction draft is still here.");
     }
-  }, [visible, authLoading, user?.id, draft.intent?.id, draft.intent?.awaitingAuth]);
+  }, [
+    visible,
+    authLoading,
+    user?.id,
+    draft.intent?.id,
+    draft.intent?.awaitingAuth,
+  ]);
   useEffect(() => {
     if (!visible || view === "mine") return;
     if (dataAt.current > Date.now() - 60000 && rows.length && !retry) return;
@@ -211,7 +227,9 @@ export default function PredictExperience({
       .catch((error) => {
         if (!controller.signal.aborted) {
           setOwnError(errorText(error));
-          setReauthRequired(error instanceof PredictRequestError && error.status === 401);
+          setReauthRequired(
+            error instanceof PredictRequestError && error.status === 401,
+          );
         }
       });
     return () => controller.abort();
@@ -367,6 +385,7 @@ export default function PredictExperience({
         }
         setMessage(
           `${successful.length} ${successful.length === 1 ? "prediction" : "predictions"} saved.${failed.length ? " " + failed.map((row) => `${rows.find((item) => item.movie.movieId === row.movieId)?.movie.title || "A selected film"}: ${row.message}`).join(" ") : " Your submitted movies’ community lists are unlocked."}`,
+          successful.length > 0 && failed.length === 0,
         );
         if (!result.replayed)
           for (const row of successful) {
@@ -445,11 +464,16 @@ export default function PredictExperience({
             item.verdict !== old.verdict)))
     );
   });
-  const submit = (destination?: "/login" | "/signup") => {
-    if (clickLock.current || !ready.length || busy) return;
+  const savedCount = rows.filter((row) => !!saved[row.movie.movieId]).length;
+  const submit = (destination?: "/login" | "/signup", movieIds?: string[]) => {
+    const selected = movieIds
+      ? ready.filter((row) => movieIds.includes(row.movie.movieId))
+      : ready;
+    if (clickLock.current || !selected.length || busy) return;
+    authMovies.current = movieIds;
     if (!destination)
       predictEvent("prediction_submit_clicked", {
-        selected_count: ready.length,
+        selected_count: selected.length,
         authenticated: !!user,
         entry_source: view,
       });
@@ -459,7 +483,7 @@ export default function PredictExperience({
     }
     clickLock.current = true;
     setMessage("");
-    const predictions = ready.map((row) => {
+    const predictions = selected.map((row) => {
       const item = draft.movies[row.movie.movieId];
       return {
         movieId: row.movie.movieId,
@@ -481,7 +505,10 @@ export default function PredictExperience({
           );
     handled.current.delete(intent.id);
     updatePredictDraft(
-      (current) => ({ ...current, intent: { ...intent, awaitingAuth: !!destination } }),
+      (current) => ({
+        ...current,
+        intent: { ...intent, awaitingAuth: !!destination },
+      }),
       true,
     );
     if (destination) {
@@ -505,6 +532,12 @@ export default function PredictExperience({
       setRetry((value) => value + 1);
     }
   };
+  const submitCurrent = useRef(submit);
+  submitCurrent.current = submit;
+  const saveMovie = useCallback(
+    (id: string) => submitCurrent.current(undefined, [id]),
+    [],
+  );
   const signIn = () =>
     navigate("/login", {
       state: { from: location.pathname + location.search },
@@ -526,7 +559,7 @@ export default function PredictExperience({
         onAfterClose={() => {
           const destination = authDestination.current;
           authDestination.current = null;
-          if (destination) submit(destination);
+          if (destination) submit(destination, authMovies.current);
         }}
         ariaLabel="Save your predictions"
         className="max-w-sm"
@@ -534,16 +567,31 @@ export default function PredictExperience({
         <ModalContent className="predict-auth-dialog" onClose={closeAuthChoice}>
           <LockKeyhole size={24} aria-hidden="true" />
           <h2>Save your predictions</h2>
-          <p>To submit predictions and see other predictions, create an account or log in.</p>
-          {reauthRequired && <p>Your session needs a fresh login. Your selections are saved.</p>}
-          <button className="predict-primary" onClick={() => {
-            authDestination.current = "/signup";
-            setAuthChoiceOpen(false);
-          }}>Create account</button>
-          <button className="predict-secondary" onClick={() => {
-            authDestination.current = "/login";
-            setAuthChoiceOpen(false);
-          }}>Log in</button>
+          <p>
+            To submit predictions and see other predictions, create an account
+            or log in.
+          </p>
+          {reauthRequired && (
+            <p>Your session needs a fresh login. Your selections are saved.</p>
+          )}
+          <button
+            className="predict-primary"
+            onClick={() => {
+              authDestination.current = "/signup";
+              setAuthChoiceOpen(false);
+            }}
+          >
+            Create account
+          </button>
+          <button
+            className="predict-secondary"
+            onClick={() => {
+              authDestination.current = "/login";
+              setAuthChoiceOpen(false);
+            }}
+          >
+            Log in
+          </button>
         </ModalContent>
       </Modal>
       {view !== "discovery" && viewsNavigation}
@@ -554,8 +602,8 @@ export default function PredictExperience({
           </p>
           <h2>Call the opening.</h2>
           <p>
-            Predict the opening-day collection and final box-office verdict. Tap
-            a film to begin.
+            Predict the opening-day India net collection and final box-office
+            verdict.
           </p>
         </header>
       )}
@@ -566,7 +614,11 @@ export default function PredictExperience({
         </p>
       )}
       {message && (
-        <p className="predict-notice" role="status" aria-live="polite">
+        <p
+          className={successNotice ? "sr-only" : "predict-notice"}
+          role="status"
+          aria-live="polite"
+        >
           {message}
         </p>
       )}
@@ -722,6 +774,30 @@ export default function PredictExperience({
               </button>
             </p>
           )}
+          {rows.length > 0 && (
+            <div className="predict-progress">
+              <div>
+                <h3>Your picks</h3>
+                <span>
+                  {savedCount} of {rows.length} saved
+                </span>
+              </div>
+              <div
+                className="predict-progress-track"
+                role="progressbar"
+                aria-label="Saved predictions"
+                aria-valuemin={0}
+                aria-valuemax={rows.length}
+                aria-valuenow={savedCount}
+              >
+                <motion.span
+                  initial={false}
+                  animate={{ width: `${(savedCount / rows.length) * 100}%` }}
+                  transition={{ duration: reducedMotion ? 0 : 0.24 }}
+                />
+              </div>
+            </div>
+          )}
           <div className="predict-cards">
             {rows.map((row) => (
               <PredictionCard
@@ -731,12 +807,13 @@ export default function PredictExperience({
                 saved={saved[row.movie.movieId]}
                 onChange={updateMovie}
                 onEdit={edit}
+                onSave={saveMovie}
+                saving={busy || authLoading}
                 now={now}
                 initiallyExpanded={view === "detail"}
               />
             ))}
           </div>
-          {view === "discovery" && viewsNavigation}
           {rows.length > 0 && (
             <div className="predict-submit-spacer">
               <div
@@ -747,14 +824,15 @@ export default function PredictExperience({
                 <div className="predict-submit-heading">
                   <h2>Your predictions</h2>
                   <strong>
-                    {ready.length}/{rows.length}
+                    {savedCount}/{rows.length}
                   </strong>
                 </div>
                 <p className="predict-submit-count">
-                  {ready.length} of {rows.length}{" "}
-                  {rows.length === 1 ? "movie" : "movies"} ready
+                  {savedCount === rows.length
+                    ? "All predictions saved"
+                    : `${rows.length - savedCount} more to complete`}
                 </p>
-                <p className="predict-submit-films">
+                <p className="predict-submit-films sr-only">
                   {ready.length
                     ? ready.map((row) => row.movie.title).join(" · ")
                     : "Choose an amount and verdict for any film."}
@@ -770,7 +848,7 @@ export default function PredictExperience({
                   <ArrowRight size={17} aria-hidden="true" />
                 </button>
                 {!user && (
-                  <p className="predict-submit-auth">
+                  <p className="predict-submit-auth sr-only">
                     <LockKeyhole size={14} aria-hidden="true" />
                     Sign in to save. Your choices stay with you.
                   </p>
@@ -778,6 +856,7 @@ export default function PredictExperience({
               </div>
             </div>
           )}
+          {view === "discovery" && viewsNavigation}
         </>
       )}
     </div>

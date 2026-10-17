@@ -2,6 +2,7 @@ export type PredictVerdict =
   | "FLOP"
   | "AVERAGE"
   | "HIT"
+  | "SUPER HIT"
   | "BLOCKBUSTER"
   | "ATBB";
 export interface PredictMovie {
