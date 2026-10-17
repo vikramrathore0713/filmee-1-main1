@@ -1,8 +1,19 @@
 import { createServer } from "node:http";
+import { spawnSync } from "node:child_process";
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { expect, it } from "vitest";
 import { createPredictService } from "../server/predict/service.js";
 import { predictStore } from "./helpers/predictStore";
+
+it("loads the Auth SDK when the deployment runtime disables require(esm)", () => {
+  const result = spawnSync(process.execPath, [
+    "--no-experimental-require-module", "--input-type=module", "-e",
+    "import {createRequire} from 'node:module'; const {getAuth}=createRequire(import.meta.url)('firebase-admin/auth'); if(typeof getAuth!=='function') process.exit(2);",
+  ], { cwd: process.cwd(), encoding: "utf8" });
+  expect(result.error).toBeUndefined();
+  expect(result.stderr).not.toMatch(/ERR_REQUIRE_ESM/);
+  expect(result.status).toBe(0);
+});
 
 it("loads the real Admin Auth verifier, binds its app and enforces revocation without touching production", async () => {
   let disabled = false;
