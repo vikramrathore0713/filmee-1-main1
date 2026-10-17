@@ -28,7 +28,7 @@ async function complete(page: any, index: number, verdict = "BLOCKBUSTER") {
   await current.getByRole("slider").focus();
   await page.keyboard.press("ArrowRight");
   const radio = current.getByRole("radio", { name: verdict, exact: true });
-  // The native radio must fill its pill, including in Safari after a tab change.
+  // The radio control fills its pill, including in Safari after a tab change.
   const hitArea = await radio.boundingBox();
   expect(hitArea!.height).toBeGreaterThanOrEqual(44);
   expect(hitArea!.width).toBeGreaterThan(44);
@@ -248,7 +248,7 @@ for (const width of [320, 360, 375, 390, 430, 1024])
       "₹50.5 Cr",
     );
     const pills = await card(page, 0)
-      .locator(".predict-verdicts label")
+      .locator(".predict-verdict-row [role=radio]")
       .evaluateAll((elements) =>
         elements.map((element) => ({
           width: element.getBoundingClientRect().width,
@@ -294,6 +294,8 @@ test("movie rows expand and collapse locally without navigation or losing select
 test("new signup preserves submission through delayed email verification and repeated returns", async ({
   page,
 }) => {
+  // This journey includes signup, verification, authentication and a full reload.
+  test.setTimeout(60_000);
   const state = await mockPredict(page);
   await openPredict(page);
   await complete(page, 0, "HIT");
@@ -879,7 +881,8 @@ test("native slider drag updates continuously and releases cleanly before half-c
   await slider.scrollIntoViewIfNeeded();
   const box = (await slider.boundingBox())!;
   const y = box.y + box.height / 2;
-  const thumbPosition = (Number(await slider.inputValue()) - 100) / (30000 - 100);
+  const thumbPosition =
+    (Number(await slider.inputValue()) - 100) / (30000 - 100);
   await page.mouse.move(box.x + 17 + thumbPosition * (box.width - 34), y);
   await page.mouse.down();
   await expect(current.locator(".predict-slider")).toHaveAttribute(
@@ -899,4 +902,48 @@ test("native slider drag updates continuously and releases cleanly before half-c
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(slider).toHaveValue(String(dragged + 50));
+});
+
+test("verdict pills keep taps and keyboard selection through animated expansion and focus scrolling", async ({
+  page,
+}) => {
+  await mockPredict(page);
+  await openPredict(page);
+  for (const index of [0, 1, 0]) {
+    await complete(page, index, "HIT");
+    const current = card(page, index);
+    await current
+      .getByRole("radio", { name: "HIT", exact: true })
+      .press("ArrowRight");
+    await expect(
+      current.getByRole("radio", { name: "SUPER HIT", exact: true }),
+    ).toBeChecked();
+    await expect(
+      current.getByRole("radio", { name: "SUPER HIT", exact: true }),
+    ).toBeFocused();
+    await current
+      .getByRole("radio", { name: "SUPER HIT", exact: true })
+      .press("End");
+    await expect(
+      current.getByRole("radio", { name: "ATBB", exact: true }),
+    ).toBeChecked();
+    await current
+      .getByRole("radio", { name: "ATBB", exact: true })
+      .press("ArrowRight");
+    await expect(
+      current.getByRole("radio", { name: "FLOP", exact: true }),
+    ).toBeChecked();
+    await expect(
+      current.locator('[role="radio"][aria-checked="true"]'),
+    ).toHaveCount(1);
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.documentElement).scrollBehavior,
+      ),
+    ).toBe("auto");
+  }
+  await page.getByRole("tab", { name: "Collections", exact: true }).click();
+  await expect.poll(() => page.evaluate(
+    () => getComputedStyle(document.documentElement).scrollBehavior,
+  )).toBe("smooth");
 });

@@ -125,6 +125,12 @@ export const PredictionCard = memo(function PredictionCard({
     }
     update({ openingLakh: nextValue, confirmed: true });
   };
+  const selectVerdict = (verdict: PredictVerdict) => {
+    if (draft.verdict === verdict) return;
+    haptic("selection");
+    predictEvent("prediction_verdict_selected", { movie_id: id, verdict });
+    update({ verdict });
+  };
   const number = formatPrediction(draft.openingLakh)
     .replace("₹", "")
     .replace(" Cr", "");
@@ -387,41 +393,80 @@ export const PredictionCard = memo(function PredictionCard({
                   </div>
                 </div>
                 <fieldset className="predict-verdicts">
-                  <legend>Final box-office verdict</legend>
+                  <legend id={`predict-verdict-label-${instance}`}>
+                    Final box-office verdict
+                  </legend>
                   <p className="predict-verdict-help">
                     Predict the outcome after its theatrical run.
                   </p>
-                  <div className="predict-verdict-row">
-                    {PREDICT_VERDICTS.map((verdict) => (
-                      <label
+                  <div
+                    className="predict-verdict-row"
+                    role="radiogroup"
+                    aria-labelledby={`predict-verdict-label-${instance}`}
+                  >
+                    {PREDICT_VERDICTS.map((verdict, index) => (
+                      <button
+                        type="button"
+                        role="radio"
                         key={verdict}
+                        aria-checked={draft.verdict === verdict}
+                        tabIndex={
+                          draft.verdict
+                            ? draft.verdict === verdict
+                              ? 0
+                              : -1
+                            : index === 0
+                              ? 0
+                              : -1
+                        }
                         data-verdict={verdict}
                         data-selected={draft.verdict === verdict}
                         title={
                           verdict === "ATBB" ? "All-Time Blockbuster" : verdict
                         }
+                        aria-description={
+                          verdict === "ATBB"
+                            ? "All-Time Blockbuster"
+                            : undefined
+                        }
+                        onClick={() => selectVerdict(verdict as PredictVerdict)}
+                        onKeyDown={(event) => {
+                          const direction =
+                            event.key === "ArrowRight" ||
+                            event.key === "ArrowDown"
+                              ? 1
+                              : event.key === "ArrowLeft" ||
+                                  event.key === "ArrowUp"
+                                ? -1
+                                : 0;
+                          if (
+                            !direction &&
+                            event.key !== "Home" &&
+                            event.key !== "End"
+                          )
+                            return;
+                          event.preventDefault();
+                          const next =
+                            event.key === "Home"
+                              ? 0
+                              : event.key === "End"
+                                ? PREDICT_VERDICTS.length - 1
+                                : (index +
+                                    direction +
+                                    PREDICT_VERDICTS.length) %
+                                  PREDICT_VERDICTS.length;
+                          event.currentTarget.parentElement
+                            ?.querySelectorAll<HTMLButtonElement>(
+                              '[role="radio"]',
+                            )
+                            [next]?.focus({ preventScroll: true });
+                          selectVerdict(
+                            PREDICT_VERDICTS[next] as PredictVerdict,
+                          );
+                        }}
                       >
-                        <input
-                          type="radio"
-                          name={`verdict-${instance}`}
-                          value={verdict}
-                          checked={draft.verdict === verdict}
-                          aria-description={
-                            verdict === "ATBB"
-                              ? "All-Time Blockbuster"
-                              : undefined
-                          }
-                          onChange={() => {
-                            haptic("selection");
-                            predictEvent("prediction_verdict_selected", {
-                              movie_id: id,
-                              verdict,
-                            });
-                            update({ verdict: verdict as PredictVerdict });
-                          }}
-                        />
-                        <span>{verdict}</span>
-                      </label>
+                        {verdict}
+                      </button>
                     ))}
                   </div>
                 </fieldset>

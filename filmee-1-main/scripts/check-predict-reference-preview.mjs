@@ -65,12 +65,10 @@ try {
     fullPage: true,
   });
   await page.setViewportSize({ width: 430, height: 932 });
-  await page
-    .locator(".predict-cards")
-    .screenshot({
-      ...captureOptions,
-      path: `${output}/reference-1-live-compact-cards.png`,
-    });
+  await page.locator(".predict-cards").screenshot({
+    ...captureOptions,
+    path: `${output}/reference-1-live-compact-cards.png`,
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   const card = cards.first();
   await card.locator(".predict-row-toggle").click();
@@ -99,7 +97,10 @@ try {
     path: `${output}/reference-3-live-expanded-slider.png`,
   });
   await card.getByRole("radio", { name: "SUPER HIT", exact: true }).check();
-  assert.equal(await card.locator('input[type="radio"]:checked').count(), 1);
+  assert.equal(
+    await card.locator('[role="radio"][aria-checked="true"]').count(),
+    1,
+  );
   await page.setViewportSize({ width: 320, height: 760 });
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
