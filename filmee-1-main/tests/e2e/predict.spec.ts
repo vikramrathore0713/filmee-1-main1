@@ -27,7 +27,12 @@ async function complete(page: any, index: number, verdict = "BLOCKBUSTER") {
   const current = card(page, index);
   await current.getByRole("slider").focus();
   await page.keyboard.press("ArrowRight");
-  await current.getByRole("radio", { name: verdict, exact: true }).check();
+  const radio = current.getByRole("radio", { name: verdict, exact: true });
+  // The native radio must fill its pill, including in Safari after a tab change.
+  const hitArea = await radio.boundingBox();
+  expect(hitArea!.height).toBeGreaterThanOrEqual(44);
+  expect(hitArea!.width).toBeGreaterThan(44);
+  await radio.check();
 }
 test("guest explores without login, submits two films, returns from real login, and unlocks each film independently", async ({
   page,

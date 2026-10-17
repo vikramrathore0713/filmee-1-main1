@@ -575,11 +575,18 @@
 .predict-verdict-row label:active {
   transform: scale(0.97);
 }
+/* Keep the native radio over the entire pill, including its border. A 1px
+   hidden input can lose clicks to Safari's scroll/press rounding. */
 .predict-verdict-row input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: -1px;
+  z-index: 1;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  margin: 0;
   opacity: 0;
+  border-radius: inherit;
+  cursor: pointer;
 }
 .predict-verdict-row label:has(input:focus-visible) {
   outline: 2px solid var(--predict-accent);
