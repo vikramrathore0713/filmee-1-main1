@@ -37,6 +37,8 @@ async function complete(page: any, index: number, verdict = "BLOCKBUSTER") {
 test("guest explores without login, submits two films, returns from real login, and unlocks each film independently", async ({
   page,
 }) => {
+  // Parallel WebKit browser/page startup counts against this full auth journey.
+  test.setTimeout(60_000);
   const state = await mockPredict(page);
   await openPredict(page);
   await expect(
