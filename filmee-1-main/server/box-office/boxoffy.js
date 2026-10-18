@@ -23,13 +23,31 @@ function literal(node,bindings){
  if(node?.type==='ObjectExpression')return Object.fromEntries(node.properties.map(p=>{requireValue(p.type==='Property'&&!p.computed&&p.kind==='init'&&!p.method&&!p.shorthand);const key=p.key.type==='Identifier'?p.key.name:literal(p.key);requireValue(typeof key==='string'&&!['__proto__','constructor','prototype'].includes(key));return [key,literal(p.value,bindings)];}));
  throw new Error('Boxoffy source contains a non-literal value');
 }
-function constants(html){
+// Read the data contract, not the source's growing presentation metadata.
+// Unused text/functions are ignored, never evaluated. Dynamic object keys,
+// spreads and duplicate consumed fields remain invalid because they can alter data.
+const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null}};
+function dataFields(node,shape){
+ if(shape===null)return literal(node);
+ requireValue(node?.type==='ObjectExpression');const values={};
+ for(const property of node.properties){
+  requireValue(property.type==='Property'&&!property.computed);
+  const key=property.key.type==='Identifier'?property.key.name:literal(property.key);
+  requireValue(typeof key==='string'&&!['__proto__','constructor','prototype'].includes(key));
+  if(!Object.hasOwn(shape,key))continue;
+  requireValue(property.kind==='init'&&!property.method&&!property.shorthand&&!Object.hasOwn(values,key));
+  values[key]=dataFields(property.value,shape[key]);
+ }
+ return values;
+}
+function constants(html,priceLabels){
  const $=load(html),found={};
+ const shapes={...DATA_FIELDS,ATP_FMT:Object.fromEntries(priceLabels.map(label=>[label,null]))};
  for(const script of $('script:not([src])').toArray()){
   const code=$(script).text();if(!code.includes('US_EXTRA'))continue;
   for(const statement of parse(code,{ecmaVersion:'latest'}).body){
    if(statement.type==='VariableDeclaration')for(const declaration of statement.declarations){
-    if(['ATP_FMT','CA','US_EXTRA','AU','UK'].includes(declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=literal(declaration.init);}
+    if(Object.hasOwn(shapes,declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name]);}
    }
    if(statement.type==='FunctionDeclaration'&&statement.id?.name==='tiles'){
     const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator'&&node.id?.name==='WT'){requireValue(!found.worldwideExpression);found.worldwideExpression=node.init;}for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};visit(statement.body);
@@ -44,11 +62,11 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  requireValue(data?.film==='Ramayana'&&data.region==='North America'&&String(metadata.id)==='656908'&&/^Ramayana(?::|$)/i.test(metadata.title));
  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(data.releaseDate)&&data.releaseDate===metadata.releaseDate);
  const scan=Date.parse(data.scan);requireValue(Number.isFinite(scan)&&scan<=+now+300000&&Array.isArray(data.metros)&&data.metros.length>0&&data.metros.length<1000);
- const {ATP_FMT:prices,CA,US_EXTRA:extra,AU,UK,worldwideExpression}=constants(html);
  const total=totals(data.total),metros=data.metros.map(m=>{requireValue(typeof m.metro==='string'&&m.metro.length<=150&&integer(m.nVenues));return {...m,counts:totals(m.tot)};});
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
+ const {ATP_FMT:prices,CA,US_EXTRA:extra,AU,UK,worldwideExpression}=constants(html,formats.map(row=>row.label));
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
  requireValue(integer(extra.tickets)&&integer(extra.usd)&&integer(CA.tickets)&&integer(CA.usd)&&integer(CA.showtimes)&&integer(CA.cinemas)&&integer(AU.tickets)&&integer(AU.aud));
@@ -67,14 +85,14 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  requireValue(['tickets','gbp','seats','showsRead','showsTotal','cinemasRead','cinemasTotal'].every(key=>integer(UK[key]))&&UK.tickets<=UK.seats&&UK.showsRead<=UK.showsTotal&&UK.cinemasRead<=UK.cinemasTotal&&Number.isFinite(UK.atpGbp)&&UK.atpGbp>0&&UK.atpGbp<200&&Array.isArray(UK.byDate)&&UK.byDate.length>0&&UK.byDate.length<=20);
  const ukDates=UK.byDate.map(([label,tickets])=>{requireValue(typeof label==='string'&&/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(label)&&integer(tickets));const date=new Date(`${label} ${metadata.releaseDate.slice(0,4)} 12:00:00 GMT`);requireValue(Number.isFinite(+date));return {label:date.toISOString().slice(0,10),tickets,seats:null,shows:null};});
  requireValue(sum(ukDates,'tickets')===UK.tickets&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
- regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,partial:true,scope:'Cineworld + Showcase · Counted seats',note:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price.${integer(UK.held)&&UK.held>0?' The source cannot distinguish held seats from sales in the UK count.':''}`});
+ regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,partial:true,scope:'Cineworld + Showcase · Source estimate',note:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
  if(worldwideExpression){
   requireValue(integer(UK.usd)&&integer(AU.usd));
   const na=regions[0],world=literal(worldwideExpression,{naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd}});
   const expectedRows=[['North America',na.tickets,na.estimatedGross],['United Kingdom',UK.tickets,UK.usd],['Australia',AU.tickets,AU.usd],['Rest of world',0,0]];
   requireValue(world.tix===na.tickets+UK.tickets+AU.tickets&&world.usd===na.estimatedGross+UK.usd+AU.usd&&JSON.stringify(world.rows)===JSON.stringify(expectedRows));
   for(const region of regions)if(region.id==='uk')region.usdEquivalent=UK.usd;else if(region.id==='au')region.usdEquivalent=AU.usd;
-  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:world.tix,estimatedGross:world.usd,countryCount:4,partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, UK and Australia. Other markets are not yet counted. Values are estimates in $.${integer(UK.held)&&UK.held>0?' UK seat counts may include held seats.':''}`});
+  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:world.tix,estimatedGross:world.usd,countryCount:4,partial:true,scope:'Tracked markets · Opening run',note:'Tracked markets: US, Canada, UK and Australia. Other markets are not yet counted. Values are estimates in $. UK booking counts are source estimates.'});
  }
  return {schemaVersion:1,sourceUrl:BOXOFFY_URL,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
 }
@@ -89,14 +107,15 @@ export function attachOverseas(catalog,movie=snapshot,{seed=false}={}){
 }
 export const withOverseasSeed=(catalog,language)=>language==='Hindi'?attachOverseas(catalog,snapshot,{seed:true}):catalog;
 export async function fetchOverseas(known=[],fetcher=fetch,{clock=()=>new Date()}={}){
+ let stage='fetch';
  try{
   const deadline=AbortSignal.timeout(10000),key=(process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();if(!key)throw new Error('Film metadata unavailable');
   const [json,html,rawMovie]=await Promise.all([requestSource(FEED,{fetcher,deadline}),requestSource(BOXOFFY_URL,{fetcher,deadline}),requestSource(`https://api.themoviedb.org/3/movie/656908?api_key=${encodeURIComponent(key)}`,{fetcher,deadline})]);
-  const tmdb=JSON.parse(rawMovie),metadata={id:String(tmdb.id),title:tmdb.title,releaseDate:tmdb.release_date,posterPath:tmdb.poster_path};
+  stage='parse';const tmdb=JSON.parse(rawMovie),metadata={id:String(tmdb.id),title:tmdb.title,releaseDate:tmdb.release_date,posterPath:tmdb.poster_path};
   const report=parseBoxoffy(JSON.parse(json),html,metadata,clock());requireValue(report.regions[0]?.id==='worldwide');
   return {...overseasMovie(metadata,report),overseasRefresh:{attemptedAt:clock().toISOString(),status:'validated'}};
  }catch(error){
   const old=known.find(m=>m.overseasAdvance)||snapshot;
-  return {...old,overseasAdvanceUnavailable:true,stale:true,overseasRefresh:{attemptedAt:clock().toISOString(),status:'failed',...diagnostic(error,'fetch')}};
+  return {...old,overseasAdvanceUnavailable:true,stale:true,overseasRefresh:{attemptedAt:clock().toISOString(),status:'failed',...diagnostic(error,stage)}};
  }
 }
