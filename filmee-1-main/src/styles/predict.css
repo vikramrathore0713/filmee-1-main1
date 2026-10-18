@@ -1260,7 +1260,7 @@ html:has(.predict-experience:focus-within) {
 .predict-card-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin: 0 11px;
   border-top: 1px solid var(--predict-line);
 }
@@ -1270,20 +1270,25 @@ html:has(.predict-experience:focus-within) {
   width: auto;
   margin: 0;
   border-top: 0;
+  gap: 6px;
 }
+.predict-card-actions > .predict-community-trigger > span { min-width: 0; }
+.predict-card-actions > .predict-community-trigger > span > svg { flex: none; }
 .predict-share-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 44px;
+  gap: 5px;
+  padding: 0 6px;
   min-height: 44px;
   border-left: 1px solid var(--predict-line);
   border-radius: 0;
   color: var(--predict-accent);
   background: transparent;
-  font-size: .8rem;
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 200ms, transform 200ms;
 }
 .predict-share-trigger:hover { background: color-mix(in srgb, var(--predict-accent) 12%, transparent); }

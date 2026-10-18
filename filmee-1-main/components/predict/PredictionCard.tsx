@@ -12,7 +12,7 @@ import {
   LockKeyhole,
   Pencil,
   SlidersHorizontal,
-  Share2,
+  Send,
   UsersRound,
 } from "lucide-react";
 import { PredictionCommunity } from "./PredictionCommunity";
@@ -264,7 +264,8 @@ export const PredictionCard = memo(function PredictionCard({
           title="Share prediction"
           onClick={() => { haptic("selection"); onShare(saved); }}
         >
-          <Share2 size={18} aria-hidden="true" />
+          <Send size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>Share prediction</span>
         </button>
         </div>
       )}

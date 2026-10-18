@@ -9,7 +9,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, LockKeyhole, RefreshCw, Share2 } from "lucide-react";
+import { ArrowRight, LockKeyhole, RefreshCw, Send } from "lucide-react";
 import { useAuth } from "../AuthProvider";
 import { useRouteVisible } from "../RouteVisibility";
 import { PredictionCard } from "./PredictionCard";
@@ -708,7 +708,7 @@ export default function PredictExperience({
                       </small>
                     )}
                     <div className="predict-saved-actions">
-                      <button type="button" aria-label={`Share my prediction for ${entry.movie.title}`} onClick={() => sharePrediction(entry)}><Share2 size={15} aria-hidden="true" />Share prediction</button>
+                      <button type="button" aria-label={`Share my prediction for ${entry.movie.title}`} onClick={() => sharePrediction(entry)}><Send size={15} strokeWidth={1.8} aria-hidden="true" />Share prediction</button>
                       {entry.challenge?.accepting && (
                         <Link to={predictionPath(entry.movieId) + "?edit=1"}>
                           Edit prediction

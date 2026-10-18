@@ -177,12 +177,14 @@ test('movie-view share sits at the far right of the community row and works whil
     for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
         const row = article.locator('.predict-card-actions'), action = share(page);
+        await expect(action.getByText('Share prediction', { exact: true })).toBeVisible();
         const communityBox = await row.getByRole('button', { name: 'View others’ predictions', exact: true }).boundingBox();
         const shareBox = await action.boundingBox(), rowBox = await row.boundingBox();
         expect(shareBox!.width).toBeGreaterThanOrEqual(44); expect(shareBox!.height).toBeGreaterThanOrEqual(44);
         expect(shareBox!.x).toBeGreaterThan(communityBox!.x + communityBox!.width);
         expect(shareBox!.x + shareBox!.width).toBeCloseTo(rowBox!.x + rowBox!.width, 0);
-        expect(shareBox!.y).toBeCloseTo(communityBox!.y, 0);
+        expect(shareBox!.y + shareBox!.height / 2).toBeCloseTo(communityBox!.y + communityBox!.height / 2, 0);
+        expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await article.getByRole('button', { name: 'View others’ predictions', exact: true }).click();
     await expect(article.getByText('@cinefan', { exact: true })).toBeVisible();
