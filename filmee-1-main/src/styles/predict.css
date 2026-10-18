@@ -299,9 +299,6 @@ html:has(.predict-experience:focus-within) {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.025em;
 }
-.predict-average small {
-  font-size: 10px;
-}
 .predict-chevron {
   flex: none;
   color: var(--predict-accent);

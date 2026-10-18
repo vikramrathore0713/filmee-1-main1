@@ -217,7 +217,6 @@ export const PredictionCard = memo(function PredictionCard({
               <span className="predict-average" aria-label={`Community average for ${movie.title}`}>
                 <span>Community average</span>
                 <strong>{formatPrediction(average.averageOpeningLakh)}</strong>
-                <small>{new Intl.NumberFormat("en-IN").format(average.predictionCount)} {average.predictionCount === 1 ? "prediction" : "predictions"}</small>
               </span>
             )}
             </span>

@@ -1051,7 +1051,7 @@ test("community averages are public, omit empty movies and fit beside a pick on 
   await openPredict(page);
   const average = card(page).getByLabel(`Community average for ${predictRows[0].movie.title}`);
   await expect(average).toContainText("₹88.17 Cr");
-  await expect(average).toContainText("37 predictions");
+  await expect(average).not.toContainText("predictions");
   await expect(card(page, 2).locator(".predict-average")).toHaveCount(0);
   expect(state.communityRequests).toHaveLength(0);
   for (const width of [320, 390, 1024]) {
@@ -1079,7 +1079,7 @@ test("a signed-in saved deep link keeps its community average and updates as oth
   await expect(average).toContainText("₹92 Cr");
   state.setAverages([{ movieId: "101", predictionCount: 13, averageOpeningLakh: 9250 }]);
   await expect(average).toContainText("₹92.5 Cr", { timeout: 12000 });
-  await expect(average).toContainText("13 predictions");
+  await expect(average).not.toContainText("predictions");
   expect(state.communityRequests).toHaveLength(0);
 });
 
@@ -1091,7 +1091,6 @@ test("saving a prediction refreshes the average immediately without reopening th
   state.setAverages([{ movieId: "101", predictionCount: 1, averageOpeningLakh: 5050 }]);
   await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
   await expect(card(page).locator(".predict-average")).toContainText("₹50.5 Cr");
-  await expect(card(page).locator(".predict-average")).toContainText("1 prediction");
-  await expect(card(page).locator(".predict-average")).not.toContainText("1 predictions");
+  await expect(card(page).locator(".predict-average")).not.toContainText("prediction");
   expect(state.submissions).toHaveLength(1);
 });
