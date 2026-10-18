@@ -2,15 +2,30 @@ export function validOverseasAdvance(data){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const row=r=>r&&typeof r.label==='string'&&r.label.length<=150&&count(r.tickets)&&(r.shows===null||count(r.shows))&&(r.seats===null||count(r.seats));
  return !!data&&data.schemaVersion===1&&data.sourceUrl==='https://www.boxoffy.com/ramayana'&&Number.isFinite(Date.parse(data.fetchedAt))&&Number.isFinite(Date.parse(data.usScanAt))
-  &&Array.isArray(data.regions)&&[4,5].includes(data.regions.length)&&data.regions[0]?.id==='north-america'&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>['north-america','us','ca','au','uk'].includes(r.id)&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','au','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas)))
+  &&Array.isArray(data.regions)&&[4,5,6].includes(data.regions.length)&&['worldwide','north-america'].includes(data.regions[0]?.id)&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>['worldwide','north-america','us','ca','au','uk'].includes(r.id)&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&(r.usdEquivalent===undefined||count(r.usdEquivalent))&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','au','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas)))
   &&['north-america','us','ca','au'].every(id=>data.regions.some(r=>r.id===id))
+  &&validWorldwide(data.regions)
   &&['dates','formats','languages','cities'].every(k=>Array.isArray(data[k])&&data[k].length>0&&data[k].length<=100&&data[k].every(row))
   &&data.dates.every(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.label))&&typeof data.detailScope==='string'&&data.detailScope.length<=150&&data.detailScope.split(', ').every(date=>data.dates.some(row=>row.label===date));
+}
+function validWorldwide(regions){
+ const world=regions.find(r=>r.id==='worldwide');if(!world)return true;
+ const parts=['north-america','uk','au'].map(id=>regions.find(r=>r.id===id));
+ return world.countryCount===4&&parts.every(Boolean)&&parts.every(r=>Number.isSafeInteger(r.currency==='USD'?r.estimatedGross:r.usdEquivalent))&&world.tickets===parts.reduce((n,r)=>n+r.tickets,0)&&world.estimatedGross===parts.reduce((n,r)=>n+(r.currency==='USD'?r.estimatedGross:r.usdEquivalent),0);
+}
+export const defaultOverseasRegion=data=>data?.regions.find(region=>region.id==='worldwide') || data?.regions[0];
+function sameCountryObservations(previous,incoming){
+ const countries=data=>data.regions.filter(r=>r.id!=='worldwide').map(r=>[r.id,r.currency,r.tickets,r.estimatedGross,r.shows,r.seats,r.cinemas,r.listedShows,r.listedCinemas,r.dates]).sort((a,b)=>a[0].localeCompare(b[0]));
+ return JSON.stringify(countries(previous))===JSON.stringify(countries(incoming))&&['dates','formats','languages','cities','detailScope'].every(key=>JSON.stringify(previous[key])===JSON.stringify(incoming[key]));
 }
 export function latestOverseasAdvance(previous,incoming){
  if(!validOverseasAdvance(incoming))return previous;
  if(!validOverseasAdvance(previous))return incoming;
+ if(previous.regions.some(r=>r.id==='worldwide')&&!incoming.regions.some(r=>r.id==='worldwide'))return previous;
  const revision=Date.parse(incoming.usScanAt)-Date.parse(previous.usScanAt);
+ // Older deployments can re-save the same country data without its worldwide roll-up.
+ // Upgrade only identical observations; retain the complete capture's actual check time.
+ if(revision===0&&!previous.regions.some(r=>r.id==='worldwide')&&incoming.regions.some(r=>r.id==='worldwide')&&sameCountryObservations(previous,incoming))return incoming;
  return revision>0 || revision===0&&Date.parse(incoming.fetchedAt)>=Date.parse(previous.fetchedAt)?incoming:previous;
 }
 export const overseasMoney=(value,currency='USD')=>`${currency==='AUD'?'A$':currency==='GBP'?'£':'$'}${new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:3}).format(value).replace(/K$/,'k')}`;

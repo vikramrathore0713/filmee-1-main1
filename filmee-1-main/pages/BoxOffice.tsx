@@ -1,5 +1,5 @@
 import {OverseasAdvanceReport} from '../components/OverseasAdvanceReport';
-import {overseasMoney} from '../utils/overseasAdvance.js';
+import {defaultOverseasRegion,overseasMoney} from '../utils/overseasAdvance.js';
 import '../src/styles/predict.css';
 import {boxOfficeCatalogView,collectionHeadline} from '../utils/boxOfficeCatalogView.js';
 import {useCollectionsRefresh} from '../hooks/useCollectionsRefresh';
@@ -35,7 +35,7 @@ function Poster({ movie, language }: { movie: BoxOfficeMovie; language:string })
 
 function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: string }) {
     const advance = showsAdvanceSummary(movie);
-    const overseas=advance && !hasIndiaAdvance(movie) ? movie.overseasAdvance?.regions[0] : undefined;
+    const overseas=advance && !hasIndiaAdvance(movie) ? defaultOverseasRegion(movie.overseasAdvance) : undefined;
     const headline=collectionHeadline(movie);
     const metricLabels={worldwide_gross:'Worldwide gross',india_net:'India net',india_gross:'India gross',overseas_gross:'Overseas gross'};
     const booking = advance ? advanceBookingSummary(movie, language.toLowerCase()) : null;
@@ -50,7 +50,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
                 <div className="bo-catalog-card-heading"><h2>{boxOfficeTitle(movie)}</h2><ChevronRight size={18} aria-hidden="true"/></div>
                 <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>
                 <div className="bo-catalog-figures">
-                    <p className="bo-catalog-metric">{overseas?'Overseas advance · North America':advance ? `Advance booking · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
+                    <p className="bo-catalog-metric">{overseas?`${overseas.label} advance`:advance ? `Advance booking · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
                     <p className="bo-catalog-gross">{overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline?.amount)}</p>
                     {overseas&&<p className="bo-catalog-net">Estimated ticket value · {count(overseas.tickets)} tickets</p>}
                     {!overseas && !advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}

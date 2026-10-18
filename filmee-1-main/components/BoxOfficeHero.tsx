@@ -36,7 +36,7 @@ export function BoxOfficeHero({ movie, language, artworkLanguage, status, label,
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);
     const advance = status === 'Advance booking';
-    const overseas = status === 'Overseas advance booking';
+    const overseas = status === 'Overseas advance booking' || status === 'Worldwide advance booking';
     const freshnessLabel = overseas ? 'Filmee checked' : advance ? (delayed ? 'Last verified' : 'Updated') : (delayed ? 'Last fetched' : 'Filmee fetched');
     return <section className="bo-card bo-hero" aria-label={ariaLabel || (status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary')}>
         <BoxOfficeMovieIdentity movie={movie} language={language} artworkLanguage={artworkLanguage} status={status}/>
