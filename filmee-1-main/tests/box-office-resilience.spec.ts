@@ -291,6 +291,27 @@ describe('workflow contract and notification accuracy',()=>{
   const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{},random:()=>0});
   expect(wait).toHaveBeenCalledWith(15000);expect(results[0].status).toBe('complete');
  });
+ it('reaches the authenticated second import attempt after a long internal catalogue cooldown',async()=>{
+  const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code:'import_cooldown',stage:'lease',retryAfterMs:1298440}),{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({mode:'import',status:'complete',movies:1,importedAt:now,failures:[]})));
+  const wait=vi.fn().mockResolvedValue(undefined);
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{},random:()=>0});
+  expect(fetcher.mock.calls.map(([url])=>url.searchParams.get('attempt'))).toEqual(['1','2']);expect(wait).toHaveBeenCalledWith(2000);expect(results[0].status).toBe('complete');
+ });
+ it.each(['source_rate_limited','import_overlap'])('does not shorten a long %s wait while recovering imports',async code=>{
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({code,retryAfterMs:120000}),{status:503})),wait=vi.fn().mockResolvedValue(undefined);
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{}});
+  expect(fetcher).toHaveBeenCalledOnce();expect(wait).not.toHaveBeenCalled();expect(results[0].code).toBe(code);
+ });
+ it('does not apply import-only cooldown recovery to validation runs',async()=>{
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({code:'import_cooldown',stage:'lease',retryAfterMs:120000}),{status:503})),wait=vi.fn().mockResolvedValue(undefined);
+  await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'validate',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{}});
+  expect(fetcher).toHaveBeenCalledOnce();expect(wait).not.toHaveBeenCalled();
+ });
+ it('bounds persistent internal-cooldown recovery to the existing three attempts',async()=>{
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({code:'import_cooldown',stage:'lease',retryAfterMs:120000}),{status:503})),wait=vi.fn().mockResolvedValue(undefined);
+  const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{},random:()=>0});
+  expect(fetcher).toHaveBeenCalledTimes(3);expect(wait.mock.calls.map(([ms])=>ms)).toEqual([2000,4000]);expect(results[0].status).toBe('failed');
+ });
  it('rejects legacy, empty and internally inconsistent success payloads',()=>{
   for(const value of [{},{advanceBookings:{delayed:0}},{mode:'validate',status:'complete',movies:2,failures:[{}],importedAt:null}])expect(validResult(value,'validate')).toBe(false);
  });
