@@ -1,3 +1,4 @@
+import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {load} from 'cheerio';
 import seed from './upcoming-snapshot.json' with {type:'json'};
@@ -212,10 +213,11 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
 // artwork or unrelated films. The importer merges these observations into the
 // existing catalogue under the same lease and preserves every untouched movie.
 export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch,{force=false}={}) {
- const targets=known.filter(movie=>activeAdvance(movie) && (detailMovieId ? movie.source.id===detailMovieId
+ const targets=known.filter(movie=>(activeAdvance(movie) || movie.source.overseasBookingUrl) && (detailMovieId ? movie.source.id===detailMovieId
   : force || !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
- const advance=await fetchUpcomingMovies(language,targets,fetcher,{discover:false,matchArtwork:false,includeSeed:false});
- return {language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies};
+ const advance=await fetchUpcomingMovies(language,targets.filter(movie=>!movie.source.overseasBookingUrl || movie.source.advanceBookingUrl),fetcher,{discover:false,matchArtwork:false,includeSeed:false});
+ const overseas=language==='Hindi' && targets.some(movie=>movie.overseasAdvance || movie.source.overseasBookingUrl) ? await fetchOverseas(known,fetcher) : null;
+ return overseas?attachOverseas({language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies},overseas):{language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies};
 }
 
 export function combineTrackedCatalog(catalog,advance,known=[]) {
@@ -235,11 +237,12 @@ export function combineTrackedCatalog(catalog,advance,known=[]) {
 export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null,batch=null}={}) {
  const attemptedAt=new Date().toISOString();
  const reuseListing=(retryOnly || batch?.index>0) && previousCatalog?.refreshSummary?.collections?.status==='validated' && Date.now()-Date.parse(previousCatalog.refreshSummary.attemptedAt)<10*60_000;
- const [listing,bookings]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly,batch})]);
+ const [listing,bookings,overseas]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly,batch}),language==='Hindi'&&(!batch||batch.index===0)?fetchOverseas(known,fetcher):Promise.resolve(null)]);
  if(listing.status==='rejected' && bookings.status==='rejected')throw listing.reason;
  const catalog=listing.status==='fulfilled' ? listing.value : {language,year:YEAR,movies:known.filter(movie=>!movie.source.advanceOnly)};
  const advance=bookings.status==='fulfilled' ? bookings.value : {movies:known.filter(movie=>movie.source.advanceBookingUrl).map(movie=>({...movie,advanceUnavailable:true})),discoveryFailed:true};
- const result=combineTrackedCatalog(catalog,advance,known);
+ let result=combineTrackedCatalog(catalog,advance,known);
+ if(overseas.status==='fulfilled'&&overseas.value)result=attachOverseas(result,overseas.value);
  if(batch)result.refreshBatch=batch;
  result.refreshSummary={attemptedAt,collections:listing.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(listing.reason,'fetch')},bookings:bookings.status==='fulfilled'?{status:'checked'}:{status:'failed',...diagnostic(bookings.reason,'fetch')}};
  return result;

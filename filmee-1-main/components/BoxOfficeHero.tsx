@@ -30,14 +30,15 @@ export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, statu
         : <div className="bo-movie-identity">{body}</div>;
 }
 
-export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false }: {
+export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false, ariaLabel }: {
     movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: string; amount: string;
-    metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean;
+    metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean; ariaLabel?:string;
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);
     const advance = status === 'Advance booking';
-    const freshnessLabel = advance ? (delayed ? 'Last verified' : 'Updated') : (delayed ? 'Last fetched' : 'Filmee fetched');
-    return <section className="bo-card bo-hero" aria-label={status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary'}>
+    const overseas = status === 'Overseas advance booking';
+    const freshnessLabel = overseas ? 'Filmee checked' : advance ? (delayed ? 'Last verified' : 'Updated') : (delayed ? 'Last fetched' : 'Filmee fetched');
+    return <section className="bo-card bo-hero" aria-label={ariaLabel || (status === 'Advance booking' ? 'Advance booking summary' : 'Collection summary')}>
         <BoxOfficeMovieIdentity movie={movie} language={language} artworkLanguage={artworkLanguage} status={status}/>
         <div className="bo-hero-total">
             <p className="bo-eyebrow">{label}</p>
@@ -46,6 +47,6 @@ export function BoxOfficeHero({ movie, language, artworkLanguage, status, label,
         <dl className="bo-headline-metrics">{metrics.map(metric => <div key={metric.label} title={metric.note}>
             <dt>{metric.label}</dt><dd>{metric.displayValue && metric.displayValue !== metric.value ? <><abbr title={metric.value} aria-hidden="true">{metric.displayValue}</abbr><span className="sr-only">{metric.value}</span></> : metric.value}</dd>
         </div>)}</dl>
-        <div className="bo-hero-foot"><span>{scope}</span>{timestamp && <span className={`bo-freshness ${delayed ? 'is-delayed' : ''}`} title={`${advance ? 'Source observation' : 'Filmee fetched the worldwide total'}: ${new Date(observedAt!).toISOString()}`}><span aria-hidden="true"/>{freshnessLabel} {timestamp}</span>}</div>
+        <div className="bo-hero-foot"><span>{scope}</span>{timestamp && <span className={`bo-freshness ${delayed ? 'is-delayed' : ''}`} title={`${overseas ? 'Filmee checked overseas presales' : advance ? 'Source observation' : 'Filmee fetched the worldwide total'}: ${new Date(observedAt!).toISOString()}`}><span aria-hidden="true"/>{freshnessLabel} {timestamp}</span>}</div>
     </section>;
 }

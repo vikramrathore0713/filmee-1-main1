@@ -50,7 +50,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
     const upcoming=visible.movies.filter(movie=>upcomingWithBookings(movie));
     if(!upcoming.length)return {language,year:2026,movies:[]};
     const result=await fetchBookingRecoveryCatalog(language,upcoming,undefined,fetcher,{force:true});
-    if(result.movies.some(movie=>movie.advanceUnavailable))throw new Error('Booking refresh delayed');
+    if(result.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
    if(!target)return fetchLanguageCatalog(language,fetcher);
@@ -59,7 +59,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
    const trusted=known.find(item=>item.source.id===target.source.id) || target;
    if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
     const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher);
-    if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable))throw new Error('Booking refresh delayed');
+    if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
    const movie=await detail(db,{...target,source:{...target.source,...trusted.source}},{fetcher});

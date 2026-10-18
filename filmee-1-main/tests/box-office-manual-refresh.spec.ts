@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
 import snapshot from '../server/box-office/catalog-snapshot.json' with {type:'json'};
+import overseas from '../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 const now=new Date('2026-10-16T19:00:00Z'),scope={language:'Hindi'};
 function store(){
  const saved=new Map<string,any>();let chain=Promise.resolve();
@@ -73,4 +74,17 @@ it('refreshes the requested film daily table through the trusted canonical detai
  expect(result.status).toBe('refreshed');expect(fetcher.mock.calls[0][0]).toBe('https://www.sacnilk.com/movie/drishyam_3_hindi_2026');
  expect(result.data.movies).toHaveLength(1);expect(result.data.movies[0].records.some((row:any)=>row.scope==='daily')).toBe(true);
  expect(saved.get('box_office_movies/sacnilk-drishyam-conclusion-2026').detailRefresh.status).toBe('validated');
+});
+
+it('manually refreshes the overseas source through the existing public refresh job',async()=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-18T03:00:00Z'));vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+ try{
+  const {db,saved}=store();const json=readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate,poster_path:overseas.source.posterPath}):String(url).endsWith('.json')?json:html));
+  const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher});
+  expect(result.status).toBe('refreshed');expect(fetcher).toHaveBeenCalledTimes(3);expect(result.data.movies[0].overseasAdvance.fetchedAt).toBe('2026-10-18T03:00:00.000Z');
+  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions[0].tickets).toBe(27464);
+  const failed=await manualCollections(store().db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher:async()=>new Response('',{status:403})});
+  expect(failed.status).toBe('failed');expect(failed.data.movies[0].overseasAdvance.regions[0].tickets).toBe(27464);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });

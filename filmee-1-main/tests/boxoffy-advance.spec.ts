@@ -1,0 +1,72 @@
+import {readFileSync} from 'node:fs';
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import {parseBoxoffy,overseasMovie,fetchOverseas,attachOverseas,BOXOFFY_URL,OVERSEAS_ID} from '../server/box-office/boxoffy.js';
+import {readCatalog,readMovie,readAllReleases,matchedSource,mergeCatalog} from '../server/box-office/catalog-store.js';
+import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
+import {latestOverseasAdvance,validOverseasAdvance,overseasMoney} from '../utils/overseasAdvance.js';
+import {publicBoxOfficeData} from '../server/box-office/public-data.js';
+const raw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'));
+const html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
+const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05',posterPath:'/poster.jpg'};
+const at=new Date('2026-10-18T01:33:00Z');const data=()=>parseBoxoffy(structuredClone(raw),html,metadata,at);
+const movie=()=>overseasMovie(metadata,data());
+afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
+describe('Boxoffy overseas source',()=>{
+ it('formats compact dollar values while distinguishing Australian dollars',()=>{
+  expect(overseasMoney(521286,'USD')).toBe('$521k');expect(overseasMoney(18935,'USD')).toBe('$18.9k');expect(overseasMoney(45390,'AUD')).toBe('A$45.4k');
+ });
+ it('matches the captured headline, including extra US dates and counted Canada, without mixing Australia or INR',()=>{
+  const d=data();expect(validOverseasAdvance(d)).toBe(true);
+  expect(d.regions[0]).toMatchObject({tickets:27464,estimatedGross:521286,currency:'USD',partial:true});
+  expect(d.regions.find(r=>r.id==='us')).toMatchObject({tickets:26003,estimatedGross:502351});
+  expect(d.regions.find(r=>r.id==='au')).toMatchObject({tickets:1486,estimatedGross:45390,currency:'AUD',partial:true});
+  expect(d.dates.map(r=>r.label)).toEqual(['2026-11-04','2026-11-05','2026-11-06','2026-11-07','2026-11-08']);
+  expect(d.formats.reduce((sum,r)=>sum+r.tickets,0)).toBe(18009);expect(movie().records).toEqual([]);
+ });
+ it.each(['film','release','totals','negative','unknown-price','missing-country','future'])('rejects changed or inconsistent %s data',kind=>{
+  const d=structuredClone(raw);let page=html,m={...metadata};
+  if(kind==='film')d.film='Another movie';if(kind==='release')m.releaseDate='2026-11-06';if(kind==='totals')d.total.sold++;
+  if(kind==='negative')d.metros[0].tot.sold=-1;if(kind==='unknown-price')page=page.replace('Standard:15','Standard:0');
+  if(kind==='missing-country')page=page.replace('const CA =','const OMITTED_CA =');if(kind==='future')d.scan='2026-10-19T01:00:00Z';
+  expect(()=>parseBoxoffy(d,page,m,at)).toThrow();
+ });
+ it('parses only literal data and never executes source code',()=>{
+  (globalThis as any).__boxoffyExecuted=false;
+  const malicious=html.replace(/const CA =[^;]+;/,'const CA = (()=>{globalThis.__boxoffyExecuted=true;return {};})();');
+  expect(()=>parseBoxoffy(raw,malicious,metadata,at)).toThrow();expect((globalThis as any).__boxoffyExecuted).toBe(false);delete (globalThis as any).__boxoffyExecuted;
+ });
+ it('fetches the fixed public sources and Filmee metadata, retaining verified data on failure',async()=>{
+  vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate,poster_path:metadata.posterPath}):String(url).endsWith('.json')?JSON.stringify(raw):html));
+  const live=await fetchOverseas([],fetcher,{clock:()=>at});expect(live.source.verifiedTitle).toBe(metadata.title);expect(live.overseasAdvance.regions[0].tickets).toBe(27464);expect(fetcher).toHaveBeenCalledTimes(3);
+  const failed=await fetchOverseas([live],async()=>new Response('',{status:404}),{clock:()=>at});expect(failed.overseasAdvance).toEqual(live.overseasAdvance);expect(failed.overseasAdvanceUnavailable).toBe(true);
+ });
+ it('retains newer saved snapshots while accepting a verified downward correction',()=>{
+  const d=data(),old={...d,usScanAt:'2026-10-16T01:00:00Z',fetchedAt:'2026-10-18T02:00:00Z'};
+  expect(latestOverseasAdvance(d,old)).toBe(d);
+  const correction=structuredClone(d);correction.fetchedAt='2026-10-18T02:00:00Z';correction.regions[0].tickets--;
+  expect(latestOverseasAdvance(d,correction)).toBe(correction);
+  const merged=mergeCatalog({movies:[movie()]},{movies:[{...movie(),overseasAdvance:old}]},at.toISOString());expect(merged.movies[0].overseasAdvance.usScanAt).toBe(d.usScanAt);
+ });
+});
+describe('native prepared catalogue and release lifecycle',()=>{
+ it('is available in Advance and movie links without a source scrape or fabricated India totals',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(at);
+  const catalog=await readCatalog(null,'Hindi',{readOnly:true});const m=catalog.movies.find((m:any)=>m.source.id===OVERSEAS_ID);
+  expect(m.source.verifiedTitle).toBe(metadata.title);expect(boxOfficeCatalogView([m],'Advance')).toHaveLength(1);expect(boxOfficeCatalogView([m],'All')).toHaveLength(0);
+  expect((await readMovie(null,OVERSEAS_ID,'Hindi',{readOnly:true})).overseasAdvance).toBeTruthy();expect(await matchedSource('656908',null)).toBe(OVERSEAS_ID);
+  const all=await readAllReleases(null);expect(all.movies.filter((m:any)=>m.source.id===OVERSEAS_ID)).toHaveLength(1);
+  expect(publicBoxOfficeData(catalog,{language:'Advance'}).movies.find((m:any)=>m.source.id===OVERSEAS_ID).overseasAdvance.regions[0].currency).toBe('USD');
+ });
+ it('attaches overseas bookings to the existing film on release and preserves the old link and all collection records',()=>{
+  const collection={source:{id:'sacnilk-real-release',tmdbId:656908,verifiedTitle:metadata.title,releaseDate:metadata.releaseDate,advanceOnly:false},records:[{metric:'worldwide_gross',amount:100,scope:'cumulative',currency:'INR'}]};
+  const catalog=attachOverseas({movies:[collection,movie()]},movie());expect(catalog.movies).toHaveLength(1);
+  expect(catalog.movies[0].source.aliasIds).toContain(OVERSEAS_ID);expect(catalog.movies[0].records).toEqual(collection.records);
+  expect(catalog.movies[0].overseasAdvance.regions[0].currency).toBe('USD');
+ });
+ it('removes a retained standalone alias even when the canonical film already has a newer report',()=>{
+  const current=movie();current.overseasAdvance.fetchedAt='2026-10-18T04:00:00Z';current.source.id='canonical-656908';current.source.advanceOnly=false;
+  const combined=mergeCatalog({movies:[movie(),current]},{movies:[current]},at.toISOString());
+  expect(combined.movies).toHaveLength(1);expect(combined.movies[0].source.id).toBe(current.source.id);expect(combined.movies[0].overseasAdvance.fetchedAt).toBe('2026-10-18T04:00:00Z');
+ });
+});
