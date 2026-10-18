@@ -7,6 +7,7 @@ import {latestOverseasAdvance,validOverseasAdvance,overseasMoney} from '../utils
 import {publicBoxOfficeData} from '../server/box-office/public-data.js';
 const raw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'));
 const html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
+const worldwideHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-worldwide.html',import.meta.url),'utf8');
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05',posterPath:'/poster.jpg'};
 const at=new Date('2026-10-18T01:33:00Z');const data=()=>parseBoxoffy(structuredClone(raw),html,metadata,at);
 const movie=()=>overseasMovie(metadata,data());
@@ -40,8 +41,8 @@ describe('Boxoffy overseas source',()=>{
  });
  it('fetches the fixed public sources and Filmee metadata, retaining verified data on failure',async()=>{
   vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
-  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate,poster_path:metadata.posterPath}):String(url).endsWith('.json')?JSON.stringify(raw):html));
-  const live=await fetchOverseas([],fetcher,{clock:()=>at});expect(live.source.verifiedTitle).toBe(metadata.title);expect(live.overseasAdvance.regions[0].tickets).toBe(27464);expect(fetcher).toHaveBeenCalledTimes(3);
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate,poster_path:metadata.posterPath}):String(url).endsWith('.json')?JSON.stringify(raw):worldwideHtml));
+  const live=await fetchOverseas([],fetcher,{clock:()=>at});expect(live.source.verifiedTitle).toBe(metadata.title);expect(live.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:34430});expect(fetcher).toHaveBeenCalledTimes(3);
   const failed=await fetchOverseas([live],async()=>new Response('',{status:404}),{clock:()=>at});expect(failed.overseasAdvance).toEqual(live.overseasAdvance);expect(failed.overseasAdvanceUnavailable).toBe(true);
  });
  it('retains newer saved snapshots while accepting a verified downward correction',()=>{
@@ -56,6 +57,33 @@ describe('Boxoffy overseas source',()=>{
   const seed={...movie(),overseasRefresh:{status:'validated',attemptedAt:at.toISOString()}};
   const result=attachOverseas({movies:[current]},seed).movies[0];expect(result.overseasAdvance).toBe(current.overseasAdvance);expect(result.overseasAdvanceUnavailable).toBe(false);
   const failed=attachOverseas({movies:[{...current,overseasAdvanceUnavailable:true}]},seed).movies[0];expect(failed.overseasAdvanceUnavailable).toBe(true);
+ });
+});
+describe('published worldwide advance total',()=>{
+ it('matches the published roll-up in dollars without adding overlapping regions or local currencies',()=>{
+  const report=parseBoxoffy(raw,worldwideHtml,metadata,at),world=report.regions[0];
+  expect(validOverseasAdvance(report)).toBe(true);expect(world).toMatchObject({id:'worldwide',tickets:34430,estimatedGross:643027,currency:'USD',countryCount:4,partial:true});
+  expect(report.regions.find(r=>r.id==='uk')).toMatchObject({tickets:3466,estimatedGross:46791,usdEquivalent:62012,currency:'GBP'});
+  expect(report.regions.find(r=>r.id==='au')).toMatchObject({tickets:3500,estimatedGross:90498,usdEquivalent:59729,currency:'AUD'});
+  expect(world.estimatedGross).toBe(521286+62012+59729);expect(world.estimatedGross).not.toBe(521286+46791+90498);
+  expect(overseasMoney(world.estimatedGross)).toBe('$643k');expect(overseasMovie(metadata,report).records).toEqual([]);
+ });
+ it.each(['overlap','currency','unknown-expression'])('rejects an invalid published worldwide %s',kind=>{
+  let page=worldwideHtml;
+  if(kind==='overlap')page=page.replace('tix:naTix+UK.tickets+AU.tickets','tix:naTix+UK.tickets+UK.tickets+AU.tickets');
+  if(kind==='currency')page=page.replace('usd:62012','usd:"62012"');
+  if(kind==='unknown-expression')page=page.replace('usd:naUsd+UK.usd+AU.usd','usd:anotherSource.total');
+  expect(page).not.toBe(worldwideHtml);expect(()=>parseBoxoffy(raw,page,metadata,at)).toThrow();
+ });
+ it('never executes source expressions when reading the worldwide total',()=>{
+  (globalThis as any).__worldExecuted=false;
+  const page=worldwideHtml.replace('usd:naUsd+UK.usd+AU.usd','usd:(()=>{globalThis.__worldExecuted=true;return 1;})()');
+  expect(page).not.toBe(worldwideHtml);expect(()=>parseBoxoffy(raw,page,metadata,at)).toThrow();expect((globalThis as any).__worldExecuted).toBe(false);delete (globalThis as any).__worldExecuted;
+ });
+ it('preserves a verified worldwide total if a later fallback loses that section',()=>{
+  const before=parseBoxoffy(raw,worldwideHtml,metadata,at),fallback=parseBoxoffy(raw,html,metadata,new Date(+at+60000));
+  expect(latestOverseasAdvance(before,fallback)).toBe(before);
+  const broken=structuredClone(before);broken.regions[0].estimatedGross++;expect(validOverseasAdvance(broken)).toBe(false);
  });
 });
 describe('native prepared catalogue and release lifecycle',()=>{
