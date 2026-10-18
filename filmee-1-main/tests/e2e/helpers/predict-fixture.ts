@@ -32,6 +32,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
     communityRequests: string[] = [],
     collectionReads: string[] = [];
   let fail = false,
+    averages: any[] = [],
     ownError = 0,
     closed = false,
     trackerFailure = false,
@@ -132,6 +133,10 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
       await route.fulfill({ json: { results } });
       return;
     }
+    if (action === "averages") {
+      await route.fulfill({ json: { averages } });
+      return;
+    }
     if (action === "discovery") {
       await route.fulfill(
         trackerFailure
@@ -218,6 +223,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
   });
   return {
     submissions,
+    setAverages: (value: any[]) => { averages = value; },
     saved,
     communityRequests,
     collectionReads,

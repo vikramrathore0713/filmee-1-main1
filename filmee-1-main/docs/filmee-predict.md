@@ -71,6 +71,14 @@ Analytics use existing lazy Firebase Analytics, with no private payloads: tab, s
 
 ## Results and future scoring
 
+### Community opening average
+
+Each prediction card shows the anonymous **Community average** of opening-day India net picks, including to guests and members who already saved a prediction or open a direct movie link. The card displays only the label and average amount, without a participant count. The current amount is calculated by Firestore's count/average aggregation across the entire server-owned movie community, not a page of participants. Existing predictions are included immediately, and a user's edited entry replaces their previous amount. Account deletion removes the mirror and therefore its contribution. Zero entries show no average. There is no new backfill, aggregate counter, rules permission, scheduled job or client access to participant documents.
+
+The bounded public `GET /api/predict?action=averages&movies=…` accepts at most five unique valid challenge IDs and returns only movie ID, prediction count and average in lakh. It does not unlock the individual community list. Responses bypass browser/CDN caching. Visible cards recheck every five seconds after the previous request finishes, immediately after a saved version changes, and on focus/reconnect. Background and unmounted views stop polling; failures retain the last successful value and retry automatically. Amounts use the existing rupee/crore formatter with up to two decimal places.
+
+The requested aggregate is deliberately public for any nonempty group, including a single prediction; no participant identity is exposed. For a one-person group the average is naturally that submitted amount. Individual profiles and community records retain their existing submission/authentication gate. The current Spark deletion API removes prediction mirrors before deleting Auth. The optional legacy callable/Auth-trigger cleanup now removes those mirrors and member history too, with retry-safe ordering; this optional code only applies to projects where those Cloud Functions are deployed and is not required for the Spark feature.
+
 The challenge stores actualOpeningLakh and actualVerdict separately, initially null with resultStatus unresolved. There is no fabricated scoring or verdict inference. Before enabling future result resolution, record the opening-day **India net** figure and its verified source independently from the lifetime verdict. Lifetime verdicts require a documented editorial source/methodology applied consistently across films, including the basis of recovery/budget/distribution, and provenance/revision history; worldwide gross alone cannot establish HIT/FLOP. Leaderboards and automatic result resolution are intentionally outside this MVP.
 
 ## Validation and deployment

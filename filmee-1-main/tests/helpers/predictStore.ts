@@ -17,6 +17,16 @@ export function predictStore(seed: Record<string, any> = {}) {
       let limit = Infinity,
         after: any[] | undefined;
       const query: any = {
+        aggregate: (fields: Record<string, any>) => ({ get: async () => {
+          const result = await query.get();
+          const data = Object.fromEntries(Object.entries(fields).map(([key, field]) => {
+            const values = result.docs.map((doc: any) => doc.data()[field._field])
+              .filter((value: any) => typeof value === "number");
+            return [key, field.aggregateType === "count" ? result.size :
+              values.length ? values.reduce((sum: number, value: number) => sum + value, 0) / values.length : null];
+          }));
+          return { data: () => data };
+        } }),
         orderBy: (field: any, direction: string) => {
           orders.push([
             typeof field === "string" ? field : "__name__",

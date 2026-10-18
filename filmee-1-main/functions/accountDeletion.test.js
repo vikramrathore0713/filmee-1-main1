@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { deleteOwnAccount, cleanupDeletedAuthAccount } = require('./accountDeletion');
 class HttpsError extends Error {
     constructor(code, message, details) { super(message); this.code = code; this.details = details; }
@@ -17,13 +18,13 @@ function fixture(seed = {}) {
             limit: size => query(collection, field, value, size, cursor, operator),
             startAfter: document => query(collection, field, value, size, document.ref.path, operator),
             get: async () => {
-                const paths = [...records.keys()].sort().filter(path => path.startsWith(`${collection}/`) && path.split('/').length === 2 && path > cursor && (operator === 'array-contains' ? records.get(path)[field]?.includes(value) : records.get(path)[field] === value)).slice(0, size);
+                const paths = [...records.keys()].sort().filter(path => path.startsWith(`${collection}/`) && path.slice(collection.length + 1).split('/').length === 1 && path > cursor && (field === undefined || (operator === 'array-contains' ? records.get(path)[field]?.includes(value) : records.get(path)[field] === value))).slice(0, size);
                 return { empty: !paths.length, docs: paths.map(snapshot) };
             },
         };
     }
     const db = {
-        collection: collection => ({ doc: uid => reference(`${collection}/${uid}`), where: (field, op, value) => query(collection, field, value, 200, '', op) }),
+        collection: collection => ({ doc: uid => reference(`${collection}/${uid}`), limit: size => query(collection, undefined, undefined, size), where: (field, op, value) => query(collection, field, value, 200, '', op) }),
         runTransaction: async operation => {
             const writes = [];
             const result = await operation({
@@ -155,4 +156,26 @@ test('server cleanup removes a deleted actor’s activity and keeps other member
     assert.equal(f.records.get('reviews/other').comments, 1);
     assert.equal(f.records.has('comments/ours'), false);
     assert.equal(f.records.has('notifications/sent'), false);
+});
+
+for (const mode of ['callable', 'auth-trigger']) test(`${mode} deletion removes prediction mirrors, edits and receipts across pages, preserving other users`, async () => {
+    const hash = createHash('sha256').update('owner').digest('hex');
+    const seed = { 'predict_members/owner/requests/receipt': {}, 'predict_members/victim/entries/101': { openingLakh: 1000 }, 'predict_communities/101/entries/victim': { openingLakh: 1000 } };
+    for (let i = 0; i < 105; i++) {
+        const id = String(101 + i);
+        seed[`predict_members/owner/entries/${id}`] = { userId: 'owner', movieId: id, openingLakh: 5000 };
+        seed[`predict_members/owner/entries/${id}/edits/1`] = { openingLakh: 4000 };
+        seed[`predict_communities/${id}/entries/${hash}`] = { userId: 'owner', openingLakh: 5000 };
+    }
+    const f = fixture(seed);
+    if (mode === 'auth-trigger') f.args.auth.getUser = async () => { throw { code: 'auth/user-not-found' }; };
+    const cleanup = () => mode === 'callable' ? deleteOwnAccount(f.args) : cleanupDeletedAuthAccount({ ...f.args, uid: 'owner' });
+    f.fail(`predict_communities/101/entries/${hash}`);
+    await assert.rejects(cleanup(), /temporary cleanup failure/);
+    assert.equal(f.records.has('predict_members/owner/entries/101'), true);
+    assert.equal(f.authDeleted, false);
+    f.fail(undefined);
+    await cleanup();
+    await cleanup();
+    assert.deepEqual([...f.records.keys()].sort(), ['account_deletions/owner', 'predict_communities/101/entries/victim', 'predict_members/victim/entries/101']);
 });

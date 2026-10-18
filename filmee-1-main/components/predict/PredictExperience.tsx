@@ -11,6 +11,7 @@ import { ArrowRight, LockKeyhole, RefreshCw } from "lucide-react";
 import { useAuth } from "../AuthProvider";
 import { useRouteVisible } from "../RouteVisibility";
 import { PredictionCard } from "./PredictionCard";
+import { usePredictionAverages } from "./usePredictionAverages";
 import { PredictManage } from "./PredictManage";
 import { Modal, ModalContent } from "../ui";
 import {
@@ -128,6 +129,8 @@ export default function PredictExperience({
   const myRequest = useRef(false),
     myController = useRef<AbortController | null>(null);
   const rowIds = rows.map((row) => row.movie.movieId).join(",");
+  const averages = usePredictionAverages(rowIds, visible && (view === "discovery" || view === "detail"),
+    rows.map(row => `${row.movie.movieId}:${saved[row.movie.movieId]?.version || 0}`).join(","));
   useEffect(() => {
     if (!visible) {
       leftForAuth.current = true;
@@ -805,6 +808,7 @@ export default function PredictExperience({
                 row={row}
                 draft={draft.movies[row.movie.movieId] || EMPTY_DRAFT}
                 saved={saved[row.movie.movieId]}
+                average={averages[row.movie.movieId]}
                 onChange={updateMovie}
                 onEdit={edit}
                 onSave={saveMovie}

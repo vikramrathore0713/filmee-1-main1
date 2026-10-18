@@ -29,6 +29,11 @@ export interface PredictRow {
   rank?: number;
   challenge: PredictChallenge;
 }
+export interface PredictionAverage {
+  movieId: string;
+  predictionCount: number;
+  averageOpeningLakh: number;
+}
 export interface SavedPrediction {
   movieId: string;
   movie: PredictMovie;

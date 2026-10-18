@@ -27,7 +27,7 @@
     "test:conversation-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.spark-deletion.json \"node scripts/check-live-conversations.mjs\"",
     "test:moderation-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-moderation-rules.mjs\"",
     "deploy:moderation": "npm run test:moderation-rules && firebase deploy --project filmee-1-61498837-5c8e4 --only firestore:rules",
-    "test:predict": "vitest run --config vitest.predict.config.ts && vitest run tests/predict-draft.test.ts tests/predict-service.test.ts",
+    "test:predict": "vitest run --config vitest.predict.config.ts && vitest run tests/predict-draft.test.ts tests/predict-service.test.ts tests/predict-averages.test.ts && node --test functions/accountDeletion.test.js",
     "test:predict-rules": "firebase emulators:exec --only firestore --project demo-filmee --config firebase.comment-tests.json \"node scripts/check-predict-rules.mjs\""
   },
   "dependencies": {

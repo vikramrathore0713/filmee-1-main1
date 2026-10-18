@@ -546,3 +546,53 @@ describe("private data deletion", () => {
     expect(s.records.has("predict_challenges/101")).toBe(true);
   });
 });
+
+describe("public community averages", () => {
+  it("averages every existing prediction, beyond the community page size, without exposing members", async () => {
+    const s = setup();
+    for (let i = 0; i < 45; i++) s.records.set(`predict_communities/101/entries/user-${i}`, {
+      openingLakh: 5000 + i * 50, userId: `private-${i}`, status: "active", verdict: "HIT",
+    });
+    const before = structuredClone([...s.records]);
+    expect(await s.service.averages(["101", "102"])).toEqual({ averages: [
+      { movieId: "101", predictionCount: 45, averageOpeningLakh: 6100 },
+    ] });
+    expect([...s.records]).toEqual(before);
+  });
+  it("reflects new users, edits and deletion exactly once, including receipt replays and version conflicts", async () => {
+    const s = setup();
+    await s.service.submit(account, batch([input("101", 5000)]));
+    s.records.set("users/other", profile("other"));
+    await s.service.submit({ uid: "other", profile: profile("other") }, batch([input("101", 8000)]));
+    expect((await s.service.averages(["101"])).averages[0]).toMatchObject({ predictionCount: 2, averageOpeningLakh: 6500 });
+    const edit = batch([{ ...input("101", 10000), version: 1 }], "request-edit-average-12345678");
+    await s.service.submit(account, edit);
+    await s.service.submit(account, edit);
+    await s.service.submit(account, batch([input("101", 3000)], "request-conflict-average-1234"));
+    expect((await s.service.averages(["101"])).averages[0]).toMatchObject({ predictionCount: 2, averageOpeningLakh: 9000 });
+    s.records.set("account_deletions/member", { requestedAt: at });
+    await s.service.deleteAccountData({ uid: "member", authTime: +new Date(at) / 1000 });
+    expect((await s.service.averages(["101"])).averages[0]).toMatchObject({ predictionCount: 1, averageOpeningLakh: 8000 });
+    s.records.set("account_deletions/other", { requestedAt: at });
+    await s.service.deleteAccountData({ uid: "other", authTime: +new Date(at) / 1000 });
+    expect(await s.service.averages(["101"])).toEqual({ averages: [] });
+  });
+  it("serves anonymous aggregate requests without unlocking individual predictions", async () => {
+    const s = setup();
+    await s.service.submit(account, batch());
+    const handler = createPredictHandler(() => s.service), response = res();
+    await handler({ method: "GET", query: { action: "averages", movies: "101" } }, response);
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json.mock.calls[0][0]).toEqual({ averages: [{ movieId: "101", predictionCount: 1, averageOpeningLakh: 6500 }] });
+    expect(s.verify).not.toHaveBeenCalled();
+    const privateResponse = res();
+    await handler({ method: "GET", query: { action: "community", movie: "101" } }, privateResponse);
+    expect(privateResponse.status).toHaveBeenCalledWith(401);
+    expect(response.setHeader).toHaveBeenCalledWith("Cache-Control", "private, no-store");
+  });
+  it.each([[], ["../users"], ["101", "101"], ["101", "102", "103", "104", "105", "106"]])("rejects unbounded or invalid aggregate requests: %j", async ids => {
+    const s = setup();
+    await expect(s.service.averages(ids)).rejects.toMatchObject({ status: 400 });
+    expect(s.queries).toEqual([]);
+  });
+});

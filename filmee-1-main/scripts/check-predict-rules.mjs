@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initializeApp, deleteApp } from "firebase/app";
+import { initializeApp as initializeAdmin, deleteApp as deleteAdmin } from "firebase-admin/app";
+import { getFirestore as adminFirestore } from "firebase-admin/firestore";
+import { createPredictService } from "../server/predict/service.js";
 import {
   connectFirestoreEmulator,
   doc,
@@ -97,6 +100,30 @@ try {
     console.log(
       `${file}: anonymous, owner, other member and administrator direct reads, lists, writes and deletes denied for all prediction namespaces.`,
     );
+  }
+  // Exercise the production aggregate API against real Firestore semantics,
+  // including pre-existing rows, fractional means, replacement and deletion.
+  const admin = initializeAdmin({ projectId }, "predict-average-emulator");
+  try {
+    const db = adminFirestore(admin), id = "987654321";
+    await db.doc(`predict_challenges/${id}`).set({ movieId: id });
+    const entries = db.collection(`predict_communities/${id}/entries`);
+    await Promise.all([5000, 8050, 11000].map((openingLakh, i) =>
+      entries.doc(`average-${i}`).set({ openingLakh, status: "active" })));
+    const service = createPredictService({ db });
+    const first = (await service.averages([id])).averages[0];
+    assert.equal(first.predictionCount, 3);
+    assert.ok(Math.abs(first.averageOpeningLakh - 24050 / 3) < 0.00001);
+    await entries.doc("average-0").set({ openingLakh: 10000, status: "active" });
+    await entries.doc("average-2").delete();
+    assert.deepEqual(await service.averages([id]), { averages: [
+      { movieId: id, predictionCount: 2, averageOpeningLakh: 9025 },
+    ] });
+    await Promise.all([0, 1].map(i => entries.doc(`average-${i}`).delete()));
+    assert.deepEqual(await service.averages([id]), { averages: [] });
+    console.log("Real Firestore aggregates: existing predictions, fractional average, edits, deletions and empty data passed; direct participant access remains denied.");
+  } finally {
+    await deleteAdmin(admin);
   }
 } finally {
   await Promise.all(apps.map(deleteApp));
