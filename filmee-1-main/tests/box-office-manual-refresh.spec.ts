@@ -109,3 +109,20 @@ it.each([false,true])('released details refresh collection and overseas sources 
   expect(fetcher.mock.calls.some(([url])=>String(url).includes('boxoffy.com'))).toBe(true);expect(fetcher.mock.calls.some(([url])=>String(url).includes('sacnilk.com'))).toBe(true);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
+
+it.each([false,true])('refreshes standalone overseas bookings independently of an India import lease/backoff (preview: %s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-18T19:00:00Z'));vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+ try{
+  const {db,saved}=store(),catalog=saved.get('box_office_catalog/hindi-2026');
+  catalog.movies.push({...structuredClone(overseas),overseasAdvanceUnavailable:true});
+  catalog.lease={token:'scheduler-owner',expiresAt:Date.now()+60000};catalog.nextAttemptAt='2026-10-18T20:00:00Z';catalog.lastFailure={message:'Unrelated India source delay'};
+  const before=structuredClone(catalog),json=readFileSync(new URL('./fixtures/boxoffy/ramayana-refreshed.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-new-markets.html',import.meta.url),'utf8');
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate,poster_path:overseas.source.posterPath}):String(url).endsWith('.json')?json:html));
+  const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{preview,fetcher});
+  expect(result.status).toBe('refreshed');expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({estimatedGross:763248,tickets:40666});expect(result.data.movies[0].overseasAdvanceUnavailable).toBe(false);
+  const after=saved.get('box_office_catalog/hindi-2026');
+  if(preview)expect(after).toEqual(before);
+  else{expect(after.lease).toEqual(before.lease);expect(after.nextAttemptAt).toBe(before.nextAttemptAt);expect(after.lastFailure).toEqual(before.lastFailure);expect(after.lastScheduledImportAt).toBe(before.lastScheduledImportAt);expect(after.movies.filter((m:any)=>m.source.id!==overseas.source.id)).toEqual(before.movies.filter((m:any)=>m.source.id!==overseas.source.id));}
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});

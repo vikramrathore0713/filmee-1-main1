@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test';
 import capture from '../../server/box-office/boxoffy-snapshot.json' with {type:'json'};
+import {readFileSync} from 'node:fs';
+import {parseBoxoffy} from '../../server/box-office/boxoffy.js';
 
 async function open(page:any,movie=structuredClone(capture)){
- await page.clock.install({time:new Date(Date.parse(capture.overseasAdvance.fetchedAt)+60000)});
+ await page.clock.install({time:new Date(Date.parse(movie.overseasAdvance.fetchedAt)+60000)});
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.route('https://**/*',route=>route.abort());
  await page.route('**/components/AuthProvider.tsx*',route=>route.fulfill({contentType:'application/javascript',body:"export const useAuth=()=>({user:null,loading:false});"}));
@@ -66,4 +68,23 @@ test('released collections stay in INR with overseas bookings inside Daily colle
  await open(page,movie);const card=page.locator('[data-box-office-card]');await expect(card).toContainText('₹100 cr');await expect(card).not.toContainText('US$');await card.click();
  const detail=page.locator('main.box-office-detail');await expect(detail.getByRole('region',{name:'Collection summary',exact:true})).toContainText('₹100 cr');
  await expect(detail.getByRole('region',{name:'Daily collections',exact:true}).getByRole('region',{name:'Overseas advance summary'})).toContainText('$738k');
+});
+
+test('new counted markets appear in worldwide totals and filters without missing coverage numbers',async({page})=>{
+ const movie=structuredClone(capture);
+ movie.overseasAdvance=parseBoxoffy(
+  JSON.parse(readFileSync(new URL('../fixtures/boxoffy/ramayana-refreshed.json',import.meta.url),'utf8')),
+  readFileSync(new URL('../fixtures/boxoffy/ramayana-new-markets.html',import.meta.url),'utf8'),
+  {id:'656908',title:movie.source.verifiedTitle,releaseDate:movie.source.releaseDate,posterPath:movie.source.posterPath},
+  new Date('2026-10-18T19:00:00Z'),
+ );
+ await open(page,movie);await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
+ const card=page.locator('[data-box-office-card]');await expect(card).toContainText('$763k');await card.click();
+ const detail=page.locator('main.box-office-detail'),hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true});
+ await expect(hero).toContainText('40,666');await expect(hero).toContainText('Markets tracked');
+ const market=detail.getByRole('combobox',{name:'Overseas market'});
+ await expect(detail.getByRole('region',{name:'Worldwide by market'})).toContainText('Germany');
+ await market.selectOption('market-de');await expect(hero).toContainText('$25k');await expect(hero).toContainText('1,177');
+ await expect(detail).not.toContainText('NaN');await expect(hero).not.toContainText('Shows counted');
+ await page.setViewportSize({width:320,height:780});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

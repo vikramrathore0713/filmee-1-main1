@@ -5,7 +5,8 @@ import {LANGUAGES,fetchLanguageCatalog} from './catalog-source.js';
 import {readCatalog,readMovie,readAllReleases,ingestCatalog} from './catalog-store.js';
 import {refreshDetail} from './detail-refresh.js';
 import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
-import {fetchOverseas,attachOverseas} from './boxoffy.js';
+import {fetchOverseas,attachOverseas,BOXOFFY_URL} from './boxoffy.js';
+import {diagnostic} from './source-request.js';
 import {publicBoxOfficeData} from './public-data.js';
 
 const COOLDOWN=120000,LEASE=90000;
@@ -31,6 +32,26 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
  return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
 }
 async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
+ if(scope.movie){
+  const target=await prepared(db,scope);
+  if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
+   // This explicit, shared/cooldown-protected job only updates one overseas
+   // observation. An unrelated India import's lease/backoff must not block it.
+   const catalog=await readCatalog(db,'Hindi',{readOnly:true});
+   if(!catalog.movies.some(movie=>movie.source.id===target.source.id))return 'failed';
+   const observation=await fetchOverseas([target],fetcher);
+   if(observation.overseasAdvanceUnavailable){console.error(JSON.stringify({event:'overseas_manual_refresh',...observation.overseasRefresh}));return 'failed';}
+   await db.runTransaction(async tx=>{
+    const ref=db.doc('box_office_catalog/hindi-2026'),current=(await tx.get(ref)).data() || catalog;
+    const next=attachOverseas(current,observation);
+    next.movies=next.movies.map(movie=>movie.overseasAdvance?.fetchedAt===observation.overseasAdvance.fetchedAt?{...movie,lastCheckedAt:observation.overseasAdvance.fetchedAt}:movie);
+    if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
+    // Preserve the other import's lease, timestamps, backoff and every film.
+    tx.set(ref,next);
+   });
+   return 'refreshed';
+  }
+ }
  let languages=['All','Advance'].includes(scope.language)?LANGUAGES:[scope.language];
  if(scope.movie && ['All','Advance'].includes(scope.language)){
   const target=await prepared(db,scope);
@@ -76,7 +97,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
  return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
 }
 /** Explicit button only. One transaction-backed public job, bounded cooldown,
- * verified catalogue identities, and the same per-language lease as the scheduler. */
+ * verified catalogue identities; overseas-only writes merge atomically. */
 export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=fetch,preview=process.env.VERCEL_ENV==='preview',run=refreshScope,keepAlive=()=>{}}={}){
  // Resolve unknown IDs before claiming a job or contacting any source.
  if(scope.movie && !(await prepared(db,scope))?.source)throw Object.assign(new Error('Unknown film'),{statusCode:404});
@@ -95,7 +116,7 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
    const deadline=AbortSignal.timeout(42000);
    const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
    status=await run(store,scope,{fetcher:boundedFetch});
-  }catch{/* Last verified figures remain available on source failure. */}
+  }catch(error){console.error(JSON.stringify({event:'box_office_manual_refresh',...diagnostic(error,'database')}));}
   const completed=clock();
   await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;
    tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(status==='failed'?{nextAllowedAt:new Date(+completed+30000).toISOString()}:{})});

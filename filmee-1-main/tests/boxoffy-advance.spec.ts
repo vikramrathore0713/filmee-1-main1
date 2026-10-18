@@ -192,3 +192,39 @@ describe('native prepared catalogue and release lifecycle',()=>{
   expect(combined.movies).toHaveLength(1);expect(combined.movies[0].source.id).toBe(current.source.id);expect(combined.movies[0].overseasAdvance.fetchedAt).toBe('2026-10-18T04:00:00Z');
  });
 });
+
+describe('new markets in the published worldwide roll-up',()=>{
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-new-markets.html',import.meta.url),'utf8');
+ it('ingests Germany without a fixed country count and reconciles the exact source total',()=>{
+  const report=parseBoxoffy(refreshedRaw,page,metadata,new Date('2026-10-18T19:00:00Z'));
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:40666,estimatedGross:763248,countryCount:5});
+  expect(report.regions.find(r=>r.id==='market-de')).toMatchObject({label:'Germany',tickets:1177,estimatedGross:25027,currency:'USD'});
+  expect(overseasMoney(report.regions[0].estimatedGross)).toBe('$763k');
+ });
+ it('automatically includes another counted market and ignores unrelated presentation expressions',()=>{
+  const expanded=page.replace('function tiles()', "const AE={tickets:100,usd:1234,description:(()=>{globalThis.__marketExecuted=true;})()};\nfunction tiles()")
+   .replace('tix:naTix+UK.tickets+AU.tickets+DE.tickets','tix:naTix+UK.tickets+AU.tickets+DE.tickets+AE.tickets')
+   .replace('usd:naUsd+UK.usd+AU.usd+DE.usd','usd:naUsd+UK.usd+AU.usd+DE.usd+AE.usd')
+   .replace("['Rest of world',0,0]","['United Arab Emirates',AE.tickets,AE.usd],['Rest of world',0,0,(()=>{globalThis.__marketExecuted=true;})()]");
+  try{
+   const report=parseBoxoffy(refreshedRaw,expanded,metadata,new Date('2026-10-18T19:00:00Z'));
+   expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:40766,estimatedGross:764482,countryCount:6});
+   expect(report.regions.some(r=>r.id==='market-ae')).toBe(true);expect((globalThis as any).__marketExecuted).toBeUndefined();
+  }finally{delete (globalThis as any).__marketExecuted;}
+ });
+ it.each(['duplicate-market','overlap','currency','executed-data'])('rejects unsafe or unreconciled new market data: %s',kind=>{
+  let modified=page;
+  if(kind==='duplicate-market')modified=page.replace("['Rest of world',0,0]","['Germany again',DE.tickets,DE.usd],['Rest of world',0,0]");
+  if(kind==='overlap')modified=page.replace('tix:naTix+UK.tickets+AU.tickets+DE.tickets','tix:naTix+UK.tickets+AU.tickets+DE.tickets+CA.tickets');
+  if(kind==='currency')modified=page.replace('usd:25027','usd:"25027"');
+  if(kind==='executed-data')modified=page.replace('usd:25027','usd:(()=>{globalThis.__badMarket=true;return 25027;})()');
+  expect(modified).not.toBe(page);expect(()=>parseBoxoffy(refreshedRaw,modified,metadata,new Date('2026-10-18T19:00:00Z'))).toThrow();expect((globalThis as any).__badMarket).toBeUndefined();
+ });
+ it('preserves a newer manual success when an older scheduled import finishes later',()=>{
+  const before=overseasMovie(metadata,parseBoxoffy(refreshedRaw,page,metadata,new Date('2026-10-18T19:00:00Z')));
+  const failed={...structuredClone(capture),overseasAdvanceUnavailable:true,overseasRefresh:{status:'failed',attemptedAt:'2026-10-18T18:59:00Z'}};
+  const next=mergeCatalog({movies:[before]},{movies:[failed]},'2026-10-18T19:01:00Z');
+  expect(next.movies[0].overseasAdvance.regions[0].estimatedGross).toBe(763248);expect(next.movies[0].overseasAdvanceUnavailable).toBe(false);
+ });
+});

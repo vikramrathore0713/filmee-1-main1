@@ -15,12 +15,12 @@ export function OverseasAdvanceReport({movie,embedded=false}:{movie:BoxOfficeMov
  const region=data.regions.find(r=>r.id===market)||defaultOverseasRegion(data)!;
  const delayed=movie.overseasAdvanceUnavailable || Date.now()-Date.parse(data.fetchedAt)>=3600000;
  const us=region.id==='us',na=region.id==='north-america',world=region.id==='worldwide';
- const breakdown=data.regions.filter(row=>(world?['north-america','uk','au']:na?['us','ca']:[]).includes(row.id));
+ const breakdown=data.regions.filter(row=>world?!['worldwide','us','ca'].includes(row.id):na&&['us','ca'].includes(row.id));
  const dates=data.dates.map(row=>({...row,label:day(row.label)}));
  const start=data.dates[0]?.label,end=data.dates.at(-1)?.label;
  const detailDates=data.detailScope.split(', ');
  const detailScope=`${day(detailDates[0])}–${day(detailDates.at(-1)!)} ${detailDates[0].slice(0,4)}`;
- const metrics=[{label:world?'Tickets tracked':region.id==='uk'?'Bookings tracked':region.partial?'Tickets · counted minimum':'Tickets sold',value:number(region.tickets)},...((na||world)?[{label:'Countries tracked',value:String(world?region.countryCount:2)},{label:'Show dates',value:number(data.dates.length)}]:us?[{label:'Show dates',value:number(data.dates.length)}]:[{label:'Shows counted',value:number(region.shows!)},{label:'Cinemas counted',value:region.listedCinemas?`${number(region.cinemas!)} of ${number(region.listedCinemas)}`:number(region.cinemas!)}])];
+ const metrics=[{label:world?'Tickets tracked':region.id==='uk'?'Bookings tracked':region.partial?'Tickets · counted minimum':'Tickets sold',value:number(region.tickets)},...((na||world)?[{label:'Markets tracked',value:String(world?region.countryCount:2)},{label:'Show dates',value:number(data.dates.length)}]:us?[{label:'Show dates',value:number(data.dates.length)}]:region.shows==null||region.cinemas==null?[]:[{label:'Shows counted',value:number(region.shows!)},{label:'Cinemas counted',value:region.listedCinemas?`${number(region.cinemas!)} of ${number(region.listedCinemas)}`:number(region.cinemas!)}])];
  return <section aria-label="Overseas advance bookings" className={embedded?'mt-5 space-y-4':'space-y-4'}>
   {embedded&&<h3 className="bo-section-title">Overseas bookings</h3>}
   <BoxOfficeHero movie={movie} status={world?'Worldwide advance booking':'Overseas advance booking'} ariaLabel="Overseas advance summary" label="Estimated ticket value" amount={overseasMoney(region.estimatedGross,region.currency)} metrics={metrics} scope={`${region.label} · ${region.scope}${(world||na||us)&&start&&end?` · ${day(start)}–${day(end)}`:''}`} observedAt={data.fetchedAt} delayed={!!delayed}/>
