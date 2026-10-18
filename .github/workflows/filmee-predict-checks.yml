@@ -34,12 +34,27 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:predict
+      - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts
       - run: npm run test:predict-rules
       - run: npm run test:box-office
       - run: npm run build:verify
       - run: npx playwright install --with-deps chromium webkit
       - id: predict_browser_tests
-        run: npx playwright test tests/e2e/predict.spec.ts --project=desktop-chromium --project=mobile-chromium --project=mobile-webkit --workers=3
+        run: npx playwright test tests/e2e/predict.spec.ts tests/e2e/prediction-share.spec.ts --project=desktop-chromium --project=mobile-chromium --project=mobile-webkit --workers=3
+      - name: Render prediction artwork with live TMDB posters
+        if: github.head_ref == 'preview/predict-share'
+        env:
+          PREDICT_PREVIEW_URL: https://filmee-1-main1-git-preview-predict-share-harry-team3.vercel.app
+        run: node scripts/render-prediction-share-preview.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && github.head_ref == 'preview/predict-share'
+        with:
+          name: predict-share-visuals
+          path: |
+            filmee-1-main/test-results/predict-share-live
+            filmee-1-main/test-results/prediction-share-*/personal-*.png
+            filmee-1-main/test-results/prediction-share-*/prediction-share-sheet.png
+          retention-days: 7
       - name: Capture the deployed reference UI with real BMS films
         if: always() && steps.predict_browser_tests.outcome != 'skipped' && github.head_ref == 'preview/filmee-predict-reference'
         env:
@@ -59,7 +74,7 @@ jobs:
           retention-days: 7
 
   preview:
-    if: github.event_name == 'pull_request' && (github.head_ref == 'preview/filmee-predict' || github.head_ref == 'preview/filmee-predict-reference' || github.head_ref == 'preview/predict-community')
+    if: github.event_name == 'pull_request' && (github.head_ref == 'preview/filmee-predict' || github.head_ref == 'preview/filmee-predict-reference' || github.head_ref == 'preview/predict-community' || github.head_ref == 'preview/predict-share')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -88,5 +103,5 @@ jobs:
           exit 1
       - name: Check deployed discovery and unauthorized access
         env:
-          PREDICT_PREVIEW_URL: ${{ github.head_ref == 'preview/predict-community' && 'https://filmee-1-main1-git-preview-predict-community-harry-team3.vercel.app' || github.head_ref == 'preview/filmee-predict-reference' && 'https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app' }}
+          PREDICT_PREVIEW_URL: ${{ github.head_ref == 'preview/predict-share' && 'https://filmee-1-main1-git-preview-predict-share-harry-team3.vercel.app' || github.head_ref == 'preview/predict-community' && 'https://filmee-1-main1-git-preview-predict-community-harry-team3.vercel.app' || github.head_ref == 'preview/filmee-predict-reference' && 'https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app' }}
         run: node filmee-1-main/scripts/check-predict-preview.mjs

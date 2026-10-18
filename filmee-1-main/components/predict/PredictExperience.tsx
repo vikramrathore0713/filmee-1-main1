@@ -4,10 +4,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  lazy,
+  Suspense,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, LockKeyhole, RefreshCw } from "lucide-react";
+import { ArrowRight, LockKeyhole, RefreshCw, Share2 } from "lucide-react";
 import { useAuth } from "../AuthProvider";
 import { useRouteVisible } from "../RouteVisibility";
 import { PredictionCard } from "./PredictionCard";
@@ -53,6 +55,7 @@ import type {
 } from "../../types/predict";
 import "../../src/styles/predict.css";
 const EMPTY_DRAFT = blankPrediction();
+const PredictionShareSheet = lazy(() => import('./PredictionShareSheet'));
 const activeRequests = new Map<string, ReturnType<typeof submitPredictions>>();
 function send(intent: PredictIntent, uid: string) {
   let work = activeRequests.get(intent.id);
@@ -103,6 +106,11 @@ export default function PredictExperience({
     [message, setMessageState] = useState(""),
     [now, setNow] = useState(Date.now());
   const [successNotice, setSuccessNotice] = useState(false);
+  const [sharing, setSharing] = useState<{ owner: string; prediction: SavedPrediction; username: string } | null>(null);
+  const sharePrediction = useCallback((prediction: SavedPrediction) => {
+    if (user) setSharing({ owner: user.id, prediction, username: user.username });
+  }, [user?.id, user?.username]);
+  useEffect(() => { if (!visible || sharing && sharing.owner !== user?.id) setSharing(null); }, [visible, user?.id, sharing?.owner]);
   const setMessage = useCallback((text: string, success = false) => {
     setMessageState(text);
     setSuccessNotice(success);
@@ -556,6 +564,9 @@ export default function PredictExperience({
   );
   return (
     <div className="predict-experience">
+      {sharing && sharing.owner === user?.id && visible && <Suspense fallback={<p role="status">Opening prediction share…</p>}>
+        <PredictionShareSheet snapshot={sharing} onClose={() => setSharing(null)} />
+      </Suspense>}
       <Modal
         isOpen={authChoiceOpen}
         onClose={closeAuthChoice}
@@ -697,6 +708,7 @@ export default function PredictExperience({
                       </small>
                     )}
                     <div className="predict-saved-actions">
+                      <button type="button" aria-label={`Share my prediction for ${entry.movie.title}`} onClick={() => sharePrediction(entry)}><Share2 size={15} aria-hidden="true" />Share prediction</button>
                       {entry.challenge?.accepting && (
                         <Link to={predictionPath(entry.movieId) + "?edit=1"}>
                           Edit prediction
@@ -812,6 +824,7 @@ export default function PredictExperience({
                 onChange={updateMovie}
                 onEdit={edit}
                 onSave={saveMovie}
+                onShare={sharePrediction}
                 saving={busy || authLoading}
                 now={now}
                 initiallyExpanded={view === "detail"}

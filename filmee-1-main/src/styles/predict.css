@@ -1257,3 +1257,27 @@ html:has(.predict-experience:focus-within) {
     transform: none !important;
   }
 }
+.predict-card-share-action {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 16px 6px;
+}
+.predict-share-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--predict-line);
+  border-radius: 999px;
+  color: var(--predict-accent);
+  background: color-mix(in srgb, var(--predict-accent) 6%, transparent);
+  font-size: .8rem;
+  font-weight: 600;
+  transition: background 200ms, transform 200ms;
+}
+.predict-share-trigger:hover { background: color-mix(in srgb, var(--predict-accent) 12%, transparent); }
+.predict-share-trigger:active { transform: scale(.97); }
+.predict-share-trigger:focus-visible { outline: 2px solid var(--predict-accent); outline-offset: 3px; }
+@media(prefers-reduced-motion:reduce) { .predict-share-trigger { transition: none; } }
