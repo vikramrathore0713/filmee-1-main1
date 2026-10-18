@@ -11,10 +11,42 @@ const raw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana.json',imp
 const html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
 const worldwideHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-worldwide.html',import.meta.url),'utf8');
 const expandedHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-uk-expanded.html',import.meta.url),'utf8');
+const dataFieldsHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-data-fields.html',import.meta.url),'utf8');
+const refreshedRaw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-refreshed.json',import.meta.url),'utf8'));
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05',posterPath:'/poster.jpg'};
 const at=new Date('2026-10-18T01:33:00Z');const data=()=>parseBoxoffy(structuredClone(raw),html,metadata,at);
 const movie=()=>overseasMovie(metadata,data());
 afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
+describe('source data isolated from presentation changes',()=>{
+ it('matches the revised source headline and uses adjusted UK bookings instead of raw off-sale seats',()=>{
+  const report=parseBoxoffy(refreshedRaw,dataFieldsHtml,metadata,new Date(capture.overseasAdvance.fetchedAt));
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:39489,estimatedGross:738221});
+  expect(report.regions.find(r=>r.id==='uk')).toMatchObject({tickets:5678,estimatedGross:76653,usdEquivalent:101588});
+  expect(report.regions.find(r=>r.id==='uk').dates.map(row=>row.tickets)).toEqual([1873,1378,1243,1184]);
+  expect(report.regions.find(r=>r.id==='uk').tickets).not.toBe(11838);expect(report.regions.find(r=>r.id==='ca').tickets).toBe(1473);
+  expect(latestOverseasAdvance(parseBoxoffy(raw,expandedHtml,metadata,at),report)).toBe(report);
+ });
+ it('ignores changing text and nested annotations without executing them',()=>{
+  (globalThis as any).__sourceNoteExecuted=false;
+  try{
+   const page=dataFieldsHtml.replace(/foot:[\s\S]+?(?=showsRead:)/,'foot:(()=>{globalThis.__sourceNoteExecuted=true;return "note";})(),\n  ').replace('ev:{tickets:','ev:{annotation:(()=>{globalThis.__sourceNoteExecuted=true;return "note";})(),tickets:').replace('const ATP_FMT = {','const ATP_FMT = {annotation:(()=>{globalThis.__sourceNoteExecuted=true;return "note";})(),');
+   expect(page).not.toBe(dataFieldsHtml);expect(parseBoxoffy(refreshedRaw,page,metadata,new Date(capture.overseasAdvance.fetchedAt)).regions[0].tickets).toBe(39489);expect((globalThis as any).__sourceNoteExecuted).toBe(false);
+  }finally{delete (globalThis as any).__sourceNoteExecuted;}
+ });
+ it.each(['duplicate','computed','spread','financial-expression'])('rejects ambiguous or executable data fields: %s',async kind=>{
+  let page=dataFieldsHtml;
+  if(kind==='duplicate')page=page.replace('tickets:1473','tickets:1473,tickets:1473');
+  if(kind==='computed')page=page.replace('const CA = {','const CA = {["tickets"]:1473,');
+  if(kind==='spread')page=page.replace('const CA = {','const CA = {...{},');
+  if(kind==='financial-expression')page=page.replace('tickets:5678','tickets:(()=>5678)()');
+  expect(page).not.toBe(dataFieldsHtml);expect(()=>parseBoxoffy(refreshedRaw,page,metadata,new Date(capture.overseasAdvance.fetchedAt))).toThrow();
+  if(kind==='financial-expression'){
+   vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+   const fetcher=async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate}):String(url).endsWith('.json')?JSON.stringify(refreshedRaw):page);
+   const failed=await fetchOverseas([],fetcher,{clock:()=>new Date(capture.overseasAdvance.fetchedAt)});expect(failed.overseasRefresh).toMatchObject({stage:'parse',code:'parser_changed'});
+  }
+ });
+});
 describe('Boxoffy overseas source',()=>{
  it('formats compact dollar values while distinguishing Australian dollars',()=>{
   expect(overseasMoney(521286,'USD')).toBe('$521k');expect(overseasMoney(18935,'USD')).toBe('$18.9k');expect(overseasMoney(45390,'AUD')).toBe('A$45.4k');expect(overseasMoney(27770,'GBP')).toBe('£27.8k');
@@ -127,7 +159,7 @@ describe('published worldwide advance total',()=>{
   legacy.overseasAdvance.fetchedAt=new Date(Date.parse(capture.overseasAdvance.fetchedAt)+60000).toISOString();legacy.source.lastSuccessfulFetch=legacy.overseasAdvance.fetchedAt;
   const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[legacy]}:undefined})})};
   const catalog=await readCatalog(db,'Hindi',{readOnly:true});const current=catalog.movies.find((m:any)=>m.source.id===OVERSEAS_ID);
-  expect(current.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:42802,estimatedGross:792815});
+  expect(current.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:39489,estimatedGross:738221});
   expect(current.overseasAdvance.fetchedAt).toBe(capture.overseasAdvance.fetchedAt);expect(current.source.lastSuccessfulFetch).toBe(capture.source.lastSuccessfulFetch);
  });
  it.each(['country-amount','country-coverage','detail','source-revision'])('does not replace different newer %s observations with an older complete capture',kind=>{

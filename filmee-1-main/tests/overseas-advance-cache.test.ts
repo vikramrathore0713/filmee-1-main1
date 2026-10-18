@@ -4,7 +4,7 @@ import {keepNewerBoxOfficeFigures} from '../utils/advanceReportFreshness';
 import type {BoxOfficeMovie} from '../services/boxOfficeService';
 const movie=()=>structuredClone(capture) as unknown as BoxOfficeMovie;
 it('persists an overseas report for instant reopening and rejects older fallback responses',async()=>{
- vi.resetModules();localStorage.clear();const cache=await import('../utils/boxOfficeCache');const newer=movie();newer.overseasAdvance!.usScanAt='2026-10-18T00:00:00Z';newer.overseasAdvance!.fetchedAt='2026-10-18T01:00:00Z';
+ vi.resetModules();localStorage.clear();const cache=await import('../utils/boxOfficeCache');const newer=movie();newer.overseasAdvance!.usScanAt=new Date(Date.parse(capture.overseasAdvance.usScanAt)+60000).toISOString();newer.overseasAdvance!.fetchedAt=new Date(Date.parse(capture.overseasAdvance.fetchedAt)+60000).toISOString();
  cache.cacheBoxOffice([newer],'Advance');cache.cacheBoxOffice([movie()],'Advance');vi.resetModules();
  expect((await import('../utils/boxOfficeCache')).getCachedBoxOffice('Advance')![0].overseasAdvance).toEqual(newer.overseasAdvance);
 });
