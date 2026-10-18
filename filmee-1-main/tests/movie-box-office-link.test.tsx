@@ -10,7 +10,7 @@ beforeEach(()=>{vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSys
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 it('shows the prepared worldwide advance total to guests and opens the existing collection report',async()=>{
  const navigate=vi.fn();render(<MovieBoxOfficeLink navigate={navigate} movieId="656908"/>);
- const button=await screen.findByRole('button',{name:/Box Office.*\$643k worldwide advance/});
+ const button=await screen.findByRole('button',{name:/Box Office.*\$793k worldwide advance/});
  expect(button).toHaveTextContent('Estimated');fireEvent.click(button);expect(navigate).toHaveBeenCalledWith(boxOfficePath(capture.source.id));
  expect(mocks.read).toHaveBeenLastCalledWith('Hindi',capture.source.id,true);expect(fetch).toHaveBeenCalledTimes(1);
 });

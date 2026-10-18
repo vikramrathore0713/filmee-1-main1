@@ -6,9 +6,11 @@ import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {latestOverseasAdvance,validOverseasAdvance,overseasMoney} from '../utils/overseasAdvance.js';
 import {publicBoxOfficeData} from '../server/box-office/public-data.js';
 import capture from '../server/box-office/boxoffy-snapshot.json';
+import {refreshResult} from '../server/box-office/refresh-result.js';
 const raw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'));
 const html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
 const worldwideHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-worldwide.html',import.meta.url),'utf8');
+const expandedHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-uk-expanded.html',import.meta.url),'utf8');
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05',posterPath:'/poster.jpg'};
 const at=new Date('2026-10-18T01:33:00Z');const data=()=>parseBoxoffy(structuredClone(raw),html,metadata,at);
 const movie=()=>overseasMovie(metadata,data());
@@ -32,7 +34,7 @@ describe('Boxoffy overseas source',()=>{
   if(kind==='film')d.film='Another movie';if(kind==='release')m.releaseDate='2026-11-06';if(kind==='totals')d.total.sold++;
   if(kind==='negative')d.metros[0].tot.sold=-1;if(kind==='unknown-price')page=page.replace('Standard:15','Standard:0');
   if(kind==='missing-country')page=page.replace('const CA =','const OMITTED_CA =');if(kind==='future')d.scan='2026-10-19T01:00:00Z';
-  if(kind==='uk-totals')page=page.replace('shows:1438','shows:1439');
+  if(kind==='uk-totals')page=page.replace('showsTotal:1438','showsTotal:224');
   expect(()=>parseBoxoffy(d,page,m,at)).toThrow();
  });
  it('parses only literal data and never executes source code',()=>{
@@ -58,6 +60,39 @@ describe('Boxoffy overseas source',()=>{
   const seed={...movie(),overseasRefresh:{status:'validated',attemptedAt:at.toISOString()}};
   const result=attachOverseas({movies:[current]},seed).movies[0];expect(result.overseasAdvance).toBe(current.overseasAdvance);expect(result.overseasAdvanceUnavailable).toBe(false);
   const failed=attachOverseas({movies:[{...current,overseasAdvanceUnavailable:true}]},seed).movies[0];expect(failed.overseasAdvanceUnavailable).toBe(true);
+ });
+});
+describe('independently updated UK counts',()=>{
+ it('imports the expanded UK count and published worldwide total even while the older EU footprint differs',()=>{
+  const report=parseBoxoffy(raw,expandedHtml,metadata,at);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:42802,estimatedGross:792815});expect(overseasMoney(report.regions[0].estimatedGross)).toBe('$793k');
+  expect(report.regions.find(r=>r.id==='uk')).toMatchObject({tickets:11838,estimatedGross:159813,usdEquivalent:211800,shows:1436,listedShows:1437,cinemas:101});
+  expect(report.regions.find(r=>r.id==='uk').dates.map(row=>row.tickets)).toEqual([3906,2872,2591,2469]);
+  expect(report.regions.find(r=>r.id==='uk').note).toContain('cannot distinguish held seats');
+ });
+ it('does not require or execute the unused schedule footprint',()=>{
+  const page=expandedHtml.replace(/const EU = [\s\S]+?;\n/,'');expect(page).not.toBe(expandedHtml);
+  expect(parseBoxoffy(raw,page,metadata,at).regions[0].tickets).toBe(42802);
+  (globalThis as any).__unusedFootprint=false;
+  try{expect(parseBoxoffy(raw,page.replace('function tiles()', 'const EU = (()=>{globalThis.__unusedFootprint=true;return {};})();\nfunction tiles()'),metadata,at).regions[0].tickets).toBe(42802);expect((globalThis as any).__unusedFootprint).toBe(false);}finally{delete (globalThis as any).__unusedFootprint;}
+ });
+ it.each([['showsTotal:1437','showsTotal:1435'],['cinemasTotal:101','cinemasTotal:100'],['seats:328092','seats:10000'],["['Thu 5 Nov',3906]","['Thu 5 Nov',3905]"],['atpGbp:13.50','atpGbp:0']])('still rejects inconsistent counted data: %s',(before,after)=>{
+  const page=expandedHtml.replace(before,after);expect(page).not.toBe(expandedHtml);expect(()=>parseBoxoffy(raw,page,metadata,at)).toThrow();
+ });
+ it('classifies schema failures separately from transport failures while retaining the last verified observations',async()=>{
+  vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate,poster_path:metadata.posterPath}):String(url).endsWith('.json')?JSON.stringify(raw):expandedHtml.replace('showsTotal:1437','showsTotal:1435')));
+  const failed=await fetchOverseas([movie()],fetcher,{clock:()=>at});
+  expect(failed.overseasAdvance).toEqual(movie().overseasAdvance);expect(failed.overseasRefresh).toMatchObject({status:'failed',stage:'parse',code:'parser_changed'});
+  expect(refreshResult({movies:[failed]}).failures).toContainEqual(expect.objectContaining({source:'overseas',stage:'parse',code:'parser_changed'}));
+  const blocked=await fetchOverseas([movie()],async()=>new Response('',{status:403}),{clock:()=>at});expect(blocked.overseasRefresh).toMatchObject({stage:'fetch',code:'source_access_restricted',httpStatus:403});
+ });
+ it('preserves a source-requested retry delay in the scheduled refresh result',async()=>{
+  vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+  const limited=await fetchOverseas([movie()],async()=>new Response('',{status:429,headers:{'Retry-After':'120'}}),{clock:()=>at});
+  expect(limited.overseasRefresh).toMatchObject({stage:'fetch',code:'source_rate_limited',httpStatus:429,retryAfterMs:120000});
+  expect(refreshResult({movies:[limited]}).failures).toContainEqual(expect.objectContaining({source:'overseas',code:'source_rate_limited',retryAfterMs:120000}));
  });
 });
 describe('published worldwide advance total',()=>{
@@ -89,10 +124,10 @@ describe('published worldwide advance total',()=>{
  it('upgrades an identical newer country-only save without inventing a worldwide check time',async()=>{
   const legacy=structuredClone(capture);legacy.overseasAdvance.regions=legacy.overseasAdvance.regions.filter(r=>r.id!=='worldwide');
   for(const region of legacy.overseasAdvance.regions)delete (region as any).usdEquivalent;
-  legacy.overseasAdvance.fetchedAt='2026-10-18T10:56:54Z';legacy.source.lastSuccessfulFetch=legacy.overseasAdvance.fetchedAt;
+  legacy.overseasAdvance.fetchedAt=new Date(Date.parse(capture.overseasAdvance.fetchedAt)+60000).toISOString();legacy.source.lastSuccessfulFetch=legacy.overseasAdvance.fetchedAt;
   const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[legacy]}:undefined})})};
   const catalog=await readCatalog(db,'Hindi',{readOnly:true});const current=catalog.movies.find((m:any)=>m.source.id===OVERSEAS_ID);
-  expect(current.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:34430,estimatedGross:643027});
+  expect(current.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:42802,estimatedGross:792815});
   expect(current.overseasAdvance.fetchedAt).toBe(capture.overseasAdvance.fetchedAt);expect(current.source.lastSuccessfulFetch).toBe(capture.source.lastSuccessfulFetch);
  });
  it.each(['country-amount','country-coverage','detail','source-revision'])('does not replace different newer %s observations with an older complete capture',kind=>{

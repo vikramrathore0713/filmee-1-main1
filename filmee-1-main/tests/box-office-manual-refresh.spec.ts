@@ -79,11 +79,15 @@ it('refreshes the requested film daily table through the trusted canonical detai
 it('manually refreshes the overseas source through the existing public refresh job',async()=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(Date.parse(overseas.overseasAdvance.fetchedAt)+3600000));vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
  try{
-  const {db,saved}=store();const json=readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-worldwide.html',import.meta.url),'utf8');
+  const {db,saved}=store();const json=readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-uk-expanded.html',import.meta.url),'utf8');
+  saved.get('box_office_catalog/hindi-2026').movies.push({...structuredClone(overseas),overseasAdvanceUnavailable:true,stale:true});
   const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate,poster_path:overseas.source.posterPath}):String(url).endsWith('.json')?json:html));
   const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher});
   expect(result.status).toBe('refreshed');expect(fetcher).toHaveBeenCalledTimes(3);expect(result.data.movies[0].overseasAdvance.fetchedAt).toBe(new Date(Date.parse(overseas.overseasAdvance.fetchedAt)+3600000).toISOString());
   expect(result.data.movies[0].overseasAdvanceUnavailable).toBe(false);
+  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvanceUnavailable).toBe(false);
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:42802,estimatedGross:792815});
+  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions.find((r:any)=>r.id==='uk')).toMatchObject({tickets:11838,shows:1436,listedShows:1437});
   expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions.find((r:any)=>r.id==='north-america').tickets).toBe(27464);
   const failed=await manualCollections(store().db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher:async()=>new Response('',{status:403})});
   expect(failed.status).toBe('failed');expect(failed.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='north-america').tickets).toBe(27464);

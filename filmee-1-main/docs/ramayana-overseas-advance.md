@@ -16,6 +16,8 @@ Australia is A$90,498 across 3,500 tickets in this capture. The newer full HOYTS
 
 The UK capture is 3,466 counted tickets / £46,791, across 357 shows at 14 of 101 listed cinemas (1,438 listed shows). The counted dates are 5–7 November, with 1,288, 1,119 and 1,059 tickets. These counts are distinct from the wider uncounted footprint. The UK view uses pounds and labels partial coverage and the assumed £13.50 price. Middle East is omitted until the source publishes data.
 
+The later 18 October UK update raises the published worldwide count to **42,802 / $792,815**, displayed as **$793k**. UK is 11,838 seats / £159,813 ($211,800), across 1,436 of 1,437 shows and 101 cinemas. Its four date totals are 3,906, 2,872, 2,591 and 2,469. The source says UK seat counts can include held seats, which is preserved in the UK and worldwide notes. The updated UK dataset is self-contained: the unrelated older `EU` schedule footprint still lists 1,438 shows. Comparing those independent revisions rejected valid updates and left the saved $643k observation in place. The parser now validates UK coverage, capacity, dates, prices and the worldwide reconciliation without requiring or evaluating the unused `EU` object. The first-load fallback was refreshed through the same real source producer.
+
 The US seat-map timestamp is distinct from Filmee's successful check time. Canada and Australia do not supply a precise scan clock; the UI explains this rather than attributing the US clock to every market.
 
 ## Refresh and persistence
@@ -29,3 +31,7 @@ Newer source revisions win over older HTTP fallbacks; valid newer corrections ma
 ## Verification
 
 Captured-source tests cover headline reconciliation, mixed-currency separation, coverage, invalid/malicious inputs, live-fetch failure, source revision ordering, catalogue eligibility, old-link continuity, and the actual manual-refresh importer. Browser tests cover guest access, phone/desktop layouts, country selection, breakdowns, manual refresh, saved data after failure, and release-day INR precedence. The live source was fetched and reconciled independently of the fixtures.
+
+The expanded UK fixture reproduces the stale-footprint failure and exercises the real manual importer through persistence. Negative cases still reject inconsistent UK counts and dates. Provider diagnostics distinguish schema/parser failures from transport restrictions, including the classified stage and HTTP status in the existing refresh result; no source bodies or credentials are logged.
+
+A validated overseas observation explicitly sets `overseasAdvanceUnavailable: false`. Without that field, the existing merge retained a previous `true` flag even after new figures were successfully written, leaving the UI's delay warning stuck on. The real manual-import regression begins with a failed stored observation and verifies that both the persisted record and public response recover. The refresh result also preserves a source's retry delay so the workflow honors a 429 backoff.
