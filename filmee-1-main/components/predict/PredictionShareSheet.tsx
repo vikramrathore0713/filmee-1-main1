@@ -73,11 +73,11 @@ export default function PredictionShareSheet({ snapshot, onClose }: { snapshot: 
                 <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close prediction share" className="h-11 w-11 rounded-full border-transparent bg-transparent shadow-none"><X className="h-5 w-5" aria-hidden="true" /></Button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5" data-modal-scroll>
-                <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-border bg-background ${format === 'portrait' ? 'aspect-[3/4] max-w-[19rem]' : 'aspect-[9/16] max-w-[15rem]'}`} role="region" aria-label="Prediction share image preview">
+                <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-border bg-background ${format === 'landscape' ? 'aspect-video max-w-[30rem]' : format === 'portrait' ? 'aspect-[3/4] max-w-[19rem]' : 'aspect-[9/16] max-w-[15rem]'}`} role="region" aria-label="Prediction share image preview">
                     {current ? <img src={current.url} alt={`My prediction for ${snapshot.prediction.movie.title} by @${snapshot.username.replace(/^@+/, '')}`} className="h-full w-full object-contain" />
                         : <div className="flex h-full items-center justify-center text-muted-foreground">{error ? <Button variant="outline" onClick={() => setRetry(n => n + 1)}>Retry image</Button> : <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-label="Preparing prediction image" />}</div>}
                 </div>
-                <div className="mt-3 flex justify-center gap-2" role="group" aria-label="Prediction image format">
+                <div className="mt-3 flex flex-wrap justify-center gap-2" role="group" aria-label="Prediction image format">
                     {(Object.keys(PREDICTION_SHARE_FORMATS) as PredictionShareFormat[]).map(value => <Button key={value} size="sm" variant={format === value ? 'default' : 'outline'} disabled={working} aria-pressed={format === value} onClick={() => setFormat(value)} className="min-h-11 rounded-xl">{PREDICTION_SHARE_FORMATS[value].label} · {PREDICTION_SHARE_FORMATS[value].detail}</Button>)}
                 </div>
                 <p className="mt-2 text-center text-xs text-muted-foreground">{size.width} × {size.height} PNG · Your saved prediction</p>

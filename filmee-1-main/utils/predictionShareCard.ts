@@ -1,9 +1,11 @@
+import { fetchTMDB } from '../services/tmdbService';
 import type { SavedPrediction } from '../types/predict';
 import { formatPrediction, predictionPath, PREDICT_VERDICTS, validOpening, validPredictMovieId } from './predict.js';
 import { loadImage, loadShareFonts } from './reviewShareCard';
 import { drawBrand, wrapReviewShareText } from './reviewShareLayout';
 
 export const PREDICTION_SHARE_FORMATS = {
+    landscape: { label: 'Wide', detail: '16:9', width: 1920, height: 1080 },
     portrait: { label: 'Portrait', detail: '3:4', width: 1080, height: 1440 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
 } as const;
@@ -40,19 +42,20 @@ function tracked(ctx: Ctx, value: string, x: number, y: number, size: number, tr
     for (const letter of letters) { ctx.fillText(letter, cursor, y); cursor += ctx.measureText(letter).width + tracking; }
     ctx.restore();
 }
-function panel(ctx: Ctx, y: number, height: number, primary = false) {
-    rounded(ctx, 38, y, 1004, height, 28);
-    const fill = ctx.createLinearGradient(38, y, 1042, y + height);
+function panel(ctx: Ctx, x: number, y: number, width: number, height: number, primary = false) {
+    rounded(ctx, x, y, width, height, 28);
+    const fill = ctx.createLinearGradient(x, y, x + width, y + height);
     fill.addColorStop(0, primary ? 'rgba(14,10,22,.96)' : 'rgba(28,22,35,.94)');
     fill.addColorStop(1, 'rgba(12,10,18,.94)');
     ctx.fillStyle = fill; ctx.fill();
     ctx.strokeStyle = primary ? '#b88aeb' : '#78608d'; ctx.lineWidth = primary ? 2 : 1.6; ctx.stroke();
 }
-function drawCover(ctx: Ctx, image: HTMLImageElement, height: number) {
-    const scale = Math.max(1080 / image.naturalWidth, height / image.naturalHeight);
-    const width = 1080 / scale, sourceHeight = height / scale;
-    ctx.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - sourceHeight) * .15,
-        width, sourceHeight, 0, 0, 1080, height);
+/** Always draw the complete source image. TMDB backdrops are naturally 16:9;
+ * portrait fallback artwork is letterboxed, never cropped into a story frame. */
+function drawArtwork(ctx: Ctx, image: HTMLImageElement, box: { x: number; y: number; width: number; height: number }) {
+    const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+    const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+    ctx.drawImage(image, box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height);
 }
 
 /** Same bounded artwork proxy, local fonts, canvas PNG and native file flow as review cards.
@@ -63,36 +66,36 @@ export async function createPredictionShareImage(snapshot: PredictionShareSnapsh
         || !PREDICT_VERDICTS.includes(prediction.verdict) || !username.trim().replace(/^@+/, '')) {
         throw new Error('Your saved prediction and public username must load before sharing.');
     }
-    await loadShareFonts();
+    const [, metadata] = await Promise.all([
+        loadShareFonts(), fetchTMDB(`/movie/${prediction.movieId}`).catch(() => null),
+    ]);
+    const backdropPath = typeof metadata?.backdrop_path === 'string' ? metadata.backdrop_path : null;
+    const source = backdropPath || prediction.movie.posterPath;
     const [poster, mark] = await Promise.all([
-        loadImage(prediction.movie.posterPath || undefined, { tmdbArtwork: true, tmdbSize: 'w1280' }),
+        loadImage(source || undefined, { tmdbArtwork: true, tmdbSize: 'w1280' }),
         loadImage('/filmee-mark.svg'),
     ]);
     try {
-        if (prediction.movie.posterPath && !poster) throw new Error('The movie poster could not load. Check your connection and retry.');
+        if (source && !poster) throw new Error('The movie poster could not load. Check your connection and retry.');
         const { width, height } = PREDICTION_SHARE_FORMATS[format];
         const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Image sharing is unavailable in this browser.');
-        ctx.fillStyle = '#0b090f'; ctx.fillRect(0, 0, width, height);
-        if (poster) drawCover(ctx, poster.image, height);
-        else {
-            // Real films with no artwork get an honest typography-only card.
-            const background = ctx.createLinearGradient(0, 0, width, height);
-            background.addColorStop(0, '#302335'); background.addColorStop(.55, '#15101d'); background.addColorStop(1, '#09080d');
-            ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
-        }
-        const topShade = ctx.createLinearGradient(0, 0, 0, 280);
-        topShade.addColorStop(0, 'rgba(0,0,0,.7)'); topShade.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = topShade; ctx.fillRect(0, 0, width, 280);
-        const mainY = height - 600;
-        const shade = ctx.createLinearGradient(0, mainY - 230, 0, height);
-        shade.addColorStop(0, 'rgba(9,7,13,0)'); shade.addColorStop(.34, 'rgba(9,7,13,.8)'); shade.addColorStop(1, '#09080d');
-        ctx.fillStyle = shade; ctx.fillRect(0, mainY - 230, width, height - mainY + 230);
+        const wide = format === 'landscape';
+        const mainY = wide ? 300 : height - 600;
+        const panelX = wide ? 1120 : 38, panelWidth = wide ? 748 : 1004;
+        const center = panelX + panelWidth / 2;
+        const titleCenter = wide ? 556 : 540, titleBaseline = wide ? 202 : mainY - 30;
+        const art = wide ? { x: 38, y: 244, width: 1036, height: 1036 * 9 / 16 }
+            : { x: 38, y: 150 + Math.max(0, height - 1440) / 2, width: 1004, height: 1004 * 9 / 16 };
+        const background = ctx.createLinearGradient(0, 0, width, height);
+        background.addColorStop(0, '#201625'); background.addColorStop(.5, '#100d16'); background.addColorStop(1, '#09080d');
+        ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
+        if (poster) drawArtwork(ctx, poster.image, art);
         drawBrand(ctx, { mark: mark?.image || null, poster: null, avatar: null }, 52, 38, 70, 'dark');
         tracked(ctx, 'SOCIAL CINEMA', 138, 104, 12, 2.6, '#e7dfef');
-        tracked(ctx, 'FILMEE PREDICT', 1028, 69, 23, 5.5, LAVENDER, 'right');
-        ctx.strokeStyle = LAVENDER; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(752, 86); ctx.lineTo(1028, 86); ctx.stroke();
+        tracked(ctx, 'FILMEE PREDICT', width - 52, 69, 23, 5.5, LAVENDER, 'right');
+        ctx.strokeStyle = LAVENDER; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(width - 328, 86); ctx.lineTo(width - 52, 86); ctx.stroke();
 
         // The canonical title remains readable even on textless or unfamiliar posters.
         ctx.textAlign = 'center';
@@ -103,36 +106,37 @@ export async function createPredictionShareImage(snapshot: PredictionShareSnapsh
             if (titleLines.length <= 2 || titleSize <= 16) break;
             titleSize -= 2;
         } while (true);
-        titleLines.forEach((line, index) => text(ctx, line, 540, mainY - 30 - (titleLines.length - 1 - index) * (titleSize + 8), titleSize, INK, 800));
+        titleLines.forEach((line, index) => text(ctx, line, titleCenter, titleBaseline - (titleLines.length - 1 - index) * (titleSize + 8), titleSize, INK, 800));
 
-        panel(ctx, mainY, 274, true);
-        tracked(ctx, 'MY PREDICTION', 540, mainY + 42, 26, 5, '#e5d7f8', 'center');
+        panel(ctx, panelX, mainY, panelWidth, 274, true);
+        tracked(ctx, 'MY PREDICTION', center, mainY + 42, 26, 5, '#e5d7f8', 'center');
         const amount = formatPrediction(prediction.openingLakh);
-        const amountSize = fittedSize(ctx, amount, 196, 930, 900);
+        const amountSize = fittedSize(ctx, amount, 196, panelWidth - 74, 900);
         const gradient = ctx.createLinearGradient(0, mainY + 72, 0, mainY + 220);
         gradient.addColorStop(0, '#f3e9ff'); gradient.addColorStop(.45, '#d8c1fb'); gradient.addColorStop(1, '#ac7be8');
-        text(ctx, amount, 540, mainY + 205, amountSize, gradient, 900);
-        tracked(ctx, 'OPENING DAY · INDIA NET', 540, mainY + 248, 22, 4.3, '#ddd1e9', 'center');
+        text(ctx, amount, center, mainY + 205, amountSize, gradient, 900);
+        tracked(ctx, 'OPENING DAY · INDIA NET', center, mainY + 248, 22, 4.3, '#ddd1e9', 'center');
 
         const identityY = mainY + 300;
-        panel(ctx, identityY, 180);
-        tracked(ctx, 'PREDICTED BY', 285, identityY + 42, 19, 3.5, LAVENDER, 'center');
+        panel(ctx, panelX, identityY, panelWidth, 180);
+        const authorX = panelX + panelWidth / 4, verdictX = panelX + panelWidth * 3 / 4;
+        tracked(ctx, 'PREDICTED BY', authorX, identityY + 42, 19, 3.5, LAVENDER, 'center');
         const handle = predictionShareUsername(username);
-        text(ctx, handle, 285, identityY + 96, fittedSize(ctx, handle, 40, 430, 800), INK, 800);
-        text(ctx, 'Saved on Filmee', 285, identityY + 139, 24, MUTED);
-        ctx.strokeStyle = '#9b73c3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(540, identityY + 36); ctx.lineTo(540, identityY + 144); ctx.stroke();
+        text(ctx, handle, authorX, identityY + 96, fittedSize(ctx, handle, 40, panelWidth / 2 - 56, 800), INK, 800);
+        text(ctx, 'Saved on Filmee', authorX, identityY + 139, 24, MUTED);
+        ctx.strokeStyle = '#9b73c3'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(center, identityY + 36); ctx.lineTo(center, identityY + 144); ctx.stroke();
         const accent = VERDICT_COLORS[prediction.verdict];
-        const badgeSize = fittedSize(ctx, prediction.verdict, 27, 350, 800);
+        const badgeSize = fittedSize(ctx, prediction.verdict, 27, panelWidth / 2 - 84, 800);
         ctx.font = `800 ${badgeSize}px ${FONT}`;
         const badgeWidth = Math.max(144, ctx.measureText(prediction.verdict).width + 58);
-        rounded(ctx, 791 - badgeWidth / 2, identityY + 33, badgeWidth, 62, 31);
+        rounded(ctx, verdictX - badgeWidth / 2, identityY + 33, badgeWidth, 62, 31);
         ctx.fillStyle = accent + '10'; ctx.fill(); ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.stroke();
-        text(ctx, prediction.verdict, 791, identityY + 73, badgeSize, accent, 800);
-        text(ctx, 'Final box-office verdict', 791, identityY + 139, 23, MUTED);
+        text(ctx, prediction.verdict, verdictX, identityY + 73, badgeSize, accent, 800);
+        text(ctx, 'Final box-office verdict', verdictX, identityY + 139, 23, MUTED);
 
         ctx.textAlign = 'left';
         tracked(ctx, 'FILMEEWEB.COM', 52, height - 65, 18, 4, INK);
-        tracked(ctx, 'PREDICT · DISCUSS · FOLLOW CINEMA', 1028, height - 65, 12, 3.2, '#c5becb', 'right');
+        tracked(ctx, 'PREDICT · DISCUSS · FOLLOW CINEMA', width - 52, height - 65, 12, 3.2, '#c5becb', 'right');
         text(ctx, predictionShareUrl(prediction.movieId).replace('https://www.', ''), 52, height - 29, 18, MUTED);
         return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The prediction image could not be created.')), 'image/png'));
     } finally { poster?.release(); mark?.release(); }
