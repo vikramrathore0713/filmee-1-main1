@@ -119,7 +119,7 @@ describe("canonical discovery and configured cutoffs", () => {
     );
     expect(predictTopFive({ movies: pool }, new Date(at))).toHaveLength(4);
   });
-  it("returns only challenge metadata before participation and never fabricates missing cutoffs", async () => {
+  it("opens verified TBA films without fabricating a release date or cutoff", async () => {
     const s = setup();
     s.records.delete("predict_challenges/101");
     s.setPool({
@@ -129,9 +129,13 @@ describe("canonical discovery and configured cutoffs", () => {
     });
     const data = await s.service.discovery();
     expect(data.movies).toHaveLength(5);
-    expect(data.movies[0].challenge).toEqual({
-      accepting: false,
-      reason: "Awaiting verified cutoff",
+    expect(data.movies[0].challenge).toMatchObject({
+      accepting: true,
+      reason: "Open for predictions · Release date TBA",
+      deadlineAt: null,
+    });
+    expect(s.records.get("predict_challenges/101")).toMatchObject({
+      releaseDateSnapshot: null, firstShowAt: null, deadlineAt: null, deadlinePolicy: "pending_release_date",
     });
     expect(JSON.stringify(data)).not.toMatch(
       /private@example|openingLakh|username/,
@@ -181,6 +185,64 @@ describe("canonical discovery and configured cutoffs", () => {
         { ...fields, deadlineAt: "2026-11-04T18:00:00.000Z" },
       ),
     ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("TBA prediction lifecycle", () => {
+  function undated() {
+    const s = setup();
+    s.records.delete("predict_challenges/101");
+    const pool = [{ ...movies[0], releaseDate: null }, ...movies.slice(1)];
+    s.setPool({ movies: pool, status: "available", sourceUpdatedAt: at });
+    return { ...s, pool };
+  }
+  it("opens a direct link and permits saving and editing a verified TBA movie", async () => {
+    const s = undated();
+    expect((await s.service.movie("101")).challenge.accepting).toBe(true);
+    expect((await s.service.submit(account, batch())).results[0].status).toBe("saved");
+    const edited = await s.service.submit(account, batch([{ ...input("101", 8500), version: 1 }], "request-tba-edit-123456789"));
+    expect(edited.results[0]).toMatchObject({ status: "saved", edited: true, prediction: { version: 2, openingLakh: 8500 } });
+    expect((await s.service.averages(["101"])).averages[0].averageOpeningLakh).toBe(8500);
+    expect((await s.service.community(account, "101")).predictions).toHaveLength(1);
+  });
+  it("adopts the first announced date, preserving existing picks and locking new saves/edits at cutoff", async () => {
+    const s = undated();
+    await s.service.discovery();
+    await s.service.submit(account, batch());
+    s.setPool({ movies, status: "available", sourceUpdatedAt: at });
+    const detail = await s.service.movie("101");
+    expect(detail.challenge).toMatchObject({ accepting: true, deadlineAt: "2026-11-04T18:29:59.999Z", revision: 2 });
+    expect(s.records.get("predict_challenges/101").firstShowAt).toBeNull();
+    expect((await s.service.owned(account, ["101"])).predictions[0].openingLakh).toBe(6500);
+    s.setTime("2026-11-04T18:29:59.999Z");
+    const edited = await s.service.submit(account, batch([{ ...input("101", 8500), version: 1 }], "request-tba-cutoff-1234567"));
+    expect(edited.results[0].status).toBe("closed");
+    s.records.set("users/new", profile("new"));
+    expect((await s.service.submit({ uid: "new", profile: profile("new") }, batch())).results[0].status).toBe("closed");
+  });
+  it("checks a newly announced cutoff inside submission even if the user has not reloaded", async () => {
+    const s = undated();
+    await s.service.discovery();
+    s.setPool({ movies: [{ ...movies[0], releaseDate: "2026-10-17" }, ...movies.slice(1)], status: "available", sourceUpdatedAt: at });
+    s.setTime("2026-10-16T18:30:00.000Z");
+    expect((await s.service.submit(account, batch())).results[0].status).toBe("closed");
+    expect(s.records.get("predict_challenges/101").deadlineAt).toBe("2026-10-16T18:29:59.999Z");
+  });
+  it("does not open unverified/malformed movies, override a pause, or extend a previously dated challenge", async () => {
+    const s = undated();
+    await s.service.discovery();
+    const pending = s.records.get("predict_challenges/101");
+    for (const movie of [{ ...s.pool[0], upcoming: false }, { ...s.pool[0], releaseDate: "invalid" }, { ...s.pool[0], eventId: "ET00000999" }])
+      expect(challengeState(pending, movie, new Date(at)).accepting).toBe(false);
+    expect(challengeState({ ...pending, deadlineAt: at }, s.pool[0], new Date(at)).accepting).toBe(false);
+    s.records.set("predict_challenges/101", { ...pending, status: "paused" });
+    s.setPool({ movies, status: "available", sourceUpdatedAt: at });
+    expect((await s.service.movie("101")).challenge.accepting).toBe(false);
+    expect(s.records.get("predict_challenges/101").status).toBe("paused");
+    s.records.set("predict_challenges/101", challenge());
+    s.setPool({ movies: [{ ...movies[0], releaseDate: "2026-12-01" }, ...movies.slice(1)], status: "available", sourceUpdatedAt: at });
+    expect((await s.service.movie("101")).challenge.accepting).toBe(false);
+    expect(s.records.get("predict_challenges/101").deadlineAt).toBe(challenge().deadlineAt);
   });
 });
 describe("authenticated, idempotent partial batches", () => {

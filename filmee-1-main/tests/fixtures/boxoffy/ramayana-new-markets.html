@@ -1,0 +1,95 @@
+<!-- Captured Boxoffy booking constants, 18 October 2026. -->
+<script>
+const ATP_FMT = {IMAX:24, PLF:22, XD:19, '3D':18, Standard:15};
+const DE = {
+  tickets:1177, eur:22272, usd:25027, atpEur:18.92, fx:1.1237,
+  seats:62436, rate:1.89, held:482,
+  shows:253, cinemas:95, showsScan:283, footShows:287, footCinemas:99,
+  cities:63, priced:51, zeroShows:109, outBasis:13, soldOut:0,
+  byDate:[['Thu 5 Nov',665,110,29952,2.22],['Fri 6 Nov',33,32,6392,0.52],
+          ['Sat 7 Nov',173,36,8067,2.14],['Sun 8 Nov',306,75,18025,1.70]],
+  /* The version split is the German story. OmU/OV is the original with
+     subtitles; 3D and Standard here are the German dub. */
+  orig:741, origSeats:17618, origRate:4.21,
+  dub:436,  dubSeats:44818,  dubRate:0.97,
+  top:{cinema:'CinemaxX München', when:'Thu 5 Nov, 7:00p',
+       sold:70, of:121, pct:57.9}
+};
+const CA = {showtimes:227, cinemas:26, auditoriums:48, dates:5,
+            tickets:1473, seats:66270, rate:2.22, usd:19090, atpCad:18,
+            singleSessionRooms:3};
+const US_EXTRA = {tickets:8869, usd:159558, dates:"7-8 Nov",
+                  byDate:{"2026-11-07":5657, "2026-11-08":3212}};
+const AU = {
+  /* 18 Oct: both chains counted end to end. HOYTS is the only figure on this
+     page measured against a real published seat plan; everything else is a
+     recovered floor. `held` is seats the cinema has blocked - counted as
+     capacity, never as a sale. */
+  tickets:3900, aud:100707, usd:66467, atpAud:25.82, fx:0.66,
+  ev:{tickets:840, shows:452, counted:452, cinemas:38, seats:110615, rate:0.76},
+  hy:{tickets:3060, shows:437, counted:437, cinemas:47, cinemasRead:47,
+      seats:72167, rate:4.24, held:2594},
+  byDate:[['Thu 5 Nov',1525],['Fri 6 Nov',1240],['Sat 7 Nov',944],['Sun 8 Nov',191]],
+  langs:[['Hindi',3739],['Telugu',113],['Tamil',30],['Kannada',17],['Malayalam',1]],
+  /* 18 Oct 08:11 re-read. Like-for-like growth in ONE DAY: Event 666 -> 840
+     (+26%), and the 13 shows PB hand-read 286 -> 380 (+33%). The move from
+     1,486 was coverage. This one is buying. */
+  states:[['NSW',1521],['VIC',1020],['WA',561],['SA',303],['QLD',256],
+          ['ACT',239]],
+  cities:[['Western Sydney',784],['Melbourne Chadstone',462],['Perth Carousel',345],
+          ['Sydney Darling Harbour',208],['Canberra Belconnen',155],
+          ['Sydney Castle Hill',153],['Melbourne Docklands',142],
+          ['Melbourne CBD',135],['Melbourne Highpoint',129],
+          ['Adelaide Tea Tree Plaza',123]],
+  premiumPct:94, premiumStd:216, eveningPct:91,
+  top:{cinema:"HOYTS Blacktown, Sydney", when:"Fri 6 Nov, 8:45p",
+       room:"Xtremescreen", sold:152, pct:62.3, next:130,
+       nextAt:"Blacktown, Thu 6:40p"},
+  price:[["IMAX","A$45.00"],["ScreenX","A$36.50"],["Xtremescreen","A$27.00"]]
+};
+function tiles(){const WT={tix:naTix+UK.tickets+AU.tickets+DE.tickets,
+              usd:naUsd+UK.usd+AU.usd+DE.usd,
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets,UK.usd],
+                    ['Australia',AU.tickets,AU.usd],
+                    /* Germany went from footprint to counted on 18 Oct and
+                       now adds to the total like any other read market.
+                       The 4th field stays in the shape for whatever is
+                       seen-but-not-counted next. */
+                    ['Germany',DE.tickets,DE.usd],
+                    ['Rest of world',0,0]]};return WT;}
+const UK = {
+  /* HEADLINE IS THE MIDPOINT OF A RANGE, NOT A COUNT. See the note above.
+     raw* is what the booking pages actually show and is published alongside,
+     so the reader can see both and nothing is hidden. */
+  tickets:5678, gbp:76653, usd:101588, atpGbp:13.50, fx:1.3253,
+  seats:328092, rate:1.73,
+  rawTickets:11838, rawGbp:159813, rawUsd:211800, rawRate:3.61,
+  loTickets:2103, hiTickets:9253, blockPct:82, flatPct:22,
+  held:9735, flatRooms:63, flatSeats:2585, roomsMulti:225,
+  zeroShows:264, showsZeroTotal:1436,
+  cw:{raw:10751, rate:3.92}, sc:{raw:1087, rate:2.03},
+  foot:'Seats off sale: 11,838. Cinemas hold seats back and a Cineworld '+
+       'map does not say which is which, so this is the midpoint of what '+
+       'the data can support - between 2,103 and 9,253 real bookings. '+
+       '82% of seats off sale never change across a room’s whole run, '+
+       'and 2,585 of them sit in 63 rooms where every showing reads the '+
+       'identical number. Where a chain does label held seats — HOYTS '+
+       'in Australia — they were 49% of everything the map showed.',
+  showsRead:1436, showsTotal:1437, cinemasRead:101, cinemasTotal:101,
+  /* Days carry the SAME midpoint share as the headline (0.4796), so the
+     four add to 5,678 and the panel stays coherent. That assumes the block
+     rate is even across days, which we cannot check - the raw day split is
+     3,906 / 2,872 / 2,591 / 2,469 and is the measured one. */
+  byDate:[['Thu 5 Nov',1873],['Fri 6 Nov',1378],['Sat 7 Nov',1243],
+          ['Sun 8 Nov',1184]],
+  rawByDate:[['Thu 5 Nov',3906],['Fri 6 Nov',2872],['Sat 7 Nov',2591],
+             ['Sun 8 Nov',2469]],
+  cities:[['Feltham',592],['Leicester Square',524],['Solihull',524],
+          ['The O2 Greenwich',491],['Showcase Reading',489],['Hounslow',420],
+          ['Wembley',416],['Ilford',392],['Luton',319],['Newcastle',315]],
+  fmt:[['IMAX 3D Laser',10.7],['IMAX 3D',8.2],['4DX 3D',6.9],
+       ['Standard',3.7],['Laser',2.7]],
+  top:{cinema:'Cineworld Leicester Square', when:'Thu 5 Nov, 6:30p',
+       room:'IMAX', sold:197, of:644, pct:30.6}
+};
+</script>

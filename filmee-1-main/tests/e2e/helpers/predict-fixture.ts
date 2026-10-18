@@ -114,9 +114,9 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
         const old = saved.get(item.movieId),
           entry = {
             ...item,
-            movie: predictRows.find(
+            movie: (discoveryRows.find(
               (row) => row.movie.movieId === item.movieId,
-            )!.movie,
+            ) || predictRows.find(row => row.movie.movieId === item.movieId))!.movie,
             submittedAt: old?.submittedAt || "2026-10-16T15:00:00.000Z",
             updatedAt: "2026-10-16T15:01:00.000Z",
             version: (old?.version || 0) + 1,
@@ -152,7 +152,8 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
       return;
     }
     if (action === "movie") {
-      const row = predictRows.find((row) => row.movie.movieId === id);
+      const row = discoveryRows.find((row: any) => row.movie.movieId === id)
+        || predictRows.find((row) => row.movie.movieId === id);
       await route.fulfill(
         row
           ? { json: row }

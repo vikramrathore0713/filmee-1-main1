@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   Pencil,
   SlidersHorizontal,
+  Send,
   UsersRound,
 } from "lucide-react";
 import { PredictionCommunity } from "./PredictionCommunity";
@@ -41,6 +42,7 @@ interface Props {
   onChange: (id: string, patch: Partial<MovieDraft>) => void;
   onEdit: (prediction: SavedPrediction) => void;
   onSave: (id: string) => void;
+  onShare: (prediction: SavedPrediction) => void;
   saving: boolean;
   now: number;
   initiallyExpanded?: boolean;
@@ -78,6 +80,7 @@ export const PredictionCard = memo(function PredictionCard({
   onChange,
   onEdit,
   onSave,
+  onShare,
   saving,
   now,
   initiallyExpanded = false,
@@ -229,6 +232,7 @@ export const PredictionCard = memo(function PredictionCard({
         </button>
       </header>
       {saved && (
+        <div className="predict-card-actions">
         <button
           type="button"
           className="predict-community-trigger"
@@ -253,6 +257,17 @@ export const PredictionCard = memo(function PredictionCard({
             aria-hidden="true"
           />
         </button>
+        <button
+          type="button"
+          className="predict-share-trigger"
+          aria-label={`Share my prediction for ${movie.title}`}
+          title="Share prediction"
+          onClick={() => { haptic("selection"); onShare(saved); }}
+        >
+          <Send size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>Share prediction</span>
+        </button>
+        </div>
       )}
       <AnimatePresence initial={false}>
         {expanded && (

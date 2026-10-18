@@ -6,6 +6,7 @@ assert.ok(
     "https://filmee-1-main1-git-preview-filmee-predict-harry-team3.vercel.app",
     "https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app",
     "https://filmee-1-main1-git-preview-predict-community-harry-team3.vercel.app",
+    "https://filmee-1-main1-git-preview-predict-share-harry-team3.vercel.app",
   ].includes(base),
   "Only a reviewed Predict preview may be checked.",
 );

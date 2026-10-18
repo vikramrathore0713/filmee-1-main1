@@ -21,6 +21,13 @@ export function mergeCatalog(previous,incoming,now){
   const olderBookings=old?.records.some(record=>record.metric==='advance_booking_gross') && m.records.some(record=>record.metric==='advance_booking_gross') && m.source.advanceBookingUrl===old.source.advanceBookingUrl && compareAdvanceObservations(m,old)<0;
   const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const merged=applyImport(old,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
   const overseas=latestOverseasAdvance(old?.overseasAdvance,m.overseasAdvance);if(overseas)merged.overseasAdvance=overseas;
+  if(overseas && overseas===old?.overseasAdvance &&
+     Date.parse(m.overseasRefresh?.attemptedAt || m.overseasAdvance?.fetchedAt || '')<Date.parse(overseas.fetchedAt)){
+    // A scheduled import can finish after a newer explicit overseas refresh.
+    // Retain that newer observation's success state along with its figures.
+    merged.overseasAdvanceUnavailable=!!old.overseasAdvanceUnavailable;
+    if(old.overseasRefresh)merged.overseasRefresh=old.overseasRefresh;
+  }
   const headline=newestReport(m.advanceHeadline,old?.advanceHeadline);if(headline)merged.advanceHeadline=headline;
   if(olderBookings){
    merged.source.advanceFetchedAt=old.source.advanceFetchedAt || null;merged.source.advanceUpdatedAt=old.source.advanceUpdatedAt || null;

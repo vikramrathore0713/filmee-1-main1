@@ -40,21 +40,46 @@ function dataFields(node,shape){
  }
  return values;
 }
+function worldNodes(node){
+ requireValue(node?.type==='ObjectExpression');const found={};
+ for(const p of node.properties){
+  requireValue(p.type==='Property'&&!p.computed);
+  const key=p.key.type==='Identifier'?p.key.name:literal(p.key);
+  if(!['tix','usd','rows'].includes(key))continue;
+  requireValue(p.kind==='init'&&!p.method&&!p.shorthand&&!Object.hasOwn(found,key));found[key]=p.value;
+ }
+ requireValue(found.tix&&found.usd&&found.rows?.type==='ArrayExpression'&&found.rows.elements.length>=4&&found.rows.elements.length<=24);
+ found.rows=found.rows.elements.map(row=>{requireValue(row?.type==='ArrayExpression'&&row.elements.length>=3);return row.elements.slice(0,3);});
+ return found;
+}
 function constants(html,priceLabels){
- const $=load(html),found={};
+ const $=load(html),found={},countryNodes=new Map();
  const shapes={...DATA_FIELDS,ATP_FMT:Object.fromEntries(priceLabels.map(label=>[label,null]))};
  for(const script of $('script:not([src])').toArray()){
   const code=$(script).text();if(!code.includes('US_EXTRA'))continue;
   for(const statement of parse(code,{ecmaVersion:'latest'}).body){
    if(statement.type==='VariableDeclaration')for(const declaration of statement.declarations){
     if(Object.hasOwn(shapes,declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name]);}
+    else if(/^[A-Z]{2,3}$/.test(declaration.id.name || '')){const rows=countryNodes.get(declaration.id.name)||[];rows.push(declaration.init);countryNodes.set(declaration.id.name,rows);}
    }
    if(statement.type==='FunctionDeclaration'&&statement.id?.name==='tiles'){
     const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator'&&node.id?.name==='WT'){requireValue(!found.worldwideExpression);found.worldwideExpression=node.init;}for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};visit(statement.body);
    }
   }
  }
- for(const key of ['ATP_FMT','CA','US_EXTRA','AU','UK'])requireValue(found[key]);return found;
+ for(const key of ['ATP_FMT','CA','US_EXTRA','AU','UK'])requireValue(found[key]);
+ found.markets={};
+ if(found.worldwideExpression){
+  found.world=worldNodes(found.worldwideExpression);const codes=new Set();
+  const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&/^[A-Z]{2,3}$/.test(node.object.name)&&['tickets','usd'].includes(node.property.name))codes.add(node.object.name);for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};
+  [found.world.tix,found.world.usd,...found.world.rows.flat()].forEach(visit);
+  for(const code of codes){
+   if(['UK','AU'].includes(code))continue;
+   requireValue(!['US','CA','NA'].includes(code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
+   const market=dataFields(nodes[0],{tickets:null,usd:null});requireValue(integer(market.tickets)&&integer(market.usd));found.markets[code]=market;
+  }
+ }
+ return found;
 }
 function totals(row){requireValue(row&&['sold','seats','shows'].every(k=>integer(row[k]))&&row.sold<=row.seats);return {tickets:row.sold,seats:row.seats,shows:row.shows};}
 const sum=(rows,key)=>rows.reduce((value,row)=>value+row[key],0);
@@ -66,7 +91,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
- const {ATP_FMT:prices,CA,US_EXTRA:extra,AU,UK,worldwideExpression}=constants(html,formats.map(row=>row.label));
+ const {ATP_FMT:prices,CA,US_EXTRA:extra,AU,UK,world,markets}=constants(html,formats.map(row=>row.label));
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
  requireValue(integer(extra.tickets)&&integer(extra.usd)&&integer(CA.tickets)&&integer(CA.usd)&&integer(CA.showtimes)&&integer(CA.cinemas)&&integer(AU.tickets)&&integer(AU.aud));
@@ -86,13 +111,25 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  const ukDates=UK.byDate.map(([label,tickets])=>{requireValue(typeof label==='string'&&/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(label)&&integer(tickets));const date=new Date(`${label} ${metadata.releaseDate.slice(0,4)} 12:00:00 GMT`);requireValue(Number.isFinite(+date));return {label:date.toISOString().slice(0,10),tickets,seats:null,shows:null};});
  requireValue(sum(ukDates,'tickets')===UK.tickets&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
  regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,partial:true,scope:'Cineworld + Showcase · Source estimate',note:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
- if(worldwideExpression){
+ if(world){
   requireValue(integer(UK.usd)&&integer(AU.usd));
-  const na=regions[0],world=literal(worldwideExpression,{naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd}});
-  const expectedRows=[['North America',na.tickets,na.estimatedGross],['United Kingdom',UK.tickets,UK.usd],['Australia',AU.tickets,AU.usd],['Rest of world',0,0]];
-  requireValue(world.tix===na.tickets+UK.tickets+AU.tickets&&world.usd===na.estimatedGross+UK.usd+AU.usd&&JSON.stringify(world.rows)===JSON.stringify(expectedRows));
+  const na=regions[0],bindings={naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd},...markets};
+  const rows=world.rows.map(row=>row.map(node=>literal(node,bindings))),seen=new Set();
+  const expected=[['North America',na.tickets,na.estimatedGross],['United Kingdom',UK.tickets,UK.usd],['Australia',AU.tickets,AU.usd]];
+  requireValue(expected.every(row=>rows.some(value=>JSON.stringify(value)===JSON.stringify(row))));
+  for(let i=0;i<rows.length;i++){
+   const [label,tickets,usd]=rows[i];requireValue(typeof label==='string'&&label.length>0&&label.length<=80&&!seen.has(label)&&integer(tickets)&&integer(usd));seen.add(label);
+   if(expected.some(row=>row[0]===label))continue;
+   if(label==='Rest of world'){requireValue(tickets===0&&usd===0);continue;}
+   const [,ticketNode,usdNode]=world.rows[i],code=ticketNode?.object?.name;
+   requireValue(ticketNode.type==='MemberExpression'&&!ticketNode.computed&&ticketNode.property.name==='tickets'&&usdNode.type==='MemberExpression'&&!usdNode.computed&&usdNode.property.name==='usd'&&usdNode.object.name===code&&Object.hasOwn(markets,code)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
+   regions.push({id:`market-${code.toLowerCase()}`,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source estimate · Opening run',note:'Bookings and estimated ticket value are the source’s published figures. Value is shown in $.'});
+  }
+  const parts=regions.filter(row=>!['us','ca'].includes(row.id));
+  const totalTickets=literal(world.tix,bindings),totalUsd=literal(world.usd,bindings);
+  requireValue(totalTickets===sum(parts,'tickets')&&totalUsd===rows.reduce((n,row)=>n+row[2],0)&&totalTickets===rows.reduce((n,row)=>n+row[1],0));
   for(const region of regions)if(region.id==='uk')region.usdEquivalent=UK.usd;else if(region.id==='au')region.usdEquivalent=AU.usd;
-  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:world.tix,estimatedGross:world.usd,countryCount:4,partial:true,scope:'Tracked markets · Opening run',note:'Tracked markets: US, Canada, UK and Australia. Other markets are not yet counted. Values are estimates in $. UK booking counts are source estimates.'});
+  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. UK booking counts are source estimates.`});
  }
  return {schemaVersion:1,sourceUrl:BOXOFFY_URL,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
 }

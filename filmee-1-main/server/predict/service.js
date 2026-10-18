@@ -6,6 +6,7 @@ import {
   PREDICT_CONFIG,
   PREDICT_VERDICTS,
   PREDICT_DEADLINE_POLICY,
+  PREDICT_PENDING_RELEASE_POLICY,
   releasePredictionCutoff,
   predictTopFive,
   validPredictMovieId,
@@ -41,6 +42,20 @@ const cleanMovie = (movie) => ({
   eventId: movie.eventId,
   totalInterested: movie.totalInterested ?? null,
 });
+// Only an open TBA challenge may adopt its first verified release date.
+// Dated/paused challenges keep the existing fail-closed revision policy.
+function announcedReleaseChallenge(challenge, movie, now) {
+  if (!challenge || !movie || challenge.status !== "open" ||
+      challenge.deadlinePolicy !== PREDICT_PENDING_RELEASE_POLICY ||
+      challenge.releaseDateSnapshot !== null || challenge.deadlineAt !== null ||
+      challenge.firstShowAt !== null || challenge.eventId !== movie.eventId)
+    return challenge;
+  const deadlineAt = releasePredictionCutoff(movie.releaseDate);
+  if (!deadlineAt) return challenge;
+  return { ...challenge, movie: cleanMovie(movie), releaseDateSnapshot: movie.releaseDate,
+    deadlineAt, deadlinePolicy: PREDICT_DEADLINE_POLICY,
+    revision: challenge.revision + 1, updatedAt: now.toISOString() };
+}
 function publicChallenge(challenge, movie, now) {
   const state = challengeState(challenge, movie, now);
   return {
@@ -134,13 +149,18 @@ export function createPredictService({
   async function ensureChallenge(movie) {
     const ref = db.doc(`predict_challenges/${movie.movieId}`),
       existing = (await ref.get()).data();
-    if (existing) return existing;
+    if (existing && announcedReleaseChallenge(existing, movie, clock()) === existing) return existing;
     const deadlineAt = releasePredictionCutoff(movie.releaseDate),
-      now = clock();
-    if (!deadlineAt || Date.parse(deadlineAt) <= +now) return null;
+      now = clock(),
+      pendingRelease = movie.releaseDate === null && movie.upcoming === true;
+    if (!existing && !pendingRelease && (!deadlineAt || Date.parse(deadlineAt) <= +now)) return null;
     return db.runTransaction(async (tx) => {
       const old = (await tx.get(ref)).data();
-      if (old) return old;
+      if (old) {
+        const next = announcedReleaseChallenge(old, movie, now);
+        if (next !== old) tx.set(ref, next);
+        return next;
+      }
       const challenge = {
         movieId: movie.movieId,
         movie: cleanMovie(movie),
@@ -151,7 +171,7 @@ export function createPredictService({
         opensAt: now.toISOString(),
         deadlineAt,
         firstShowAt: null,
-        deadlinePolicy: PREDICT_DEADLINE_POLICY,
+        deadlinePolicy: pendingRelease ? PREDICT_PENDING_RELEASE_POLICY : PREDICT_DEADLINE_POLICY,
         status: "open",
         revision: 1,
         resultStatus: "unresolved",
@@ -205,15 +225,14 @@ export function createPredictService({
     }
     const current = data?.movies.find((movie) => movie.movieId === id);
     if (
-      !challenge &&
       current &&
-      predictTopFive(
+      (challenge?.deadlinePolicy === PREDICT_PENDING_RELEASE_POLICY || !challenge && predictTopFive(
         {
           ...data,
           windowDays: Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120),
         },
         clock(),
-      ).some((movie) => movie.movieId === id)
+      ).some((movie) => movie.movieId === id))
     )
       challenge = await ensureChallenge(current);
     const snapshot = current || challenge?.movie;
@@ -302,10 +321,13 @@ export function createPredictService({
         results = [];
       for (let index = 0; index < body.predictions.length; index++) {
         const row = body.predictions[index],
-          challenge = challenges[index].data(),
           old = own[index].data(),
           current = canonical.get(row.movieId),
+          storedChallenge = challenges[index].data(),
+          challenge = announcedReleaseChallenge(storedChallenge, current, now),
           state = challengeState(challenge, current, now);
+        if (challenge !== storedChallenge)
+          tx.set(db.doc(`predict_challenges/${row.movieId}`), challenge);
         if (!state.accepting) {
           results.push({
             movieId: row.movieId,

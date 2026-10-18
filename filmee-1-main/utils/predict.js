@@ -52,6 +52,7 @@ export function predictTopFive(tracker, now = new Date()) {
   );
 }
 export const PREDICT_DEADLINE_POLICY = "previous_day_2359_IST";
+export const PREDICT_PENDING_RELEASE_POLICY = "pending_release_date";
 export function releasePredictionCutoff(releaseDate) {
   if (!validDate(releaseDate)) return null;
   // Include the final minute of the preceding India calendar day.
@@ -79,6 +80,14 @@ export function challengeState(challenge, movie, now = new Date()) {
   const start = Date.parse(challenge.opensAt),
     end = Date.parse(challenge.deadlineAt),
     show = Date.parse(challenge.firstShowAt);
+  if (challenge.deadlinePolicy === PREDICT_PENDING_RELEASE_POLICY) {
+    if (movie.releaseDate !== null || challenge.releaseDateSnapshot !== null ||
+        challenge.deadlineAt !== null || challenge.firstShowAt !== null || !Number.isFinite(start))
+      return { accepting: false, reason: "Awaiting verified cutoff" };
+    return +now < start
+      ? { accepting: false, reason: "Predictions open soon" }
+      : { accepting: true, reason: "Open for predictions · Release date TBA" };
+  }
   const approvedReleasePolicy =
     challenge.deadlinePolicy === PREDICT_DEADLINE_POLICY &&
     challenge.deadlineAt ===

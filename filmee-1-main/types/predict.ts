@@ -18,7 +18,7 @@ export interface PredictChallenge {
   reason: string;
   movieId?: string;
   opensAt?: string;
-  deadlineAt?: string;
+  deadlineAt?: string | null;
   revision?: number;
   resultStatus?: string;
   actualOpeningLakh?: number | null;
