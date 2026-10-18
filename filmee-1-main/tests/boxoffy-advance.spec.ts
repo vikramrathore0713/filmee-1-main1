@@ -88,6 +88,12 @@ describe('independently updated UK counts',()=>{
   expect(refreshResult({movies:[failed]}).failures).toContainEqual(expect.objectContaining({source:'overseas',stage:'parse',code:'parser_changed'}));
   const blocked=await fetchOverseas([movie()],async()=>new Response('',{status:403}),{clock:()=>at});expect(blocked.overseasRefresh).toMatchObject({stage:'fetch',code:'source_access_restricted',httpStatus:403});
  });
+ it('preserves a source-requested retry delay in the scheduled refresh result',async()=>{
+  vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+  const limited=await fetchOverseas([movie()],async()=>new Response('',{status:429,headers:{'Retry-After':'120'}}),{clock:()=>at});
+  expect(limited.overseasRefresh).toMatchObject({stage:'fetch',code:'source_rate_limited',httpStatus:429,retryAfterMs:120000});
+  expect(refreshResult({movies:[limited]}).failures).toContainEqual(expect.objectContaining({source:'overseas',code:'source_rate_limited',retryAfterMs:120000}));
+ });
 });
 describe('published worldwide advance total',()=>{
  it('matches the published roll-up in dollars without adding overlapping regions or local currencies',()=>{
