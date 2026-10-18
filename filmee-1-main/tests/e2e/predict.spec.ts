@@ -1041,3 +1041,57 @@ test("saved collapsed cards visibly open only their own community list", async (
     320,
   );
 });
+
+test("community averages are public, omit empty movies and fit beside a pick on small phones", async ({ page }, info) => {
+  const state = await mockPredict(page);
+  state.setAverages([
+    { movieId: "101", predictionCount: 37, averageOpeningLakh: 8816.6666667 },
+    { movieId: "102", predictionCount: 12345, averageOpeningLakh: 30000 },
+  ]);
+  await openPredict(page);
+  const average = card(page).getByLabel(`Community average for ${predictRows[0].movie.title}`);
+  await expect(average).toContainText("₹88.17 Cr");
+  await expect(average).toContainText("37 predictions");
+  await expect(card(page, 2).locator(".predict-average")).toHaveCount(0);
+  expect(state.communityRequests).toHaveLength(0);
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(average).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for (const selector of [".predict-average", ".predict-average strong"]) {
+      expect(await card(page, 1).locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+    await page.screenshot({ path: info.outputPath(`community-average-${width}.png`), fullPage: true });
+  }
+});
+
+test("a signed-in saved deep link keeps its community average and updates as others predict", async ({ page }) => {
+  const state = await mockPredict(page, { signedIn: true });
+  state.saved.set("101", {
+    movieId: "101", movie: predictRows[0].movie, openingLakh: 8800,
+    verdict: "BLOCKBUSTER", version: 1, editCount: 0,
+    submittedAt: "2026-10-16T15:00:00.000Z", updatedAt: "2026-10-16T15:00:00.000Z",
+  });
+  state.setAverages([{ movieId: "101", predictionCount: 12, averageOpeningLakh: 9200 }]);
+  await openPredict(page, "/box-office/predict/101");
+  const average = card(page).getByLabel(`Community average for ${predictRows[0].movie.title}`);
+  await expect(card(page).getByText("YOUR PREDICTION", { exact: true })).toBeVisible();
+  await expect(average).toContainText("₹92 Cr");
+  state.setAverages([{ movieId: "101", predictionCount: 13, averageOpeningLakh: 9250 }]);
+  await expect(average).toContainText("₹92.5 Cr", { timeout: 12000 });
+  await expect(average).toContainText("13 predictions");
+  expect(state.communityRequests).toHaveLength(0);
+});
+
+test("saving a prediction refreshes the average immediately without reopening the card", async ({ page }) => {
+  const state = await mockPredict(page, { signedIn: true });
+  await openPredict(page);
+  await expect(card(page).locator(".predict-average")).toHaveCount(0);
+  await complete(page, 0);
+  state.setAverages([{ movieId: "101", predictionCount: 1, averageOpeningLakh: 5050 }]);
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect(card(page).locator(".predict-average")).toContainText("₹50.5 Cr");
+  await expect(card(page).locator(".predict-average")).toContainText("1 prediction");
+  await expect(card(page).locator(".predict-average")).not.toContainText("1 predictions");
+  expect(state.submissions).toHaveLength(1);
+});

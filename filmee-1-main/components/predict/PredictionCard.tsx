@@ -30,12 +30,14 @@ import type {
   PredictRow,
   SavedPrediction,
   PredictVerdict,
+  PredictionAverage,
 } from "../../types/predict";
 
 interface Props {
   row: PredictRow;
   draft: MovieDraft;
   saved?: SavedPrediction;
+  average?: PredictionAverage;
   onChange: (id: string, patch: Partial<MovieDraft>) => void;
   onEdit: (prediction: SavedPrediction) => void;
   onSave: (id: string) => void;
@@ -72,6 +74,7 @@ export const PredictionCard = memo(function PredictionCard({
   row,
   draft,
   saved,
+  average,
   onChange,
   onEdit,
   onSave,
@@ -181,6 +184,8 @@ export const PredictionCard = memo(function PredictionCard({
             >
               {movie.title}
             </span>
+            <span className={`predict-row-figures${average ? " has-average" : ""}`}>
+            <span className="predict-personal-figure">
             {preview && (!expanded || (saved && !editing)) ? (
               <span
                 className="predict-row-price"
@@ -207,6 +212,15 @@ export const PredictionCard = memo(function PredictionCard({
             {!open && !saved && (
               <span className="predict-row-closed">{challenge.reason}</span>
             )}
+            </span>
+            {average && average.predictionCount > 0 && (
+              <span className="predict-average" aria-label={`Community average for ${movie.title}`}>
+                <span>Community average</span>
+                <strong>{formatPrediction(average.averageOpeningLakh)}</strong>
+                <small>{new Intl.NumberFormat("en-IN").format(average.predictionCount)} {average.predictionCount === 1 ? "prediction" : "predictions"}</small>
+              </span>
+            )}
+            </span>
           </span>
           <ChevronDown
             className={`predict-chevron${expanded ? " is-expanded" : ""}`}

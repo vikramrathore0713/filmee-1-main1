@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { FieldPath } from "firebase-admin/firestore";
+import { AggregateField, FieldPath } from "firebase-admin/firestore";
 import { readTracker } from "../bookmyshow/tracker.js";
 import {
   PREDICT_CONFIG,
@@ -420,6 +420,26 @@ export function createPredictService({
     );
     return { predictions: entries.filter(Boolean) };
   }
+  async function averages(ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 5 ||
+        new Set(ids).size !== ids.length || ids.some(id => !validPredictMovieId(id)))
+      throw fail(400, "Choose one to five valid prediction films.");
+    const rows = await Promise.all(ids.map(async movieId => {
+      if (!(await db.doc(`predict_challenges/${movieId}`).get()).exists) return null;
+      // Each server-owned mirror is the user's current pick, replaced on edits
+      // and removed on account deletion. Aggregate the full collection, never
+      // a page of community results or the viewer's own predictions.
+      const snapshot = await db.collection(`predict_communities/${movieId}/entries`)
+        .aggregate({ predictionCount: AggregateField.count(),
+          averageOpeningLakh: AggregateField.average("openingLakh") }).get();
+      const { predictionCount, averageOpeningLakh } = snapshot.data();
+      return Number.isSafeInteger(predictionCount) && predictionCount > 0 &&
+        Number.isFinite(averageOpeningLakh) && averageOpeningLakh >= PREDICT_CONFIG.minLakh &&
+        averageOpeningLakh <= PREDICT_CONFIG.maxLakh
+        ? { movieId, predictionCount, averageOpeningLakh } : null;
+    }));
+    return { averages: rows.filter(Boolean) };
+  }
   async function mine(account, cursor) {
     await throttle(account.uid);
     const result = await page(
@@ -606,6 +626,7 @@ export function createPredictService({
     submit,
     mine,
     owned,
+    averages,
     community,
     configure,
     deleteAccountData,

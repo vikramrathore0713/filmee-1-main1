@@ -9,6 +9,7 @@ import {
   fetchCommunityPredictions,
   discoverPredictions,
   fetchOwnPredictions,
+  fetchPredictionAverages,
 } from "../services/predictService";
 const input = {
   movieId: "101",
@@ -60,6 +61,9 @@ it("never retrieves a community anonymously, but discovery stays public", async 
   });
   await discoverPredictions();
   expect(mocks.fetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  await fetchPredictionAverages(["101"]);
+  expect(mocks.fetch.mock.calls[1][0]).toContain("action=averages&movies=101");
+  expect(mocks.fetch.mock.calls[1][1].headers.Authorization).toBeUndefined();
 });
 it("surfaces server per-movie denial without falling back to another data source", async () => {
   mocks.fetch.mockResolvedValue({
