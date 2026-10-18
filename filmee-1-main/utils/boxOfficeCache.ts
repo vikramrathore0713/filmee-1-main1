@@ -1,3 +1,4 @@
+import {validOverseasAdvance} from './overseasAdvance.js';
 import { BOX_OFFICE_FILTERS, sortBoxOfficeMovies, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './browserStorage';
 import { keepNewerBoxOfficeFigures } from './advanceReportFreshness';
@@ -25,6 +26,7 @@ function validMovies(value: unknown): value is BoxOfficeMovie[] {
         movie && typeof movie.source?.id === 'string' && typeof movie.source.verifiedTitle === 'string'
         && (movie.source.filmeeTitle == null || typeof movie.source.filmeeTitle === 'string')
         && (movie.source.releaseDate == null || typeof movie.source.releaseDate === 'string')
+        && (movie.overseasAdvance===undefined || validOverseasAdvance(movie.overseasAdvance))
         && (movie.advanceReport===undefined || validReport(movie.advanceReport))
         && (movie.advanceHeadline===undefined || Number.isFinite(Date.parse(movie.advanceHeadline.dataAsOf)) && Number.isFinite(Date.parse(movie.advanceHeadline.importedAt)) && Number.isInteger(movie.advanceHeadline.dateCount) && movie.advanceHeadline.dateCount>=0 && validReport({...movie.advanceHeadline,period:'all',periodLabel:'All dates'}))
         && (movie.advanceDayReports===undefined || Array.isArray(movie.advanceDayReports) && movie.advanceDayReports.length<=20 && movie.advanceDayReports.every(validReport))

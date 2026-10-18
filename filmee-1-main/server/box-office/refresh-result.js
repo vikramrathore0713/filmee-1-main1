@@ -9,6 +9,7 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
  if(catalog.advanceDiscoveryFailed)warnings.push({source:'discovery',code:'source_discovery_unavailable'});
  for(const movie of catalog.movies){
   const source=movie.source,detail=movie.refreshDiagnostics;
+  if(movie.overseasRefresh?.status==='failed' && (!catalog.refreshBatch || catalog.refreshBatch.index===0) && (!catalog.refreshSummary?.attemptedAt || movie.overseasRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'overseas',stage:'fetch',code:movie.overseasRefresh.code});
   if(movie.detailRefresh?.status==='failed' && (!catalog.refreshSummary?.attemptedAt || movie.detailRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'collection_detail',...movie.detailRefresh});
   if(!inAdvanceBatch(movie,catalog.refreshBatch))continue;
   if(source.advanceTrackingDisabled){warnings.push({movie:source.id,source:'tracking',code:'language_not_available',availableLanguages:source.advanceAvailableLanguages});continue;}

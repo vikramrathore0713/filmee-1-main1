@@ -1,3 +1,6 @@
+export interface OverseasRow {label:string;tickets:number;seats:number|null;shows:number|null;estimatedGross?:number}
+export interface OverseasRegion {id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[]}
+export interface OverseasAdvance {schemaVersion:1;sourceUrl:string;fetchedAt:string;usScanAt:string;regions:OverseasRegion[];dates:OverseasRow[];formats:OverseasRow[];languages:OverseasRow[];cities:OverseasRow[];detailScope:string}
 import {boxOfficeToday,coalesceReleasedMovies} from '../utils/boxOfficeRelease.js';
 export interface BoxOfficeRecord {
  id:string; movieId:string; collectionDate:string|null; reportingPeriod:string; releaseDay:number|null;
@@ -18,7 +21,8 @@ export interface AdvanceHeadline {
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};languageTotals:AdvanceRow[];
 }
 export interface BoxOfficeMovie {
- source:{id:string;aliasIds?:string[];sourceName:string;sourceMovieId:string|null;canonicalUrl:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ source:{id:string;aliasIds?:string[];sourceName:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ overseasAdvance?:OverseasAdvance;overseasAdvanceUnavailable?:boolean;
  advanceHeadline?:AdvanceHeadline;advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
 }
@@ -78,7 +82,7 @@ export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
 
 export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=boxOfficeToday()) {
  // Active advance trackers must not be buried beyond the first 30 released films.
- const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : movie.source.advanceBookingUrl ? 0 : 2;};
+ const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : (movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) ? 0 : 2;};
  return (coalesceReleasedMovies(movies,today) as BoxOfficeMovie[]).sort((a,b)=>group(a)-group(b) || (group(a)===1 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)<3 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
 }
 

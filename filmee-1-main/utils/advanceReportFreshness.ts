@@ -1,3 +1,4 @@
+import {latestOverseasAdvance} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
 
 const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
@@ -26,7 +27,11 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
 /** Advance clocks and collection import clocks both survive late cached replies. */
 export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incoming:BoxOfficeMovie[]):BoxOfficeMovie[] {
     const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
-    return keepNewerAdvanceReports(previous,incoming).map(movie=>{
+    return keepNewerAdvanceReports(previous,incoming).map(incomingMovie=>{
+        const previousMovie=before.get(incomingMovie.source.id);
+        const sameRelease=previousMovie?.source.canonicalUrl===incomingMovie.source.canonicalUrl && previousMovie?.source.releaseDate===incomingMovie.source.releaseDate;
+        const overseas=sameRelease?latestOverseasAdvance(previousMovie?.overseasAdvance,incomingMovie.overseasAdvance):incomingMovie.overseasAdvance;
+        const movie=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:true}:incomingMovie;
         const old=before.get(movie.source.id);
         if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
         const records=new Map(old.records.map(record=>[record.id,record]));

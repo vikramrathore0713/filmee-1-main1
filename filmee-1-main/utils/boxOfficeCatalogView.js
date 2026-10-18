@@ -11,7 +11,8 @@ export function collectionHeadline(movie){
 export const hasPublishedCollections=movie=>!!collectionHeadline(movie);
 export const awaitingCollections=(movie,today=boxOfficeToday())=>!hasPublishedCollections(movie) && !(movie.source.releaseDate>today) && (!movie.source.advanceOnly || !!movie.source.releaseDate);
 export function upcomingWithBookings(movie,today=boxOfficeToday()){
- if(!(movie.source.releaseDate>today) || !movie.source.advanceBookingUrl || movie.source.advanceTrackingDisabled)return false;
+ if(!(movie.source.releaseDate>today) || !(movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) || movie.source.advanceTrackingDisabled)return false;
+ if(movie.overseasAdvance?.regions?.some(region=>region.tickets>0))return true;
  const summary=movie.advanceHeadline?.summary || movie.advanceReport?.summary;
  return summary?.gross?.value>0 || summary?.tickets?.value>0 || (movie.records || []).some(row=>row.metric==='advance_booking_gross' && (row.amount>0 || row.tickets>0) && (!row.collectionDate || row.collectionDate>=today));
 }

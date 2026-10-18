@@ -70,6 +70,7 @@ test('upcoming films keep their advance booking fallback until India release day
  await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:"export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';export const mockDb={getMe:async()=>null,getUserMovies:async()=>[],subscribeToUnreadNotificationCount:()=>()=>{}};"}));
  await page.route('**/api/box-office?**',route=>route.fulfill({json:{movies:[movie]}}));
  await page.goto('/tests/e2e/fixtures/box-office.html');await page.getByRole('button',{name:'Box Office',exact:true}).click();
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
  await page.getByRole('link').filter({hasText:'Upcoming fixture'}).click();
  const detail=page.locator('main.box-office-detail');await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText('Total advance gross');
  await expect(detail.getByRole('region',{name:'Advance bookings',exact:true})).toContainText('1,000');
