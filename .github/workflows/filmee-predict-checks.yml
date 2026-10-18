@@ -54,6 +54,7 @@ jobs:
             filmee-1-main/test-results/predict-share-live
             filmee-1-main/test-results/prediction-share-*/personal-*.png
             filmee-1-main/test-results/prediction-share-*/prediction-share-sheet.png
+            filmee-1-main/test-results/prediction-share-*/movie-view-share-row.png
           retention-days: 7
       - name: Capture the deployed reference UI with real BMS films
         if: always() && steps.predict_browser_tests.outcome != 'skipped' && github.head_ref == 'preview/filmee-predict-reference'

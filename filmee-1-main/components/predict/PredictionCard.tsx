@@ -231,12 +231,8 @@ export const PredictionCard = memo(function PredictionCard({
           />
         </button>
       </header>
-      {saved && <div className="predict-card-share-action">
-        <button type="button" className="predict-share-trigger" aria-label={`Share my prediction for ${movie.title}`} onClick={() => { haptic("selection"); onShare(saved); }}>
-          <Share2 size={15} aria-hidden="true" />Share prediction
-        </button>
-      </div>}
       {saved && (
+        <div className="predict-card-actions">
         <button
           type="button"
           className="predict-community-trigger"
@@ -261,6 +257,16 @@ export const PredictionCard = memo(function PredictionCard({
             aria-hidden="true"
           />
         </button>
+        <button
+          type="button"
+          className="predict-share-trigger"
+          aria-label={`Share my prediction for ${movie.title}`}
+          title="Share prediction"
+          onClick={() => { haptic("selection"); onShare(saved); }}
+        >
+          <Share2 size={18} aria-hidden="true" />
+        </button>
+        </div>
       )}
       <AnimatePresence initial={false}>
         {expanded && (

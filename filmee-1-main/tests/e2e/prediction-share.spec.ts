@@ -169,6 +169,30 @@ test('unsaved edits are not exported and unsubmitted films do not gain a share a
     const text = await page.evaluate(() => (window as any).__predictionText.map((r: any) => r.value));
     expect(text).toContain('₹88 Cr'); expect(text).not.toContain('₹150 Cr'); expect(state.submissions).toEqual([]);
 });
+test('movie-view share sits at the far right of the community row and works while predictions are expanded', async ({ page }, info) => {
+    const state = await setup(page);
+    await page.goto('/tests/e2e/fixtures/predict.html?start=' + encodeURIComponent('/box-office/predict/101'));
+    const article = page.locator('.predict-card').filter({ visible: true }).first();
+    await expect(article.getByRole('button', { name: 'View others’ predictions', exact: true })).toBeVisible();
+    for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const row = article.locator('.predict-card-actions'), action = share(page);
+        const communityBox = await row.getByRole('button', { name: 'View others’ predictions', exact: true }).boundingBox();
+        const shareBox = await action.boundingBox(), rowBox = await row.boundingBox();
+        expect(shareBox!.width).toBeGreaterThanOrEqual(44); expect(shareBox!.height).toBeGreaterThanOrEqual(44);
+        expect(shareBox!.x).toBeGreaterThan(communityBox!.x + communityBox!.width);
+        expect(shareBox!.x + shareBox!.width).toBeCloseTo(rowBox!.x + rowBox!.width, 0);
+        expect(shareBox!.y).toBeCloseTo(communityBox!.y, 0);
+    }
+    await article.getByRole('button', { name: 'View others’ predictions', exact: true }).click();
+    await expect(article.getByText('@cinefan', { exact: true })).toBeVisible();
+    const dialog = await open(page);
+    await dialog.getByRole('button', { name: 'Close prediction share', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(article.getByText('@cinefan', { exact: true })).toBeVisible();
+    await article.screenshot({ path: info.outputPath('movie-view-share-row.png') });
+    expect(state.submissions).toEqual([]);
+});
 for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) test(`${viewport.width}px share controls remain reachable without page overflow`, async ({ page }, info) => {
     await page.setViewportSize(viewport); await setup(page); const dialog = await open(page);
     for (const name of ['Close prediction share', 'Share image', 'Download PNG', 'Share to X', 'Instagram', 'Copy link']) await expect(dialog.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });

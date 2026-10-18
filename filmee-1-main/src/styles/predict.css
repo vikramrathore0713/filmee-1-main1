@@ -1257,22 +1257,31 @@ html:has(.predict-experience:focus-within) {
     transform: none !important;
   }
 }
-.predict-card-share-action {
+.predict-card-actions {
   display: flex;
-  justify-content: flex-end;
-  padding: 0 16px 6px;
+  align-items: center;
+  gap: 10px;
+  margin: 0 11px;
+  border-top: 1px solid var(--predict-line);
+}
+.predict-card-actions > .predict-community-trigger {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  border-top: 0;
 }
 .predict-share-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  flex: none;
+  width: 44px;
   min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid var(--predict-line);
-  border-radius: 999px;
+  border-left: 1px solid var(--predict-line);
+  border-radius: 0;
   color: var(--predict-accent);
-  background: color-mix(in srgb, var(--predict-accent) 6%, transparent);
+  background: transparent;
   font-size: .8rem;
   font-weight: 600;
   transition: background 200ms, transform 200ms;
