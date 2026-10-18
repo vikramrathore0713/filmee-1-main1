@@ -1094,3 +1094,20 @@ test("saving a prediction refreshes the average immediately without reopening th
   await expect(card(page).locator(".predict-average")).not.toContainText("prediction");
   expect(state.submissions).toHaveLength(1);
 });
+
+test("a verified TBA film accepts a prediction from its direct link and keeps sharing available", async ({ page }) => {
+  const state = await mockPredict(page, { signedIn: true });
+  const row = { ...predictRows[2], movie: { ...predictRows[2].movie, releaseDate: null },
+    challenge: { ...predictRows[2].challenge, accepting: true, deadlineAt: null,
+      reason: "Open for predictions · Release date TBA" } };
+  state.setDiscovery([predictRows[0], predictRows[1], row, ...predictRows.slice(3)]);
+  await openPredict(page, "/box-office/predict/103");
+  await expect(card(page, 2).getByRole("slider")).toBeEnabled();
+  await expect(card(page, 2)).not.toContainText("Awaiting verified cutoff");
+  await complete(page, 2, "HIT");
+  await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
+  await expect(card(page, 2).getByText("YOUR PREDICTION", { exact: true })).toBeVisible();
+  expect(state.saved.get("103").movie.releaseDate).toBeNull();
+  await expect(card(page, 2).getByRole("button", { name: /^Share my prediction for / })).toBeEnabled();
+  await expect(card(page, 2).getByRole("button", { name: "View others’ predictions", exact: true })).toBeVisible();
+});

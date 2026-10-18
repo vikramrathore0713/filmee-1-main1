@@ -71,6 +71,12 @@ Analytics use existing lazy Firebase Analytics, with no private payloads: tab, s
 
 ## Results and future scoring
 
+### Upcoming films with a TBA release date
+
+Verified upcoming films in the canonical tracker may accept predictions before a release date is announced. Their server-created challenge uses `pending_release_date` with a real opening timestamp and null release date, deadline and first-show time. Nothing invents a release date. Spirit uses this policy while its stored release date is TBA. Invalid/unverified movies and missing current tracker identities remain closed.
+
+When the first valid release date arrives, discovery, stable movie links and the submission transaction adopt the existing previous-day 23:59:59.999 IST cutoff. The transaction verifies the current source identity and pause state, preserves existing picks, increments the challenge revision, and rejects new entries or edits at/past cutoff even if the browser has not reloaded. Explicitly paused or already dated challenges retain the existing review/lock behavior; future changes to an established release date do not silently extend predictions.
+
 ### Community opening average
 
 Each prediction card shows the anonymous **Community average** of opening-day India net picks, including to guests and members who already saved a prediction or open a direct movie link. The card displays only the label and average amount, without a participant count. The current amount is calculated by Firestore's count/average aggregation across the entire server-owned movie community, not a page of participants. Existing predictions are included immediately, and a user's edited entry replaces their previous amount. Account deletion removes the mirror and therefore its contribution. Zero entries show no average. There is no new backfill, aggregate counter, rules permission, scheduled job or client access to participant documents.
