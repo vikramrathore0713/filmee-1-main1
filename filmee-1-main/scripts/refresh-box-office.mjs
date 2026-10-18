@@ -33,8 +33,13 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
    if(last.status==='complete')break;
    const retry=last.code?transient.has(last.code):last.failures?.some(f=>transient.has(f.code) || f.failures?.some(d=>transient.has(d.code)));
    const retryAfter=Math.max(0,last.retryAfterMs || 0,...(last.failures || []).flatMap(f=>[f.retryAfterMs || 0,...(f.failures || []).map(d=>d.retryAfterMs || 0)]));
-   if(!retry || attempt===3 || retryAfter>60000)break;
-   await wait(Math.max(retryAfter,2000*2**(attempt-1)+Math.floor(random()*500)));
+   // The authenticated endpoint permits attempts 2/3 to recover a failed
+   // catalogue cooldown. Reach that recovery without waiting its full backoff.
+   // Source Retry-After values and active import leases keep their normal waits.
+   const recoverCooldown=mode==='import' && last.code==='import_cooldown' && last.stage==='lease';
+   const requestedWait=recoverCooldown?0:retryAfter;
+   if(!retry || attempt===3 || requestedWait>60000)break;
+   await wait(Math.max(requestedWait,2000*2**(attempt-1)+Math.floor(random()*500)));
   }
   parts.push(last);
   }
