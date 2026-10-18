@@ -1,0 +1,53 @@
+<!-- Source data captured 18 Oct 2026; UK count updated while the separate EU footprint remained older. -->
+<script>
+const ATP_FMT = {IMAX:24, PLF:22, XD:19, '3D':18, Standard:15};
+const CA = {showtimes:227, cinemas:26, auditoriums:29, dates:5,
+            tickets:1461, seats:66511, rate:2.20, usd:18935, atpCad:18};
+const US_EXTRA = {tickets:7994, usd:143816, dates:"7-8 Nov",
+                  byDate:{"2026-11-07":5000, "2026-11-08":2994}};
+const AU = {
+  /* 18 Oct: both chains counted end to end. HOYTS is the only figure on this
+     page measured against a real published seat plan; everything else is a
+     recovered floor. `held` is seats the cinema has blocked - counted as
+     capacity, never as a sale. */
+  tickets:3500, aud:90498, usd:59729, atpAud:25.86, fx:0.66,
+  ev:{tickets:754, shows:452, counted:452, cinemas:38, seats:110683, rate:0.68},
+  hy:{tickets:2746, shows:437, counted:437, cinemas:47, cinemasRead:47,
+      seats:72468, rate:3.79, held:2623},
+  byDate:[['Thu 5 Nov',1402],['Fri 6 Nov',1093],['Sat 7 Nov',852],['Sun 8 Nov',153]],
+  langs:[['Hindi',3377],['Telugu',78],['Tamil',27],['Kannada',17],['Malayalam',1]],
+  cities:[['Western Sydney',665],['Melbourne Chadstone',391],['Perth Carousel',325],
+          ['Sydney Darling Harbour',223],['Canberra Belconnen',148],
+          ['Melbourne Docklands',131],['Melbourne CBD',128],
+          ['Melbourne Highpoint',127],['Sydney Castle Hill',122],
+          ['Adelaide Tea Tree Plaza',107]],
+  premiumPct:95, premiumStd:181, eveningPct:91,
+  top:{cinema:"HOYTS Blacktown, Sydney", when:"Fri 6 Nov, 8:45p",
+       room:"Xtremescreen", sold:127, next:126, nextAt:"Blacktown, Thu 6:40p"},
+  price:[["IMAX","A$45.00"],["ScreenX","A$36.50"],["Xtremescreen","A$27.00"]]
+};
+const UK = {
+  tickets:11838, gbp:159813, usd:211800, atpGbp:13.50, fx:1.3253,
+  seats:328092, rate:3.61, held:9735, flatRooms:63, flatSeats:2585,
+  zeroShows:264, showsZeroTotal:1436,
+  cw:{tickets:10751, rate:3.92}, sc:{tickets:1087, rate:2.03},
+  showsRead:1436, showsTotal:1437, cinemasRead:101, cinemasTotal:101,
+  byDate:[['Thu 5 Nov',3906],['Fri 6 Nov',2872],['Sat 7 Nov',2591],
+          ['Sun 8 Nov',2469]],
+  cities:[['Feltham',592],['Leicester Square',524],['Solihull',524],
+          ['The O2 Greenwich',491],['Showcase Reading',489],['Hounslow',420],
+          ['Wembley',416],['Ilford',392],['Luton',319],['Newcastle',315]],
+  fmt:[['IMAX 3D Laser',10.7],['IMAX 3D',8.2],['4DX 3D',6.9],
+       ['Standard',3.7],['Laser',2.7]],
+  top:{cinema:'Cineworld Leicester Square', when:'Thu 5 Nov, 6:30p',
+       room:'IMAX', sold:197, of:644, pct:30.6}
+};
+const EU = {
+  cinemas:101, shows:1438, day1Cinemas:101, day1Shows:392,
+  cw:{cinemas:85, shows:1092}, sc:{cinemas:16, shows:346},
+  lonSites:12, lonPct:35, fillingSites:17
+};
+function tiles(){ const WT = {tix:naTix+UK.tickets+AU.tickets, usd:naUsd+UK.usd+AU.usd,
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets,UK.usd],
+                    ['Australia',AU.tickets,AU.usd],['Rest of world',0,0]]}; }
+</script>
