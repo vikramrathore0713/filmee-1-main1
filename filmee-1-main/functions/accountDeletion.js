@@ -1,5 +1,6 @@
 // Only the authenticated caller can delete an account. Admin cleanup is needed
 // because notifications sent to other members cannot be read by the sender.
+const { createHash } = require('node:crypto');
 async function deleteOwnAccount({ context, data, db, auth, bucket, HttpsError, now = Date.now }) {
     if (!context.auth) throw new HttpsError('unauthenticated', 'Please sign in again.');
     if (data && Object.keys(data).length) throw new HttpsError('invalid-argument', 'Account selection is not supported.');
@@ -95,6 +96,19 @@ async function cleanupAccountData({ uid, db, bucket, now = Date.now }) {
         ['follows', 'followerId'], ['follows', 'followingId'],
         ['leaderboard_approvals', 'userId'],
     ]) await removeMatches(collection, field, uid);
+    // Match the Spark Predict API cleanup for legacy callable and Auth-trigger
+    // deletions too. Remove each mirror first so a failed cleanup can still
+    // discover it through the retained member entry on a safe retry.
+    while (true) {
+        const page = await db.collection(`predict_members/${uid}/entries`).limit(100).get();
+        if (page.empty) break;
+        for (const entry of page.docs) {
+            await db.recursiveDelete(db.collection(`predict_communities/${entry.id}/entries`)
+                .doc(createHash('sha256').update(uid).digest('hex')));
+            await db.recursiveDelete(entry.ref);
+        }
+    }
+    await db.recursiveDelete(db.collection('predict_members').doc(uid));
     // This is the canonical profile upload path, not an arbitrary URL supplied
     // by the client. External avatars and other people's images are untouched.
     await bucket.file(`profile_images/${uid}.jpg`).delete({ ignoreNotFound: true });

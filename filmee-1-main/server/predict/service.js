@@ -433,6 +433,8 @@ export function createPredictService({
         .aggregate({ predictionCount: AggregateField.count(),
           averageOpeningLakh: AggregateField.average("openingLakh") }).get();
       const { predictionCount, averageOpeningLakh } = snapshot.data();
+      // Product policy: show the numeric average for every nonempty cohort,
+      // including one pick. Participant identities/records remain gated.
       return Number.isSafeInteger(predictionCount) && predictionCount > 0 &&
         Number.isFinite(averageOpeningLakh) && averageOpeningLakh >= PREDICT_CONFIG.minLakh &&
         averageOpeningLakh <= PREDICT_CONFIG.maxLakh
