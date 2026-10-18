@@ -83,8 +83,25 @@ it('manually refreshes the overseas source through the existing public refresh j
   const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate,poster_path:overseas.source.posterPath}):String(url).endsWith('.json')?json:html));
   const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher});
   expect(result.status).toBe('refreshed');expect(fetcher).toHaveBeenCalledTimes(3);expect(result.data.movies[0].overseasAdvance.fetchedAt).toBe('2026-10-18T03:00:00.000Z');
+  expect(result.data.movies[0].overseasAdvanceUnavailable).toBe(false);
   expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions[0].tickets).toBe(27464);
   const failed=await manualCollections(store().db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher:async()=>new Response('',{status:403})});
   expect(failed.status).toBe('failed');expect(failed.data.movies[0].overseasAdvance.regions[0].tickets).toBe(27464);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+
+it.each([false,true])('released details refresh collection and overseas sources independently (overseas blocked: %s)',async blocked=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-06T03:00:00Z'));vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+ try{
+  const {db,saved}=store();const canonical={...structuredClone(overseas),source:{...overseas.source,id:'sacnilk-ramayana-fixture',sourceMovieId:'656908',canonicalUrl:'https://www.sacnilk.com/movie/ramayana_2026',advanceOnly:false},records:[{id:'worldwide',movieId:'sacnilk-ramayana-fixture',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:100,importedAt:'2026-11-06T01:00:00Z'}]};
+  saved.get('box_office_catalog/hindi-2026').movies=[canonical];
+  const map=readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'),page=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
+  const detail=`<link rel="canonical" href="${canonical.source.canonicalUrl}"><script type="application/ld+json">${JSON.stringify({'@type':'Movie',name:canonical.source.verifiedTitle,datePublished:canonical.source.releaseDate})}</script><script id="ratingWidgetConfig" type="application/json">{"targets":{"movie":{"fields":{"movie_id":656908}}}}</script><div><div>Worldwide</div><div>₹150 Cr</div></div>`;
+  const fetcher=vi.fn(async(url:any)=>String(url).includes('boxoffy.com')&&blocked?new Response('',{status:403}):new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate,poster_path:overseas.source.posterPath}):String(url).includes('sacnilk.com')?detail:String(url).endsWith('.json')?map:page));
+  const result=await manualCollections(db,{language:'All',movie:canonical.source.id},{preview:false,fetcher});
+  expect(result.status).toBe(blocked?'partial':'refreshed');const movie=result.data.movies[0];
+  expect(movie.records.find((row:any)=>row.metric==='worldwide_gross'&&row.amount===150)).toBeTruthy();expect(movie.overseasAdvanceUnavailable).toBe(blocked);
+  if(!blocked)expect(movie.overseasAdvance.fetchedAt).toBe('2026-11-06T03:00:00.000Z');
+  expect(fetcher.mock.calls.some(([url])=>String(url).includes('boxoffy.com'))).toBe(true);expect(fetcher.mock.calls.some(([url])=>String(url).includes('sacnilk.com'))).toBe(true);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });

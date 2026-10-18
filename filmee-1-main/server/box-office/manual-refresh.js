@@ -5,6 +5,7 @@ import {LANGUAGES,fetchLanguageCatalog} from './catalog-source.js';
 import {readCatalog,readMovie,readAllReleases,ingestCatalog} from './catalog-store.js';
 import {refreshDetail} from './detail-refresh.js';
 import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
+import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {publicBoxOfficeData} from './public-data.js';
 
 const COOLDOWN=120000,LEASE=90000;
@@ -62,15 +63,17 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
     if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
-   const movie=await detail(db,{...target,source:{...target.source,...trusted.source}},{fetcher});
-   if(movie.detailRefresh?.status!=='validated')throw new Error('Collection refresh delayed');
-   return {language,year:2026,movies:[movie],lastSuccessfulFetch:movie.source.lastSuccessfulFetch};
+   const [checked,overseas]=await Promise.all([detail(db,{...target,source:{...target.source,...trusted.source}},{fetcher}),trusted.source.overseasBookingUrl?fetchOverseas([target],fetcher):null]);
+   if(checked.detailRefresh?.status!=='validated' && (!overseas || overseas.overseasAdvanceUnavailable))throw new Error('Collection refresh delayed');
+   const movie=checked.detailRefresh?.status==='validated'?checked:{...target,detailRefresh:checked.detailRefresh};
+   const catalog={language,year:2026,movies:[movie],lastSuccessfulFetch:movie.source.lastSuccessfulFetch};
+   return overseas?attachOverseas(catalog,overseas):catalog;
   };
-  await ingest(db,language,false,producer,async()=>null);
-  return true;
+  const imported=await ingest(db,language,false,producer,async()=>null);
+  return imported?.movies.some(movie=>movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
  }));
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
- return checked===0?'failed':results.some(result=>result.status==='rejected')?'partial':'refreshed';
+ return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
 }
 /** Explicit button only. One transaction-backed public job, bounded cooldown,
  * verified catalogue identities, and the same per-language lease as the scheduler. */

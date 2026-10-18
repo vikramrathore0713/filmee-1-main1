@@ -13,21 +13,24 @@ const movie=()=>overseasMovie(metadata,data());
 afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
 describe('Boxoffy overseas source',()=>{
  it('formats compact dollar values while distinguishing Australian dollars',()=>{
-  expect(overseasMoney(521286,'USD')).toBe('$521k');expect(overseasMoney(18935,'USD')).toBe('$18.9k');expect(overseasMoney(45390,'AUD')).toBe('A$45.4k');
+  expect(overseasMoney(521286,'USD')).toBe('$521k');expect(overseasMoney(18935,'USD')).toBe('$18.9k');expect(overseasMoney(45390,'AUD')).toBe('A$45.4k');expect(overseasMoney(27770,'GBP')).toBe('£27.8k');
  });
  it('matches the captured headline, including extra US dates and counted Canada, without mixing Australia or INR',()=>{
   const d=data();expect(validOverseasAdvance(d)).toBe(true);
   expect(d.regions[0]).toMatchObject({tickets:27464,estimatedGross:521286,currency:'USD',partial:true});
   expect(d.regions.find(r=>r.id==='us')).toMatchObject({tickets:26003,estimatedGross:502351});
   expect(d.regions.find(r=>r.id==='au')).toMatchObject({tickets:1486,estimatedGross:45390,currency:'AUD',partial:true});
+  expect(d.regions.find(r=>r.id==='uk')).toMatchObject({tickets:2057,estimatedGross:27770,currency:'GBP',shows:225,cinemas:9,listedCinemas:101,listedShows:1438,partial:true});
+  expect(d.regions.find(r=>r.id==='uk').dates.map(r=>r.tickets)).toEqual([819,617,621]);
   expect(d.dates.map(r=>r.label)).toEqual(['2026-11-04','2026-11-05','2026-11-06','2026-11-07','2026-11-08']);
   expect(d.formats.reduce((sum,r)=>sum+r.tickets,0)).toBe(18009);expect(movie().records).toEqual([]);
  });
- it.each(['film','release','totals','negative','unknown-price','missing-country','future'])('rejects changed or inconsistent %s data',kind=>{
+ it.each(['film','release','totals','negative','unknown-price','missing-country','uk-totals','future'])('rejects changed or inconsistent %s data',kind=>{
   const d=structuredClone(raw);let page=html,m={...metadata};
   if(kind==='film')d.film='Another movie';if(kind==='release')m.releaseDate='2026-11-06';if(kind==='totals')d.total.sold++;
   if(kind==='negative')d.metros[0].tot.sold=-1;if(kind==='unknown-price')page=page.replace('Standard:15','Standard:0');
   if(kind==='missing-country')page=page.replace('const CA =','const OMITTED_CA =');if(kind==='future')d.scan='2026-10-19T01:00:00Z';
+  if(kind==='uk-totals')page=page.replace('shows:1438','shows:1439');
   expect(()=>parseBoxoffy(d,page,m,at)).toThrow();
  });
  it('parses only literal data and never executes source code',()=>{
@@ -47,6 +50,12 @@ describe('Boxoffy overseas source',()=>{
   const correction=structuredClone(d);correction.fetchedAt='2026-10-18T02:00:00Z';correction.regions[0].tickets--;
   expect(latestOverseasAdvance(d,correction)).toBe(correction);
   const merged=mergeCatalog({movies:[movie()]},{movies:[{...movie(),overseasAdvance:old}]},at.toISOString());expect(merged.movies[0].overseasAdvance.usScanAt).toBe(d.usScanAt);
+ });
+ it('keeps a successful live report fresh when a read overlays an older verified seed',()=>{
+  const current=movie();current.overseasAdvance.fetchedAt='2026-10-18T04:00:00Z';
+  const seed={...movie(),overseasRefresh:{status:'validated',attemptedAt:at.toISOString()}};
+  const result=attachOverseas({movies:[current]},seed).movies[0];expect(result.overseasAdvance).toBe(current.overseasAdvance);expect(result.overseasAdvanceUnavailable).toBe(false);
+  const failed=attachOverseas({movies:[{...current,overseasAdvanceUnavailable:true}]},seed).movies[0];expect(failed.overseasAdvanceUnavailable).toBe(true);
  });
 });
 describe('native prepared catalogue and release lifecycle',()=>{

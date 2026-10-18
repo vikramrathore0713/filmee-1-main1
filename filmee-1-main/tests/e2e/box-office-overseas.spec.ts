@@ -25,6 +25,8 @@ test('overseas Advance opens the Filmee film, separates countries and shows comp
  await detail.locator('summary').filter({hasText:'By show date'}).click();await expect(detail.getByText('4 Nov',{exact:true})).toBeVisible();
  await market.selectOption('au');await expect(hero).toContainText('A$45.4k');await expect(hero).toContainText('1,486');await expect(hero).toContainText('Tickets · counted minimum');await expect(detail).not.toContainText('US$');
  await market.selectOption('ca');await expect(hero).toContainText('$18.9k');await expect(hero).toContainText('1,461');
+ await market.selectOption('uk');await expect(hero).toContainText('£27.8k');await expect(hero).toContainText('2,057');await expect(hero).toContainText('225');await expect(hero).toContainText('9 of 101');await expect(hero).not.toContainText('$');
+ await detail.locator('summary').filter({hasText:'By show date'}).click();await expect(detail.getByText('819',{exact:true})).toBeVisible();await expect(market.getByRole('option',{name:'Middle East'})).toHaveCount(0);
  await market.selectOption('north-america');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('overseas-mobile.png'),fullPage:true});
