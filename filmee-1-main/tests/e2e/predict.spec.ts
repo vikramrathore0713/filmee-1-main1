@@ -437,13 +437,15 @@ test("signed-in mobile submission stays above the existing navigation and keyboa
   await page
     .getByRole("region", { name: "Submit selected predictions" })
     .scrollIntoViewIfNeeded();
-  const action = await page
+  await expect.poll(async () => {
+    const action = await page
       .getByRole("region", { name: "Submit selected predictions" })
       .boundingBox(),
     nav = await page
       .getByRole("navigation", { name: "Primary navigation" })
       .boundingBox();
-  expect(action!.y + action!.height).toBeLessThanOrEqual(nav!.y);
+    return action!.y + action!.height - nav!.y;
+  }).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );

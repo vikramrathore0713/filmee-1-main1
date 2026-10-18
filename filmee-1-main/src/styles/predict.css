@@ -847,6 +847,7 @@ html:has(.predict-experience:focus-within) {
   min-height: 0;
 }
 .predict-submit {
+  scroll-margin-block-end: var(--app-content-bottom, 5rem);
   border-radius: 16px;
   padding: 12px;
   background: #292331;
