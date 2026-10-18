@@ -12,3 +12,8 @@ it('never carries overseas data onto a different release identity',()=>{
  const old=movie(),changed=movie();changed.source.releaseDate='2027-11-05';delete changed.overseasAdvance;
  expect(keepNewerBoxOfficeFigures([old],[changed])[0].overseasAdvance).toBeUndefined();
 });
+it('upgrades a persisted country-only report to the matching complete snapshot without changing its clock',()=>{
+ const complete=movie(),legacy=movie();legacy.overseasAdvance!.regions=legacy.overseasAdvance!.regions.filter(r=>r.id!=='worldwide');legacy.overseasAdvance!.fetchedAt='2026-10-18T11:00:00Z';
+ const result=keepNewerBoxOfficeFigures([legacy],[complete])[0];
+ expect(result.overseasAdvance!.regions[0].id).toBe('worldwide');expect(result.overseasAdvance!.fetchedAt).toBe(complete.overseasAdvance!.fetchedAt);expect(result.overseasAdvanceUnavailable).not.toBe(true);
+});

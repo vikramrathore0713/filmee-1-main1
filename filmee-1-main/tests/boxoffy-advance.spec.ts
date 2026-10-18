@@ -5,6 +5,7 @@ import {readCatalog,readMovie,readAllReleases,matchedSource,mergeCatalog} from '
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {latestOverseasAdvance,validOverseasAdvance,overseasMoney} from '../utils/overseasAdvance.js';
 import {publicBoxOfficeData} from '../server/box-office/public-data.js';
+import capture from '../server/box-office/boxoffy-snapshot.json';
 const raw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana.json',import.meta.url),'utf8'));
 const html=readFileSync(new URL('./fixtures/boxoffy/ramayana.html',import.meta.url),'utf8');
 const worldwideHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-worldwide.html',import.meta.url),'utf8');
@@ -84,6 +85,23 @@ describe('published worldwide advance total',()=>{
   const before=parseBoxoffy(raw,worldwideHtml,metadata,at),fallback=parseBoxoffy(raw,html,metadata,new Date(+at+60000));
   expect(latestOverseasAdvance(before,fallback)).toBe(before);
   const broken=structuredClone(before);broken.regions[0].estimatedGross++;expect(validOverseasAdvance(broken)).toBe(false);
+ });
+ it('upgrades an identical newer country-only save without inventing a worldwide check time',async()=>{
+  const legacy=structuredClone(capture);legacy.overseasAdvance.regions=legacy.overseasAdvance.regions.filter(r=>r.id!=='worldwide');
+  for(const region of legacy.overseasAdvance.regions)delete (region as any).usdEquivalent;
+  legacy.overseasAdvance.fetchedAt='2026-10-18T10:56:54Z';legacy.source.lastSuccessfulFetch=legacy.overseasAdvance.fetchedAt;
+  const db={doc:(path:string)=>({get:async()=>({data:()=>path==='box_office_catalog/hindi-2026'?{movies:[legacy]}:undefined})})};
+  const catalog=await readCatalog(db,'Hindi',{readOnly:true});const current=catalog.movies.find((m:any)=>m.source.id===OVERSEAS_ID);
+  expect(current.overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:34430,estimatedGross:643027});
+  expect(current.overseasAdvance.fetchedAt).toBe(capture.overseasAdvance.fetchedAt);expect(current.source.lastSuccessfulFetch).toBe(capture.source.lastSuccessfulFetch);
+ });
+ it.each(['country-amount','country-coverage','detail','source-revision'])('does not replace different newer %s observations with an older complete capture',kind=>{
+  const complete=parseBoxoffy(raw,worldwideHtml,metadata,at),legacy=structuredClone(complete);legacy.regions=legacy.regions.filter(r=>r.id!=='worldwide');legacy.fetchedAt=new Date(+at+60000).toISOString();
+  if(kind==='country-amount')legacy.regions.find(r=>r.id==='uk').estimatedGross++;
+  if(kind==='country-coverage')legacy.regions.find(r=>r.id==='uk').shows++;
+  if(kind==='detail')legacy.dates[0].tickets++;
+  if(kind==='source-revision')legacy.usScanAt=new Date(Date.parse(legacy.usScanAt)+60000).toISOString();
+  expect(latestOverseasAdvance(legacy,complete)).toBe(legacy);
  });
 });
 describe('native prepared catalogue and release lifecycle',()=>{
