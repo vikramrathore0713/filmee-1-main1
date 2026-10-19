@@ -3,7 +3,7 @@ import {ramayanaIndia} from '../../server/box-office/ramayana-seed.js';
 import overseas from '../../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 import {readMovie} from '../../server/box-office/catalog-store.js';
 
-async function setup(page:Page,movie:any=structuredClone(ramayanaIndia)){
+async function setup(page:Page,movie:any=structuredClone(ramayanaIndia),start='/home'){
  await page.clock.install({time:new Date('2026-10-19T15:00:00Z')});
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.route('https://**/*',route=>route.abort());
@@ -14,10 +14,44 @@ async function setup(page:Page,movie:any=structuredClone(ramayanaIndia)){
   const url=new URL(route.request().url()),id=url.searchParams.get('movie');
   return route.fulfill({json:{movies:id?[movie,overseas].filter(item=>item.source.id===id):[movie,overseas]}});
  });
- await page.goto('/tests/e2e/fixtures/box-office.html');await page.getByRole('button',{name:'Box Office',exact:true}).click();
+ await page.goto('/tests/e2e/fixtures/box-office.html?start='+encodeURIComponent(start));
+ if(start!=='/home')return;
+ await page.getByRole('button',{name:'Box Office',exact:true}).click();
  await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
 }
 const detail=(page:Page)=>page.locator('main.box-office-detail').filter({visible:true});
+
+for(const initial of ['India & worldwide · INR','Overseas · $'])for(const back of ['app','browser']){
+ test(`repeated market switches return to the Advance overview with ${back} Back after opening ${initial}`,async({page})=>{
+  await setup(page);
+  await page.locator('[data-box-office-card]').filter({hasText:initial}).click();await expect(detail(page)).toHaveCount(1);
+  const initialHistory=await page.evaluate(()=>({length:history.length,index:history.state.idx}));
+  for(const market of ['Overseas','India & worldwide','Overseas','India & worldwide']){
+   const link=detail(page).getByRole('navigation').getByRole('link',{name:new RegExp(market)});
+   await link.click();await expect(detail(page).getByRole('link',{name:new RegExp(market),current:'page'})).toBeVisible();await expect(detail(page)).toHaveCount(1);
+  }
+  expect(await page.evaluate(()=>({length:history.length,index:history.state.idx}))).toEqual(initialHistory);
+  if(back==='app')await detail(page).getByRole('button',{name:'Go back',exact:true}).click();
+  else await page.goBack();
+  await expect(page).toHaveURL(/\/box-office\?language=Advance$/);
+  await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue('Advance');
+  await expect(page.locator('[data-box-office-card]')).toHaveCount(2);
+  await page.getByRole('button',{name:'Go back',exact:true}).click();await expect(page).toHaveURL(/\/home$/);
+ });
+}
+
+for(const path of ['movie-9986','overseas-ramayana-656908']){
+ test(`directly opened ${path} returns to the Advance overview after switching`,async({page})=>{
+  await setup(page,undefined,`/box-office/${path}?language=Advance`);
+  for(const market of ['Overseas','India & worldwide']){
+   await detail(page).getByRole('navigation').getByRole('link',{name:new RegExp(market)}).click();
+   await expect(detail(page).getByRole('link',{name:new RegExp(market),current:'page'})).toBeVisible();await expect(detail(page)).toHaveCount(1);
+  }
+  await detail(page).getByRole('button',{name:'Go back',exact:true}).click();
+  await expect(page).toHaveURL(/\/box-office\?language=Advance$/);
+  await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue('Advance');
+ });
+}
 
 test('guests see separate INR and overseas cards, a coming-soon report and highlighted overseas navigation',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});await setup(page);
