@@ -54,6 +54,9 @@ export function parseAdvanceReport(html,url,importedAt,source) {
  if(!reportUrl(url,source.advanceBookingUrl))throw new Error('Untrusted advance report URL');
  const $=load(html);const body=text($,$('body'));
  const heading=clean($('h1').first().text());
+ const scopeName=heading.replace(titleSuffix,'');
+ const scoped=scopeName.match(/^(.*) \((Hindi|Tamil|Telugu|Kannada|Malayalam|English|Punjabi)\)$/i);
+ if(scoped && scoped[1]===source.verifiedTitle && scopeName!==source.verifiedTitle)throw Object.assign(new Error('Source report language scope differs from the verified tracker'),{code:'source_language_scope_mismatch',stage:'validate'});
  if(!heading.endsWith(' Advance Booking Report') || heading.replace(titleSuffix,'')!==source.verifiedTitle)throw new Error('Advance report movie identity changed');
  const release=releaseDate(body.match(/Theatrical Release\s*:\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i)?.[1]);
  if(release!==source.releaseDate)throw new Error('Advance report release date mismatch');

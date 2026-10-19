@@ -1,3 +1,5 @@
+import {collectTrackedInterest} from '../server/bookmyshow/pipeline.js';
+import {jobState} from '../server/collection/runtime.js';
 import {createInterestService} from '../server/bookmyshow/service.js';
 import {createRefreshService} from '../server/bookmyshow/refresh.js';
 import {verifyGitHubToken,validClaims,validTrackerClaims} from '../server/bookmyshow/github-auth.js';
@@ -18,9 +20,10 @@ export default async function handler(req,res){
         try{
             const db=database();
             if(query.inventory==='1')return res.status(200).json({movies:await trackerInventory(db)});
+            if(query.health==='1'){const inventory=await trackerInventory(db);return res.status(200).json({jobs:await Promise.all(inventory.map(async row=>({pipeline:`bms-${row.movieId}`,...jobState((await db.doc(`collection_pipeline/bms-${row.movieId}`).get()).data())})))});}
             if(query.movie!==undefined){const movie=String(query.movie);if(!/^[1-9]\d{0,8}$/.test(movie))return res.status(400).json({error:'Invalid movie'});
                 if(query.force!==undefined && query.force!=='1')return res.status(400).json({error:'Invalid refresh option'});
-                if(!getInterests)getInterests=createInterestService({db});return res.status(200).json(await refreshTrackerMovie(db,getInterests,movie,new Date(),{force:query.force==='1'}));}
+                const entry=(await trackerInventory(db)).find(row=>row.movieId===movie);if(!entry)return res.status(400).json({error:'Ineligible tracker movie'});return res.status(200).json(await collectTrackedInterest(db,movie,entry.eventId,entry.sourceUrl,{force:query.force==='1'}));}
             return res.status(200).json(await publishTracker(db));
         }
         catch(error){const reason=stageError(error,'tracker').reason;console.warn('BMS tracker refresh',{reason});

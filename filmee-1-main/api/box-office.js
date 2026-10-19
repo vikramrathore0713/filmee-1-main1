@@ -1,3 +1,5 @@
+import {collectOverseas,overseasJobId} from '../server/box-office/overseas-pipeline.js';
+import {jobState} from '../server/collection/runtime.js';
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {markOverdue} from '../server/box-office/public-data.js';
 import {manualCollections,readManualCollections,validationStore} from '../server/box-office/manual-refresh.js';
@@ -69,6 +71,16 @@ export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   const identity=await authorized(req);
   if(!identity) return res.status(401).json({error:'Unauthorized'});
+  if(query.health==='1'){
+   const db=database(),ids=[overseasJobId(),...LANGUAGES.map(name=>`box-office-${name.toLowerCase()}`)];
+   const jobs=await Promise.all(ids.map(async id=>({pipeline:id,...jobState((await db.doc(`collection_pipeline/${id}`).get()).data())})));
+   return res.status(200).json({jobs});
+  }
+  if(query.target==='overseas'){
+   try{const result=await collectOverseas(database());readStored.clear();const {snapshot,...status}=result;
+    return res.status(200).json({...status,preview:process.env.VERCEL_ENV==='preview'});
+   }catch(error){return res.status(503).json({status:'failed',...diagnostic(error,'database')});}
+  }
   if(query.batch!=null && !['0','1','2'].includes(String(query.batch)))return res.status(400).json({error:'Unsupported refresh batch'});
   const batch=query.batch==null?null:{index:Number(query.batch),total:ADVANCE_BATCH_COUNT};
   const validate=String(query.mode || '')==='validate';
@@ -87,7 +99,7 @@ export default async function handler(req,res) {
    try{
     const previous=await readCatalog(database(),language,{readOnly:true});
     const known=await hydrateAdvanceReports(database(),previous.movies);
-    const checked=await fetchTrackedCatalog(language,known,fetch,{batch});
+    const checked=await fetchTrackedCatalog(language,known,fetch,{batch,includeOverseas:false});
     return res.status(200).json({...refreshResult(checked,{mode:'validate'}),language});
    }catch(error){return res.status(503).json({error:'Validation failed; no data written',...diagnostic(error,'database')});}
   }

@@ -1,0 +1,68 @@
+import {describe,it,expect,vi} from 'vitest';
+import {collectJob,failureInfo,jobState} from '../server/collection/runtime.js';
+import {writeInterestRecord} from '../server/bookmyshow/cache-store.js';
+import {providerFetcher} from '../server/bookmyshow/provider.js';
+import {applyImport} from '../server/box-office/store.js';
+
+function store(){
+ const data=new Map<string,any>();let queue=Promise.resolve();
+ const db={doc:(path:string)=>({path,get:async()=>({data:()=>structuredClone(data.get(path))}),set:async(value:any)=>{data.set(path,structuredClone(value));}}),runTransaction:(fn:any)=>{
+  const work=queue.then(async()=>{const writes:any[]=[];const result=await fn({get:(ref:any)=>ref.get(),set:(ref:any,value:any)=>writes.push([ref.path,structuredClone(value)])});for(const [path,value]of writes)data.set(path,value);return result;});queue=work.catch(()=>{});return work;
+ }};return {db,data};
+}
+const timestamp='2026-10-19T20:00:00.000Z';
+describe('durable isolated collection jobs',()=>{
+ it('coalesces independent workers, commits verified data atomically, and preserves the snapshot on failure',async()=>{
+  const {db,data}=store();let now=Date.parse(timestamp),finish!:()=>void;const blocked=new Promise<void>(r=>finish=r);
+  const collect=vi.fn(async()=>{await blocked;return {sourceTimestamp:timestamp,records:[1]};});
+  const options={clock:()=>now,log:()=>{}};
+  const pending=collectJob(db,'bms',collect,options);await vi.waitFor(()=>expect(collect).toHaveBeenCalledOnce());
+  expect((await collectJob(db,'bms',collect,options)).status).toBe('running');expect(collect).toHaveBeenCalledOnce();
+  expect((await collectJob(db,'overseas',async()=>({sourceTimestamp:timestamp}),options)).status).toBe('refreshed');
+  finish();expect((await pending).status).toBe('refreshed');const old=data.get('collection_pipeline/bms');
+  now+=130000;
+  const failed=await collectJob(db,'bms',async()=>{throw {reason:'source_http_403'};},options);
+  expect(failed).toMatchObject({status:'failed',lastSuccessAt:old.lastSuccessAt,sourceTimestamp:timestamp,failure:{category:'access_denied',retryable:false},snapshot:old.snapshot});
+  const later=vi.fn();expect((await collectJob(db,'bms',later,options)).status).toBe('cooldown');expect(later).not.toHaveBeenCalled();
+  expect(JSON.stringify(jobState(data.get('collection_pipeline/bms'),now))).not.toContain('token');
+ });
+ it('does not publish an expired worker or any writes from a failed transaction',async()=>{
+  const {db,data}=store();let now=Date.parse(timestamp);
+  const expired=await collectJob(db,'expired',async()=>{now+=60000;return {sourceTimestamp:timestamp};},{clock:()=>now,publish:async(tx:any)=>tx.set(db.doc('figures/current'),{count:1}),log:()=>{}});
+  expect(expired.status).toBe('failed');expect(data.has('figures/current')).toBe(false);
+  const failed=await collectJob(db,'atomic',async()=>({sourceTimestamp:timestamp}),{clock:()=>now,publish:async(tx:any)=>{tx.set(db.doc('figures/current'),{count:2});throw {code:'database_write_failed'};},log:()=>{}});
+  expect(failed.status).toBe('failed');expect(data.has('figures/current')).toBe(false);
+ });
+ it('rejects older source revisions, distinguishes check time, and deduplicates incidents',async()=>{
+  const {db}=store();let now=Date.parse(timestamp);const options={clock:()=>now,log:()=>{}};
+  await collectJob(db,'source',async()=>({sourceTimestamp:timestamp}),options);now+=130000;
+  const failed=await collectJob(db,'source',async()=>({sourceTimestamp:'2026-10-18T20:00:00Z'}),options);
+  expect(failed.failure.code).toBe('source_timestamp_regression');const fingerprint=failed.incident.fingerprint;now+=failed.retryAfter*1000+1;
+  const again=await collectJob(db,'source',async()=>({sourceTimestamp:'2026-10-18T20:00:00Z'}),options);
+  expect(again.incident.fingerprint).toBe(fingerprint);expect(again.lastSuccessAt).toBe(timestamp);
+ });
+ it('does not log credential-bearing exception strings',()=>{
+  expect(JSON.stringify(failureInfo(new Error('https://secret?api_key=private')))).not.toContain('private');
+  expect(failureInfo({reason:'extractor_http_429'})).toMatchObject({category:'rate_limited',retryable:false});
+ });
+});
+describe('financial and interest publication guards',()=>{
+ it('commits counts with history once and quarantines decreases and abnormal spikes',async()=>{
+  const {db,data}=store(),listing={eventId:'ET00451914',publishedCount:'100K+',checkedAt:timestamp};
+  const value={checkedAt:timestamp,listings:[listing],failed:false};
+  await writeInterestRecord(db,'movie-1',value,()=>new Date(timestamp));await writeInterestRecord(db,'movie-1',value,()=>new Date(timestamp));
+  const snapshots=[...data.entries()].filter(([key])=>key.startsWith('bookmyshow_daily_snapshots/'));
+  expect(snapshots).toHaveLength(1);expect(snapshots[0][1].observations).toHaveLength(1);
+  for(const publishedCount of ['90K+','500K+'])await expect(writeInterestRecord(db,'movie-1',{...value,listings:[{...listing,publishedCount}]},()=>new Date(timestamp))).rejects.toThrow(/source_count_/);
+  expect(data.get('bookmyshow_interest_cache/movie-1').listings[0].publishedCount).toBe('100K+');
+ });
+ it('opens a provider-wide circuit after denial without trying a second route or movie',async()=>{
+  const {db}=store(),fetcher=vi.fn(async()=>new Response('',{status:429,headers:{'Retry-After':'7200'}}));
+  const guarded=providerFetcher(db,fetcher,()=>new Date(timestamp));
+  expect((await guarded('https://api.firecrawl.dev/v2/scrape',{})).status).toBe(429);
+  await expect(guarded('https://api.firecrawl.dev/v2/scrape',{})).rejects.toThrow('extractor_http_429');expect(fetcher).toHaveBeenCalledOnce();
+ });
+ it.each([{currency:'USD'},{unit:'lakh'},{movieId:'other'},{collectionDate:'2026-02-30'},{tickets:1.5}])('rejects incorrect mapping, units, dates or counts: %j',change=>{
+  expect(()=>applyImport(null,{source:{id:'film'},records:[{id:'row',amount:1,movieId:'film',currency:'INR',unit:'crore',...change}]},timestamp)).toThrow();
+ });
+});

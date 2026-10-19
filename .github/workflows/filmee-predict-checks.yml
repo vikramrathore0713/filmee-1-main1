@@ -39,6 +39,7 @@ jobs:
       - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/overseas-advance-cache.test.ts tests/box-office-freshness.test.tsx tests/filmee-interest.test.tsx tests/prediction-interest-counts.test.ts tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
       - run: npx vitest run tests/movie-interest-ticket.test.tsx tests/route-scroll-restoration.test.tsx tests/navigation-swipe.test.ts tests/search-navigation-memory.test.tsx tests/news-navigation-memory.test.tsx tests/review-scroll-return.test.ts tests/auth-provider-routes.test.tsx tests/liquid-navigation-search.compat.test.tsx
       - run: npm run test:predict-rules
+      - run: npx vitest run --config vitest.collection.config.ts
       - run: npm run test:box-office
       - run: npm run build:verify
 

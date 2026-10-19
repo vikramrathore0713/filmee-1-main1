@@ -1,0 +1,12 @@
+import {appendFileSync} from 'node:fs';
+const endpoint=new URL(process.env.IMPORT_URL);
+if(endpoint.protocol!=='https:'||!endpoint.hostname.endsWith('.vercel.app')||endpoint.pathname!=='/api/box-office')throw new Error('Unexpected overseas endpoint');
+const identityUrl=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);identityUrl.searchParams.set('audience','filmee-box-office');
+const identity=await fetch(identityUrl,{headers:{Authorization:`Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`},signal:AbortSignal.timeout(15000)});
+if(!identity.ok)throw new Error(`OIDC HTTP ${identity.status}`);
+const token=(await identity.json()).value;if(typeof token!=='string')throw new Error('Missing scheduled identity');console.log(`::add-mask::${token}`);
+endpoint.searchParams.set('target','overseas');
+const response=await fetch(endpoint,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(60000)});
+const result=await response.json();console.log(JSON.stringify(result));
+if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Overseas: ${result.status}\n\nLast success: ${result.lastSuccessAt||'none'}; source observation: ${result.sourceTimestamp||'none'}.\n`);
+if(!response.ok||!['refreshed','cooldown'].includes(result.status)||result.status==='cooldown'&&result.failure)process.exitCode=1;

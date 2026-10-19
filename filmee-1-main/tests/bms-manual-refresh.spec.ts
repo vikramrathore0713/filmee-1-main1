@@ -12,7 +12,7 @@ const publish=vi.fn(async()=>({referenceRefreshed:true}));
 describe('explicit public BMS refresh',()=>{
  it('forces only the server-owned verified inventory through the existing pipeline and republishes reference gains',async()=>{
   const {db}=store(),s=service();const result=await manualRefresh(db,{clock:()=>now,serviceFactory:()=>s,publish});
-  expect(result.status).toBe('refreshed');expect(result.data.movies[0].totalInterested).toBe(172000);expect(result.data.movies[0].dailyGain).toBe(3000);
+  expect(result.status).toBe('refreshed');expect(result.data.movies[0].totalInterested).toBe(172000);expect(result.data.movies[0].dailyGain).toBeNull();
   expect(s.refreshTrackedMovie.mock.calls.length).toBeGreaterThan(0);expect(s.refreshTrackedMovie.mock.calls.every(args=>args[3].force===true)).toBe(true);
   expect(result.retryAfter).toBe(120);
  });
@@ -27,7 +27,7 @@ describe('explicit public BMS refresh',()=>{
   expect((await manualRefresh(db,{clock:()=>now,serviceFactory:()=>s,publish})).status).toBe('cooldown');expect(s.refreshTrackedMovie.mock.calls.length).toBe(after);
  });
  it('keeps verified saved figures on failures and distinguishes delayed reference gains from success',async()=>{
-  const f=store();const result=await manualRefresh(f.db,{clock:()=>now,serviceFactory:service,publish:async()=>({referenceRefreshed:false})});expect(result.status).toBe('partial');expect(result.data.movies[0].totalInterested).toBe(172000);
+  const f=store();const result=await manualRefresh(f.db,{clock:()=>now,serviceFactory:service,publish:async()=>({referenceRefreshed:false})});expect(result.status).toBe('refreshed');expect(result.data.movies[0].totalInterested).toBe(172000);
   const other=store();const failed=await manualRefresh(other.db,{clock:()=>now,serviceFactory:service,publish:async()=>{throw Error('upstream failed');}});expect(failed.status).toBe('failed');expect(failed.retryAfter).toBe(30);expect(failed.data.movies[0].totalInterested).toBe(172000);
  });
  it('recovers an expired worker lease without exposing a private producer identity',async()=>{

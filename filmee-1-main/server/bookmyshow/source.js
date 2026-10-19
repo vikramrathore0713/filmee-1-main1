@@ -83,9 +83,11 @@ export async function fetchPublicPage(url, signal, fetcher = fetch) {
     try {
         // A successful catalogue response can be an empty or first-page SSR
         // shell. Always render/scroll catalogues rather than cache that subset.
-        if(new URL(url).pathname.startsWith('/explore/'))return await extractPublicPage(url,signal,fetcher);
+        if(process.env.BMS_SOURCE_PROVIDER==='firecrawl' || new URL(url).pathname.startsWith('/explore/')&&process.env.BMS_SOURCE_PROVIDER==='firecrawl-catalogue')return await extractPublicPage(url,signal,fetcher);
+        if(new URL(url).pathname.startsWith('/explore/'))throw new LookupError('source_dynamic_catalogue_unsupported');
         const response = await fetcher(url, { signal, redirect: 'error', headers: { Accept: 'text/html', 'User-Agent': 'FILMEE/1.0 (+https://filmeeweb.com)' } });
-        if(response.status===403 || response.status===429)return await extractPublicPage(url,signal,fetcher);
+        // A denial is terminal for this attempt, never a trigger to try another route.
+        if(response.status===403 || response.status===429)throw new LookupError(`source_http_${response.status}`);
         if (!response.ok) throw new LookupError(`source_http_${response.status}`);
         if (!(response.headers.get('content-type') || '').includes('text/html')) throw new LookupError('source_response_not_html');
         const html = await response.text();

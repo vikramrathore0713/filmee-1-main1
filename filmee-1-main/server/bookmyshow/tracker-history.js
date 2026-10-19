@@ -7,7 +7,7 @@ export async function saveBmsObservation(db,movieId,listing,count,clock=()=>new 
  await db.runTransaction(async tx=>{
   const previous=(await tx.get(ref)).data(),observations=previous?.observations || [];
   if(observations.some(row=>row.observedAt===listing.checkedAt && row.count===count))return;
-  tx.set(ref,{movieId,eventId:listing.eventId,period,timezone:'Etc/GMT+5',origin:'bookmyshow',observations:[...observations,{count,publishedCount:listing.publishedCount,observedAt:listing.checkedAt,recordedAt:clock().toISOString()}]});
+  tx.set(ref,{movieId,eventId:listing.eventId,period,timezone:'Etc/GMT+5',origin:'bookmyshow',observations:[...observations,{count,publishedCount:listing.publishedCount,observedAt:listing.checkedAt,recordedAt:clock().toISOString()}].slice(-1000)});
  });
 }
 export function comparableBmsGain(count,observedAt,observations,days){

@@ -42,7 +42,7 @@ export default function BmsTracker(){
    if(result.data){setData(result.data);setError(false);setLoading(false);}
    if(result.completedAt && result.status!=='running')bmsMovieCountsRefreshed(result.completedAt);
    setCooldownUntil(Date.now()+result.retryAfter*1000);
-   setRefreshMessage(result.status==='refreshed'?'BMS counts and interest gains refreshed.':result.status==='cooldown'?'Latest shared figures loaded. Another refresh is available shortly.':result.status==='partial'?'Updated available figures. Some counts or gains are temporarily delayed.':'Refresh is delayed. Saved figures are still available; try again shortly.');
+   setRefreshMessage(result.status==='refreshed'?result.preview?'Source check completed. Preview figures are not published.':'BMS counts and interest gains refreshed.':result.status==='cooldown'?'Latest shared figures loaded. Another refresh is available shortly.':result.status==='partial'?'Updated available figures. Some counts or gains are temporarily delayed.':'Refresh is delayed. Saved figures are still available; try again shortly.');
   }catch{if(!controller.signal.aborted)setRefreshMessage('Refresh could not finish. Saved figures are still available.');}
   finally{refreshLock.current=false;setRefreshing(false);}
  };

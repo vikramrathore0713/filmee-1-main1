@@ -9,6 +9,26 @@ concurrency:
   group: collection-audit-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: filmee-1-main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --config vitest.collection.config.ts
+      - run: npm run test:box-office -- --maxWorkers=2
+      - run: npm run typecheck
+      - run: npm run build:verify
   sources:
     runs-on: ubuntu-latest
     timeout-minutes: 10

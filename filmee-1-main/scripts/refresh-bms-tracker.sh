@@ -16,7 +16,7 @@ request() {
     if [[ "$status" == 200 ]] && jq -e 'type == "object"' "$body" >/dev/null 2>&1; then cat "$body"; return 0; fi
     echo "Tracker refresh attempt ${attempt}: HTTP ${status}" >&2
     jq -c '{status,reason}' "$body" 2>/dev/null || true
-    if [[ "$status" != 000 && "$status" != 429 && "$status" != 5?? ]]; then return 1; fi
+    if [[ "$status" != 000 && "$status" != 5?? ]]; then return 1; fi
     if (( attempt < 2 )); then sleep 2; fi
   done
   return 1

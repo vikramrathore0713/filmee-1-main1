@@ -8,11 +8,21 @@ const metadata={statusCode:200,sourceURL:sourceUrl,url:sourceUrl,proxyUsed:'basi
 const result=(changes:any={})=>new Response(JSON.stringify({success:true,data:{html,metadata,...changes}}),{headers:{'Content-Type':'application/json'}});
 afterEach(()=>vi.unstubAllEnvs());
 describe('fresh basic source extraction',()=>{
-    it('uses fresh verified HTML after a refused direct read',async()=>{
-        const fetcher=vi.fn().mockResolvedValueOnce(new Response('',{status:403})).mockResolvedValueOnce(result());
-        expect(await fetchPublicPage(sourceUrl,AbortSignal.timeout(1000),fetcher)).toBe(html);
-        const [url,request]=fetcher.mock.calls[1];expect(url).toBe('https://api.firecrawl.dev/v2/scrape');
-        expect(JSON.parse(request.body)).toMatchObject({url:sourceUrl,maxAge:0,formats:['html'],proxy:'basic',skipTlsVerification:false});
+    it('does not route around a refused direct read',async()=>{
+        const fetcher=vi.fn().mockResolvedValue(new Response('',{status:403}));
+        await expect(fetchPublicPage(sourceUrl,AbortSignal.timeout(1000),fetcher)).rejects.toThrow('source_http_403');
+        expect(fetcher).toHaveBeenCalledOnce();
+    });
+    it('uses an explicitly selected authorized provider without probing a denied route',async()=>{
+        vi.stubEnv('BMS_SOURCE_PROVIDER','firecrawl');const fetcher=vi.fn(async()=>result());
+        expect(await fetchPublicPage(sourceUrl,undefined,fetcher)).toBe(html);expect(fetcher).toHaveBeenCalledOnce();
+        expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:sourceUrl,maxAge:0,proxy:'basic'});
+    });
+    it('requires provider credentials and explicit source authorization',async()=>{
+        vi.stubEnv('FIRECRAWL_API_KEY','');const fetcher=vi.fn();
+        await expect(extractPublicPage(sourceUrl,undefined,fetcher)).rejects.toThrow('extractor_credentials_missing');
+        vi.stubEnv('FIRECRAWL_API_KEY','test');vi.stubEnv('BMS_SOURCE_AUTHORIZED','false');
+        await expect(extractPublicPage(sourceUrl,undefined,fetcher)).rejects.toThrow('source_authorization_missing');expect(fetcher).not.toHaveBeenCalled();
     });
     it('keeps successful direct reads independent of the hosted extractor',async()=>{
         const fetcher=vi.fn(async()=>new Response(html,{headers:{'Content-Type':'text/html'}}));

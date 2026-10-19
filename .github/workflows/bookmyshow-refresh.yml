@@ -26,12 +26,13 @@ permissions:
   contents: read
   id-token: write
   statuses: read
+  issues: write
 concurrency:
   group: filmee-bookmyshow-daily
   cancel-in-progress: false
 jobs:
   browser-access:
-    if: github.ref == 'refs/heads/preview/bookmyshow-interests' && github.event.inputs.probe_browser == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_browser == true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,14 +82,20 @@ jobs:
         env:
           BASE_URL: https://www.filmeeweb.com
         run: node filmee-1-main/scripts/check-bms-refresh.mjs
-      - name: Refresh tracker films before the broad catalogue scan
+      - name: Independently refresh and publish verified tracker observations
         if: steps.due.outputs.due == 'true'
         env:
           BASE_URL: https://www.filmeeweb.com
-        run: bash filmee-1-main/scripts/refresh-bms-tracker.sh
+          GH_TOKEN: ${{ github.token }}
+        run: node filmee-1-main/scripts/collection-workflow.mjs bms-tracker bash filmee-1-main/scripts/refresh-bms-tracker.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bms-tracker-collection-health
+          path: collection-results
+          retention-days: 14
   refresh:
-    needs: tracker
-    if: always() && github.event.schedule != '17,47 * * * *'
+    if: github.event.schedule != '17,47 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -116,11 +123,12 @@ jobs:
         env:
           BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
           COMMIT: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: |
-          bash filmee-1-main/scripts/refresh-bookmyshow.sh
-      - name: Publish tracker from the same refreshed movie records
-        if: always() && github.ref == 'refs/heads/main'
-        env:
-          BASE_URL: https://www.filmeeweb.com
-        run: bash filmee-1-main/scripts/refresh-bms-tracker.sh
+        run: node filmee-1-main/scripts/collection-workflow.mjs bms-catalogue bash filmee-1-main/scripts/refresh-bookmyshow.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bms-catalogue-collection-health
+          path: collection-results
+          retention-days: 14

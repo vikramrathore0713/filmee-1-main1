@@ -95,6 +95,7 @@ export interface CollectionsRefresh {
 export async function refreshBoxOffice(signal:AbortSignal,language:string,movie?:string,checkOnly=false):Promise<CollectionsRefresh>{
  const response=await fetch(`/api/box-office?language=${encodeURIComponent(language)}${movie?'&movie='+encodeURIComponent(movie):''}&refresh=1`,{method:checkOnly?'GET':'POST',cache:'no-store',signal});
  const body=await response.json();
+ if(!response.ok && body.status!=='failed')throw new Error('Refresh unavailable');
  if(!['refreshed','partial','failed','running','cooldown','idle'].includes(body.status))throw new Error('Refresh unavailable');
- return {...body,retryAfter:Number.isFinite(body.retryAfter)?Math.min(120,Math.max(0,body.retryAfter)):30};
+ return {...body,retryAfter:Number.isFinite(body.retryAfter)?Math.min(86400,Math.max(0,body.retryAfter)):30};
 }

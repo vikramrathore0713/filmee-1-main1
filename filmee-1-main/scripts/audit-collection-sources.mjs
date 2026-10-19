@@ -9,7 +9,7 @@ const results=[];
 async function capture(name,url,check){
  const started=Date.now();
  try{
-  const response=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error',headers:{'User-Agent':'FILMEE/1.0 (+https://filmeeweb.com)'}});
+  const response=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'follow',headers:{'User-Agent':'FILMEE/1.0 (+https://filmeeweb.com)'}});
   if(!response.ok)throw Object.assign(new Error(`HTTP ${response.status}`),{httpStatus:response.status});
   const raw=await response.text();await writeFile(`collection-audit/${name}`,raw);
   let parsed;try{parsed=await check?.(raw);}catch(error){results.push({name,status:'validation_failed',...diagnostic(error,'parse'),message:error.message});return raw;}
@@ -28,7 +28,7 @@ for(const slug of ['Street_Fighter_2026','Jailer_2_2025']){
  await capture(`${slug}-live.html`,live,html=>{const movie=parseUpcomingMovie(html,live,new Date().toISOString());source=movie.source;return {title:source.verifiedTitle,releaseDate:source.releaseDate,updatedAt:source.advanceUpdatedAt};});
  for(const period of ['Overall','Fourth_Day','Fifth_Day','Sixth_Day']){
   const url=`https://www.sacnilk.com/quicknews/${slug}_${period}_Advance_Booking_Report`;
-  await capture(`${slug}-${period}.html`,url,html=>{if(!source)return;const r=parseAdvanceReport(html,url,new Date().toISOString(),source);return {sourceTimestamp:r.dataAsOf||r.updatedAt,missingSections:r.missingSections,dates:r.dates.map(d=>d.showDate)};});
+  await capture(`${slug}-${period}.html`,url,html=>{if(!source)throw new Error('Tracker identity unavailable; article was retrieved but not validated');const r=parseAdvanceReport(html,url,new Date().toISOString(),source);return {sourceTimestamp:r.dataAsOf||r.updatedAt,missingSections:r.missingSections,dates:r.dates.map(d=>d.showDate)};});
  }
 }
 await capture('published-bms.json','https://www.filmeeweb.com/api/bookmyshow-interests?tracker=1',raw=>{const r=JSON.parse(raw);return {status:r.status,sourceUpdatedAt:r.sourceUpdatedAt,movies:r.movies?.map(({movieId,observedAt})=>({movieId,observedAt}))};});
