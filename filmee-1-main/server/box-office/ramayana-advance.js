@@ -1,6 +1,6 @@
 import {load} from 'cheerio';
 import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_RELEASE_URL,RAMAYANA_MOVIE_URL,isRamayanaIndia,isRamayanaTracker,ramayanaNextCheck} from '../../utils/ramayanaAdvance.js';
-import {ramayanaIndia} from './ramayana-seed.js';
+import {ramayanaIndia,prepareRamayanaIndia} from './ramayana-seed.js';
 import {fetchPage} from './sacnilk.js';
 import {advanceMetadata,amount} from './advance.js';
 import {ADVANCE_LISTING_URL,advanceUrl,discoverTrackedAdvance,fetchUpcomingMovies} from './upcoming-source.js';
@@ -88,7 +88,7 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
  if(!force && last>=slot)return {status:'already_checked',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
  let checked;
  await ingestCatalog(db,'Hindi',false,async(_language,known)=>{
-  const current=known.find(isRamayanaIndia) || previous;
+  const current=prepareRamayanaIndia(known.find(isRamayanaIndia) || previous);
   checked=!force && Date.parse(current.source.advanceCheckAt || '')>=slot?current:await fetchRamayanaAdvance(current,{fetcher,clock});
   return {language:'Hindi',year:2026,movies:[checked]};
  },async()=>null);

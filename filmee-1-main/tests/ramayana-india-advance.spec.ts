@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance,ramayanaWorldwideRecord} from '../server/box-office/ramayana-advance.js';
-import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
+import {ramayanaIndia,withRamayanaSeed} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_RELEASE_URL,RAMAYANA_MOVIE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
 import {readAllReleases,readCatalog,readMovie} from '../server/box-office/catalog-store.js';
 import {fetchBookingRecoveryCatalog,fetchUpcomingMovies} from '../server/box-office/upcoming-source.js';
@@ -33,6 +33,12 @@ beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(RAMAYANA_ST
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 
 describe('separate prepared Ramayana advances',()=>{
+ it('fills missing identity metadata on an early catalogue row while preserving its records and clocks',async()=>{
+  const partial:any={source:{id:RAMAYANA_INR_ID,canonicalUrl:RAMAYANA_MOVIE_URL,verifiedTitle:'Ramayana Part 1',availableLanguages:['Hindi'],releaseDate:null,tmdbId:null,lastSuccessfulFetch:'2026-10-19T00:00:00Z'},records:[]};
+  const prepared=withRamayanaSeed({movies:[partial]},'Hindi').movies[0];expect(prepared.source).toMatchObject({releaseDate:'2026-11-05',tmdbId:656908,advanceOnly:true,lastSuccessfulFetch:partial.source.lastSuccessfulFetch});expect(prepared.records).toEqual([]);
+  const {db,saved}=store();saved.get('box_office_catalog/hindi-2026').movies.push(partial);
+  expect((await refreshRamayanaAdvance(db,{clock,fetcher:source(true)})).status).toBe('refreshed');
+ });
  it('exposes an INR coming-soon entry and a separate overseas entry without writes',async()=>{
   const {db}=store(),write=vi.spyOn(db,'runTransaction');
   const catalog=await readCatalog(db,'Hindi',{readOnly:true}),visible=publicBoxOfficeData(catalog,{language:'Advance'}).movies;
