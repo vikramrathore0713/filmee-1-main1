@@ -65,7 +65,7 @@ export function FilmeeInterest({ tracker, trackerLoading, trackerError, query, r
     const busy = loading || trackerLoading && !tracker;
     const retryAll = () => { setRetry(n => n + 1); interest.retry(); retryTracker(); };
     return <section id="filmee-interest-panel" role="tabpanel" aria-labelledby="interest-tab-filmee" className="filmee-interest" aria-busy={busy || interest.loading}>
-        <div className="filmee-interest-intro"><p>The movies FILMEE fans are most excited for.</p><TrendingUp size={20} aria-hidden="true" /></div>
+        <div className="filmee-interest-intro"><p>Interest marks + saved predictions.</p><TrendingUp size={20} aria-hidden="true" /></div>
         {(sourceError || trackerError) && <p className="filmee-interest-notice" role="status">Some upcoming movies could not load. <button onClick={retryAll}>Try again</button></p>}
         {interest.error && <p className="filmee-interest-notice" role="alert">{interest.error} <button onClick={interest.retry}>Retry</button></p>}
         {(!movies.length && busy || movies.length > 0 && interest.loading && !interest.error) ? <div className="filmee-interest-loading" role="status">Loading FILMEE interest…</div>

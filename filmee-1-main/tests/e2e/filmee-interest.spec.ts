@@ -8,11 +8,11 @@ const rows = [
 async function setup(page: Page, signedIn = false) {
     await mockPredict(page, { signedIn });
     await page.addInitScript(() => {
-        (window as any).__interest = { selected: JSON.parse(sessionStorage.getItem('fixture-interest-selected') || '[]'), base: { '656908': 17, '1003596': 7, '881903': 0 }, writes: [], fail: false, delay: false };
+        (window as any).__interest = { selected: JSON.parse(sessionStorage.getItem('fixture-interest-selected') || '[]'), base: { '656908': 17, '1003596': 7, '881903': 0 }, predictions: {}, writes: [], fail: false, delay: false };
     });
     await page.route('**/services/movieInterestSubscription.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
  export function subscribeMovieInterests(ids,uid,publish,fail){
-  const emit=()=>{const state=window.__interest;if(state.readFail){fail(new Error('offline'));return;}publish(Object.fromEntries(ids.map(id=>[id,{count:(state.base[id]||0)+(state.selected.includes(id)?1:0),interested:!!uid&&state.selected.includes(id)}])));};
+  const emit=()=>{const state=window.__interest;if(state.readFail){fail(new Error('offline'));return;}publish(Object.fromEntries(ids.map(id=>[id,{count:(state.base[id]||0)+(state.predictions[id]||0)+(state.selected.includes(id)?1:0),predictionCount:state.predictions[id]||0,interested:!!uid&&state.selected.includes(id)}])));};
   window.addEventListener('fixture-interest',emit);queueMicrotask(emit);return()=>window.removeEventListener('fixture-interest',emit);
  }` }));
     await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -112,6 +112,21 @@ test('public live counts reorder movies and keep the selected state scoped to th
     await expect(page.locator('[data-filmee-movie]').first()).toContainText('Spirit');
     await expect(page.locator('[data-filmee-movie="881903"]')).toContainText('32 fans interested');
     await expect(add(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('saved predictions add to the total without marking the manual button Interested', async ({ page }) => {
+    await setup(page, true);
+    await page.evaluate(() => { (window as any).__interest.predictions['656908'] = 4; window.dispatchEvent(new Event('fixture-interest')); });
+    await expect(ramayana(page)).toContainText('21 fans interested');
+    await expect(add(page)).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => (window as any).__interest.writes)).toHaveLength(0);
+    await add(page).click(); await expect(remove(page)).toBeEnabled();
+    await expect(ramayana(page)).toContainText('22 fans interested');
+    await ramayana(page).getByRole('link').click();
+    await page.getByRole('button', { name: /Remove interest\. 22 people are interested/i }).click();
+    await expect(page.getByRole('button', { name: /Mark as interested\. 21 people/i })).toBeVisible();
+    await page.goBack(); await expect(add(page)).toBeEnabled();
+    await expect(ramayana(page)).toContainText('21 fans interested');
 });
 
 test('cancelled account choice, loading errors, search and reduced motion are safe', async ({ page }) => {

@@ -34,7 +34,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:predict
-      - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/filmee-interest.test.tsx tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
+      - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/filmee-interest.test.tsx tests/prediction-interest-counts.test.ts tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
       - run: npm run test:predict-rules
       - run: npm run test:box-office
       - run: npm run build:verify

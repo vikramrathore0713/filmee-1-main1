@@ -32,6 +32,7 @@ export function useFilmeeInterest(ids: string[], uid: string | undefined, enable
     const displayed = Object.fromEntries(Object.entries(states).map(([id, state]) => {
         const desired = pending[id];
         return [id, desired === undefined ? state : {
+            ...state,
             interested: desired, count: Math.max(0, state.count + (desired === state.interested ? 0 : desired ? 1 : -1)),
         }];
     }));

@@ -3,6 +3,7 @@ import type { MovieInterest, User } from '../types';
 
 const firebase = vi.hoisted(() => ({
     getDoc: vi.fn(), getDocs: vi.fn(), setDoc: vi.fn(), deleteDoc: vi.fn(), onSnapshot: vi.fn(),
+    predictionCounts: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -20,6 +21,7 @@ vi.mock('firebase/firestore', () => {
     };
 });
 vi.mock('../src/firebase', () => ({ auth: {}, db: {}, firebaseApp: {} }));
+vi.mock('../services/predictionInterestCounts', () => ({ predictionInterestCounts: firebase.predictionCounts }));
 
 import { mockDb } from '../mockDb';
 import { subscribeMovieInterests } from '../services/movieInterestSubscription';
@@ -45,6 +47,7 @@ describe('movie interests', () => {
         firebase.setDoc.mockResolvedValue(undefined);
         firebase.deleteDoc.mockResolvedValue(undefined);
         firebase.onSnapshot.mockReturnValue(vi.fn());
+        firebase.predictionCounts.mockResolvedValue({});
     });
 
     it('stores a separate interest without replacing watched or watchlist state', async () => {
@@ -112,7 +115,7 @@ describe('movie interests', () => {
         await expect(mockDb.getMovieInterestCounts(['42', '99'])).resolves.toEqual({ '42': 1, '99': 1 });
     });
 
-    it('streams the same canonical relationship publicly, deduplicates users and tracks the viewer selection', () => {
+    it('streams the same canonical relationship publicly, deduplicates users and tracks the viewer selection', async () => {
         const publish = vi.fn(), stopListener = vi.fn();
         firebase.onSnapshot.mockReturnValue(stopListener);
         const stop = subscribeMovieInterests(['42', '42', '99'], 'viewer', publish, vi.fn());
@@ -127,26 +130,68 @@ describe('movie interests', () => {
             document('viewer_99', { userId: 'viewer', movieId: '99', status: 'watchlist' }),
         ];
         deliver({ docs });
-        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 2, interested: true }, '99': { count: 0, interested: false } });
+        await Promise.resolve();
+        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 2, interested: true, predictionCount: 0 }, '99': { count: 0, interested: false, predictionCount: 0 } });
         // Removal from details is reflected by every subscriber, without a count database.
         deliver({ docs: [docs[2]] });
-        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 1, interested: false }, '99': { count: 0, interested: false } });
+        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 1, interested: false, predictionCount: 0 }, '99': { count: 0, interested: false, predictionCount: 0 } });
         stop(); expect(stopListener).toHaveBeenCalledOnce();
         subscribeMovieInterests(['42'], undefined, publish, vi.fn());
         firebase.onSnapshot.mock.lastCall![2]({ docs: [docs[2]] });
-        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 1, interested: false } });
+        await Promise.resolve();
+        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 1, interested: false, predictionCount: 0 } });
     });
 
-    it('chunks live public reads at Firestore’s 30-ID limit and waits for every chunk before ranking', () => {
+    it('chunks live public reads at Firestore’s 30-ID limit and waits for every chunk before ranking', async () => {
         const publish = vi.fn(), fail = vi.fn();
         const stop = subscribeMovieInterests(Array.from({ length: 31 }, (_, i) => String(i + 1)), undefined, publish, fail);
         expect(firebase.onSnapshot).toHaveBeenCalledTimes(2);
         firebase.onSnapshot.mock.calls[0][2]({ docs: [] });
         expect(publish).not.toHaveBeenCalled();
         firebase.onSnapshot.mock.calls[1][2]({ docs: [] });
+        await Promise.resolve();
         expect(Object.keys(publish.mock.lastCall![0])).toHaveLength(31);
         const error = new Error('offline'); firebase.onSnapshot.mock.calls[1][3](error);
         expect(fail).toHaveBeenCalledWith(error); stop();
+    });
+
+    it('adds only the public prediction count and still requires a separate manual interest relationship', async () => {
+        firebase.predictionCounts.mockResolvedValue({ '42': 3 });
+        firebase.getDocs.mockResolvedValue({ docs: [document('other_42_interest', { userId: 'other', movieId: '42', status: 'interested' })] });
+        firebase.getDoc.mockResolvedValue(document('viewer_42_interest', null));
+        expect(await mockDb.getMovieInterestState('42')).toEqual({ count: 4, interested: false });
+        const publish = vi.fn(); const stop = subscribeMovieInterests(['42'], 'viewer', publish, vi.fn());
+        const deliver = firebase.onSnapshot.mock.lastCall![2];
+        deliver({ docs: [document('other_42_interest', { userId: 'other', movieId: '42', status: 'interested' })] });
+        await Promise.resolve();
+        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 4, interested: false, predictionCount: 3 } });
+        deliver({ docs: [
+            document('other_42_interest', { userId: 'other', movieId: '42', status: 'interested' }),
+            document('viewer_42_interest', { userId: 'viewer', movieId: '42', status: 'interested' }),
+        ] });
+        expect(publish).toHaveBeenLastCalledWith({ '42': { count: 5, interested: true, predictionCount: 3 } });
+        expect(firebase.setDoc).not.toHaveBeenCalled(); stop();
+    });
+
+    it('refreshes prediction totals without selecting the manual button and retains the last count on failure', async () => {
+        vi.useFakeTimers();
+        firebase.predictionCounts.mockResolvedValueOnce({ '42': 2 }).mockResolvedValueOnce({ '42': 4 })
+            .mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ '42': 0 });
+        const publish = vi.fn(), fail = vi.fn();
+        const stop = subscribeMovieInterests(['42'], 'viewer', publish, fail);
+        try {
+            firebase.onSnapshot.mock.lastCall![2]({ docs: [] });
+            await Promise.resolve();
+            expect(publish).toHaveBeenLastCalledWith({ '42': { count: 2, interested: false, predictionCount: 2 } });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(publish).toHaveBeenLastCalledWith({ '42': { count: 4, interested: false, predictionCount: 4 } });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(fail).toHaveBeenCalledOnce();
+            expect(publish).toHaveBeenLastCalledWith({ '42': { count: 4, interested: false, predictionCount: 4 } });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(publish).toHaveBeenLastCalledWith({ '42': { count: 0, interested: false, predictionCount: 0 } });
+            expect(firebase.setDoc).not.toHaveBeenCalled();
+        } finally { stop(); vi.useRealTimers(); }
     });
 
     it('returns upcoming profile interests nearest release first regardless of the added day or time', async () => {

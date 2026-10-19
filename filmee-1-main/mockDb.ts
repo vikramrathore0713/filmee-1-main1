@@ -55,6 +55,7 @@ import {
 } from "./utils/profileStats";
 import { getLibraryMovies, getLibraryStatus, setLibraryStatus, subscribeToLibraryMovies, type LibraryStatus } from "./services/movieLibraryService";
 import { isUpcomingInterest } from "./utils/movieRelease";
+import { predictionInterestCounts } from './services/predictionInterestCounts';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from './utils/browserStorage';
 import { publishRepostActivity } from './utils/postActivityEvents';
 import { deleteCommentWithCount } from './shared/commentLifecycle';
@@ -1783,10 +1784,10 @@ class FirebaseStorage {
         const ids = Array.from(new Set(movieIds.map(String).filter(Boolean)));
         if (ids.length === 0) return {};
 
-        const snapshots = await Promise.all(Array.from({ length: Math.ceil(ids.length / 30) }, (_, index) => {
+        const [snapshots, predictionCounts] = await Promise.all([Promise.all(Array.from({ length: Math.ceil(ids.length / 30) }, (_, index) => {
             const chunk = ids.slice(index * 30, index * 30 + 30);
             return getDocs(query(collection(db, "user_movies"), where("movieId", "in", chunk)));
-        }));
+        })), predictionInterestCounts(ids)]);
         const interestedUsers = new Set<string>();
         const counts: Record<string, number> = {};
 
@@ -1800,6 +1801,7 @@ class FirebaseStorage {
             counts[movieId] = (counts[movieId] || 0) + 1;
         }));
 
+        for (const [id, count] of Object.entries(predictionCounts)) counts[id] = (counts[id] || 0) + count;
         return counts;
     }
 
