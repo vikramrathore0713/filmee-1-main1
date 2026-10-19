@@ -34,6 +34,7 @@
     "@headlessui/react": "^2.2.9",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/postcss": "^4.1.17",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.10.1",
     "acorn": "^8.15.0",
     "cheerio": "^1.2.0",
