@@ -45,6 +45,7 @@ describe('durable isolated collection jobs',()=>{
  it('does not log credential-bearing exception strings',()=>{
   expect(JSON.stringify(failureInfo(new Error('https://secret?api_key=private')))).not.toContain('private');
   expect(failureInfo({reason:'extractor_http_429'})).toMatchObject({category:'rate_limited',retryable:false});
+  expect(failureInfo({reason:'source_count_decrease'})).toMatchObject({category:'validation',retryable:false});
  });
 });
 describe('deduplicated actionable incidents',()=>{

@@ -10,7 +10,7 @@ export function failureInfo(error){
   :httpStatus===429||/rate_limited/.test(code)?'rate_limited'
   :/missing|configuration|credential/.test(code)?'configuration'
   :/cache_|database/.test(code)?'database'
-  :/mismatch|identity|scope|abnormal|regression/.test(code)?'validation'
+  :/mismatch|identity|scope|abnormal|regression|decrease|invalid/.test(code)?'validation'
   :/parser|schema|unrecognized|expected_data/.test(code)?'parser'
   :/timeout|queue_deadline/.test(code)?'timeout':'upstream';
  return {code,httpStatus,category,retryable:!['access_denied','rate_limited','configuration','validation','parser'].includes(category),retryAfterMs:Math.max(0,Number(error?.retryAfterMs)||0)};
