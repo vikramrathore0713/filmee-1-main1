@@ -90,11 +90,15 @@ test('optimistic fill locks duplicate taps, handles rollback, then adds/removes 
     await setup(page, true);
     await page.evaluate(() => { (window as any).__interest.delay = true; });
     await add(page).click(); await expect(remove(page)).toBeDisabled();
+    await expect(remove(page)).toHaveAttribute('data-interest-activating', 'true');
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
     await expect(ramayana(page)).toContainText('18 fans interested');
     await remove(page).dispatchEvent('click');
     expect(await page.evaluate(() => (window as any).__interest.writes)).toHaveLength(1);
     await page.evaluate(() => { const state = (window as any).__interest; state.fail = true; state.finish(); });
     await expect(add(page)).toBeEnabled(); await expect(ramayana(page)).toContainText('17 fans interested');
+    await expect(add(page)).toHaveAttribute('data-orbit-running', 'true');
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
     await expect(page.getByRole('alert')).toContainText('could not be saved');
     await page.evaluate(() => { (window as any).__interest.fail = false; (window as any).__interest.delay = false; });
     await add(page).click(); await expect(remove(page)).toBeEnabled();
@@ -104,6 +108,114 @@ test('optimistic fill locks duplicate taps, handles rollback, then adds/removes 
     await expect(detail).toBeVisible(); await detail.click();
     await expect(page.getByRole('button', { name: /Mark as interested\. 17 people/i })).toBeVisible();
     await page.goBack(); await expect(add(page)).toBeEnabled(); await expect(ramayana(page)).toContainText('17 fans interested');
+});
+
+test('FILMEE interest shares the sparkle and confirmed ticket flight to the visible Profile icon', async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await setup(page, true);
+    await add(page).scrollIntoViewIfNeeded();
+    await expect(add(page)).toHaveAttribute('data-orbit-running', 'true');
+    const before = await add(page).boundingBox();
+    const target = await page.locator('[data-profile-interest-target]').evaluateAll(elements => {
+        for (const element of elements) {
+            const rect = element.getBoundingClientRect();
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            if (rect.width && rect.height && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight)
+                return { x, y };
+        }
+        return null;
+    });
+    expect(target).not.toBeNull();
+    await page.evaluate(() => { (window as any).__interest.delay = true; });
+    await add(page).click();
+    await expect(remove(page)).toHaveAttribute('data-interest-activating', 'true');
+    await expect(remove(page)).toBeDisabled();
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    await page.evaluate(() => {
+        const state = (window as any).__interest;
+        state.frames = [];
+        const deadline = performance.now() + 5000;
+        let appeared = false;
+        const sample = () => {
+            const ticket = document.querySelector('[data-interest-burst]');
+            if (ticket) {
+                appeared = true;
+                const rect = ticket.getBoundingClientRect();
+                state.frames.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width });
+            } else if (appeared) return;
+            if (performance.now() < deadline) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+        state.finish();
+    });
+    const ticket = page.locator('[data-interest-burst]');
+    await expect(ticket).toHaveCount(1);
+    await expect(ticket).toHaveAttribute('aria-hidden', 'true');
+    await expect(ticket).toHaveCSS('pointer-events', 'none');
+    await expect(ticket).toHaveCount(0);
+    const frames: { x: number; y: number; width: number }[] = await page.evaluate(() => (window as any).__interest.frames);
+    expect(frames.length).toBeGreaterThan(2);
+    expect(Math.hypot(frames[0].x - (before!.x + before!.width / 2), frames[0].y - (before!.y + before!.height / 2))).toBeLessThan(25);
+    expect(Math.hypot(frames.at(-1)!.x - target!.x, frames.at(-1)!.y - target!.y)).toBeLessThan(20);
+    expect(frames.at(-1)!.width).toBeLessThan(Math.max(...frames.map(frame => frame.width)) * 0.8);
+    const after = await remove(page).boundingBox();
+    expect(after!.width).toBeCloseTo(before!.width, 1);
+    expect(after!.height).toBeCloseTo(before!.height, 1);
+    await expect(remove(page)).toHaveAttribute('data-orbit-running', 'false');
+    await page.screenshot({ path: info.outputPath('filmee-interest-shared-effect.png') });
+    // A hidden/absent Profile destination must still acknowledge the save.
+    await page.locator('[data-profile-interest-target]').evaluateAll(elements => elements.forEach(element => element.removeAttribute('data-profile-interest-target')));
+    await page.evaluate(() => { (window as any).__interest.delay = false; });
+    await remove(page).click();
+    await expect(page.getByText('Removed from your interests', { exact: true })).toBeVisible();
+    await add(page).click();
+    await expect(page.getByText('Added to your interests', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+});
+
+test('FILMEE removal cancels the ticket and late acknowledgements cannot animate a hidden retained route', async ({ page }) => {
+    await page.route('**/pages/Home.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: 'export default function Home(){return "Fixture home";}' }));
+    await setup(page, true);
+    await add(page).click();
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(1);
+    await remove(page).click();
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    await expect(add(page)).toHaveAttribute('data-orbit-running', 'true');
+    await page.evaluate(() => { (window as any).__interest.delay = true; });
+    await add(page).click();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByText('Fixture home', { exact: true })).toBeVisible();
+    await page.evaluate(() => (window as any).__interest.finish());
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+    await page.goBack();
+    await expect(remove(page)).toBeEnabled();
+    await expect(remove(page)).not.toHaveAttribute('data-interest-activating');
+    await expect(page.locator('[data-interest-burst]')).toHaveCount(0);
+});
+
+test('FILMEE reduced motion uses a stationary fading ticket and stable selected feedback', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setup(page, true);
+    await add(page).click();
+    await expect(remove(page)).not.toHaveAttribute('data-interest-activating');
+    await expect(remove(page).locator('.movie-interest-orbit')).toHaveCSS('display', 'none');
+    const ticket = page.locator('[data-interest-burst]');
+    await expect(ticket).toHaveCount(1);
+    const frames = await ticket.evaluate(async element => {
+        const result: { x: number; y: number; width: number }[] = [];
+        for (let i = 0; i < 3 && element.isConnected; i++) {
+            const rect = element.getBoundingClientRect();
+            result.push({ x: rect.x, y: rect.y, width: rect.width });
+            await new Promise(requestAnimationFrame);
+        }
+        return result;
+    });
+    expect(frames.length).toBeGreaterThan(1);
+    expect(Math.max(...frames.map(frame => frame.x)) - Math.min(...frames.map(frame => frame.x))).toBeLessThan(1);
+    expect(Math.max(...frames.map(frame => frame.y)) - Math.min(...frames.map(frame => frame.y))).toBeLessThan(1);
+    expect(Math.max(...frames.map(frame => frame.width)) - Math.min(...frames.map(frame => frame.width))).toBeLessThan(1);
+    await expect(ticket).toHaveCount(0);
+    await expect(remove(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('public live counts reorder movies and keep the selected state scoped to the viewer', async ({ page }) => {

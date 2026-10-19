@@ -103,6 +103,9 @@ export const Layout = () => {
         const prefetchPrimaryRoutes = () => {
             if (connection?.saveData || !user) return;
             // Warm common routes before the first tap; title data still waits for intent.
+            prefetchRoute('Home');
+            prefetchRoute('BMS Interest');
+            prefetchRoute('Indian Box Office');
             prefetchRoute('Search');
             prefetchRoute('Create');
             prefetchRoute('Movie');

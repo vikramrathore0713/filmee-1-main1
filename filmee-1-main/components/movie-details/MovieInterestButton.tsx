@@ -6,7 +6,12 @@ interface MovieInterestButtonProps {
     count: number;
     interested: boolean;
     disabled?: boolean;
+    pending?: boolean;
     actionRevision?: number;
+    className?: string;
+    idleLabel?: string;
+    ariaLabel?: string;
+    showCount?: boolean;
     onClick: React.MouseEventHandler<HTMLButtonElement>;
 }
 
@@ -14,7 +19,12 @@ export function MovieInterestButton({
     count,
     interested,
     disabled = false,
+    pending = false,
     actionRevision = 0,
+    className = '',
+    idleLabel = 'Interested',
+    ariaLabel,
+    showCount = true,
     onClick,
 }: MovieInterestButtonProps) {
     const safeCount = Math.max(0, count);
@@ -22,6 +32,8 @@ export function MovieInterestButton({
     const displayCount = safeCount >= 1000
         ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(safeCount)
         : safeCount.toLocaleString();
+    // Pending saves lock duplicate taps while the accepted optimistic add still
+    // gets the same activation feedback as the movie details action.
     const { buttonRef, svgRef, orbitRef, pulseRef } = useMovieInterestMotion(interested, actionRevision, disabled);
 
     return (
@@ -29,10 +41,11 @@ export function MovieInterestButton({
             ref={buttonRef}
             type="button"
             onClick={onClick}
-            disabled={disabled}
+            disabled={disabled || pending}
+            aria-busy={pending || undefined}
             aria-pressed={interested}
-            aria-label={`${interested ? 'Remove interest' : 'Mark as interested'}. ${countLabel} on Filmee`}
-            className="movie-interest-button"
+            aria-label={ariaLabel || `${interested ? 'Remove interest' : 'Mark as interested'}. ${countLabel} on Filmee`}
+            className={`movie-interest-button ${className}`.trim()}
             data-interested={interested ? 'true' : 'false'}
         >
             <svg ref={svgRef} className="movie-interest-orbit" viewBox="0 0 320 46" aria-hidden="true" focusable="false">
@@ -50,15 +63,15 @@ export function MovieInterestButton({
             <span className="movie-interest-copy">
                 <span className="movie-interest-title" aria-hidden="true">
                     <span className="movie-interest-label movie-interest-label-idle">
-                        <Flame className="movie-interest-icon" /><span className="movie-interest-label-text">Interested</span>
+                        <Flame className="movie-interest-icon" /><span className="movie-interest-label-text">{idleLabel}</span>
                     </span>
                     <span className="movie-interest-label movie-interest-label-selected">
                         <Check className="movie-interest-icon movie-interest-check" /><span className="movie-interest-label-text">Interested</span>
                     </span>
                 </span>
-                <span className="movie-interest-count" aria-live="polite">
+                {showCount && <span className="movie-interest-count" aria-live="polite">
                     · {displayCount}
-                </span>
+                </span>}
             </span>
         </button>
     );

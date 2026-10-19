@@ -14,7 +14,10 @@ import { RouteScrollRestoration } from './RouteScrollRestoration';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import '../src/styles/app-navigation.css';
 
-const tabs = new Set(['/home', '/popular', '/profile', '/notifications', '/news', '/experience', '/leaderboard', '/search']);
+// Root screens share the document scroller and swap before paint. Treating the
+// interest/collections catalogues as details creates fixed slide layers and
+// briefly exposes the old screen while changing scroll geometry.
+const tabs = new Set(['/home', '/popular', '/profile', '/notifications', '/news', '/experience', '/leaderboard', '/search', '/bms-tracker', '/box-office']);
 const transient = /^\/(?:compose|review|reply|reset-password)$/;
 interface Entry { id: string; location: Location; type: NavigationType; node: ReactNode; scroll: number }
 interface Transition { id: number; from: string; to: string; back: boolean; tab: boolean; ready: boolean; preview?: boolean; primarySwipe?: boolean }
