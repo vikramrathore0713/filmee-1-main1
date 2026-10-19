@@ -57,6 +57,12 @@ jobs:
       run:
         working-directory: filmee-1-main
     steps:
+      - name: Reserve disk space for browser traces and screenshots
+        run: |
+          # Disposable web-test runner; these preinstalled toolchains are unused.
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h .
+        working-directory: ${{ github.workspace }}
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
