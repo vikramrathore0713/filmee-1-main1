@@ -7,6 +7,18 @@ type FixtureWindow = Window & {
 };
 
 async function openFixture(page: Page, initiallyInterested = false) {
+    // This fixture controls initial reads and write acknowledgements below. Its
+    // animation checks must not initialize Firebase or start live Firestore /
+    // prediction polling, including on CI without Firebase environment values.
+    await page.route('**/src/firebase.ts*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: `export const auth={authStateReady:async()=>{},currentUser:{uid:'viewer',getIdToken:async()=>'fixture-token'}};
+export const db={},firebaseApp={},authPersistenceReady=Promise.resolve();export const loadAnalytics=async()=>null;`,
+    }));
+    await page.route('**/services/movieInterestSubscription.ts*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: 'export const subscribeMovieInterests=()=>()=>{};',
+    }));
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({
         contentType: 'application/javascript',
         body: `export const useAuth = () => ({ user: { id: 'viewer', username: 'viewer' }, loading: false });`,
@@ -38,8 +50,18 @@ export const mockDb = {
         videos: { results: [] }, images: { backdrops: [], posters: [], logos: [] },
         recommendations: { results: [] },
     } }));
-    await page.goto('/tests/e2e/fixtures/movie-interest.html');
-    await expect(page.getByRole('button', { name: initiallyInterested ? /Remove interest.*46 people/i : /Mark as interested.*45 people/i })).toBeEnabled();
+    const startupErrors: string[] = [];
+    const recordStartupError = (error: Error) => startupErrors.push(error.message);
+    page.on('pageerror', recordStartupError);
+    try {
+        await page.goto('/tests/e2e/fixtures/movie-interest.html');
+        await expect(page.getByRole('button', { name: initiallyInterested ? /Remove interest.*46 people/i : /Mark as interested.*45 people/i })).toBeEnabled();
+    } catch (error) {
+        if (startupErrors.length) throw new Error(`Movie interest fixture failed to start: ${startupErrors.join('; ')}`, { cause: error });
+        throw error;
+    } finally {
+        page.off('pageerror', recordStartupError);
+    }
 }
 
 async function confirm(page: Page, index: number) {

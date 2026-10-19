@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { mockNavigationBackend } from './helpers/navigation-backend';
 
 test('poster intent warms details once, delayed artwork preserves geometry, and returning reuses details', async ({ page }) => {
+    await mockNavigationBackend(page);
     let catalogueRequests = 0;
     let releaseArtwork!: () => void;
     const artworkReady = new Promise<void>(resolve => { releaseArtwork = resolve; });

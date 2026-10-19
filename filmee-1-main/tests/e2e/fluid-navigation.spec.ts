@@ -1,7 +1,9 @@
 import { navigationSwipe } from './helpers/navigationSwipe';
 import { expect, test, type Page } from '@playwright/test';
+import { mockNavigationBackend } from './helpers/navigation-backend';
 
 async function setup(page: Page, publicFlow = false) {
+    await mockNavigationBackend(page, !publicFlow);
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/tmdb**', route => route.fulfill({json: {results: []}}));
     // The shell warms actual app chunks; this fixture renders controlled route
@@ -19,8 +21,14 @@ async function setup(page: Page, publicFlow = false) {
             getMovieInterestCounts: async () => ({}), getUserMovies: async () => [], subscribeToUnreadNotificationCount: () => () => {},
             getComments: () => new Promise(() => {}), getUserStats: () => new Promise(() => {})};
     `}));
-    await page.goto(`/tests/e2e/fixtures/fluid-navigation.html${publicFlow ? '?entry=/' : ''}`);
-    await page.waitForURL(publicFlow ? '**/' : '**/home');
+    // Surface module/config startup errors immediately instead of timing out
+    // while waiting for the router in a document that could never mount.
+    const startupError = page.waitForEvent('pageerror').then(error => {throw error;});
+    await Promise.race([
+        page.goto(`/tests/e2e/fixtures/fluid-navigation.html${publicFlow ? '?entry=/' : ''}`)
+            .then(() => page.waitForURL(publicFlow ? '**/' : '**/home')),
+        startupError,
+    ]);
 }
 async function settled(page: Page, path: string) {
     await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', path);
