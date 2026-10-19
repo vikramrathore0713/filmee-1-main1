@@ -25,6 +25,7 @@ import {
 
 import { MovieCastRail } from '../components/movie-details/MovieCastRail';
 import { MovieInterestButton } from '../components/movie-details/MovieInterestButton';
+import { subscribeMovieInterests, type MovieInterestState } from '../services/movieInterestSubscription';
 import { BookMyShowInterests } from '../components/movie-details/BookMyShowInterests';
 import { createMovieInterestBurst, MovieInterestTicket, type MovieInterestBurst } from '../components/movie-details/MovieInterestTicket';
 import { MovieMediaSection, type MovieMediaPhoto } from '../components/movie-details/MovieMediaSection';
@@ -187,6 +188,8 @@ export default function MovieDetails() {
     const clearInterestBurst = useCallback(() => setInterestBurst(null), []);
     const interestSession = useRef({
         state: { interested: false, count: 0 },
+        liveState: null as MovieInterestState | null,
+        pending: new Set<number>(),
         revision: 0,
         confirmedRevision: 0,
         confirmedInterested: false,
@@ -229,6 +232,8 @@ export default function MovieDetails() {
     useEffect(() => {
         const session = {
             state: { interested: false, count: 0 },
+            liveState: null as MovieInterestState | null,
+            pending: new Set<number>(),
             revision: 0,
             confirmedRevision: 0,
             confirmedInterested: false,
@@ -238,7 +243,7 @@ export default function MovieDetails() {
         let active = true;
         if (id && !isTv && !authLoading) {
             void mockDb.getMovieInterestState(id).then(state => {
-                if (!active || session.revision !== 0) return;
+                if (!active || session.revision !== 0 || session.liveState) return;
                 session.state = state;
                 session.confirmedInterested = state.interested;
                 setInterestState(state);
@@ -252,6 +257,21 @@ export default function MovieDetails() {
             }
         };
     }, [id, isTv, user?.id, authLoading]);
+
+    useEffect(() => {
+        if (!id || isTv || authLoading || !routeVisible) return;
+        const session = interestSession.current;
+        return subscribeMovieInterests([id], user?.id, states => {
+            const state = states[id];
+            if (!state || interestSession.current !== session) return;
+            session.liveState = state;
+            // Preserve in-flight optimistic actions and the existing ordered saves.
+            if (session.pending.size) return;
+            session.state = state;
+            session.confirmedInterested = state.interested;
+            setInterestState(state);
+        }, () => { /* The existing one-shot read remains available on this page. */ });
+    }, [id, isTv, user?.id, authLoading, routeVisible]);
 
     useEffect(() => {
         if (!id) return;
@@ -376,6 +396,7 @@ export default function MovieDetails() {
         const previous = session.state;
         const nextInterested = !previous.interested;
         const revision = ++session.revision;
+        session.pending.add(revision);
         haptic('lightImpact');
         session.state = {
             interested: nextInterested,
@@ -411,6 +432,12 @@ export default function MovieDetails() {
             };
             setInterestState(session.state);
             setFeedbackMessage('That interest could not be saved. Please try again.');
+        } finally {
+            session.pending.delete(revision);
+            if (interestSession.current === session && !session.pending.size && session.liveState?.interested === session.state.interested) {
+                session.state = session.liveState;
+                setInterestState(session.state);
+            }
         }
     };
 

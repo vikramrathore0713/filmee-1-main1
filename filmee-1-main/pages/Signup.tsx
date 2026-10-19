@@ -1,4 +1,5 @@
 import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
+import {interestAuthDestination,cancelInterestIntent,confirmInterestAuthentication} from '../utils/interestIntent';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useState, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -14,7 +15,7 @@ import { getUserFacingError } from "../utils/userFacingError";
 export default function Signup() {
     const navigate = useNavigate();
     const location=useLocation();
-    const returnFromSignup=()=>{const target=predictAuthDestination();if(target){cancelPredictIntent();navigate(target,{replace:true});}else navigateBackOrHome(navigate,'/');};
+    const returnFromSignup=()=>{const target=predictAuthDestination();if(target){cancelPredictIntent();navigate(target,{replace:true});}else {const interestReturn=interestAuthDestination();if(interestReturn){cancelInterestIntent();navigate(interestReturn,{replace:true});}else navigateBackOrHome(navigate,'/');}};
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
         displayName: "",
@@ -212,6 +213,7 @@ export default function Signup() {
                 username,
             });
             confirmPredictAuthentication();
+            confirmInterestAuthentication(mockDb.currentUser?.id);
             navigate("/verify-email", { replace: true });
         } catch (err: any) {
             console.error("Signup error:", err);
