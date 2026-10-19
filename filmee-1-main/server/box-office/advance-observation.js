@@ -1,3 +1,4 @@
+import {advanceFreshnessMs} from '../../utils/ramayanaAdvance.js';
 import {newestReport} from './advance-report.js';
 
 export function advanceFetchTime(movie) {
@@ -18,8 +19,8 @@ export function activeAdvance(movie,now=Date.now()) {
 }
 export function freshAdvanceBookings(movie,now=Date.now()) {
  const time=Date.parse(movie?.source.advanceFetchedAt || '');
- return !movie?.advanceUnavailable && Number.isFinite(time) && time<=now+60_000 && now-time<60*60_000
-  && movie.records.some(row=>row.metric==='advance_booking_gross' && Date.parse(row.importedAt)<=now+60_000 && now-Date.parse(row.importedAt)<60*60_000);
+ return !movie?.advanceUnavailable && Number.isFinite(time) && time<=now+60_000 && now-time<advanceFreshnessMs(movie)
+  && movie.records.some(row=>row.metric==='advance_booking_gross' && Date.parse(row.importedAt)<=now+60_000 && now-Date.parse(row.importedAt)<advanceFreshnessMs(movie));
 }
 export function bookingRefreshStatus(movies,now=Date.now()) {
  const tracked=movies.filter(movie=>activeAdvance(movie,now));

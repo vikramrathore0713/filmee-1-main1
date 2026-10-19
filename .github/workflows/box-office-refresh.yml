@@ -3,6 +3,9 @@ on:
   schedule:
     # Preserve the hourly UTC cadence. GitHub can start this timer late.
     - cron: '17 * * * *'
+    # Ramayana INR only: 07:00 IST, then every 3 hours. The server gates the
+    # first source request until 20 October 2026; GitHub timers may start late.
+    - cron: '30 1-23/3 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -10,6 +13,11 @@ on:
         type: choice
         options: [validate, import]
         default: validate
+      target:
+        description: Existing catalogues or Ramayana INR only
+        type: choice
+        options: [catalogues, ramayana]
+        default: catalogues
   push:
     branches: [main, preview/box-office-resilience, preview/box-office-identity]
     paths:
@@ -33,6 +41,7 @@ jobs:
     env:
       IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
       REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}
+      REFRESH_TARGET: ${{ github.event.schedule == '30 1-23/3 * * *' && 'ramayana' || github.event_name == 'workflow_dispatch' && inputs.target || 'catalogues' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,13 +81,13 @@ jobs:
         id: refresh
         run: node filmee-1-main/scripts/refresh-box-office.mjs
       - name: Verify published booking freshness
-        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        if: always() && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-booking-freshness.mjs "$IMPORT_URL"
       - name: Verify Drishyam 3 show-date gross, tickets and shows
-        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        if: always() && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-released-advance-parity.mjs "$IMPORT_URL"
       - name: Verify complete booking reports are prepared before visitors open them
-        if: always() && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
+        if: always() && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail

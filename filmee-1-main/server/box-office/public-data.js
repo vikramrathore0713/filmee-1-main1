@@ -1,12 +1,14 @@
+import {advanceFreshnessMs,isRamayanaIndia,hasRamayanaIndiaAdvance} from '../../utils/ramayanaAdvance.js';
 import {boxOfficeCatalogView} from '../../utils/boxOfficeCatalogView.js';
-import {activeAdvance,advanceFetchTime} from './advance-observation.js';
+import {activeAdvance,advanceFetchTime,freshAdvanceBookings} from './advance-observation.js';
 import {compactReport} from './advance-report.js';
 import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvance.js';
 export function markOverdue(movie){
  if(standaloneOverseas(movie))return {...movie,lastCheckedAt:movie.overseasAdvance.fetchedAt,stale:!freshOverseasAdvance(movie)};
+ if(isRamayanaIndia(movie))return {...movie,lastCheckedAt:movie.source.advanceFetchedAt || movie.source.advanceCheckAt || '',stale:hasRamayanaIndiaAdvance(movie) && (movie.source.advanceCheckStatus==='failed' || !freshAdvanceBookings(movie))};
  if(!activeAdvance(movie))return movie;
  const checked=advanceFetchTime(movie) || Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || '');
- return !Number.isFinite(checked) || Date.now()-checked>=60*60_000 ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;
+ return !Number.isFinite(checked) || Date.now()-checked>=advanceFreshnessMs(movie) ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;
 }
 /** Explicit refresh responses exclude internal import state. */
 export function publicBoxOfficeData(data,{language,movie}){

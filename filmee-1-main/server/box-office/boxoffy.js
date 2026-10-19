@@ -1,3 +1,4 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {latestOverseasAdvance} from '../../utils/overseasAdvance.js';
 import {parse} from 'acorn';
 import {load} from 'cheerio';
@@ -141,7 +142,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
 }
 export function overseasMovie(metadata,data){return {source:{id:OVERSEAS_ID,sourceName:'Boxoffy',sourceMovieId:null,canonicalUrl:BOXOFFY_URL,overseasBookingUrl:BOXOFFY_URL,advanceOnly:true,verifiedTitle:metadata.title,filmeeTitle:metadata.title,releaseYear:Number(metadata.releaseDate.slice(0,4)),releaseDate:metadata.releaseDate,tmdbId:656908,filmeeMovieId:'656908',posterPath:metadata.posterPath,availableLanguages:data.languages.map(row=>row.label).filter(label=>['Hindi','Tamil','Telugu','Kannada','Malayalam','English'].includes(label)),lastSuccessfulFetch:data.fetchedAt,lastDetailSuccessfulFetch:data.fetchedAt,sourceUpdatedAt:data.usScanAt},records:[],overseasAdvance:data,overseasAdvanceUnavailable:false,lastCheckedAt:data.fetchedAt,storage:'verified-snapshot',stale:false};}
 export function attachOverseas(catalog,movie=snapshot,{seed=false}={}){
- const target=catalog.movies.find(m=>m.source.id!==OVERSEAS_ID&&String(m.source.tmdbId || m.source.filmeeMovieId)==='656908'&&m.source.releaseDate===movie.source.releaseDate) || catalog.movies.find(m=>m.source.id===OVERSEAS_ID);
+ const target=catalog.movies.find(m=>m.source.id!==OVERSEAS_ID&&!isRamayanaIndia(m)&&String(m.source.tmdbId || m.source.filmeeMovieId)==='656908'&&m.source.releaseDate===movie.source.releaseDate) || catalog.movies.find(m=>m.source.id===OVERSEAS_ID);
  if(!target)return {...catalog,movies:[...catalog.movies,movie]};
  const current=target.overseasAdvance,next=movie.overseasAdvance;
  const newer=latestOverseasAdvance(current,next)===next;

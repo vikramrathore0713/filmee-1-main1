@@ -1,6 +1,8 @@
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {markOverdue} from '../server/box-office/public-data.js';
-import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
+import {manualCollections,readManualCollections,validationStore} from '../server/box-office/manual-refresh.js';
+import {refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
+import {publicBoxOfficeData} from '../server/box-office/public-data.js';
 import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
@@ -73,6 +75,14 @@ export default async function handler(req,res) {
   // This preview identity can exercise source validation but can never publish
   // into the shared production database, even with a forged query mode.
   if((identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview') && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
+  if(query.target!=null){
+   if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
+   try{
+    const result=await refreshRamayanaAdvance(validate?validationStore(database()):database());
+    readStored.clear();
+    return res.status(result.status==='failed'?503:200).json({mode:validate?'validate':'import',preview:validate,status:result.status,nextCheckAt:result.nextCheckAt,data:publicBoxOfficeData(result.movie,{language,movie:result.movie.source.id})});
+   }catch(error){return res.status(503).json({error:'Ramayana refresh unavailable; saved figures preserved.',...diagnostic(error,'database')});}
+  }
   if(validate){
    try{
     const previous=await readCatalog(database(),language,{readOnly:true});

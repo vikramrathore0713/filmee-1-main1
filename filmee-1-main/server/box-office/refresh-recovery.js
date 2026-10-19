@@ -1,3 +1,4 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
 
 /** Keep prepared reads fast while recovering from a missed scheduler run. */
@@ -6,7 +7,7 @@ export function createRefreshRecovery(refresh,retain,{clock=Date.now,onError=con
  return function recover(language,data) {
   const movies=data?.movies || (data?.source ? [data] : []);
   const partial=data?.source && data.advanceReport && (data.advanceReportUnavailable || data.advanceDayReportsUnavailable) ? data.source.id : undefined;
-  if(!movies.some(movie=>(movie.storage || data.storage)==='firestore' && activeAdvance(movie,clock()) && (!freshAdvanceBookings(movie,clock()) || partial===movie.source.id)))return false;
+  if(!movies.some(movie=>!isRamayanaIndia(movie) && (movie.storage || data.storage)==='firestore' && activeAdvance(movie,clock()) && (!freshAdvanceBookings(movie,clock()) || partial===movie.source.id)))return false;
   const detailMovieId=data?.source?.id,key=JSON.stringify([language,detailMovieId || null]);
   const current=running.get(language);
   // A catalogue recovery includes its overdue films. Distinct detail readers
