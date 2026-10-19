@@ -285,11 +285,11 @@ describe('workflow contract and notification accuracy',()=>{
   const fetcher=vi.fn();const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>{throw new Error('unavailable');},selected:['Hindi'],log:()=>{}});
   expect(fetcher).not.toHaveBeenCalled();expect(results[0]).toMatchObject({stage:'authentication',code:'import_configuration'});
  });
- it('honors a source Retry-After across workflow attempts',async()=>{
+ it('does not retry a rate-limited source within the workflow',async()=>{
   const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'partial',movies:1,importedAt:null,failures:[{code:'source_rate_limited',retryAfterMs:15000}]}))).mockResolvedValueOnce(new Response(JSON.stringify({mode:'validate',status:'complete',movies:1,importedAt:null,failures:[]})));
   const wait=vi.fn().mockResolvedValue(undefined);
   const results=await refreshLanguages({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',fetcher,identity:async()=>'test',selected:['Hindi'],wait,log:()=>{},random:()=>0});
-  expect(wait).toHaveBeenCalledWith(15000);expect(results[0].status).toBe('complete');
+  expect(wait).not.toHaveBeenCalled();expect(results[0].status).toBe('partial');
  });
  it('reaches the authenticated second import attempt after a long internal catalogue cooldown',async()=>{
   const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code:'import_cooldown',stage:'lease',retryAfterMs:1298440}),{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({mode:'import',status:'complete',movies:1,importedAt:now,failures:[]})));

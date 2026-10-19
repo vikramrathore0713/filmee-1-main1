@@ -1,4 +1,5 @@
-import {indiaCalendarDate} from './bookMyShow.js';
+import {indiaCalendarDate,publishedInterestCount} from './bookMyShow.js';
+export const trackerTotalLabel=movie=>movie.publishedCount || new Intl.NumberFormat('en-IN').format(movie.totalInterested);
 export const TRACKER_MAX_AGE=2*86400000;
 export const TRACKER_DEFAULT_DAYS=120;
 export const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value+'T00:00:00Z')) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
@@ -43,6 +44,7 @@ export function validateTracker(payload,now=new Date()){
   if(!m || !/^[1-9]\d{0,8}$/.test(m.movieId || '') || seen.has(m.movieId) || typeof m.title!=='string' || !m.title.trim() || m.title.length>200)return false;
   const age=+now-Date.parse(m.observedAt);
   if(!Number.isSafeInteger(m.totalInterested) || m.totalInterested<0 || m.totalInterested>2e9 || !Number.isFinite(age) || age< -300000 || age>=TRACKER_MAX_AGE)return false;
+  if(m.publishedCount!==undefined && publishedInterestCount(m.publishedCount)!==m.totalInterested)return false;
   if(!/^ET\d{8}$/.test(m.eventId) || m.upcoming!==true || m.releaseDate!==null && !validDate(m.releaseDate))return false;
   if(![m.dailyGain,m.weeklyGain].every(n=>n===null || Number.isSafeInteger(n) && Math.abs(n)<=2e9))return false;
   if(m.posterPath!==null && !/^\/[A-Za-z0-9]+\.(?:jpg|png)$/.test(m.posterPath))return false;

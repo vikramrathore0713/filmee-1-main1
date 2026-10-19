@@ -1,3 +1,6 @@
+import {providerFetcher} from './provider.js';
+import {writeInterestRecord} from './cache-store.js';
+import {failureInfo,nextBackoff} from '../collection/runtime.js';
 import { CATALOGUE_URLS, INTEREST_LANGUAGES, discoverListings, fetchPublicPage, parseListing, possibleListing } from './source.js';
 import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh,bookMyShowMovieUrl,publishedInterestCount } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
@@ -12,6 +15,7 @@ const fresh = (record, now, duration) => record && Number.isFinite(Date.parse(re
 // A source failure keeps the last successful observation and backs off. This
 // cache also survives serverless cold starts when the existing Admin store exists.
 export function createInterestService({ db = null, fetcher = fetch, clock = () => new Date(), reportFailure = () => {} } = {}) {
+    fetcher=providerFetcher(db,fetcher,clock);
     const memory = new Map();
     const pending = new Map();
     async function read(key) {
@@ -20,14 +24,9 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         return null;
     }
     async function save(key, value) {
+        if(db){try{value=await writeInterestRecord(db,key,value,clock);}catch(error){if(error instanceof LookupError)throw error;throw new LookupError('server_cache_write_failed');}}
         if (memory.size >= 400) memory.delete(memory.keys().next().value);
-        memory.set(key, value);
-        if (db) { try {
-            await db.doc(`bookmyshow_interest_cache/${key}`).set(value);
-            if(db.runTransaction && key.startsWith('movie-'))await Promise.all((value.listings || []).map(listing=>{
-                const count=publishedInterestCount(listing.publishedCount);return count===null?undefined:saveBmsObservation(db,key.slice(6),listing,count,clock);
-            }));
-        } catch { throw new LookupError('server_cache_write_failed'); } }
+        memory.set(key,value);
         return value;
     }
     async function cached(key, load, retryFailure = false, forceReload = false) {
@@ -39,6 +38,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         const version = key.startsWith('catalogue-source-') ? CATALOGUE_VERSION : LOOKUP_VERSION;
         const compatible = previous?.lookupVersion === version;
         const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
+        if(compatible && previous?.failed && previous.retryAfter>now && !failureInfo({reason:previous.reason}).retryable)return previous;
         if (!forceReload && compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
@@ -46,7 +46,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             catch (error) {
                 const reason = stageError(error, 'lookup').reason;
                 reportFailure(reason);
-                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: +nextInterestRefresh(new Date(now)), failed: true, reason, lookupVersion: version });
+                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: now+nextBackoff(failureInfo(error),(previous?.failureCount||0)+1), lastAttemptAt:clock().toISOString(),failureCount:(previous?.failureCount||0)+1, failed: true, reason, lookupVersion: version });
             }
         })();
         pending.set(key, request);
@@ -134,7 +134,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             const listing=parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId});
             return {movie:{id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()},listings:[listing,...(old?.listings || []).filter(row=>row.eventId!==eventId)],eligible:true,failed:false};
         },true,true);
-        return {status:record.failed?'stale':'available',movie:movieId,...(record.failed?{reason:record.reason}:{})};
+        return {status:record.failed?'stale':'available',movie:movieId,...(record.failed?{reason:record.reason,retryAfter:Math.max(0,Math.ceil((record.retryAfter-+clock())/1000))}:{})};
     };
     return getInterests;
 }

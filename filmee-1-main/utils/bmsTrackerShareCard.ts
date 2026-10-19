@@ -1,3 +1,4 @@
+import {trackerTotalLabel} from './bmsTracker.js';
 import type {TrackerMovie,TrackerSort} from '../services/bmsTrackerService';
 import {loadImage,loadFirstImage,loadShareFonts,REVIEW_SHARE_FORMATS} from './reviewShareCard';
 import {drawBrand,wrapReviewShareText} from './reviewShareLayout';
@@ -46,13 +47,13 @@ export function drawBmsTrackerShareImage(ctx:CanvasRenderingContext2D,snapshot:B
   lines.forEach((line,i)=>text(ctx,line,204,baseline+i*lineHeight,size,COLORS.ink,600));
   text(ctx,release,204,baseline+(lines.length-1)*lineHeight+descent+gap+dateAscent,21,COLORS.muted);
   ctx.strokeStyle=COLORS.border;ctx.beginPath();ctx.moveTo(630,y+23);ctx.lineTo(630,y+101);ctx.stroke();
-  const value=numbers.format(movie.totalInterested),rightX=660,rightWidth=354;
+  const value=trackerTotalLabel(movie),rightX=660,rightWidth=354;
   ctx.font=`750 40px ${FONT}`;const countWidth=ctx.measureText(value).width;
   if(countWidth>rightWidth)throw new Error('An interest count is too long for this square image. Copy the tracker link instead.');
   ctx.font=`500 20px ${FONT}`;const beside=countWidth+12+ctx.measureText('interested').width<=rightWidth;
   text(ctx,value,rightX,y+(beside?48:39),40,COLORS.ink,750);
   text(ctx,'interested',beside?rightX+countWidth+12:rightX,beside?y+46:y+63,20,COLORS.muted);
-  const daily=`${bmsShareGain(movie.dailyGain)} today`,weekly=`${bmsShareGain(movie.weeklyGain)} 7D`;
+  const daily=`${movie.gainApproximate&&movie.dailyGain!==null?'≈':''}${bmsShareGain(movie.dailyGain)} today`,weekly=`${movie.gainApproximate&&movie.weeklyGain!==null?'≈':''}${bmsShareGain(movie.weeklyGain)} 7D`;
   ctx.font=`600 25px ${FONT}`;const dailyWidth=ctx.measureText(daily).width,weeklyWidth=ctx.measureText(weekly).width;
   const inline=dailyWidth+weeklyWidth+32<=rightWidth;
   const gainsY=y+(beside?87:86);

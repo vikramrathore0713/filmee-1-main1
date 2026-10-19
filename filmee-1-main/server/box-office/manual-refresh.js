@@ -1,3 +1,4 @@
+import {sourceTransport} from '../collection/provider.js';
 import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {refreshRamayanaAdvance} from './ramayana-advance.js';
 import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
@@ -9,10 +10,12 @@ import {refreshDetail} from './detail-refresh.js';
 import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
 import {fetchOverseas,attachOverseas,BOXOFFY_URL} from './boxoffy.js';
 import {diagnostic} from './source-request.js';
+import {refreshResult} from './refresh-result.js';
 import {publicBoxOfficeData} from './public-data.js';
+import {collectOverseas} from './overseas-pipeline.js';
 
 const COOLDOWN=120000,LEASE=90000;
-const jobPath=preview=>`box_office_public_refresh/${preview?'preview':'current'}`;
+const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie?.startsWith('overseas-')?'-overseas':''}`;
 const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
 function state(record,now,scope){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
@@ -25,12 +28,13 @@ async function prepared(db,{language,movie}){
  * store. Only job metadata is shared; financial observations are never published. */
 export function validationStore(db){
  const writes=new Map();let chain=Promise.resolve();
- const store={doc:path=>({path,get:async()=>writes.has(path)?{data:()=>structuredClone(writes.get(path))}:db.doc(path).get()})};
+ const store={doc:path=>({path,get:async()=>writes.has(path)?{data:()=>structuredClone(writes.get(path))}:db.doc(path).get(),set:async(data,options={})=>{const old=options.merge?(writes.get(path)||(await db.doc(path).get()).data()||{}):{};writes.set(path,structuredClone({...old,...data}));}})};
+ store.collection=path=>({get:async()=>{const original=await db.collection(path).get();const docs=new Map(original.docs.map(doc=>[doc.id,doc.data()]));for(const [key,value]of writes)if(key.startsWith(path+'/'))docs.set(key.slice(path.length+1),value);return {docs:[...docs].map(([id,data])=>({id,data:()=>structuredClone(data)}))};}});
  store.runTransaction=fn=>{const work=chain.then(async()=>{const pending=[];const result=await fn({get:ref=>ref.get(),set:(ref,data)=>pending.push([ref.path,structuredClone(data)])});for(const [path,data]of pending)writes.set(path,data);return result;});chain=work.catch(()=>{});return work;};
  return store;
 }
 export async function readManualCollections(db,scope,{clock=()=>new Date(),preview=process.env.VERCEL_ENV==='preview'}={}){
- const result=state((await db.doc(jobPath(preview)).get()).data(),clock(),scope);
+ const result=state((await db.doc(jobPath(preview,scope)).get()).data(),clock(),scope);
  return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
 }
 async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
@@ -41,20 +45,8 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
    return result.status==='failed'?'failed':'refreshed';
   }
   if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
-   // This explicit, shared/cooldown-protected job only updates one overseas
-   // observation. An unrelated India import's lease/backoff must not block it.
-   const catalog=await readCatalog(db,'Hindi',{readOnly:true});
-   if(!catalog.movies.some(movie=>movie.source.id===target.source.id))return 'failed';
-   const observation=await fetchOverseas([target],fetcher);
-   if(observation.overseasAdvanceUnavailable){console.error(JSON.stringify({event:'overseas_manual_refresh',...observation.overseasRefresh}));return {status:'failed',failure:{stage:observation.overseasRefresh.stage,code:observation.overseasRefresh.code,httpStatus:observation.overseasRefresh.httpStatus,retryAfterMs:observation.overseasRefresh.retryAfterMs || 0}};}
-   await db.runTransaction(async tx=>{
-    const ref=db.doc('box_office_catalog/hindi-2026'),current=(await tx.get(ref)).data() || catalog;
-    const next=attachOverseas(current,observation);
-    next.movies=next.movies.map(movie=>movie.overseasAdvance?.fetchedAt===observation.overseasAdvance.fetchedAt?{...movie,lastCheckedAt:observation.overseasAdvance.fetchedAt}:movie);
-    if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
-    // Preserve the other import's lease, timestamps, backoff and every film.
-    tx.set(ref,next);
-   });
+   const result=await collectOverseas(db,{fetcher});
+   if(result.status!=='refreshed')return {status:result.status==='running'?'partial':'failed',failure:result.failure || {code:'source_cooldown',retryAfterMs:result.retryAfter*1000}};
    return 'refreshed';
   }
  }
@@ -86,7 +78,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
    // language's verified collection. Its canonical source is still server-owned.
    const trusted=known.find(item=>item.source.id===target.source.id) || target;
    if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
-    const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher);
+    const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher,{force:true});
     if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
@@ -97,7 +89,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
    return overseas?attachOverseas(catalog,overseas):catalog;
   };
   const imported=await ingest(db,language,false,producer,async()=>null);
-  return imported?.movies.some(movie=>movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
+  return !imported?.movies.length?false:refreshResult(imported).status==='partial' || imported.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
  }));
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
  return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
@@ -107,7 +99,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
 export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=fetch,preview=process.env.VERCEL_ENV==='preview',run=refreshScope,keepAlive=()=>{}}={}){
  // Resolve unknown IDs before claiming a job or contacting any source.
  if(scope.movie && !(await prepared(db,scope))?.source)throw Object.assign(new Error('Unknown film'),{statusCode:404});
- const ref=db.doc(jobPath(preview)),now=clock(),token=randomUUID();
+ const ref=db.doc(jobPath(preview,scope)),now=clock(),token=randomUUID();
  const claim=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data();
   if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {...state(old,now,scope)};
@@ -120,10 +112,11 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
   let status='failed',failure=null;
   try{
    const deadline=AbortSignal.timeout(42000);
-   const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
+   const guarded=sourceTransport(store,fetcher);
+   const boundedFetch=(url,options={})=>guarded(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
    const result=await run(store,scope,{fetcher:boundedFetch});
    status=typeof result==='string'?result:result.status;failure=result?.failure || null;
-  }catch(error){console.error(JSON.stringify({event:'box_office_manual_refresh',...diagnostic(error,'database')}));}
+  }catch(error){failure=diagnostic(error,'database');console.error(JSON.stringify({event:'box_office_manual_refresh',...diagnostic(error,'database')}));}
   const completed=clock();
   await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;
    tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(failure?{failure}:{}),...(status==='failed'?{nextAllowedAt:new Date(+completed+Math.max(30000,failure?.retryAfterMs || 0)).toISOString()}:{})});

@@ -1,8 +1,10 @@
+import {validationStore} from '../box-office/manual-refresh.js';
+import {collectTrackedInterest} from './pipeline.js';
 import {randomUUID} from 'node:crypto';
 import {createInterestService} from './service.js';
 import {trackerInventory,publishTracker,readTracker,clearTrackerRead} from './tracker.js';
 
-const JOB='bookmyshow_tracker/manual-refresh';
+const jobPath=()=>process.env.VERCEL_ENV==='preview'?'bookmyshow_tracker/preview-manual-refresh':'bookmyshow_tracker/manual-refresh';
 export const MANUAL_REFRESH_COOLDOWN_MS=120000;
 const LEASE_MS=90000;
 
@@ -13,17 +15,17 @@ async function figures(db,now){
 }
 function state(record,now){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
- return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null};
+ return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,failures:record?.failures||[],preview:process.env.VERCEL_ENV==='preview'};
 }
 export async function readManualRefresh(db,now=new Date()){
- const record=(await db.doc(JOB).get()).data();const result=state(record,now);
+ const record=(await db.doc(jobPath()).get()).data();const result=state(record,now);
  if(result.status==='running')return result;
  return {...result,data:await figures(db,now)};
 }
 
 /** Explicit public button only: fixed verified pool, global lease and cooldown. */
 export async function manualRefresh(db,{clock=()=>new Date(),fetcher=fetch,serviceFactory=createInterestService,publish=publishTracker,keepAlive=()=>{}}={}){
- const ref=db.doc(JOB),now=clock(),token=randomUUID();
+ const ref=db.doc(jobPath()),now=clock(),token=randomUUID();
  const claim=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data();
   if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {started:false,...state(old,now)};
@@ -39,16 +41,17 @@ export async function manualRefresh(db,{clock=()=>new Date(),fetcher=fetch,servi
    // limit. The established extractor and independent identity checks are reused.
    const signal=AbortSignal.timeout(42000);
    const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([signal,options.signal]):signal});
-   const service=serviceFactory({db,fetcher:boundedFetch,clock});
+   const service=serviceFactory===createInterestService?{refreshTrackedMovie:(movie,event,url,options)=>collectTrackedInterest(db,movie,event,url,{...options,fetcher:boundedFetch,clock})}:serviceFactory({db,fetcher:boundedFetch,clock});
    const inventory=await trackerInventory(db,clock());
-   let delayed=0,cursor=0;
+   let delayed=0,cursor=0;const failures=[];
    const worker=async()=>{while(cursor<inventory.length){const row=inventory[cursor++];
-    try{const result=await service.refreshTrackedMovie(row.movieId,row.eventId,row.sourceUrl,{force:true});if(result.status!=='available')delayed++;}
+    try{const result=await service.refreshTrackedMovie(row.movieId,row.eventId,row.sourceUrl,{force:true});if(result.status!=='available'){delayed++;failures.push({movie:row.movieId,reason:result.reason||'source_refresh_delayed',retryAfter:result.retryAfter||0});}}
     catch{delayed++;}
    }};
    await Promise.all([worker(),worker()]);
-   const result=await publish(db,{clock,fetcher:boundedFetch});
-   status=delayed || !result.referenceRefreshed?'partial':'refreshed';
+   const result=await publish(process.env.VERCEL_ENV==='preview'?validationStore(db):db,{clock,fetcher:boundedFetch});
+   status=!inventory.length||delayed===inventory.length?'failed':delayed?'partial':'refreshed';
+   if(failures.length)await ref.set({failures},{merge:true});
   }catch{/* Keep previously verified figures; never replace them with zeros. */}
   const completed=clock();
   await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;

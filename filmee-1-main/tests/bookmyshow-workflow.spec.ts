@@ -39,7 +39,7 @@ describe('authenticated background refresh requests',()=>{
     it('keeps recovery checks separate from the broad scan and prioritizes the tracker',()=>{
         const workflow=readFileSync(new URL('../../.github/workflows/bookmyshow-refresh.yml',import.meta.url),'utf8');
         expect(workflow).toContain("cron: '0 3,15 * * *'");expect(workflow).toContain("cron: '17,47 * * * *'");
-        expect(workflow).toContain('needs: tracker');expect(workflow).toContain("if: always() && github.event.schedule != '17,47 * * * *'");
+        expect(workflow).not.toContain('needs: tracker');expect(workflow).toContain("if: github.event.schedule != '17,47 * * * *'");
         expect(workflow).toContain("if: steps.due.outputs.due == 'true'");
     });
     it('only forces a new current-period reading when explicitly requested by the private operator job',async()=>{

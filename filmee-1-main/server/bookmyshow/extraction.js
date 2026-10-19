@@ -24,14 +24,16 @@ export async function extractPublicPage(url,signal,fetcher=fetch){
         if(!samePage(url,url))throw new LookupError('extractor_source_invalid');
         const headers={'Content-Type':'application/json'};
         const key=(process.env.FIRECRAWL_API_KEY || '').trim();
-        if(key)headers.Authorization=`Bearer ${key}`;
+        if(!key)throw new LookupError('extractor_credentials_missing');
+        if(process.env.BMS_SOURCE_AUTHORIZED!=='true')throw new LookupError('source_authorization_missing');
+        headers.Authorization=`Bearer ${key}`;
         const catalogue=new URL(url).pathname.startsWith('/explore/');
         // Upcoming catalogues initially render only 16 cards. Ordinary scrolling
         // loads later releases; counts still come from verified detail pages.
         const actions=catalogue?Array.from({length:8},()=>[{type:'scroll',direction:'down'},{type:'wait',milliseconds:1000}]).flat():undefined;
         const response=await fetcher(ENDPOINT,{method:'POST',signal,headers,
             body:JSON.stringify({url,formats:['html'],onlyMainContent:false,maxAge:0,proxy:'basic',skipTlsVerification:false,timeout:catalogue?50000:25000,...(actions?{actions}:{})})});
-        if(!response.ok)throw new LookupError(`extractor_http_${response.status}`);
+        if(!response.ok){const error=new LookupError(`extractor_http_${response.status}`);const retry=response.headers.get('retry-after');error.retryAfterMs=/^\d+$/.test(retry||'')?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now())||0;throw error;}
         const body=await response.json();const data=body.data;
         if(body.success!==true || data?.metadata?.statusCode!==200)throw new LookupError('extractor_page_unavailable');
         const finalUrl=data.metadata.url || data.metadata.sourceURL;

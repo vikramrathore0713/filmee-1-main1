@@ -21,20 +21,20 @@ describe('independent rendered source warming',()=>{
   await createInterestService({db,fetcher,clock:()=>clock}).refreshSource(0);expect(fetcher).toHaveBeenCalledOnce();
   clock=new Date('2026-10-12T01:30:00Z');await first.refreshSource(0);expect(fetcher).toHaveBeenCalledTimes(2);
  });
- it('lets the authenticated warm retry a failed source while public catalogue reads back off',async()=>{
+ it('lets the authenticated warm retry a transient source failure while public reads back off',async()=>{
   const {db}=store();let denied=true;
-  const fetcher=vi.fn(renderedCatalogueFetch(async()=>denied?page('Denied',403):page(catalogue)));
+  const fetcher=vi.fn(renderedCatalogueFetch(async()=>denied?page('Denied',503):page(catalogue)));
   const service=createInterestService({db,fetcher,clock:()=>now});
-  await expect(service.refreshSource(0)).rejects.toThrow('extractor_http_403');
-  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(14);
-  await expect(service.catalogue()).rejects.toThrow('extractor_http_403');expect(fetcher).toHaveBeenCalledTimes(14);
+  await expect(service.refreshSource(0)).rejects.toThrow('extractor_http_503');
+  await expect(service.catalogue()).rejects.toThrow('extractor_http_503');expect(fetcher).toHaveBeenCalledTimes(14);
+  await expect(service.catalogue()).rejects.toThrow('extractor_http_503');expect(fetcher).toHaveBeenCalledTimes(14);
   denied=false;expect(await service.refreshSource(0)).toMatchObject({count:1});expect(fetcher).toHaveBeenCalledTimes(15);
   expect(await service.catalogue()).toHaveLength(1);
  });
  it('sees another server instance warm a source instead of retaining failed process memory',async()=>{
-  const {db}=store();const denied=vi.fn(renderedCatalogueFetch(async()=>page('Denied',403)));
+  const {db}=store();const denied=vi.fn(renderedCatalogueFetch(async()=>page('Denied',503)));
   const viewer=createInterestService({db,fetcher:denied,clock:()=>now});
-  await expect(viewer.catalogue()).rejects.toThrow('extractor_http_403');
+  await expect(viewer.catalogue()).rejects.toThrow('extractor_http_503');
   const importer=createInterestService({db,fetcher:vi.fn(renderedCatalogueFetch(async()=>page(catalogue))),clock:()=>now});
   await importer.refreshSource(0);
   expect(await viewer.catalogue()).toHaveLength(1);expect(denied).toHaveBeenCalledTimes(14);
@@ -46,7 +46,7 @@ describe('independent rendered source warming',()=>{
  });
  it('recovers a failed movie during authenticated refresh and exposes it to an existing viewer',async()=>{
   const {db,saved}=store();let failMovie=true;
-  const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org')?new Response(JSON.stringify(movie)):String(url).includes('/explore/')?page(catalogue):failMovie?page('Denied',403):page(html)));
+  const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org')?new Response(JSON.stringify(movie)):String(url).includes('/explore/')?page(catalogue):failMovie?page('Denied',503):page(html)));
   const viewer=createInterestService({db,fetcher,clock:()=>now});
   expect((await viewer('1234139')).status).toBe('unavailable');
   failMovie=false;const before=fetcher.mock.calls.length;expect((await viewer('1234139')).status).toBe('unavailable');expect(fetcher).toHaveBeenCalledTimes(before);

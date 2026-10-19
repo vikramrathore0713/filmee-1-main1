@@ -96,7 +96,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
  requireValue(integer(extra.tickets)&&integer(extra.usd)&&integer(CA.tickets)&&integer(CA.usd)&&integer(CA.showtimes)&&integer(CA.cinemas)&&integer(AU.tickets)&&integer(AU.aud));
- const extraDates=Object.entries(extra.byDate || {});requireValue(extraDates.length>0&&extraDates.every(([day,count])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&!data.dates.includes(day)&&integer(count))&&sum(extraDates.map(([,count])=>({count})),'count')===extra.tickets);
+ const extraDates=Object.entries(extra.byDate || {});requireValue((extraDates.length>0 || extra.tickets===0 && extra.usd===0)&&extraDates.every(([day,count])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&!data.dates.includes(day)&&integer(count))&&sum(extraDates.map(([,count])=>({count})),'count')===extra.tickets);
  for(const [day,count]of extraDates)dates.push({label:day,tickets:count,seats:null,shows:null});
  const usTickets=total.tickets+extra.tickets,usValue=usGross+extra.usd;
  requireValue(AU.ev&&AU.hy&&integer(AU.ev.tickets)&&integer(AU.hy.tickets)&&AU.ev.tickets+AU.hy.tickets===AU.tickets&&integer(AU.ev.counted)&&integer(AU.hy.counted)&&integer(AU.ev.cinemas)&&integer(AU.hy.cinemasRead));

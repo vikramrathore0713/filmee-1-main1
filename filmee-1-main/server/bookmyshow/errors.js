@@ -6,5 +6,6 @@ export class LookupError extends Error {
 
 export function stageError(error, stage) {
     if (error instanceof LookupError) return error;
+    if(/^(?:source|extractor)_http_\d{3}$/.test(error?.reason || ''))return Object.assign(new LookupError(error.reason),{retryAfterMs:error.retryAfterMs||0});
     return new LookupError(`${stage}_${error?.name === 'AbortError' || error?.name === 'TimeoutError' ? 'timeout' : 'request_failed'}`);
 }

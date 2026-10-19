@@ -45,7 +45,7 @@ request_json() {
         echo "::error::BookMyShow refresh ${query}: HTTP ${code} redirect. BASE_URL must use the canonical deployment host." >&2
         return 1
       fi
-      if [[ "$code" != 429 && "$code" != 5?? ]]; then
+      if [[ "$code" != 5?? ]]; then
         echo "::error::BookMyShow refresh ${query}: HTTP ${code}." >&2
         return 1
       fi

@@ -40,7 +40,7 @@ export async function requestSource(url,{fetcher=fetch,deadline=AbortSignal.time
    try{return await Promise.race([work,stopped]);}finally{signal.removeEventListener('abort',abort);}
   }catch(error){
    const info=diagnostic(error,'fetch');
-   const transient=info.code==='http_timeout' || info.code==='source_rate_limited' || [408,500,502,503,504].includes(info.httpStatus) || error instanceof TypeError;
+   const transient=info.code==='http_timeout' || [408,500,502,503,504].includes(info.httpStatus) || error instanceof TypeError;
    if(attempt===1 || deadline.aborted || !transient || retryAfter>2000){
     if(error instanceof SourceError)throw error;
     throw Object.assign(new SourceError(info.code,info.stage,info.httpStatus),{retryAfterMs:info.retryAfterMs});

@@ -71,9 +71,9 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400,batch=null,includeRamayana=false}={}) {
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400,batch=null,includeRamayana=false,force=false}={}) {
  const queue=createSourceQueue(2,{spacingMs:pageSpacingMs});
- const reports=fetcher===nativeFetch?sharedReports:null;
+ const reports=!force&&fetcher===nativeFetch?sharedReports:null;
  // Queue overviews before their linked reports. With paced starts, repeatedly
  // jumping new day work ahead would starve later registered trackers.
  const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,priority?AbortSignal.any([signal,AbortSignal.timeout(15000)]):signal),signal);
@@ -101,7 +101,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
   const recentFailure=previous?.refreshDiagnostics;
   const retryAfter=Math.max(0,...['tracker','report','days'].flatMap(key=>[recentFailure?.[key]?.retryAfterMs || 0,...(recentFailure?.[key]?.failures || []).map(failure=>failure.retryAfterMs || 0)]));
   if(retryAfter && Date.now()<Date.parse(recentFailure.attemptedAt)+retryAfter)return previous;
-  if(retryOnly && previous && freshAdvanceBookings(previous) && Date.now()-Date.parse(previous.refreshDiagnostics?.attemptedAt || '')<10*60_000 && !Object.values(previous.refreshDiagnostics || {}).some(value=>value?.status==='failed'))return previous;
+  if(!force && retryOnly && previous && freshAdvanceBookings(previous) && Date.now()-Date.parse(previous.refreshDiagnostics?.attemptedAt || '')<10*60_000 && !Object.values(previous.refreshDiagnostics || {}).some(value=>value?.status==='failed'))return previous;
   const attemptedAt=new Date().toISOString(),started=performance.now();
   const refreshDiagnostics={attemptedAt,tracker:{status:'pending'},report:{status:'pending'},days:{status:'not_published'}};
   const failed=(error,stage)=>({...diagnostic(error,stage),status:'failed'});
@@ -216,7 +216,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
 export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch,{force=false}={}) {
  const targets=known.filter(movie=>!isRamayanaIndia(movie) && (activeAdvance(movie) || movie.source.overseasBookingUrl) && (detailMovieId ? movie.source.id===detailMovieId
   : force || !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
- const advance=await fetchUpcomingMovies(language,targets.filter(movie=>!movie.source.overseasBookingUrl || movie.source.advanceBookingUrl),fetcher,{discover:false,matchArtwork:false,includeSeed:false});
+ const advance=await fetchUpcomingMovies(language,targets.filter(movie=>!movie.source.overseasBookingUrl || movie.source.advanceBookingUrl),fetcher,{discover:false,matchArtwork:false,includeSeed:false,force});
  const overseas=language==='Hindi' && targets.some(movie=>movie.overseasAdvance || movie.source.overseasBookingUrl) ? await fetchOverseas(known,fetcher) : null;
  return overseas?attachOverseas({language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies},overseas):{language,year:YEAR,lastSuccessfulFetch:new Date().toISOString(),movies:advance.movies};
 }
@@ -235,10 +235,10 @@ export function combineTrackedCatalog(catalog,advance,known=[]) {
  }
  return {...catalog,movies:coalesceReleasedMovies(movies),advanceDiscoveryFailed:advance.discoveryFailed};
 }
-export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null,batch=null}={}) {
+export async function fetchTrackedCatalog(language,known=[],fetcher=fetch,{retryOnly=false,previousCatalog=null,batch=null,includeOverseas=true}={}) {
  const attemptedAt=new Date().toISOString();
  const reuseListing=(retryOnly || batch?.index>0) && previousCatalog?.refreshSummary?.collections?.status==='validated' && Date.now()-Date.parse(previousCatalog.refreshSummary.attemptedAt)<10*60_000;
- const [listing,bookings,overseas]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly,batch}),language==='Hindi'&&(!batch||batch.index===0)?fetchOverseas(known,fetcher):Promise.resolve(null)]);
+ const [listing,bookings,overseas]=await Promise.allSettled([reuseListing?Promise.resolve({...previousCatalog,movies:previousCatalog.movies.filter(movie=>!movie.source.advanceOnly)}):fetchLanguageCatalog(language,fetcher),fetchUpcomingMovies(language,known,fetcher,{retryOnly,discover:!retryOnly,batch}),includeOverseas&&language==='Hindi'&&(!batch||batch.index===0)?fetchOverseas(known,fetcher):Promise.resolve(null)]);
  if(listing.status==='rejected' && bookings.status==='rejected')throw listing.reason;
  const catalog=listing.status==='fulfilled' ? listing.value : {language,year:YEAR,movies:known.filter(movie=>!movie.source.advanceOnly)};
  const advance=bookings.status==='fulfilled' ? bookings.value : {movies:known.filter(movie=>movie.source.advanceBookingUrl).map(movie=>({...movie,advanceUnavailable:true})),discoveryFailed:true};

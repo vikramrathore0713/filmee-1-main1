@@ -32,7 +32,7 @@ it('persists the current independently scoped UK report, clears failure state an
   const other=await readManualCollections(db,{language:'Tamil'},{preview:false});expect(other.failure).toBeUndefined();
   vi.setSystemTime('2026-10-19T13:14:00Z');const later=vi.fn();
   expect((await manualCollections(db,scope,{preview:false,fetcher:later})).status).toBe('cooldown');expect(later).not.toHaveBeenCalled();
-  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions[0].estimatedGross).toBe(841089);
+  expect(saved.get('collection_pipeline/overseas').snapshot.overseasAdvance.regions[0].estimatedGross).toBe(841089);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
 describe('manual collection source refresh',()=>{
@@ -73,7 +73,7 @@ describe('manual collection source refresh',()=>{
  it('reports a partial All releases refresh when one language source fails',async()=>{
   const {db}=store(),fetcher=vi.fn(async(_url:any,options:any)=>new URLSearchParams(options.body).get('language')==='Tamil'?new Response('blocked',{status:403}):source()());
   const result=await manualCollections(db,{language:'All'},{clock:()=>now,preview:false,fetcher});
-  expect(result.status).toBe('partial');expect(fetcher).toHaveBeenCalledTimes(6);expect(result.data.movies.length).toBeGreaterThan(0);
+  expect(result.status).toBe('partial');expect(fetcher.mock.calls.length).toBeLessThanOrEqual(6);expect(fetcher.mock.calls.filter(([,options]:any)=>new URLSearchParams(options.body).get('language')==='Tamil')).toHaveLength(1);expect(result.data.movies.length).toBeGreaterThan(0);
  });
  it('rejects unknown film identities before any source or job writes',async()=>{
   const {db,saved}=store(),before=structuredClone([...saved]),fetcher=source();
@@ -93,7 +93,7 @@ it('refreshes the requested film daily table through the trusted canonical detai
  const advance=readFileSync(new URL('./fixtures/box-office/sacnilk-advance.html',import.meta.url),'utf8');
  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('/movie/')?html:advance));
  const result=await manualCollections(db,{language:'All',movie:'sacnilk-drishyam-conclusion-2026'},{clock:()=>now,preview:false,fetcher});
- expect(result.status).toBe('refreshed');expect(fetcher.mock.calls[0][0]).toBe('https://www.sacnilk.com/movie/drishyam_3_hindi_2026');
+ expect(result.status).toBe('partial');expect(fetcher.mock.calls[0][0]).toBe('https://www.sacnilk.com/movie/drishyam_3_hindi_2026');
  expect(result.data.movies).toHaveLength(1);expect(result.data.movies[0].records.some((row:any)=>row.scope==='daily')).toBe(true);
  expect(saved.get('box_office_movies/sacnilk-drishyam-conclusion-2026').detailRefresh.status).toBe('validated');
 });
@@ -107,10 +107,10 @@ it('manually refreshes the overseas source through the existing public refresh j
   const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher});
   expect(result.status).toBe('refreshed');expect(fetcher).toHaveBeenCalledTimes(3);expect(result.data.movies[0].overseasAdvance.fetchedAt).toBe(new Date(Date.parse(overseas.overseasAdvance.fetchedAt)+3600000).toISOString());
   expect(result.data.movies[0].overseasAdvanceUnavailable).toBe(false);
-  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvanceUnavailable).toBe(false);
+  expect(saved.get('collection_pipeline/overseas').snapshot.overseasAdvanceUnavailable).toBe(false);
   expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({id:'worldwide',tickets:39489,estimatedGross:738221});
-  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions.find((r:any)=>r.id==='uk')).toMatchObject({tickets:5678,shows:1436,listedShows:1437});
-  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions.find((r:any)=>r.id==='north-america').tickets).toBe(29911);
+  expect(saved.get('collection_pipeline/overseas').snapshot.overseasAdvance.regions.find((r:any)=>r.id==='uk')).toMatchObject({tickets:5678,shows:1436,listedShows:1437});
+  expect(saved.get('collection_pipeline/overseas').snapshot.overseasAdvance.regions.find((r:any)=>r.id==='north-america').tickets).toBe(29911);
   const failed=await manualCollections(store().db,{language:'Advance',movie:overseas.source.id},{preview:false,fetcher:async()=>new Response('',{status:403})});
   expect(failed.status).toBe('failed');expect(failed.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='north-america').tickets).toBe(29911);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}

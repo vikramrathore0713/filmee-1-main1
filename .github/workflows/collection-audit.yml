@@ -1,0 +1,55 @@
+name: Collection reliability verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview/backend-reliability]
+permissions:
+  contents: read
+concurrency:
+  group: collection-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: filmee-1-main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --config vitest.collection.config.ts
+      - run: npm run test:box-office -- --maxWorkers=2
+      - run: npm run typecheck
+      - run: npm run build:verify
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: filmee-1-main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Read-only source and published freshness diagnostics
+        run: node scripts/audit-collection-sources.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collection-source-audit
+          path: filmee-1-main/collection-audit
+          retention-days: 7

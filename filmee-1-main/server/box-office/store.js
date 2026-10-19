@@ -13,6 +13,10 @@ export function applyImport(previous, incoming, now) {
   const ids=new Set();
   for(const row of incoming.records){
     if(typeof row.id!=='string' || ids.has(row.id) || !Number.isFinite(row.amount) || row.amount<0)throw new Error('Invalid or duplicate collection record');
+    if(row.movieId!=null && incoming.source?.id && row.movieId!==incoming.source.id)throw new Error('Collection movie identity mismatch');
+    if(row.currency!=null && row.currency!=='INR' || row.unit!=null && row.unit!=='crore')throw new Error('Collection currency or unit mismatch');
+    if(row.collectionDate!=null && (!/^\d{4}-\d{2}-\d{2}$/.test(row.collectionDate)||new Date(row.collectionDate).toISOString().slice(0,10)!==row.collectionDate))throw new Error('Collection reporting date invalid');
+    for(const key of ['tickets','shows'])if(row[key]!=null && (!Number.isSafeInteger(row[key])||row[key]<0))throw new Error('Collection count invalid');
     ids.add(row.id);
   }
   const before=new Map((previous?.records || []).map(r=>[r.id,r]));

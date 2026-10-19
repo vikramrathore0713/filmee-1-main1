@@ -17,9 +17,11 @@ test('single-language live counts and all published detail controls survive back
  await page.route('**/api/box-office?**',route=>route.fulfill({json:{movies:[saved]}}));
  await page.goto('/tests/e2e/fixtures/box-office.html');await page.clock.install({time:new Date('2026-10-14T13:00:00Z')});
  await page.getByRole('button',{name:'Box Office',exact:true}).click();
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
  await page.getByRole('link').filter({has:page.getByRole('heading',{name:'Nayyi Navelli',exact:true})}).click();
  await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
  const hero=page.getByRole('region',{name:'Advance booking summary'}),language=page.getByRole('combobox',{name:'Advance report language'});
+ await language.selectOption('hindi');
  await expect(language).toHaveValue('hindi');await expect(hero).toContainText('40,452');await expect(hero).toContainText('1,937');
  await expect(hero.getByText('—',{exact:true})).toBeVisible();await expect(hero).toContainText('₹1.0331 cr');
  expect(await hero.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
