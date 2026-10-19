@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
+    // Author resolution is unrelated to scroll/history and must not initialize
+    // a real Firebase project in this controlled share-sheet fixture.
+    await page.route('**/services/reviewShareAuthor.ts*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: 'export const resolveReviewShareAuthor = async review => review;',
+    }));
     // Scroll/history checks render real share images with deterministic local
     // artwork rather than depending on a live movie catalogue response.
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
