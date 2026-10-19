@@ -74,10 +74,15 @@ test('guests see separate INR and overseas cards, a coming-soon report and highl
 
 test('INR coming-soon layout fits small iOS widths, desktop and both themes',async({page},info)=>{
  await setup(page);await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();
+ // The incoming detail layer is translated until the route handoff completes.
+ // Measure the final layout, as the other report layout checks do.
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route','/box-office/movie-9986');
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
  for(const theme of ['dark','light']){
   await page.evaluate(theme=>{document.documentElement.classList.remove('dark','light');document.documentElement.classList.add(theme);},theme);
   for(const width of [320,390,1440]){
    await page.setViewportSize({width,height:844});
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    await expect(detail(page).getByRole('heading',{name:'Coming soon'})).toBeVisible();
    for(const link of await detail(page).getByRole('navigation').getByRole('link').all())expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
