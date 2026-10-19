@@ -31,21 +31,37 @@ test('closing and browser Back on a tenth-review modal retain the underlying fee
     const share = page.getByRole('button', { name: 'Share review 10', exact: true });
     await share.scrollIntoViewIfNeeded();
     const before = await page.evaluate(() => window.scrollY);
+    const entry = await page.evaluate(() => ({href: location.href, key: history.state?.key, index: history.state?.idx}));
     expect(before).toBeGreaterThan(1000);
-    await share.click();
-    await expect(page.getByRole('heading', { name: 'Share this review' })).toBeVisible();
-    await page.getByRole('button', { name: 'Share image', exact: true }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-native-share-completed', 'true');
-    await page.getByRole('button', { name: 'Close share options' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, 0);
-    // Let the asynchronous sentinel POP finish before opening a second layer.
-    await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
-    await share.click();
-    await expect(page.getByRole('heading', { name: 'Share this review' })).toBeVisible();
-    await page.goBack();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, 0);
+    await test.step('prepare and share the tenth review image', async () => {
+        await share.click();
+        await expect(page.getByRole('heading', { name: 'Share this review' })).toBeVisible();
+        const action = page.getByRole('button', { name: 'Share image', exact: true });
+        await expect(action).toBeEnabled();
+        await action.click();
+        await expect(page.locator('html')).toHaveAttribute('data-native-share-completed', 'true');
+    });
+    await test.step('close the sheet and restore the feed and its history entry', async () => {
+        await page.getByRole('button', { name: 'Close share options' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, 0);
+        // Let the asynchronous sentinel POP finish before opening a second layer.
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
+        await expect.poll(() => page.evaluate(() => ({href: location.href, key: history.state?.key, index: history.state?.idx}))).toEqual(entry);
+    });
+    await test.step('traverse Back from the same-document modal sentinel', async () => {
+        await share.click();
+        await expect(page.getByRole('heading', { name: 'Share this review' })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).not.toBeNull();
+        // This sentinel changes state, not the URL or document. Traverse real
+        // browser history and wait for its observable result rather than a
+        // driver navigation/load event that this operation need not produce.
+        await page.evaluate(() => window.history.back());
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(before, 0);
+        await expect.poll(() => page.evaluate(() => window.history.state?.__filmeeModalLayer ?? null)).toBeNull();
+        await expect.poll(() => page.evaluate(() => ({href: location.href, key: history.state?.key, index: history.state?.idx}))).toEqual(entry);
+    });
 });
 
 test('primary tabs and browser history restore their own positions after delayed feed loading', async ({ page }) => {

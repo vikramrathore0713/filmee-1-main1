@@ -99,7 +99,37 @@ async function trackTicketFrames(page: Page) {
     });
 }
 
+async function advanceTicketFlight(page: Page, capturePop?: () => Promise<unknown>) {
+    // Framer animates transforms on RAF but opacity with native WAAPI. Pause
+    // and seek the actual native effect alongside the clock-controlled RAFs,
+    // so a busy renderer cannot skip the pop or the opaque arrival plateau.
+    const nativeAnimations = await page.locator('[data-interest-burst]').evaluateHandle(ticket => {
+        const animations = ticket.getAnimations();
+        animations.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+        return animations;
+    });
+    try {
+        // Sample the 1.1-second flight through its final frame, before the
+        // component's 1.6-second safety cleanup can hide a missing completion.
+        for (let elapsed = 16; elapsed <= 1120; elapsed += 16) {
+            await nativeAnimations.evaluate((animations, time) => {
+                for (const animation of animations) {
+                    if (animation.playState === 'idle') continue;
+                    animation.currentTime = time;
+                    if (time >= Number(animation.effect?.getTiming().duration)) animation.finish();
+                }
+            }, elapsed);
+            await page.clock.runFor(16);
+            // Both timelines are held here; screenshots cannot skip samples.
+            if (elapsed === 176) await capturePop?.();
+        }
+    } finally {
+        await nativeAnimations.dispose();
+    }
+}
+
 test('confirmed interest pops a ticket into the actual Profile icon, disappears, and leaves navigation usable', async ({ page, browserName }, testInfo) => {
+    await page.clock.install();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -111,8 +141,10 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     const destination = await page.locator('[data-profile-interest-target]').boundingBox();
     expect(source).not.toBeNull();
     expect(destination).not.toBeNull();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
     await trackTicketFrames(page);
     await confirm(page, 0);
+    await page.clock.runFor(16);
     const ticket = page.locator('[data-interest-burst]');
     await expect(ticket).toHaveCount(1);
     await expect(ticket).toHaveAttribute('aria-hidden', 'true');
@@ -120,9 +152,11 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     await expect(ticket.locator('svg')).toHaveCSS('stroke', 'rgb(218, 198, 255)');
     await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
     await expect(ticket).toHaveCount(1);
-    // Keep screenshot capture out of this measured flight. It can stall the
-    // renderer across the brief opaque-arrival window, even in Chromium.
+    await advanceTicketFlight(page, browserName !== 'webkit'
+        ? () => page.screenshot({ path: testInfo.outputPath('interested-ticket-pop.png') })
+        : undefined);
     await expect(ticket).toHaveCount(0);
+    await page.clock.resume();
     const frames = await page.evaluate(() => (window as FixtureWindow).__ticketFrames);
     expect(frames.length).toBeGreaterThan(2);
     const first = frames[0];
@@ -140,18 +174,6 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     ) < 10);
     expect(Math.max(0, ...arrivalFrames.map(frame => frame.opacity))).toBeGreaterThanOrEqual(0.9);
     expect(arrivalFrames.some(frame => frame.opacity >= 0.9 && frame.width >= 35)).toBe(true);
-    // Capture a separate flight after all geometry/opacity assertions, retaining
-    // visual evidence without disturbing the frames being measured above.
-    if (browserName !== 'webkit') {
-        await page.getByRole('button', { name: /Remove interest.*46 people/i }).click();
-        await confirm(page, 1);
-        await add.click();
-        await confirm(page, 2);
-        await expect(ticket).toHaveCount(1);
-        await page.waitForTimeout(170);
-        await page.screenshot({ path: testInfo.outputPath('interested-ticket-pop.png') });
-        await expect(ticket).toHaveCount(0);
-    }
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
     expect(errors).toEqual([]);
