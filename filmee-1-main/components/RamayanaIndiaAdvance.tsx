@@ -13,8 +13,8 @@ export function RamayanaAdvanceNavigation({movie}:{movie:BoxOfficeMovie}){
  const india=isRamayanaIndia(movie);
  if(!india && movie.source.id!==RAMAYANA_OVERSEAS_ID)return null;
  return <nav className="bo-advance-markets" aria-label="Ramayana advance reports">
-  <Link to={`${boxOfficePath(RAMAYANA_INR_ID)}?language=Advance`} aria-current={india?'page':undefined}><IndianRupee size={16} aria-hidden="true"/><span>India & worldwide<small>INR</small></span></Link>
-  <Link to={`${boxOfficePath(RAMAYANA_OVERSEAS_ID)}?language=Advance`} aria-current={!india?'page':undefined} className="bo-overseas-link"><Globe2 size={16} aria-hidden="true"/><span>Overseas<small>$</small></span></Link>
+  <Link replace to={`${boxOfficePath(RAMAYANA_INR_ID)}?language=Advance`} aria-current={india?'page':undefined}><IndianRupee size={16} aria-hidden="true"/><span>India & worldwide<small>INR</small></span></Link>
+  <Link replace to={`${boxOfficePath(RAMAYANA_OVERSEAS_ID)}?language=Advance`} aria-current={!india?'page':undefined} className="bo-overseas-link"><Globe2 size={16} aria-hidden="true"/><span>Overseas<small>$</small></span></Link>
  </nav>;
 }
 
