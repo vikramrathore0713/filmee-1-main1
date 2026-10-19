@@ -8,7 +8,7 @@ import { PwaInstallInstructions, isAppleMobileBrowser } from './PwaInstallInstru
 import { Modal, ModalContent } from './ui';
 import { getInstallIssue, type InstallIssue } from '../utils/pwaInstallEnvironment';
 import { isStandaloneDisplayMode } from '../utils/pwaLaunch';
-import { canApplyBrowserUpdate, hasBlockingUpdateWork } from '../utils/pwaUpdate';
+import { canApplyBrowserUpdate, hasBlockingUpdateWork, reloadPwaPage } from '../utils/pwaUpdate';
 
 export { isStandaloneDisplayMode } from '../utils/pwaLaunch';
 
@@ -53,6 +53,13 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const [isStandalone, setIsStandalone] = useState(isStandaloneDisplayMode);
     const [help, setHelp] = useState<{ source: 'manual' | 'home'; userId?: string } | null>(null);
     const [reloadBlocked, setReloadBlocked] = useState(false);
+    const [applyingUpdate, setApplyingUpdate] = useState(false);
+    const [updateFailed, setUpdateFailed] = useState(false);
+    const applyingUpdateRef = useRef(false);
+    const automaticUpdateRef = useRef(false);
+    const updateAttemptRef = useRef(0);
+    const updateTimerRef = useRef<number | null>(null);
+    const finishUpdateRef = useRef<() => void>(() => {});
     const [serviceWorkerRegistration, setServiceWorkerRegistration] = useState<ServiceWorkerRegistration | null>(null);
     const installIssue = useMemo(getInstallIssue, []);
 
@@ -61,6 +68,9 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         updateServiceWorker,
     } = useRegisterSW({
         immediate: import.meta.env.PROD,
+        onNeedReload() {
+            finishUpdateRef.current();
+        },
         onRegisteredSW(_swUrl, registration) {
             if (registration) {
                 setServiceWorkerRegistration(registration);
@@ -204,14 +214,75 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         deferredPromptRef.current = null;
     }, [installState, showInstallHelp]);
 
-    const reloadUpdate = useCallback(() => {
+    const clearUpdateTimer = useCallback(() => {
+        if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current);
+        updateTimerRef.current = null;
+    }, []);
+
+    const finishUpdate = useCallback(() => {
+        if (!applyingUpdateRef.current) return;
+        applyingUpdateRef.current = false;
+        clearUpdateTimer();
+        setApplyingUpdate(false);
+        // A user can start writing while the worker is activating.
+        if (authLoading || hasBlockingUpdateWork() || (automaticUpdateRef.current && !canApplyBrowserUpdate())) {
+            setReloadBlocked(true);
+            return;
+        }
+        setNeedRefresh(false);
+        setReloadBlocked(false);
+        setUpdateFailed(false);
+        emitPwaEvent('updated');
+        reloadPwaPage();
+    }, [authLoading, clearUpdateTimer, setNeedRefresh]);
+    finishUpdateRef.current = finishUpdate;
+
+    const reloadUpdate = useCallback((automatic = false) => {
+        if (applyingUpdateRef.current) return;
         if (authLoading || hasBlockingUpdateWork()) {
             setReloadBlocked(true);
             return;
         }
-        emitPwaEvent('updated');
-        void updateServiceWorker(true);
-    }, [authLoading, updateServiceWorker]);
+        applyingUpdateRef.current = true;
+        automaticUpdateRef.current = automatic;
+        const attempt = ++updateAttemptRef.current;
+        setApplyingUpdate(true);
+        setReloadBlocked(false);
+        setUpdateFailed(false);
+        const controller = navigator.serviceWorker?.controller;
+        const alreadyActive = () => Boolean(serviceWorkerRegistration?.active
+            && !serviceWorkerRegistration.waiting && !serviceWorkerRegistration.installing
+            && navigator.serviceWorker?.controller === serviceWorkerRegistration.active);
+        const fail = () => {
+            if (!applyingUpdateRef.current || updateAttemptRef.current !== attempt) return;
+            applyingUpdateRef.current = false;
+            clearUpdateTimer();
+            setApplyingUpdate(false);
+            setUpdateFailed(true);
+        };
+        // Another window may have activated the worker after this prompt appeared.
+        if (alreadyActive()) {
+            finishUpdateRef.current();
+            return;
+        }
+        updateTimerRef.current = window.setTimeout(() => {
+            if (alreadyActive() || (navigator.serviceWorker?.controller && navigator.serviceWorker.controller !== controller)) {
+                finishUpdateRef.current();
+            } else fail();
+        }, 8000);
+        // Resolving this promise only sends SKIP_WAITING; it does not confirm activation.
+        try { void updateServiceWorker(true).catch(fail); } catch { fail(); }
+    }, [authLoading, clearUpdateTimer, serviceWorkerRegistration, updateServiceWorker]);
+
+    useEffect(() => {
+        const controlled = () => finishUpdateRef.current();
+        navigator.serviceWorker?.addEventListener('controllerchange', controlled);
+        return () => {
+            navigator.serviceWorker?.removeEventListener('controllerchange', controlled);
+            applyingUpdateRef.current = false;
+            clearUpdateTimer();
+        };
+    }, [clearUpdateTimer]);
 
     const deferUpdate = useCallback(() => {
         emitPwaEvent('update_deferred');
@@ -241,9 +312,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             frame = null;
             if (attempted || !navigator.onLine || document.visibilityState !== 'visible' || !canApplyBrowserUpdate()) return;
             attempted = true;
-            emitPwaEvent('updated');
-            // Keep the manual prompt available if activation fails.
-            void updateServiceWorker(true).catch(error => console.warn('[PWA] Browser update could not activate', error));
+            reloadUpdate(true);
         };
         const schedule = () => {
             if (frame === null && !attempted) frame = requestAnimationFrame(applyWhenSafe);
@@ -267,7 +336,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             window.removeEventListener('pageshow', schedule);
             window.removeEventListener('online', schedule);
         };
-    }, [needRefresh, isStandalone, authLoading, updateServiceWorker]);
+    }, [needRefresh, isStandalone, authLoading, reloadUpdate]);
 
     useEffect(() => {
         if (!reloadBlocked || authLoading) return;
@@ -337,17 +406,17 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             {needRefresh && (
                 <aside className="pwa-update-toast" role="status" aria-label="App update" aria-live="polite">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-                        <RefreshCw className="h-5 w-5" aria-hidden="true" />
+                        <RefreshCw className={`h-5 w-5${applyingUpdate ? ' motion-safe:animate-spin' : ''}`} aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
-                        <p className="text-sm font-extrabold text-foreground">Update ready</p>
+                        <p className="text-sm font-extrabold text-foreground">{applyingUpdate ? 'Updating…' : 'Update ready'}</p>
                         <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                            {reloadBlocked ? 'Finish your current work before reloading.' : 'Reload for the newest Filmee experience.'}
+                            {applyingUpdate ? 'Applying the update…' : reloadBlocked ? 'Finish your current work before reloading.' : updateFailed ? 'The update couldn’t finish. Please try Reload again.' : 'Reload for the newest Filmee experience.'}
                         </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                        <button type="button" onClick={deferUpdate} className="h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground">Later</button>
-                        <button type="button" onClick={reloadUpdate} disabled={reloadBlocked} className="h-11 rounded-xl bg-primary px-3 text-xs font-extrabold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-55">Reload</button>
+                        <button type="button" onClick={deferUpdate} disabled={applyingUpdate} className="h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-55">Later</button>
+                        <button type="button" onClick={() => reloadUpdate()} disabled={reloadBlocked || applyingUpdate} className="h-11 rounded-xl bg-primary px-3 text-xs font-extrabold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-55">{applyingUpdate ? 'Updating…' : 'Reload'}</button>
                     </div>
                 </aside>
             )}

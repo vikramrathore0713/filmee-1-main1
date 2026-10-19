@@ -30,6 +30,21 @@ export function canApplyBrowserUpdate(root: ParentNode = document) {
 
 /** Manual updates also protect uploads and attachments; empty composers remain safe to reload on request. */
 export function hasBlockingUpdateWork(root: ParentNode = document) {
-  return hasUnsavedComposerWork(root) || Boolean(root.querySelector('[aria-busy="true"]'))
+  const busy = Array.from(root.querySelectorAll('[aria-busy="true"]')).some(element => {
+    // Retained screens can suspend a loading indicator indefinitely. Keep
+    // protecting submissions and disabled pending actions even off-screen.
+    if (element.matches('form, [role="form"], button:disabled, [role="button"][aria-disabled="true"]')) return true;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      if (node.matches('[hidden], [inert], [aria-hidden="true"]')) return false;
+      const style = window.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+  return hasUnsavedComposerWork(root) || busy
     || Array.from(root.querySelectorAll<HTMLInputElement>('input[type="file"]')).some(input => Boolean(input.files?.length));
+}
+
+export function reloadPwaPage() {
+  window.location.reload();
 }

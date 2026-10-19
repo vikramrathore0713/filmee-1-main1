@@ -33,6 +33,8 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: npm run typecheck
+      - name: Verify PWA update guards and activation recovery
+        run: npx vitest run tests/pwa-update.test.ts tests/pwa-browser-updates.test.tsx tests/pwa-home-install-help.test.tsx tests/pwa-install-environment.test.ts tests/pwa-launch-migration.test.ts
       - run: npm run test:predict
       - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/overseas-advance-cache.test.ts tests/box-office-freshness.test.tsx tests/filmee-interest.test.tsx tests/prediction-interest-counts.test.ts tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
       - run: npm run test:predict-rules
