@@ -62,6 +62,7 @@ describe('deduplicated actionable incidents',()=>{
   expect(issues[0].body).toContain('not a successful source refresh');
   await reportIncident('bms',{status:'healthy'},options);expect(mutations).toHaveLength(2);expect(issues[0].state).toBe('closed');
   expect(incidentKey('bms',['b','a','a'])).toBe(incidentKey('bms',['a','b']));
+  expect(incidentKey('box-office-ramayana',[])).not.toBe(incidentKey('box-office-catalogues',[]));
  });
 });
 describe('financial and interest publication guards',()=>{

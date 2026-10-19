@@ -83,7 +83,7 @@ jobs:
         id: refresh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node filmee-1-main/scripts/collection-workflow.mjs box-office node filmee-1-main/scripts/refresh-box-office.mjs
+        run: node filmee-1-main/scripts/collection-workflow.mjs "box-office-${REFRESH_TARGET}" node filmee-1-main/scripts/refresh-box-office.mjs
       - name: Verify published booking freshness
         if: steps.refresh.outputs.health == 'healthy' && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-booking-freshness.mjs "$IMPORT_URL"
