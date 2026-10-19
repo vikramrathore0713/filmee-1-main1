@@ -1,7 +1,9 @@
 import {boxOfficeCatalogView} from '../../utils/boxOfficeCatalogView.js';
 import {activeAdvance,advanceFetchTime} from './advance-observation.js';
 import {compactReport} from './advance-report.js';
+import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvance.js';
 export function markOverdue(movie){
+ if(standaloneOverseas(movie))return {...movie,lastCheckedAt:movie.overseasAdvance.fetchedAt,stale:!freshOverseasAdvance(movie)};
  if(!activeAdvance(movie))return movie;
  const checked=advanceFetchTime(movie) || Date.parse(movie.advanceHeadline?.importedAt || movie.advanceReport?.importedAt || '');
  return !Number.isFinite(checked) || Date.now()-checked>=60*60_000 ? {...movie,stale:true,advanceReportUnavailable:true,advanceDayReportsUnavailable:true} : movie;

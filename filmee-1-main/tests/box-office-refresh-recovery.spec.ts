@@ -6,6 +6,10 @@ import {fetchBookingRecoveryCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcom
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
+import {createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
+import {markOverdue} from '../server/box-office/public-data.js';
+import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
+import overseasCapture from '../server/box-office/boxoffy-snapshot.json';
 
 const now='2026-10-14T13:00:00Z';
 const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
@@ -20,6 +24,51 @@ const memoryDb=(initial:any)=>{
  }};return {db,data};
 };
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+
+describe('overseas source freshness and automatic recovery',()=>{
+ const checked=Date.parse('2026-10-19T13:00:00Z');
+ const overseas=(fresh=false)=>{const movie=structuredClone(overseasCapture);movie.storage='firestore';movie.overseasAdvance.fetchedAt=new Date(checked-(fresh?1000:7200000)).toISOString();return movie;};
+ it('uses the overseas successful check instead of an unrelated catalogue clock or failure',()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(checked);
+  const old={...overseas(),lastCheckedAt:new Date(checked).toISOString(),stale:false};
+  expect(markOverdue(old)).toMatchObject({stale:true,lastCheckedAt:old.overseasAdvance.fetchedAt});
+  expect(markOverdue({...overseas(true),stale:true})).toMatchObject({stale:false});
+  expect(markOverdue({...overseas(true),overseasAdvanceUnavailable:true})).toMatchObject({stale:true});
+  const released={...overseas(true),source:{...overseas(true).source,advanceOnly:false},stale:true};
+  expect(markOverdue(released)).toBe(released);
+ });
+ it('returns immediately, coalesces catalogue/detail readers and respects the shared job retry delay',async()=>{
+  let time=checked,finish!:(value:any)=>void;const retain=vi.fn(),refresh=vi.fn(()=>new Promise(resolve=>finish=resolve));
+  const recover=createOverseasRecovery(refresh,retain,{clock:()=>time}),saved=overseas(),before=structuredClone(saved);
+  expect(recover('Advance',{storage:'firestore',movies:[saved]})).toBe(true);
+  expect(recover('Hindi',saved)).toBe(true);expect(retain).toHaveBeenCalledOnce();
+  await Promise.resolve();expect(refresh).toHaveBeenCalledWith({language:'Advance',movie:saved.source.id});
+  finish({status:'cooldown',retryAfter:300});await retain.mock.calls[0][0];
+  time+=299999;expect(recover('Hindi',saved)).toBe(false);
+  time+=2;expect(recover('Hindi',saved)).toBe(true);await Promise.resolve();finish({retryAfter:0});await retain.mock.calls[1][0];
+  expect(refresh).toHaveBeenCalledTimes(2);expect(saved).toEqual(before);
+ });
+ it('ignores fresh reports, snapshot fallbacks, released mixed-source films and missing data',()=>{
+  const retain=vi.fn(),recover=createOverseasRecovery(vi.fn(),retain,{clock:()=>checked});
+  for(const movie of [overseas(true),{...overseas(),storage:'verified-snapshot'},{...overseas(),source:{...overseas().source,advanceOnly:false}},null])expect(recover('Hindi',movie)).toBe(false);
+  expect(retain).not.toHaveBeenCalled();
+ });
+ it('bounds retries after failures without changing saved observations',async()=>{
+  let time=checked;const retain=vi.fn(),onError=vi.fn(),refresh=vi.fn().mockRejectedValue(new Error('offline'));
+  const recover=createOverseasRecovery(refresh,retain,{clock:()=>time,onError});
+  recover('Advance',overseas());await retain.mock.calls[0][0];expect(onError).toHaveBeenCalledOnce();
+  time+=119999;expect(recover('Advance',overseas())).toBe(false);
+  time+=2;expect(recover('Advance',overseas())).toBe(true);await retain.mock.calls[1][0];
+ });
+ it('includes overdue or failed overseas reports in the existing hourly freshness audit',async()=>{
+  const saved=overseas(true),options={now:checked,fetcher:async()=>new Response(JSON.stringify({movies:[saved]})),log:()=>{}};
+  expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toEqual([]);
+  saved.overseasAdvanceUnavailable=true;
+  expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toHaveLength(6);
+  saved.overseasAdvanceUnavailable=false;saved.overseasAdvance.fetchedAt=new Date(checked-7200000).toISOString();
+  expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toHaveLength(6);
+ });
+});
 
 describe('missed-schedule backend recovery',()=>{
  it('returns immediately, coalesces concurrent readers and retains background work after the response',async()=>{

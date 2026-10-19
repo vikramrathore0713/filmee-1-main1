@@ -13,6 +13,28 @@ function store(){
 }
 const raw=JSON.parse(readFileSync(new URL('./fixtures/box-office/sacnilk-catalog-response.json',import.meta.url),'utf8'));
 const source=()=>vi.fn(async()=>new Response(JSON.stringify({...raw,has_more:false,total_count:20,count:20,current_offset:0})));
+it('persists the current independently scoped UK report, clears failure state and honors source backoff',async()=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-19T13:10:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
+ try{
+  const {db,saved}=store(),catalog=saved.get('box_office_catalog/hindi-2026');
+  catalog.movies.push({...structuredClone(overseas),overseasAdvanceUnavailable:true,stale:true});
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-chain-scopes.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-chain-scopes.html',import.meta.url),'utf8');
+  const fetcher=async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate}):String(url).endsWith('.json')?json:html);
+  const scope={language:'Advance',movie:overseas.source.id};
+  const success=await manualCollections(db,scope,{preview:false,fetcher});
+  expect(success.status).toBe('refreshed');expect(success.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
+  expect(success.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:44841,estimatedGross:841089});
+  expect(success.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='uk').datesScope).toContain('Cineworld only');
+  expect(saved.get('box_office_catalog/hindi-2026').lastScheduledImportAt).toBe(catalog.lastScheduledImportAt);
+  vi.setSystemTime('2026-10-19T13:13:00Z');const blocked=vi.fn(async()=>new Response('',{status:429,headers:{'Retry-After':'600'}}));
+  const failure=await manualCollections(db,scope,{preview:false,fetcher:blocked});
+  expect(failure).toMatchObject({status:'failed',retryAfter:600,failure:{code:'source_rate_limited',httpStatus:429,retryAfterMs:600000}});
+  const other=await readManualCollections(db,{language:'Tamil'},{preview:false});expect(other.failure).toBeUndefined();
+  vi.setSystemTime('2026-10-19T13:14:00Z');const later=vi.fn();
+  expect((await manualCollections(db,scope,{preview:false,fetcher:later})).status).toBe('cooldown');expect(later).not.toHaveBeenCalled();
+  expect(saved.get('box_office_catalog/hindi-2026').movies.find((m:any)=>m.source.id===overseas.source.id).overseasAdvance.regions[0].estimatedGross).toBe(841089);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
 describe('manual collection source refresh',()=>{
  it('scrapes listing totals through the real importer, preserving scheduled timestamps and saved films',async()=>{
   const {db,saved}=store(),fetcher=source(),before=saved.get('box_office_catalog/hindi-2026');

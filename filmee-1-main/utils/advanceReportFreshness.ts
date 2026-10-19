@@ -1,4 +1,4 @@
-import {latestOverseasAdvance} from './overseasAdvance.js';
+import {latestOverseasAdvance,freshOverseasAdvance,standaloneOverseas} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
 
 const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
@@ -31,7 +31,10 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
         const previousMovie=before.get(incomingMovie.source.id);
         const sameRelease=previousMovie?.source.canonicalUrl===incomingMovie.source.canonicalUrl && previousMovie?.source.releaseDate===incomingMovie.source.releaseDate;
         const overseas=sameRelease?latestOverseasAdvance(previousMovie?.overseasAdvance,incomingMovie.overseasAdvance):incomingMovie.overseasAdvance;
-        const movie=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:true}:incomingMovie;
+        // A late cached response must not turn a newer successful manual refresh
+        // into a failure. Keep the selected observation's own success state.
+        const selected=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:!!previousMovie?.overseasAdvanceUnavailable}:incomingMovie;
+        const movie=standaloneOverseas(selected)?{...selected,stale:!freshOverseasAdvance(selected),lastCheckedAt:selected.overseasAdvance!.fetchedAt}:selected;
         const old=before.get(movie.source.id);
         if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
         const records=new Map(old.records.map(record=>[record.id,record]));

@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import capture from '../../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 import {readFileSync} from 'node:fs';
 import {parseBoxoffy} from '../../server/box-office/boxoffy.js';
+import chainFeed from '../fixtures/boxoffy/ramayana-chain-scopes.json' with {type:'json'};
 
 async function open(page:any,movie=structuredClone(capture)){
  await page.clock.install({time:new Date(Date.parse(movie.overseasAdvance.fetchedAt)+60000)});
@@ -91,4 +92,20 @@ test('new counted markets appear in worldwide totals and filters without missing
  await market.selectOption('market-de');await expect(hero).toContainText('$25k');await expect(hero).toContainText('1,177');
  await expect(detail).not.toContainText('NaN');await expect(hero).not.toContainText('Shows counted');
  await page.setViewportSize({width:320,height:780});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('updated UK headline and Cineworld-only dates refresh together without mislabelling blocked seats as sales',async({page})=>{
+ const movie=structuredClone(capture);
+ movie.overseasAdvance=parseBoxoffy(chainFeed,readFileSync(new URL('../fixtures/boxoffy/ramayana-chain-scopes.html',import.meta.url),'utf8'),{id:'656908',title:movie.source.verifiedTitle,releaseDate:movie.source.releaseDate,posterPath:movie.source.posterPath},new Date('2026-10-19T13:10:00Z'));
+ movie.overseasAdvanceUnavailable=false;
+ await page.setViewportSize({width:393,height:852});await open(page,movie);
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');await page.locator('[data-box-office-card]').click();
+ const detail=page.locator('main.box-office-detail'),hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true});
+ await expect(hero).toContainText('$841k');await expect(hero).toContainText('44,841');
+ await detail.getByRole('combobox',{name:'Overseas market'}).selectOption('uk');
+ await expect(hero).toContainText('5,472');await expect(hero).toContainText('Seats unavailable');await expect(hero).toContainText('£73.9k');
+ await expect(detail.getByRole('region',{name:'Overseas market selection'})).toContainText('487 modelled Showcase seats');
+ const dates=detail.locator('summary').filter({hasText:'By show date'});await expect(dates).toContainText('Cineworld only');await dates.click();
+ await expect(detail.getByText('1,888',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
