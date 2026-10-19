@@ -91,6 +91,6 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
   const current=prepareRamayanaIndia(known.find(isRamayanaIndia) || previous);
   checked=!force && Date.parse(current.source.advanceCheckAt || '')>=slot?current:await fetchRamayanaAdvance(current,{fetcher,clock});
   return {language:'Hindi',year:2026,movies:[checked]};
- },async()=>null);
+ },async()=>null,{retryFailedImport:true,preserveCatalogStatus:true});
  return {status:checked.source.advanceCheckStatus==='failed'?'failed':checked.source.advanceCheckStatus==='not_published'?'coming_soon':'refreshed',movie:checked,nextCheckAt:ramayanaNextCheck(now)};
 }

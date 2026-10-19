@@ -80,6 +80,14 @@ describe('three-hour Ramayana discovery and persistence',()=>{
   expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(RAMAYANA_START+60000),fetcher})).status).toBe('already_checked');expect(fetcher).toHaveBeenCalledTimes(3);
   await refreshRamayanaAdvance(db,{clock:()=>new Date(RAMAYANA_START+RAMAYANA_INTERVAL),fetcher});expect(fetcher).toHaveBeenCalledTimes(6);
  });
+ it('does not inherit or clear an unrelated catalogue import failure and backoff',async()=>{
+  const {db,saved}=store(),catalog=saved.get('box_office_catalog/hindi-2026');
+  Object.assign(catalog,{lastFailure:{at:'2026-10-20T00:00:00Z',message:'Unrelated film unavailable'},failureCount:3,nextAttemptAt:'2026-10-20T02:30:00Z'});
+  const before=structuredClone(catalog);
+  expect((await refreshRamayanaAdvance(db,{clock,fetcher:source()})).status).toBe('coming_soon');
+  const after=saved.get('box_office_catalog/hindi-2026');
+  for(const key of ['lastFailure','failureCount','nextAttemptAt','lastCheckedAt','lastSuccessfulFetch','lastScheduledImportAt'])expect(after[key]).toEqual(before[key]);
+ });
  it('discovers a trusted tracker and reuses existing India/date validation',async()=>{
   const result=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher:source(true)});
   expect(result.source.advanceCheckStatus).toBe('validated');expect(result.source.advanceBookingUrl).toBe(trackerUrl);expect(result.records).toHaveLength(2);
@@ -135,4 +143,9 @@ it('uses the existing authenticated workflow boundary for the Ramayana target',a
  const fetcher=vi.fn(async()=>new Response(JSON.stringify({mode:'import',status:'coming_soon',data:{movies:[ramayanaIndia]},nextCheckAt:ramayanaNextCheck()})));
  await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',identity:async()=>'fixture-token',fetcher,log:()=>{}});
  const [url,options]=fetcher.mock.calls[0] as any;expect(url.searchParams.get('target')).toBe('ramayana-inr');expect(options.headers.Authorization).toBe('Bearer fixture-token');
+});
+it('briefly retries an active catalogue lease without overriding it',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:120000}),{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:60000}),{status:503})).mockResolvedValue(new Response(JSON.stringify({mode:'import',status:'coming_soon',data:{movies:[ramayanaIndia]}})));
+ const wait=vi.fn(async()=>{});await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',identity:async()=>'fixture-token',fetcher,wait,log:()=>{}});
+ expect(wait.mock.calls).toEqual([[60000],[60000]]);expect(fetcher).toHaveBeenCalledTimes(3);
 });

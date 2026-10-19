@@ -63,8 +63,8 @@ export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fe
   if(valid)return result;
   // A normal hourly catalogue import can briefly own the same existing lease.
   if(!['import_overlap','import_cooldown'].includes(result.code) || attempt===3)throw new Error('Ramayana INR source check failed; saved figures preserved');
-  const delay=Math.max(2000,result.retryAfterMs || 0);if(delay>60000)throw new Error('Ramayana INR import is backing off');
-  await wait(delay);
+  const delay=Math.max(2000,result.retryAfterMs || 0);if(delay>120000)throw new Error('Ramayana INR import is backing off');
+  await wait(Math.min(60000,delay));
  }
 }
 async function main(){

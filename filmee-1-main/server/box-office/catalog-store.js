@@ -158,7 +158,7 @@ export async function hydrateAdvanceReports(db,movies){
   return {...movie,advanceReport:newestReport(saved.advanceReport,movie.advanceReport),advanceDayReports:saved.advanceDayReports || []};
  }));
 }
-export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null}={}){
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null,preserveCatalogStatus=false}={}){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  const acquired=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data()||snapshot.catalogs[language];
@@ -210,7 +210,9 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   const old=(await tx.get(ref)).data();if(old?.lease?.token!==token)throw new Error('Lease lost');
   const reports=incoming.movies.filter(movie=>movie.advanceReport?.dates);
   const saved=await Promise.all(reports.map(movie=>tx.get(db.doc(`box_office_advance_reports/${movie.source.id}`))));
-  const next=compactCatalog(mergeCatalog(old,incoming,new Date().toISOString()));if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
+  const next=compactCatalog(mergeCatalog(old,incoming,new Date().toISOString()));
+  if(preserveCatalogStatus)for(const key of ['lastCheckedAt','lastSuccessfulFetch','lastScheduledImportAt','lastFailure','failureCount','nextAttemptAt']){if(Object.hasOwn(old,key))next[key]=old[key];else delete next[key];}
+  if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
   for(let index=0;index<reports.length;index++){
    const movie=reports[index];const before=saved[index].data();
    const summary=next.movies.find(item=>item.source.id===movie.source.id);
@@ -232,5 +234,5 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   }
   for(const movie of next.movies)if((movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
  });return incoming;
- }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
+ }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,preserveCatalogStatus?{...old,lease:null}:failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
 }

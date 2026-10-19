@@ -16,6 +16,10 @@ The existing box-office workflow gains a separate Ramayana-only timer:
 07:00 IST**, and deduplicates completed scheduled slots. GitHub can start cron
 runs late. Workflow dispatch can select Ramayana without touching other films.
 This schedule runs on main after the approved preview is merged.
+Its workflow queue is separate from the six-language job. Existing active
+catalogue leases are respected and briefly retried, while an unrelated import's
+failure cooldown cannot suppress this single-film check. Ramayana updates keep
+the catalogue's existing failure, backoff and scheduler/fetch clocks intact.
 
 Discovery checks the supplied big-release and movie pages plus the existing
 advance listing. Only Sacnilk Ramayana tracker links with verified title and
