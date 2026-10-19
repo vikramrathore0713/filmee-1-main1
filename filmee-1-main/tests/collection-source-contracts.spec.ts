@@ -3,10 +3,17 @@ import {describe,it,expect} from 'vitest';
 import {parseBoxoffy} from '../server/box-office/boxoffy.js';
 import {validOverseasAdvance} from '../utils/overseasAdvance.js';
 import {parseAdvanceReport} from '../server/box-office/advance-report.js';
+import {withStoredOverseas} from '../server/box-office/overseas-pipeline.js';
 const read=(name:string)=>readFileSync(new URL(`./fixtures/reliability/${name}`,import.meta.url),'utf8');
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05'};
 const at=new Date('2026-10-19T23:02:00Z');
 describe('captured production source changes',()=>{
+ it('marks a failed first independent refresh without replacing an existing verified catalogue snapshot',async()=>{
+  const movie={source:{id:'overseas'},overseasAdvance:{fetchedAt:at.toISOString()}};
+  const db={doc:()=>({get:async()=>({data:()=>({status:'failed',lastAttemptAt:at.toISOString(),failure:{code:'source_access_restricted'}})})})};
+  const result=await withStoredOverseas(db,{movies:[movie]});
+  expect(result.movies[0].overseasAdvance).toBe(movie.overseasAdvance);expect(result.movies[0].overseasAdvanceUnavailable).toBe(true);expect(movie).not.toHaveProperty('overseasAdvanceUnavailable');
+ });
  it('accepts US dates folded into the primary feed, with no extra dates and no duplicate totals',()=>{
   const data=parseBoxoffy(JSON.parse(read('boxoffy-folded-dates.json')),read('boxoffy-folded-dates.html'),metadata,at);
   expect(validOverseasAdvance(data)).toBe(true);expect(data.dates).toHaveLength(5);

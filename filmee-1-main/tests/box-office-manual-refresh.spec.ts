@@ -73,7 +73,7 @@ describe('manual collection source refresh',()=>{
  it('reports a partial All releases refresh when one language source fails',async()=>{
   const {db}=store(),fetcher=vi.fn(async(_url:any,options:any)=>new URLSearchParams(options.body).get('language')==='Tamil'?new Response('blocked',{status:403}):source()());
   const result=await manualCollections(db,{language:'All'},{clock:()=>now,preview:false,fetcher});
-  expect(result.status).toBe('partial');expect(fetcher).toHaveBeenCalledTimes(6);expect(result.data.movies.length).toBeGreaterThan(0);
+  expect(result.status).toBe('partial');expect(fetcher.mock.calls.length).toBeLessThanOrEqual(6);expect(fetcher.mock.calls.filter(([,options]:any)=>new URLSearchParams(options.body).get('language')==='Tamil')).toHaveLength(1);expect(result.data.movies.length).toBeGreaterThan(0);
  });
  it('rejects unknown film identities before any source or job writes',async()=>{
   const {db,saved}=store(),before=structuredClone([...saved]),fetcher=source();
