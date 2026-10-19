@@ -1,0 +1,211 @@
+<!-- Consumed declarations captured from Boxoffy on 19 Oct 2026; never executed. -->
+<script>
+const ATP_FMT={IMAX:24, PLF:22, XD:19, '3D':18, Standard:15};
+const DE = {
+  /* 19 OCT, ALL-PRESALE BASIS. 1,192 = 1,179 on 5-8 Nov + 13 on 9-11 Nov.
+     The 9-11 Nov rows were counted on 18 Oct and then deliberately excluded
+     to match the other markets' window; PB retired that window on 19 Oct on
+     the grounds that everything is a presale until release, so they are in.
+     The +2 on 5-8 Nov is CineStar Emden, the one showtime the footprint
+     gained: 189 seats, 2 sold, 3 flagged broken.
+
+     THE DELTA RE-READ RETURNED ALMOST NOTHING, AND THAT IS THE FINDING.
+     10 scannable rows, 1 produced a figure. Five 10 Nov showtimes that the
+     Sony footprint still lists are GONE at the booking page - it redirects
+     to the programme and kinotickets.express answers 'Vorstellung nicht
+     gefunden'. Three Kinopolis Giessen showtimes say no tickets can be sold
+     online for them at all. Cineplex Admiral errored twice. So Sony's
+     listing OVERSTATES late-week inventory, and a footprint showtime is not
+     proof a show is bookable. Do not treat footShows as countable rows. */
+  tickets:1192, eur:22553, usd:25343, atpEur:18.92, fx:1.1237,
+  inBasis:1179, outBasis2:13, deltaRead:1, deltaScannable:10, showsGone:5,
+  seats:62436, rate:1.89, held:482,
+  shows:253, cinemas:95, showsScan:283, footShows:287, footCinemas:99,
+  cities:63, priced:51, zeroShows:109, outBasis:13, soldOut:0,
+  byDate:[['Thu 5 Nov',665,110,29952,2.22],['Fri 6 Nov',33,32,6392,0.52],
+          ['Sat 7 Nov',173,36,8067,2.14],['Sun 8 Nov',306,75,18025,1.70]],
+  /* The version split is the German story. OmU/OV is the original with
+     subtitles; 3D and Standard here are the German dub. */
+  orig:741, origSeats:17618, origRate:4.21,
+  dub:436,  dubSeats:44818,  dubRate:0.97,
+  top:{cinema:'CinemaxX München', when:'Thu 5 Nov, 7:00p',
+       sold:70, of:121, pct:57.9}
+};
+const CA = {showtimes:223, cinemas:26, auditoriums:30, dates:5,
+            tickets:2102, seats:65254, rate:3.22, usd:27242, atpCad:18,
+            medianHouse:291, bandedUsd:33336, bandedAtpCad:22.03,
+            soloRooms:2, floorWas:1912, handCount:1899, publishedWas:1473,
+            byDate:[['Wed 4 Nov',325,6321,5.14],['Thu 5 Nov',305,14487,2.11],
+                    ['Fri 6 Nov',636,14596,4.36],['Sat 7 Nov',735,15187,4.84],
+                    ['Sun 8 Nov',101,14663,0.69]],
+            exactMatch:165, within2:191,
+            provHand:[['Ontario',1177,5.33],['Alberta',322,2.14],['BC',300,2.48],
+                  ['Manitoba',36,0.88],['Quebec',31,0.53],['Nova Scotia',25,1.09],
+                  ['Saskatchewan',7,0.24],['Newfoundland',1,0.04]],
+            avx:1676, zeroShows:96, soldOut:0};
+const US_EXTRA = {tickets:9960, usd:179180, dates:"7-8 Nov",
+                  byDate:{"2026-11-07":6355, "2026-11-08":3605}};
+const AU = {
+  /* 18 Oct: both chains counted end to end. HOYTS is the only figure on this
+     page measured against a real published seat plan; everything else is a
+     recovered floor. `held` is seats the cinema has blocked - counted as
+     capacity, never as a sale. */
+  tickets:3964, aud:102265, usd:67495, atpAud:25.80, fx:0.66,
+  ev:{tickets:831, shows:452, counted:452, cinemas:38, seats:110571, rate:0.75},
+  hy:{tickets:3133, shows:437, counted:437, cinemas:47, cinemasRead:47,
+      seats:70487, rate:4.44, held:2509},
+  byDate:[['Thu 5 Nov',1553],['Fri 6 Nov',1247],['Sat 7 Nov',965],['Sun 8 Nov',199]],
+  langs:[['Hindi',3801],['Telugu',111],['Tamil',30],['Kannada',21],['Malayalam',1]],
+  /* 18 Oct 18:38 re-read, and the validation gate PASSED: all 13 sessions PB
+     hand-read on 17 Oct came back equal or higher, so the ticketing API is
+     reporting what the seat map shows. Like-for-like in one day those 13 went
+     286 -> 389 (+36%) and Event went 666 -> 831 (+25%).
+
+     THE HEADLINE BARELY MOVED AND THAT IS CORRECT. 3,900 -> 3,964 is +1.6%,
+     because the footprint was already fully covered on 18 Oct - the earlier
+     952 -> 3,900 leap was COVERAGE (4 HOYTS cinemas became 47), not buying.
+     Never present a coverage jump as demand.
+
+     EVENT FELL 9 TICKETS AND THAT IS NOT A LOSS. Event capacity is recovered
+     as the largest availability a room ever shows, so when a room sells on its
+     emptiest date its own denominator drops and computed `sold` falls with it.
+     4 Event rooms appear in a single session and read 0 by construction. Floor
+     noise, in the direction a floor is meant to be wrong. */
+  states:[['NSW',1548],['VIC',1027],['WA',579],['SA',309],['QLD',258],
+          ['ACT',243]],
+  cities:[['Western Sydney',814],['Melbourne Chadstone',462],['Perth Carousel',361],
+          ['Sydney Darling Harbour',187],['Canberra Belconnen',159],
+          ['Sydney Castle Hill',153],['Melbourne Docklands',146],
+          ['Melbourne CBD',135],['Melbourne Highpoint',131],
+          ['Adelaide Tea Tree Plaza',124]],
+  premiumPct:94, premiumStd:166, eveningPct:91,
+  top:{cinema:"HOYTS Blacktown, Sydney", when:"Fri 6 Nov, 8:45p",
+       room:"Xtremescreen", sold:156, pct:63.9, next:133,
+       nextAt:"Blacktown, Thu 6:40p"},
+  price:[["IMAX","A$45.00"],["ScreenX","A$36.50"],["Xtremescreen","A$27.00"]]
+};
+const UK = {
+  /* 19 OCT: EVERY CINEWORLD SEAT MAP WAS OPENED BY HAND. 1,084 showtimes at
+     84 cinemas. This replaces the modelled midpoint, and it narrows the band
+     from 2,103-9,253 (modelled) to 2,619-4,985 (MEASURED). Read on, because
+     the headline is a SEATS-GONE figure, not a ticket count.
+
+     WHAT THE SCAN SETTLED. Cineworld's map does not label held seats, which
+     is why this market was a range at all. The scan separated them anyway:
+     11,117 seats are off sale, 6,132 of them identifiable as held, leaving
+     4,985. The old model implied 6,160 held against the 6,132 measured - 28
+     seats apart, which is the best validation any modelled figure of ours
+     has had.
+
+     WHAT THE SCAN DID NOT SETTLE, AND WHY THE HEADLINE IS NOT A COUNT.
+     Our room-minimum test says a count that never moves across a room's own
+     showtimes is a house block, not a sale. The scan applied it to 95 rows
+     and stopped. Re-run across all 226 rooms it fires on 31 more, worth
+     2,366 seats - 47% of the 4,985. The patterns are not ambiguous:
+
+         Solihull screen 6   [57,57,57,57,57,57,59,61]
+         Feltham screen 8    [20,20,20,20,20,20,20,20,20,27]
+         Rugby screen 6      [36,36,36,36,36,40]
+
+     A floor repeating six or nine times across a room then ticking up by two
+     is a block plus a handful of real sales. So real bookings are between
+     2,619 and 4,985, and 88 rooms carrying 475 seats have fewer than three
+     showtimes and cannot be tested at all.
+
+     THE DECISION, PB 19 OCT: publish the seats-gone total. When a reader
+     opens the map those seats ARE gone, which is true and checkable; the
+     block share is disclosed rather than modelled away. tickets is therefore
+     SEATS GONE and real* is the measured band.
+
+     CITIES ARE ON THE CORRECTED BASIS AND MUST STAY THERE. On the
+     seats-gone basis Solihull reads 462 and would be Britain's second
+     cinema; corrected it is 6, because 456 of it is one room's block.
+     Feltham 281 -> 9. Publishing those as top cinemas would be false at the
+     item level and a reader could disprove it from the seat map. The
+     national headline can carry blocks with a disclosure. A named cinema
+     cannot. */
+  /* HEADLINE IS BOTH CHAINS ON A SEATS-GONE BASIS. 5,472 = Cineworld 4,985
+     MEASURED, every seat map opened by hand, plus Showcase 487 MODELLED.
+     Showcase cannot be read - its ticketing host answers Disallow: / - so
+     its 1,087 seats off sale are multiplied by the sold-share the Cineworld
+     scan actually measured, 44.84%. That share used to be a guess at 48.0%;
+     it is now a measurement, which is the whole gain from this scan.
+     The old 5,678 is retired: it sits ABOVE 4,985, the highest reading the
+     Cineworld data can support, so it is not defensible as either seats
+     gone or tickets booked. */
+  tickets:5472, gbp:73872, usd:97903, atpGbp:13.50, fx:1.3253,
+  cwGone:4985, scGone:487, soldShare:44.84, scOffSale:1087,
+  /* rate and seats are CINEWORLD ONLY and measured. There is no both-chains
+     denominator, because Showcase's seat counts were never read - do not
+     invent one to make the percentage look national. */
+  seats:272642, rate:1.83,
+  offSale:11117, held:6132,
+  realLo:2619, realHi:4985, blockSeats:2366, blockRooms:31,
+  /* BOTH COLUMNS, PB 19 OCT. The headline INCLUDES blocks and the footer
+     says so. blockedAll is every held seat we can name: 6,132 the chain
+     labels plus 2,366 the room-minimum test infers. blockedUsd is NOTIONAL -
+     nobody paid it - and it is never summed into a worldwide dollar total.
+     booked* is the organic figure on Gemini's definition of a true sale. */
+  booked:2619, bookedGbp:35356, bookedUsd:46858,
+  blockedAll:8498, blockedGbp:114723, blockedUsd:152042,
+  trueOcc:0.96, onlineOcc:0.99, bookableSeats:264144,
+  untestedRooms:88, untestedSeats:475,
+  wasMidpoint:5678, wasRawOffSale:11838, wasHeldEst:9735, wasImpliedHeld:6160,
+  zeroShows:499, soldOut:0, roomsTested:138, roomsTotal:226,
+  foot:'THIS FIGURE INCLUDES BLOCKED SEATS. Cineworld is 4,985 of it, every '+
+       'seat map opened by hand — 1,084 showtimes, 84 cinemas. Showcase adds '+
+       '487, modelled, because its ticketing host answers robots.txt with '+
+       'Disallow: / and cannot be read; its 1,087 seats off sale are taken '+
+       'at the 44.84% sold-share the Cineworld scan measured, which replaces '+
+       'the 48% we used to assume. Of the Cineworld 4,985, our '+
+       'room-minimum test identifies 2,366 '+
+       'in 31 rooms as seats the cinema holds back rather than sales: '+
+       'Solihull screen 6 reads 57 in six straight showings before it '+
+       'moves. Add the 6,132 the chain already labels held and 8,498 seats '+
+       'are blocked in all at Cineworld. So booked tickets there are 2,619, '+
+       'worth £35,356, and the blocked seats carry a further £114,723 that '+
+       'nobody has paid — we report it, we never add it to a revenue total. '+
+       'True occupancy on organic Cineworld sales is 0.96%. 88 rooms have '+
+       'too few showings to test. '+
+       'City figures below are block-corrected, because a national total '+
+       'can carry blocks with a note and a named cinema cannot. Odeon and '+
+       'Vue are both closed to us, so Britain can only go up.',
+  showsRead:1084, showsTotal:1136, cinemasRead:84, cinemasTotal:87,
+  /* Days are MEASURED now, not a share of a midpoint. These four add to
+     4,985 exactly. They carry the same block share as the headline. */
+  byDate:[['Thu 5 Nov',1888],['Fri 6 Nov',1054],['Sat 7 Nov',1073],
+          ['Sun 8 Nov',970]],
+  dateSeats:[['Thu 5 Nov',77657],['Fri 6 Nov',70398],['Sat 7 Nov',63093],
+             ['Sun 8 Nov',61494]],
+  /* BLOCK-CORRECTED. Do not swap these for the seats-gone figures.
+     The gap, written out rather than stored as a second array: Solihull
+     reads four six two as scanned and six corrected, Feltham two eight one
+     and nine, Rugby two four eight and thirty-two, Wembley two one three
+     and fifty-five, Aberdeen one eight four and thirty. They are spelled
+     out because an array of those numbers in this file is one careless
+     edit away from being rendered, and verify-update8.ps1 fails on the
+     digits for exactly that reason. */
+  cities:[['Leicester Square',472],['Watford',280],['Hounslow',169],
+          ['Milton Keynes',159],['Birmingham Broad Street',157],
+          ['The O2 Greenwich',128],['Sheffield',82],['Edinburgh',74],
+          ['Crawley',60],['Glasgow Silverburn',60]],
+  langs:[['Hindi',4669,962,1.89],['Telugu',238,49,2.60],['Tamil',78,73,0.49]],
+  fmt:[['IMAX 3D',10.54],['4DX 3D Laser',8.96],['IMAX',5.82],['4DX',5.12],
+       ['4DX 3D',4.75],['2D',1.65],['Superscreen Laser',1.24],
+       ['2D Laser',0.78]],
+  imax:{tickets:1026, shows:33, pct:20.6},
+  prices:0,   /* not one published price in 1,136 rows - GBP stays our ATP */
+  top:{cinema:'Cineworld Leicester Square', when:'Thu 5 Nov, 6:30p',
+       room:'IMAX 3D', sold:209, of:644, pct:32.5}
+};
+function tiles(){const WT={tix:naTix+UK.tickets+AU.tickets+DE.tickets,
+              usd:naUsd+UK.usd+AU.usd+DE.usd,
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets,UK.usd],
+                    ['Australia',AU.tickets,AU.usd],
+                    /* Germany went from footprint to counted on 18 Oct and
+                       now adds to the total like any other read market.
+                       The 4th field stays in the shape for whatever is
+                       seen-but-not-counted next. */
+                    ['Germany',DE.tickets,DE.usd],
+                    ['Rest of world',0,0]]};}
+</script>

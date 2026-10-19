@@ -1,16 +1,29 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const mocks=vi.hoisted(()=>({read:vi.fn(),all:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
+import overseas from '../server/box-office/boxoffy-snapshot.json';
+const mocks=vi.hoisted(()=>({read:vi.fn(),all:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),manual:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
 vi.mock('../server/box-office/upcoming-source.js',async original=>({...await original(),fetchTrackedCatalog:mocks.validate}));
 vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,readAllReleases:mocks.all,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
 vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
 vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
 vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));
+vi.mock('../server/box-office/manual-refresh.js',()=>({manualCollections:mocks.manual,readManualCollections:vi.fn()}));
 const now='2026-10-14T13:00:00Z';
 const movie=(time:string)=>({source:{id:'tracked',advanceBookingUrl:'https://www.sacnilk.com/livetracker/Tracked_2026_Advance-Booking-Live',releaseDate:'2026-10-16',advanceFetchedAt:time,lastSuccessfulFetch:time,sourceUpdatedAt:time},records:[{metric:'advance_booking_gross',amount:1,importedAt:time}],advanceReport:{sourceUrl:'https://www.sacnilk.com/quicknews/Tracked_2026_Overall_Advance_Booking_Report',importedAt:time,dataAsOf:time,summary:{gross:{value:1}},dates:[{showDate:'2026-10-16'}]},storage:'firestore',stale:false,refreshStatus:'hourly'});
 const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};res.status.mockReturnValue(res);return res;};
 beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','test-configured');mocks.authorize.mockResolvedValue(false);});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('prepared response and background import lifetime',()=>{
+ it.each(['preview','production'])('serves overdue overseas data immediately and recovers only in production (%s)',async environment=>{
+  vi.stubEnv('VERCEL_ENV',environment);vi.setSystemTime('2026-10-19T13:00:00Z');
+  const saved={...structuredClone(overseas),storage:'firestore'};
+  mocks.all.mockResolvedValue({movies:[saved],storage:'firestore'});mocks.manual.mockResolvedValue({status:'refreshed',retryAfter:120});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'GET',query:{language:'Advance',verify:environment},headers:{}},res);
+  expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({stale:true,lastCheckedAt:saved.overseasAdvance.fetchedAt});
+  if(environment==='preview'){expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();}
+  else{expect(mocks.manual).toHaveBeenCalledWith(expect.anything(),{language:'Advance',movie:saved.source.id},expect.objectContaining({preview:false}));expect(mocks.retain).toHaveBeenCalledOnce();await mocks.retain.mock.calls[0][0];expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control','no-store');}
+  expect(mocks.import).not.toHaveBeenCalled();
+ });
  it('serves stored preview data without starting a shared-database recovery',async()=>{
   vi.stubEnv('VERCEL_ENV','preview');mocks.read.mockResolvedValue(movie('2026-10-14T09:00:00Z'));
   const handler=(await import('../api/box-office.js')).default,res=response();
