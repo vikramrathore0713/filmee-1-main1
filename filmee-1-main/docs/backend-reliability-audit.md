@@ -191,3 +191,25 @@ updated test checks a partial result, one failed-language request and no more
 than six requests, allowing the new circuit to stop later denied-provider work.
 Financial correctness assertions are retained. Final CI and browser results are
 linked in PR #137.
+
+The isolated Firestore **public API round-trip passed** in
+[39340959084](https://github.com/vikramrathore0713/filmee-1-main1/actions/runs/39340959084):
+`verified:true`, `storage:firestore`, source scan **21:21:42.978 UTC**, checked
+**23:21:34.575 UTC**, read back at **23:21:36 UTC**. This verifies an actual
+preview database write and frontend endpoint retrieval, not just a fixture.
+Production publication is still pending approval.
+
+All 74 targeted desktop/mobile Chromium cases passed across the initial run and
+focused reruns. Two outdated setup assumptions were corrected: selecting Advance
+for a presale-only film, and explicitly selecting Hindi when entering from the
+all-language Advance catalogue. Two mobile route timeouts passed unchanged on
+focused rerun; the initial failures remain recorded. No navigation implementation
+was changed. Additional API regressions verify that a preview identity cannot
+publish overseas data into production, even when it calls the production host,
+and that `mode=validate` stays isolated.
+
+BMS rounded labels such as `206K+` are retained in cards and shared images.
+Changes derived from rounded published counts carry `≈`; they are not exact
+person-level deltas. The raw source label is validated against the sorting value,
+and unknown history stays unknown. No source figure is hardcoded in the
+application; captured figures exist only in regression fixtures.
