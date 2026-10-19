@@ -2,7 +2,9 @@
 
 Preview branch: `preview/backend-reliability`, based on main
 `4132291354139c6dc335bcfe94d9c4aff5f97088`. PR #130 and its merged interest/navigation
-preview were reviewed before this work. Main is unchanged pending approval.
+preview were reviewed before this work. The user authorized publication to main
+after final checks; production deployment and readback results are recorded in
+PR #137.
 
 ## Evidence and exact failure causes
 
@@ -170,7 +172,9 @@ timestamps, not proof that every country or source value is currently fresh.
 Final preview deployment, live database round-trip results, test counts and
 remaining failures are recorded in the PR and final handoff. Unit/fixture/browser
 checks are distinct from live source authorization and production deployment.
-Production schedules remain unchanged until the preview is approved and merged.
+Production schedules change only when this preview is merged. The overseas job
+also runs on the merge push, after the matching deployment is ready, and verifies
+the actual production database publication through the public read API.
 
 ### Preview verification progress
 
@@ -183,7 +187,7 @@ new source data. A second run correctly returned `cooldown`, `attempted:false`,
 without duplicating work. The public API round-trip is checked on subsequent
 successful source runs, with timestamps and storage recorded in their logs.
 
-Local verification: 378 box-office tests; 124 collection/source/history/incident
+Local verification: 382 box-office tests; 126 collection/source/history/incident
 tests; 69 frontend/cache tests; TypeScript and production/PWA budgets passed.
 The first CI box-office execution exposed an obsolete test assumption that all
 six language requests must proceed after the same provider returns 403. The
@@ -197,7 +201,9 @@ The isolated Firestore **public API round-trip passed** in
 `verified:true`, `storage:firestore`, source scan **21:21:42.978 UTC**, checked
 **23:21:34.575 UTC**, read back at **23:21:36 UTC**. This verifies an actual
 preview database write and frontend endpoint retrieval, not just a fixture.
-Production publication is still pending approval.
+Production publication follows the user's authorization after final checks; its
+results are recorded separately in PR #137 so this preview verification is not
+misrepresented as a production write.
 
 All 74 targeted desktop/mobile Chromium cases passed across the initial run and
 focused reruns. Two outdated setup assumptions were corrected: selecting Advance
