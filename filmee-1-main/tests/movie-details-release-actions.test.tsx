@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../services/tmdbService', () => ({ fetchTMDB: mocks.fetchTMDB, readTMDBCache: () => undefined, MOVIE_DETAILS_PARAMS: {} }));
 vi.mock('../services/movieInterestSubscription', () => ({ subscribeMovieInterests: mocks.subscribeMovieInterests }));
+vi.mock('../src/firebase', () => ({ auth: { currentUser: null, authStateReady: async () => {} }, db: {}, firebaseApp: {} }));
 vi.mock('../services/experienceService', () => ({ getWeeklyExperienceMovie: mocks.getWeeklyExperienceMovie }));
 
 vi.mock('../components/AuthProvider', () => ({
