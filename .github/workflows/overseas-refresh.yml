@@ -4,7 +4,7 @@ on:
     - cron: '43 * * * *'
   workflow_dispatch:
   push:
-    branches: [preview/backend-reliability]
+    branches: [main, preview/backend-reliability]
     paths:
       - '.github/workflows/overseas-refresh.yml'
       - 'filmee-1-main/server/box-office/overseas-pipeline.js'
