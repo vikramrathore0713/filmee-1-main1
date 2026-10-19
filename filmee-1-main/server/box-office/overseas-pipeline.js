@@ -16,8 +16,8 @@ export async function withStoredOverseas(db,catalog){
  if(!db)return catalog;
  try{
   const record=(await db.doc(`collection_pipeline/${overseasJobId()}`).get()).data();
-  if(!record?.snapshot)return record?.status==='failed'?{...catalog,movies:catalog.movies.map(movie=>movie.overseasAdvance?{...movie,overseasAdvanceUnavailable:true,overseasRefresh:{status:'failed',attemptedAt:record.lastAttemptAt,...record.failure}}:movie)}:catalog;
-  const next=attachOverseas(catalog,{...record.snapshot,overseasAdvanceUnavailable:record.status==='failed',overseasRefresh:record.failure?{status:'failed',attemptedAt:record.lastAttemptAt,...record.failure}:{status:'validated',attemptedAt:record.lastAttemptAt}});
+  if(!record?.snapshot)return record?.failure||record?.status==='failed'?{...catalog,movies:catalog.movies.map(movie=>movie.overseasAdvance?{...movie,overseasAdvanceUnavailable:true,overseasRefresh:{status:'failed',attemptedAt:record.lastAttemptAt,...record.failure}}:movie)}:catalog;
+  const next=attachOverseas(catalog,{...record.snapshot,overseasAdvanceUnavailable:record.status==='failed'||!!record.failure,overseasRefresh:record.failure?{status:'failed',attemptedAt:record.lastAttemptAt,...record.failure}:{status:'validated',attemptedAt:record.lastAttemptAt}});
   return next;
  }catch{return catalog;}
 }

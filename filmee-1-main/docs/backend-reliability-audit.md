@@ -171,3 +171,23 @@ Final preview deployment, live database round-trip results, test counts and
 remaining failures are recorded in the PR and final handoff. Unit/fixture/browser
 checks are distinct from live source authorization and production deployment.
 Production schedules remain unchanged until the preview is approved and merged.
+
+### Preview verification progress
+
+The first independent deployed overseas run
+[39340609821](https://github.com/vikramrathore0713/filmee-1-main1/actions/runs/39340609821)
+completed a real source fetch and isolated Firestore publication at
+**2026-10-19 23:18:12.720 UTC**, processing seven market/aggregate records. Its
+source scan remained **21:21:42.978 UTC**; it did not relabel the check time as
+new source data. A second run correctly returned `cooldown`, `attempted:false`,
+without duplicating work. The public API round-trip is checked on subsequent
+successful source runs, with timestamps and storage recorded in their logs.
+
+Local verification: 378 box-office tests; 124 collection/source/history/incident
+tests; 69 frontend/cache tests; TypeScript and production/PWA budgets passed.
+The first CI box-office execution exposed an obsolete test assumption that all
+six language requests must proceed after the same provider returns 403. The
+updated test checks a partial result, one failed-language request and no more
+than six requests, allowing the new circuit to stop later denied-provider work.
+Financial correctness assertions are retained. Final CI and browser results are
+linked in PR #137.

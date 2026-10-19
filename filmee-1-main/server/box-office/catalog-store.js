@@ -164,7 +164,7 @@ export async function hydrateAdvanceReports(db,movies){
   return {...movie,advanceReport:newestReport(saved.advanceReport,movie.advanceReport),advanceDayReports:saved.advanceDayReports || []};
  }));
 }
-export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null,preserveCatalogStatus=false}={}){
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null,preserveCatalogStatus=false,retryCount=0}={}){
  const started=Date.now();
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  const acquired=await db.runTransaction(async tx=>{
@@ -242,7 +242,7 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   for(const movie of next.movies)if((movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
  });
  const result=refreshResult(incoming);
- await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:result.status==='complete'?'refreshed':'partial',failures:result.failures,recordsProcessed:incoming.movies.reduce((n,m)=>n+m.records.length,0),sourceTimestamp:incoming.movies.map(m=>m.source.sourceUpdatedAt).filter(Boolean).sort().at(-1)||null,durationMs:Date.now()-started}).catch(()=>console.error(JSON.stringify({event:'collection_monitor_write_failed',pipeline:language})));
+ await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:result.status==='complete'?'refreshed':'partial',failures:result.failures,recordsProcessed:incoming.movies.reduce((n,m)=>n+m.records.length,0),sourceTimestamp:incoming.movies.map(m=>m.source.sourceUpdatedAt).filter(Boolean).sort().at(-1)||null,durationMs:Date.now()-started,retryCount}).catch(()=>console.error(JSON.stringify({event:'collection_monitor_write_failed',pipeline:language})));
  return incoming;
- }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,preserveCatalogStatus?{...old,lease:null}:failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:'failed',failures:[diagnostic(e,'database')],durationMs:Date.now()-started}).catch(()=>{});throw e;}
+ }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,preserveCatalogStatus?{...old,lease:null}:failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:'failed',failures:[diagnostic(e,'database')],durationMs:Date.now()-started,retryCount}).catch(()=>{});throw e;}
 }

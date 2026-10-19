@@ -77,7 +77,7 @@ export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},p
    const count=(old.failureCount||0)+1;
    const fingerprint=createHash('sha256').update(`${id}:${failure.category}:${failure.code}`).digest('hex').slice(0,16);
    const incident=old.incident?.fingerprint===fingerprint?old.incident:{fingerprint,firstSeenAt:new Date(clock()).toISOString()};
-   const next={...old,status:'failed',failure,failureCount:count,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+nextBackoff(failure,count)).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
+   const next={...old,status:'failed',failure,failureCount:count,recordsProcessed:0,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+nextBackoff(failure,count)).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
    tx.set(ref,next);return next;
   });
   log(JSON.stringify({event:'collection_failed',pipeline:id,...jobState(record,clock())}));
