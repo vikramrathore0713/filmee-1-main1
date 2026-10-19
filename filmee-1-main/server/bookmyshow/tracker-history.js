@@ -20,5 +20,6 @@ export async function readBmsGains(db,movieId,listing,count){
  const dates=[...new Set([1,7].flatMap(days=>[-1,0,1].map(offset=>interestSnapshotPeriod(new Date(Date.parse(listing.checkedAt)-(days+offset)*DAY).toISOString()))))];
  const documents=await Promise.all(dates.map(period=>db.doc(`bookmyshow_daily_snapshots/${movieId}_${listing.eventId}_${period}_EST`).get()));
  const observations=documents.flatMap(doc=>{const record=doc.data();return record?.origin==='bookmyshow'?record.observations || []:[];});
- return {dailyGain:comparableBmsGain(count,listing.checkedAt,observations,1),weeklyGain:comparableBmsGain(count,listing.checkedAt,observations,7)};
+ const gains={dailyGain:comparableBmsGain(count,listing.checkedAt,observations,1),weeklyGain:comparableBmsGain(count,listing.checkedAt,observations,7)};
+ return {...gains,...((gains.dailyGain!==null||gains.weeklyGain!==null)&&[listing,...observations].some(row=>/[KM+]/i.test(row.publishedCount||''))?{gainApproximate:true}:{})};
 }

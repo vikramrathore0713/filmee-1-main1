@@ -77,8 +77,9 @@ export default async function handler(req,res) {
    return res.status(200).json({jobs});
   }
   if(query.target==='overseas'){
-   try{const result=await collectOverseas(database());readStored.clear();const {snapshot,...status}=result;
-    return res.status(200).json({...status,preview:process.env.VERCEL_ENV==='preview'});
+   const preview=identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview' || query.mode==='validate';
+   try{const result=await collectOverseas(database(),{preview:!!preview});readStored.clear();const {snapshot,...status}=result;
+    return res.status(200).json({...status,preview:!!preview});
    }catch(error){return res.status(503).json({status:'failed',...diagnostic(error,'database')});}
   }
   if(query.batch!=null && !['0','1','2'].includes(String(query.batch)))return res.status(400).json({error:'Unsupported refresh batch'});

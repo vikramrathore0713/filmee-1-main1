@@ -1,3 +1,4 @@
+import {trackerTotalLabel,validateTracker} from '../utils/bmsTracker.js';
 import {readFileSync} from 'node:fs';
 import {describe,it,expect} from 'vitest';
 import {parseBoxoffy} from '../server/box-office/boxoffy.js';
@@ -8,6 +9,7 @@ const read=(name:string)=>readFileSync(new URL(`./fixtures/reliability/${name}`,
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05'};
 const at=new Date('2026-10-19T23:02:00Z');
 describe('captured production source changes',()=>{
+ it('preserves the source rounded count without inventing exact precision',()=>{expect(trackerTotalLabel({publishedCount:'206K+',totalInterested:206000})).toBe('206K+');});
  it('marks a failed first independent refresh without replacing an existing verified catalogue snapshot',async()=>{
   const movie={source:{id:'overseas'},overseasAdvance:{fetchedAt:at.toISOString()}};
   const db={doc:()=>({get:async()=>({data:()=>({status:'failed',lastAttemptAt:at.toISOString(),failure:{code:'source_access_restricted'}})})})};

@@ -1,7 +1,7 @@
 import {validateTracker} from '../utils/bmsTracker.js';
 import {readLocalStorage,writeLocalStorage} from '../utils/browserStorage';
 export type TrackerSort='daily'|'weekly'|'total';
-export interface TrackerMovie {movieId:string;eventId:string;title:string;posterPath:string|null;releaseDate:string|null;upcoming:true;totalInterested:number;dailyGain:number|null;weeklyGain:number|null;observedAt:string;}
+export interface TrackerMovie {movieId:string;eventId:string;title:string;posterPath:string|null;releaseDate:string|null;upcoming:true;totalInterested:number;publishedCount?:string;gainApproximate?:boolean;dailyGain:number|null;weeklyGain:number|null;observedAt:string;}
 export interface BmsTrackerData {schemaVersion:1;status:'available'|'stale'|'empty';movies:TrackerMovie[];preparedAt:string;sourceUpdatedAt:string;lastFailure:boolean;windowDays:number;}
 const KEY='filmee:bms-tracker:v1';let cached:BmsTrackerData|null=null;
 export function cachedBmsTracker():BmsTrackerData|null {

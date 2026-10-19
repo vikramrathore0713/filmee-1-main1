@@ -5,7 +5,7 @@ import {FilmPoster} from '../components/FilmPoster';
 import {useAuth} from '../components/AuthProvider';
 import {useRouteVisible} from '../components/RouteVisibility';
 import {navigateBackOrHome} from '../utils/navigation';
-import {rankTracker,formatTrackerCheckTime} from '../utils/bmsTracker.js';
+import {rankTracker,formatTrackerCheckTime,trackerTotalLabel} from '../utils/bmsTracker.js';
 import {cachedBmsTracker,getBmsTracker,refreshBmsTracker,type BmsTrackerData,type TrackerSort} from '../services/bmsTrackerService';
 import {bmsMovieCountsRefreshed} from '../services/bookMyShowService';
 import '../src/styles/bms-tracker.css';
@@ -14,7 +14,7 @@ import type {BmsShareSnapshot} from '../utils/bmsTrackerShareCard';
 import '../src/styles/filmee-interest.css';
 const FilmeeInterest=lazy(()=>import('../components/FilmeeInterest').then(module=>({default:module.FilmeeInterest})));
 const number=new Intl.NumberFormat('en-IN');
-const gain=(value:number|null)=>value===null?'—':`${value>=0?'+':'−'}${number.format(Math.abs(value))}`;
+const gain=(value:number|null,approximate=false)=>value===null?'—':`${approximate?'≈':''}${value>=0?'+':'−'}${number.format(Math.abs(value))}`;
 const tabs=[{key:'daily',label:'Today'},{key:'weekly',label:'7 days'},{key:'total',label:'Total'}] as const;
 export default function BmsTracker(){
  const navigate=useNavigate(),{user}=useAuth(),visible=useRouteVisible();const [params,setParams]=useSearchParams();
@@ -88,8 +88,8 @@ export default function BmsTracker(){
       <Link to={`/movie/${movie.movieId}`} className="bms-tracker-card" data-bms-movie={movie.movieId}>
        <FilmPoster src={movie.posterPath?`https://image.tmdb.org/t/p/w185${movie.posterPath}`:undefined} title={movie.title} className="bms-tracker-poster" sizes="60px" decorative eager={index<2}/>
        <span className="bms-tracker-copy"><span className="bms-tracker-title">{movie.title}</span>
-        <span className="bms-tracker-total"><strong>{number.format(movie.totalInterested)}</strong><span>interested</span></span>
-        <span className="bms-tracker-gains"><span className={movie.dailyGain===null?'bms-gain-missing':'bms-daily-gain'}>{gain(movie.dailyGain)} today</span><span aria-hidden="true" className="bms-gain-dot">·</span><span className={movie.weeklyGain===null?'bms-gain-missing':'bms-weekly-gain'}>{gain(movie.weeklyGain)} 7D</span></span>
+        <span className="bms-tracker-total"><strong>{trackerTotalLabel(movie)}</strong><span>interested</span></span>
+        <span className="bms-tracker-gains"><span className={movie.dailyGain===null?'bms-gain-missing':'bms-daily-gain'}>{gain(movie.dailyGain,movie.gainApproximate)} today</span><span aria-hidden="true" className="bms-gain-dot">·</span><span className={movie.weeklyGain===null?'bms-gain-missing':'bms-weekly-gain'}>{gain(movie.weeklyGain,movie.gainApproximate)} 7D</span></span>
         <span className="bms-tracker-release">{movie.releaseDate?new Date(movie.releaseDate+'T00:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Release date TBA'}</span>
         <span className="bms-tracker-release">Checked <time dateTime={movie.observedAt}>{formatTrackerCheckTime(movie.observedAt)}</time></span>
        </span><span className="bms-tracker-rank" aria-label={`Rank ${index+1}`}>#{index+1}</span>

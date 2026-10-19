@@ -1,8 +1,9 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import overseas from '../server/box-office/boxoffy-snapshot.json';
-const mocks=vi.hoisted(()=>({read:vi.fn(),all:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),manual:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),all:vi.fn(),import:vi.fn(),validate:vi.fn(),retain:vi.fn(),manual:vi.fn(),overseas:vi.fn(),db:vi.fn(()=>({})),authorize:vi.fn()}));
 vi.mock('../server/box-office/upcoming-source.js',async original=>({...await original(),fetchTrackedCatalog:mocks.validate}));
 vi.mock('../server/box-office/catalog-store.js',()=>({readCatalog:mocks.read,readMovie:mocks.read,readAllReleases:mocks.all,ingestCatalog:mocks.import,matchedSource:vi.fn(),hydrateAdvanceReports:async(_db:any,movies:any)=>movies}));
+vi.mock('../server/box-office/overseas-pipeline.js',()=>({collectOverseas:mocks.overseas,overseasJobId:()=>"overseas"}));
 vi.mock('../server/box-office/store.js',()=>({database:mocks.db}));
 vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:mocks.authorize}));
 vi.mock('@vercel/functions',()=>({waitUntil:mocks.retain}));
@@ -13,6 +14,17 @@ const response=()=>{const res:any={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()
 beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','test-configured');mocks.authorize.mockResolvedValue(false);});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('prepared response and background import lifetime',()=>{
+ it.each([
+  ['production','refs/heads/preview/backend-reliability',undefined,true],
+  ['preview','refs/heads/main',undefined,true],
+  ['production','refs/heads/main','validate',true],
+  ['production','refs/heads/main',undefined,false],
+ ])('isolates overseas publication for environment %s and identity %s',async(environment,ref,mode,preview)=>{
+  vi.stubEnv('VERCEL_ENV',String(environment));mocks.authorize.mockResolvedValue({ref,event_name:'workflow_dispatch'});mocks.overseas.mockResolvedValue({status:'refreshed',snapshot:{private:true}});
+  const handler=(await import('../api/box-office.js')).default,res=response();
+  await handler({method:'POST',query:{target:'overseas',...(mode?{mode}:{})},headers:{}},res);
+  expect(mocks.overseas).toHaveBeenCalledWith(expect.anything(),{preview});expect(res.json.mock.calls[0][0]).not.toHaveProperty('snapshot');
+ });
  it.each(['preview','production'])('serves overdue overseas data immediately and recovers only in production (%s)',async environment=>{
   vi.stubEnv('VERCEL_ENV',environment);vi.setSystemTime('2026-10-19T13:00:00Z');
   const saved={...structuredClone(overseas),storage:'firestore'};

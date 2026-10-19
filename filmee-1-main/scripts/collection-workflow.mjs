@@ -30,7 +30,7 @@ async function main(){
  });
  // Only controlled failure codes are included in the persistent report.
  const codes=[...new Set([...output.matchAll(/"(?:code|reason)"\s*:\s*"([a-z][a-z0-9_]{0,100})"/g)].map(m=>m[1]))].sort();
- const result={pipeline,status:code===0?'healthy':'degraded',collectorExitCode:code,codes,durationMs:Date.now()-started,completedAt:new Date().toISOString(),runUrl:`https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`};
+ const result={pipeline,status:code===0?'healthy':codes.length&&code<128?'degraded':'failed',collectorExitCode:code,codes,durationMs:Date.now()-started,completedAt:new Date().toISOString(),runUrl:`https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`};
  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,`health=${result.status}\n`);
  await mkdir('collection-results',{recursive:true});await writeFile(`collection-results/${pipeline}.json`,JSON.stringify(result,null,2));
  if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,`\n### ${pipeline}: ${result.status}\n\nCollector exit: ${code}; duration: ${result.durationMs}ms. Codes: ${codes.join(', ')||'none'}.\n\n${code===0?'See collector diagnostics for check versus source observation timestamps.':'Last verified figures remain available. This workflow executed, but the source did not fully refresh.'}\n`);
@@ -39,6 +39,6 @@ async function main(){
  // Scheduled source degradation is reported by a deduplicated open incident
  // and the report, rather than generating identical failure emails each run.
  // Manual/preview runs keep strict exit status; crashes/monitor failures throw.
- if(code!==0 && process.env.GITHUB_EVENT_NAME!=='schedule')process.exitCode=1;
+ if(code!==0 && (result.status==='failed'||process.env.GITHUB_EVENT_NAME!=='schedule'))process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
