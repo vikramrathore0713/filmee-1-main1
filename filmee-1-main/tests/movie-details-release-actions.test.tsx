@@ -10,9 +10,12 @@ const mocks = vi.hoisted(() => ({
     getMovieInterestState: vi.fn(),
     setMovieInterest: vi.fn(),
     getWeeklyExperienceMovie: vi.fn(),
+    subscribeMovieInterests: vi.fn(),
 }));
 
 vi.mock('../services/tmdbService', () => ({ fetchTMDB: mocks.fetchTMDB, readTMDBCache: () => undefined, MOVIE_DETAILS_PARAMS: {} }));
+vi.mock('../services/movieInterestSubscription', () => ({ subscribeMovieInterests: mocks.subscribeMovieInterests }));
+vi.mock('../src/firebase', () => ({ auth: { currentUser: null, authStateReady: async () => {} }, db: {}, firebaseApp: {} }));
 vi.mock('../services/experienceService', () => ({ getWeeklyExperienceMovie: mocks.getWeeklyExperienceMovie }));
 
 vi.mock('../components/AuthProvider', () => ({
@@ -85,6 +88,7 @@ describe('MovieDetails release action availability', () => {
         mocks.getMovieInterestState.mockReset().mockResolvedValue({ interested: false, count: 45 });
         mocks.setMovieInterest.mockReset().mockResolvedValue(undefined);
         mocks.getWeeklyExperienceMovie.mockReset().mockResolvedValue(null);
+        mocks.subscribeMovieInterests.mockReset().mockReturnValue(() => {});
     });
 
     it('keeps movie details usable when checking the existing review fails without an unhandled rejection', async () => {
@@ -349,6 +353,24 @@ describe('MovieDetails release action availability', () => {
         fireEvent.click(button);
         await screen.findByText('Added to your interests');
         expect(screen.getByRole('button', { name: /Remove interest.*46 people/i })).toBeEnabled();
+        errorLog.mockRestore();
+    });
+
+    it('reflects tracker changes on retained details and keeps receiving live counts after a failed write', async () => {
+        mocks.fetchTMDB.mockResolvedValue(detailsWithDate('2999-09-29'));
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        renderMovieDetails();
+        await screen.findByRole('button', { name: /Mark as interested.*45 people/i });
+        const deliver = mocks.subscribeMovieInterests.mock.lastCall![2];
+        act(() => deliver({ '42': { count: 46, interested: true } }));
+        expect(screen.getByRole('button', { name: /Remove interest.*46 people/i })).toBeVisible();
+        mocks.setMovieInterest.mockRejectedValueOnce(new Error('denied'));
+        fireEvent.click(screen.getByRole('button', { name: /Remove interest/i }));
+        await screen.findByText('That interest could not be saved. Please try again.');
+        act(() => deliver({ '42': { count: 47, interested: true } }));
+        expect(screen.getByRole('button', { name: /Remove interest.*47 people/i })).toBeVisible();
+        act(() => deliver({ '42': { count: 46, interested: false } }));
+        expect(screen.getByRole('button', { name: /Mark as interested.*46 people/i })).toBeVisible();
         errorLog.mockRestore();
     });
 

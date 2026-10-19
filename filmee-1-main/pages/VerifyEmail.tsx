@@ -1,4 +1,5 @@
 import {predictAuthDestination,cancelPredictIntent} from '../utils/predictDraft';
+import {interestAuthDestination,cancelInterestIntent} from '../utils/interestIntent';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Mail, Loader2 } from 'lucide-react';
@@ -34,7 +35,7 @@ export default function VerifyEmail() {
         if (pending.current) return;
         pending.current = true; setBusy(action); setError(''); setMessage('');
         try {
-            if (action === 'logout') {cancelPredictIntent();await mockDb.logout();}
+            if (action === 'logout') {cancelPredictIntent();cancelInterestIntent();await mockDb.logout();}
             else if (action === 'check') {
                 if (!(await checkEmailVerification())) setMessage('Your email is not verified yet. Open the link in your email, then try again.');
             } else {
@@ -47,7 +48,7 @@ export default function VerifyEmail() {
     };
     if (loading) return <AuthLoadingScreen />;
     if (!user) return <Navigate to="/login" replace />;
-    if (user && !needsAccountAction(user)) return <Navigate to={predictAuthDestination() || "/home"} replace />;
+    if (user && !needsAccountAction(user)) return <Navigate to={predictAuthDestination() || interestAuthDestination() || "/home"} replace />;
 
     return <AuthShell className="flex min-h-svh items-center justify-center px-5 py-10">
         <main className="w-full max-w-md" aria-labelledby="verify-email-heading">

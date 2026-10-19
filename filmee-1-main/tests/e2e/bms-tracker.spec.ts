@@ -50,6 +50,9 @@ test('loading, empty and network-error states are useful and search filters loca
 });
 test('the actual public app route opens for guests and movie cards reach existing details',async({page})=>{
  await page.clock.install({time:now});await page.route('https://**/*',route=>route.abort());
+ await page.route('**/src/firebase.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const auth={currentUser:null,authStateReady:async()=>{}},db={},firebaseApp={},authPersistenceReady=Promise.resolve();export const loadAnalytics=async()=>null;'}));
+ await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:`export const DEFAULT_AVATAR='/filmee-mark.svg',TMDB_API='/api/tmdb',TMDB_IMAGE_BASE='/images',TMDB_BACKDROP_BASE='/images';export const mockDb={getMe:async()=>null,getMovieReviews:async()=>[],getUserMovieStatus:async()=>null,getMovieInterestState:async()=>({count:0,interested:false})};`}));
+ await page.route('**/services/movieInterestSubscription.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export function subscribeMovieInterests(ids,_viewer,publish){publish(Object.fromEntries(ids.map(id=>[id,{count:0,interested:false}])));return()=>{};}'}));
  await page.route('**/services/authSessionService.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const authSessionService={getCachedUser:()=>null,subscribe:callback=>{callback(null);return()=>{};}};'}));
  await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:payload}));
  await page.route('**/api/tmdb?**',route=>route.fulfill({json:{id:656908,title:'Ramayana',release_date:'2026-11-05',genres:[],overview:'Upcoming movie',credits:{cast:[],crew:[]},videos:{results:[]},images:{backdrops:[],posters:[],logos:[]},recommendations:{results:[]}}}));
@@ -58,7 +61,8 @@ test('the actual public app route opens for guests and movie cards reach existin
  await page.locator('[data-bms-movie="656908"]').click();await expect(page).toHaveURL(/\/movie\/656908$/);await expect(page.getByRole('heading',{name:'Ramayana',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 test('guests can share the selected tracker tab without a login prompt',async({page})=>{
- await prepare(page);await page.route('https://image.tmdb.org/t/p/**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#454064"/></svg>'}));
+ await prepare(page);const poster={headers:{'Access-Control-Allow-Origin':'*'},contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#454064"/></svg>'};
+ await page.route('https://image.tmdb.org/t/p/**',r=>r.fulfill(poster));await page.route('**/api/tmdb?image=**',r=>r.fulfill(poster));
  await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async(value:any)=>{(window as any).__sharedTracker=value;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});});await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('tab',{name:'7 days',exact:true}).click();await page.getByRole('button',{name:'Share tracker',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Share BMS tracker'});await expect(dialog.getByRole('button',{name:'Share image',exact:true})).toBeEnabled();await dialog.getByRole('button',{name:'Share image',exact:true}).click();expect(await page.evaluate(()=>(window as any).__sharedTracker.url)).toBe('https://www.filmeeweb.com/bms-tracker?sort=weekly');await expect(page.getByText(/sign in|create account/i)).toHaveCount(0);
 });
 test('saved figures remain readable in Filmee light theme with no overflow',async({page})=>{

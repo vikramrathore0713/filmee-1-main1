@@ -1,4 +1,5 @@
 import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
+import {interestAuthDestination,cancelInterestIntent,confirmInterestAuthentication} from '../utils/interestIntent';
 import { navigateBackOrHome } from '../utils/navigation';
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
@@ -34,6 +35,8 @@ export default function Login() {
   const handleReturnToLanding = () => {
     const predictionReturn=predictAuthDestination();
     if(predictionReturn){cancelPredictIntent();navigate(predictionReturn,{replace:true});return;}
+    const interestReturn=interestAuthDestination();
+    if(interestReturn){cancelInterestIntent();navigate(interestReturn,{replace:true});return;}
     navigateBackOrHome(navigate, PUBLIC_LANDING_ROUTE);
   };
 
@@ -83,8 +86,9 @@ export default function Login() {
     try {
       await mockDb.login(sanitizedIdentifier, password);
       confirmPredictAuthentication();
+      confirmInterestAuthentication(mockDb.currentUser?.id);
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
-      const requestedPath = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination();
+      const requestedPath = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination() ?? interestAuthDestination();
       const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
         ? requestedPath
         : '/home';
