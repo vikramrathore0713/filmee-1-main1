@@ -3,6 +3,7 @@ import {collectJob,failureInfo,jobState} from '../server/collection/runtime.js';
 import {writeInterestRecord} from '../server/bookmyshow/cache-store.js';
 import {providerFetcher} from '../server/bookmyshow/provider.js';
 import {applyImport} from '../server/box-office/store.js';
+import {incidentKey,reportIncident} from '../scripts/collection-workflow.mjs';
 
 function store(){
  const data=new Map<string,any>();let queue=Promise.resolve();
@@ -44,6 +45,22 @@ describe('durable isolated collection jobs',()=>{
  it('does not log credential-bearing exception strings',()=>{
   expect(JSON.stringify(failureInfo(new Error('https://secret?api_key=private')))).not.toContain('private');
   expect(failureInfo({reason:'extractor_http_429'})).toMatchObject({category:'rate_limited',retryable:false});
+ });
+});
+describe('deduplicated actionable incidents',()=>{
+ it('creates one issue, leaves an identical incident untouched, and closes it after recovery',async()=>{
+  const issues:any[]=[];const mutations:any[]=[];
+  const fetcher=vi.fn(async(_url:any,options:any)=>{
+   if(!options.method)return new Response(JSON.stringify(issues));
+   const body=JSON.parse(options.body);mutations.push(body);
+   if(options.method==='POST')issues.push({...body,number:1});else Object.assign(issues[0],body);
+   return new Response(JSON.stringify(issues[0]));
+  });
+  const options={fetcher,token:'fixture-token',repository:'owner/repo'},failure={status:'degraded',codes:['source_http_403'],runUrl:'https://github.com/owner/repo/actions/runs/1'};
+  await reportIncident('bms',failure,options);await reportIncident('bms',failure,options);expect(mutations).toHaveLength(1);
+  expect(issues[0].body).toContain('not a successful source refresh');
+  await reportIncident('bms',{status:'healthy'},options);expect(mutations).toHaveLength(2);expect(issues[0].state).toBe('closed');
+  expect(incidentKey('bms',['b','a','a'])).toBe(incidentKey('bms',['a','b']));
  });
 });
 describe('financial and interest publication guards',()=>{
