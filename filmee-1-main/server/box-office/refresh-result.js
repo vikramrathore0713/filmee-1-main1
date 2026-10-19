@@ -1,3 +1,4 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {activeAdvance,freshAdvanceBookings} from './advance-observation.js';
 import {inAdvanceBatch} from './advance-batch.js';
 /** A checked but unchanged source is valid; retained data after failure is not. */
@@ -11,7 +12,7 @@ export function refreshResult(catalog,{mode='import',now=Date.now()}={}){
   const source=movie.source,detail=movie.refreshDiagnostics;
   if(movie.overseasRefresh?.status==='failed' && (!catalog.refreshBatch || catalog.refreshBatch.index===0) && (!catalog.refreshSummary?.attemptedAt || movie.overseasRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'overseas',stage:movie.overseasRefresh.stage || 'fetch',code:movie.overseasRefresh.code,httpStatus:movie.overseasRefresh.httpStatus || null,retryAfterMs:movie.overseasRefresh.retryAfterMs || null});
   if(movie.detailRefresh?.status==='failed' && (!catalog.refreshSummary?.attemptedAt || movie.detailRefresh.attemptedAt>=catalog.refreshSummary.attemptedAt))failures.push({movie:source.id,source:'collection_detail',...movie.detailRefresh});
-  if(!inAdvanceBatch(movie,catalog.refreshBatch))continue;
+  if(isRamayanaIndia(movie) || !inAdvanceBatch(movie,catalog.refreshBatch))continue;
   if(source.advanceTrackingDisabled){warnings.push({movie:source.id,source:'tracking',code:'language_not_available',availableLanguages:source.advanceAvailableLanguages});continue;}
   // Retained archive entries are not part of the current booking refresh.
   // Their old attempt diagnostics must not fail a later batch that reuses the

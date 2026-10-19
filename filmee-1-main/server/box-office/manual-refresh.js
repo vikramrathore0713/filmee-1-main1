@@ -1,3 +1,5 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
+import {refreshRamayanaAdvance} from './ramayana-advance.js';
 import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {randomUUID} from 'node:crypto';
@@ -34,6 +36,10 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
 async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
  if(scope.movie){
   const target=await prepared(db,scope);
+  if(isRamayanaIndia(target)){
+   const result=await refreshRamayanaAdvance(db,{fetcher,force:true});
+   return result.status==='failed'?'failed':'refreshed';
+  }
   if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
    // This explicit, shared/cooldown-protected job only updates one overseas
    // observation. An unrelated India import's lease/backoff must not block it.

@@ -147,7 +147,12 @@ test("all five can be submitted; same-movie edits save once and keep other saved
     .click();
   await expect.poll(() => state.saved.size).toBe(5);
   await card(page, 0).getByRole("button", { name: "Edit prediction" }).click();
-  await card(page, 0).getByRole("radio", { name: "FLOP", exact: true }).check();
+  const editedVerdict=card(page, 0).getByRole("radio", { name: "FLOP", exact: true });
+  // This is a React ARIA radio, not a native checkbox. Keep the normal tap
+  // above fixed navigation and wait for its committed selected state.
+  await editedVerdict.evaluate(element=>element.scrollIntoView({block:'center'}));
+  await editedVerdict.click();
+  await expect(editedVerdict).toBeChecked();
   await page
     .getByRole("button", { name: "Submit 1 Prediction", exact: true })
     .click();

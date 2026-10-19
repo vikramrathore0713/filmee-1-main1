@@ -1,3 +1,4 @@
+import {isRamayanaIndia} from './ramayanaAdvance.js';
 import {boxOfficeToday} from './boxOfficeRelease.js';
 const financial=new Set(['worldwide_gross','india_net','india_gross','overseas_gross']);
 export const collectionRecord=row=>financial.has(row.metric);
@@ -11,6 +12,7 @@ export function collectionHeadline(movie){
 export const hasPublishedCollections=movie=>!!collectionHeadline(movie);
 export const awaitingCollections=(movie,today=boxOfficeToday())=>!hasPublishedCollections(movie) && !(movie.source.releaseDate>today) && (!movie.source.advanceOnly || !!movie.source.releaseDate);
 export function upcomingWithBookings(movie,today=boxOfficeToday()){
+ if(isRamayanaIndia(movie) && movie.source.releaseDate>today)return true;
  if(!(movie.source.releaseDate>today) || !(movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) || movie.source.advanceTrackingDisabled)return false;
  if(movie.overseasAdvance?.regions?.some(region=>region.tickets>0))return true;
  const summary=movie.advanceHeadline?.summary || movie.advanceReport?.summary;

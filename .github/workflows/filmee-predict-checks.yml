@@ -38,16 +38,50 @@ jobs:
       - run: npm run test:predict-rules
       - run: npm run test:box-office
       - run: npm run build:verify
-      - run: npx playwright install --with-deps chromium webkit
+
+  browser:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: desktop-chromium
+            browser: chromium
+          - project: mobile-chromium
+            browser: chromium
+          - project: mobile-webkit
+            browser: webkit
+    defaults:
+      run:
+        working-directory: filmee-1-main
+    steps:
+      - name: Reserve disk space for browser traces and screenshots
+        run: |
+          # Disposable web-test runner; these preinstalled toolchains are unused.
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h .
+        working-directory: ${{ github.workspace }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: filmee-1-main/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - id: predict_browser_tests
-        run: npx playwright test tests/e2e/predict.spec.ts tests/e2e/prediction-share.spec.ts tests/e2e/box-office-overseas.spec.ts tests/e2e/filmee-interest.spec.ts tests/e2e/bms-tracker.spec.ts --project=desktop-chromium --project=mobile-chromium --project=mobile-webkit --workers=3
+        run: npx playwright test tests/e2e/predict.spec.ts tests/e2e/prediction-share.spec.ts tests/e2e/box-office-overseas.spec.ts tests/e2e/ramayana-india-advance.spec.ts tests/e2e/filmee-interest.spec.ts tests/e2e/bms-tracker.spec.ts --project=${{ matrix.project }} --workers=1
       - name: Render prediction artwork with live TMDB posters
-        if: github.head_ref == 'preview/predict-share'
+        if: matrix.project == 'desktop-chromium' && github.head_ref == 'preview/predict-share'
         env:
           PREDICT_PREVIEW_URL: https://filmee-1-main1-git-preview-predict-share-harry-team3.vercel.app
         run: node scripts/render-prediction-share-preview.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && github.head_ref == 'preview/predict-share'
+        if: always() && matrix.project == 'desktop-chromium' && github.head_ref == 'preview/predict-share'
         with:
           name: predict-share-visuals
           path: |
@@ -57,12 +91,12 @@ jobs:
             filmee-1-main/test-results/prediction-share-*/movie-view-share-row.png
           retention-days: 7
       - name: Capture the deployed reference UI with real BMS films
-        if: always() && steps.predict_browser_tests.outcome != 'skipped' && github.head_ref == 'preview/filmee-predict-reference'
+        if: always() && matrix.project == 'desktop-chromium' && steps.predict_browser_tests.outcome != 'skipped' && github.head_ref == 'preview/filmee-predict-reference'
         env:
           PREDICT_PREVIEW_URL: https://filmee-1-main1-git-preview-filmee-predict-reference-harry-team3.vercel.app
         run: node scripts/check-predict-reference-preview.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && github.head_ref == 'preview/filmee-predict-reference'
+        if: always() && matrix.project == 'desktop-chromium' && github.head_ref == 'preview/filmee-predict-reference'
         with:
           name: predict-reference-visuals
           path: filmee-1-main/test-results/predict-reference-live
@@ -70,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: predict-browser-results
+          name: predict-browser-results-${{ matrix.project }}
           path: filmee-1-main/test-results
           retention-days: 7
 
