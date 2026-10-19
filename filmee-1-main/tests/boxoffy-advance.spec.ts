@@ -16,6 +16,30 @@ const refreshedRaw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-
 const metadata={id:'656908',title:'Ramayana: Rise of a Legend',releaseDate:'2026-11-05',posterPath:'/poster.jpg'};
 const at=new Date('2026-10-18T01:33:00Z');const data=()=>parseBoxoffy(structuredClone(raw),html,metadata,at);
 const movie=()=>overseasMovie(metadata,data());
+const chainRaw=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-chain-scopes.json',import.meta.url),'utf8'));
+const chainHtml=readFileSync(new URL('./fixtures/boxoffy/ramayana-chain-scopes.html',import.meta.url),'utf8');
+describe('independent national and chain-only UK observations',()=>{
+ const checked=new Date('2026-10-19T13:10:00Z');
+ it('accepts the captured national headline and reconciled Cineworld-only dates without inventing Showcase dates',()=>{
+  const report=parseBoxoffy(chainRaw,chainHtml,metadata,checked),uk=report.regions.find(r=>r.id==='uk');
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:44841,estimatedGross:841089});
+  expect(uk).toMatchObject({tickets:5472,estimatedGross:73872,usdEquivalent:97903,datesScope:'Cineworld only · Includes blocked seats',countLabel:'Seats unavailable'});
+  expect(uk.dates.reduce((n,row)=>n+row.tickets,0)).toBe(4985);
+  expect(uk.dates).toHaveLength(4);expect(uk.note).toContain('487 modelled Showcase');
+  expect(report.regions[0].note).toContain('not paid ticket sales');
+ });
+ it.each([['cwGone:4985','cwGone:4984'],['scGone:487','scGone:486'],['scGone:487,',''],["['Thu 5 Nov',1888]","['Thu 5 Nov',1887]"],['cwGone:4985','cwGone:(()=>4985)()']])('rejects an inconsistent or executable consumed chain component: %s',(before,after)=>{
+  const changed=chainHtml.replace(before,after);expect(changed).not.toBe(chainHtml);
+  expect(()=>parseBoxoffy(chainRaw,changed,metadata,checked)).toThrow();
+ });
+ it('accepts a future complete national date table without mislabelling it as Cineworld-only',()=>{
+  const page=chainHtml.replace("['Thu 5 Nov',1888]","['Thu 5 Nov',2375]");
+  const uk=parseBoxoffy(chainRaw,page,metadata,checked).regions.find(r=>r.id==='uk');
+  expect(uk.dates.reduce((n,row)=>n+row.tickets,0)).toBe(5472);expect(uk.datesScope).toBeUndefined();
+  expect(uk.note).not.toContain('date table also covers Cineworld only');
+ });
+});
 afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
 describe('source data isolated from presentation changes',()=>{
  it('matches the revised source headline and uses adjusted UK bookings instead of raw off-sale seats',()=>{

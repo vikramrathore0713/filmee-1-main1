@@ -1,3 +1,4 @@
+import {isRamayanaIndia,isRamayanaTracker} from '../../utils/ramayanaAdvance.js';
 import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {load} from 'cheerio';
@@ -70,7 +71,7 @@ export function parseUpcomingMovie(html,url,at,expected=null) {
  return {source,records,...(advanceHeadline ? {advanceHeadline} : {}),lastCheckedAt:at,history:[],advanceUnavailable:false};
 }
 
-export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400,batch=null}={}) {
+export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{includeDayReports=true,discover=true,matchArtwork=true,includeSeed=true,retryOnly=false,pageSpacingMs=400,batch=null,includeRamayana=false}={}) {
  const queue=createSourceQueue(2,{spacingMs:pageSpacingMs});
  const reports=fetcher===nativeFetch?sharedReports:null;
  // Queue overviews before their linked reports. With paced starts, repeatedly
@@ -78,7 +79,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  const page=(url,signal,priority=false)=>queue(()=>fetchPage(url,fetcher,priority?AbortSignal.any([signal,AbortSignal.timeout(15000)]):signal),signal);
  const today=boxOfficeToday();const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
  const retiredSeeds=upcomingMovies.filter(seed=>known.some(movie=>movie.source.aliasIds?.includes(seed.source.id)));
- const registered=[...known,...(includeSeed?upcomingMovies.filter(seed=>!retiredSeeds.includes(seed)):[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
+ const registered=[...known,...(includeSeed?upcomingMovies.filter(seed=>!retiredSeeds.includes(seed)):[])].map(movie=>registerAdvanceMovie(movie)).filter(movie=>(includeRamayana || !isRamayanaIndia(movie) && !isRamayanaTracker(movie.source.advanceBookingUrl)) && movie.source.advanceBookingUrl && movie.source.availableLanguages?.includes(language) && movie.source.releaseDate>=recent);
  const prioritised=[...registered].sort((a,b)=>Number(a.source.releaseDate<today)-Number(b.source.releaseDate<today)
   || (a.source.releaseDate>=today ? a.source.releaseDate.localeCompare(b.source.releaseDate) : b.source.releaseDate.localeCompare(a.source.releaseDate)));
  const registeredUrls=[...new Set(prioritised.map(movie=>advanceUrl(movie.source.advanceBookingUrl)).filter(Boolean))];
@@ -94,7 +95,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=Math.floor(Date.now()/3600000)*12%Math.max(1,newUrls.length);
- const selected=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)].filter(url=>!batch || advanceBatchIndex(url)===batch.index);
+ const selected=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)].filter(url=>(includeRamayana || !isRamayanaTracker(url)) && (!batch || advanceBatchIndex(url)===batch.index));
  const movies=await Promise.all(selected.map(async url=>{
   const previous=registered.find(movie=>movie.source.advanceBookingUrl===url);
   const recentFailure=previous?.refreshDiagnostics;
@@ -213,7 +214,7 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
 // artwork or unrelated films. The importer merges these observations into the
 // existing catalogue under the same lease and preserves every untouched movie.
 export async function fetchBookingRecoveryCatalog(language,known,detailMovieId,fetcher=fetch,{force=false}={}) {
- const targets=known.filter(movie=>(activeAdvance(movie) || movie.source.overseasBookingUrl) && (detailMovieId ? movie.source.id===detailMovieId
+ const targets=known.filter(movie=>!isRamayanaIndia(movie) && (activeAdvance(movie) || movie.source.overseasBookingUrl) && (detailMovieId ? movie.source.id===detailMovieId
   : force || !freshAdvanceBookings(movie) || movie.advanceReport && (movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable)));
  const advance=await fetchUpcomingMovies(language,targets.filter(movie=>!movie.source.overseasBookingUrl || movie.source.advanceBookingUrl),fetcher,{discover:false,matchArtwork:false,includeSeed:false});
  const overseas=language==='Hindi' && targets.some(movie=>movie.overseasAdvance || movie.source.overseasBookingUrl) ? await fetchOverseas(known,fetcher) : null;

@@ -1,5 +1,5 @@
 export interface OverseasRow {label:string;tickets:number;seats:number|null;shows:number|null;estimatedGross?:number}
-export interface OverseasRegion {id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;countryCount?:number;usdEquivalent?:number;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[]}
+export interface OverseasRegion {id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;countryCount?:number;usdEquivalent?:number;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[];countLabel?:string;datesScope?:string}
 export interface OverseasAdvance {schemaVersion:1;sourceUrl:string;fetchedAt:string;usScanAt:string;regions:OverseasRegion[];dates:OverseasRow[];formats:OverseasRow[];languages:OverseasRow[];cities:OverseasRow[];detailScope:string}
 import {boxOfficeToday,coalesceReleasedMovies} from '../utils/boxOfficeRelease.js';
 export interface BoxOfficeRecord {
@@ -21,7 +21,7 @@ export interface AdvanceHeadline {
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};languageTotals:AdvanceRow[];
 }
 export interface BoxOfficeMovie {
- source:{id:string;aliasIds?:string[];sourceName:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ source:{id:string;aliasIds?:string[];sourceName:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;advanceCheckAt?:string;advanceNextCheckAt?:string;advanceCheckStatus?:'validated'|'not_published'|'failed';verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
  overseasAdvance?:OverseasAdvance;overseasAdvanceUnavailable?:boolean;
  advanceHeadline?:AdvanceHeadline;advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';

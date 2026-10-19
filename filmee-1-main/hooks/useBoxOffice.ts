@@ -3,6 +3,7 @@ import { useRouteVisible } from '../components/RouteVisibility';
 import { fetchBoxOffice, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { cacheBoxOffice, getCachedBoxOffice, subscribeBoxOfficeCache } from '../utils/boxOfficeCache';
 import { keepNewerBoxOfficeFigures } from '../utils/advanceReportFreshness';
+import {isRamayanaIndia} from '../utils/ramayanaAdvance.js';
 
 interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean; refreshing:boolean }
 
@@ -57,7 +58,7 @@ export function useBoxOffice(language: string, movie?: string, enabled=true) {
                 // An overdue prepared response starts backend recovery. Recheck
                 // soon without clearing the current figures or booking controls.
                 const recent=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
-                if(movies.some(item=>item.source.advanceBookingUrl && (item.source.releaseDate || '')>=recent && (item.stale || item.advanceReport && (item.advanceReportUnavailable || item.advanceDayReportsUnavailable)))){
+                if(movies.some(item=>!isRamayanaIndia(item) && (item.overseasAdvance && (item.stale || item.overseasAdvanceUnavailable) || item.source.advanceBookingUrl && (item.source.releaseDate || '')>=recent && (item.stale || item.advanceReport && (item.advanceReportUnavailable || item.advanceDayReportsUnavailable))))){
                     recoveryTimer=setTimeout(()=>{
                         if(document.visibilityState!=='hidden')refresh();
                     },30_000);

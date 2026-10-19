@@ -1,3 +1,5 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
+import {refreshRamayanaAdvance} from './ramayana-advance.js';
 import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {randomUUID} from 'node:crypto';
@@ -14,7 +16,7 @@ const jobPath=preview=>`box_office_public_refresh/${preview?'preview':'current'}
 const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
 function state(record,now,scope){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
- return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,scopeMatched:sameScope(record?.scope,scope)};
+ return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,scopeMatched:sameScope(record?.scope,scope),...(sameScope(record?.scope,scope)&&record?.failure?{failure:record.failure}:{})};
 }
 async function prepared(db,{language,movie}){
  return ['All','Advance'].includes(language) ? readAllReleases(db,{movie}) : movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
@@ -34,13 +36,17 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
 async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
  if(scope.movie){
   const target=await prepared(db,scope);
+  if(isRamayanaIndia(target)){
+   const result=await refreshRamayanaAdvance(db,{fetcher,force:true});
+   return result.status==='failed'?'failed':'refreshed';
+  }
   if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
    // This explicit, shared/cooldown-protected job only updates one overseas
    // observation. An unrelated India import's lease/backoff must not block it.
    const catalog=await readCatalog(db,'Hindi',{readOnly:true});
    if(!catalog.movies.some(movie=>movie.source.id===target.source.id))return 'failed';
    const observation=await fetchOverseas([target],fetcher);
-   if(observation.overseasAdvanceUnavailable){console.error(JSON.stringify({event:'overseas_manual_refresh',...observation.overseasRefresh}));return 'failed';}
+   if(observation.overseasAdvanceUnavailable){console.error(JSON.stringify({event:'overseas_manual_refresh',...observation.overseasRefresh}));return {status:'failed',failure:{stage:observation.overseasRefresh.stage,code:observation.overseasRefresh.code,httpStatus:observation.overseasRefresh.httpStatus,retryAfterMs:observation.overseasRefresh.retryAfterMs || 0}};}
    await db.runTransaction(async tx=>{
     const ref=db.doc('box_office_catalog/hindi-2026'),current=(await tx.get(ref)).data() || catalog;
     const next=attachOverseas(current,observation);
@@ -111,15 +117,16 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
  if(claim)return {...claim,preview,...(claim.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
  const work=(async()=>{
   const store=preview?validationStore(db):db;
-  let status='failed';
+  let status='failed',failure=null;
   try{
    const deadline=AbortSignal.timeout(42000);
    const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
-   status=await run(store,scope,{fetcher:boundedFetch});
+   const result=await run(store,scope,{fetcher:boundedFetch});
+   status=typeof result==='string'?result:result.status;failure=result?.failure || null;
   }catch(error){console.error(JSON.stringify({event:'box_office_manual_refresh',...diagnostic(error,'database')}));}
   const completed=clock();
   await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;
-   tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(status==='failed'?{nextAllowedAt:new Date(+completed+30000).toISOString()}:{})});
+   tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(failure?{failure}:{}),...(status==='failed'?{nextAllowedAt:new Date(+completed+Math.max(30000,failure?.retryAfterMs || 0)).toISOString()}:{})});
   });
   return {...state((await ref.get()).data(),completed,scope),preview,data:publicBoxOfficeData(await prepared(store,scope),scope)};
  })();

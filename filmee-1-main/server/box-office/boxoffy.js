@@ -1,3 +1,4 @@
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {latestOverseasAdvance} from '../../utils/overseasAdvance.js';
 import {parse} from 'acorn';
 import {load} from 'cheerio';
@@ -26,7 +27,7 @@ function literal(node,bindings){
 // Read the data contract, not the source's growing presentation metadata.
 // Unused text/functions are ignored, never evaluated. Dynamic object keys,
 // spreads and duplicate consumed fields remain invalid because they can alter data.
-const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null}};
+const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null,cwGone:null,scGone:null}};
 function dataFields(node,shape){
  if(shape===null)return literal(node);
  requireValue(node?.type==='ObjectExpression');const values={};
@@ -109,8 +110,14 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  // that can lag by shows or cinemas and must not veto a newer verified count.
  requireValue(['tickets','gbp','seats','showsRead','showsTotal','cinemasRead','cinemasTotal'].every(key=>integer(UK[key]))&&UK.tickets<=UK.seats&&UK.showsRead<=UK.showsTotal&&UK.cinemasRead<=UK.cinemasTotal&&Number.isFinite(UK.atpGbp)&&UK.atpGbp>0&&UK.atpGbp<200&&Array.isArray(UK.byDate)&&UK.byDate.length>0&&UK.byDate.length<=20);
  const ukDates=UK.byDate.map(([label,tickets])=>{requireValue(typeof label==='string'&&/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(label)&&integer(tickets));const date=new Date(`${label} ${metadata.releaseDate.slice(0,4)} 12:00:00 GMT`);requireValue(Number.isFinite(+date));return {label:date.toISOString().slice(0,10),tickets,seats:null,shows:null};});
- requireValue(sum(ukDates,'tickets')===UK.tickets&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
- regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,partial:true,scope:'Cineworld + Showcase · Source estimate',note:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
+ // The national headline and the date table need not cover the same chains.
+ // Accept a chain-only table only when the source explicitly reconciles both
+ // chain components to its headline. Never scale dates or infer the missing chain.
+ const chainCounts=UK.cwGone!==undefined || UK.scGone!==undefined;
+ if(chainCounts)requireValue(integer(UK.cwGone)&&integer(UK.scGone)&&UK.cwGone+UK.scGone===UK.tickets&&UK.cwGone<=UK.seats);
+ const ukDateTotal=sum(ukDates,'tickets'),cineworldDates=chainCounts&&ukDateTotal===UK.cwGone&&ukDateTotal!==UK.tickets;
+ requireValue((ukDateTotal===UK.tickets||cineworldDates)&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
+ regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,...(chainCounts?{countLabel:'Seats unavailable'}:{}),...(cineworldDates?{datesScope:'Cineworld only · Includes blocked seats'}:{}),partial:true,scope:'Cineworld + Showcase · Source estimate',note:chainCounts?`The source headline includes blocked seats, not just paid bookings: ${UK.cwGone.toLocaleString('en-IN')} Cineworld seats unavailable plus ${UK.scGone.toLocaleString('en-IN')} modelled Showcase seats. Show/cinema coverage is Cineworld only.${cineworldDates?' The date table also covers Cineworld only.':''} Estimated value is not paid box-office revenue.`:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
  if(world){
   requireValue(integer(UK.usd)&&integer(AU.usd));
   const na=regions[0],bindings={naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd},...markets};
@@ -129,13 +136,13 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
   const totalTickets=literal(world.tix,bindings),totalUsd=literal(world.usd,bindings);
   requireValue(totalTickets===sum(parts,'tickets')&&totalUsd===rows.reduce((n,row)=>n+row[2],0)&&totalTickets===rows.reduce((n,row)=>n+row[1],0));
   for(const region of regions)if(region.id==='uk')region.usdEquivalent=UK.usd;else if(region.id==='au')region.usdEquivalent=AU.usd;
-  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. UK booking counts are source estimates.`});
+  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,...(chainCounts?{countLabel:'Seats / tickets tracked'}:{}),partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. ${chainCounts?'UK counts include blocked seats and modelled Showcase seats; they are not paid ticket sales.':'UK booking counts are source estimates.'}`});
  }
  return {schemaVersion:1,sourceUrl:BOXOFFY_URL,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
 }
 export function overseasMovie(metadata,data){return {source:{id:OVERSEAS_ID,sourceName:'Boxoffy',sourceMovieId:null,canonicalUrl:BOXOFFY_URL,overseasBookingUrl:BOXOFFY_URL,advanceOnly:true,verifiedTitle:metadata.title,filmeeTitle:metadata.title,releaseYear:Number(metadata.releaseDate.slice(0,4)),releaseDate:metadata.releaseDate,tmdbId:656908,filmeeMovieId:'656908',posterPath:metadata.posterPath,availableLanguages:data.languages.map(row=>row.label).filter(label=>['Hindi','Tamil','Telugu','Kannada','Malayalam','English'].includes(label)),lastSuccessfulFetch:data.fetchedAt,lastDetailSuccessfulFetch:data.fetchedAt,sourceUpdatedAt:data.usScanAt},records:[],overseasAdvance:data,overseasAdvanceUnavailable:false,lastCheckedAt:data.fetchedAt,storage:'verified-snapshot',stale:false};}
 export function attachOverseas(catalog,movie=snapshot,{seed=false}={}){
- const target=catalog.movies.find(m=>m.source.id!==OVERSEAS_ID&&String(m.source.tmdbId || m.source.filmeeMovieId)==='656908'&&m.source.releaseDate===movie.source.releaseDate) || catalog.movies.find(m=>m.source.id===OVERSEAS_ID);
+ const target=catalog.movies.find(m=>m.source.id!==OVERSEAS_ID&&!isRamayanaIndia(m)&&String(m.source.tmdbId || m.source.filmeeMovieId)==='656908'&&m.source.releaseDate===movie.source.releaseDate) || catalog.movies.find(m=>m.source.id===OVERSEAS_ID);
  if(!target)return {...catalog,movies:[...catalog.movies,movie]};
  const current=target.overseasAdvance,next=movie.overseasAdvance;
  const newer=latestOverseasAdvance(current,next)===next;

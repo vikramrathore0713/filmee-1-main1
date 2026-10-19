@@ -1,3 +1,4 @@
+import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
@@ -109,7 +110,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
                 { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
                 { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), displayValue: headline && headline.summary.cinemas==null ? '—' : undefined, note: headline && headline.summary.cinemas==null ? 'The current live tracker does not publish a cinema count.' : 'Cinema coverage is reported across all languages.' },
             ]}
-            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= 60 * 60_000 : delayed}/>
+            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= advanceFreshnessMs(movie) : delayed}/>
         {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}
         {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="bo-empty px-1">Detailed refresh delayed · Showing the last verified reports.</p>}
         <section className="bo-card bo-controls" aria-label="Explore bookings">

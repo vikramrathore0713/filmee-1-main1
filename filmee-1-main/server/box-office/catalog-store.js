@@ -1,3 +1,5 @@
+import {withRamayanaSeed} from './ramayana-seed.js';
+import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {withOverseasSeed,attachOverseas,OVERSEAS_ID} from './boxoffy.js';
 import {latestOverseasAdvance} from '../../utils/overseasAdvance.js';
 import {pendingCollectionSlot,deferPendingCollections} from './pending-collections.js';
@@ -17,7 +19,7 @@ const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
 export function mergeCatalog(previous,incoming,now){
  const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
- const movies=incoming.movies.map(m=>{const old=before.get(m.source.id);if(m.advanceUnavailable && old?.source.advanceOnly && m.source.advanceOnly)return {...old,advanceUnavailable:true,...(m.refreshDiagnostics?{refreshDiagnostics:m.refreshDiagnostics}:{})};
+ const movies=incoming.movies.map(m=>{const old=before.get(m.source.id);if(m.advanceUnavailable && old?.source.advanceOnly && m.source.advanceOnly)return {...old,advanceUnavailable:true,...(isRamayanaIndia(m)?{source:{...old.source,advanceCheckAt:m.source.advanceCheckAt,advanceNextCheckAt:m.source.advanceNextCheckAt,advanceCheckStatus:m.source.advanceCheckStatus}}:{}),...(m.refreshDiagnostics?{refreshDiagnostics:m.refreshDiagnostics}:{})};
   const olderBookings=old?.records.some(record=>record.metric==='advance_booking_gross') && m.records.some(record=>record.metric==='advance_booking_gross') && m.source.advanceBookingUrl===old.source.advanceBookingUrl && compareAdvanceObservations(m,old)<0;
   const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const merged=applyImport(old,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
   const overseas=latestOverseasAdvance(old?.overseasAdvance,m.overseasAdvance);if(overseas)merged.overseasAdvance=overseas;
@@ -77,7 +79,7 @@ export async function readCatalog(db,language,{readOnly=false}={}){
   const prepared=registerAdvanceMovie(movie,snapshot.details[movie.source.id]);const stored=persisted.find(item=>item.source.id===prepared.source.id);
   return prepared.advanceReport ? {...prepared,advanceReportStorage:stored?.advanceReport===prepared.advanceReport?'firestore':'verified-snapshot'} : prepared;
  })});
- const complete=catalog=>{const withOverseas=withOverseasSeed(catalog,language);return {...withOverseas,movies:coalesceReleasedMovies(withOverseas.movies)};};
+ const complete=catalog=>{const withOverseas=withOverseasSeed(withRamayanaSeed(catalog,language),language);return {...withOverseas,movies:coalesceReleasedMovies(withOverseas.movies)};};
  const seed=snapshot.catalogs[language];if(!db)return {...complete(await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language)),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
  if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
@@ -147,7 +149,7 @@ export async function readAllReleases(db,{movie}={}){
  const latest=field=>catalogs.map(catalog=>catalog[field]).filter(value=>Number.isFinite(Date.parse(value))).sort().at(-1) || null;
  return {language:'All',year:2026,movies,storage:'prepared-catalogues',lastSuccessfulFetch:latest('lastSuccessfulFetch'),lastScheduledImportAt:catalogs.every(catalog=>catalog.lastScheduledImportAt)?latest('lastScheduledImportAt'):null,lastFailure:catalogs.length!==LANGUAGES.length || catalogs.some(catalog=>catalog.lastFailure)};
 }
-export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;if(String(tmdb)==='656908'){const catalog=await readCatalog(db,'Hindi',{readOnly:true});return catalog.movies.find(movie=>String(movie.source.tmdbId)==='656908')?.source.id || OVERSEAS_ID;}const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
+export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;if(String(tmdb)==='656908'){const catalog=await readCatalog(db,'Hindi',{readOnly:true});return catalog.movies.find(movie=>movie.source.id===OVERSEAS_ID)?.source.id || OVERSEAS_ID;}const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
 export async function hydrateAdvanceReports(db,movies){
  return Promise.all(movies.map(async movie=>{
   if(!activeAdvance(movie) || movie.advanceReport?.dates && movie.advanceDayReports)return movie;
@@ -156,7 +158,7 @@ export async function hydrateAdvanceReports(db,movies){
   return {...movie,advanceReport:newestReport(saved.advanceReport,movie.advanceReport),advanceDayReports:saved.advanceDayReports || []};
  }));
 }
-export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null}={}){
+export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fetchTrackedCatalog,refresh=refreshDetail,{retryFailedImport=false,onlyIfOverdue=false,detailMovieId,batch=null,preserveCatalogStatus=false}={}){
  const ref=refFor(db,language),token=randomUUID(),now=new Date().toISOString();
  const acquired=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data()||snapshot.catalogs[language];
@@ -164,7 +166,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   // Public recovery rechecks authoritative storage in the same transaction as
   // the import lease. A stale edge response cannot cause repeated imports.
   if(onlyIfOverdue){
-   const tracked=old.movies.filter(movie=>activeAdvance(movie));
+   const tracked=old.movies.filter(movie=>!isRamayanaIndia(movie) && activeAdvance(movie));
    const detail=tracked.find(movie=>movie.source.id===detailMovieId);
    const retryDetail=detail?.advanceReport && (detail.advanceReportUnavailable || detail.advanceDayReportsUnavailable)
     && Date.now()-(advanceFetchTime(detail) || Date.parse(detail.advanceReport.importedAt || '') || 0)>=5*60_000;
@@ -208,7 +210,9 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   const old=(await tx.get(ref)).data();if(old?.lease?.token!==token)throw new Error('Lease lost');
   const reports=incoming.movies.filter(movie=>movie.advanceReport?.dates);
   const saved=await Promise.all(reports.map(movie=>tx.get(db.doc(`box_office_advance_reports/${movie.source.id}`))));
-  const next=compactCatalog(mergeCatalog(old,incoming,new Date().toISOString()));if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
+  const next=compactCatalog(mergeCatalog(old,incoming,new Date().toISOString()));
+  if(preserveCatalogStatus)for(const key of ['lastCheckedAt','lastSuccessfulFetch','lastScheduledImportAt','lastFailure','failureCount','nextAttemptAt']){if(Object.hasOwn(old,key))next[key]=old[key];else delete next[key];}
+  if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
   for(let index=0;index<reports.length;index++){
    const movie=reports[index];const before=saved[index].data();
    const summary=next.movies.find(item=>item.source.id===movie.source.id);
@@ -230,5 +234,5 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   }
   for(const movie of next.movies)if((movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
  });return incoming;
- }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
+ }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,preserveCatalogStatus?{...old,lease:null}:failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});throw e;}
 }

@@ -1,6 +1,8 @@
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {markOverdue} from '../server/box-office/public-data.js';
-import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
+import {manualCollections,readManualCollections,validationStore} from '../server/box-office/manual-refresh.js';
+import {refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
+import {publicBoxOfficeData} from '../server/box-office/public-data.js';
 import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
@@ -17,6 +19,7 @@ import {fetchTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
 import {diagnostic} from '../server/box-office/source-request.js';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
+import {createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -33,6 +36,10 @@ const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
  // depending on unrelated collection pagination, discovery or archive details.
  await ingestCatalog(database(),language,true,(language,known)=>fetchBookingRecoveryCatalog(language,known,detailMovieId),async()=>null,{onlyIfOverdue:true,detailMovieId});
  readStored.clear();
+},waitUntil);
+const recoverOverseas=createOverseasRecovery(async scope=>{
+ const result=await manualCollections(database(),scope,{preview:false,keepAlive:waitUntil});
+ readStored.clear();return result;
 },waitUntil);
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
@@ -68,6 +75,14 @@ export default async function handler(req,res) {
   // This preview identity can exercise source validation but can never publish
   // into the shared production database, even with a forged query mode.
   if((identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview') && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
+  if(query.target!=null){
+   if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
+   try{
+    const result=await refreshRamayanaAdvance(validate?validationStore(database()):database());
+    readStored.clear();
+    return res.status(result.status==='failed'?503:200).json({mode:validate?'validate':'import',preview:validate,status:result.status,nextCheckAt:result.nextCheckAt,data:publicBoxOfficeData(result.movie,{language,movie:result.movie.source.id})});
+   }catch(error){return res.status(503).json({error:'Ramayana refresh unavailable; saved figures preserved.',...diagnostic(error,'database')});}
+  }
   if(validate){
    try{
     const previous=await readCatalog(database(),language,{readOnly:true});
@@ -94,7 +109,8 @@ export default async function handler(req,res) {
   // Preview visitors read the shared catalogue without publishing recovery
   // observations. Production retains its existing traffic-triggered recovery.
   const recovering=!['All','Advance'].includes(language) && process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
-  if(recovering)res.setHeader('Cache-Control','no-store');
+  const overseasRecovering=process.env.VERCEL_ENV!=='preview' && recoverOverseas(language,data);
+  if(recovering||overseasRecovering)res.setHeader('Cache-Control','no-store');
   const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.

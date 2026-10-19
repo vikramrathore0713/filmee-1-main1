@@ -1,5 +1,6 @@
-import {latestOverseasAdvance} from './overseasAdvance.js';
+import {latestOverseasAdvance,freshOverseasAdvance,standaloneOverseas} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
+import {advanceFreshnessMs,hasRamayanaIndiaAdvance,isRamayanaIndia} from './ramayanaAdvance.js';
 
 const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
     const timestamp=report?.dataAsOf || (report && 'updatedAt' in report ? report.updatedAt : null) || report?.importedAt;
@@ -11,6 +12,11 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
     const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
     return incoming.map(movie=>{
         const old=before.get(movie.source.id);
+        if(old && isRamayanaIndia(movie) && hasRamayanaIndiaAdvance(old) && !hasRamayanaIndiaAdvance(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate){
+            const newerCheck=Date.parse(movie.source.advanceCheckAt || '')>Date.parse(old.source.advanceCheckAt || '');
+            const source=newerCheck?{...old.source,advanceCheckAt:movie.source.advanceCheckAt,advanceNextCheckAt:movie.source.advanceNextCheckAt,advanceCheckStatus:movie.source.advanceCheckStatus}:old.source;
+            return {...old,source,stale:source.advanceCheckStatus==='failed' || Date.now()-Date.parse(old.source.advanceFetchedAt || '')>=advanceFreshnessMs(old)};
+        }
         if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate || old.source.canonicalUrl!==movie.source.canonicalUrl)return movie;
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;
@@ -31,7 +37,10 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
         const previousMovie=before.get(incomingMovie.source.id);
         const sameRelease=previousMovie?.source.canonicalUrl===incomingMovie.source.canonicalUrl && previousMovie?.source.releaseDate===incomingMovie.source.releaseDate;
         const overseas=sameRelease?latestOverseasAdvance(previousMovie?.overseasAdvance,incomingMovie.overseasAdvance):incomingMovie.overseasAdvance;
-        const movie=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:true}:incomingMovie;
+        // A late cached response must not turn a newer successful manual refresh
+        // into a failure. Keep the selected observation's own success state.
+        const selected=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:!!previousMovie?.overseasAdvanceUnavailable}:incomingMovie;
+        const movie=standaloneOverseas(selected)?{...selected,stale:!freshOverseasAdvance(selected),lastCheckedAt:selected.overseasAdvance!.fetchedAt}:selected;
         const old=before.get(movie.source.id);
         if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
         const records=new Map(old.records.map(record=>[record.id,record]));

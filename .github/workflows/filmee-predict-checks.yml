@@ -33,8 +33,10 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: npm run typecheck
+      - name: Verify PWA update guards and activation recovery
+        run: npx vitest run tests/pwa-update.test.ts tests/pwa-browser-updates.test.tsx tests/pwa-home-install-help.test.tsx tests/pwa-install-environment.test.ts tests/pwa-launch-migration.test.ts
       - run: npm run test:predict
-      - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/filmee-interest.test.tsx tests/prediction-interest-counts.test.ts tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
+      - run: npx vitest run tests/prediction-share.test.ts tests/bms-tracker-share.test.ts tests/overseas-advance-cache.test.ts tests/box-office-freshness.test.tsx tests/filmee-interest.test.tsx tests/prediction-interest-counts.test.ts tests/movie-interests.test.ts tests/movie-details-release-actions.test.tsx tests/movie-interest-button.test.tsx tests/login-page.test.tsx tests/signup-interactions.test.tsx tests/predict-draft.test.ts
       - run: npx vitest run tests/movie-interest-ticket.test.tsx tests/route-scroll-restoration.test.tsx tests/navigation-swipe.test.ts tests/search-navigation-memory.test.tsx tests/news-navigation-memory.test.tsx tests/review-scroll-return.test.ts tests/auth-provider-routes.test.tsx tests/liquid-navigation-search.compat.test.tsx
       - run: npm run test:predict-rules
       - run: npm run test:box-office
@@ -57,6 +59,12 @@ jobs:
       run:
         working-directory: filmee-1-main
     steps:
+      - name: Reserve disk space for browser traces and screenshots
+        run: |
+          # Disposable web-test runner; these preinstalled toolchains are unused.
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h .
+        working-directory: ${{ github.workspace }}
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -70,7 +78,7 @@ jobs:
       # Native input and short animation samples use browser time. Each project
       # gets one renderer and a fresh disk, rather than competing on one runner.
       - id: predict_browser_tests
-        run: npx playwright test tests/e2e/predict.spec.ts tests/e2e/prediction-share.spec.ts tests/e2e/box-office-overseas.spec.ts tests/e2e/filmee-interest.spec.ts tests/e2e/bms-tracker.spec.ts tests/e2e/movie-interest-ticket.spec.ts tests/e2e/fluid-navigation.spec.ts tests/e2e/navigation-loading.spec.ts tests/e2e/scroll-memory.spec.ts --project=${{ matrix.project }} --workers=1 --max-failures=3
+        run: npx playwright test tests/e2e/predict.spec.ts tests/e2e/prediction-share.spec.ts tests/e2e/box-office-overseas.spec.ts tests/e2e/ramayana-india-advance.spec.ts tests/e2e/filmee-interest.spec.ts tests/e2e/bms-tracker.spec.ts tests/e2e/movie-interest-ticket.spec.ts tests/e2e/fluid-navigation.spec.ts tests/e2e/navigation-loading.spec.ts tests/e2e/scroll-memory.spec.ts --project=${{ matrix.project }} --workers=1 --max-failures=3
       - name: Render prediction artwork with live TMDB posters
         if: matrix.project == 'desktop-chromium' && github.head_ref == 'preview/predict-share'
         env:

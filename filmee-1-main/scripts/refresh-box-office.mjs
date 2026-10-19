@@ -50,6 +50,23 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
  // page starts; failed languages never stop later languages from being checked.
  await worker();return results;
 }
+export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fetch,identity,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log}){
+ const url=new URL(endpoint);
+ if(url.protocol!=='https:' || !url.hostname.endsWith('.vercel.app') || url.pathname!=='/api/box-office' || !['import','validate'].includes(mode))throw new Error('Unexpected refresh endpoint');
+ url.searchParams.set('language','Hindi');url.searchParams.set('target','ramayana-inr');url.searchParams.set('mode',mode);
+ for(let attempt=1;attempt<=3;attempt++){
+  const token=await identity();
+  const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(65000)});
+  const result=await response.json();
+  const valid=response.ok && result.mode===mode && ['not_due','already_checked','coming_soon','refreshed'].includes(result.status) && result.data?.movies?.length===1 && result.data.movies[0].source.id==='sacnilk-9986';
+  log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt}));
+  if(valid)return result;
+  // A normal hourly catalogue import can briefly own the same existing lease.
+  if(!['import_overlap','import_cooldown'].includes(result.code) || attempt===3)throw new Error('Ramayana INR source check failed; saved figures preserved');
+  const delay=Math.max(2000,result.retryAfterMs || 0);if(delay>120000)throw new Error('Ramayana INR import is backing off');
+  await wait(Math.min(60000,delay));
+ }
+}
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
  const sourceStarted=Date.now(),jobStarted=Date.parse(process.env.JOB_STARTED_AT);
@@ -60,6 +77,11 @@ async function main(){
   if(!response.ok)throw new Error('OIDC request failed');const data=await response.json();if(typeof data.value!=='string' || data.value.split('.').length!==3)throw new Error('OIDC response invalid');
   console.log(`::add-mask::${data.value}`);return data.value;
  };
+ if(process.env.REFRESH_TARGET==='ramayana'){
+  const result=await refreshRamayanaTarget({endpoint:process.env.IMPORT_URL,mode,identity});
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Ramayana INR advance: ${result.status}\n\nNext scheduled check: ${result.nextCheckAt}\n`);
+  return;
+ }
  const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity,batches:ADVANCE_BATCH_COUNT});
  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Required refresh | Report details | Failures |\n| --- | --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.detailsStatus || 'unknown'} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
  const failed=results.filter(r=>r.status!=='complete');

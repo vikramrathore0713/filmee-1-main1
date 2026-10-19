@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
+import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import './src/index.css';
 import { migrateLegacyStandaloneHomeLaunch } from './utils/pwaLaunch';
@@ -26,6 +27,7 @@ root.render(
   <React.StrictMode>
     <MotionConfig reducedMotion="user">
       <App />
+      <Analytics />
     </MotionConfig>
   </React.StrictMode>
 );

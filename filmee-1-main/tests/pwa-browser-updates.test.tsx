@@ -1,19 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PwaProvider } from '../components/PwaProvider';
 import { canApplyBrowserUpdate } from '../utils/pwaUpdate';
 
-const { update, authState } = vi.hoisted(() => ({ update: vi.fn(async () => undefined), authState:{user:null,loading:false} }));
-vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: () => ({ needRefresh: useState(true), updateServiceWorker:update }) }));
+const { update, reload, authState, worker } = vi.hoisted(() => ({ update: vi.fn(async () => undefined), reload:vi.fn(), authState:{user:null,loading:false}, worker:{registration:null as ServiceWorkerRegistration|null,complete:undefined as (()=>void)|undefined} }));
+vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: (options:any) => {
+    worker.complete=options.onNeedReload;
+    useEffect(()=>{if(worker.registration)options.onRegisteredSW('/sw.js',worker.registration);},[]);
+    return { needRefresh: useState(true), updateServiceWorker:update };
+} }));
+vi.mock('../utils/pwaUpdate',async importOriginal=>({...await importOriginal<typeof import('../utils/pwaUpdate')>(),reloadPwaPage:reload}));
 vi.mock('../components/AuthProvider', () => ({ useAuth: () => authState }));
 
 beforeEach(() => {
-    update.mockClear();
+    update.mockReset().mockResolvedValue(undefined);reload.mockClear();worker.registration=null;worker.complete=undefined;
+    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:undefined});
     authState.loading=false;
     Object.defineProperty(navigator,'standalone',{configurable:true,value:false});
     Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
 });
+
+afterEach(()=>vi.useRealTimers());
 
 describe('safe browser deployment updates', () => {
     it('activates a waiting browser update automatically and only once', async () => {
@@ -83,4 +91,79 @@ describe('safe browser deployment updates', () => {
         expect(update).toHaveBeenCalledExactlyOnceWith(true);
     });
 
+});
+
+
+describe('PWA update activation recovery',()=>{
+    beforeEach(()=>Object.defineProperty(navigator,'standalone',{configurable:true,value:true}));
+    it('clears the banner and reloads exactly once when activation completes',()=>{
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        expect(screen.getByRole('button',{name:'Updating…'})).toBeDisabled();
+        act(()=>{worker.complete?.();worker.complete?.();});
+        expect(screen.queryByRole('status',{name:'App update'})).not.toBeInTheDocument();expect(reload).toHaveBeenCalledOnce();
+    });
+    it('does not mistake a resolved skip-waiting request for completed activation',async()=>{
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        await act(async()=>{});
+        expect(screen.getByRole('button',{name:'Updating…'})).toBeDisabled();expect(reload).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledOnce();
+    });
+    it('allows retry after activation rejects',async()=>{
+        update.mockRejectedValueOnce(new Error('activation failed'));
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        await waitFor(()=>expect(screen.getByText(/couldn’t finish/)).toBeVisible());
+        expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeEnabled();
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        act(()=>worker.complete?.());expect(reload).toHaveBeenCalledOnce();expect(update).toHaveBeenCalledTimes(2);
+    });
+    it('unlocks retry after an eight-second stall without hiding an unapplied update',async()=>{
+        vi.useFakeTimers();render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        await act(async()=>vi.advanceTimersByTimeAsync(8000));
+        expect(screen.getByText(/couldn’t finish/)).toBeVisible();expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeEnabled();expect(reload).not.toHaveBeenCalled();
+    });
+    it('finishes through controllerchange even without the SDK callback',()=>{
+        const serviceWorker=new EventTarget();Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:serviceWorker});
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        act(()=>serviceWorker.dispatchEvent(new Event('controllerchange')));
+        expect(reload).toHaveBeenCalledOnce();expect(screen.queryByRole('status',{name:'App update'})).not.toBeInTheDocument();
+    });
+    it('reloads a stale prompt whose worker is already active without waiting forever',()=>{
+        const active={state:'activated'};worker.registration={active,waiting:null,installing:null,update:vi.fn(async()=>{})} as unknown as ServiceWorkerRegistration;
+        const serviceWorker=Object.assign(new EventTarget(),{controller:active});Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:serviceWorker});
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        expect(reload).toHaveBeenCalledOnce();expect(update).not.toHaveBeenCalled();expect(screen.queryByRole('status',{name:'App update'})).not.toBeInTheDocument();
+    });
+    it('unblocks after a busy read-only screen is cached without closing the app',async()=>{
+        vi.useFakeTimers();const {rerender}=render(<PwaProvider><section aria-busy="true">Loading</section></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeDisabled();
+        rerender(<PwaProvider><section hidden aria-busy="true">Loading</section><main>Other screen</main></PwaProvider>);
+        await act(async()=>vi.advanceTimersByTimeAsync(750));expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeEnabled();
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));expect(update).toHaveBeenCalledOnce();
+    });
+    it('does not discard a draft started while activation was pending',()=>{
+        const {rerender}=render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));
+        rerender(<PwaProvider><section data-review-composer-mode="page"><textarea defaultValue="Keep this review"/></section></PwaProvider>);
+        act(()=>worker.complete?.());expect(reload).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Reload',exact:true})).toBeDisabled();expect(screen.getByDisplayValue('Keep this review')).toBeInTheDocument();
+    });
+    it('ignores an old rejected request after the user starts a retry',async()=>{
+        vi.useFakeTimers();let rejectOld!:(error:Error)=>void;
+        update.mockImplementationOnce(()=>new Promise<void>((_,reject)=>{rejectOld=reject;}));
+        render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));await act(async()=>vi.advanceTimersByTimeAsync(8000));
+        fireEvent.click(screen.getByRole('button',{name:'Reload',exact:true}));await act(async()=>rejectOld(new Error('late failure')));
+        expect(screen.getByRole('button',{name:'Updating…'})).toBeDisabled();act(()=>worker.complete?.());expect(reload).toHaveBeenCalledOnce();
+    });
+    it('rechecks newly typed sign-in entries before completing an automatic browser update',async()=>{
+        Object.defineProperty(navigator,'standalone',{configurable:true,value:false});
+        const {rerender}=render(<PwaProvider><main>Browsing</main></PwaProvider>);await waitFor(()=>expect(update).toHaveBeenCalledOnce());
+        rerender(<PwaProvider><form><input type="password" defaultValue="unsaved-password"/></form></PwaProvider>);
+        act(()=>worker.complete?.());expect(reload).not.toHaveBeenCalled();expect(screen.getByDisplayValue('unsaved-password')).toBeInTheDocument();
+    });
 });
