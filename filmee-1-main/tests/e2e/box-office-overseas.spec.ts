@@ -50,6 +50,10 @@ test('the guest movie page shows the worldwide amount and opens the report with 
  await page.route('**/api/tmdb?**',route=>route.fulfill({json:{id:656908,title:capture.source.verifiedTitle,release_date:capture.source.releaseDate,genres:[],overview:'Ramayana',credits:{cast:[],crew:[]},videos:{results:[]},images:{backdrops:[],posters:[],logos:[]},recommendations:{results:[]}}}));
  await open(page);await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');await page.locator('[data-box-office-card]').click();
  await page.getByRole('link',{name:`Open movie details for ${capture.source.verifiedTitle}`}).click();
+ // Visible incoming details may still be translated in their fixed route layer.
+ // Measure the final movie layout after the same handoff used by other layout tests.
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route','/movie/656908');
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
  const entry=page.getByRole('button',{name:/Box Office.*\$738k worldwide advance/});await expect(entry).toBeVisible();await expect(entry).toContainText('Estimated');
  expect((await entry.boundingBox())!.height).toBeLessThan(120);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await entry.screenshot({path:info.outputPath('movie-worldwide-total-320.png')});

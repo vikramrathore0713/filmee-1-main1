@@ -114,6 +114,28 @@ describe('interested button motion', () => {
         expect(screen.getByRole('button')).not.toHaveAttribute('data-interest-activating');
     });
 
+    it('shares the card label and optimistic activation while locking a pending save', () => {
+        const onClick = vi.fn();
+        const card = (interested: boolean, pending: boolean, revision: number) => <MovieInterestButton
+            className="filmee-interest-button" count={17} interested={interested} pending={pending}
+            actionRevision={revision} idleLabel="Mark as Interested" showCount={false}
+            ariaLabel={`${interested ? 'Remove interest in' : 'Mark as interested in'} Future Film`} onClick={onClick} />;
+        const { rerender, container } = render(card(false, false, 0));
+        expect(screen.getByRole('button', { name: 'Mark as interested in Future Film' })).toHaveClass('filmee-interest-button');
+        expect(container.querySelector('.movie-interest-label-idle')).toHaveTextContent('Mark as Interested');
+        expect(container.querySelector('.movie-interest-count')).toBeNull();
+        rerender(card(true, true, 1));
+        const button = screen.getByRole('button', { name: 'Remove interest in Future Film' });
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-busy', 'true');
+        expect(button).toHaveAttribute('data-interest-activating', 'true');
+        fireEvent.click(button);
+        expect(onClick).not.toHaveBeenCalled();
+        rerender(card(false, false, 1)); // A failed save restores the idle effect.
+        expect(button).not.toHaveAttribute('data-interest-activating');
+        expect(button).toHaveAttribute('data-orbit-running', 'true');
+    });
+
     it('cancels activation on rollback and ignores old completion after another add', async () => {
         const { rerender } = render(button(false));
         rerender(button(true, 1));

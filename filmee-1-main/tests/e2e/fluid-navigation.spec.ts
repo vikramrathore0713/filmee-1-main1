@@ -1,9 +1,16 @@
 import { navigationSwipe } from './helpers/navigationSwipe';
 import { expect, test, type Page } from '@playwright/test';
+import { mockNavigationBackend } from './helpers/navigation-backend';
 
 async function setup(page: Page, publicFlow = false) {
+    await mockNavigationBackend(page, !publicFlow);
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/tmdb**', route => route.fulfill({json: {results: []}}));
+    // The shell warms actual app chunks; this fixture renders controlled route
+    // contents instead, so keep unused prefetches independent of app services.
+    for (const name of ['Home', 'BmsTracker', 'BoxOffice']) await page.route(`**/pages/${name}.tsx*`, route => route.fulfill({
+        contentType: 'application/javascript', body: 'export default function PrefetchedScreen() { return null; }',
+    }));
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({contentType: 'application/javascript', body: `
         const user = ${publicFlow ? 'null' : "{id: 'viewer', username: 'viewer', displayName: 'Viewer'}"};
         export const useAuth = () => ({user, loading: false});
@@ -14,8 +21,14 @@ async function setup(page: Page, publicFlow = false) {
             getMovieInterestCounts: async () => ({}), getUserMovies: async () => [], subscribeToUnreadNotificationCount: () => () => {},
             getComments: () => new Promise(() => {}), getUserStats: () => new Promise(() => {})};
     `}));
-    await page.goto(`/tests/e2e/fixtures/fluid-navigation.html${publicFlow ? '?entry=/' : ''}`);
-    await page.waitForURL(publicFlow ? '**/' : '**/home');
+    // Surface module/config startup errors immediately instead of timing out
+    // while waiting for the router in a document that could never mount.
+    const startupError = page.waitForEvent('pageerror').then(error => {throw error;});
+    await Promise.race([
+        page.goto(`/tests/e2e/fixtures/fluid-navigation.html${publicFlow ? '?entry=/' : ''}`)
+            .then(() => page.waitForURL(publicFlow ? '**/' : '**/home')),
+        startupError,
+    ]);
 }
 async function settled(page: Page, path: string) {
     await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route', path);
@@ -24,8 +37,29 @@ async function settled(page: Page, path: string) {
 }
 async function remember(page: Page) {
     await page.getByRole('button', {name: 'Filter: Following'}).click();
-    await page.getByRole('textbox', {name: 'Post draft'}).fill('My unfinished thoughts');
-    await page.evaluate(() => { const win = window as any; win.__instance = document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance'); win.__feed = document.querySelector('[data-test-feed]'); win.__image = document.querySelector('[alt="Retained poster"]'); win.__nav = document.querySelector('nav[aria-label="Primary navigation"]'); window.dispatchEvent(new WheelEvent('wheel')); window.scrollTo({top: 850, behavior: 'instant'}); });
+    const draft = page.getByRole('textbox', {name: 'Post draft'});
+    await draft.fill('My unfinished thoughts');
+    // Finish editing before bookmarking the reading position. A focused input
+    // scrolled offscreen can trigger mobile caret/viewport adjustment on blur.
+    await page.evaluate(async () => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        await document.fonts.ready;
+        await document.querySelector<HTMLImageElement>('[alt="Retained poster"]')!.decode();
+    });
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__instance = document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance');
+        win.__feed = document.querySelector('[data-test-feed]');
+        win.__image = document.querySelector('[alt="Retained poster"]');
+        win.__nav = document.querySelector('nav[aria-label="Primary navigation"]');
+        window.dispatchEvent(new WheelEvent('wheel'));
+        window.scrollTo({top: 850, behavior: 'instant'});
+    });
+    // Establish the exact source bookmark after layout/focus cleanup and its
+    // scroll event, rather than assuming scrollTo synchronously saved it.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => ({scroll: scrollY, editing: document.activeElement instanceof HTMLInputElement})))
+        .toEqual({scroll: 850, editing: false});
 }
 async function restored(page: Page, pixelTolerance = 0) {
     await settled(page, '/home');
@@ -33,6 +67,100 @@ async function restored(page: Page, pixelTolerance = 0) {
     await expect(page.getByRole('textbox', {name:'Post draft'})).toHaveValue('My unfinished thoughts');
     expect(await page.evaluate(() => { const win = window as any; return {feed: win.__feed === document.querySelector('[data-test-feed]'), image: win.__image === document.querySelector('[alt="Retained poster"]'), nav: win.__nav === document.querySelector('nav[aria-label="Primary navigation"]'), instance: document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance') === win.__instance}; })).toEqual({feed:true,image:true,nav:true,instance:true});
 }
+
+test('Home, interest and collections switch in one paint with retained scroll, state and history', async ({page}) => {
+    await setup(page); await remember(page);
+    const positions: Record<string, number> = {'/home': 850, '/bms-tracker': 620, '/box-office': 430};
+    for (const [name, path] of [['BMS Interest screen', '/bms-tracker'], ['Collections screen', '/box-office']]) {
+        await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
+        const draft = page.getByRole('textbox', {name: `${path} draft`});
+        await draft.fill(`Saved ${path}`);
+        await page.evaluate(top => {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            dispatchEvent(new WheelEvent('wheel')); scrollTo({top, behavior:'instant'});
+        }, positions[path]);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
+    }
+    await page.getByRole('button', {name: 'Home screen', exact: true}).click(); await restored(page);
+    await page.evaluate(expected => {
+        const win = window as any;
+        win.__rootFrames = []; win.__rootSampling = true;
+        const shell = document.querySelector('.app-shell');
+        const nav = document.querySelector('nav[aria-label="Primary navigation"]')!;
+        const bounds = nav.getBoundingClientRect().toJSON();
+        win.__rootNodes = Object.fromEntries(Array.from(document.querySelectorAll('[data-route-path]')).map(node => [node.getAttribute('data-route-path'), node]));
+        const sample = () => {
+            if (!win.__rootSampling) return;
+            const viewport = document.querySelector<HTMLElement>('[data-app-route-viewport]')!;
+            const path = viewport.dataset.activeRoute!;
+            win.__rootFrames.push({path, phase: viewport.dataset.transition, scroll: scrollY, expectedScroll: expected[path],
+                sameShell: shell === document.querySelector('.app-shell'), sameNav: nav === document.querySelector('nav[aria-label="Primary navigation"]'),
+                navBounds: nav.getBoundingClientRect().toJSON(), expectedNavBounds: bounds,
+                views: Array.from(viewport.querySelectorAll<HTMLElement>('[data-route-path]:not([hidden])')).map(node => ({
+                    path: node.dataset.routePath, sameNode: win.__rootNodes[node.dataset.routePath!] === node,
+                    position: getComputedStyle(node).position, transform: getComputedStyle(node).transform,
+                    headerTop: node.querySelector('header')?.getBoundingClientRect().top,
+                })),
+            });
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    }, positions);
+    for (const [name, path] of [['BMS Interest screen', '/bms-tracker'], ['Collections screen', '/box-office'], ['BMS Interest screen', '/bms-tracker'], ['Home screen', '/home']]) {
+        await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
+    }
+    // The existing PUSH/POP behavior remains intact for header destinations.
+    for (const path of ['/bms-tracker', '/box-office', '/bms-tracker', '/home']) {
+        await page.goBack(); await settled(page, path);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
+    }
+    const frames = await page.evaluate(() => { (window as any).__rootSampling = false; return (window as any).__rootFrames; });
+    await test.info().attach('root-screen-paints.json', {body: JSON.stringify(frames), contentType: 'application/json'});
+    expect(frames.length).toBeGreaterThan(5);
+    for (const frame of frames) {
+        expect(frame.sameShell && frame.sameNav).toBe(true);
+        expect(frame.navBounds).toEqual(frame.expectedNavBounds);
+        expect(frame.phase).toBe('settled');
+        expect(frame.scroll).toBe(frame.expectedScroll);
+        expect(frame.views).toHaveLength(1);
+        expect(frame.views[0]).toEqual({path: frame.path, sameNode: true, position: 'static', transform: 'none', headerTop: 0});
+    }
+    await page.goForward(); await settled(page, '/bms-tracker');
+    await expect(page.getByRole('textbox', {name: '/bms-tracker draft'})).toHaveValue('Saved /bms-tracker');
+    // Query tabs keep their own URL-based scroll policy and the same route DOM.
+    for (const [name, path, queryTab] of [['BMS Interest screen', '/bms-tracker', 'filmee'], ['Collections screen', '/box-office', 'predictions']]) {
+        await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
+        await page.getByRole('button', {name: 'Change screen tab', exact: true}).click();
+        await expect(page.locator('[data-test-screen-tab]').filter({visible: true})).toHaveText(queryTab);
+        await settled(page, path);
+        expect(await page.locator(`[data-route-path="${path}"]`).evaluate((node, path) => ({
+            sameNode: (window as any).__rootNodes[path] === node, transform: getComputedStyle(node).transform,
+        }), path)).toEqual({sameNode: true, transform: 'none'});
+        await expect(page.getByRole('textbox', {name: `${path} draft`})).toHaveValue(`Saved ${path}`);
+        await expect(page.locator('[data-route-path]:not([hidden])')).toHaveCount(1);
+    }
+});
+
+test('a cold interest chunk keeps Home stable and can be cancelled without a stale destination flash', async ({page}) => {
+    let release!: () => void;
+    const prepared = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/root-screen-destination.tsx*', async route => { await prepared; await route.continue(); });
+    await setup(page); await remember(page);
+    await page.getByRole('button', {name: 'BMS Interest screen', exact: true}).click();
+    await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'preparing');
+    await expect(page.locator('[data-test-feed]')).toBeVisible();
+    expect(await page.locator('[data-route-path="/home"]').evaluate(node => ({position: getComputedStyle(node).position, transform: getComputedStyle(node).transform, scroll: scrollY})))
+        .toEqual({position: 'static', transform: 'none', scroll: 850});
+    await expect(page.locator('.app-route-incoming')).toHaveCount(0);
+    // Returning before the chunk resolves must discard that pending handoff.
+    await page.getByRole('button', {name: 'Home', exact: true}).click(); await restored(page);
+    release();
+    await page.getByRole('button', {name: 'Collections screen', exact: true}).click(); await settled(page, '/box-office');
+    await page.getByRole('button', {name: 'Home screen', exact: true}).click(); await restored(page);
+    await expect(page.locator('[data-route-path="/bms-tracker"]')).toBeHidden();
+});
 
 test('cold destination keeps Home painted; primary tabs retain DOM, filters, draft and scroll', async ({page}) => {
     let release!: () => void;
@@ -271,8 +399,9 @@ test('Back during a cold route preparation leaves the original screen and scroll
 test('calendar title navigation removes its sentinel, and reopening keeps loaded releases during refresh', async ({page}) => {
     await page.route('**/services/releaseCalendarService.ts*', route => route.fulfill({contentType:'application/javascript',body:`
         let reads = 0;
+        export const RELEASE_CALENDAR_LANGUAGES = ['en'];
         export const getUpcomingReleases = () => ++reads > 1 ? new Promise(() => {}) : Promise.resolve([
-            {id:'42',mediaType:'movie',title:'Future film',releaseDate:'2026-12-10',poster:'/filmee-mark.svg',rating:8}
+            {id:'42',mediaType:'movie',title:'Future film',originalLanguage:'en',releaseDate:'2026-12-10',poster:'/filmee-mark.svg',rating:8}
         ]);
     `}));
     await setup(page); await remember(page);
