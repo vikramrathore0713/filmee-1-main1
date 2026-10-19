@@ -50,6 +50,9 @@ test('loading, empty and network-error states are useful and search filters loca
 });
 test('the actual public app route opens for guests and movie cards reach existing details',async({page})=>{
  await page.clock.install({time:now});await page.route('https://**/*',route=>route.abort());
+ await page.route('**/src/firebase.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const auth={currentUser:null,authStateReady:async()=>{}},db={},firebaseApp={},authPersistenceReady=Promise.resolve();export const loadAnalytics=async()=>null;'}));
+ await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:`export const DEFAULT_AVATAR='/filmee-mark.svg',TMDB_API='/api/tmdb',TMDB_IMAGE_BASE='/images',TMDB_BACKDROP_BASE='/images';export const mockDb={getMe:async()=>null,getMovieReviews:async()=>[],getUserMovieStatus:async()=>null,getMovieInterestState:async()=>({count:0,interested:false})};`}));
+ await page.route('**/services/movieInterestSubscription.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export function subscribeMovieInterests(ids,_viewer,publish){publish(Object.fromEntries(ids.map(id=>[id,{count:0,interested:false}])));return()=>{};}'}));
  await page.route('**/services/authSessionService.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const authSessionService={getCachedUser:()=>null,subscribe:callback=>{callback(null);return()=>{};}};'}));
  await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:payload}));
  await page.route('**/api/tmdb?**',route=>route.fulfill({json:{id:656908,title:'Ramayana',release_date:'2026-11-05',genres:[],overview:'Upcoming movie',credits:{cast:[],crew:[]},videos:{results:[]},images:{backdrops:[],posters:[],logos:[]},recommendations:{results:[]}}}));
