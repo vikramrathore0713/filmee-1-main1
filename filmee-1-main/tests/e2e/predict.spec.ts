@@ -137,6 +137,8 @@ test("untouched defaults and incomplete films never join the batch; selection pr
 test("all five can be submitted; same-movie edits save once and keep other saved cards untouched", async ({
   page,
 }) => {
+  // Five complete forms plus an edit can exceed 30s in parallel mobile WebKit.
+  test.setTimeout(60_000);
   const state = await mockPredict(page, { signedIn: true });
   await openPredict(page);
   for (let index = 0; index < 5; index++) await complete(page, index, "HIT");
