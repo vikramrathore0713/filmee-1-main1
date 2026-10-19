@@ -28,12 +28,14 @@ test('guests see separate INR and overseas cards, a coming-soon report and highl
  const overview=report.getByRole('region',{name:'India and worldwide advance in INR'});
  await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).toContainText('India advance');await expect(overview).toContainText('Worldwide advance');await expect(overview).toContainText('20 Oct, 7 am IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
  await expect(report.getByRole('navigation',{name:'Ramayana advance reports'}).getByRole('link',{name:/India & worldwide/})).toHaveAttribute('aria-current','page');
+ await expect(report).not.toContainText(/sacnilk|boxoffy/i);
  await page.screenshot({path:info.outputPath('ramayana-inr-coming-soon-mobile.png'),fullPage:true});
  await report.getByRole('navigation').getByRole('link',{name:/Overseas/}).click();
  const foreign=detail(page);await expect(foreign.getByRole('heading',{name:'Overseas Advance'})).toBeVisible();await expect(foreign.locator('.bo-market-tag.is-overseas')).toHaveText('Overseas');
  await expect(foreign.getByRole('region',{name:'Overseas advance summary'})).toContainText('$738k');
- await expect(foreign.getByRole('link',{name:/Overseas.*Boxoffy/})).toHaveAttribute('aria-current','page');
- await foreign.getByRole('link',{name:/India & worldwide.*Sacnilk/}).click();await expect(detail(page).getByRole('heading',{name:'Coming soon'})).toBeVisible();
+ await foreign.getByText('About these figures',{exact:true}).click();await expect(foreign).not.toContainText(/sacnilk|boxoffy/i);
+ await expect(foreign.getByRole('link',{name:/Overseas/})).toHaveAttribute('aria-current','page');
+ await foreign.getByRole('link',{name:/India & worldwide/}).click();await expect(detail(page).getByRole('heading',{name:'Coming soon'})).toBeVisible();
 });
 
 test('INR coming-soon layout fits small iOS widths, desktop and both themes',async({page},info)=>{
@@ -60,5 +62,5 @@ test('published INR data reuses report filters, preserves worldwide scope, and s
  await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(overview).toContainText('All languages');await expect(overview).toContainText('₹15 cr');
  await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:{movies:[movie]}}}));
  await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(overview).toContainText('₹15 cr');
- await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);
+ await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy/i);
 });
