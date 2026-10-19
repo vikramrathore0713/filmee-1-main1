@@ -98,12 +98,8 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     await expect(ticket.locator('svg')).toHaveCSS('stroke', 'rgb(218, 198, 255)');
     await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
     await expect(ticket).toHaveCount(1);
-    // Chromium supplies visual artifacts. A synchronous WebKit screenshot can
-    // stall rendering through most of this brief flight, disrupting its samples.
-    if (browserName !== 'webkit') {
-        await page.waitForTimeout(170);
-        await page.screenshot({ path: testInfo.outputPath('interested-ticket-pop.png') });
-    }
+    // Keep screenshot capture out of this measured flight. It can stall the
+    // renderer across the brief opaque-arrival window, even in Chromium.
     await expect(ticket).toHaveCount(0);
     const frames = await page.evaluate(() => (window as FixtureWindow).__ticketFrames);
     expect(frames.length).toBeGreaterThan(2);
@@ -122,6 +118,18 @@ test('confirmed interest pops a ticket into the actual Profile icon, disappears,
     ) < 10);
     expect(Math.max(0, ...arrivalFrames.map(frame => frame.opacity))).toBeGreaterThanOrEqual(0.9);
     expect(arrivalFrames.some(frame => frame.opacity >= 0.9 && frame.width >= 35)).toBe(true);
+    // Capture a separate flight after all geometry/opacity assertions, retaining
+    // visual evidence without disturbing the frames being measured above.
+    if (browserName !== 'webkit') {
+        await page.getByRole('button', { name: /Remove interest.*46 people/i }).click();
+        await confirm(page, 1);
+        await add.click();
+        await confirm(page, 2);
+        await expect(ticket).toHaveCount(1);
+        await page.waitForTimeout(170);
+        await page.screenshot({ path: testInfo.outputPath('interested-ticket-pop.png') });
+        await expect(ticket).toHaveCount(0);
+    }
     await page.getByRole('button', { name: 'Profile', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
     expect(errors).toEqual([]);

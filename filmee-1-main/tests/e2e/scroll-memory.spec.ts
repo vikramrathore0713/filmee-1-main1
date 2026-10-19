@@ -2,6 +2,15 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
+    // Scroll/history checks render real share images with deterministic local
+    // artwork rather than depending on a live movie catalogue response.
+    await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
+    for (const [kind, width, height] of [['poster', 200, 300], ['backdrop', 1600, 900]] as const) {
+        await page.route(`**/scroll-qa/${kind}.svg`, route => route.fulfill({
+            contentType: 'image/svg+xml',
+            body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#304365"/></svg>`,
+        }));
+    }
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
         Object.defineProperty(navigator, 'share', { configurable: true, value: async () => {

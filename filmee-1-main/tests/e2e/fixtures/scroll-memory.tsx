@@ -13,7 +13,8 @@ installVisualViewportCssVariableSync();
 
 const review: Review = {
     id: 'scroll-share-fixture', movieId: '27205', movieTitle: 'Inception', movieYear: 2010,
-    moviePoster: '', rating: 4, userId: 'fixture-author', userDisplayName: 'Film fan',
+    moviePoster: '/scroll-qa/poster.svg', movieBackdrop: '/scroll-qa/backdrop.svg',
+    rating: 4, userId: 'fixture-author', userDisplayName: 'Film fan',
     userUsername: 'filmfan', text: 'A film I keep returning to.',
     createdAt: '2026-10-01T00:00:00.000Z', likes: 0, likedBy: [], comments: 0,
     reposts: 0, repostedBy: [],

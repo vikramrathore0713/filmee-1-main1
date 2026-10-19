@@ -366,8 +366,9 @@ test('Back during a cold route preparation leaves the original screen and scroll
 test('calendar title navigation removes its sentinel, and reopening keeps loaded releases during refresh', async ({page}) => {
     await page.route('**/services/releaseCalendarService.ts*', route => route.fulfill({contentType:'application/javascript',body:`
         let reads = 0;
+        export const RELEASE_CALENDAR_LANGUAGES = ['en'];
         export const getUpcomingReleases = () => ++reads > 1 ? new Promise(() => {}) : Promise.resolve([
-            {id:'42',mediaType:'movie',title:'Future film',releaseDate:'2026-12-10',poster:'/filmee-mark.svg',rating:8}
+            {id:'42',mediaType:'movie',title:'Future film',originalLanguage:'en',releaseDate:'2026-12-10',poster:'/filmee-mark.svg',rating:8}
         ]);
     `}));
     await setup(page); await remember(page);
