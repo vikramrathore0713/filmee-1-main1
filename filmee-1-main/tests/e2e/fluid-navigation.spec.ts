@@ -37,8 +37,29 @@ async function settled(page: Page, path: string) {
 }
 async function remember(page: Page) {
     await page.getByRole('button', {name: 'Filter: Following'}).click();
-    await page.getByRole('textbox', {name: 'Post draft'}).fill('My unfinished thoughts');
-    await page.evaluate(() => { const win = window as any; win.__instance = document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance'); win.__feed = document.querySelector('[data-test-feed]'); win.__image = document.querySelector('[alt="Retained poster"]'); win.__nav = document.querySelector('nav[aria-label="Primary navigation"]'); window.dispatchEvent(new WheelEvent('wheel')); window.scrollTo({top: 850, behavior: 'instant'}); });
+    const draft = page.getByRole('textbox', {name: 'Post draft'});
+    await draft.fill('My unfinished thoughts');
+    // Finish editing before bookmarking the reading position. A focused input
+    // scrolled offscreen can trigger mobile caret/viewport adjustment on blur.
+    await page.evaluate(async () => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        await document.fonts.ready;
+        await document.querySelector<HTMLImageElement>('[alt="Retained poster"]')!.decode();
+    });
+    await page.evaluate(() => {
+        const win = window as any;
+        win.__instance = document.querySelector('[data-test-feed]')?.getAttribute('data-test-instance');
+        win.__feed = document.querySelector('[data-test-feed]');
+        win.__image = document.querySelector('[alt="Retained poster"]');
+        win.__nav = document.querySelector('nav[aria-label="Primary navigation"]');
+        window.dispatchEvent(new WheelEvent('wheel'));
+        window.scrollTo({top: 850, behavior: 'instant'});
+    });
+    // Establish the exact source bookmark after layout/focus cleanup and its
+    // scroll event, rather than assuming scrollTo synchronously saved it.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => ({scroll: scrollY, editing: document.activeElement instanceof HTMLInputElement})))
+        .toEqual({scroll: 850, editing: false});
 }
 async function restored(page: Page, pixelTolerance = 0) {
     await settled(page, '/home');
@@ -52,8 +73,12 @@ test('Home, interest and collections switch in one paint with retained scroll, s
     const positions: Record<string, number> = {'/home': 850, '/bms-tracker': 620, '/box-office': 430};
     for (const [name, path] of [['BMS Interest screen', '/bms-tracker'], ['Collections screen', '/box-office']]) {
         await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
-        await page.getByRole('textbox', {name: `${path} draft`}).fill(`Saved ${path}`);
-        await page.evaluate(top => { dispatchEvent(new WheelEvent('wheel')); scrollTo({top, behavior:'instant'}); }, positions[path]);
+        const draft = page.getByRole('textbox', {name: `${path} draft`});
+        await draft.fill(`Saved ${path}`);
+        await page.evaluate(top => {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            dispatchEvent(new WheelEvent('wheel')); scrollTo({top, behavior:'instant'});
+        }, positions[path]);
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
     }

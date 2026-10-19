@@ -1,5 +1,16 @@
 import { expect, test } from '@playwright/test';
 
+async function readAt(page: import('@playwright/test').Page, top: number) {
+    await page.evaluate(top => {
+        window.dispatchEvent(new WheelEvent('wheel'));
+        window.scrollTo({top, behavior: 'instant'});
+    }, top);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+    // A programmatic scroll changes scrollY before WebKit delivers its scroll
+    // event. Let the real restoration listener save this bookmark before POP.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
 test.beforeEach(async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     // Author resolution is unrelated to scroll/history and must not initialize
@@ -65,17 +76,15 @@ test('closing and browser Back on a tenth-review modal retain the underlying fee
 });
 
 test('primary tabs and browser history restore their own positions after delayed feed loading', async ({ page }) => {
-    await page.evaluate(() => window.scrollTo({ top: 2160, behavior: 'instant' }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(2160);
+    await readAt(page, 2160);
     await page.getByRole('button', { name: 'Popular tab' }).click();
     await expect(page.getByRole('heading', { name: 'Popular films' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    await page.evaluate(() => window.scrollTo({ top: 1250, behavior: 'instant' }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1250);
+    await readAt(page, 1250);
     await page.getByRole('button', { name: 'Home tab' }).click();
     await expect(page.locator('[data-feed-ready]')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(2160);
-    await page.evaluate(() => window.scrollTo({ top: 2600, behavior: 'instant' }));
+    await readAt(page, 2600);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(2600);
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Popular films' })).toBeVisible();
