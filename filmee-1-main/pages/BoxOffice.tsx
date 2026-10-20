@@ -1,5 +1,5 @@
 import {OverseasAdvanceReport} from '../components/OverseasAdvanceReport';
-import {RamayanaAdvanceNavigation,RamayanaIndiaAdvance} from '../components/RamayanaIndiaAdvance';
+import {RamayanaIndiaAdvance} from '../components/RamayanaIndiaAdvance';
 import {advanceFreshnessMs,isRamayanaIndia,hasRamayanaIndiaAdvance,RAMAYANA_INR_ID,RAMAYANA_OVERSEAS_ID} from '../utils/ramayanaAdvance.js';
 import {defaultOverseasRegion,overseasMoney} from '../utils/overseasAdvance.js';
 import '../src/styles/predict.css';
@@ -231,7 +231,6 @@ export default function BoxOffice() {
         {((error && !movies?.length) || (movies && sourceId && !movie)) && <section className="rounded-2xl border border-border bg-card p-5"><h2 className="font-bold">Collections unavailable</h2><p className="mt-2 text-sm text-muted-foreground">We could not load verified collections. Please try again.</p><button className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={retry}><RefreshCw size={16} />Retry</button></section>}
         {movies && !sourceId && <><div className="bo-catalog-list">{filtered?.slice(0, limit).map(item => <CatalogueCard key={item.source.id} movie={item} language={language}/>)}</div>{filtered && filtered.length > limit && <button className="bo-catalog-more" onClick={() => setLimit(value => value + 30)}>Show more films ({filtered.length - limit} remaining)</button>}{filtered?.length === 0 && <p className="py-6 text-center text-muted-foreground">{language==='Advance' ? 'No unreleased films with active advance bookings.' : 'No films with published collections match your search.'}</p>}{filtered?.[0] && <Freshness movie={filtered[0]} />}</>}
         {movie && <>
-            <RamayanaAdvanceNavigation movie={movie}/>
             {isRamayanaIndia(movie) && showsAdvanceSummary(movie) ? <RamayanaIndiaAdvance movie={movie}>
                 {movie.advanceReport?<AdvanceBookingReport key={`advance:${movie.source.id}`} movie={movie} initialLanguage={language==='Advance'?'All':language}/>:<><CollectionSummary movie={movie} language={language}/><AdvanceBookings movie={movie}/></>}
             </RamayanaIndiaAdvance> : showsAdvanceSummary(movie) && movie.overseasAdvance && !hasIndiaAdvance(movie) ? <OverseasAdvanceReport movie={movie}/> : showsAdvanceSummary(movie) && movie.advanceReport ? <>
