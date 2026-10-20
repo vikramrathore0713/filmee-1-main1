@@ -1,0 +1,58 @@
+import {load} from 'cheerio';
+import {RAMAYANA_INDIA_ADVANCE_URL} from '../../utils/ramayanaAdvance.js';
+const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
+const requireValue=(ok,message)=>{if(!ok)throw new Error(`Ramayana advance ${message}`);};
+const observation=value=>({value,withoutBlocked:null});
+const count=value=>{const text=clean(value);requireValue(/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text),'count changed');const n=Number(text.replaceAll(',',''));requireValue(Number.isSafeInteger(n)&&n>=0,'count invalid');return n;};
+const percent=value=>{const m=clean(value).match(/^(\d+(?:\.\d+)?)%$/);requireValue(m&&Number(m[1])<=100,'percentage invalid');return Number(m[1]);};
+export function trackAdvanceGross(value){
+ const m=clean(value).match(/^₹\s*(\d[\d,]*(?:\.\d+)?)\s*(Cr|L)?$/i);requireValue(m,'INR unit changed');
+ const n=Number(m[1].replaceAll(',',''))*(m[2]?.toLowerCase()==='cr'?1:m[2]?.toLowerCase()==='l'?.01:.0000001);
+ requireValue(Number.isFinite(n)&&n>=0,'gross invalid');return Number(n.toFixed(8));
+}
+const timestamp=(value,at)=>{const m=clean(value).match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) IST$/);requireValue(m,'clock missing');const date=new Date(`${m[1]}T${m[2]}:00+05:30`);requireValue(Number.isFinite(+date)&&+date<=Date.parse(at)+60000,'clock invalid');return date.toISOString();};
+/** A fixed film/host and explicitly scoped advance panels; collection/news totals
+ * and overlapping city/state/language/format views are never added together. */
+export function parseTrackRamayana(html,at,previous){
+ const $=load(html),url=RAMAYANA_INDIA_ADVANCE_URL;
+ requireValue($('link[rel="canonical"]').attr('href')===url&&clean($('h1').first().text())==='Ramayana: Part 1','identity changed');
+ const graph=$('script[type="application/ld+json"]').toArray().flatMap(n=>{try{const data=JSON.parse($(n).text());return data['@graph'] || [data];}catch{return [];}});
+ const film=graph.find(n=>n['@type']==='Movie'&&n.url===url);
+ requireValue(film?.name==='Ramayana: Part 1'&&film.dateCreated===previous.source.releaseDate&&film.director?.name==='Nitesh Tiwari','release identity changed');
+ const card=JSON.parse($('#tt-mv-card-data').text() || '{}');
+ requireValue(card.url===url&&card.title===film.name&&card.state==='advance'&&card.headlineLabel==='India Advance','scope changed');
+ const updatedAt=timestamp(card.updated,at),panels=$('.tt-ac-section-group--advance .tt-ac-day-panel');
+ requireValue(panels.length>0,'panels missing');const seen=new Set();
+ const reports=panels.toArray().map(node=>{
+  const panel=$(node),showDate=panel.attr('data-show-date');
+  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(showDate)&&new Date(showDate).toISOString().slice(0,10)===showDate&&showDate>=film.dateCreated&&!seen.has(showDate),'show date invalid');seen.add(showDate);
+  const stats=new Map();panel.find('.tt-ac-advance-stat').each((_,n)=>{const key=clean($(n).find('.tt-ac-advance-stat-label').text());requireValue(!stats.has(key),'duplicate summary');stats.set(key,clean($(n).find('.tt-ac-advance-stat-value').text()));});
+  const summary={label:'India advance',gross:observation(trackAdvanceGross(stats.get('Gross'))),tickets:observation(count(stats.get('Tickets'))),shows:count(stats.get('Shows')),cinemas:count(stats.get('Theatres')),cities:count(stats.get('Cities')),occupancy:observation(percent(stats.get('Occupancy'))),soldOut:count(stats.get('Housefull'))};
+  const dataAsOf=timestamp(clean(panel.find('.tt-ac-advance-stats-updated').text()).replace(/^Updated:\s*/,''),at);
+  const table=(kind,heading)=>{
+   const tables=panel.find('table').filter((_,n)=>clean($(n).find('caption').text())===`${film.name} — Advance ${showDate} — ${kind}`);
+   requireValue(tables.length===1,`${kind} table missing or ambiguous`);
+   const cols=tables.find('thead th').map((_,n)=>clean($(n).text())).get();
+   requireValue(cols.join('|')===(heading==='City'?'#|':'')+`${heading}|Gross (₹)|%|Tickets|Shows|Occupancy`,`${kind} columns changed`);
+   const labels=new Set();const rows=tables.find('tbody tr').toArray().map(n=>{const cells=$(n).children('th,td').toArray().map(c=>clean($(c).text()));if(heading==='City')cells.shift();requireValue(cells.length===6&&cells[0]&&!labels.has(cells[0]),`${kind} rows changed`);labels.add(cells[0]);return {label:cells[0],gross:observation(trackAdvanceGross(cells[1])),sharePercent:percent(cells[2]),tickets:observation(count(cells[3])),shows:count(cells[4]),occupancy:observation(percent(cells[5])),soldOut:null,language:'all'};});
+   requireValue(rows.length>0,`${kind} rows missing`);return rows;
+  };
+  const cities=table('Top Cities','City'),states=table('State-wise','State'),languageTotals=table('Language-wise','Language').map(row=>({...row,language:row.label.toLowerCase()})),formats=table('Format-wise','Format');
+  for(const rows of [states,languageTotals,formats]){
+   requireValue(rows.reduce((v,r)=>v+r.tickets.value,0)===summary.tickets.value&&rows.reduce((v,r)=>v+r.shows,0)===summary.shows,'breakdown counts disagree');
+   requireValue(Math.abs(rows.reduce((v,r)=>v+r.gross.value,0)-summary.gross.value)<.005*(rows.length+1),'breakdown gross disagrees');
+  }
+  requireValue(languageTotals.every(row=>film.inLanguage?.some(language=>language.toLowerCase()===row.language)),'language changed');
+  const day=1+Math.round((Date.parse(showDate)-Date.parse(film.dateCreated))/86400000);
+  return {sourceUrl:url,importedAt:at,updatedAt:dataAsOf,dataAsOf,period:'day',periodLabel:`Day ${day}`,showDate,summary,cities,states,languageTotals,formats,showTimes:[],fillBands:[],dates:[{...summary,label:`Day ${day}`,showDate,releaseDay:day,language:'all'}],missingSections:['showTimes','fillBands'],blockedSeatAdjustments:false};
+ }).sort((a,b)=>a.showDate.localeCompare(b.showDate));
+ // This provider currently exposes one opening-day panel. Fail closed on new
+ // coverage rather than guess which rounded panels its headline includes.
+ requireValue(reports.length===1,'date coverage changed');
+ const report=reports[0];requireValue(trackAdvanceGross(card.headline)===report.summary.gross.value,'headline scope disagrees');
+ for(const [label,value]of [['Tickets Booked',report.summary.tickets.value],['Shows',report.summary.shows],['Theatres',report.summary.cinemas]])requireValue(count(card.tiles?.find(tile=>tile.label===label)?.value)===value,'headline counts disagree');
+ requireValue(updatedAt===report.dataAsOf,'revision disagrees');
+ if(previous.source.advanceBookingUrl===url)requireValue(Date.parse(report.dataAsOf)>=Date.parse(previous.source.advanceUpdatedAt || 0),'revision regressed');
+ const records=[{id:`tracktollywood|ramayana-part-1|${report.showDate}|India|all|advance_booking_gross`,movieId:previous.source.id,collectionDate:report.showDate,reportingPeriod:report.showDate,releaseDay:1,territory:'India',language:'all',currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:report.summary.gross.value,unit:'crore',status:null,sourceUrl:url,importedAt:at,tickets:report.summary.tickets.value,shows:report.summary.shows,occupancyPercent:report.summary.occupancy.value,periodLabel:report.periodLabel}];
+ return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceBookingUrl:url,advanceReportUrl:url,verifiedTitle:film.name,availableLanguages:film.inLanguage,advanceFetchedAt:at,advanceUpdatedAt:report.dataAsOf,sourceUpdatedAt:report.dataAsOf,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...previous.records.filter(r=>r.metric!=='advance_booking_gross'),...records],advanceReport:report,advanceDayReports:[],advanceHeadline:null,advanceUnavailable:false,advanceReportUnavailable:false,advanceDayReportsUnavailable:false,lastCheckedAt:at,stale:false};
+}

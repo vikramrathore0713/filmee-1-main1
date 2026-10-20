@@ -89,6 +89,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     useEffect(()=>setLanguage(initialLanguage.toLowerCase()),[initialLanguage]);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const report = reports.find(item => (item.showDate || 'all') === period) || overall;
+    useEffect(()=>{if(report.blockedSeatAdjustments===false){setExcluded(false);setFiltersOpen(false);}},[report.blockedSeatAdjustments]);
     const languages = [...new Set([...(movie.source.availableLanguages || []).map(value => value.toLowerCase()), ...(overall.formats || []).map(row => row.language!).filter(Boolean), ...(movie.advanceHeadline?.languageTotals || []).map(row => row.language!).filter(Boolean)])];
     const activeLanguage = languages.includes(language) ? language : 'all';
     const formats = (report.formats || []).filter(row => activeLanguage === 'all' || row.language === activeLanguage);
@@ -100,8 +101,8 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const headline = period === 'all' ? newerAdvanceHeadline(movie) : null;
     const headlineRow = headline ? advanceHeadlineForLanguage(movie,headline,activeLanguage) : null;
     const gross = headline ? headlineRow ? observation(headlineRow.gross, excluded) : null : all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
-    const tickets = headline ? headlineRow ? observation(headlineRow.tickets, excluded) : null : all ? observation(report.summary.tickets, excluded) : sum('tickets');
-    const shows = headline ? headlineRow?.shows ?? null : all ? report.summary.shows : sum('shows');
+    const tickets = headline ? headlineRow ? observation(headlineRow.tickets, excluded) : null : all ? observation(report.summary.tickets, excluded) : (published && observation(published.tickets, excluded)) ?? sum('tickets');
+    const shows = headline ? headlineRow?.shows ?? null : all ? report.summary.shows : published?.shows ?? sum('shows');
     const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
     const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
     return <section aria-label="Detailed advance bookings">
@@ -117,8 +118,8 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
             <h2 className="bo-control-title">Explore bookings<SlidersHorizontal size={16} className="text-primary" aria-hidden="true"/></h2>
             <div className="bo-controls-grid">
                 <label className="bo-select"><span className="sr-only">Language</span><select aria-label="Advance report language" value={activeLanguage} onChange={event => setLanguage(event.target.value)}><option value="all">All languages</option>{languages.map(item => <option key={item} value={item}>{title(item)}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>
-                <label className="bo-select"><span className="sr-only">Show dates</span><select aria-label="Advance report period" value={period} onChange={event => setPeriod(event.target.value)}><option value="all">All dates</option>{reports.filter(item => item.showDate).map(item => <option key={item.sourceUrl} value={item.showDate!}>{item.periodLabel} · {date(item.showDate!)}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>
-                <button className="bo-filter-button" type="button" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={excluded} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>Filters{excluded && <span className="sr-only"> · Blocked seats excluded</span>}</button>
+                <label className="bo-select"><span className="sr-only">Show dates</span><select aria-label="Advance report period" value={period} onChange={event => setPeriod(event.target.value)}><option value="all">{overall.showDate?`${overall.periodLabel} · ${date(overall.showDate)}`:'All dates'}</option>{reports.filter(item => item.showDate && item!==overall).map(item => <option key={item.sourceUrl} value={item.showDate!}>{item.periodLabel} · {date(item.showDate!)}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>
+                {report.blockedSeatAdjustments!==false && <button className="bo-filter-button" type="button" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={excluded} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>Filters{excluded && <span className="sr-only"> · Blocked seats excluded</span>}</button>}
             </div>
         </section>
         <Breakdown key={`formats:${period}:${activeLanguage}`} heading="Languages & formats" scope={scope} rows={formats} excluded={excluded} kind="format"/>
@@ -131,12 +132,12 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
         <Breakdown heading="By show date" scope="All languages · All dates on sale" rows={overall.dates || []} excluded={excluded} kind="date"/>
         </>}
         <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
-            <p>India · Online advance sales · INR. {excluded ? 'Excluding' : 'Including'} cinema-blocked seats.</p>
+            <p>India · Online advance sales · INR. {report.blockedSeatAdjustments===false?'Blocked-seat adjustments are not published.':`${excluded ? 'Excluding' : 'Including'} cinema-blocked seats.`}</p>
             <p>All-language coverage: {number(report.summary.cinemas)} cinemas · {number(report.summary.cities)} cities. Cinema coverage is not published separately for each language.</p>
             {!all && <p>Language figures include every reported format. Figures may be rounded. Unpublished values are shown as unavailable.</p>}
             <p>City tables show the source's named top cities and grouped Others totals. Groups are listed after ranked cities. State, show-time and availability figures cover all languages. These breakdowns describe the same sales and must not be added together.</p>
             <Metrics items={[
-                ['Exact tickets sold · selected report', number(all ? observation(report.summary.tickets, excluded) : sum('tickets'))], ['Shows · selected report', number(all ? report.summary.shows : sum('shows'))],
+                ['Exact tickets sold · selected report', number(all ? observation(report.summary.tickets, excluded) : (published && observation(published.tickets, excluded)) ?? sum('tickets'))], ['Shows · selected report', number(all ? report.summary.shows : published?.shows ?? sum('shows'))],
                 ['Overall occupancy', observation(report.summary.occupancy, excluded) == null ? 'Unavailable' : `${number(observation(report.summary.occupancy, excluded))}%`],
                 ['Sold-out shows · all languages', number(report.summary.soldOut)],
             ]}/>

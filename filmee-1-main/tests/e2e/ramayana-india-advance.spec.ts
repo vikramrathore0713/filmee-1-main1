@@ -104,3 +104,16 @@ test('published INR data opens directly in the detailed report and survives a fa
  await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(summary.locator('[data-box-office-headline]')).toHaveText(savedGross);
  await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy/i);
 });
+
+test('replacement India source keeps opening-day scope and published language figures without old data or unsupported seat filters',async({page},info)=>{
+ const {readFileSync}=await import('node:fs');const {parseTrackRamayana}=await import('../../server/box-office/tracktollywood-ramayana.js');
+ const movie=parseTrackRamayana(readFileSync(new URL('../fixtures/box-office/tracktollywood-ramayana-2026-10-20.html',import.meta.url),'utf8'),'2026-10-20T16:00:00Z',structuredClone(ramayanaIndia));
+ await setup(page,movie);await page.clock.setSystemTime(new Date('2026-10-20T16:00:00Z'));await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();
+ const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true});
+ await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.75 cr');await expect(summary).toContainText('68,577');await expect(summary).toContainText('3,273');await expect(summary).toContainText('Day 1');await expect(summary).not.toContainText('All dates');
+ await expect(report.getByRole('button',{name:'Filters',exact:true})).toHaveCount(0);await expect(report.locator('.bo-inr-overview')).toHaveCount(0);
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.52 cr');await expect(summary).toContainText('62,939');await expect(summary).toContainText('3,204');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('tamil');await expect(summary.locator('[data-box-office-headline]')).toHaveText('Unavailable');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await report.getByText('About these figures',{exact:true}).click();await expect(report).toContainText('Blocked-seat adjustments are not published.');await expect(report).not.toContainText(/sacnilk|boxoffy|tracktollywood/i);
+ await page.screenshot({path:info.outputPath('ramayana-new-india-source.png'),fullPage:true});
+});

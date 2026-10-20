@@ -1,0 +1,11 @@
+# Ramayana India advance source
+
+Only Ramayana India's advance importer reads the fixed public page `https://tracktollywood.com/box-office-collection/ramayana-part-1/`. The existing `sacnilk-9986` internal ID, `/box-office/movie-9986` route, canonical movie relationship, report documents, manual refresh, scheduled refresh boundary, and overseas USD importer remain unchanged. The legacy ID is retained for compatibility; the booking URL, row provenance and source metadata identify the new advance provider. No schema or policy migration is required.
+
+The captured 20 October page publishes opening-day India advances, not worldwide or all-dates totals. The adapter verifies canonical URL, movie title, release date, director, explicit advance state, IST observation time, panel date, column names, unique rows and summary/breakdown counts. Rounded gross values are normalized to crore without adding overlapping views or inventing precision. It rejects changed or regressing observations and retains the last verified stored data after failure. It currently accepts one explicitly scoped date panel and rejects unexpected coverage for review rather than guess a headline's scope.
+
+The existing report model stores city, state, language and format views independently. Separate language and format tables are not treated as language-format combinations. Unpublished language values remain unavailable. The provider does not publish blocked-seat adjustments, so this report hides that filter and explains the missing adjustment without displaying provider branding.
+
+A successful source replacement drops previous advance rows/headlines/day reports from the active Ramayana view in the same transaction; unrelated collection records and other films remain intact. Report reads filter provenance so an older detail document cannot resurrect the previous provider. Full reports use `box_office_advance_reports/sacnilk-9986`.
+
+The fixture is a captured public HTML response, used only in tests. Tests cover parsing, identity/scope/currency/clock failures, counts, source replacement across independent stored readers, preview isolation, failure preservation, workflow authorization and refresh scheduling. Desktop/mobile checks cover the opening-day label, language totals and the absence of provider branding.
