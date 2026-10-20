@@ -9,10 +9,10 @@ export function failureInfo(error){
  const httpStatus=error?.httpStatus || Number(code.match(/_http_(\d{3})$/)?.[1]) || null;
  const category=[401,403].includes(httpStatus)||/access_restricted/.test(code)?'access_denied'
   :httpStatus===429||/rate_limited/.test(code)?'rate_limited'
-  :/missing|configuration|credential/.test(code)?'configuration'
+  :/configuration|credential|authorization_missing|server_.*missing|persistent_cache_missing/.test(code)?'configuration'
   :/cache_|database/.test(code)?'database'
   :/mismatch|identity|scope|abnormal|regression|decrease|invalid/.test(code)?'validation'
-  :/parser|schema|unrecognized|expected_data/.test(code)?'parser'
+  :/parser|schema|unrecognized|expected_data|missing|sections_unavailable/.test(code)?'parser'
   :/timeout|queue_deadline/.test(code)?'timeout':'upstream';
  return {code,httpStatus,category,retryable:!['access_denied','rate_limited','configuration','validation','parser'].includes(category),retryAfterMs:Math.max(0,Number(error?.retryAfterMs)||0)};
 }
