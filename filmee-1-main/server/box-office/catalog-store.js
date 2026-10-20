@@ -21,15 +21,16 @@ import {LANGUAGES} from './catalog-source.js';
 import {fetchTrackedCatalog,withUpcomingSeed,upcomingMovies,registerAdvanceMovie} from './upcoming-source.js';
 import {compactReport,newestReport,reportUrl} from './advance-report.js';
 import {activeAdvance,advanceFetchTime,compareAdvanceObservations,freshAdvanceBookings} from './advance-observation.js';
+const isRamayanaAdvance=movie=>isRamayanaIndia(movie) && movie.source.advanceOnly;
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
 export function mergeCatalog(previous,incoming,now){
  const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
  const movies=incoming.movies.map(candidate=>{const old=before.get(candidate.source.id);
-  const selected=isRamayanaIndia(candidate) && !candidate.advanceUnavailable ? selectRamayanaAdvance(old,[candidate]) : null;
+  const selected=isRamayanaAdvance(candidate) && !candidate.advanceUnavailable ? selectRamayanaAdvance(old,[candidate]) : null;
   const m=selected===old && old ? {...old,source:{...old.source,...Object.fromEntries(['advanceCheckAt','advanceNextCheckAt','advanceCheckStatus'].filter(key=>candidate.source[key]!==undefined).map(key=>[key,candidate.source[key]]))},...(candidate.refreshDiagnostics?{refreshDiagnostics:candidate.refreshDiagnostics}:{})} : candidate;if(m.advanceUnavailable && old?.source.advanceOnly && m.source.advanceOnly)return {...old,advanceUnavailable:true,...(isRamayanaIndia(m)?{source:{...old.source,advanceCheckAt:m.source.advanceCheckAt,advanceNextCheckAt:m.source.advanceNextCheckAt,advanceCheckStatus:m.source.advanceCheckStatus}}:{}),...(m.refreshDiagnostics?{refreshDiagnostics:m.refreshDiagnostics}:{})};
   const olderBookings=old?.records.some(record=>record.metric==='advance_booking_gross') && m.records.some(record=>record.metric==='advance_booking_gross') && m.source.advanceBookingUrl===old.source.advanceBookingUrl && compareAdvanceObservations(m,old)<0;
-  const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const replaced=isRamayanaIndia(m) && !!m.source.advanceBookingUrl && !m.advanceUnavailable;const base=replaced && old?{...old,records:old.records.filter(row=>row.metric!=='advance_booking_gross'),advanceHeadline:null}:old;const merged=applyImport(base,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
+  const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const replaced=isRamayanaAdvance(m) && !!m.source.advanceBookingUrl && !m.advanceUnavailable;const base=replaced && old?{...old,records:old.records.filter(row=>row.metric!=='advance_booking_gross'),advanceHeadline:null}:old;const merged=applyImport(base,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
   const overseas=latestOverseasAdvance(old?.overseasAdvance,m.overseasAdvance);if(overseas)merged.overseasAdvance=overseas;
   if(overseas && overseas===old?.overseasAdvance &&
      Date.parse(m.overseasRefresh?.attemptedAt || m.overseasAdvance?.fetchedAt || '')<Date.parse(overseas.fetchedAt)){
@@ -38,7 +39,7 @@ export function mergeCatalog(previous,incoming,now){
     merged.overseasAdvanceUnavailable=!!old.overseasAdvanceUnavailable;
     if(old.overseasRefresh)merged.overseasRefresh=old.overseasRefresh;
   }
-  const headline=newestReport(m.advanceHeadline,...(isRamayanaIndia(m)?[]:[old?.advanceHeadline]));if(headline)merged.advanceHeadline=headline;else if(replaced)delete merged.advanceHeadline;
+  const headline=newestReport(m.advanceHeadline,...(isRamayanaAdvance(m)?[]:[old?.advanceHeadline]));if(headline)merged.advanceHeadline=headline;else if(replaced)delete merged.advanceHeadline;
   if(olderBookings){
    merged.source.advanceFetchedAt=old.source.advanceFetchedAt || null;merged.source.advanceUpdatedAt=old.source.advanceUpdatedAt || null;
   }
@@ -112,7 +113,7 @@ export async function readMovie(db,id,language,{readOnly=false}={}){
   if(readOnly)detail={...detail,source:upgradedSource(detail.source,seed.source)};
   else if(db){const ref=db.doc(`box_office_movies/${resolvedId}`);detail=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.source || current.lease)return current;const source=upgradedSource(current.source,seed.source);const next=source===current.source?current:{...current,source};if(next!==current)tx.set(ref,next);return next;});}
  }
- const data=detail||summary||seed;const replaced=isRamayanaIndia(summary) && !!summary.source.advanceBookingUrl;const records=new Map((data.records||[]).filter(row=>!replaced || row.metric!=='advance_booking_gross').map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
+ const data=detail||summary||seed;const replaced=isRamayanaAdvance(summary) && !!summary.source.advanceBookingUrl;const records=new Map((data.records||[]).filter(row=>!replaced || row.metric!=='advance_booking_gross').map(r=>[r.id,r]));for(const r of summary?.records||[])records.set(r.id,r);
  const transitioned=summary?.source.aliasIds?.includes(id) || data.source.advanceOnly && summary?.source.advanceOnly===false && data.source.id===summary.source.id && data.source.advanceBookingUrl===summary.source.advanceBookingUrl;
  const displaySource={...(replaced?summary.source:transitioned ? {...data.source,...summary.source} : upgradedSource(data.source,summary?.source)),...(summary?.source.advanceBookingUrl ? {advanceBookingUrl:summary.source.advanceBookingUrl,advanceOnly:summary.source.advanceOnly,...(summary.source.advanceTrackingVerifiedAt?{advanceTrackingDisabled:summary.source.advanceTrackingDisabled,advanceAvailableLanguages:summary.source.advanceAvailableLanguages,advanceTrackingVerifiedAt:summary.source.advanceTrackingVerifiedAt}:{}),advanceFetchedAt:summary.source.advanceFetchedAt || data.source.advanceFetchedAt,advanceUpdatedAt:summary.source.advanceUpdatedAt || data.source.advanceUpdatedAt} : {})};
  const sameTracker=report=>!displaySource.advanceBookingUrl || !!reportUrl(report?.sourceUrl,displaySource.advanceBookingUrl) && (!replaced || report.period==='day' && report.showDate===displaySource.releaseDate && report.sourceUrl===summary.advanceReport?.sourceUrl);
@@ -224,19 +225,19 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   if(preserveCatalogStatus)for(const key of ['lastCheckedAt','lastSuccessfulFetch','lastScheduledImportAt','lastFailure','failureCount','nextAttemptAt']){if(Object.hasOwn(old,key))next[key]=old[key];else delete next[key];}
   if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Catalog exceeds safe document budget');
   for(let index=0;index<reports.length;index++){
-   const movie=reports[index];const savedBefore=saved[index].data();const before=isRamayanaIndia(movie) && savedBefore?.advanceReport?.sourceUrl!==movie.advanceReport.sourceUrl?null:savedBefore;
+   const movie=reports[index];const savedBefore=saved[index].data();const before=isRamayanaAdvance(movie) && savedBefore?.advanceReport?.sourceUrl!==movie.advanceReport.sourceUrl?null:savedBefore;
    const summary=next.movies.find(item=>item.source.id===movie.source.id);
    // An absorbed legacy report cannot overwrite the canonical film's tracker.
    if(!summary)continue;
-   if(isRamayanaIndia(movie) && !movie.advanceUnavailable && selectRamayanaAdvance(summary,[movie])!==movie)continue;
+   if(isRamayanaAdvance(movie) && !movie.advanceUnavailable && selectRamayanaAdvance(summary,[movie])!==movie)continue;
    const lostSections=before?.advanceReport && movie.advanceReport.missingSections?.some(key=>before.advanceReport[key]?.length);
-   const days=new Map((isRamayanaIndia(movie)?[]:before?.advanceDayReports || []).map(report=>[report.sourceUrl,report]));
+   const days=new Map((isRamayanaAdvance(movie)?[]:before?.advanceDayReports || []).map(report=>[report.sourceUrl,report]));
    for(const day of movie.advanceDayReports || []){
     const previous=days.get(day.sourceUrl);
     if(previous && day.missingSections?.some(key=>previous[key]?.length)){summary.advanceDayReportsUnavailable=true;movie.advanceDayReportsUnavailable=true;continue;}
     days.set(day.sourceUrl,newestReport(day,previous));
    }
-   const headline=isRamayanaIndia(movie)?movie.advanceHeadline || null:newestReport(movie.advanceHeadline,before?.advanceHeadline);
+   const headline=isRamayanaAdvance(movie)?movie.advanceHeadline || null:newestReport(movie.advanceHeadline,before?.advanceHeadline);
    const payload={advanceReport:lostSections ? before.advanceReport : newestReport(movie.advanceReport,before?.advanceReport),...(headline ? {advanceHeadline:headline} : {}),advanceDayReports:[...days.values()].sort((a,b)=>String(a.showDate).localeCompare(String(b.showDate))).slice(0,20)};
    summary.advanceReport=compactReport(payload.advanceReport);if(headline){summary.advanceHeadline=headline;if((Date.parse(headline.dataAsOf)||0)>(Date.parse(payload.advanceReport.dataAsOf || payload.advanceReport.updatedAt || '')||0))summary.source.sourceUpdatedAt=headline.dataAsOf;}
    if(lostSections){summary.advanceReportUnavailable=true;movie.advanceReportUnavailable=true;}

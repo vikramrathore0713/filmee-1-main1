@@ -145,3 +145,16 @@ describe('one bounded recovery after an explicitly changed BMS transport',()=>{
   const {db,data}=store();data.set('collection_pipeline/bms',{status:'running',failure:{code:'source_http_403'},leaseUntil:new Date(Date.parse(timestamp)+30000).toISOString()});const collect=vi.fn();expect((await collectJob(db,'bms',collect,repair)).status).toBe('running');expect(collect).not.toHaveBeenCalled();
  });
 });
+
+it('recovers the overseas zero-market parser incident once and persists the new markets through the prepared reader',async()=>{
+ const {readFileSync}=await import('node:fs');const {collectOverseas,withStoredOverseas}=await import('../server/box-office/overseas-pipeline.js');const {default:seed}=await import('../server/box-office/boxoffy-snapshot.json');
+ const feed=readFileSync(new URL('./fixtures/boxoffy/ramayana-zero-market.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-zero-market.html',import.meta.url),'utf8');
+ const {db,data}=store(),now=Date.parse('2026-10-20T22:10:00Z');
+ data.set('collection_pipeline/overseas',{status:'failed',adapterRevision:'boxoffy-anz-undated-2026-10-20',failure:{category:'parser',code:'parser_changed'},snapshot:seed,sourceTimestamp:seed.overseasAdvance.usScanAt,nextAllowedAt:new Date(now+21600000).toISOString()});
+ const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:seed.source.verifiedTitle,release_date:seed.source.releaseDate,poster_path:seed.source.posterPath}):String(url).endsWith('.json')?feed:html));vi.stubEnv('TMDB_KEY','fixture-only');
+ try{
+  expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('refreshed');
+  const published=await withStoredOverseas(db,{movies:[seed]});expect(published.movies[0].overseasAdvanceUnavailable).toBe(false);expect(published.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:85891,estimatedGross:1270957});expect(published.movies[0].overseasAdvance.regions.find(row=>row.id==='market-se')).toMatchObject({tickets:0,estimatedGross:0});
+  expect(data.get('collection_pipeline/overseas').failure).toBeNull();expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.unstubAllEnvs();}
+});

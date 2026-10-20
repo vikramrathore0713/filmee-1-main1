@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import capture from '../../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 import {readFileSync} from 'node:fs';
-import {parseBoxoffy} from '../../server/box-office/boxoffy.js';
+import {parseBoxoffy,overseasMovie} from '../../server/box-office/boxoffy.js';
 import chainFeed from '../fixtures/boxoffy/ramayana-chain-scopes.json' with {type:'json'};
 
 async function open(page:any,movie=structuredClone(capture)){
@@ -112,4 +112,18 @@ test('updated UK headline and Cineworld-only dates refresh together without misl
  const dates=detail.locator('summary').filter({hasText:'By show date'});await expect(dates).toContainText('Cineworld only');await dates.click();
  await expect(detail.getByText('1,888',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('refreshed overseas report includes Netherlands and a real Sweden zero without stale or missing-money placeholders',async({page})=>{
+ const {readFileSync}=await import('node:fs');
+ const raw=JSON.parse(readFileSync(new URL('../fixtures/boxoffy/ramayana-zero-market.json',import.meta.url),'utf8')),html=readFileSync(new URL('../fixtures/boxoffy/ramayana-zero-market.html',import.meta.url),'utf8');
+ const report=parseBoxoffy(raw,html,{id:'656908',title:capture.source.verifiedTitle,releaseDate:'2026-11-05'},new Date('2026-10-20T22:10:00Z'));
+ const next=overseasMovie({id:'656908',title:capture.source.verifiedTitle,releaseDate:'2026-11-05',posterPath:null},report);
+ await open(page);await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');await page.locator('[data-box-office-card]').click();
+ const detail=page.locator('main.box-office-detail:not([inert] *)').filter({visible:true}),hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true});
+ await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({json:{status:'refreshed',scopeMatched:true,retryAfter:0,preview:false,data:{movies:[next]}}}));
+ await detail.getByRole('button',{name:'Refresh box office collections'}).click();await expect(hero).toContainText('$1.27M');await expect(hero).toContainText('85,891');
+ const markets=detail.getByRole('region',{name:'Worldwide by market'});await expect(markets).toContainText('Netherlands');await expect(markets).toContainText('Sweden');
+ const market=detail.getByRole('combobox',{name:'Overseas market'});await market.selectOption('market-nl');await expect(hero).toContainText('$24.3k');await expect(hero).toContainText('1,546');
+ await market.selectOption('market-se');await expect(hero).toContainText('$0');await expect(hero).toContainText('Sweden');await expect(hero).not.toContainText(/Unavailable|Coming soon/);await expect(detail).not.toContainText(/boxoffy|sacnilk|tracktollywood/i);
 });

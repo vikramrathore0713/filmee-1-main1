@@ -8,6 +8,8 @@ export const OVERSEAS_ID='overseas-ramayana-656908';
 export const BOXOFFY_URL='https://www.boxoffy.com/ramayana';
 const FEED='https://www.boxoffy.com/ramayana-map.json';
 const integer=(n)=>Number.isSafeInteger(n)&&n>=0;
+const member=(node,object,key)=>node?.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&node.object.name===object&&node.property.name===key;
+const zero=node=>node?.type==='Literal'&&node.value===0;
 function requireValue(ok){if(!ok)throw new Error('Boxoffy source schema or identity changed');}
 function literal(node,bindings){
  if(node?.type==='Literal' && ['string','number','boolean'].includes(typeof node.value) || node?.type==='Literal' && node.value===null)return node.value;
@@ -91,7 +93,13 @@ function constants(html,priceLabels){
   for(const code of codes){
    if(['UK','AU'].includes(code))continue;
    requireValue(!['US','CA','NA'].includes(code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
-   const market=dataFields(nodes[0],{tickets:null,usd:null});requireValue(integer(market.tickets)&&integer(market.usd));found.markets[code]=market;
+   const market=dataFields(nodes[0],{tickets:null,usd:null});
+   // A measured-zero market can publish its explicit $0 in the worldwide
+   // row without declaring a separate dollar constant. Never infer missing
+   // money for nonzero bookings or execute a source expression.
+   const publishedZero=market.tickets===0&&market.usd===undefined&&found.world.rows.some(([,tickets,usd])=>member(tickets,code,'tickets')&&zero(usd));
+   requireValue(integer(market.tickets)&&(integer(market.usd)||publishedZero));
+   found.markets[code]={...market,...(publishedZero?{usd:0}:{})};
   }
  }
  return found;
@@ -155,7 +163,8 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
    if(expected.some(row=>row[0]===label))continue;
    if(label==='Rest of world'){requireValue(tickets===0&&usd===0);continue;}
    const [,ticketNode,usdNode]=world.rows[i],code=ticketNode?.object?.name;
-   requireValue(ticketNode.type==='MemberExpression'&&!ticketNode.computed&&ticketNode.property.name==='tickets'&&usdNode.type==='MemberExpression'&&!usdNode.computed&&usdNode.property.name==='usd'&&usdNode.object.name===code&&Object.hasOwn(markets,code)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
+   requireValue(member(ticketNode,code,'tickets')&&Object.hasOwn(markets,code)&&
+    (member(usdNode,code,'usd')||zero(usdNode)&&tickets===0&&usd===0&&markets[code].usd===0)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
    regions.push({id:`market-${code.toLowerCase()}`,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source estimate · Opening run',note:'Bookings and estimated ticket value are the source’s published figures. Value is shown in $.'});
   }
   const parts=regions.filter(row=>!['us','ca'].includes(row.id));

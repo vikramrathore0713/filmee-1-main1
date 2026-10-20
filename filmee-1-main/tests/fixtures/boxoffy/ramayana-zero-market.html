@@ -1,0 +1,203 @@
+<!doctype html>
+<!-- Captured public data declarations 20 October 2026 at 22:05 UTC; unrelated rendering, comments and assets omitted. -->
+<script>
+const ATP_FMT={IMAX:24, PLF:22, XD:19, '3D':18, Standard:15};
+const DE = {
+  
+  
+  tickets:1706, eur:29187, usd:32796, atpEur:17.11, fx:1.1237,
+  inBasis:1682, outBasis2:24, deltaRead:12, deltaScannable:18, showsGone:0,
+  notYetOnSale:4, sharedUrlDupes:1,
+  
+  seats:67201, rate:2.54, held:616, outSeats:3662,
+  shows:277, cinemas:98, showsScan:298, footShows:298, footCinemas:103,
+  cities:72, priced:42, zeroShows:103, outBasis:24, soldOut:0,
+  compeso:976, compesoShows:117, compesoRate:3.02,
+  oneState:730, oneStateShows:160, oneStateRate:2.09,
+  blockFloor:12, testedRooms:20, untestedRooms:62,
+  byDate:[['Thu 5 Nov',914,112,30618,2.99],['Fri 6 Nov',102,33,6575,1.55],
+          ['Sat 7 Nov',245,36,8030,3.05],['Sun 8 Nov',421,77,18316,2.30]],
+  
+  
+  orig:1073, origSeats:20352, origRate:5.27,
+  dub:633,   dubSeats:46849,  dubRate:1.35,
+  top:{cinema:'CinemaxX München', when:'Thu 5 Nov, 7:00p',
+       sold:81, of:121, pct:66.9}
+};
+const CA = {showtimes:229, cinemas:26, auditoriums:32, dates:5,
+            
+  tickets:3040, seats:95681, rate:3.18, usd:39398, atpCad:18,
+            medianHouse:288, bandedUsd:38781, bandedAtpCad:21.99,
+            soloRooms:1, floorWas:1912, handCount:1899, publishedWas:1473,
+            wasTickets:2449, wasSoloRooms:2, dates:7,
+            byDate:[['Wed 4 Nov',372,6616,5.62],['Thu 5 Nov',408,14374,2.84],
+                    ['Fri 6 Nov',776,15020,5.17],['Sat 7 Nov',911,15606,5.84],
+                    ['Sun 8 Nov',134,14845,0.90],['Mon 9 Nov',56,14311,0.39],
+                    ['Tue 10 Nov',383,14909,2.57]],
+            exactMatch:165, within2:191,
+            provHand:[['Ontario',1471,6.71],['BC',410,3.54],['Alberta',388,2.58],
+                  ['Manitoba',62,1.39],['Quebec',54,0.93],['Nova Scotia',48,2.08],
+                  ['Saskatchewan',15,0.51],['Newfoundland',1,0.04]],
+            avx:2140, zeroShows:87, soldOut:0,
+  
+  
+  lm:{tickets:676, cinemas:6, shows:12, seats:3292, rate:20.53,
+      blockFloor:590, lo:86, hi:676, wheelchair:72, dates:2, blockRooms:6,
+      cad:12168, usd:8761, atpCad:18, format:'IMAX 3D only',
+      was:650, added:26, gapHours:9.6, matched:true,
+      byDate:[['Wed 4 Nov',364],['Thu 5 Nov',312]],
+      cities:[['Whitby',200],['Waterloo',198],['Kanata',123],
+              ['Calgary Country Hills',106],['Kingston',34],['Nanaimo',15]]},
+  
+  get canTix(){ return this.tickets + this.lm.tickets; },
+  get canUsd(){ return this.usd + this.lm.usd; }};
+const US_EXTRA = {tickets:0, usd:0, dates:"folded into the map 19 Oct",
+                  byDate:{},
+                  wasTickets:10282, wasUsd:184973, wasAtp:17.99};
+const AU = {
+  
+  
+  
+  
+  
+  
+  tickets:5006, aud:129175, usd:85256, atpAud:25.80, fx:0.66,
+  ev:{tickets:1142, shows:443, counted:443, cinemas:38, seats:107474, rate:1.06},
+  hy:{tickets:3864, shows:419, counted:419, cinemas:47, cinemasRead:47,
+      seats:70459, rate:5.48, held:2492, carried:0, carriedShows:0,
+      wasCarried:496, chadstoneRead:564, chadstoneHand:556,
+      capacityWas:182, capacityNow:174},
+  byDate:[['Thu 5 Nov',1856],['Fri 6 Nov',1558],['Sat 7 Nov',1234],['Sun 8 Nov',274]],
+  
+  nz:{tickets:259, nzd:6943, usd:3894, atpNzd:26.81, fx:0.5609,
+      cinemas:14, shows:111, seats:23783, rate:1.09,
+      inBasis:200, inBasisNzd:5378, secondWeek:59, secondWeekNote:'10 Nov',
+      cinemasAll:14, showsAll:111, hoytsCinemas:7, hoytsShows:98,
+      byDate:[['Thu 5 Nov',101],['Fri 6 Nov',69],['Sat 7 Nov',28],
+              ['Sun 8 Nov',2],['Tue 10 Nov',59]],
+      cities:[['Auckland Queen Street',151],['Wellington Queensgate',45],
+              ['Auckland Manukau',36],['Auckland St Lukes',8],
+              ['Auckland Westgate',11],['Hamilton Chartwell',4],
+              ['Auckland Westcity',3],['Palmerston North',1]]},
+  langs:[['Hindi',4689],['Telugu',170],['Tamil',38],['Kannada',24],['Malayalam',1]],
+  
+  get anzTix(){ return this.tickets + this.nz.tickets; },
+  get anzUsd(){ return this.usd + this.nz.usd; },
+  
+  
+  states:[['VIC',1311],['NSW',1138],['WA',602],['SA',369],['ACT',301],
+          ['QLD',143]],
+  
+  cities:[['Western Sydney',978],['Melbourne Chadstone',574],['Perth Carousel',430],
+          ['Sydney Darling Harbour',232],['Canberra Belconnen',205],
+          ['Sydney Castle Hill',192],['Melbourne Docklands',184],
+          ['Melbourne Highpoint',179],['Sydney Parramatta',152],
+          ['Melbourne CBD',151]],
+  premiumPct:94, premiumStd:166, eveningPct:91,
+  top:{cinema:"HOYTS Blacktown, Sydney", when:"Fri 6 Nov, 8:45p",
+       room:"Xtremescreen", sold:162, pct:66.4, next:144,
+       nextAt:"Blacktown, Thu 6:40p"},
+  price:[["IMAX","A$45.00"],["ScreenX","A$36.50"],["Xtremescreen","A$27.00"]]
+};
+const IN = {
+  tickets:24588, clean:12617, block:11971, blockRooms:192,
+  inr:14230286, cleanInr:7302079, usd:149418, cleanUsd:76672,
+  atpInr:578, fx:0.0105, fxDate:'19 Oct', fxSrc:'valutafx',
+  seats:570489, rate:4.31, shows:2731, cinemas:284, cities:69, states:20,
+  platform:'District', pvrShare:74, dateRead:'5 November only',
+  benchmark:36,
+  
+  wasTickets:13702, wasShows:1160, wasCinemas:118, wasCities:48,
+  
+  bmsSwept:true, bmsShows:65, bmsVenues:9, bmsKannadaShows:45,
+  bmsPriceLo:200, bmsPriceMid:400, bmsPriceHi:1000,
+  
+  tnWas:1682, tnNow:1684,
+  top:[['Delhi NCR',3045,4.8],['Mumbai',2117,5.3],['Jaipur',901,5.9],
+       ['Kolkata',800,3.4],['Ahmedabad',727,7.4],['Pune',617,3.4],
+       ['Lucknow',523,3.5],['Raipur',303,4.9],['Bhubaneswar',279,4.5],
+       ['Nashik',257,13.4]],
+  silent:['Chennai','Hyderabad','Kochi','Coimbatore','Visakhapatnam','Varanasi']
+};
+const NL = {
+  tickets:1546, clean:1510, block:36, blockRooms:5,
+  eur:21644, usd:24321, atpEur:14.00, fx:1.1237, atpIsOurs:true,
+  shows:106, cinemas:19, cities:11, seats:27536, rate:5.61,
+  pathe:1475, patheShows:89, patheCinemas:15,
+  vue:71, vueShows:17, vueCinemas:4,
+  blankRows:14, patheNoShows:11, vueFailed:3,
+  byDate:[['Thu 5 Nov',426,21],['Fri 6 Nov',444,19],['Sat 7 Nov',342,18],
+          ['Sun 8 Nov',188,23],['Mon 9 Nov',50,7],['Tue 10 Nov',62,13],
+          ['Wed 11 Nov',34,5]],
+  cities_:[['Den Haag · Ypenburg',311,21.4],['Amsterdam · Arena',310,8.6],
+           ['Rotterdam · de Kuip',245,21.8],['Den Haag · Spuimarkt',138,3.9],
+           ['Eindhoven · Pathe',121,5.2],['Utrecht Leidsche Rijn',104,5.6],
+           ['Arnhem',56,4.5],['Amsterdam-Noord',48,9.2]],
+  top:{cinema:'Pathe Ypenburg, Den Haag', when:'Thu 5 Nov, 7:00p',
+       sold:131, of:213, pct:61.5}
+};
+const SE = { tickets:0, shows:4, cinemas:2, cities:2, seats:624,
+             chainBlocked:'Filmstaden' };
+const UK = {
+  
+  
+  
+  
+  
+  
+  tickets:6038, gbp:81513, usd:108029, atpGbp:13.50, fx:1.3253,
+  cwGone:5551, scGone:487, soldShare:44.84, scOffSale:1087,
+  chainShows:6098, reRead:85, reReadShows:1091, reReadDelta:566,
+  relabelled:552,
+  
+  seats:272521, rate:2.04,
+  
+  offSale:11674, held:5576,
+  realLo:3185, realHi:5551, blockSeats:2366, blockRooms:31,
+  
+  booked:3185, bookedGbp:42998, bookedUsd:56985,
+  blockedAll:7942, blockedGbp:107217, blockedUsd:142095,
+  
+  trueOcc:1.07, onlineOcc:0.99, bookableSeats:264144,
+  untestedRooms:88, untestedSeats:475,
+  wasMidpoint:5678, wasRawOffSale:11838, wasHeldEst:9735, wasImpliedHeld:6160,
+  zeroShows:499, soldOut:0, roomsTested:138, roomsTotal:226,
+  foot:'',   
+  showsRead:1091, showsTotal:1136, cinemasRead:85, cinemasTotal:87,
+  
+  byDate:[['Thu 5 Nov',2205],['Fri 6 Nov',1174],['Sat 7 Nov',1149],
+          ['Sun 8 Nov',1023]],
+  byDateNote:'a complete measurement — every Cineworld showtime on every '+
+    'date, with the relabelled seats taken out of each day. It sums to the '+
+    'Cineworld total with nothing unallocated.',
+  dateSeats:[['Thu 5 Nov',77657],['Fri 6 Nov',70398],['Sat 7 Nov',63093],
+             ['Sun 8 Nov',61494]],
+  
+  cities:[['Leicester Square',520],['Watford',322],
+          ['Birmingham Broad Street',200],['Hounslow',169],
+          ['The O2 Greenwich',187],['Milton Keynes',159],
+          ['Edinburgh',94],['Wembley',90],['Sheffield',82],
+          ['Crawley',70]],
+  langs:[['Hindi',4669,962,1.89],['Telugu',238,49,2.60],['Tamil',78,73,0.49]],
+  fmt:[['IMAX 3D',10.54],['4DX 3D Laser',8.96],['IMAX',5.82],['4DX',5.12],
+       ['4DX 3D',4.75],['2D',1.65],['Superscreen Laser',1.24],
+       ['2D Laser',0.78]],
+  imax:{tickets:1026, shows:33, pct:20.6},
+  prices:0,   
+  
+  top:{cinema:'Cineworld Leicester Square', when:'Thu 5 Nov, 6:30p',
+       room:'IMAX 3D', sold:215, of:644, pct:33.4}
+};
+function tiles(){const WT={tix:naTix+UK.tickets+AU.anzTix+DE.tickets+IN.tickets+NL.tickets+SE.tickets,
+              usd:naUsd+UK.usd+AU.anzUsd+DE.usd+IN.usd+NL.usd,
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets,UK.usd],
+                    ['Australia & NZ',AU.anzTix,AU.anzUsd],
+                    
+                    ['Germany',DE.tickets,DE.usd],
+                    
+                    ['India',IN.tickets,IN.usd],
+                    
+                    ['Netherlands',NL.tickets,NL.usd],
+                    ['Sweden',SE.tickets,0],
+                    ['Rest of world',0,0]]};}
+</script>

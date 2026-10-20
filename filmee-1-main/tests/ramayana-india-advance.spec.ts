@@ -192,3 +192,12 @@ describe('Ramayana dual India sources',()=>{
   expect(merged.movies[0].source.advanceBookingUrl).toBe(RAMAYANA_INDIA_LIVE_URL);expect(merged.movies[0].records).toEqual(sac.records);expect(merged.movies[0].advanceHeadline).toEqual(sac.advanceHeadline);
  });
 });
+
+ it.each([false,true])('preserves released collection updates when an older advance bundle is also present: %s',async includeOldReport=>{
+  vi.setSystemTime(new Date('2026-11-06T10:00:00Z'));const {sac,tt}=await bundles();
+  const {advanceReport:_report,advanceHeadline:_headline,...base}=tt;
+  const collection={...base,source:{...tt.source,advanceOnly:false,lastSuccessfulFetch:'2026-11-06T10:00:00Z'},records:[{id:'released-india-net',movieId:RAMAYANA_INR_ID,metric:'india_net',territory:'India',scope:'daily',collectionDate:'2026-11-05',currency:'INR',unit:'crore',language:'all',amount:50,sourceUrl:ramayanaIndia.source.canonicalUrl,importedAt:'2026-11-06T10:00:00Z'}],...(includeOldReport?{advanceReport:tt.advanceReport}:{})};
+  const merged=mergeCatalog({movies:[sac]},{movies:[collection]},'2026-11-06T10:00:00Z').movies[0];
+  expect(merged.source.advanceOnly).toBe(false);expect(merged.records.find(row=>row.id==='released-india-net')?.amount).toBe(50);
+  const cached=keepNewerBoxOfficeFigures([sac as any],[collection as any])[0];expect(cached.source.advanceOnly).toBe(false);expect(cached.records.find(row=>row.id==='released-india-net')?.amount).toBe(50);
+ });
