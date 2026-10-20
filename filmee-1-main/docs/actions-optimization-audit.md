@@ -158,6 +158,13 @@ latency affect it. Remaining current-month free capacity is not reset by this
 change. Do not enable paid overages. New CI durations and test results are linked
 in the PR after execution; no unrun workflow is described as passed.
 
+The full manual browser selection lists **2,082 cases across 90 files** (three
+projects). It has a finite 120-minute job limit, versus 25 for automatic
+regressions, so the full selection is not automatically cut off by the smaller
+regression limit. It is manual only, has no automatic retries, and is not included
+as a routine monthly run in the budget. Its actual runtime has not been measured;
+reserve capacity before requesting repeated full runs.
+
 ## Verification and remaining operator actions
 
 All six workflow YAML files pass unique-key parsing and actionlint 1.7.12,

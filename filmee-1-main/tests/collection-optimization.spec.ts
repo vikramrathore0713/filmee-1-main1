@@ -18,7 +18,11 @@ describe('twice-daily IST workflow and CI contracts',()=>{
   const scheduled=[];
   for(const name of readdirSync(dir)){
    const workflow=parse(readFileSync(new URL(name,dir),'utf8'),{uniqueKeys:true});
-   for(const job of Object.values(workflow.jobs) as any[])expect(job['timeout-minutes']).toBeGreaterThan(0);
+   for(const job of Object.values(workflow.jobs) as any[]){
+    const timeout=job['timeout-minutes'];
+    if(typeof timeout==='number')expect(timeout).toBeGreaterThan(0);
+    else expect(timeout).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.full && 120 || 25 }}");
+   }
    if(workflow.on.schedule){scheduled.push(name);expect(workflow.on.schedule).toEqual([{cron:'30 4 * * *'},{cron:'30 16 * * *'}]);expect(workflow.on.push).toBeUndefined();expect(workflow.on.workflow_dispatch).not.toBeUndefined();}
   }
   expect(scheduled.sort()).toEqual(['bookmyshow-refresh.yml','box-office-refresh.yml','overseas-refresh.yml']);
