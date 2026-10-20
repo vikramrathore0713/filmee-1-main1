@@ -99,7 +99,7 @@ export default function BmsTracker(){
    {data && <footer className="bms-tracker-footer">
     {error?<p>Showing last saved update</p>:data.status==='stale'?<p>Some figures are awaiting scheduled refresh.</p>:null}
     <p>Latest count check · <time dateTime={data.sourceUpdatedAt}>{formatTrackerCheckTime(data.sourceUpdatedAt)}</time></p>
-    <p>Refreshes 10 AM &amp; 10 PM EST</p>
+    <p>Refreshes 10 AM &amp; 10 PM IST</p>
     {movies.some(m=>m.dailyGain===null || m.weeklyGain===null) && <p>— means there isn’t enough recorded history yet.</p>}
     <button className="bms-share-button" onClick={share} disabled={!rankedForShare.length} aria-haspopup="dialog"><Share2 size={16} aria-hidden="true"/>Share tracker</button>
    </footer>}

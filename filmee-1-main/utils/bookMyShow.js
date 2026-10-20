@@ -1,15 +1,12 @@
 // BookMyShow lists Indian theatrical releases. Use the same calendar on the
 // server and client, including around midnight and month-end boundaries.
-export const INTEREST_REFRESH_MS = 12 * 3_600_000;
+import {refreshBoundary,REFRESH_INTERVAL_MS} from './refreshSchedule.js';
+export const INTEREST_REFRESH_MS = REFRESH_INTERVAL_MS;
 export const INTEREST_MAX_AGE_MS = 2 * 86_400_000;
 
-// 10 AM / 10 PM fixed EST (UTC-5), year-round. Same cutoff as the tracker.
+// 10 AM / 10 PM IST. History partitions retain their original timezone.
 export function interestRefreshBoundary(now = new Date()) {
-    const boundary = new Date(now);boundary.setUTCMinutes(0,0,0);
-    if(boundary.getUTCHours()>=15)boundary.setUTCHours(15);
-    else if(boundary.getUTCHours()>=3)boundary.setUTCHours(3);
-    else {boundary.setUTCDate(boundary.getUTCDate()-1);boundary.setUTCHours(15);}
-    return boundary;
+    return refreshBoundary(now);
 }
 
 export const nextInterestRefresh = (now = new Date()) => new Date(+interestRefreshBoundary(now) + INTEREST_REFRESH_MS);

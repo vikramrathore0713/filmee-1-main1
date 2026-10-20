@@ -15,13 +15,10 @@ import {compactReport} from '../server/box-office/advance-report.js';
 import {createStoredReader} from '../server/box-office/stored-reader.js';
 import {activeAdvance,bookingRefreshStatus,freshAdvanceBookings} from '../server/box-office/advance-observation.js';
 import {waitUntil} from '@vercel/functions';
-import {createRefreshRecovery} from '../server/box-office/refresh-recovery.js';
-import {fetchBookingRecoveryCatalog} from '../server/box-office/upcoming-source.js';
 import {fetchTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
 import {diagnostic} from '../server/box-office/source-request.js';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
-import {createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -33,16 +30,6 @@ const readStored=createStoredReader(async key=>{
  if(['All','Advance'].includes(language))return readAllReleases(null,{movie});
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
-const recoverRefresh=createRefreshRecovery(async(language,{detailMovieId})=>{
- // Recovery fetches the trusted active tracker and its linked tables without
- // depending on unrelated collection pagination, discovery or archive details.
- await ingestCatalog(database(),language,true,(language,known)=>fetchBookingRecoveryCatalog(language,known,detailMovieId),async()=>null,{onlyIfOverdue:true,detailMovieId});
- readStored.clear();
-},waitUntil);
-const recoverOverseas=createOverseasRecovery(async scope=>{
- const result=await manualCollections(database(),scope,{preview:false,keepAlive:waitUntil});
- readStored.clear();return result;
-},waitUntil);
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');
@@ -119,11 +106,8 @@ export default async function handler(req,res) {
    // Metadata is fetched separately so TMDB cannot delay prepared financial reads.
    return res.status(200).json(data ? await readArtwork(data.source) : {posterPath:null});
   }
-  // Preview visitors read the shared catalogue without publishing recovery
-  // observations. Production retains its existing traffic-triggered recovery.
-  const recovering=!['All','Advance'].includes(language) && process.env.VERCEL_ENV!=='preview' && recoverRefresh(language,data);
-  const overseasRecovering=process.env.VERCEL_ENV!=='preview' && recoverOverseas(language,data);
-  if(recovering||overseasRecovering)res.setHeader('Cache-Control','no-store');
+  // Prepared GETs never start source work. Producers run at the two IST slots
+  // or through an explicit manual refresh, independent of visitor traffic.
   const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.

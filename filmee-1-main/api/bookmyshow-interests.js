@@ -45,7 +45,7 @@ export default async function handler(req, res) {
         }
         getInterests = createInterestService({ db:db&&process.env.VERCEL_ENV==='preview'?validationStore(db):db, reportFailure: reason => console.warn('BookMyShow lookup', { reason }) });
     }
-    const result = await getInterests(movieId);
+    const result = await getInterests(movieId,{readOnly:true});
     const ttl = Math.max(0, Math.min(300, Math.floor((+nextInterestRefresh() - Date.now()) / 1000)));
     res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${result.status === 'available' ? ttl : Math.min(ttl, 60)}`);
     return res.status(200).json(result);

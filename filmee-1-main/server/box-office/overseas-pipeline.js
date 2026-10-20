@@ -4,13 +4,14 @@ import {validOverseasAdvance} from '../../utils/overseasAdvance.js';
 
 export const overseasJobId=(preview=process.env.VERCEL_ENV==='preview')=>preview?'preview-backend-reliability-overseas':'overseas';
 export async function collectOverseas(db,{fetcher=fetch,clock=Date.now,preview=process.env.VERCEL_ENV==='preview'}={}){
+ let lastStatus=null;
  const previous=(await db.doc(`collection_pipeline/${overseasJobId(preview)}`).get()).data();
  return collectJob(db,overseasJobId(preview),async({retry})=>{
-  const attempts=new Map();const counted=(url,options)=>{const key=String(url),before=attempts.get(key)||0;attempts.set(key,before+1);if(before)retry();return fetcher(url,options);};
+  const attempts=new Map();const counted=async(url,options)=>{const key=String(url),before=attempts.get(key)||0;attempts.set(key,before+1);if(before)retry();const response=await fetcher(url,options);lastStatus=response.status;return response;};
   const movie=await fetchOverseas(previous?.snapshot?[previous.snapshot]:[],counted,{clock:()=>new Date(clock())});
   if(movie.overseasAdvanceUnavailable)throw movie.overseasRefresh;
   return movie;
- },{clock,validate:movie=>{if(!validOverseasAdvance(movie.overseasAdvance))throw {code:'source_schema_invalid'};},sourceTimestamp:movie=>movie.overseasAdvance.usScanAt,records:movie=>movie.overseasAdvance.regions.length});
+ },{clock,sourceName:'Boxoffy',responseStatus:()=>lastStatus,validate:movie=>{if(!validOverseasAdvance(movie.overseasAdvance))throw {code:'source_schema_invalid'};},sourceTimestamp:movie=>movie.overseasAdvance.usScanAt,records:movie=>movie.overseasAdvance.regions.length});
 }
 export async function withStoredOverseas(db,catalog){
  if(!db)return catalog;

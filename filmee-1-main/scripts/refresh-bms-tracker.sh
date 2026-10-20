@@ -33,7 +33,7 @@ for id in $(jq -r '.movies[].movieId' <<< "$inventory" | sort -u); do
   else failed=$((failed+1)); fi
 done
 result=$(request '') || exit 1
-jq -e '.status == "available" and .movies > 0' <<< "$result" >/dev/null
+jq -e '.status == "available" and .movies > 0 and (.eligibleMovies | type == "number") and .eligibleMovies > 0 and (.withDailyHistory | type == "number") and (.withWeeklyHistory | type == "number") and (.preparedAt | type == "string") and (.sourceUpdatedAt | type == "string")' <<< "$result" >/dev/null
 jq -c . <<< "$result"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   jq -r '"Prepared BMS tracker: \(.movies) films, \(.eligibleMovies) eligible. Daily history: \(.withDailyHistory); seven-day history: \(.withWeeklyHistory). Checked: \(.preparedAt). Withheld events: \(.unmatched | length)."' <<< "$result" >> "$GITHUB_STEP_SUMMARY"

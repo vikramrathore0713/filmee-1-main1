@@ -1,3 +1,4 @@
+import {REFRESH_INTERVAL_MS} from './refreshSchedule.js';
 export function validOverseasAdvance(data){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const row=r=>r&&typeof r.label==='string'&&r.label.length<=150&&count(r.tickets)&&(r.shows===null||count(r.shows))&&(r.seats===null||count(r.seats)&&r.tickets<=r.seats);
@@ -17,7 +18,7 @@ export const defaultOverseasRegion=data=>data?.regions.find(region=>region.id===
 /** Overseas observations have their own clock, independent of India imports. */
 export function freshOverseasAdvance(movie,now=Date.now()){
  const data=movie?.overseasAdvance,checked=Date.parse(data?.fetchedAt || '');
- return !movie?.overseasAdvanceUnavailable&&validOverseasAdvance(data)&&checked<=now+60000&&now-checked<3600000;
+ return !movie?.overseasAdvanceUnavailable&&validOverseasAdvance(data)&&checked<=now+60000&&now-checked<REFRESH_INTERVAL_MS;
 }
 export const standaloneOverseas=movie=>!!movie?.overseasAdvance&&movie.source?.advanceOnly&&!movie.source.advanceBookingUrl;
 function sameCountryObservations(previous,incoming){

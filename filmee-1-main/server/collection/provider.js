@@ -4,12 +4,14 @@ const providers={'www.sacnilk.com':'sacnilk','in.bookmyshow.com':'bms','api.fire
 export function sourceTransport(db,fetcher,{clock=Date.now}={}){
  if(!db)return fetcher;
  const cache=new Map();
- return async(input,options)=>{
+ const metrics={requests:0,statusCounts:{},lastStatus:null};
+ const transport=async(input,options)=>{
   const id=providers[new URL(input).hostname];if(!id)return fetcher(input,options);
   const ref=db.doc(`collection_source_health/${id}`),entry=cache.get(id);
   const old=entry?.until>clock()?entry.value:(await ref.get()).data();cache.set(id,{value:old,until:clock()+5000});
   if(Date.parse(old?.nextAllowedAt)>clock())throw Object.assign(new Error(old.failure.code),old.failure,{reason:old.failure.code,stage:'fetch',retryAfterMs:Date.parse(old.nextAllowedAt)-clock()});
   const response=await fetcher(input,options);
+  metrics.requests++;metrics.lastStatus=response.status;metrics.statusCounts[response.status]=(metrics.statusCounts[response.status]||0)+1;
   if([401,403,429].includes(response.status)){
    const retry=response.headers.get('retry-after');
    const retryAfterMs=/^\d+$/.test(retry||'')?Number(retry)*1000:Math.max(0,Date.parse(retry)-clock())||0;
@@ -19,5 +21,5 @@ export function sourceTransport(db,fetcher,{clock=Date.now}={}){
    if(ref.set)await ref.set(value,{merge:true});else await db.runTransaction(async tx=>{await tx.get(ref);tx.set(ref,value);});
   }
   return response;
- };
+ };transport.metrics=metrics;return transport;
 }

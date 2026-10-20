@@ -1,11 +1,12 @@
 import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
+import {refreshBoundary} from '../utils/refreshSchedule.js';
 const languages=['Hindi','Tamil','Telugu','Kannada','Malayalam','English'];
 const transient=new Set(['http_timeout','source_unavailable','source_queue_deadline','import_overlap','import_cooldown','database_import','endpoint_unavailable']);
 export function workflowTiming(createdAt,startedAt=Date.now(),sourceStartedAt=startedAt,scheduled=true){
  const created=Date.parse(createdAt);if(!Number.isFinite(created))return {};
- const due=new Date(created);due.setUTCMinutes(17,0,0);if(+due>created)due.setUTCHours(due.getUTCHours()-1);
+ const due=refreshBoundary(created);
  return {schedulerDelayLowerBoundMs:scheduled?created-Number(due):null,runnerQueueMs:Math.max(0,startedAt-created),setupAndDeploymentWaitMs:Math.max(0,sourceStartedAt-startedAt)};
 }
 export function validResult(value,mode){
@@ -84,7 +85,7 @@ async function main(){
  }
  const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity,batches:ADVANCE_BATCH_COUNT,selected:process.env.REFRESH_LANGUAGE?[process.env.REFRESH_LANGUAGE]:languages});
  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Required refresh | Report details | Failures |\n| --- | --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.detailsStatus || 'unknown'} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
- const failed=results.filter(r=>r.status!=='complete');
+ const failed=results.filter(r=>r.status!=='complete'||r.detailsStatus!=='complete');
  if(failed.length){for(const result of failed)console.error(`::error::${result.language}: ${result.status}; inspect the classified stage diagnostics above.`);process.exitCode=1;}
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main();

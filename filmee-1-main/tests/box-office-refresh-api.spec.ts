@@ -25,19 +25,18 @@ describe('prepared response and background import lifetime',()=>{
   await handler({method:'POST',query:{target:'overseas',...(mode?{mode}:{})},headers:{}},res);
   expect(mocks.overseas).toHaveBeenCalledWith(expect.anything(),{preview});expect(res.json.mock.calls[0][0]).not.toHaveProperty('snapshot');
  });
- it.each(['preview','production'])('serves overdue overseas data immediately and recovers only in production (%s)',async environment=>{
+ it.each(['preview','production'])('serves overdue overseas data without implicit refreshes (%s)',async environment=>{
   vi.stubEnv('VERCEL_ENV',environment);vi.setSystemTime('2026-10-19T13:00:00Z');
   const saved={...structuredClone(overseas),storage:'firestore'};
   mocks.all.mockResolvedValue({movies:[saved],storage:'firestore'});mocks.manual.mockResolvedValue({status:'refreshed',retryAfter:120});
   const handler=(await import('../api/box-office.js')).default,res=response();
   await handler({method:'GET',query:{language:'Advance',verify:environment},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({stale:true,lastCheckedAt:saved.overseasAdvance.fetchedAt});
-  if(environment==='preview'){expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();}
-  else{expect(mocks.manual).toHaveBeenCalledWith(expect.anything(),{language:'Advance',movie:saved.source.id},expect.objectContaining({preview:false}));expect(mocks.retain).toHaveBeenCalledOnce();await mocks.retain.mock.calls[0][0];expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control','no-store');}
+  expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();
   expect(mocks.import).not.toHaveBeenCalled();
  });
  it('serves stored preview data without starting a shared-database recovery',async()=>{
-  vi.stubEnv('VERCEL_ENV','preview');mocks.read.mockResolvedValue(movie('2026-10-14T09:00:00Z'));
+  vi.stubEnv('VERCEL_ENV','preview');mocks.read.mockResolvedValue(movie('2026-10-14T00:00:00Z'));
   const handler=(await import('../api/box-office.js')).default,res=response();
   await handler({method:'GET',query:{language:'Hindi',movie:'tracked',verify:'preview'},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(200);expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
@@ -64,17 +63,15 @@ describe('prepared response and background import lifetime',()=>{
   await handler({method:'POST',query:{language:'Hindi',mode:'import',attempt:'3'},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(403);expect(mocks.import).not.toHaveBeenCalled();expect(mocks.validate).not.toHaveBeenCalled();
  });
- it('sends complete saved data immediately while the runtime retains a pending leased recovery',async()=>{
-  const saved=movie('2026-10-14T09:00:00Z');mocks.read.mockResolvedValue(saved);
+ it('serves dated saved data without traffic-triggered recovery outside scheduled slots',async()=>{
+  const saved=movie('2026-10-14T00:00:00Z');mocks.read.mockResolvedValue(saved);
   let finish!:(value:null)=>void;mocks.import.mockImplementation(()=>new Promise(resolve=>finish=resolve));
   const handler=(await import('../api/box-office.js')).default,res=response();
   await handler({method:'GET',query:{language:'Hindi',movie:'tracked',verify:'cold'}},res);
   expect(res.status).toHaveBeenCalledWith(200);expect(res.json).toHaveBeenCalledOnce();
   expect(res.json.mock.calls[0][0].movies[0].advanceReport).toEqual(saved.advanceReport);
-  expect(res.json.mock.calls[0][0].movies[0].source.sourceUpdatedAt).toBe('2026-10-14T09:00:00Z');
-  expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control','no-store');
-  expect(mocks.retain).toHaveBeenCalledOnce();expect(mocks.import.mock.calls[0][5]).toEqual({onlyIfOverdue:true,detailMovieId:'tracked'});
-  finish(null);await mocks.retain.mock.calls[0][0];
+  expect(res.json.mock.calls[0][0].movies[0].source.sourceUpdatedAt).toBe('2026-10-14T00:00:00Z');
+  expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.import).not.toHaveBeenCalled();
  });
  it('does not start background work for fresh data or a missing film',async()=>{
   mocks.read.mockResolvedValueOnce(movie(now)).mockResolvedValueOnce(null);
@@ -92,7 +89,7 @@ describe('prepared response and background import lifetime',()=>{
 
 
 it('serves artwork metadata without starting production financial recovery',async()=>{
- vi.stubEnv('VERCEL_ENV','production');const saved=movie('2026-10-14T09:00:00Z');saved.source.posterPath='/verified.jpg';saved.source.tmdbId=123;saved.source.filmeeMovieId='123';mocks.read.mockResolvedValue(saved);
+ vi.stubEnv('VERCEL_ENV','production');const saved=movie('2026-10-14T00:00:00Z');saved.source.posterPath='/verified.jpg';saved.source.tmdbId=123;saved.source.filmeeMovieId='123';mocks.read.mockResolvedValue(saved);
  const handler=(await import('../api/box-office.js')).default,res=response();
  await handler({method:'GET',query:{language:'Hindi',movie:'tracked',artwork:'1',verify:'artwork'},headers:{}},res);
  expect(res.json.mock.calls[0][0]).toEqual({posterPath:'/verified.jpg',tmdbId:123,filmeeMovieId:'123'});

@@ -60,7 +60,7 @@ test('guests see separate INR and overseas cards, a coming-soon report and highl
  const dollars=cards.filter({hasText:'Overseas · $'});await expect(dollars).toContainText('$738k');
  await india.click();const report=detail(page);await expect(report.getByRole('heading',{name:'Advance Bookings',exact:true})).toBeVisible();
  const overview=report.getByRole('region',{name:'India and worldwide advance in INR'});
- await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).toContainText('India advance');await expect(overview).toContainText('Worldwide advance');await expect(overview).toContainText('20 Oct, 7 am IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
+ await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).toContainText('India advance');await expect(overview).toContainText('Worldwide advance');await expect(overview).toContainText('10 am & 10 pm IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
  await expect(report.getByRole('navigation',{name:'Ramayana advance reports'}).getByRole('link',{name:/India & worldwide/})).toHaveAttribute('aria-current','page');
  await expect(report).not.toContainText(/sacnilk|boxoffy/i);
  await page.screenshot({path:info.outputPath('ramayana-inr-coming-soon-mobile.png'),fullPage:true});

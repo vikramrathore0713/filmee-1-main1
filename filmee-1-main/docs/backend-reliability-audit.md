@@ -1,5 +1,8 @@
 # Collection reliability audit — 19 October 2026
 
+Historical release audit. For the current schedules and CI policy, see
+[20 October Actions optimization audit](actions-optimization-audit.md).
+
 Preview branch: `preview/backend-reliability`, based on main
 `4132291354139c6dc335bcfe94d9c4aff5f97088`. PR #130 and its merged interest/navigation
 preview were reviewed before this work. The user authorized publication to main

@@ -102,7 +102,7 @@ describe('advance reports during a stored-read outage',()=>{
  });
  it('keeps overdue prepared figures clearly dated without making viewers refresh the source',async()=>{
   vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');
-  vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T02:40:00Z'));
+  vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T16:40:00Z'));
   const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T02:40:00Z';fresh.source.lastSuccessfulFetch=fresh.advanceReport.importedAt;fresh.source.lastDetailSuccessfulFetch=fresh.advanceReport.importedAt;fresh.lastCheckedAt=fresh.advanceReport.importedAt;
   const released={source:{...seed.source,id:'released',releaseDate:'2026-01-01',advanceOnly:false},records:[{id:'world',metric:'worldwide_gross',amount:500}]};
   const catalog={language:'Tamil',movies:[old,released],lastCheckedAt:'2026-10-12T01:40:00Z',lastSuccessfulFetch:'2026-10-12T01:40:00Z',lastScheduledImportAt:'2026-10-12T01:40:00Z'};
@@ -114,7 +114,7 @@ describe('advance reports during a stored-read outage',()=>{
   expect(movies[1]).toMatchObject({storage:'firestore',stale:false,records:released.records});
  });
  it('retains complete overdue detail filters and tables without a source fetch',async()=>{
-  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T02:40:00Z'));
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T16:40:00Z'));
   const old=latest();const fresh=latest();fresh.advanceReport.importedAt='2026-10-12T02:40:00Z';fresh.lastCheckedAt=fresh.advanceReport.importedAt;
   fresh.advanceDayReports.forEach(day=>{day.importedAt=fresh.advanceReport.importedAt;});
   const catalog={language:'Tamil',movies:[old],lastCheckedAt:old.lastCheckedAt,lastScheduledImportAt:old.lastCheckedAt};
@@ -123,7 +123,7 @@ describe('advance reports during a stored-read outage',()=>{
   expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({storage:'firestore',stale:true,advanceReportUnavailable:true});expect(res.json.mock.calls[0][0].movies[0].advanceDayReports).toHaveLength(3);expect(mocks.fetchUpcoming).not.toHaveBeenCalled();
  });
  it('marks overdue stored figures delayed when a source failure cannot refresh them',async()=>{
-  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T02:40:00Z'));
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','configured');vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-12T16:40:00Z'));
   const old=latest();const catalog={language:'Tamil',movies:[old],lastCheckedAt:old.lastCheckedAt,lastScheduledImportAt:old.lastCheckedAt};
   mocks.database.mockReturnValue({doc:()=>({get:async()=>({data:()=>catalog})})});mocks.fetchUpcoming.mockRejectedValue(new Error('Source unavailable'));const {default:handler}=await import('../api/box-office.js');
   const res=response();await handler({method:'GET',query:{language:'Tamil'}},res);const movie=res.json.mock.calls[0][0].movies[0];

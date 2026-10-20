@@ -1,4 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
+import {changedRecords,snapshotRecords} from './records.js';
 
 // Controlled codes only: never persist upstream bodies, URLs containing keys,
 // Authorization headers, or arbitrary exception messages.
@@ -25,17 +26,18 @@ export function jobState(record,now=Date.now()){
  return {status:record.status==='running'&&!active?'failed':record.status,retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record.nextAllowedAt)-now)/1000))||0,
   lastAttemptAt:record.lastAttemptAt,lastSuccessAt:record.lastSuccessAt||null,sourceTimestamp:record.sourceTimestamp||null,recordsProcessed:record.recordsProcessed||0,
   failure:record.failure||null,failureCount:record.failureCount||0,retryCount:record.retryCount||0,durationMs:record.durationMs||0,
+  sourceName:record.sourceName||null,outcome:record.outcome||null,recordsRetrieved:record.recordsRetrieved??null,recordsUpdated:record.recordsUpdated??null,recordsRejected:record.recordsRejected??null,sourceResponseStatus:record.sourceResponseStatus??null,
   incident:record.incident||null,sourceAgeMs:record.sourceTimestamp?Math.max(0,now-Date.parse(record.sourceTimestamp)):null};
 }
 
 // Existing catalogue imports already own a transaction-backed lease. Record
 // their outcome without acquiring a second lease or changing published values.
-export async function recordOutcome(db,id,{status,failures=[],sourceTimestamp=null,recordsProcessed=0,durationMs=0,retryCount=0}){
+export async function recordOutcome(db,id,{status,failures=[],sourceTimestamp=null,recordsProcessed=0,durationMs=0,retryCount=0,sourceName=id,recordsRetrieved=recordsProcessed,recordsUpdated=null,recordsRejected=failures.length?null:0,sourceResponseStatus=null,statusCounts={},attemptedAt=null}){
  const ref=db.doc(`collection_pipeline/${id}`),now=new Date().toISOString();
  return db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data()||{};
   const failure=failures[0]?failureInfo(failures[0]):null;
-  const record={...old,status,lastAttemptAt:now,recordsProcessed,durationMs,retryCount,failures:failures.slice(0,30),failure,
+  const record={...old,status,outcome:status==='refreshed'?'complete':status==='partial'?'partial':'failed',sourceName,lastAttemptAt:attemptedAt||now,recordsProcessed,recordsRetrieved,recordsUpdated,recordsRejected,sourceResponseStatus,statusCounts,durationMs,retryCount,failures:failures.slice(0,30),failure,
    failureCount:failure?(old.failureCount||0)+1:0,...(status==='refreshed'?{lastSuccessAt:now,sourceTimestamp}:{}),
    incident:failure?{fingerprint:createHash('sha256').update(`${id}:${failure.code}`).digest('hex').slice(0,16),firstSeenAt:old.incident?.firstSeenAt||now,lastSeenAt:now}:null};
   tx.set(ref,record);return jobState(record);
@@ -44,7 +46,7 @@ export async function recordOutcome(db,id,{status,failures=[],sourceTimestamp=nu
 
 /** A durable per-adapter lease, incident and last-good snapshot. The snapshot
  * and success metadata commit together, and late workers cannot publish. */
-export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,leaseMs=55000,log=console.log}={}){
+export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,leaseMs=55000,log=console.log,sourceName=id,responseStatus=()=>null}={}){
  if(!/^[a-z0-9_-]{1,120}$/.test(id))throw new Error('Invalid collector ID');
  const ref=db.doc(`collection_pipeline/${id}`),started=clock(),token=randomUUID();
  const claim=await db.runTransaction(async tx=>{
@@ -65,7 +67,7 @@ export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},p
    if(old.sourceTimestamp && Date.parse(timestamp)<Date.parse(old.sourceTimestamp))throw {code:'source_timestamp_regression'};
    // publish may read other documents before queuing its atomic writes.
    if(publish)await publish(tx,value,old.snapshot);
-   const next={...old,status:'refreshed',snapshot:value,lastSuccessAt:new Date(clock()).toISOString(),sourceTimestamp:timestamp,recordsProcessed:records(value),failure:null,failureCount:0,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+cooldownMs).toISOString(),incident:null};
+   const next={...old,status:'refreshed',outcome:'complete',sourceName,snapshot:value,lastSuccessAt:new Date(clock()).toISOString(),sourceTimestamp:timestamp,recordsProcessed:records(value),recordsRetrieved:records(value),recordsUpdated:changedRecords(snapshotRecords(value),snapshotRecords(old.snapshot)),recordsRejected:0,sourceResponseStatus:responseStatus(),failure:null,failureCount:0,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+cooldownMs).toISOString(),incident:null};
    tx.set(ref,next);return next;
   });
   log(JSON.stringify({event:'collection_completed',pipeline:id,...jobState(record,clock())}));
@@ -77,7 +79,7 @@ export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},p
    const count=(old.failureCount||0)+1;
    const fingerprint=createHash('sha256').update(`${id}:${failure.category}:${failure.code}`).digest('hex').slice(0,16);
    const incident=old.incident?.fingerprint===fingerprint?old.incident:{fingerprint,firstSeenAt:new Date(clock()).toISOString()};
-   const next={...old,status:'failed',failure,failureCount:count,recordsProcessed:0,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+nextBackoff(failure,count)).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
+   const next={...old,status:'failed',outcome:'failed',sourceName,failure,failureCount:count,recordsProcessed:0,recordsRetrieved:0,recordsUpdated:0,recordsRejected:null,sourceResponseStatus:responseStatus()??failure.httpStatus,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+nextBackoff(failure,count)).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
    tx.set(ref,next);return next;
   });
   log(JSON.stringify({event:'collection_failed',pipeline:id,...jobState(record,clock())}));
