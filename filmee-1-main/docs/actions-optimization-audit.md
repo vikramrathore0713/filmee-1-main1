@@ -76,7 +76,10 @@ scripts have no recurring workflow; no Vercel cron is defined.
   refreshes bypass this cache. Unauthorized/blocked responses are not routed
   through alternative providers. Transient network retries remain bounded.
 * EST BMS boundaries and one-/three-hour freshness thresholds disagreed with the
-  requested IST schedule. A shared twelve-hour IST clock now drives BMS,
+  requested IST schedule. Hour-indexed discovery/day rotations could repeatedly
+  select the same half of a pool at twelve-hour intervals; they now advance by
+  refresh slot, with regression coverage for both halves. A shared twelve-hour
+  IST clock now drives BMS,
   Ramayana and ordinary/overseas advance freshness. Existing `_EST` history IDs
   and their timezone remain unchanged for backward compatibility; gains compare
   actual timed observations, not the filename's calendar day.

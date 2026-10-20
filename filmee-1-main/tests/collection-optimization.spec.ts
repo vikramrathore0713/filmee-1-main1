@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {readFileSync,readdirSync} from 'node:fs';
 import {parse} from 'yaml';
 import {browserScope} from '../scripts/ci-scope.mjs';
-import {refreshBoundary,nextRefresh} from '../utils/refreshSchedule.js';
+import {refreshBoundary,nextRefresh,refreshRotationStart} from '../utils/refreshSchedule.js';
 import {changedRecords} from '../server/collection/records.js';
 import {createReportCache} from '../server/box-office/report-cache.js';
 import {createInterestService} from '../server/bookmyshow/service.js';
@@ -46,6 +46,16 @@ describe('twice-daily IST workflow and CI contracts',()=>{
   const old=[{id:'same',amount:2,importedAt:'yesterday'}];
   expect(changedRecords([{...old[0],importedAt:'today'}],old)).toBe(0);
   expect(changedRecords([{...old[0],amount:3}],old)).toBe(1);
+ });
+ it('covers both halves of discovery and day-report pools at the two daily targets',()=>{
+  for(const [size,chunk] of [[24,12],[14,7]]){
+   const selected=new Set<number>();
+   for(const time of ['2026-10-20T04:30:00Z','2026-10-20T16:30:00Z']){
+    const start=refreshRotationStart(size,chunk,time);
+    for(let i=0;i<chunk;i++)selected.add((start+i)%size);
+   }
+   expect(selected.size).toBe(size);
+  }
  });
 });
 describe('live captured language scope regression',()=>{

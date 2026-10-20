@@ -5,3 +5,7 @@ export function refreshBoundary(now=new Date()){
  return new Date(anchor+Math.floor((value-anchor)/REFRESH_INTERVAL_MS)*REFRESH_INTERVAL_MS);
 }
 export const nextRefresh=now=>new Date(+refreshBoundary(now)+REFRESH_INTERVAL_MS);
+// Hour-based rotations can repeat the same slice at both twelve-hour targets.
+export function refreshRotationStart(size,chunk,now=Date.now()){
+ return Math.floor(+refreshBoundary(now)/REFRESH_INTERVAL_MS)*chunk%Math.max(1,size);
+}
