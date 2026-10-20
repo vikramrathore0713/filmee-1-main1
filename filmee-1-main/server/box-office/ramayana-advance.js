@@ -1,6 +1,6 @@
 import {RAMAYANA_START,RAMAYANA_INDIA_ADVANCE_URL,isRamayanaIndia,ramayanaNextCheck} from '../../utils/ramayanaAdvance.js';
 import {ramayanaIndia,prepareRamayanaIndia} from './ramayana-seed.js';
-import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
+import {fetchPage} from './sacnilk.js';
 import {parseTrackRamayana} from './tracktollywood-ramayana.js';
 import {readCatalog,ingestCatalog} from './catalog-store.js';
 import {diagnostic} from './source-request.js';
@@ -9,7 +9,7 @@ import {refreshBoundary} from '../../utils/refreshSchedule.js';
 export async function fetchRamayanaAdvance(previous=ramayanaIndia,{fetcher=fetch,clock=()=>new Date()}={}){
  const at=clock().toISOString(),checked={advanceCheckAt:at,advanceNextCheckAt:ramayanaNextCheck(Date.parse(at))};
  try{
-  const html=await extractRamayanaAdvancePage(fetcher,AbortSignal.timeout(35000));
+  const html=await fetchPage(RAMAYANA_INDIA_ADVANCE_URL,fetcher,AbortSignal.timeout(25000));
   const movie=parseTrackRamayana(html,at,previous);
   return {...movie,source:{...movie.source,...checked,advanceCheckStatus:'validated'},refreshDiagnostics:{ramayana:{status:'validated',stage:'validate',code:null,httpStatus:null}}};
  }catch(error){
