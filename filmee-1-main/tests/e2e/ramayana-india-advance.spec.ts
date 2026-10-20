@@ -54,8 +54,8 @@ test('guests see separate INR and overseas cards, a coming-soon report and compa
  const india=cards.filter({hasText:'India & worldwide · INR'});await expect(india).toContainText('Coming soon');await expect(india).not.toContainText('₹0');await expect(india).not.toContainText('$');
  const dollars=cards.filter({hasText:'Overseas · $'});await expect(dollars).toContainText('$738k');
  await india.click();const report=detail(page);await expect(report.getByRole('heading',{name:'Advance Bookings',exact:true})).toBeVisible();
- const overview=report.getByRole('region',{name:'India and worldwide advance in INR'});
- await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).toContainText('India advance');await expect(overview).toContainText('Worldwide advance');await expect(overview).toContainText('10 am & 10 pm IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
+ const overview=report.getByRole('region',{name:'India advance availability'});
+ await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).not.toContainText('Worldwide advance');await expect(overview).toContainText('10 am & 10 pm IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
  await expect(report.getByRole('navigation',{name:'Ramayana advance reports'})).toHaveCount(0);
  await expect(report).not.toContainText(/sacnilk|boxoffy/i);
  await page.screenshot({path:info.outputPath('ramayana-inr-coming-soon-mobile.png'),fullPage:true});
@@ -88,15 +88,19 @@ test('INR coming-soon layout fits small iOS widths, desktop and both themes',asy
  }
 });
 
-test('published INR data reuses report filters, preserves worldwide scope, and survives a failed refresh',async({page})=>{
+test('published INR data opens directly in the detailed report and survives a failed refresh',async({page})=>{
  const template:any=await readMovie(null,'sacnilk-advance-Jailer_2_2025','Hindi',{readOnly:true});
  const movie:any={...template,source:{...template.source,...ramayanaIndia.source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Ramayana_Part_1_2026_Advance-Booking-Live',advanceFetchedAt:'2026-10-20T01:30:00Z',advanceCheckAt:'2026-10-20T01:30:00Z',advanceCheckStatus:'validated',sourceUpdatedAt:'2026-10-20T01:30:00Z'},records:[...template.records.map((row:any)=>({...row,movieId:ramayanaIndia.source.id})),{id:'ww-inr',metric:'advance_booking_gross',scope:'cumulative',territory:'worldwide',currency:'INR',language:'all',amount:15,importedAt:'2026-10-20T01:30:00Z'}],stale:false};
  await setup(page,movie);await page.clock.setSystemTime(new Date('2026-10-20T02:00:00Z'));
  await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();
- const report=detail(page),overview=report.getByRole('region',{name:'India and worldwide advance in INR'});
- await expect(overview).toContainText('₹15 cr');await expect(report.getByRole('region',{name:'Detailed advance bookings'})).toBeVisible();
- await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(overview).toContainText('All languages');await expect(overview).toContainText('₹15 cr');
+ const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true});
+ await expect(report.getByRole('region',{name:'Detailed advance bookings'})).toBeVisible();
+ await expect(report.locator('.bo-inr-overview')).toHaveCount(0);
+ await expect(report).not.toContainText(/Worldwide advance|Worldwide INR figures|Checks 10 am/);
+ await expect(summary.locator('[data-box-office-headline]')).toContainText('₹');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');
+ const savedGross=await summary.locator('[data-box-office-headline]').innerText();
  await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:{movies:[movie]}}}));
- await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(overview).toContainText('₹15 cr');
+ await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(summary.locator('[data-box-office-headline]')).toHaveText(savedGross);
  await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy/i);
 });
