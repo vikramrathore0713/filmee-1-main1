@@ -43,7 +43,7 @@ export function possibleListing(listing, movie) {
     return titles.map(normalizeTitle).some(title => names.some(name => title === name || name.length >= 8 && title.endsWith(` ${name}`)));
 }
 
-export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date(), {allowUndated=false,verifiedEventId=null} = {}) {
+export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date(), {allowUndated=false,verifiedEventId=null,previousVerifiedReleaseDate=null} = {}) {
     if (!bookMyShowMovieUrl(sourceUrl)) throw new Error('Invalid BookMyShow movie URL');
     const $ = load(html);
     const title = clean($('h1').first().text());
@@ -65,7 +65,10 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
     const undated=allowUndated && !movie.release_date && verified && (!date || upcomingInterestWindow(releaseDate,now));
     if (!undated && !upcomingInterestWindow(releaseDate, now)) throw new LookupError('source_release_not_eligible');
     const indiaDates = (movie.release_dates?.results || []).filter(item => item.iso_3166_1 === 'IN').flatMap(item => item.release_dates || []).map(item => item.release_date?.slice(0, 10));
-    if (!undated && ![movie.release_date, ...indiaDates].includes(releaseDate)) throw new LookupError('source_release_mismatch');
+    // A metadata edit must not invalidate an unchanged, previously verified BMS
+    // event/date. New discoveries and changed BMS dates still require a match.
+    const establishedDate=verified && releaseDate && releaseDate===previousVerifiedReleaseDate;
+    if (!undated && !establishedDate && ![movie.release_date, ...indiaDates].includes(releaseDate)) throw new LookupError('source_release_mismatch');
     const names = normalizeTitle(text);
     const director = (movie.credits?.crew || []).filter(person => person.job === 'Director').some(person => names.includes(normalizeTitle(person.name)));
     const sharedCast = (movie.credits?.cast || []).slice(0, 10).filter(person => names.includes(normalizeTitle(person.name))).length;

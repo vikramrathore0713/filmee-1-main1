@@ -238,6 +238,15 @@ it('retries the repaired free method once for an old direct-access failure and r
  saved.set(path,{lookupVersion:8,failed:true,reason:'source_http_403',checkedAt:now.toISOString(),retryAfter:+now+86400000,listings:[{eventId:'ET00518674',sourceUrl,publishedCount:'200K+',checkedAt:now.toISOString()}]});
  const db={doc:(key:string)=>({get:async()=>({data:()=>saved.get(key)}),set:async(value:any)=>saved.set(key,value)})};
  const fetcher=vi.fn(renderedCatalogueFetch(async(input:any)=>String(input).includes('themoviedb.org')?new Response(JSON.stringify(movie)):page('',403)));
- const service=createInterestService({db,fetcher,clock:()=>now});await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl,{force:true});expect(fetcher).toHaveBeenCalledTimes(2);expect(saved.get(path)).toMatchObject({sourceMethod:'free-basic-v1',reason:'extractor_http_403',failed:true});
+ const service=createInterestService({db,fetcher,clock:()=>now});await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl,{force:true});expect(fetcher).toHaveBeenCalledTimes(2);expect(saved.get(path)).toMatchObject({sourceMethod:'free-basic-v2',reason:'extractor_http_403',failed:true});
  await service.refreshTrackedMovie('1234139','ET00518674',sourceUrl,{force:true});expect(fetcher).toHaveBeenCalledTimes(2);expect(saved.get(path).listings[0].publishedCount).toBe('200K+');
+});
+
+it.each([true,false])('uses a prior verified BMS date only when bound to the same cached movie: %s',async trusted=>{
+ vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('BMS_SOURCE_PROVIDER','');const saved=new Map<string,any>(),path='bookmyshow_interest_cache/movie-1234139';
+ saved.set(path,{movie:{id:trusted?'1234139':'999',releaseDate:'2026-10-15'},lookupVersion:8,failed:true,reason:'source_release_mismatch',checkedAt:now.toISOString(),retryAfter:+now+86400000,listings:[{eventId:'ET00518674',sourceUrl,releaseDate:'2026-10-15',publishedCount:'200K+',checkedAt:now.toISOString()}]});
+ const db={doc:(key:string)=>({get:async()=>({data:()=>saved.get(key)}),set:async(value:any)=>saved.set(key,value)})};
+ const fetcher=vi.fn(renderedCatalogueFetch(async(input:any)=>String(input).includes('themoviedb.org')?new Response(JSON.stringify({...movie,release_date:'2026-10-13'})):page(html)));
+ const result=await createInterestService({db,fetcher,clock:()=>now}).refreshTrackedMovie('1234139','ET00518674',sourceUrl,{force:true});
+ expect(result.status).toBe(trusted?'available':'stale');expect(saved.get(path).listings[0].publishedCount).toBe(trusted?'206K+':'200K+');
 });

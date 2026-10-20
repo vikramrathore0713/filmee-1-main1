@@ -18,7 +18,7 @@ export async function collectTrackedInterest(db,movieId,eventId,sourceUrl,{force
   const outcome=await service.refreshTrackedMovie(movieId,eventId,sourceUrl,{force:true});
   if(outcome.status!=='available')throw {reason:outcome.reason||'source_observation_unavailable',retryAfterMs:(outcome.retryAfter||0)*1000};
   return (await staged.doc(path).get()).data();
- },{sourceName:'BookMyShow',...(process.env.BMS_SOURCE_PROVIDER!=='direct'?{transportRevision:'bms-free-basic-v1',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing']}:{}),responseStatus:()=>transport.metrics?.lastStatus??null,clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
+ },{sourceName:'BookMyShow',...(process.env.BMS_SOURCE_PROVIDER!=='direct'?{transportRevision:'bms-free-basic-v2',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing',...(old?.movie?.id===String(movieId)&&existing?.releaseDate?['source_release_mismatch']:[])]}:{}),responseStatus:()=>transport.metrics?.lastStatus??null,clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
   validate:value=>{
    const next=value.listings.find(row=>row.eventId===eventId),count=publishedInterestCount(next.publishedCount),before=publishedInterestCount(existing?.publishedCount);
    if(count===null)throw {code:'source_count_invalid'};

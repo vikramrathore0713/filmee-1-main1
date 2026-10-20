@@ -73,3 +73,12 @@ describe('fresh basic source extraction',()=>{
         expect(()=>parseListing(captured,sourceUrl,{...movie,release_date:'2026-10-16',release_dates:{results:[]}},now.toISOString(),now)).toThrow('source_release_mismatch');
     });
 });
+
+it('retains an unchanged verified event date after a metadata edit without allowing changed dates or unrelated credits',()=>{
+ const changedMovie={...movie,release_date:'2026-10-13',release_dates:{results:[]}};const options={allowUndated:true,verifiedEventId:'ET00518674',previousVerifiedReleaseDate:'2026-10-15'};
+ expect(parseListing(html,sourceUrl,changedMovie,now.toISOString(),now,options).publishedCount).toBe('206K+');
+ expect(()=>parseListing(html,sourceUrl,changedMovie,now.toISOString(),now)).toThrow('source_release_mismatch');
+ expect(()=>parseListing(html.replace('Releasing on 15 Oct','Releasing on 16 Oct'),sourceUrl,changedMovie,now.toISOString(),now,options)).toThrow('source_release_mismatch');
+ expect(()=>parseListing(html,sourceUrl,{...changedMovie,credits:{crew:[],cast:[]}},now.toISOString(),now,options)).toThrow('source_credits_unverified');
+ expect(()=>parseListing(html,sourceUrl,changedMovie,now.toISOString(),now,{...options,verifiedEventId:'ET00000001'})).toThrow('source_release_mismatch');
+});
