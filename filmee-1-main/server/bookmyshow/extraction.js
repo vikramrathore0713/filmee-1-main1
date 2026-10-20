@@ -23,10 +23,8 @@ export async function extractPublicPage(url,signal,fetcher=fetch){
     try{
         if(!samePage(url,url))throw new LookupError('extractor_source_invalid');
         const headers={'Content-Type':'application/json'};
-        const key=(process.env.FIRECRAWL_API_KEY || '').trim();
-        if(!key)throw new LookupError('extractor_credentials_missing');
-        if(process.env.BMS_SOURCE_AUTHORIZED!=='true')throw new LookupError('source_authorization_missing');
-        headers.Authorization=`Bearer ${key}`;
+        // The established free/basic request is anonymous. Never attach an
+        // account key or upgrade routes when anonymous usage is denied.
         const catalogue=new URL(url).pathname.startsWith('/explore/');
         // Upcoming catalogues initially render only 16 cards. Ordinary scrolling
         // loads later releases; counts still come from verified detail pages.

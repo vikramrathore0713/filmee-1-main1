@@ -130,3 +130,18 @@ it('publishes the current Boxoffy report through the real isolated producer and 
   expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
  }finally{vi.unstubAllEnvs();}
 });
+
+describe('one bounded recovery after an explicitly changed BMS transport',()=>{
+ const repair={clock:()=>Date.parse(timestamp),log:()=>{},transportRevision:'bms-free-basic-v1',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing']};
+ it('tries the new method once and keeps new provider denial backoff and last-good snapshots',async()=>{
+  const {db,data}=store(),snapshot={sourceTimestamp:timestamp,records:[1]};data.set('collection_pipeline/bms',{status:'failed',failure:{code:'source_http_403',category:'access_denied'},snapshot,nextAllowedAt:new Date(Date.parse(timestamp)+86400000).toISOString()});
+  const collect=vi.fn(async()=>{throw {reason:'extractor_http_403'};});expect((await collectJob(db,'bms',collect,repair)).status).toBe('failed');expect(data.get('collection_pipeline/bms').snapshot).toEqual(snapshot);
+  expect((await collectJob(db,'bms',collect,repair)).status).toBe('cooldown');expect(collect).toHaveBeenCalledOnce();
+ });
+ it.each(['extractor_http_403','extractor_http_429','source_count_decrease'])('does not bypass %s after switching method',async code=>{
+  const {db,data}=store();data.set('collection_pipeline/bms',{status:'failed',failure:failureInfo({reason:code}),nextAllowedAt:new Date(Date.parse(timestamp)+86400000).toISOString()});const collect=vi.fn();expect((await collectJob(db,'bms',collect,repair)).status).toBe('cooldown');expect(collect).not.toHaveBeenCalled();
+ });
+ it('does not interrupt a worker already holding the lease',async()=>{
+  const {db,data}=store();data.set('collection_pipeline/bms',{status:'running',failure:{code:'source_http_403'},leaseUntil:new Date(Date.parse(timestamp)+30000).toISOString()});const collect=vi.fn();expect((await collectJob(db,'bms',collect,repair)).status).toBe('running');expect(collect).not.toHaveBeenCalled();
+ });
+});

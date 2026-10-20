@@ -21,7 +21,7 @@ async function setup(page:Page,movie:any=structuredClone(ramayanaIndia),start='/
 }
 const detail=(page:Page)=>page.locator('main.box-office-detail:not([inert] *)').filter({visible:true});
 
-for(const initial of ['India & worldwide · INR','Overseas · $'])for(const back of ['app','browser']){
+for(const initial of ['India advance · INR','Overseas · $'])for(const back of ['app','browser']){
  test(`separate reports return to the Advance overview with ${back} Back after opening ${initial}`,async({page})=>{
   await setup(page);
   await page.locator('[data-box-office-card]').filter({hasText:initial}).click();await expect(detail(page)).toHaveCount(1);
@@ -51,7 +51,7 @@ for(const path of ['movie-9986','overseas-ramayana-656908']){
 test('guests see separate INR and overseas cards, a coming-soon report and compact independent detail pages',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});await setup(page);
  const cards=page.locator('[data-box-office-card]');await expect(cards).toHaveCount(2);
- const india=cards.filter({hasText:'India & worldwide · INR'});await expect(india).toContainText('Coming soon');await expect(india).not.toContainText('₹0');await expect(india).not.toContainText('$');
+ const india=cards.filter({hasText:'India advance · INR'});await expect(india).toContainText('Coming soon');await expect(india).not.toContainText('₹0');await expect(india).not.toContainText('$');
  const dollars=cards.filter({hasText:'Overseas · $'});await expect(dollars).toContainText('$738k');
  await india.click();const report=detail(page);await expect(report.getByRole('heading',{name:'Advance Bookings',exact:true})).toBeVisible();
  const overview=report.getByRole('region',{name:'India advance availability'});
@@ -66,11 +66,11 @@ test('guests see separate INR and overseas cards, a coming-soon report and compa
  await expect(foreign.getByRole('region',{name:'Overseas advance summary'})).toContainText('$738k');
  await foreign.getByText('About these figures',{exact:true}).click();await expect(foreign).not.toContainText(/sacnilk|boxoffy/i);
  await foreign.getByRole('button',{name:'Go back',exact:true}).click();
- await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();await expect(detail(page).getByRole('heading',{name:'Coming soon'})).toBeVisible();
+ await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();await expect(detail(page).getByRole('heading',{name:'Coming soon'})).toBeVisible();
 });
 
 test('INR coming-soon layout fits small iOS widths, desktop and both themes',async({page},info)=>{
- await setup(page);await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();
+ await setup(page);await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();
  // The incoming detail layer is translated until the route handoff completes.
  // Measure the final layout, as the other report layout checks do.
  await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route','/box-office/movie-9986');
@@ -92,7 +92,7 @@ test('published INR data opens directly in the detailed report and survives a fa
  const template:any=await readMovie(null,'sacnilk-advance-Jailer_2_2025','Hindi',{readOnly:true});
  const movie:any={...template,source:{...template.source,...ramayanaIndia.source,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Ramayana_Part_1_2026_Advance-Booking-Live',advanceFetchedAt:'2026-10-20T01:30:00Z',advanceCheckAt:'2026-10-20T01:30:00Z',advanceCheckStatus:'validated',sourceUpdatedAt:'2026-10-20T01:30:00Z'},records:[...template.records.map((row:any)=>({...row,movieId:ramayanaIndia.source.id})),{id:'ww-inr',metric:'advance_booking_gross',scope:'cumulative',territory:'worldwide',currency:'INR',language:'all',amount:15,importedAt:'2026-10-20T01:30:00Z'}],stale:false};
  await setup(page,movie);await page.clock.setSystemTime(new Date('2026-10-20T02:00:00Z'));
- await page.locator('[data-box-office-card]').filter({hasText:'India & worldwide · INR'}).click();
+ await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();
  const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true});
  await expect(report.getByRole('region',{name:'Detailed advance bookings'})).toBeVisible();
  await expect(report.locator('.bo-inr-overview')).toHaveCount(0);
@@ -103,4 +103,17 @@ test('published INR data opens directly in the detailed report and survives a fa
  await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:{movies:[movie]}}}));
  await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(summary.locator('[data-box-office-headline]')).toHaveText(savedGross);
  await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy/i);
+});
+
+test('replacement India source keeps opening-day scope and published language figures without old data or unsupported seat filters',async({page},info)=>{
+ const {readFileSync}=await import('node:fs');const {parseTrackRamayana}=await import('../../server/box-office/tracktollywood-ramayana.js');
+ const movie=parseTrackRamayana(readFileSync(new URL('../fixtures/box-office/tracktollywood-ramayana-2026-10-20.html',import.meta.url),'utf8'),'2026-10-20T16:00:00Z',structuredClone(ramayanaIndia));
+ await setup(page,movie);await page.clock.setSystemTime(new Date('2026-10-20T16:00:00Z'));await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();
+ const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true});
+ await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.75 cr');await expect(summary).toContainText('68,577');await expect(summary).toContainText('3,273');await expect(summary).toContainText('Day 1');await expect(summary).not.toContainText('All dates');
+ await expect(report.getByRole('button',{name:'Filters',exact:true})).toHaveCount(0);await expect(report.locator('.bo-inr-overview')).toHaveCount(0);
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.52 cr');await expect(summary).toContainText('62,939');await expect(summary).toContainText('3,204');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('tamil');await expect(summary.locator('[data-box-office-headline]')).toHaveText('Unavailable');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await report.getByText('About these figures',{exact:true}).click();await expect(report).toContainText('Blocked-seat adjustments are not published.');await expect(report).not.toContainText(/sacnilk|boxoffy|tracktollywood/i);
+ await page.screenshot({path:info.outputPath('ramayana-new-india-source.png'),fullPage:true});
 });

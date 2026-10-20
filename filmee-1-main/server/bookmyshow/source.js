@@ -43,7 +43,7 @@ export function possibleListing(listing, movie) {
     return titles.map(normalizeTitle).some(title => names.some(name => title === name || name.length >= 8 && title.endsWith(` ${name}`)));
 }
 
-export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date(), {allowUndated=false,verifiedEventId=null} = {}) {
+export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date(), {allowUndated=false,verifiedEventId=null,previousVerifiedReleaseDate=null} = {}) {
     if (!bookMyShowMovieUrl(sourceUrl)) throw new Error('Invalid BookMyShow movie URL');
     const $ = load(html);
     const title = clean($('h1').first().text());
@@ -65,7 +65,10 @@ export function parseListing(html, sourceUrl, movie, checkedAt, now = new Date()
     const undated=allowUndated && !movie.release_date && verified && (!date || upcomingInterestWindow(releaseDate,now));
     if (!undated && !upcomingInterestWindow(releaseDate, now)) throw new LookupError('source_release_not_eligible');
     const indiaDates = (movie.release_dates?.results || []).filter(item => item.iso_3166_1 === 'IN').flatMap(item => item.release_dates || []).map(item => item.release_date?.slice(0, 10));
-    if (!undated && ![movie.release_date, ...indiaDates].includes(releaseDate)) throw new LookupError('source_release_mismatch');
+    // A metadata edit must not invalidate an unchanged, previously verified BMS
+    // event/date. New discoveries and changed BMS dates still require a match.
+    const establishedDate=verified && releaseDate && releaseDate===previousVerifiedReleaseDate;
+    if (!undated && !establishedDate && ![movie.release_date, ...indiaDates].includes(releaseDate)) throw new LookupError('source_release_mismatch');
     const names = normalizeTitle(text);
     const director = (movie.credits?.crew || []).filter(person => person.job === 'Director').some(person => names.includes(normalizeTitle(person.name)));
     const sharedCast = (movie.credits?.cast || []).slice(0, 10).filter(person => names.includes(normalizeTitle(person.name))).length;
@@ -83,7 +86,7 @@ export async function fetchPublicPage(url, signal, fetcher = fetch) {
     try {
         // A successful catalogue response can be an empty or first-page SSR
         // shell. Always render/scroll catalogues rather than cache that subset.
-        if(process.env.BMS_SOURCE_PROVIDER==='firecrawl' || new URL(url).pathname.startsWith('/explore/')&&process.env.BMS_SOURCE_PROVIDER==='firecrawl-catalogue')return await extractPublicPage(url,signal,fetcher);
+        if(process.env.BMS_SOURCE_PROVIDER!=='direct')return await extractPublicPage(url,signal,fetcher);
         if(new URL(url).pathname.startsWith('/explore/'))throw new LookupError('source_dynamic_catalogue_unsupported');
         const response = await fetcher(url, { signal, redirect: 'error', headers: { Accept: 'text/html', 'User-Agent': 'FILMEE/1.0 (+https://filmeeweb.com)' } });
         // A denial is terminal for this attempt, never a trigger to try another route.

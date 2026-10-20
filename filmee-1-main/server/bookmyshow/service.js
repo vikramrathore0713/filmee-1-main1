@@ -7,6 +7,8 @@ import { LookupError, stageError } from './errors.js';
 import {saveBmsObservation} from './tracker-history.js';
 
 const LOOKUP_VERSION = 8;
+const FREE_SOURCE_METHOD='free-basic-v2';
+const repairedFailures=new Set(['source_http_403','extractor_credentials_missing','source_authorization_missing']);
 const CATALOGUE_VERSION = 7;
 const IDENTITY_REJECTIONS = new Set(['source_title_mismatch', 'source_release_mismatch', 'source_release_not_eligible', 'source_credits_unverified']);
 
@@ -38,15 +40,18 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         const version = key.startsWith('catalogue-source-') ? CATALOGUE_VERSION : LOOKUP_VERSION;
         const compatible = previous?.lookupVersion === version;
         const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
-        if(compatible && previous?.failed && previous.retryAfter>now && !failureInfo({reason:previous.reason}).retryable)return previous;
-        if (!forceReload && compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
+        const freeMethod=process.env.BMS_SOURCE_PROVIDER!=='direct';
+        const knownDateRepair=previous?.reason==='source_release_mismatch' && previous.movie?.id===key.slice(6) && previous.listings?.some(row=>row.releaseDate && bookMyShowMovieUrl(row.sourceUrl));
+        const repair=freeMethod && previous?.failed && previous.sourceMethod!==FREE_SOURCE_METHOD && (repairedFailures.has(previous.reason)||knownDateRepair);
+        if(!repair && compatible && previous?.failed && previous.retryAfter>now && !failureInfo({reason:previous.reason}).retryable)return previous;
+        if (!repair && !forceReload && compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
-            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version }); }
+            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) }); }
             catch (error) {
                 const reason = stageError(error, 'lookup').reason;
                 reportFailure(reason);
-                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: now+nextBackoff(failureInfo(error),(previous?.failureCount||0)+1), lastAttemptAt:clock().toISOString(),failureCount:(previous?.failureCount||0)+1, failed: true, reason, lookupVersion: version });
+                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: now+nextBackoff(failureInfo(error),(previous?.failureCount||0)+1), lastAttemptAt:clock().toISOString(),failureCount:(previous?.failureCount||0)+1, failed: true, reason, lookupVersion: version,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) });
             }
         })();
         pending.set(key, request);
@@ -132,7 +137,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             if(String(movie.id)!==String(movieId))throw new LookupError('tmdb_identity_mismatch');
             const address=old?.listings?.find(row=>row.eventId===eventId)?.sourceUrl || sourceUrl;
             if(!bookMyShowMovieUrl(address) || address.split('/').pop()!==eventId)throw new LookupError('source_listing_unverified');
-            const listing=parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId});
+            const listing=parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId,previousVerifiedReleaseDate:old?.movie?.id===String(movie.id)?old.listings?.find(row=>row.eventId===eventId)?.releaseDate:null});
             return {movie:{id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()},listings:[listing,...(old?.listings || []).filter(row=>row.eventId!==eventId)],eligible:true,failed:false};
         },true,true);
         return {status:record.failed?'stale':'available',movie:movieId,...(record.failed?{reason:record.reason,retryAfter:Math.max(0,Math.ceil((record.retryAfter-+clock())/1000))}:{})};

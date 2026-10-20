@@ -49,7 +49,9 @@ Movie metadata and FILMEE's own interest mutation and ticket run independently.
 Public pages can change, omit films or reject server requests. Catalogue pages
 always use fresh rendered HTML through Firecrawl's basic extraction route:
 a direct HTTP 200 can contain only an initial grid or an empty SSR shell. Movie
-detail reads use extraction when direct requests return 403 or 429.
+detail reads also select the free basic extraction route up front. Explicit
+`BMS_SOURCE_PROVIDER=direct` keeps direct-only diagnostics; denied direct reads
+do not automatically select another route.
 Requests use `maxAge: 0` and `proxy: basic`, and accept
 only a successful outer response, source page status 200, the exact requested
 BMS source URL, the basic route and bounded HTML. A final canonical movie slug is
@@ -69,9 +71,9 @@ An India theatrical-date discovery record is not required, since these are often
 missing; the film's BMS date must still match a primary or India date in TMDB details.
 TLS verification is enabled explicitly on the extraction request.
 
-The provider currently supports initial requests without an API key. Optional
-`FIRECRAWL_API_KEY` can raise account-specific limits and stays server-side. Provider
-credits, limits and availability remain external dependencies. Failed extraction
+The provider currently supports initial requests without an API key. FILMEE deliberately omits account keys from these requests; no
+`FIRECRAWL_API_KEY` or source-authorization environment flag is required by the
+restored free method. Anonymous quotas and availability remain external dependencies. Failed extraction
 returns controlled error codes and preserves the daily backoff and bounded old
 observations. No paid plan, external account or Vercel secret was created.
 

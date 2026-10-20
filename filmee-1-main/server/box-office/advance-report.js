@@ -1,3 +1,4 @@
+import {RAMAYANA_INDIA_ADVANCE_URL} from '../../utils/ramayanaAdvance.js';
 import {load} from 'cheerio';
 import {amount,count,releaseDate,sourceText} from './advance.js';
 
@@ -14,6 +15,7 @@ const ordinals=['First','Second','Third','Fourth','Fifth','Sixth','Seventh','Eig
 const periodPattern=`(?:Overall|(?:${ordinals.join('|')}) Day|Day \\d+)`;
 const titleSuffix=new RegExp(`\\s+${periodPattern} Advance Booking Report$`,'i');
 export function reportUrl(value,liveUrl) {
+ if(liveUrl===RAMAYANA_INDIA_ADVANCE_URL)return value===liveUrl?value:null;
  try {
   const url=new URL(value,'https://www.sacnilk.com');
   const slug=new URL(liveUrl).pathname.split('/').pop()?.replace(/_Advance-Booking-Live$/,'');
@@ -151,7 +153,7 @@ export function reportRecords(report,source) {
 export function compactReport(report) {
  if(!report)return null;
  const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,formats,languageTotals}=report;
- return {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,...(formats ? {formats} : {}),...(languageTotals ? {languageTotals} : {}),dateCount:report.dates?.length || report.dateCount || 0};
+ return {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,...(report.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),...(formats ? {formats} : {}),...(languageTotals ? {languageTotals} : {}),dateCount:report.dates?.length || report.dateCount || 0};
 }
 export function newestReport(...reports) {
  const time=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;

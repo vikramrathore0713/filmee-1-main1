@@ -55,7 +55,7 @@ function summaryOf(movie:BoxOfficeMovie):BoxOfficeMovie {
     if(!advanceReport)return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross')};
     const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals}=advanceReport;
     return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross'),
-        advanceReport:{sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals,dateCount:advanceReport.dates?.length || advanceReport.dateCount || 0}};
+        advanceReport:{sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,...(advanceReport.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),formats,languageTotals,dateCount:advanceReport.dates?.length || advanceReport.dateCount || 0}};
 }
 
 /** Public API figures only. Browser receipt time never replaces source timestamps. */

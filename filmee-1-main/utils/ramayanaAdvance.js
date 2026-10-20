@@ -1,5 +1,6 @@
-// One verified Sacnilk film; Boxoffy's overseas observation keeps its own route.
+// Preserve the existing canonical movie ID and independent overseas route.
 import {nextRefresh,REFRESH_INTERVAL_MS} from './refreshSchedule.js';
+export const RAMAYANA_INDIA_ADVANCE_URL='https://tracktollywood.com/box-office-collection/ramayana-part-1/';
 export const RAMAYANA_INR_ID='sacnilk-9986';
 export const RAMAYANA_OVERSEAS_ID='overseas-ramayana-656908';
 export const RAMAYANA_MOVIE_URL='https://www.sacnilk.com/movie/ramayana_part_1_2026';

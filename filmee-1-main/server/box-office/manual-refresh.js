@@ -42,7 +42,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
   const target=await prepared(db,scope);
   if(isRamayanaIndia(target)){
    const result=await refreshRamayanaAdvance(db,{fetcher,force:true});
-   return result.status==='failed'?'failed':'refreshed';
+   return result.status==='failed'?{status:'failed',failure:result.failure}:'refreshed';
   }
   if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
    const result=await collectOverseas(db,{fetcher});
