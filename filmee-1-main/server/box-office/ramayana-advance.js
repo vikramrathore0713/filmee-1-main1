@@ -10,7 +10,7 @@ import {refreshBoundary} from '../../utils/refreshSchedule.js';
 
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const name=value=>clean(value).toLowerCase().replace(/[^a-z0-9]/g,'');
-const titles=new Set(['ramayanapart1','ramayanariseofalegend']);
+const titles=new Set(['ramayana','ramayanapart1','ramayanariseofalegend']);
 function verifiedLanding(html){
  const $=load(html);
  if(!titles.has(name($('h1').first().text())) || $('link[rel="canonical"]').attr('href')!==RAMAYANA_RELEASE_URL || !/5 Nov 2026/.test($('.br-rel').text()))throw new Error('Ramayana source identity changed');

@@ -62,6 +62,38 @@ describe('separate prepared Ramayana advances',()=>{
  });
 });
 describe('twice-daily Ramayana discovery and persistence',()=>{
+ const liveUrl='https://www.sacnilk.com/livetracker/ramayana_part_1_2026_Advance-Booking-Live';
+ const liveClock=()=>new Date('2026-10-20T14:00:00Z');
+ const livePages=new Map([
+  [RAMAYANA_RELEASE_URL,read('ramayana-live-2026-10-20-big-release.html')],
+  [RAMAYANA_MOVIE_URL,''],
+  [liveUrl,read('ramayana-live-2026-10-20-tracker.html')],
+  ['https://www.sacnilk.com/quicknews/ramayana_part_1_2026_Overall_Advance_Booking_Report',read('ramayana-live-2026-10-20-overall.html')],
+  ['https://www.sacnilk.com/quicknews/ramayana_part_1_2026_First_Day_Advance_Booking_Report',read('ramayana-live-2026-10-20-day1.html')],
+ ]);
+ const liveFetch=async(url:any)=>new Response(livePages.get(String(url)) || '',{status:livePages.has(String(url))?200:404});
+ it('imports the published short-title identity with the current precise India figures and full reports',async()=>{
+  vi.setSystemTime(liveClock());
+  const {db}=store();
+  expect((await refreshRamayanaAdvance(db,{clock:liveClock,fetcher:liveFetch,force:true})).status).toBe('refreshed');
+  const movie=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});
+  expect(movie.source).toMatchObject({verifiedTitle:'Ramayana',filmeeMovieId:'656908',releaseDate:'2026-11-05',advanceBookingUrl:liveUrl,advanceCheckStatus:'validated'});
+  expect(movie.records).toHaveLength(1);expect(movie.records[0]).toMatchObject({amount:1.5255523,tickets:29937,shows:1414,currency:'INR',territory:'India',collectionDate:'2026-11-05'});
+  expect(movie.advanceHeadline.summary.gross.value).toBe(1.5255523);expect(movie.advanceReport.summary.gross.value).toBe(1.53);
+  expect(movie.advanceReport.formats.length).toBeGreaterThan(0);expect(movie.advanceDayReports).toHaveLength(1);
+  expect(movie.records.some((row:any)=>row.territory==='worldwide')).toBe(false);expect(movie.overseasAdvance).toBeUndefined();
+ });
+ it.each(['landing-title','landing-canonical','landing-release','tracker-title','tracker-release'])('still rejects a mismatched %s with the short title',async changed=>{
+  vi.setSystemTime(liveClock());
+  const pages=new Map(livePages);
+  if(changed==='landing-title')pages.set(RAMAYANA_RELEASE_URL,pages.get(RAMAYANA_RELEASE_URL)!.replace('>Ramayana</h1>','>Another Film</h1>'));
+  if(changed==='landing-canonical')pages.set(RAMAYANA_RELEASE_URL,pages.get(RAMAYANA_RELEASE_URL)!.replace(RAMAYANA_RELEASE_URL,'https://www.sacnilk.com/big-release/another_2026'));
+  if(changed==='landing-release')pages.set(RAMAYANA_RELEASE_URL,pages.get(RAMAYANA_RELEASE_URL)!.replace('5 Nov 2026','6 Nov 2026'));
+  if(changed==='tracker-title')pages.set(liveUrl,pages.get(liveUrl)!.replaceAll('Ramayana','Another Film'));
+  if(changed==='tracker-release')pages.set(liveUrl,pages.get(liveUrl)!.replaceAll('5 Nov 2026','6 Nov 2026'));
+  const movie=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock:liveClock,fetcher:async(url:any)=>new Response(pages.get(String(url)) || '',{status:pages.has(String(url))?200:404})});
+  expect(movie.source.advanceCheckStatus).toBe('failed');expect(movie.records).toEqual([]);
+ });
  it('keeps the start date and targets 10:00 / 22:00 IST and follows the same slots across midnight',async()=>{
   const {db}=store(),fetcher=source();
   for(const time of [RAMAYANA_START-86400000,RAMAYANA_START-1])expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(time),fetcher})).status).toBe('not_due');
