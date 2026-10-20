@@ -42,7 +42,8 @@ scripts have no recurring workflow; no Vercel cron is defined.
   unchanged click/export assertions. There is no automatic test retry. The final
   `verify` failure was the correct propagation of that browser failure.
 * CI installed three browser projects and deleted large unused preinstalled
-  toolchains on every runner. That cleanup is removed. Ordinary runs retain two
+  toolchains on every runner. Unconditional cleanup is replaced with the
+  measured/conditional reservation described below. Ordinary runs retain two
   different browser engines; mobile Chromium remains in full manual coverage.
   Draft PRs run essential quality checks; expensive browser verification starts
   on ready-for-review and subsequent relevant UI updates. Browser binaries and
@@ -197,3 +198,42 @@ reads and publication script; box-office prepared reads, canonical tracker/day
 adapters and bounded report cache; source/job health and value-change counters;
 the existing Firebase metadata timer; CI scope selection, Safari fixture readiness
 and Vite warmup; timing text and corresponding parser/API/browser regressions.
+
+
+## Production disk-headroom follow-up
+
+PR #141's full preview checks passed, but the main repeat
+[39363359757](https://github.com/vikramrathore0713/filmee-1-main1/actions/runs/39363359757)
+found a second real infrastructure cause: WebKit test 99 had `ENOSPC` creating its
+screenshot directory (`predict.spec.ts:275`). Quality and desktop passed; WebKit
+completed 141 tests, failed one on disk I/O, and skipped five existing conditional
+cases. The final gate correctly failed. This was not a PNG/content assertion
+failure. Removing all cleanup had been too aggressive for variable hosted-runner
+free space; the passing preview did not prove the cold main runner had headroom.
+
+The follow-up `preview/ci-disk-headroom` starts at latest main `365339a` and keeps
+all data-source fixes. `scripts/ci-disk-space.mjs` measures available bytes **after**
+installation and requires 20 GiB before automatic browser regressions, 30 GiB for
+explicit full manual runs. Only when needed, on GitHub-hosted Linux, it removes
+known unused CodeQL/.NET toolchains, then Android as the last fallback, stopping
+as soon as enough space is available. It cannot delete the repository or clean a
+developer/self-hosted machine. Both bytes and free inodes (at least 250,000) are checked. Each cleanup is bounded
+and timed; before/after
+disk telemetry is retained. Failure to reserve space fails before spending runner
+time on tests. Screenshots, failure traces, all assertions and retry policy remain.
+
+Ten regressions cover sufficient-space no-op, minimal cleanup, self-hosted safety,
+insufficient space, reporting-only mode, fallback after cleanup errors, larger
+manual reservation, inode exhaustion, unknown probes and invalid limits. Actual hosted disk measurements, CI results
+and updated runner cost are recorded in the follow-up PR. Production source runs
+are not triggered by this CI-only merge.
+
+Main avoids a duplicate browser run only when the latest PR run for the exact
+merge-parent SHA completed successfully, from this repository, with both full
+core Chromium/Safari jobs and a successful final gate. That gate records the
+**tested Git tree hash**; main must match it and the parent's tree exactly.
+Targeted-only, failed, skipped, fork or unavailable evidence triggers normal full
+browser execution. Quality, unit, rules and production-build checks always run
+on main. Manual full dispatch never reuses evidence. Five regression tests cover
+this contract, including mismatched tested trees. The main verification summary
+links the actual PR run rather than claiming a new browser execution.

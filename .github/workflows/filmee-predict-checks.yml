@@ -17,6 +17,7 @@ on:
         default: true
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: filmee-predict-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -66,6 +67,9 @@ jobs:
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
       browser: ${{ steps.scope.outputs.browser }}
+      full_core: ${{ steps.scope.outputs.full_core }}
+      coverage_run: ${{ steps.scope.outputs.coverage_run }}
+      git_tree: ${{ steps.scope.outputs.git_tree }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,7 +80,18 @@ jobs:
           CI_EVENT: ${{ github.event_name }}
           CI_FULL: ${{ inputs.full }}
           CI_DRAFT: ${{ github.event.pull_request.draft }}
-        run: git diff --name-only HEAD^1 HEAD | node filmee-1-main/scripts/ci-scope.mjs
+          CI_CHECKS_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$CI_EVENT" == push ]]; then
+            parent=$(git rev-parse --verify HEAD^2 2>/dev/null || true)
+            parent_tree=$(git rev-parse --verify HEAD^2^{tree} 2>/dev/null || true)
+            current_tree=$(git rev-parse HEAD^{tree})
+            if [[ -n "$parent" && "$parent_tree" == "$current_tree" ]]; then
+              export CI_REUSE_COMMIT="$parent" CI_REUSE_TREE="$current_tree" CI_TREE_MATCHED=true
+            fi
+          fi
+          echo "git_tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          git diff --name-only HEAD^1 HEAD | node filmee-1-main/scripts/ci-scope.mjs
   browser:
     needs: scope
     if: needs.scope.outputs.browser == 'true'
@@ -107,10 +122,19 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - if: steps.browser-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps ${{ matrix.browser }}
+      - name: Reserve measured disk headroom after browser installation
+        env:
+          CI_BROWSER_FREE_GIB: ${{ github.event_name == 'workflow_dispatch' && inputs.full && 30 || 20 }}
+        run: node scripts/ci-disk-space.mjs
       - name: Run scoped regression tests without automatic retries
         env:
           BROWSER_SPECS: ${{ matrix.specs }}
         run: npx playwright test $BROWSER_SPECS --project=${{ matrix.project }} --workers=1 --max-failures=3
+      - name: Report remaining disk space
+        if: always()
+        env:
+          CI_BROWSER_FREE_GIB: ${{ github.event_name == 'workflow_dispatch' && inputs.full && 30 || 20 }}
+        run: node scripts/ci-disk-space.mjs --report-only
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -137,3 +161,11 @@ jobs:
           else
             test "$BROWSER_RESULT" = skipped
           fi
+      - name: "Verified full core browser coverage: ${{ needs.scope.outputs.git_tree }}"
+        if: success() && needs.scope.outputs.full_core == 'true' && needs.browser.result == 'success'
+        run: echo 'Full Chromium and Safari regression coverage passed for this Git tree.'
+      - name: Link reused identical-tree verification
+        if: needs.scope.outputs.coverage_run != ''
+        env:
+          COVERAGE_RUN: ${{ needs.scope.outputs.coverage_run }}
+        run: printf 'Full browser verification reused from %s (identical Git tree).\n' "$COVERAGE_RUN" >> "$GITHUB_STEP_SUMMARY"
