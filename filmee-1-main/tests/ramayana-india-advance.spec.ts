@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
+import {extractRamayanaAdvancePage} from '../server/box-office/tracktollywood-extraction.js';
 import {parseTrackRamayana,trackAdvanceGross} from '../server/box-office/tracktollywood-ramayana.js';
 import {ramayanaIndia,withRamayanaSeed} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
@@ -14,7 +15,7 @@ import snapshot from '../server/box-office/catalog-snapshot.json' with {type:'js
 import overseas from '../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-10-20.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-10-20T16:00:00Z');
-const source=(body=html)=>vi.fn(async()=>new Response(body));
+const source=(body=html)=>vi.fn(async()=>new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
 function store(){
  const saved=new Map<string,any>();let chain=Promise.resolve();
  for(const [language,catalog] of Object.entries(snapshot.catalogs))saved.set(`box_office_catalog/${language.toLowerCase()}-2026`,structuredClone(catalog));
@@ -52,7 +53,7 @@ describe('Ramayana India advance source replacement',()=>{
   const failed=await fetchRamayanaAdvance(good,{clock,fetcher:source(change(html))});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(good.records);expect(failed.advanceReport).toEqual(good.advanceReport);expect(failed.source.advanceFetchedAt).toBe(good.source.advanceFetchedAt);
  });
  it('uses only the fixed new URL, retaining stored data on HTTP failure or older observations',async()=>{
-  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe(RAMAYANA_INDIA_ADVANCE_URL);expect(fetcher).toHaveBeenCalledTimes(1);
+  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe('https://api.firecrawl.dev/v2/scrape');expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:RAMAYANA_INDIA_ADVANCE_URL,proxy:'basic',skipTlsVerification:false,maxAge:0});expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();expect(fetcher).toHaveBeenCalledTimes(1);
   const future={...good,source:{...good.source,advanceUpdatedAt:'2026-10-20T15:50:00Z'}};
   expect((await fetchRamayanaAdvance(future,{clock,fetcher:source()})).source.advanceCheckStatus).toBe('failed');
   const bad=await fetchRamayanaAdvance(good,{clock,fetcher:async()=>new Response('',{status:403})});expect(bad.records).toEqual(good.records);expect(bad.source.advanceCheckStatus).toBe('failed');
@@ -96,4 +97,17 @@ it('briefly retries an active catalogue lease without overriding it',async()=>{
  const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:120000}),{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:60000}),{status:503})).mockResolvedValue(new Response(JSON.stringify({mode:'import',status:'coming_soon',data:{movies:[ramayanaIndia]}})));
  const wait=vi.fn(async()=>{});await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',identity:async()=>'fixture-token',fetcher,wait,log:()=>{}});
  expect(wait.mock.calls).toEqual([[60000],[60000]]);expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('never sends a paid account key even when an unrelated feature has one configured',async()=>{
+ vi.stubEnv('FIRECRAWL_API_KEY','unrelated-account-key');const fetcher=source();await extractRamayanaAdvancePage(fetcher);expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();
+});
+it.each([
+ ['source URL',{sourceURL:'https://example.com/'}],['final URL',{url:'https://example.com/'}],['route',{proxyUsed:'stealth'}],['page denial',{statusCode:403}],
+])('rejects unexpected free extractor %s',async(_kind,changed)=>{
+ const fetcher=vi.fn(async()=>new Response(JSON.stringify({success:true,data:{rawHtml:html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic',...changed}}})));
+ await expect(extractRamayanaAdvancePage(fetcher)).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it.each([401,402,403,429])('does not upgrade or retry free-route denial HTTP %s',async status=>{
+ const fetcher=vi.fn(async()=>new Response('{}',{status}));const previous=parseTrackRamayana(html,clock().toISOString(),ramayanaIndia);const failed=await fetchRamayanaAdvance(previous,{clock,fetcher});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(previous.records);expect(fetcher).toHaveBeenCalledTimes(1);
 });
