@@ -288,3 +288,26 @@ describe('20 October captured worldwide contract',()=>{
   expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();
  });
 });
+
+describe('new counted markets and explicit zero observations',()=>{
+ const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-zero-market.json',import.meta.url),'utf8'));
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-zero-market.html',import.meta.url),'utf8');
+ const checked=new Date('2026-10-20T22:10:00Z');
+ it('accepts the captured Netherlands figures and the published Sweden zero without assuming a price',()=>{
+  const report=parseBoxoffy(feed,page,metadata,checked);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:85891,estimatedGross:1270957,countryCount:9});
+  expect(report.regions.find(row=>row.id==='market-nl')).toMatchObject({label:'Netherlands',tickets:1546,estimatedGross:24321});
+  expect(report.regions.find(row=>row.id==='market-se')).toMatchObject({label:'Sweden',tickets:0,estimatedGross:0});
+  expect(report.regions.filter(row=>row.id==='market-se')).toHaveLength(1);
+ });
+ it.each([
+  ['nonzero tickets','const SE = { tickets:0','const SE = { tickets:1'],
+  ['unpublished money',"['Sweden',SE.tickets,0]","['Sweden',SE.tickets,SE.usd]"],
+  ['conflicting money','const SE = { tickets:0','const SE = { usd:1,tickets:0'],
+  ['computed zero',"['Sweden',SE.tickets,0]","['Sweden',SE.tickets,(()=>0)()]"],
+  ['foreign reference',"['Sweden',SE.tickets,0]","['Sweden',NL.tickets,0]"],
+  ['negative zero','const SE = { tickets:0','const SE = { tickets:-1'],
+ ])('rejects %s rather than guessing a missing financial observation',(_kind,before,after)=>{
+  const changed=page.replace(before,after);expect(changed).not.toBe(page);expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();
+ });
+});

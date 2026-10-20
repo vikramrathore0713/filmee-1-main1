@@ -117,3 +117,21 @@ test('replacement India source keeps opening-day scope and published language fi
  await report.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await report.getByText('About these figures',{exact:true}).click();await expect(report).toContainText('Blocked-seat adjustments are not published.');await expect(report).not.toContainText(/sacnilk|boxoffy|tracktollywood/i);
  await page.screenshot({path:info.outputPath('ramayana-new-india-source.png'),fullPage:true});
 });
+
+test('manual India refresh switches to the newer, higher report without mixing provider totals or branding',async({page},info)=>{
+ const {readFileSync}=await import('node:fs');const {fetchRamayanaAdvance}=await import('../../server/box-office/ramayana-advance.js');const {parseTrackRamayana}=await import('../../server/box-office/tracktollywood-ramayana.js');
+ const {RAMAYANA_INDIA_LIVE_URL,RAMAYANA_INDIA_ADVANCE_URL}=await import('../../utils/ramayanaAdvance.js');
+ const fixture=(name:string)=>readFileSync(new URL('../fixtures/box-office/'+name,import.meta.url),'utf8');
+ const tt=fixture('tracktollywood-ramayana-2026-10-20.html'),live=fixture('ramayana-dual-2026-10-20-tracker.html'),day=fixture('ramayana-dual-2026-10-20-day1.html');
+ const movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:()=>new Date('2026-10-20T22:00:00Z'),fetcher:async(url:any)=>String(url)==='https://api.firecrawl.dev/v2/scrape'?new Response(JSON.stringify({success:true,data:{rawHtml:tt,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})):new Response(String(url)===RAMAYANA_INDIA_LIVE_URL?live:day)});
+ await setup(page,parseTrackRamayana(tt,'2026-10-20T16:00:00Z',structuredClone(ramayanaIndia)));await page.clock.setSystemTime(new Date('2026-10-20T22:00:00Z'));
+ await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();
+ const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true});await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.75 cr');
+ await page.route('**/api/box-office?**',route=>route.fulfill({json:{status:'refreshed',scopeMatched:true,preview:true,retryAfter:0,data:{movies:[movie]},movies:[movie,overseas]}}));
+ await report.getByRole('button',{name:'Refresh box office collections'}).click();
+ await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹4.768 cr');await expect(summary).toContainText('83,303');await expect(summary).toContainText('3,500');await expect(summary).toContainText('Day 1');
+ await expect(report).toContainText('Live total updated ahead of the detailed report');await expect(report.getByRole('button',{name:'Filters',exact:true})).toBeVisible();
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹4.5185 cr');
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await expect(report.locator('.bo-inr-overview,.bo-advance-markets,.bo-overseas-banner')).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy|tracktollywood/i);
+ await page.screenshot({path:info.outputPath('ramayana-dual-india-refresh.png'),fullPage:true});
+});

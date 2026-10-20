@@ -68,3 +68,22 @@ Exact-head hosted checks, deployment, actual production write/readback and final
 commits are recorded in the PR. A successful fixture replay is not itself a live
 database publication. Production recovery must run after deployment and its
 public readback must confirm the new figures and source timestamp.
+
+20 October, 22:05 UTC: a later source update adds Netherlands (1,546 tickets,
+$24,321) and Sweden (a measured zero). Sweden declares `SE.tickets: 0` and
+publishes `['Sweden', SE.tickets, 0]` in its worldwide rows; it intentionally
+has no `SE.usd` declaration. The previous importer required every new market to
+have that separate money declaration, so it rejected the complete page and
+retained the prior $1,159,397 observation after Refresh. The repaired parser
+accepts this explicit row-level $0 only when that same market's ticket count
+is zero. It still rejects nonzero unpriced counts, absent or contradictory
+money, mismatched references and executable expressions. Countries and totals
+must still reconcile exactly. The captured update reconciles to 85,891 tracked
+seats/tickets and $1,270,957; the US scan clock is unchanged while other markets
+have updated, so the existing check-time tie-break applies.
+
+The overseas adapter revision is now `boxoffy-zero-market-2026-10-20`, enabling
+one existing parser-repair retry despite the old parser cooldown. Active leases,
+provider access/rate-limit backoff, financial validation, normal two-minute
+success cooldown and failed-refresh data retention remain intact. No paid
+service, key, schema, currency or source-branding changes are introduced.
