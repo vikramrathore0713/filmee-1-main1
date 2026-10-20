@@ -1,7 +1,7 @@
 import {load} from 'cheerio';
 import {RAMAYANA_INDIA_ADVANCE_URL} from '../../utils/ramayanaAdvance.js';
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
-const requireValue=(ok,message)=>{if(!ok)throw new Error(`Ramayana advance ${message}`);};
+const requireValue=(ok,message)=>{if(!ok)throw Object.assign(new Error(`Ramayana advance ${message}`),{code:`parser_ramayana_${message.toLowerCase().replace(/[^a-z0-9]+/g,'_')}`,stage:'validate'});};
 const observation=value=>({value,withoutBlocked:null});
 const count=value=>{const text=clean(value);requireValue(/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text),'count changed');const n=Number(text.replaceAll(',',''));requireValue(Number.isSafeInteger(n)&&n>=0,'count invalid');return n;};
 const percent=value=>{const m=clean(value).match(/^(\d+(?:\.\d+)?)%$/);requireValue(m&&Number(m[1])<=100,'percentage invalid');return Number(m[1]);};

@@ -11,10 +11,10 @@ export async function fetchRamayanaAdvance(previous=ramayanaIndia,{fetcher=fetch
  try{
   const html=await fetchPage(RAMAYANA_INDIA_ADVANCE_URL,fetcher,AbortSignal.timeout(25000));
   const movie=parseTrackRamayana(html,at,previous);
-  return {...movie,source:{...movie.source,...checked,advanceCheckStatus:'validated'}};
+  return {...movie,source:{...movie.source,...checked,advanceCheckStatus:'validated'},refreshDiagnostics:{ramayana:{status:'validated',stage:'validate',code:null,httpStatus:null}}};
  }catch(error){
   console.warn(JSON.stringify({event:'ramayana_india_advance',...diagnostic(error,'fetch')}));
-  return {...previous,source:{...previous.source,...checked,advanceCheckStatus:'failed'},advanceUnavailable:true};
+  return {...previous,source:{...previous.source,...checked,advanceCheckStatus:'failed'},advanceUnavailable:true,refreshDiagnostics:{ramayana:{status:'failed',...diagnostic(error,'fetch')}}};
  }
 }
 
@@ -30,5 +30,5 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
   checked=!force && Date.parse(current.source.advanceCheckAt || '')>=slot?current:await fetchRamayanaAdvance(current,{fetcher,clock});
   return {language:'Hindi',year:2026,movies:[checked]};
  },async()=>null,{retryFailedImport:true,preserveCatalogStatus:true});
- return {status:checked.source.advanceCheckStatus==='failed'?'failed':checked.source.advanceCheckStatus==='not_published'?'coming_soon':'refreshed',movie:checked,nextCheckAt:ramayanaNextCheck(now)};
+ return {status:checked.source.advanceCheckStatus==='failed'?'failed':checked.source.advanceCheckStatus==='not_published'?'coming_soon':'refreshed',movie:checked,nextCheckAt:ramayanaNextCheck(now),...(checked.source.advanceCheckStatus==='failed'?{failure:checked.refreshDiagnostics?.ramayana}:{} )};
 }
