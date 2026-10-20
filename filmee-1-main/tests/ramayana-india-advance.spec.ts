@@ -108,3 +108,8 @@ it.each([
  const fetcher=vi.fn(async()=>new Response(JSON.stringify({success:true,data:{html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic',...changed}}})));
  await expect(extractRamayanaAdvancePage(fetcher)).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('uses full raw HTML when rendered HTML omits the structured identity data',async()=>{
+ const fetcher=vi.fn(async()=>new Response(JSON.stringify({success:true,data:{html:'<h1>Ramayana: Part 1</h1>',rawHtml:html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
+ const raw=await extractRamayanaAdvancePage(fetcher);expect(parseTrackRamayana(raw,clock().toISOString(),ramayanaIndia).records[0].amount).toBe(3.75);
+});
