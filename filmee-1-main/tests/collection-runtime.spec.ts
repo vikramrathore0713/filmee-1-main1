@@ -87,3 +87,46 @@ describe('financial and interest publication guards',()=>{
   expect(()=>applyImport(null,{source:{id:'film'},records:[{id:'row',amount:1,movieId:'film',currency:'INR',unit:'crore',...change}]},timestamp)).toThrow();
  });
 });
+
+describe('one recovery attempt for a deployed parser repair',()=>{
+ it('retries a parser incident once per adapter revision and retains backoff after a failed repair',async()=>{
+  const {db,data}=store(),now=Date.parse(timestamp),path='collection_pipeline/overseas';
+  const snapshot={sourceTimestamp:timestamp,records:[1]};
+  data.set(path,{status:'failed',failure:{category:'parser',code:'parser_changed'},snapshot,lastSuccessAt:timestamp,sourceTimestamp:timestamp,nextAllowedAt:new Date(now+21600000).toISOString()});
+  const failed=vi.fn(async()=>{throw {code:'parser_changed'};});const options={clock:()=>now,log:()=>{},adapterRevision:'fixed-parser-v2'};
+  expect((await collectJob(db,'overseas',failed,options)).status).toBe('failed');
+  expect((await collectJob(db,'overseas',failed,options)).status).toBe('cooldown');expect(failed).toHaveBeenCalledOnce();
+  expect(data.get(path).snapshot).toEqual(snapshot);expect(data.get(path).lastSuccessAt).toBe(timestamp);
+  const success=await collectJob(db,'overseas',async()=>snapshot,{...options,adapterRevision:'fixed-parser-v3'});
+  expect(success.status).toBe('refreshed');expect(success.failure).toBeNull();
+ });
+ it.each(['access_denied','rate_limited','configuration','validation'])('does not bypass %s cooldowns on a revision change',async category=>{
+  const {db,data}=store(),now=Date.parse(timestamp);data.set('collection_pipeline/overseas',{status:'failed',failure:{category},nextAllowedAt:new Date(now+21600000).toISOString()});
+  const collect=vi.fn();expect((await collectJob(db,'overseas',collect,{clock:()=>now,adapterRevision:'new',log:()=>{}})).status).toBe('cooldown');expect(collect).not.toHaveBeenCalled();
+ });
+ it('never bypasses an active lease even when the stored parser revision differs',async()=>{
+  const {db,data}=store(),now=Date.parse(timestamp);data.set('collection_pipeline/overseas',{status:'running',failure:{category:'parser'},leaseUntil:new Date(now+30000).toISOString()});
+  const collect=vi.fn();expect((await collectJob(db,'overseas',collect,{clock:()=>now,adapterRevision:'new',log:()=>{}})).status).toBe('running');expect(collect).not.toHaveBeenCalled();
+ });
+});
+
+it('publishes the current Boxoffy report through the real isolated producer and prepared reader after the parser repair',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {collectOverseas,withStoredOverseas}=await import('../server/box-office/overseas-pipeline.js');
+ const {default:seed}=await import('../server/box-office/boxoffy-snapshot.json');
+ const feed=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-20.json',import.meta.url),'utf8');
+ const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-20.html',import.meta.url),'utf8');
+ const {db,data}=store(),now=Date.parse('2026-10-20T08:44:00Z');
+ data.set('collection_pipeline/overseas',{status:'failed',failure:{category:'parser',code:'parser_changed'},snapshot:seed,sourceTimestamp:seed.overseasAdvance.usScanAt,nextAllowedAt:new Date(now+21600000).toISOString()});
+ const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:seed.source.verifiedTitle,release_date:seed.source.releaseDate,poster_path:seed.source.posterPath}):String(url).endsWith('.json')?feed:html));
+ vi.stubEnv('TMDB_KEY','fixture-only');
+ try{
+  const result=await collectOverseas(db,{fetcher,clock:()=>now,preview:false});
+  expect(result.status).toBe('refreshed');expect(result.lastSuccessAt).toBe(new Date(now).toISOString());expect(fetcher).toHaveBeenCalledTimes(3);
+  const published=await withStoredOverseas(db,{movies:[seed]});
+  expect(published.movies[0].overseasAdvanceUnavailable).toBe(false);
+  expect(published.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:58597,estimatedGross:1081248});
+  expect(published.movies[0].overseasAdvance.regions.filter(r=>r.id==='market-nz')).toHaveLength(1);
+  expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.unstubAllEnvs();}
+});

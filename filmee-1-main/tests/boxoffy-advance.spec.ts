@@ -252,3 +252,39 @@ describe('new markets in the published worldwide roll-up',()=>{
   expect(next.movies[0].overseasAdvance.regions[0].estimatedGross).toBe(763248);expect(next.movies[0].overseasAdvanceUnavailable).toBe(false);
  });
 });
+
+describe('20 October captured worldwide contract',()=>{
+ const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-20.json',import.meta.url),'utf8'));
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-20.html',import.meta.url),'utf8');
+ const checked=new Date('2026-10-20T08:44:00Z');
+ it('matches the published worldwide headline, preserving all nine US dates and independent currencies',()=>{
+  const report=parseBoxoffy(feed,page,metadata,checked);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:58597,estimatedGross:1081248,countryCount:6});
+  expect(report.usScanAt).toBe('2026-10-20T03:00:56.282Z');expect(report.fetchedAt).toBe(checked.toISOString());
+  expect(report.dates).toHaveLength(9);expect(report.dates.at(-1).label).toBe('2026-11-12');
+  expect(report.regions.find(r=>r.id==='market-nz')).toMatchObject({currency:'USD',tickets:259,estimatedGross:3894});
+  expect(report.regions.find(r=>r.id==='au')).toMatchObject({currency:'AUD',tickets:4922,estimatedGross:126955,usdEquivalent:83790});
+  expect(report.regions.find(r=>r.id==='north-america')).toMatchObject({tickets:46157,estimatedGross:859584});
+  expect(report.regions.filter(r=>!['worldwide','us','ca'].includes(r.id)).reduce((n,r)=>n+r.tickets,0)).toBe(58597);
+ });
+ it('retains the disclosed undated UK remainder without fabricating daily allocations',()=>{
+  const uk=parseBoxoffy(feed,page,metadata,checked).regions.find(r=>r.id==='uk');
+  expect(uk.tickets).toBe(6029);expect(uk.dates.reduce((n,r)=>n+r.tickets,0)).toBe(5517);
+  expect(uk.datesScope).toBe('Cineworld only · Partial dated coverage');expect(uk.note).toContain('25 Cineworld seats have no assigned date');
+  expect(uk.note).toContain('487 modelled Showcase');
+ });
+ it.each([
+  ['wrong undated disclosure','25 tickets from','26 tickets from'],
+  ['undisclosed date loss',"['Thu 5 Nov',2181]","['Thu 5 Nov',2180]"],
+  ['date overflow',"['Thu 5 Nov',2181]","['Thu 5 Nov',3181]"],
+  ['NZ date total','tickets:259, nzd:6943','tickets:258, nzd:6943'],
+  ['executable getter','return this.tickets + this.nz.tickets;','return (()=>this.tickets + this.nz.tickets)();'],
+  ['wrong rollup currency','return this.usd + this.nz.usd;','return this.usd + this.nz.nzd;'],
+  ['computed getter','return this.usd + this.nz.usd;','return this.usd + this.nz["usd"];'],
+  ['executable annotation',"byDateNote:'19 Oct full scan", "byDateNote:(()=>0)()+'19 Oct full scan"],
+ ])('rejects %s without executing source code',(_name,before,after)=>{
+  const changed=page.replace(before,after);expect(changed).not.toBe(page);
+  expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();
+ });
+});

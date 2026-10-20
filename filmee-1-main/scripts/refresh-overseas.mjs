@@ -17,7 +17,7 @@ if(response.ok&&result.status==='refreshed'){
   const published=await fetch(read,{cache:'no-store',signal:AbortSignal.timeout(15000)});
   const body=await published.json(),movie=body.movies?.[0],data=movie?.overseasAdvance;
   verified=published.ok&&movie.storage==='firestore'&&!movie.overseasAdvanceUnavailable&&data?.usScanAt===result.sourceTimestamp&&Date.parse(data.fetchedAt)>=Date.parse(result.lastAttemptAt);
-  console.log(JSON.stringify({event:'overseas_database_round_trip',preview:result.preview,verified,sourceTimestamp:data?.usScanAt,checkedAt:data?.fetchedAt,storage:movie?.storage,worldwideTickets:data?.regions?.[0]?.tickets}));
+  console.log(JSON.stringify({event:'overseas_database_round_trip',preview:result.preview,verified,sourceTimestamp:data?.usScanAt,checkedAt:data?.fetchedAt,storage:movie?.storage,worldwideTickets:data?.regions?.[0]?.tickets,worldwideEstimatedValue:data?.regions?.[0]?.estimatedGross,currency:data?.regions?.[0]?.currency}));
   if(verified)break;
   await new Promise(resolve=>setTimeout(resolve,2000));
  }
