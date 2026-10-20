@@ -8,7 +8,8 @@ const metadata={statusCode:200,sourceURL:sourceUrl,url:sourceUrl,proxyUsed:'basi
 const result=(changes:any={})=>new Response(JSON.stringify({success:true,data:{html,metadata,...changes}}),{headers:{'Content-Type':'application/json'}});
 afterEach(()=>vi.unstubAllEnvs());
 describe('fresh basic source extraction',()=>{
-    it('does not route around a refused direct read',async()=>{
+    it('does not route around an explicitly selected refused direct read',async()=>{
+        vi.stubEnv('BMS_SOURCE_PROVIDER','direct');
         const fetcher=vi.fn().mockResolvedValue(new Response('',{status:403}));
         await expect(fetchPublicPage(sourceUrl,AbortSignal.timeout(1000),fetcher)).rejects.toThrow('source_http_403');
         expect(fetcher).toHaveBeenCalledOnce();
@@ -18,13 +19,12 @@ describe('fresh basic source extraction',()=>{
         expect(await fetchPublicPage(sourceUrl,undefined,fetcher)).toBe(html);expect(fetcher).toHaveBeenCalledOnce();
         expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:sourceUrl,maxAge:0,proxy:'basic'});
     });
-    it('requires provider credentials and explicit source authorization',async()=>{
-        vi.stubEnv('FIRECRAWL_API_KEY','');const fetcher=vi.fn();
-        await expect(extractPublicPage(sourceUrl,undefined,fetcher)).rejects.toThrow('extractor_credentials_missing');
-        vi.stubEnv('FIRECRAWL_API_KEY','test');vi.stubEnv('BMS_SOURCE_AUTHORIZED','false');
-        await expect(extractPublicPage(sourceUrl,undefined,fetcher)).rejects.toThrow('source_authorization_missing');expect(fetcher).not.toHaveBeenCalled();
+    it('uses the free method with no credentials or environment setup',async()=>{
+        vi.stubEnv('FIRECRAWL_API_KEY','');vi.stubEnv('BMS_SOURCE_PROVIDER','');vi.stubEnv('BMS_SOURCE_AUTHORIZED','');const fetcher=vi.fn(async()=>result());
+        expect(await fetchPublicPage(sourceUrl,undefined,fetcher)).toBe(html);expect(fetcher).toHaveBeenCalledOnce();expect(fetcher.mock.calls[0][0]).toBe('https://api.firecrawl.dev/v2/scrape');expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();
     });
-    it('keeps successful direct reads independent of the hosted extractor',async()=>{
+    it('keeps explicitly selected direct reads independent of the hosted extractor',async()=>{
+        vi.stubEnv('BMS_SOURCE_PROVIDER','direct');
         const fetcher=vi.fn(async()=>new Response(html,{headers:{'Content-Type':'text/html'}}));
         expect(await fetchPublicPage(sourceUrl,undefined,fetcher)).toBe(html);expect(fetcher).toHaveBeenCalledOnce();
     });
@@ -61,9 +61,9 @@ describe('fresh basic source extraction',()=>{
         await expect(extractPublicPage(sourceUrl,undefined,async()=>new Response('{}',{status:429}))).rejects.toThrow('extractor_http_429');
         for(const value of ['',null,'x'.repeat(3_000_001)])await expect(extractPublicPage(sourceUrl,undefined,async()=>result({html:value}))).rejects.toThrow('extractor_response_invalid');
     });
-    it('keeps optional credentials on the server request and out of diagnostics',async()=>{
+    it('never sends an account key from the free BMS route',async()=>{
         vi.stubEnv('FIRECRAWL_API_KEY','server-test-token');const fetcher=vi.fn(async()=>result());await extractPublicPage(sourceUrl,undefined,fetcher);
-        expect(fetcher.mock.calls[0][1].headers.Authorization).toBe('Bearer server-test-token');
+        expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();
         await expect(extractPublicPage(sourceUrl,undefined,async()=>{throw new Error('server-test-token');})).rejects.toThrow('extractor_request_failed');
     });
     it('verifies the captured real BMS markup, including its language-link order',()=>{

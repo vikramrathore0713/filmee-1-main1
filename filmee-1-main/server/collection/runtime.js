@@ -46,15 +46,16 @@ export async function recordOutcome(db,id,{status,failures=[],sourceTimestamp=nu
 
 /** A durable per-adapter lease, incident and last-good snapshot. The snapshot
  * and success metadata commit together, and late workers cannot publish. */
-export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,leaseMs=55000,log=console.log,sourceName=id,responseStatus=()=>null,adapterRevision=null}={}){
+export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,leaseMs=55000,log=console.log,sourceName=id,responseStatus=()=>null,adapterRevision=null,transportRevision=null,repairedTransportFailures=[]}={}){
  if(!/^[a-z0-9_-]{1,120}$/.test(id))throw new Error('Invalid collector ID');
  const ref=db.doc(`collection_pipeline/${id}`),started=clock(),token=randomUUID();
  const claim=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data()||{};
   if(old.status==='running'&&Date.parse(old.leaseUntil)>started)return {started:false,record:old};
   const parserRepair=typeof adapterRevision==='string'&&adapterRevision.length>0&&old.adapterRevision!==adapterRevision&&old.status==='failed'&&old.failure?.category==='parser';
-  if(Date.parse(old.nextAllowedAt)>started&&!parserRepair)return {started:false,record:old,cooldown:true};
-  const next={...old,...(adapterRevision?{adapterRevision}:{}),status:'running',token,lastAttemptAt:new Date(started).toISOString(),leaseUntil:new Date(started+leaseMs).toISOString()};
+  const transportRepair=typeof transportRevision==='string'&&transportRevision.length>0&&old.transportRevision!==transportRevision&&old.status==='failed'&&repairedTransportFailures.includes(old.failure?.code);
+  if(Date.parse(old.nextAllowedAt)>started&&!parserRepair&&!transportRepair)return {started:false,record:old,cooldown:true};
+  const next={...old,...(adapterRevision?{adapterRevision}:{}),...(transportRevision?{transportRevision}:{}),status:'running',token,lastAttemptAt:new Date(started).toISOString(),leaseUntil:new Date(started+leaseMs).toISOString()};
   tx.set(ref,next);return {started:true};
  });
  if(!claim.started)return {...jobState(claim.record,clock()),status:claim.cooldown?'cooldown':'running',snapshot:claim.record.snapshot||null,attempted:false};

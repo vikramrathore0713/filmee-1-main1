@@ -113,15 +113,12 @@ short-lived OIDC identity replaces permanent import credentials. No new secret i
 needed for the overseas scheduler. GitHub Actions needs `issues:write` for deduplicated
 incident issues, alongside the existing `id-token:write`/read permissions.
 
-For authorized BMS extraction, explicitly select `BMS_SOURCE_PROVIDER=firecrawl`
-(or `firecrawl-catalogue` for authorized rendered catalogues and direct movie
-pages), configure a valid server-only `FIRECRAWL_API_KEY`, and set
-`BMS_SOURCE_AUTHORIZED=true` **only after the operator has established permission
-for the intended use**. A paid extraction account is not itself BMS permission.
-Direct access denials are not routed around. If BMS cannot authorize the use,
-request an official/partner feed or approved data-sharing arrangement; stop
-scraping rather than adding CAPTCHA workarounds. No such arrangement is verified
-by this audit.
+BMS now selects the established free/no-key basic extraction route for catalogue
+and movie pages. No account key is attached, no paid route is selected and no
+Vercel secret setup is required. Explicit direct-only diagnostics remain supported.
+Film identity, event/city, title/date/credits and count/history checks remain in
+force. Anonymous extraction denial/quota failures retain normal backoff and saved
+observations. This does not establish any provider permission or stable feed SLA.
 
 Sacnilk and Boxoffy have accessible public reports, but no stable licensed API or
 automated reuse permission has been demonstrated here. Ask each publisher for a

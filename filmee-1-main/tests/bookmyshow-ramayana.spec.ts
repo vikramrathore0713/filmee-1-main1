@@ -31,7 +31,7 @@ describe('Ramayana verified interests', () => {
         }]]);
         for (let index = 0; index < 14; index++) saved.set(`bookmyshow_interest_cache/catalogue-source-${index}`, { checkedAt: now.toISOString(), lookupVersion: 7, failed: false, listings: catalogue });
         const db = { doc: (key: string) => ({ get: async () => ({ data: () => saved.get(key) }), set: async (value: any) => { saved.set(key, value); } }) };
-        const fetcher = vi.fn(async (input: URL | string) => String(input).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(input).includes('ET00493199') ? otherHtml : html));
+        const fetcher = vi.fn(renderedCatalogueFetch(async (input: URL | string) => String(input).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : page(String(input).includes('ET00493199') ? otherHtml : html)));
         const result = await createInterestService({ db, fetcher, clock: () => now })('656908');
         expect(result).toMatchObject({ status: 'available', listings: [{ eventId: 'ET00451914', publishedCount: '156K+' }] });
         expect(result.listings).toHaveLength(1);
