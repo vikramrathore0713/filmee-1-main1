@@ -1,6 +1,6 @@
 import {latestOverseasAdvance,freshOverseasAdvance,standaloneOverseas} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
-import {advanceFreshnessMs,hasRamayanaIndiaAdvance,isRamayanaIndia} from './ramayanaAdvance.js';
+import {advanceFreshnessMs,hasRamayanaIndiaAdvance,isRamayanaIndia,selectRamayanaAdvance} from './ramayanaAdvance.js';
 
 const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
     const timestamp=report?.dataAsOf || (report && 'updatedAt' in report ? report.updatedAt : null) || report?.importedAt;
@@ -17,6 +17,10 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
             const source=newerCheck?{...old.source,advanceCheckAt:movie.source.advanceCheckAt,advanceNextCheckAt:movie.source.advanceNextCheckAt,advanceCheckStatus:movie.source.advanceCheckStatus}:old.source;
             return {...old,source,stale:source.advanceCheckStatus==='failed' || Date.now()-Date.parse(old.source.advanceFetchedAt || '')>=advanceFreshnessMs(old)};
         }
+        // Late replies can contain the previous provider. Apply the same
+        // scoped source-clock/gross policy used by the importer before replacing
+        // the entire report bundle, including browser/PWA cached observations.
+        if(old && isRamayanaIndia(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate && selectRamayanaAdvance(old,[movie])===old)return old;
         if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate || old.source.canonicalUrl!==movie.source.canonicalUrl)return movie;
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;

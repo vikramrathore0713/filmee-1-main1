@@ -138,6 +138,12 @@ function tableDates(html,film) {
  });
  return dates;
 }
+// Real linked reports from the same data that supplies verified show-date rows.
+// Callers must still validate each URL against the registered tracker.
+export function advanceDateReportLinks(html) {
+ const dates=embeddedJson(html,'DATES');
+ return Array.isArray(dates)?dates.map(day=>({showDate:day.sd,url:day.url})):[];
+}
 export function parseAdvance(html,sourceUrl,importedAt,source) {
  const film=advanceMetadata(html);const embedded=embeddedJson(html,'DATES');
  // Keep the existing full-precision observations; newer trackers use DATES for

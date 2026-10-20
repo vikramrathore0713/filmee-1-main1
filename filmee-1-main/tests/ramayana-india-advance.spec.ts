@@ -2,10 +2,12 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
 import {extractRamayanaAdvancePage} from '../server/box-office/tracktollywood-extraction.js';
+import {fetchSacnilkRamayana} from '../server/box-office/sacnilk-ramayana.js';
+import {selectRamayanaAdvance} from '../utils/ramayanaAdvance.js';
 import {parseTrackRamayana,trackAdvanceGross} from '../server/box-office/tracktollywood-ramayana.js';
 import {ramayanaIndia,withRamayanaSeed} from '../server/box-office/ramayana-seed.js';
-import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
-import {readAllReleases,readCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
+import {readAllReleases,readCatalog,readMovie,mergeCatalog} from '../server/box-office/catalog-store.js';
 import {fetchBookingRecoveryCatalog,fetchUpcomingMovies} from '../server/box-office/upcoming-source.js';
 import {validationStore} from '../server/box-office/manual-refresh.js';
 import {refreshRamayanaTarget} from '../scripts/refresh-box-office.mjs';
@@ -53,7 +55,7 @@ describe('Ramayana India advance source replacement',()=>{
   const failed=await fetchRamayanaAdvance(good,{clock,fetcher:source(change(html))});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(good.records);expect(failed.advanceReport).toEqual(good.advanceReport);expect(failed.source.advanceFetchedAt).toBe(good.source.advanceFetchedAt);
  });
  it('uses only the fixed new URL, retaining stored data on HTTP failure or older observations',async()=>{
-  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe('https://api.firecrawl.dev/v2/scrape');expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:RAMAYANA_INDIA_ADVANCE_URL,proxy:'basic',skipTlsVerification:false,maxAge:0});expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();expect(fetcher).toHaveBeenCalledTimes(1);
+  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe('https://api.firecrawl.dev/v2/scrape');expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:RAMAYANA_INDIA_ADVANCE_URL,proxy:'basic',skipTlsVerification:false,maxAge:0});expect(fetcher.mock.calls[0][1].headers.Authorization).toBeUndefined();expect(fetcher).toHaveBeenCalledTimes(2);
   const future={...good,source:{...good.source,advanceUpdatedAt:'2026-10-20T15:50:00Z'}};
   expect((await fetchRamayanaAdvance(future,{clock,fetcher:source()})).source.advanceCheckStatus).toBe('failed');
   const bad=await fetchRamayanaAdvance(good,{clock,fetcher:async()=>new Response('',{status:403})});expect(bad.records).toEqual(good.records);expect(bad.source.advanceCheckStatus).toBe('failed');
@@ -78,7 +80,7 @@ describe('Ramayana India advance source replacement',()=>{
  it('preserves unrelated catalogue failures, backoff and the existing twice-daily schedule',async()=>{
   const {db,saved}=store(),catalog=saved.get('box_office_catalog/hindi-2026');Object.assign(catalog,{lastFailure:{message:'other film'},failureCount:3,nextAttemptAt:'2026-10-21T00:00:00Z'});const before=structuredClone(catalog);const fetcher=source();
   await refreshRamayanaAdvance(db,{clock,fetcher,force:true});for(const key of ['lastFailure','failureCount','nextAttemptAt','lastCheckedAt','lastSuccessfulFetch'])expect(saved.get('box_office_catalog/hindi-2026')[key]).toEqual(before[key]);
-  expect((await refreshRamayanaAdvance(db,{clock,fetcher})).status).toBe('already_checked');expect(fetcher).toHaveBeenCalledTimes(1);
+  expect((await refreshRamayanaAdvance(db,{clock,fetcher})).status).toBe('already_checked');expect(fetcher).toHaveBeenCalledTimes(2);
   expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(RAMAYANA_START-1),fetcher})).status).toBe('not_due');expect(ramayanaNextCheck(RAMAYANA_START-1)).toBe('2026-10-20T04:30:00.000Z');expect(RAMAYANA_INTERVAL).toBe(12*3600000);
  });
  it('keeps identity metadata and excludes Ramayana from other-source discovery and recovery',async()=>{
@@ -109,5 +111,84 @@ it.each([
  await expect(extractRamayanaAdvancePage(fetcher)).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it.each([401,402,403,429])('does not upgrade or retry free-route denial HTTP %s',async status=>{
- const fetcher=vi.fn(async()=>new Response('{}',{status}));const previous=parseTrackRamayana(html,clock().toISOString(),ramayanaIndia);const failed=await fetchRamayanaAdvance(previous,{clock,fetcher});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(previous.records);expect(fetcher).toHaveBeenCalledTimes(1);
+ const fetcher=vi.fn(async()=>new Response('{}',{status}));const previous=parseTrackRamayana(html,clock().toISOString(),ramayanaIndia);const failed=await fetchRamayanaAdvance(previous,{clock,fetcher});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(previous.records);expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+const liveHtml=readFileSync(new URL('./fixtures/box-office/ramayana-dual-2026-10-20-tracker.html',import.meta.url),'utf8');
+const dayHtml=readFileSync(new URL('./fixtures/box-office/ramayana-dual-2026-10-20-day1.html',import.meta.url),'utf8');
+const dualClock=()=>new Date('2026-10-20T22:00:00Z');
+const dayUrl=RAMAYANA_INDIA_LIVE_URL.replace('/livetracker/','/quicknews/').replace('_Advance-Booking-Live','_First_Day_Advance_Booking_Report');
+function dualSource({live=liveHtml,day=dayHtml,tt=html,failTT=false,failSac=false}={}){
+ return vi.fn(async(url:any,options:any)=>String(url)==='https://api.firecrawl.dev/v2/scrape' ? failTT?new Response('',{status:403}):source(tt)(url,options) : failSac?new Response('',{status:403}):new Response(String(url)===RAMAYANA_INDIA_LIVE_URL?live:String(url)===dayUrl?day:'not a trusted page'));
+}
+async function bundles(){
+ const tt=parseTrackRamayana(html,dualClock().toISOString(),structuredClone(ramayanaIndia));
+ const sac=await fetchSacnilkRamayana(ramayanaIndia,{fetcher:dualSource(),at:dualClock().toISOString(),deadline:AbortSignal.timeout(1000)});
+ return {tt,sac};
+}
+describe('Ramayana dual India sources',()=>{
+ it('checks both providers and publishes the newer, higher opening-day bundle with its own reports',async()=>{
+  const fetcher=dualSource(),movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:dualClock,fetcher});
+  expect(fetcher.mock.calls.map(([url])=>String(url)).sort()).toEqual(['https://api.firecrawl.dev/v2/scrape',RAMAYANA_INDIA_LIVE_URL,dayUrl].sort());
+  expect(movie.source).toMatchObject({id:RAMAYANA_INR_ID,advanceBookingUrl:RAMAYANA_INDIA_LIVE_URL,advanceUpdatedAt:'2026-10-20T21:30:00.000Z',advanceCheckStatus:'validated'});
+  expect(movie.records).toHaveLength(1);expect(movie.records[0]).toMatchObject({amount:4.7679531,tickets:83303,shows:3500,sourceUrl:RAMAYANA_INDIA_LIVE_URL});
+  expect(movie.advanceReport).toMatchObject({sourceUrl:dayUrl,period:'day',showDate:'2026-11-05',dataAsOf:'2026-10-20T21:12:00.000Z'});
+  expect(movie.advanceReport.dates).toHaveLength(1);expect(movie.advanceReport.formats).toHaveLength(11);expect(movie.advanceDayReports).toEqual([]);
+  expect(movie.refreshDiagnostics.ramayana.providers).toMatchObject({tracktollywood:{status:'validated'},sacnilk:{status:'validated'}});
+ });
+ it.each(['tracktollywood','sacnilk'])('still publishes verified figures when %s fails',async provider=>{
+  const movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:dualClock,fetcher:dualSource({failTT:provider==='tracktollywood',failSac:provider==='sacnilk'})});
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(provider==='tracktollywood'?4.7679531:3.75);
+  expect(movie.refreshDiagnostics.ramayana.providers[provider].status).toBe('failed');
+ });
+ it.each(['title','date','clock','foreign link','missing section'])('rejects a Sacnilk %s mismatch without disturbing the other provider',async kind=>{
+  const live=kind==='title'?liveHtml.replace('"name":"Ramayana"','"name":"Other movie"'):kind==='date'?liveHtml.replace('Thu 5 Nov 2026','Fri 6 Nov 2026'):kind==='foreign link'?liveHtml.replace('/quicknews/ramayana_part_1_2026_First_Day_Advance_Booking_Report','https://example.com/quicknews/ramayana_part_1_2026_First_Day_Advance_Booking_Report'):liveHtml;
+  const day=kind==='clock'?dayHtml.replaceAll('2026-10-20T','2026-10-22T'):kind==='missing section'?dayHtml.replaceAll('Part of day','Changed column'):dayHtml;
+  const movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:dualClock,fetcher:dualSource({live,day})});
+  expect(movie.records[0].amount).toBe(3.75);expect(movie.refreshDiagnostics.ramayana.providers.sacnilk.status).toBe('failed');
+ });
+ it('keeps the last bundle when observations become older or gross decreases; equal figures can advance their clock',async()=>{
+  const {tt,sac}=await bundles();
+  expect(selectRamayanaAdvance(tt,[sac])).toBe(sac);
+  const older={...sac,source:{...sac.source,advanceUpdatedAt:'2026-10-20T15:00:00Z'}};
+  const lower={...sac,records:sac.records.map(row=>({...row,amount:3}))};
+  expect(selectRamayanaAdvance(tt,[older])).toBe(tt);expect(selectRamayanaAdvance(tt,[lower])).toBe(tt);
+  expect(selectRamayanaAdvance(sac,[tt])).toBe(sac);
+  expect(keepNewerBoxOfficeFigures([sac as any],[tt as any])[0]).toEqual(sac);expect(keepNewerBoxOfficeFigures([tt as any],[sac as any])[0]).toEqual(sac);
+  const equal={...sac,source:{...sac.source,advanceUpdatedAt:'2026-10-20T21:40:00Z'}};
+  expect(selectRamayanaAdvance(sac,[equal])).toBe(equal);
+  const updated=await fetchRamayanaAdvance(sac,{clock:dualClock,fetcher:dualSource({failSac:true})});
+  expect(updated.records).toEqual(sac.records);expect(updated.source.advanceFetchedAt).toBe(sac.source.advanceFetchedAt);expect(updated.refreshDiagnostics.ramayana.selection).toBe('retained');
+ });
+ it.each(['worldwide','currency','language','date','all dates'])('does not compare a different %s scope',async kind=>{
+  const {tt,sac}=await bundles(),bad=structuredClone(sac);
+  if(kind==='all dates')bad.advanceReport.period='all';else Object.assign(bad.records[0],kind==='worldwide'?{territory:'worldwide'}:kind==='currency'?{currency:'USD'}:kind==='language'?{language:'hindi'}:{collectionDate:'2026-11-06'});
+  expect(selectRamayanaAdvance(tt,[bad])).toBe(tt);
+ });
+ it('uses only the dated report when the valid live headline includes additional show dates',async()=>{
+  const dates=JSON.parse(liveHtml.match(/const DATES = (\[.*\]);/)![1]),days=JSON.parse(liveHtml.match(/const DAYS = (\[.*\]);/)![1]);
+  dates.push({...dates[0],label:'Day 2',sd:'2026-11-06',gross:1,tickets:1000,shows:100,url:dayUrl.replace('_First_Day_','_Second_Day_')});
+  Object.assign(days[0],{showDates:2,gross:days[0].gross+1,tickets:days[0].tickets+1000,shows:days[0].shows+100});days[0].langs[0][1]+=1;
+  const live=liveHtml.replace(/const DATES = \[.*\];/,'const DATES = '+JSON.stringify(dates)+';').replace(/const DAYS = \[.*\];/,'const DAYS = '+JSON.stringify(days)+';');
+  const movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:dualClock,fetcher:dualSource({live})});
+  expect(movie.source.advanceBookingUrl).toBe(RAMAYANA_INDIA_LIVE_URL);expect(movie.advanceHeadline).toBeUndefined();expect(movie.records).toHaveLength(1);expect(movie.records[0].amount).toBe(4.77);expect(movie.advanceReport.showDate).toBe('2026-11-05');
+ });
+ it('persists a winning provider in both directions without duplicate rows or resurrecting detail documents',async()=>{
+  const {db,saved}=store();
+  await refreshRamayanaAdvance(db,{clock:dualClock,fetcher:dualSource({failSac:true}),force:true});
+  const tt=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});saved.set(`box_office_movies/${RAMAYANA_INR_ID}`,tt);
+  await refreshRamayanaAdvance(db,{clock:dualClock,fetcher:dualSource(),force:true});
+  const sac=await readAllReleases(db,{movie:RAMAYANA_INR_ID});expect(sac.source.advanceBookingUrl).toBe(RAMAYANA_INDIA_LIVE_URL);expect(sac.records).toHaveLength(1);expect(sac.records[0].amount).toBe(4.7679531);expect(sac.advanceReport.formats).toHaveLength(11);expect(sac.advanceReportStorage).toBe('firestore');
+  saved.set(`box_office_movies/${RAMAYANA_INR_ID}`,sac);
+  const oldLive=readFileSync(new URL('./fixtures/box-office/ramayana-live-2026-10-20-tracker.html',import.meta.url),'utf8'),oldDay=readFileSync(new URL('./fixtures/box-office/ramayana-live-2026-10-20-day1.html',import.meta.url),'utf8');
+  await refreshRamayanaAdvance(db,{clock:dualClock,fetcher:dualSource({day:oldDay,failTT:true}),force:true});const retained=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});expect(retained.advanceReport.dataAsOf).toBe(sac.advanceReport.dataAsOf);expect(retained.advanceReport.formats).toEqual(sac.advanceReport.formats);expect(retained.records).toEqual(sac.records);
+  const other=store();await refreshRamayanaAdvance(other.db,{clock:dualClock,fetcher:dualSource({live:oldLive,day:oldDay,failTT:true}),force:true});
+  const olderSac=await readMovie(other.db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});expect(olderSac.records[0].amount).toBe(1.5255523);other.saved.set(`box_office_movies/${RAMAYANA_INR_ID}`,olderSac);
+  await refreshRamayanaAdvance(other.db,{clock:dualClock,fetcher:dualSource({failSac:true}),force:true});
+  const switched=await readMovie(other.db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});expect(switched.source.advanceBookingUrl).toBe(RAMAYANA_INDIA_ADVANCE_URL);expect(switched.records).toHaveLength(1);expect(switched.records[0].amount).toBe(3.75);expect(switched.advanceHeadline).toBeUndefined();expect(switched.advanceReport.formats).toHaveLength(10);expect(switched.advanceReport.blockedSeatAdjustments).toBe(false);
+ });
+ it('rechecks selection against the latest catalogue before merging a late source response',async()=>{
+  const {tt,sac}=await bundles();const merged=mergeCatalog({movies:[sac]},{movies:[tt]},dualClock().toISOString());
+  expect(merged.movies[0].source.advanceBookingUrl).toBe(RAMAYANA_INDIA_LIVE_URL);expect(merged.movies[0].records).toEqual(sac.records);expect(merged.movies[0].advanceHeadline).toEqual(sac.advanceHeadline);
+ });
 });

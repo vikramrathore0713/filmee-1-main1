@@ -1,21 +1,29 @@
-import {RAMAYANA_START,RAMAYANA_INDIA_ADVANCE_URL,isRamayanaIndia,ramayanaNextCheck} from '../../utils/ramayanaAdvance.js';
+import {RAMAYANA_START,isRamayanaIndia,ramayanaNextCheck,selectRamayanaAdvance} from '../../utils/ramayanaAdvance.js';
 import {ramayanaIndia,prepareRamayanaIndia} from './ramayana-seed.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
 import {parseTrackRamayana} from './tracktollywood-ramayana.js';
+import {fetchSacnilkRamayana} from './sacnilk-ramayana.js';
 import {readCatalog,ingestCatalog} from './catalog-store.js';
 import {diagnostic} from './source-request.js';
 import {refreshBoundary} from '../../utils/refreshSchedule.js';
 
 export async function fetchRamayanaAdvance(previous=ramayanaIndia,{fetcher=fetch,clock=()=>new Date()}={}){
  const at=clock().toISOString(),checked={advanceCheckAt:at,advanceNextCheckAt:ramayanaNextCheck(Date.parse(at))};
- try{
-  const html=await extractRamayanaAdvancePage(fetcher,AbortSignal.timeout(35000));
-  const movie=parseTrackRamayana(html,at,previous);
-  return {...movie,source:{...movie.source,...checked,advanceCheckStatus:'validated'},refreshDiagnostics:{ramayana:{status:'validated',stage:'validate',code:null,httpStatus:null}}};
- }catch(error){
-  console.warn(JSON.stringify({event:'ramayana_india_advance',...diagnostic(error,'fetch')}));
-  return {...previous,source:{...previous.source,...checked,advanceCheckStatus:'failed'},advanceUnavailable:true,refreshDiagnostics:{ramayana:{status:'failed',...diagnostic(error,'fetch')}}};
- }
+ const deadline=AbortSignal.timeout(35000);
+ // Independent bounded reads: a failed provider must not prevent the other
+ // from supplying verified figures, nor exceed the existing refresh budget.
+ const results=await Promise.allSettled([
+  extractRamayanaAdvancePage(fetcher,deadline).then(html=>parseTrackRamayana(html,at,previous)),
+  fetchSacnilkRamayana(previous,{fetcher,at,deadline})
+ ]);
+ const candidates=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
+ const providers=Object.fromEntries(results.map((result,index)=>[index===0?'tracktollywood':'sacnilk',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch')}]));
+ const movie=selectRamayanaAdvance(previous,candidates);
+ if(movie && candidates.length)return {...movie,source:{...movie.source,...checked,advanceCheckStatus:'validated'},refreshDiagnostics:{ramayana:{status:'validated',stage:'validate',code:null,httpStatus:null,selection:movie===previous?'retained':'updated',providers}}};
+ const failure=results.find(result=>result.status==='rejected');
+ const detail=failure?diagnostic(failure.reason,'fetch'):{stage:'validate',code:'source_no_comparable_advance',httpStatus:null};
+ console.warn(JSON.stringify({event:'ramayana_india_advance',...detail}));
+ return {...previous,source:{...previous.source,...checked,advanceCheckStatus:'failed'},advanceUnavailable:true,refreshDiagnostics:{ramayana:{status:'failed',...detail,providers}}};
 }
 
 export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Date(),force=false}={}){
