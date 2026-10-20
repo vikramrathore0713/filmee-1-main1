@@ -20,7 +20,7 @@ jobs:
       run:
         working-directory: filmee-1-main
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-actions-data-optimization-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' }}
     steps:
       - uses: actions/checkout@v7
         with:

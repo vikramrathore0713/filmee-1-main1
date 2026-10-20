@@ -17,7 +17,11 @@ describe('twice-daily IST workflow and CI contracts',()=>{
   const dir=new URL('../../.github/workflows/',import.meta.url);
   const scheduled=[];
   for(const name of readdirSync(dir)){
-   const workflow=parse(readFileSync(new URL(name,dir),'utf8'),{uniqueKeys:true});
+   const raw=readFileSync(new URL(name,dir),'utf8');
+   const workflow=parse(raw,{uniqueKeys:true});
+   for(const link of raw.match(/https:\/\/[a-z0-9.-]+/g)||[]){
+    expect(new URL(link).hostname.split('.').every(label=>label.length<=63)).toBe(true);
+   }
    for(const job of Object.values(workflow.jobs) as any[]){
     const timeout=job['timeout-minutes'];
     if(typeof timeout==='number')expect(timeout).toBeGreaterThan(0);
@@ -27,6 +31,7 @@ describe('twice-daily IST workflow and CI contracts',()=>{
   }
   expect(scheduled.sort()).toEqual(['bookmyshow-refresh.yml','box-office-refresh.yml','overseas-refresh.yml']);
   const workflow=parse(readFileSync(new URL('box-office-refresh.yml',dir),'utf8'));
+  expect(workflow.jobs.import['timeout-minutes']).toBeGreaterThanOrEqual(30);
   expect(workflow.jobs.import.steps.some((s:any)=>s.env?.REFRESH_TARGET==='ramayana'&&s.if.includes('always()'))).toBe(true);
  });
  it('uses half-hour UTC boundaries across midnight, year end and daylight saving dates',()=>{

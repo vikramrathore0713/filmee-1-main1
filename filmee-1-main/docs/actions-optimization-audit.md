@@ -124,7 +124,10 @@ settings. This code cannot change the user's notification preferences.
 
 All jobs use standard Ubuntu runners (Linux multiplier 1). The estimates below
 round **each job** up to a whole minute, then sum; parallelism is not a discount.
-They exclude queue delay and include setup. Actual billing remains GitHub's
+They exclude queue delay and include setup. The catalogue retains a 40-minute
+ceiling for 18 serial partition calls, bounded retries, deployment readiness and
+Ramayana; that ceiling is not reserved/billed time and does not change the
+measured normal-run estimates. Actual billing remains GitHub's
 authoritative account metric; 1,805 minutes was supplied by the user, not verified
 through an account-billing API.
 
