@@ -14,7 +14,7 @@ import snapshot from '../server/box-office/catalog-snapshot.json' with {type:'js
 import overseas from '../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-10-20.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-10-20T16:00:00Z');
-const source=(body=html)=>vi.fn(async()=>new Response(body));
+const source=(body=html)=>vi.fn(async()=>new Response(JSON.stringify({success:true,data:{html:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
 function store(){
  const saved=new Map<string,any>();let chain=Promise.resolve();
  for(const [language,catalog] of Object.entries(snapshot.catalogs))saved.set(`box_office_catalog/${language.toLowerCase()}-2026`,structuredClone(catalog));
@@ -23,8 +23,8 @@ function store(){
  }};return {db,saved};
 }
 
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(clock());});
-afterEach(()=>vi.useRealTimers());
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(clock());vi.stubEnv('FIRECRAWL_API_KEY','fixture-renderer-key');});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('Ramayana India advance source replacement',()=>{
  it('reads real opening-day INR totals and independent breakdowns without adding overlapping views',()=>{
   const movie=parseTrackRamayana(html,clock().toISOString(),structuredClone(ramayanaIndia));
@@ -52,7 +52,7 @@ describe('Ramayana India advance source replacement',()=>{
   const failed=await fetchRamayanaAdvance(good,{clock,fetcher:source(change(html))});expect(failed.source.advanceCheckStatus).toBe('failed');expect(failed.records).toEqual(good.records);expect(failed.advanceReport).toEqual(good.advanceReport);expect(failed.source.advanceFetchedAt).toBe(good.source.advanceFetchedAt);
  });
  it('uses only the fixed new URL, retaining stored data on HTTP failure or older observations',async()=>{
-  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe(RAMAYANA_INDIA_ADVANCE_URL);expect(fetcher).toHaveBeenCalledTimes(1);
+  const fetcher=source();const good=await fetchRamayanaAdvance(structuredClone(ramayanaIndia),{clock,fetcher});expect(String(fetcher.mock.calls[0][0])).toBe('https://api.firecrawl.dev/v2/scrape');expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({url:RAMAYANA_INDIA_ADVANCE_URL,proxy:'basic',skipTlsVerification:false,maxAge:0});expect(fetcher).toHaveBeenCalledTimes(1);
   const future={...good,source:{...good.source,advanceUpdatedAt:'2026-10-20T15:50:00Z'}};
   expect((await fetchRamayanaAdvance(future,{clock,fetcher:source()})).source.advanceCheckStatus).toBe('failed');
   const bad=await fetchRamayanaAdvance(good,{clock,fetcher:async()=>new Response('',{status:403})});expect(bad.records).toEqual(good.records);expect(bad.source.advanceCheckStatus).toBe('failed');
