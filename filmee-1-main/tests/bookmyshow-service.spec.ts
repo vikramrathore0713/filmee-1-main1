@@ -134,7 +134,7 @@ describe('cached public interest lookup', () => {
         run.advance(2 * 3_600_000);
         expect(await run.service('1234139')).toEqual(first);
         expect(run.fetcher).toHaveBeenCalledTimes(16);
-        run.advance(2 * 3_600_000);
+        run.advance(4 * 3_600_000);
         const refreshed = await run.service('1234139');
         expect(refreshed.status).toBe('available');
         expect(refreshed.listings[0].checkedAt).not.toBe(first.listings[0].checkedAt);

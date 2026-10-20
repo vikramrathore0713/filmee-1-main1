@@ -53,21 +53,21 @@ describe('separate prepared Ramayana advances',()=>{
   const result=attachOverseas({movies:[india,structuredClone(overseas)]},overseas);
   expect(result.movies).toHaveLength(2);expect(result.movies[0].records).toEqual(india.records);expect(result.movies[0].overseasAdvance).toBeUndefined();
  });
- it('uses a three-hour clock only for Ramayana, independent of catalogue failures',()=>{
+ it('uses the same twice-daily clock for all movies, independent of catalogue failures',()=>{
   const movie:any={...structuredClone(ramayanaIndia),source:{...ramayanaIndia.source,advanceBookingUrl:trackerUrl,advanceFetchedAt:clock().toISOString()},records:[{metric:'advance_booking_gross',territory:'India',importedAt:clock().toISOString(),amount:1}],stale:true};
   vi.setSystemTime(RAMAYANA_START+RAMAYANA_INTERVAL-1);expect(freshAdvanceBookings(movie)).toBe(true);expect(markOverdue(movie).stale).toBe(false);
-  expect(freshAdvanceBookings({...movie,source:{...movie.source,id:'other',canonicalUrl:'https://example.com'}})).toBe(false);
+  expect(freshAdvanceBookings({...movie,source:{...movie.source,id:'other',canonicalUrl:'https://example.com'}})).toBe(true);
   vi.setSystemTime(RAMAYANA_START+RAMAYANA_INTERVAL);expect(markOverdue(movie).stale).toBe(true);
   const run=vi.fn(),retain=vi.fn();expect(createRefreshRecovery(run,retain)('Hindi',{movies:[{...movie,storage:'firestore'}]})).toBe(false);expect(run).not.toHaveBeenCalled();
  });
 });
-describe('three-hour Ramayana discovery and persistence',()=>{
- it('starts at 07:00 IST on 20 October and follows the same slots across midnight',async()=>{
+describe('twice-daily Ramayana discovery and persistence',()=>{
+ it('keeps the start date and targets 10:00 / 22:00 IST and follows the same slots across midnight',async()=>{
   const {db}=store(),fetcher=source();
   for(const time of [RAMAYANA_START-86400000,RAMAYANA_START-1])expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(time),fetcher})).status).toBe('not_due');
-  expect(fetcher).not.toHaveBeenCalled();expect(ramayanaNextCheck(RAMAYANA_START-1)).toBe('2026-10-20T01:30:00.000Z');
+  expect(fetcher).not.toHaveBeenCalled();expect(ramayanaNextCheck(RAMAYANA_START-1)).toBe('2026-10-20T04:30:00.000Z');
   expect(ramayanaNextCheck(RAMAYANA_START)).toBe('2026-10-20T04:30:00.000Z');
-  expect(ramayanaNextCheck(Date.parse('2026-10-20T22:00:00+05:30'))).toBe('2026-10-20T19:30:00.000Z');
+  expect(ramayanaNextCheck(Date.parse('2026-10-20T22:00:00+05:30'))).toBe('2026-10-21T04:30:00.000Z');
  });
  it('persists a healthy unpublished check without importing news predictions or touching other films',async()=>{
   const {db,saved}=store(),before=structuredClone(saved.get('box_office_catalog/hindi-2026')),fetcher=source();

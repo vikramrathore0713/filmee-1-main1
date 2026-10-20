@@ -35,6 +35,9 @@ async function setup(page: Page, { title = 'The Last Screening', openingLakh = 8
         else await route.fulfill({ json: { results: [], ...(posterPath ? { backdrop_path: '/saved-backdrop.jpg' } : {}) } });
     });
     await openPredict(page);
+    // Readiness for the dev server's cold lazy module, outside the interaction
+    // assertion. Production serves an already compiled chunk. Do not retry clicks.
+    await page.evaluate(path => import(path), '/components/predict/PredictionShareSheet.tsx');
     return state;
 }
 const share = (page: Page) => page.getByRole('button', { name: /^Share my prediction for / }).filter({ visible: true }).first();

@@ -14,7 +14,7 @@ import overseasCapture from '../server/box-office/boxoffy-snapshot.json';
 const now='2026-10-14T13:00:00Z';
 const read=(name:string)=>readFileSync(new URL(`./fixtures/box-office/${name}`,import.meta.url),'utf8');
 const seed=upcomingMovies[0];
-const film=(fresh=false)=>({...structuredClone(seed),storage:'firestore',source:{...seed.source,advanceFetchedAt:fresh?now:'2026-10-14T09:00:00Z'},records:seed.records.map(row=>({...row,importedAt:fresh?now:'2026-10-14T09:00:00Z'}))});
+const film=(fresh=false)=>({...structuredClone(seed),storage:'firestore',source:{...seed.source,advanceFetchedAt:fresh?now:'2026-10-14T00:00:00Z'},records:seed.records.map(row=>({...row,importedAt:fresh?now:'2026-10-14T00:00:00Z'}))});
 const catalog=(movies:any[])=>({language:'Tamil',movies,lastSuccessfulFetch:now});
 const memoryDb=(initial:any)=>{
  const data=new Map<string,any>([['box_office_catalog/tamil-2026',initial]]);
@@ -27,7 +27,7 @@ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 
 describe('overseas source freshness and automatic recovery',()=>{
  const checked=Date.parse('2026-10-19T13:00:00Z');
- const overseas=(fresh=false)=>{const movie=structuredClone(overseasCapture);movie.storage='firestore';movie.overseasAdvance.fetchedAt=new Date(checked-(fresh?1000:7200000)).toISOString();return movie;};
+ const overseas=(fresh=false)=>{const movie=structuredClone(overseasCapture);movie.storage='firestore';movie.overseasAdvance.fetchedAt=new Date(checked-(fresh?1000:46800000)).toISOString();return movie;};
  it('uses the overseas successful check instead of an unrelated catalogue clock or failure',()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(checked);
   const old={...overseas(),lastCheckedAt:new Date(checked).toISOString(),stale:false};
@@ -65,7 +65,7 @@ describe('overseas source freshness and automatic recovery',()=>{
   expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toEqual([]);
   saved.overseasAdvanceUnavailable=true;
   expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toHaveLength(6);
-  saved.overseasAdvanceUnavailable=false;saved.overseasAdvance.fetchedAt=new Date(checked-7200000).toISOString();
+  saved.overseasAdvanceUnavailable=false;saved.overseasAdvance.fetchedAt=new Date(checked-46800000).toISOString();
   expect(await checkBookingFreshness('https://www.filmeeweb.com/api/box-office',options)).toHaveLength(6);
  });
 });
@@ -208,7 +208,7 @@ describe('independent detailed-report budgets and Nayyi Navelli observations',()
  it('recovers a selected trusted tracker without archive listing, discovery, artwork or other movies and preserves the rest of the catalogue',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
   const url='https://www.sacnilk.com/livetracker/Nayyi_Navelli_2026_Advance-Booking-Live';
-  const selected=parseUpcomingMovie(read('sacnilk-nayyi-live-captured.html'),url,'2026-10-14T09:00:00Z');
+  const selected=parseUpcomingMovie(read('sacnilk-nayyi-live-captured.html'),url,'2026-10-14T00:00:00Z');
   const other=film(),overall=overallReportUrl(url),requests:string[]=[];
   const fetcher=async(request:string)=>{
    requests.push(request);
@@ -217,7 +217,7 @@ describe('independent detailed-report budgets and Nayyi Navelli observations',()
    if(request.includes('Nayyi_Navelli_2026_First_Day'))return new Response(read('sacnilk-nayyi-first-captured.html'));
    throw new Error('Unrelated request must not block recovery');
   };
-  const {db,data}=memoryDb(catalog([other]));data.set('box_office_catalog/hindi-2026',{language:'Hindi',movies:[other,selected],lastSuccessfulFetch:'2026-10-14T09:00:00Z'});
+  const {db,data}=memoryDb(catalog([other]));data.set('box_office_catalog/hindi-2026',{language:'Hindi',movies:[other,selected],lastSuccessfulFetch:'2026-10-14T00:00:00Z'});
   await ingestCatalog(db,'Hindi',true,(language:string,known:any[])=>fetchBookingRecoveryCatalog(language,known,selected.source.id,fetcher),async()=>null,{onlyIfOverdue:true,detailMovieId:selected.source.id});
   expect(requests).toHaveLength(3);expect(requests.every(request=>request.includes('Nayyi_Navelli'))).toBe(true);
   const stored=data.get('box_office_catalog/hindi-2026');

@@ -1,3 +1,4 @@
+import {changedRecords} from '../collection/records.js';
 import {sourceTransport} from '../collection/provider.js';
 import {recordOutcome} from '../collection/runtime.js';
 import {refreshResult} from './refresh-result.js';
@@ -185,7 +186,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   tx.set(ref,{...old,lease:{token,expiresAt:Date.now()+120000}});return true;
  });
  if(!acquired)return null;
- try{const previous=(await ref.get()).data();let known=coalesceReleasedMovies(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);let incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[sourceTransport(db,fetch),{retryOnly:retryFailedImport,previousCatalog:previous,batch,includeOverseas:false}]:[]));
+ try{const previous=(await ref.get()).data();let known=coalesceReleasedMovies(previous?.movies || []).map(movie=>registerAdvanceMovie(movie,snapshot.details[movie.source.id]));if(fetchCatalog===fetchTrackedCatalog)known=await hydrateAdvanceReports(db,known);const transport=sourceTransport(db,fetch);let incoming=await fetchCatalog(language,known,...(fetchCatalog===fetchTrackedCatalog?[transport,{retryOnly:retryFailedImport,previousCatalog:previous,batch,includeOverseas:false,useSharedReports:scheduled}]:[]));
  // Pending zero-collection films are eligible twice daily, or on an explicit
  // manual refresh (which uses scheduled=false). Booking refreshes stay hourly.
  const pendingSlot=pendingCollectionSlot();
@@ -242,7 +243,8 @@ if(scheduled && incoming.lastSuccessfulFetch)incoming.lastScheduledImportAt=inco
   for(const movie of next.movies)if((movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) && movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${movie.source.tmdbId}`),{sourceId:movie.source.id});tx.set(ref,next);
  });
  const result=refreshResult(incoming);
- await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:result.status==='complete'?'refreshed':'partial',failures:result.failures,recordsProcessed:incoming.movies.reduce((n,m)=>n+m.records.length,0),sourceTimestamp:incoming.movies.map(m=>m.source.sourceUpdatedAt).filter(Boolean).sort().at(-1)||null,durationMs:Date.now()-started,retryCount}).catch(()=>console.error(JSON.stringify({event:'collection_monitor_write_failed',pipeline:language})));
+ const retrieved=incoming.movies.flatMap(m=>m.records).filter(row=>Date.parse(row.importedAt)>=Date.parse(result.attemptedAt));
+ await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:result.status==='complete'&&result.detailsStatus==='complete'?'refreshed':'partial',failures:[...result.failures,...result.warnings.filter(w=>['report_sections','historical_reports'].includes(w.source))],attemptedAt:now,recordsRetrieved:retrieved.length,recordsUpdated:changedRecords(retrieved,previous.movies.flatMap(m=>m.records)),sourceName:'Sacnilk',recordsProcessed:incoming.movies.reduce((n,m)=>n+m.records.length,0),sourceResponseStatus:transport.metrics?.lastStatus??null,statusCounts:transport.metrics?.statusCounts||{},sourceTimestamp:incoming.movies.map(m=>m.source.sourceUpdatedAt).filter(Boolean).sort().at(-1)||null,durationMs:Date.now()-started,retryCount}).catch(()=>console.error(JSON.stringify({event:'collection_monitor_write_failed',pipeline:language})));
  return incoming;
  }catch(e){await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.lease?.token===token)tx.set(ref,preserveCatalogStatus?{...old,lease:null}:failureState(old,new Date().toISOString(),String(e.message).slice(0,200)));});await recordOutcome(db,`box-office-${language.toLowerCase()}`,{status:'failed',failures:[diagnostic(e,'database')],durationMs:Date.now()-started,retryCount}).catch(()=>{});throw e;}
 }

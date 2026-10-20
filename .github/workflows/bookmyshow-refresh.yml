@@ -1,27 +1,15 @@
 name: Refresh BookMyShow interests
 on:
   schedule:
-    # 10 AM and 10 PM fixed EST (UTC-5), year-round.
-    - cron: '0 3,15 * * *'
-    # Lightweight recovery checks; successful current-period counts are reused.
-    - cron: '17,47 * * * *'
+    # 10:00 and 22:00 Asia/Kolkata; GitHub timers are best effort.
+    - cron: '30 4 * * *'
+    - cron: '30 16 * * *'
   workflow_dispatch:
     inputs:
       probe_browser:
         description: Run the optional direct-browser access diagnostic
         type: boolean
         default: false
-  push:
-    branches: [main, preview/bookmyshow-interests, preview/bookmyshow-refresh-fix]
-    paths:
-      - '.github/workflows/bookmyshow-refresh.yml'
-      - 'filmee-1-main/api/bookmyshow-*.js'
-      - 'filmee-1-main/server/bookmyshow/**'
-      - 'filmee-1-main/utils/bookMyShow.js'
-      - 'filmee-1-main/scripts/check-bookmyshow-browser.mjs'
-      - 'filmee-1-main/scripts/refresh-bookmyshow.sh'
-      - 'filmee-1-main/scripts/refresh-bms-tracker.sh'
-      - 'filmee-1-main/scripts/check-bms-refresh.mjs'
 permissions:
   contents: read
   id-token: write
@@ -38,8 +26,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -55,28 +43,11 @@ jobs:
   tracker:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Wait for the matching deployment
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in {1..30}; do
-            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
-            if [[ "$state" == success ]]; then exit 0; fi
-            if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
-            sleep 10
-          done
-          echo 'Matching deployment did not become ready; no refresh requested.' >&2
-          exit 1
       - name: Check the scheduled tracker period without scraping
         id: due
         env:
@@ -88,37 +59,20 @@ jobs:
           BASE_URL: https://www.filmeeweb.com
           GH_TOKEN: ${{ github.token }}
         run: node filmee-1-main/scripts/collection-workflow.mjs bms-tracker bash filmee-1-main/scripts/refresh-bms-tracker.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bms-tracker-collection-health
           path: collection-results
           retention-days: 14
   refresh:
-    if: github.event.schedule != '17,47 * * * *'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Wait for the matching deployment
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in {1..30}; do
-            state=$(gh api "repos/${REPOSITORY}/commits/${COMMIT}/status" --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
-            if [[ "$state" == success ]]; then exit 0; fi
-            if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
-            sleep 10
-          done
-          echo 'Matching deployment did not become ready; no refresh requested.' >&2
-          exit 1
       - name: Refresh eligible films within the next six months
         env:
           BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
@@ -126,7 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: node filmee-1-main/scripts/collection-workflow.mjs bms-catalogue bash filmee-1-main/scripts/refresh-bookmyshow.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bms-catalogue-collection-health

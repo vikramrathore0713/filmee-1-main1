@@ -36,9 +36,7 @@ async function main(){
  if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,`\n### ${pipeline}: ${result.status}\n\nCollector exit: ${code}; duration: ${result.durationMs}ms. Codes: ${codes.join(', ')||'none'}.\n\n${code===0?'See collector diagnostics for check versus source observation timestamps.':'Last verified figures remain available. This workflow executed, but the source did not fully refresh.'}\n`);
  // The preview can never create/close production incident issues.
  if(process.env.GITHUB_REF==='refs/heads/main')await reportIncident(pipeline,result);
- // Scheduled source degradation is reported by a deduplicated open incident
- // and the report, rather than generating identical failure emails each run.
- // Manual/preview runs keep strict exit status; crashes/monitor failures throw.
- if(code!==0 && (result.status==='failed'||process.env.GITHUB_EVENT_NAME!=='schedule'))process.exitCode=1;
+ // Deduplicate incident notifications, but never turn a degraded import green.
+ if(code!==0)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();

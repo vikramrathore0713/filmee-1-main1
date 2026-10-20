@@ -6,6 +6,7 @@ import {advanceMetadata,amount} from './advance.js';
 import {ADVANCE_LISTING_URL,advanceUrl,discoverTrackedAdvance,fetchUpcomingMovies} from './upcoming-source.js';
 import {readCatalog,ingestCatalog} from './catalog-store.js';
 import {diagnostic} from './source-request.js';
+import {refreshBoundary} from '../../utils/refreshSchedule.js';
 
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const name=value=>clean(value).toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -84,7 +85,7 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
  const catalog=await readCatalog(db,'Hindi',{readOnly:true}),previous=catalog.movies.find(isRamayanaIndia) || structuredClone(ramayanaIndia),now=+clock();
  const last=Date.parse(previous.source.advanceCheckAt || '');
  if(now<RAMAYANA_START)return {status:'not_due',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
- const slot=RAMAYANA_START+Math.floor((now-RAMAYANA_START)/RAMAYANA_INTERVAL)*RAMAYANA_INTERVAL;
+ const slot=+refreshBoundary(now);
  if(!force && last>=slot)return {status:'already_checked',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
  let checked;
  await ingestCatalog(db,'Hindi',false,async(_language,known)=>{

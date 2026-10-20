@@ -30,7 +30,7 @@ export function RamayanaIndiaAdvance({movie,children}:{movie:BoxOfficeMovie;chil
    {!available && <div className="bo-advance-soon" role="status"><span className="bo-advance-soon-icon"><Clock3 size={24} aria-hidden="true"/></span><h2>Coming soon</h2><p>Ramayana’s advance booking figures aren’t available yet.</p></div>}
    <dl className="bo-inr-totals"><div><dt>India advance</dt><dd>{available?advanceGross(india.amount):'Coming soon'}</dd></div><div><dt>Worldwide advance</dt><dd>{worldwide?advanceGross(worldwide.amount):'Coming soon'}{worldwide && <small className="bo-section-scope mt-2 block">Last verified {boxOfficeTimestamp(worldwide.importedAt)}</small>}</dd></div></dl>
    {available && !worldwide && <p className="bo-empty mt-3">Worldwide INR figures will appear when available.</p>}
-   <p className="bo-section-scope mt-4">Checks every 3 hours · From 20 Oct, 7 am IST{checked?` · Last checked ${checked}`:''}</p>
+   <p className="bo-section-scope mt-4">Checks 10 am & 10 pm IST{checked?` · Last checked ${checked}`:''}</p>
    {movie.source.advanceCheckStatus==='failed' && <p role="status" className="bo-empty mt-2">Source check delayed · Automatic checks will continue.{available?' Saved figures are preserved.':''}</p>}
   </section>
   {available && children}

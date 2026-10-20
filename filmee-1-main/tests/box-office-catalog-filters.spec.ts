@@ -35,7 +35,7 @@ describe('collection and advance filter membership',()=>{
  });
  it('preserves overdue booking flags in explicit refresh responses just as prepared GETs do',()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);const movie=future();
-  Object.assign(movie.source,{advanceFetchedAt:'2026-10-16T10:00:00Z'});movie.records[1].importedAt='2026-10-16T10:00:00Z';
+  Object.assign(movie.source,{advanceFetchedAt:'2026-10-16T00:00:00Z'});movie.records[1].importedAt='2026-10-16T00:00:00Z';
   const expected=markOverdue(movie),actual=publicBoxOfficeData({movies:[movie]},{language:'Advance'}).movies[0];
   expect(actual.stale).toBe(true);expect(actual.advanceReportUnavailable).toBe(expected.advanceReportUnavailable);expect(actual.advanceDayReportsUnavailable).toBe(true);
  });

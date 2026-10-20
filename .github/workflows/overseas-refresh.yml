@@ -1,14 +1,9 @@
 name: Refresh overseas presales
 on:
   schedule:
-    - cron: '43 * * * *'
+    - cron: '30 4 * * *'
+    - cron: '30 16 * * *'
   workflow_dispatch:
-  push:
-    branches: [main, preview/backend-reliability]
-    paths:
-      - '.github/workflows/overseas-refresh.yml'
-      - 'filmee-1-main/server/box-office/overseas-pipeline.js'
-      - 'filmee-1-main/scripts/refresh-overseas.mjs'
 permissions:
   contents: read
   id-token: write
@@ -20,36 +15,24 @@ concurrency:
 jobs:
   overseas:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     defaults:
       run:
         working-directory: filmee-1-main
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-backend-reliability-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Wait for matching preview deployment
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for attempt in {1..30}; do
-            state=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/status" --jq '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "pending"')
-            if [[ "$state" == success ]]; then exit 0; fi
-            if [[ "$state" == failure || "$state" == error ]]; then exit 1; fi
-            sleep 10
-          done
-          exit 1
       - name: Independently collect and atomically publish verified overseas observations
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/collection-workflow.mjs overseas node scripts/refresh-overseas.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: overseas-collection-health

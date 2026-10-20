@@ -70,11 +70,11 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         });
         return Object.assign([...new Map(valid.map(listing=>[listing.eventId,listing])).values()],{sources});
     }
-    async function getInterests(movieId, {retryFailure = false} = {}) {
+    async function getInterests(movieId, {retryFailure = false,readOnly=false} = {}) {
         const key = (process.env.TMDB_KEY || process.env.TMDB_API_KEY || '').trim();
-        if (!key) return { status: 'unavailable', listings: [], reason: 'server_tmdb_missing' };
+        if (!key && !readOnly) return { status: 'unavailable', listings: [], reason: 'server_tmdb_missing' };
         let record;
-        try { record = await cached(`movie-${movieId}`, async previous => {
+        try { record = readOnly ? await read(`movie-${movieId}`) : await cached(`movie-${movieId}`, async previous => {
             const signal = AbortSignal.timeout(55_000);
             const url = new URL(`https://api.themoviedb.org/3/movie/${movieId}`);
             url.searchParams.set('api_key', key);
@@ -106,6 +106,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             reportFailure(reason);
             return { status: 'unavailable', listings: [], reason };
         }
+        record ||= {listings:[],reason:'source_observation_unavailable'};
         const listings = fresh(record, +clock(), INTEREST_MAX_AGE_MS) ? (record.listings || []).filter(listing => fresh(listing, +clock(), INTEREST_MAX_AGE_MS) && upcomingInterestWindow(listing.releaseDate, clock())) : [];
         const status = listings.length ? record.failed || listings.some(listing=>Date.parse(listing.checkedAt)<+interestRefreshBoundary(clock())) ? 'stale' : 'available' : record.eligible === false ? 'ineligible' : 'unavailable';
         return { status, listings, ...(status === 'unavailable' || status === 'stale' ? { reason: record.reason || 'source_data_expired' } : {}) };

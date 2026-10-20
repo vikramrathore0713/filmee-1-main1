@@ -1,4 +1,5 @@
 import {indiaCalendarDate,publishedInterestCount} from './bookMyShow.js';
+import {refreshBoundary} from './refreshSchedule.js';
 export const trackerTotalLabel=movie=>movie.publishedCount || new Intl.NumberFormat('en-IN').format(movie.totalInterested);
 export const TRACKER_MAX_AGE=2*86400000;
 export const TRACKER_DEFAULT_DAYS=120;
@@ -20,10 +21,9 @@ export function rankTracker(movies,sort='daily',query='',days=TRACKER_DEFAULT_DA
   return (y ?? 0)-(x ?? 0) || b.totalInterested-a.totalInterested || String(a.releaseDate || '9999').localeCompare(String(b.releaseDate || '9999')) || a.movieId.localeCompare(b.movieId);
  }).slice(0,5);
 }
-// Fixed EST (UTC-5), including summer: 10am/10pm = 15:00/03:00 UTC.
+// Match the production IST slots; retain existing historical partition IDs.
 export function trackerRefreshBoundary(now=new Date()){
- const d=new Date(now);d.setUTCMinutes(0,0,0);const h=d.getUTCHours();
- if(h>=15)d.setUTCHours(15);else if(h>=3)d.setUTCHours(3);else {d.setUTCDate(d.getUTCDate()-1);d.setUTCHours(15);}return d;
+ return refreshBoundary(now);
 }
 // Recovery checks never scrape when the eligible pool has already been read
 // successfully in this period. They also republish a missed aggregate.
@@ -34,7 +34,7 @@ export function trackerNeedsRefresh(payload,now=new Date()){
  return !rows.length || rows.some(m=>Date.parse(m.observedAt)<+trackerRefreshBoundary(now));
 }
 export function formatTrackerCheckTime(timestamp){
- return new Date(timestamp).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Etc/GMT+5'})+' EST';
+ return new Date(timestamp).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST';
 }
 export function validateTracker(payload,now=new Date()){
  if(!payload || payload.schemaVersion!==1 || !Array.isArray(payload.movies) || payload.movies.length>100)return null;

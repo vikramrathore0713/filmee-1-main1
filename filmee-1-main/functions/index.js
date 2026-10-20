@@ -95,7 +95,7 @@ exports.tmdbProxy = functions.https.onRequest(async (req, res) => {
 // a refresh remains impossible at the hard retention boundary.
 exports.refreshTmdbMetadata = functions
     .runWith({ timeoutSeconds: 540, memory: "512MB" })
-    .pubsub.schedule("every monday 03:00")
+    .pubsub.schedule("30 4,16 * * *")
     .timeZone("Etc/UTC")
     .onRun(async () => refreshPersistedTmdbMetadata({
         db: admin.firestore(),

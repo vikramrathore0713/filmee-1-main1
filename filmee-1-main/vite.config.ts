@@ -95,6 +95,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      warmup: { clientFiles: ['./components/predict/PredictionShareSheet.tsx'] },
       port: 3000,
       host: '0.0.0.0',
       proxy: {

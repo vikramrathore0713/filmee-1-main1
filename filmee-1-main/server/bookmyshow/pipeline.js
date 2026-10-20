@@ -8,16 +8,17 @@ import {interestSnapshotPeriod} from './tracker-history.js';
 /** The adapter stages its work first. Verified counts, history and job success
  * become visible in one transaction; failures retain the published cache. */
 export async function collectTrackedInterest(db,movieId,eventId,sourceUrl,{force=false,preview=process.env.VERCEL_ENV==='preview',fetcher=fetch,clock=()=>new Date()}={}){
+ const transport=providerFetcher(db,fetcher,clock);
  const path=`bookmyshow_interest_cache/movie-${movieId}`;
  const old=(await db.doc(path).get()).data();
  const existing=old?.listings?.find(row=>row.eventId===eventId);
  if(!force && !old?.failed && existing && Date.parse(existing.checkedAt)>=+interestRefreshBoundary(clock()))return {status:'available',movie:movieId,checkedAt:existing.checkedAt,cached:true,attempted:false};
  const result=await collectJob(db,`${preview?'preview-backend-reliability-':''}bms-${movieId}`,async()=>{
-  const staged=validationStore(db),service=createInterestService({db:staged,fetcher:providerFetcher(db,fetcher,clock),clock});
+  const staged=validationStore(db),service=createInterestService({db:staged,fetcher:transport,clock});
   const outcome=await service.refreshTrackedMovie(movieId,eventId,sourceUrl,{force:true});
   if(outcome.status!=='available')throw {reason:outcome.reason||'source_observation_unavailable',retryAfterMs:(outcome.retryAfter||0)*1000};
   return (await staged.doc(path).get()).data();
- },{clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
+ },{sourceName:'BookMyShow',responseStatus:()=>transport.metrics?.lastStatus??null,clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
   validate:value=>{
    const next=value.listings.find(row=>row.eventId===eventId),count=publishedInterestCount(next.publishedCount),before=publishedInterestCount(existing?.publishedCount);
    if(count===null)throw {code:'source_count_invalid'};

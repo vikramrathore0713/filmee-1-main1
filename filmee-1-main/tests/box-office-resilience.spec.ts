@@ -127,14 +127,14 @@ describe('independent source results and retained observations',()=>{
   expect(refreshResult({movies:[saved],refreshBatch:{index,total:ADVANCE_BATCH_COUNT}},{now:Date.parse(now)}).status).toBe('partial');
  });
  it('commits one batch without dropping other movies or rotating extra collection details',async()=>{
-  const first=film(),other=film();other.source={...other.source,id:'other',advanceFetchedAt:'2026-10-14T10:00:00Z'};
-  other.records=other.records.map((row:any)=>({...row,id:`other|${row.id}`,movieId:'other',importedAt:'2026-10-14T10:00:00Z'}));
+  const first=film(),other=film();other.source={...other.source,id:'other',advanceFetchedAt:'2026-10-14T00:00:00Z'};
+  other.records=other.records.map((row:any)=>({...row,id:`other|${row.id}`,movieId:'other',importedAt:'2026-10-14T00:00:00Z'}));
   let data:any={movies:[first,other],lastSuccessfulFetch:now};
   const ref={get:async()=>({data:()=>structuredClone(data)})},refresh=vi.fn();
   const db={doc:()=>ref,runTransaction:async(fn:any)=>fn({get:ref.get,set:(_ref:any,next:any)=>{data=structuredClone(next);}})};
   const updated={...first,records:first.records.map((row:any)=>({...row,amount:row.amount+1}))};
   await ingestCatalog(db,'Tamil',true,async()=>({movies:[updated],lastSuccessfulFetch:now,refreshBatch:{index:1,total:3}}),refresh,{batch:{index:1,total:3}});
-  expect(data.movies).toHaveLength(2);expect(data.movies.find((item:any)=>item.source.id==='other')).toMatchObject({source:{advanceFetchedAt:'2026-10-14T10:00:00Z'},records:other.records});
+  expect(data.movies).toHaveLength(2);expect(data.movies.find((item:any)=>item.source.id==='other')).toMatchObject({source:{advanceFetchedAt:'2026-10-14T00:00:00Z'},records:other.records});
   expect(data.movies.find((item:any)=>item.source.id===first.source.id).records).toEqual(updated.records);expect(refresh).not.toHaveBeenCalled();
  });
  it('keeps validated financial totals usable when the captured source omits geographic drilldowns',async()=>{
@@ -196,9 +196,9 @@ describe('independent source results and retained observations',()=>{
   await expect(ingestCatalog(db,'Tamil')).rejects.toMatchObject({code:kind==='lease'?'import_overlap':'import_cooldown',stage:'lease',retryAfterMs:expect.any(Number)});
  });
  it('accepts unchanged valid values while retaining the older source publication clock',()=>{
-  const saved=film();saved.source.advanceUpdatedAt='2026-10-14T10:00:00Z';
+  const saved=film();saved.source.advanceUpdatedAt='2026-10-14T00:00:00Z';
   expect(refreshResult({movies:[saved]},{now:Date.parse(now)}).status).toBe('complete');
-  expect(saved.source.advanceUpdatedAt).toBe('2026-10-14T10:00:00Z');
+  expect(saved.source.advanceUpdatedAt).toBe('2026-10-14T00:00:00Z');
  });
  it('does not duplicate retained booking records when retrying a released-film catalogue',()=>{
   const booking=film();const listed={...booking,source:{...booking.source,advanceOnly:false},records:[{id:'collection',amount:42,metric:'india_net'},...booking.records]};
@@ -260,7 +260,7 @@ describe('workflow contract and notification accuracy',()=>{
   const saved=film();saved.source.advanceFetchedAt='2026-10-14T09:00:00Z';saved.source.advanceTrackingDisabled=true;
   const options={fetcher:async()=>new Response(JSON.stringify({movies:[saved]})),now:Date.parse(now),log:()=>{}};
   expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',options)).toEqual([]);
-  saved.source.advanceTrackingDisabled=false;expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',options)).toHaveLength(6);
+  saved.source.advanceFetchedAt='2026-10-13T00:00:00Z';saved.source.advanceTrackingDisabled=false;expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',options)).toHaveLength(6);
  });
  it('requires all batches and keeps checking later batches after one fails',async()=>{
   const calls:number[]=[];
@@ -329,10 +329,10 @@ describe('workflow contract and notification accuracy',()=>{
   expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',{fetcher:async()=>new Response('{"movies":[]}'),log:()=>{}})).toHaveLength(6);
  });
  it('reports UTC scheduling delay separately from runner queue time across DST dates',()=>{
-  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'),Date.parse('2026-11-01T06:28:00Z'))).toEqual({schedulerDelayLowerBoundMs:480000,runnerQueueMs:120000,setupAndDeploymentWaitMs:60000});
+  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'),Date.parse('2026-11-01T06:28:00Z'))).toEqual({schedulerDelayLowerBoundMs:6900000,runnerQueueMs:120000,setupAndDeploymentWaitMs:60000});
  });
- it('keeps the hourly cron, validation-only previews, matching deployment gate and visible failures',()=>{
+ it('uses only the two IST crons, validation-only previews, matching deployment gate and visible failures',()=>{
   const yaml=readFileSync(new URL('../../.github/workflows/box-office-refresh.yml',import.meta.url),'utf8');
-  expect(yaml).toContain("cron: '17 * * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
+  expect(yaml).toContain("cron: '30 4 * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
  });
 });

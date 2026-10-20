@@ -1,11 +1,8 @@
 name: Refresh Filmee box office
 on:
   schedule:
-    # Preserve the hourly UTC cadence. GitHub can start this timer late.
-    - cron: '17 * * * *'
-    # Ramayana INR only: 07:00 IST, then every 3 hours. The server gates the
-    # first source request until 20 October 2026; GitHub timers may start late.
-    - cron: '30 1-23/3 * * *'
+    - cron: '30 4 * * *'
+    - cron: '30 16 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -18,14 +15,6 @@ on:
         type: choice
         options: [catalogues, ramayana]
         default: catalogues
-  push:
-    branches: [main, preview/box-office-resilience, preview/box-office-identity]
-    paths:
-      - '.github/workflows/box-office-refresh.yml'
-      - 'filmee-1-main/server/box-office/**'
-      - 'filmee-1-main/api/box-office.js'
-      - 'filmee-1-main/scripts/*box-office*.mjs'
-      - 'filmee-1-main/scripts/check-booking-freshness.mjs'
 permissions:
   contents: read
   id-token: write
@@ -33,22 +22,22 @@ permissions:
   actions: read
   issues: write
 concurrency:
-  group: filmee-box-office-2026-${{ github.ref }}${{ (github.event.schedule == '30 1-23/3 * * *' || inputs.target == 'ramayana') && '-ramayana-inr' || '' }}
+  group: filmee-box-office-2026-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/actions-data-optimization' && 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
       SKIP_OVERSEAS: 'true'
       REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}
-      REFRESH_TARGET: ${{ github.event.schedule == '30 1-23/3 * * *' && 'ramayana' || github.event_name == 'workflow_dispatch' && inputs.target || 'catalogues' }}
+      REFRESH_TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'catalogues' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Wait for the matching deployment
@@ -84,13 +73,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node filmee-1-main/scripts/collection-workflow.mjs "box-office-${REFRESH_TARGET}" node filmee-1-main/scripts/refresh-box-office.mjs
+      - name: Independently check Ramayana INR after the catalogue lease is released
+        if: always() && env.REFRESH_TARGET == 'catalogues' && steps.deployment.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_TARGET: ramayana
+        run: node filmee-1-main/scripts/collection-workflow.mjs box-office-ramayana node filmee-1-main/scripts/refresh-box-office.mjs
       - name: Verify published booking freshness
         if: steps.refresh.outputs.health == 'healthy' && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-booking-freshness.mjs "$IMPORT_URL"
       - name: Verify Drishyam 3 show-date gross, tickets and shows
         if: steps.refresh.outputs.health == 'healthy' && env.REFRESH_TARGET != 'ramayana' && env.REFRESH_MODE == 'import' && steps.deployment.outcome == 'success'
         run: node filmee-1-main/scripts/check-released-advance-parity.mjs "$IMPORT_URL"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: box-office-collection-health
