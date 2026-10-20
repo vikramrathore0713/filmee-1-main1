@@ -1,13 +1,14 @@
 name: Filmee Predict checks
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - 'filmee-1-main/**'
-      - '.github/workflows/filmee-predict-checks.yml'
+      - '.github/workflows/**'
   push:
     branches: [main]
-    paths: ['filmee-1-main/**', '.github/workflows/filmee-predict-checks.yml']
+    paths: ['filmee-1-main/**', '.github/workflows/**']
   workflow_dispatch:
     inputs:
       full:
@@ -74,6 +75,7 @@ jobs:
         env:
           CI_EVENT: ${{ github.event_name }}
           CI_FULL: ${{ inputs.full }}
+          CI_DRAFT: ${{ github.event.pull_request.draft }}
         run: git diff --name-only HEAD^1 HEAD | node filmee-1-main/scripts/ci-scope.mjs
   browser:
     needs: scope

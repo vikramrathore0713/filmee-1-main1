@@ -35,6 +35,7 @@ describe('twice-daily IST workflow and CI contracts',()=>{
  });
  it('runs backend PR checks without browsers, scoped Safari for UI, full engines on explicit dispatch',()=>{
   expect(browserScope(['filmee-1-main/server/box-office/store.js']).browser).toBe(false);
+  expect(browserScope(['filmee-1-main/pages/BoxOffice.tsx'],{draft:true}).browser).toBe(false);
   const scoped=browserScope(['filmee-1-main/components/predict/PredictionCard.tsx']);
   expect(scoped.matrix.include.map((p:any)=>p.project)).toEqual(['desktop-chromium','mobile-webkit']);
   expect(scoped.matrix.include[0].specs).toContain('prediction-share.spec.ts');

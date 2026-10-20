@@ -44,7 +44,9 @@ scripts have no recurring workflow; no Vercel cron is defined.
 * CI installed three browser projects and deleted large unused preinstalled
   toolchains on every runner. That cleanup is removed. Ordinary runs retain two
   different browser engines; mobile Chromium remains in full manual coverage.
-  Browser binaries and npm downloads are cached. Frontend unit files run once in
+  Draft PRs run essential quality checks; expensive browser verification starts
+  on ready-for-review and subsequent relevant UI updates. Browser binaries and
+  npm downloads are cached. Frontend unit files run once in
   one Vitest invocation; duplicate `predict-draft` execution and duplicate audit
   quality jobs are removed. Obsolete same-PR/branch CI runs are cancelled safely;
   production imports are never cancelled mid-write.
