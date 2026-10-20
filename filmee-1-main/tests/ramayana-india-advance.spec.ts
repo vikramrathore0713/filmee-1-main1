@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
+import {extractRamayanaAdvancePage} from '../server/box-office/tracktollywood-extraction.js';
 import {parseTrackRamayana,trackAdvanceGross} from '../server/box-office/tracktollywood-ramayana.js';
 import {ramayanaIndia,withRamayanaSeed} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
@@ -96,4 +97,14 @@ it('briefly retries an active catalogue lease without overriding it',async()=>{
  const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:120000}),{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({code:'import_overlap',retryAfterMs:60000}),{status:503})).mockResolvedValue(new Response(JSON.stringify({mode:'import',status:'coming_soon',data:{movies:[ramayanaIndia]}})));
  const wait=vi.fn(async()=>{});await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'import',identity:async()=>'fixture-token',fetcher,wait,log:()=>{}});
  expect(wait.mock.calls).toEqual([[60000],[60000]]);expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('requires configured renderer credentials without making an external request',async()=>{
+ vi.stubEnv('FIRECRAWL_API_KEY','');const fetcher=vi.fn();await expect(extractRamayanaAdvancePage(fetcher)).rejects.toMatchObject({code:'source_extractor_credentials_missing'});expect(fetcher).not.toHaveBeenCalled();
+});
+it.each([
+ ['source URL',{sourceURL:'https://example.com/'}],['final URL',{url:'https://example.com/'}],['route',{proxyUsed:'stealth'}],['page denial',{statusCode:403}],
+])('rejects unexpected renderer %s before accepting any figures',async(_kind,changed)=>{
+ const fetcher=vi.fn(async()=>new Response(JSON.stringify({success:true,data:{html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic',...changed}}})));
+ await expect(extractRamayanaAdvancePage(fetcher)).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1);
 });
