@@ -65,6 +65,9 @@ scripts have no recurring workflow; no Vercel cron is defined.
   verifies its own title, release, period and scope. A rejected overall article
   cannot interrupt independent day collection. Incompatible articles and missing
   Jailer sections remain partial; verified historical tables are preserved.
+* Embedded tracker JSON previously depended on newline-separated declarations.
+  A bounded balanced JSON reader now accepts formatted or minified declarations
+  and rejects incomplete/non-JSON data without executing source code.
 * Scheduled transport wrappers disabled the existing validated-report cache by
   changing fetch-function identity. Scheduled imports now explicitly opt in.
   The bounded five-minute cache retains original observation/import timestamps,

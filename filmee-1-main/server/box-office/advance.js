@@ -1,8 +1,21 @@
 import {load} from 'cheerio';
 
 function embeddedJson(html,name) {
- const match=html.match(new RegExp(`const\\s+${name}\\s*=\\s*([^\\n]+);`));
- return match ? JSON.parse(match[1]) : null;
+ const match=new RegExp(`\\bconst\\s+${name}\\s*=\\s*`).exec(html);if(!match)return null;
+ const start=match.index+match[0].length;
+ if(!['[','{'].includes(html[start]))return null;
+ const stack=[];let quoted=false,escaped=false;
+ for(let i=start;i<html.length && i-start<1_000_000;i++){
+  const char=html[i];
+  if(quoted){if(escaped)escaped=false;else if(char==='\\')escaped=true;else if(char==='"')quoted=false;continue;}
+  if(char==='"'){quoted=true;continue;}
+  if(char==='['||char==='{')stack.push(char);
+  else if(char===']'||char==='}'){
+   if(stack.pop()!==(char===']'?'[':'{'))throw new Error('Advance embedded JSON brackets invalid');
+   if(!stack.length)return JSON.parse(html.slice(start,i+1));
+  }
+ }
+ throw new Error('Advance embedded JSON incomplete');
 }
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 function releasedTrackerTimestamp(html) {

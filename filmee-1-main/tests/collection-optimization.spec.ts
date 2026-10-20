@@ -63,6 +63,8 @@ describe('live captured language scope regression',()=>{
  it('verifies the tracker base title and date, while rejecting a scoped overall report',()=>{
   const movie=parseUpcomingMovie(read('street-live'),url,at,expected);
   expect(movie.source.verifiedTitle).toBe('Street Fighter');
+  const minified=parseUpcomingMovie(read('street-live').replace(/\n/g,' '),url,at,expected);
+  expect(minified.records).toEqual(movie.records);
   expect(()=>parseUpcomingMovie(read('street-live'),url,at,{...expected,releaseDate:'2026-10-17'})).toThrow('identity');
   expect(()=>parseAdvanceReport(read('street-overall'),url.replace('/livetracker/','/quicknews/').replace('_Advance-Booking-Live','_Overall_Advance_Booking_Report'),at,movie.source)).toThrow('language scope');
  });
