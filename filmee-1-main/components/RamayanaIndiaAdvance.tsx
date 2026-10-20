@@ -1,22 +1,11 @@
 import React from 'react';
-import {Link} from 'react-router-dom';
-import {Clock3,Globe2,IndianRupee} from 'lucide-react';
+import {Clock3,IndianRupee} from 'lucide-react';
 import type {BoxOfficeMovie} from '../services/boxOfficeService';
 import {advanceBookingSummary} from '../services/boxOfficeService';
 import {advanceGross} from './AdvanceBookingReport';
 import {BoxOfficeMovieIdentity} from './BoxOfficeHero';
-import {boxOfficePath} from '../utils/boxOfficeIds.js';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
-import {RAMAYANA_INR_ID,RAMAYANA_OVERSEAS_ID,hasRamayanaIndiaAdvance,isRamayanaIndia} from '../utils/ramayanaAdvance.js';
-
-export function RamayanaAdvanceNavigation({movie}:{movie:BoxOfficeMovie}){
- const india=isRamayanaIndia(movie);
- if(!india && movie.source.id!==RAMAYANA_OVERSEAS_ID)return null;
- return <nav className="bo-advance-markets" aria-label="Ramayana advance reports">
-  <Link replace to={`${boxOfficePath(RAMAYANA_INR_ID)}?language=Advance`} aria-current={india?'page':undefined}><IndianRupee size={16} aria-hidden="true"/><span>India & worldwide<small>INR</small></span></Link>
-  <Link replace to={`${boxOfficePath(RAMAYANA_OVERSEAS_ID)}?language=Advance`} aria-current={!india?'page':undefined} className="bo-overseas-link"><Globe2 size={16} aria-hidden="true"/><span>Overseas<small>$</small></span></Link>
- </nav>;
-}
+import {hasRamayanaIndiaAdvance} from '../utils/ramayanaAdvance.js';
 
 export function RamayanaIndiaAdvance({movie,children}:{movie:BoxOfficeMovie;children:React.ReactNode}){
  const available=hasRamayanaIndiaAdvance(movie);
