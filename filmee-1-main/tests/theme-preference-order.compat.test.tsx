@@ -64,6 +64,7 @@ describe('theme preference resolution order', () => {
         expect(screen.getByLabelText('Resolved theme')).toHaveTextContent('dark');
         expect(document.documentElement).toHaveClass('dark');
         expect(matchMedia).not.toHaveBeenCalled();
+        expect(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'black');
     });
 
     it('keeps Filmee dark until a person explicitly saves a light preference', () => {
@@ -98,6 +99,15 @@ describe('theme preference resolution order', () => {
         expect(screen.getByLabelText('Resolved theme')).toHaveTextContent('light');
         expect(document.documentElement).toHaveClass('light');
         expect(localStorage.getItem('theme')).toBe('light');
+    });
+
+    it('keeps the native status bar opaque through light and dark theme changes', () => {
+        render(<ThemeProvider><ThemeReadout /></ThemeProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Choose light' }));
+        expect(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'default');
+        fireEvent.click(screen.getByRole('button', { name: 'Choose dark' }));
+        expect(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'black');
+        expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', '#09090b');
     });
 
     it('resolves a different account preference and persists it for the next launch', () => {

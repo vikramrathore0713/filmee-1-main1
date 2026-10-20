@@ -72,7 +72,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             statusBarTag.name = 'apple-mobile-web-app-status-bar-style';
             document.head.appendChild(statusBarTag);
         }
-        statusBarTag.content = theme === 'dark' ? 'black-translucent' : 'default';
+        statusBarTag.content = theme === 'dark' ? 'black' : 'default';
     }, [theme]);
 
     const setTheme = async (newTheme: Theme) => {
