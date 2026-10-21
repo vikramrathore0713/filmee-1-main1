@@ -139,6 +139,11 @@ export default function PredictExperience({
   const rowIds = rows.map((row) => row.movie.movieId).join(",");
   const { averages, counts, totalPredictions } = usePredictionAverages(rowIds, visible && (view === "discovery" || view === "detail"),
     rows.map(row => `${row.movie.movieId}:${saved[row.movie.movieId]?.version || 0}`).join(","), view === "discovery");
+  const rankedRows = view === 'discovery'
+    ? [...rows].sort((a, b) =>
+      (counts[b.movie.movieId] ?? b.predictionCount ?? 0) - (counts[a.movie.movieId] ?? a.predictionCount ?? 0) ||
+      (a.rank || 0) - (b.rank || 0)).map((row, index) => ({ ...row, rank: index + 1 }))
+    : rows;
   useEffect(() => {
     if (!visible) {
       leftForAuth.current = true;
@@ -611,8 +616,8 @@ export default function PredictExperience({
       {view !== "discovery" && viewsNavigation}
       {view === "discovery" && (
         <header className="predict-intro">
-          <p className="predict-eyebrow" title="Live Top 5 from BMS Tracker">
-            FILMEE PREDICT · BMS TOP 5
+          <p className="predict-eyebrow" title="Top 5 by saved prediction count">
+            FILMEE PREDICT · MOST PREDICTED
           </p>
           <h2>Call the opening.</h2>
           <p>
@@ -665,7 +670,7 @@ export default function PredictExperience({
         <section>
           <h2 className="predict-view-title">My Predictions</h2>
           <p className="predict-muted">
-            Your saved calls stay here when the BMS Top 5 changes.
+            Your saved calls stay here when the Top 5 changes.
           </p>
           {!user ? (
             <div className="predict-empty">
@@ -818,14 +823,14 @@ export default function PredictExperience({
             </div>
           )}
           <div className="predict-cards">
-            {rows.map((row) => (
+            {rankedRows.map((row) => (
               <PredictionCard
                 key={row.movie.movieId}
                 row={row}
                 draft={draft.movies[row.movie.movieId] || EMPTY_DRAFT}
                 saved={saved[row.movie.movieId]}
                 average={averages[row.movie.movieId]}
-                  predictionCount={counts[row.movie.movieId]}
+                predictionCount={counts[row.movie.movieId] ?? row.predictionCount}
                 onChange={updateMovie}
                 onEdit={edit}
                 onSave={saveMovie}

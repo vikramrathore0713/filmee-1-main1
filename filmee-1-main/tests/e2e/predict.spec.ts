@@ -1079,6 +1079,24 @@ test("community averages are public, omit empty movies and fit beside a pick on 
   }
 });
 
+test('prediction count controls movie order and rank while live updates preserve an expanded draft', async ({ page }) => {
+  const state = await mockPredict(page);
+  state.setAverages([{ movieId: '101', predictionCount: 3, averageOpeningLakh: 6500 }, { movieId: '102', predictionCount: 12, averageOpeningLakh: 7500 }]);
+  await openPredict(page);
+  const cards = page.locator('[data-predict-movie]');
+  await expect(cards.first()).toHaveAttribute('data-predict-movie', '102');
+  await expect(card(page, 1).locator('.predict-rank')).toContainText('#01');
+  await expect(card(page).locator('.predict-rank')).toContainText('#02');
+  await expect(page.getByText('FILMEE PREDICT · MOST PREDICTED', { exact: true })).toBeVisible();
+  await complete(page, 0, 'HIT');
+  state.setAverages([{ movieId: '101', predictionCount: 13, averageOpeningLakh: 6500 }, { movieId: '102', predictionCount: 12, averageOpeningLakh: 7500 }]);
+  await expect(cards.first()).toHaveAttribute('data-predict-movie', '101', { timeout: 12000 });
+  await expect(card(page).locator('.predict-rank')).toContainText('#01');
+  await expect(card(page).getByRole('slider')).toHaveValue('5050');
+  await expect(card(page).getByRole('radio', { name: 'HIT', exact: true })).toBeChecked();
+  expect(state.submissions).toHaveLength(0);
+});
+
 test("a signed-in saved deep link keeps its community average and updates as others predict", async ({ page }) => {
   const state = await mockPredict(page, { signedIn: true });
   state.saved.set("101", {

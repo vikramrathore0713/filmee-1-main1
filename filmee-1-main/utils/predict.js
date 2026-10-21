@@ -36,15 +36,26 @@ export const boundedPrediction = (value) =>
       Math.round(value / PREDICT_CONFIG.stepLakh) * PREDICT_CONFIG.stepLakh,
     ),
   );
-export function predictTopFive(tracker, now = new Date()) {
+export function eligiblePredictionMovies(tracker, now = new Date()) {
   if (!tracker) return [];
-  // The tracker ranks by daily gain, then total interest and its own tie-breaks.
-  // Exclude release-day films before ranking so there are five upcoming slots.
   const today = indiaCalendarDate(now);
+  return tracker.movies.filter(movie =>
+    trackerEligible(movie, tracker.windowDays || 120, now) &&
+    (movie.releaseDate === null || movie.releaseDate > today));
+}
+export function predictTopFive(tracker, now = new Date(), predictionCounts = null) {
+  if (!tracker) return [];
+  const eligible = eligiblePredictionMovies(tracker, now);
+  if (predictionCounts) {
+    const count = movie => predictionCounts[movie.movieId] ?? 0;
+    // Keep the tracker's stable tie breaks within equal prediction counts.
+    // Select from the entire eligible pool before taking five films.
+    return [...new Set(eligible.map(count))].sort((a, b) => b - a)
+      .flatMap(value => rankTracker(eligible.filter(movie => count(movie) === value),
+        'daily', '', tracker.windowDays || 120, now)).slice(0, 5);
+  }
   return rankTracker(
-    tracker.movies.filter(
-      (movie) => movie.releaseDate === null || movie.releaseDate > today,
-    ),
+    eligible,
     "daily",
     "",
     tracker.windowDays || 120,
