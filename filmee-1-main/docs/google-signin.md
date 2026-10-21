@@ -55,6 +55,14 @@ suggestion to open Filmee in the browser; email/password remains available.
 
 ## Verification
 
+Preview work is isolated on `preview/google-auth` in
+[draft PR #153](https://github.com/vikramrathore0713/filmee-1-main1/pull/153).
+Local verification passed: 119 focused tests, 18 desktop/mobile Chromium browser
+checks, both Firestore ruleset emulator checks, TypeScript, and the production/PWA
+build. The browser checks use controlled Google consent responses. Live consent
+and physical-device persistence still need testing. Production Firebase rules
+have not been deployed as part of preparing this preview.
+
 Run the Google service/page/SDK tests, existing authentication regressions,
 `npm run typecheck`, and `npm run build:verify`. Run the isolated Firestore check:
 
