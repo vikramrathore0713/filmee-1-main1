@@ -79,6 +79,19 @@ test('a shared running refresh is polled without additional scrape requests',asy
  await prepare(page);let posts=0,reads=0;await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>{if(route.request().method()==='POST'){posts++;return route.fulfill({status:202,json:{status:'running',retryAfter:60}});}reads++;return route.fulfill({json:{status:'refreshed',retryAfter:100,completedAt:now.toISOString(),data:{...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,totalInterested:172000}:m)}}});});
  await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('button',{name:'Refresh BMS tracker'}).click();await expect(page.getByText(/A shared refresh is running/)).toBeVisible();await page.clock.runFor(5500);await expect(page.locator('[data-bms-movie="656908"]')).toContainText('1,72,000');expect(posts).toBe(1);expect(reads).toBe(1);
 });
+test('refresh displays reference gains alongside a newer independent BMS total in all rankings',async({page})=>{
+ await prepare(page);
+ const data={...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,totalInterested:333000,publishedCount:'333K+',dailyGain:61000,weeklyGain:147000}:m)};
+ await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>route.fulfill({json:{status:'refreshed',retryAfter:120,completedAt:now.toISOString(),data}}));
+ await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('button',{name:'Refresh BMS tracker'}).click();
+ const card=page.locator('[data-bms-movie="656908"]');
+ for(const tab of ['Today','7 days','Total']){
+  await page.getByRole('tab',{name:tab,exact:true}).click();
+  await expect(card).toContainText('3,33,000');await expect(card).toContainText('+61,000 today');await expect(card).toContainText('+1,47,000 7D');
+ }
+ await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
+ await expect(page.locator('.bms-tracker-footer')).toContainText('— means a verified gain isn’t available for that period.');
+});
 test('a failed manual refresh preserves saved cards, filters and sharing',async({page})=>{
  await prepare(page);await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>route.fulfill({status:503,json:{status:'failed',retryAfter:30,data:payload}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('button',{name:'Refresh BMS tracker'}).click();await expect(page.getByText(/Refresh is delayed/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Share tracker'})).toBeEnabled();await page.getByRole('tab',{name:'Total',exact:true}).click();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);
 });
