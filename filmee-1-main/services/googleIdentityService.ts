@@ -1,15 +1,26 @@
+import { recordAuthDiagnostic } from '../utils/authDiagnostics';
+
 // OAuth client IDs identify a public web application; this is not a secret.
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '189206881970-022g2vtoasciumctned84kv6vfd3a54b.apps.googleusercontent.com';
 const scriptUrl = 'https://accounts.google.com/gsi/client';
+const emailScope = 'https://www.googleapis.com/auth/userinfo.email';
+
+interface TokenResponse {
+  access_token?: string;
+  error?: string;
+  scope?: string;
+}
 
 interface GoogleIdentity {
   accounts: { oauth2: { initTokenClient: (options: {
     client_id: string;
     scope: string;
     include_granted_scopes: boolean;
-    callback: (response: { access_token?: string; error?: string }) => void;
+    callback: (response: TokenResponse) => void;
     error_callback: (error: { type: string }) => void;
-  }) => { requestAccessToken: (options: { prompt: string }) => void } } };
+  }) => { requestAccessToken: (options: { prompt: string }) => void };
+  hasGrantedAnyScope: (response: TokenResponse, firstScope: string, ...scopes: string[]) => boolean;
+  } };
 }
 
 const identity = () => (window as Window & { google?: GoogleIdentity }).google;
@@ -42,7 +53,7 @@ export function loadGoogleIdentity(): Promise<void> {
   return loading;
 }
 
-export function requestGoogleAccessToken(): Promise<string> {
+export function requestGoogleAccessToken(options: { requestEmailConsent?: boolean } = {}): Promise<string> {
   const google = identity();
   if (!google?.accounts?.oauth2) {
     void loadGoogleIdentity().catch(() => {});
@@ -51,14 +62,22 @@ export function requestGoogleAccessToken(): Promise<string> {
   return new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope: 'openid email profile',
+      scope: `openid ${emailScope} https://www.googleapis.com/auth/userinfo.profile`,
       include_granted_scopes: false,
       callback: response => {
-        if (response.access_token && !response.error) resolve(response.access_token);
-        else reject(failure(response.error === 'access_denied' ? 'auth/popup-closed-by-user' : 'google/authorization-failed'));
+        if (response.error || !response.access_token) {
+          reject(failure(response.error === 'access_denied' ? 'auth/popup-closed-by-user' : 'google/authorization-failed'));
+        } else {
+          const emailGranted = google.accounts.oauth2.hasGrantedAnyScope(response, emailScope, 'email');
+          recordAuthDiagnostic('google_email_scope', { reason: emailGranted ? 'granted' : 'missing' });
+          // Google can issue an access token after the email scope was declined.
+          // Never send that incomplete credential to Firebase.
+          if (!emailGranted) reject(failure('google/email-permission-required'));
+          else resolve(response.access_token);
+        }
       },
       error_callback: error => reject(failure(error.type === 'popup_closed' ? 'auth/popup-closed-by-user' : error.type === 'popup_failed_to_open' ? 'auth/popup-blocked' : 'google/authorization-failed')),
     });
-    client.requestAccessToken({ prompt: 'select_account' });
+    client.requestAccessToken({ prompt: options.requestEmailConsent ? 'consent select_account' : 'select_account' });
   });
 }

@@ -18,7 +18,8 @@ export function getUserFacingError(error: unknown, fallback: string): string {
     if (code === 'google/sdk-unavailable') return 'Google sign-in could not load. Check your connection, then try again.';
     if (code === 'google/authorization-failed') return 'Google could not authorize sign-in. Please try again.';
     if (code === 'google/profile-incomplete') return 'We could not finish setting up your Filmee profile. Check your connection and try Continue with Google again.';
-    if (code === 'google/email-missing') return 'Google did not share your email address. Allow Filmee to access your email, then try again.';
+    if (code === 'google/email-missing' || code === 'google/email-permission-required') return 'Filmee needs your Google email to continue. Click Continue with Google again to review permissions, then allow access to your email address.';
+    if (code === 'google/account-email-missing') return 'We could not confirm your account’s email address. Please try signing in with Google again.';
     if (code === 'google/email-unverified') return 'Google has not verified this email address. Verify it with Google, then try again.';
     if (code === 'google/identity-incomplete') return 'Google did not return your account details. Please try signing in with Google again.';
     if (code === 'google/deletion-pending') return 'This account is being deleted. Sign in to your existing account to continue.';
