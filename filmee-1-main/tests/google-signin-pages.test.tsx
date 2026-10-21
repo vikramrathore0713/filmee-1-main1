@@ -93,7 +93,10 @@ describe.each([['login', Login], ['signup', Signup]] as const)('Google option on
     ['auth/account-exists-with-different-credential', 'existing sign-in method'],
     ['google/password-account', 'username or email and password'],
     ['google/profile-incomplete', 'Continue with Google again'],
-    ['google/email-missing', 'Allow Filmee to access your email'],
+    ['google/account-unavailable', 'could not open this account'],
+    ['google/email-missing', 'Continue with Google again to review permissions'],
+    ['google/email-permission-required', 'allow access to your email address'],
+    ['google/account-email-missing', 'could not confirm your account’s email address'],
     ['google/email-unverified', 'Verify it with Google'],
     ['google/identity-incomplete', 'Google did not return your account details'],
   ])('offers recovery for %s', async (code, message) => {
@@ -101,6 +104,7 @@ describe.each([['login', Login], ['signup', Signup]] as const)('Google option on
     mount();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' })));
     expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 });

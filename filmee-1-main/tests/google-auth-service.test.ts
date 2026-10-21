@@ -23,7 +23,7 @@ vi.mock('../services/authSessionService', () => ({
   authSessionService: { getCurrentUser: mocks.getCurrentUser, publishAuthenticatedProfile: mocks.publish },
 }));
 
-import { signInWithGoogle } from '../services/googleAuthService';
+let signInWithGoogle: typeof import('../services/googleAuthService').signInWithGoogle;
 
 const account = () => ({
   uid: 'google-member', email: 'filmfan@example.com', emailVerified: true,
@@ -34,7 +34,9 @@ let stored: User | undefined;
 let write: ReturnType<typeof vi.fn>;
 afterEach(() => vi.unstubAllGlobals());
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ signInWithGoogle } = await import('../services/googleAuthService'));
   vi.clearAllMocks();
   stored = undefined;
   mocks.auth.currentUser = null;
@@ -74,7 +76,8 @@ describe('Google authentication', () => {
     expect(stored).not.toHaveProperty('emailVerified');
     expect(mocks.credential).toHaveBeenCalledWith(mocks.auth, { accessToken: 'google-access-token' });
     expect(mocks.getCurrentUser).toHaveBeenCalledWith({ refresh: true });
-    expect(mocks.publish).toHaveBeenCalledWith(profile);
+    expect(profile.emailVerified).toBe(true);
+    expect(mocks.publish).not.toHaveBeenCalled(); // Session resolution already publishes it.
   });
 
   it('preserves an existing Google member’s username, profile, and settings without writing', async () => {
@@ -91,6 +94,53 @@ describe('Google authentication', () => {
     await Promise.all([first, second]);
     expect(mocks.token).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests email consent on retry after a partial Google grant, and returns to normal account selection after success', async () => {
+    mocks.token.mockRejectedValueOnce({ code: 'google/email-permission-required' });
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/email-permission-required' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.credential).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+
+    await expect(signInWithGoogle()).resolves.toMatchObject({ id: 'google-member' });
+    await signInWithGoogle();
+    expect(mocks.token.mock.calls).toEqual([
+      [{ requestEmailConsent: false }], [{ requestEmailConsent: true }], [{ requestEmailConsent: false }],
+    ]);
+  });
+
+  it('reopens consent when userinfo has no email, including after cancelling that retry', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ sub: 'google-id' }) } as Response);
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/email-missing' });
+    expect(mocks.credential).not.toHaveBeenCalled();
+    mocks.token.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' });
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'auth/popup-closed-by-user' });
+    await expect(signInWithGoogle()).resolves.toMatchObject({ id: 'google-member' });
+    expect(mocks.token.mock.calls).toEqual([
+      [{ requestEmailConsent: false }], [{ requestEmailConsent: true }], [{ requestEmailConsent: true }],
+    ]);
+  });
+
+  it('still blocks a legacy password profile after email permission recovery', async () => {
+    mocks.token.mockRejectedValueOnce({ code: 'google/email-permission-required' });
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/email-permission-required' });
+    mocks.getUsernames.mockResolvedValueOnce({ empty: false, docs: [snapshot({ username: 'existing_member' })] });
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/password-account' });
+    expect(mocks.credential).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes an incomplete authenticated account from missing Google consent', async () => {
+    mocks.credential.mockImplementationOnce(async () => {
+      const user = { ...account(), email: null };
+      mocks.auth.currentUser = user;
+      return { user };
+    });
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/account-email-missing' });
+    expect(write).not.toHaveBeenCalled();
+    await expect(signInWithGoogle()).resolves.toMatchObject({ id: 'google-member' });
+    expect(mocks.token).toHaveBeenLastCalledWith({ requestEmailConsent: false });
   });
 
   it('retries a failed profile write without creating another identity or overwriting a completed profile', async () => {

@@ -25,10 +25,54 @@ transaction protects profiles created concurrently in another tab. Session
 publication waits for profile loading and the existing verification checks.
 Google tokens stay in memory and are never written to browser storage or logs.
 
+The session resolver publishes the completed Google profile once. Google sign-in
+does not publish it a second time: a concurrent compatibility lookup could make
+that redundant publication fail after signup succeeded. Fresh lookups keep an
+already verified session visible while still reading and applying current profile
+status; new identities, email changes, and pending verification clear it first.
+
+## Email permission recovery
+
+Google consent is saved per Google account and OAuth client, independently of a
+Filmee account. Google can return an access token even when email access was not
+granted. The SDK adapter checks the granted email scope before requesting userinfo
+or authenticating with Firebase. Profile name/photo access remains optional.
+
+If email permission or the userinfo email is missing, the form explains that the
+member should select **Continue with Google** again. That next click explicitly
+requests consent and account selection, so the member can review and allow email
+access. A cancelled retry keeps consent recovery enabled; a complete verified
+identity restores the usual account-selection flow. No second popup opens
+automatically, and the existing password-profile check still happens before
+Firebase authentication.
+
+An authenticated account with no email is reported separately from missing
+Google permission, so it does not incorrectly ask members to change consent.
+
+## Required Firebase account configuration
+
+Under **Authentication → Settings → User account linking**, select **Link accounts
+that use the same email**. Filmee requires Firebase's primary email and verified
+email token claim for profile creation and its existing verification policy.
+With **Create multiple accounts for each identity provider**, Firebase can leave
+primary profile fields empty even when Google supplies an email and the Firebase
+console shows that provider email. Treating the empty primary email as a Google
+consent failure produces a misleading error after authentication has succeeded.
+
+The Firebase setting does not replace Filmee's password-account check: the app
+still checks the verified Google email against existing Filmee profiles before
+submitting the Google credential to Firebase. Existing password members continue
+to use their password login. Do not work around the setting by writing an
+`emailVerified` profile field or skipping the Firebase token verification.
+
+Reference: [Firebase's multiple-account behavior](https://support.google.com/firebase/answer/9134820).
+
 ## Console and release setup
 
 1. Enable **Google** in Firebase Authentication's sign-in providers. Set the public
    project name to **Filmee**, choose a support email, and save.
+   Under **Settings → User account linking**, select **Link accounts that use the
+   same email**, as described above.
 2. Add production and development hostnames to Firebase Authentication's
    **Settings → Authorized domains**.
 3. In the same Google Cloud project, open **Google Auth Platform → Clients**
@@ -55,14 +99,6 @@ suggestion to open Filmee in the browser; email/password remains available.
 
 ## Verification
 
-Preview work is isolated on `preview/google-auth` in
-[draft PR #153](https://github.com/vikramrathore0713/filmee-1-main1/pull/153).
-Local verification passed: 119 focused tests, 18 desktop/mobile Chromium browser
-checks, both Firestore ruleset emulator checks, TypeScript, and the production/PWA
-build. The browser checks use controlled Google consent responses. Live consent
-and physical-device persistence still need testing. Production Firebase rules
-have not been deployed as part of preparing this preview.
-
 Run the Google service/page/SDK tests, existing authentication regressions,
 `npm run typecheck`, and `npm run build:verify`. Run the isolated Firestore check:
 
@@ -73,7 +109,9 @@ npx firebase emulators:exec --only firestore --project demo-filmee --config fire
 Before production release, use test accounts to verify actual Google consent and
 session persistence on desktop, Android/iOS browsers, and an installed PWA. Test
 a new Google member, a returning Google member, cancellation, popup blocking,
-and an existing password member choosing Google with the same email. Confirm the
+partial consent followed by a retry that reopens consent, and an existing password
+member choosing Google with the same email. The controlled transport regressions
+are in `tests/e2e/google-consent.spec.ts`. Confirm the
 older member can still sign in with their original password after rejection.
 
 References: [Google token popup](https://developers.google.com/identity/oauth2/web/guides/use-token-model),

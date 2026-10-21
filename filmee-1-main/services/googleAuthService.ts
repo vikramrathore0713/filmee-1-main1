@@ -4,6 +4,7 @@ import { auth, authPersistenceReady, db } from '../src/firebase';
 import { authSessionService } from './authSessionService';
 import type { User } from '../types';
 import { requestGoogleAccessToken } from './googleIdentityService';
+import { recordAuthDiagnostic } from '../utils/authDiagnostics';
 
 const error = (code: string) => Object.assign(new Error('Google sign-in could not be completed.'), { code });
 const assertAccount = (account: FirebaseUser) => {
@@ -29,7 +30,10 @@ async function ensureProfile(account: FirebaseUser): Promise<void> {
     if (existing.data().signupProvider !== 'google') throw error('google/password-account');
     return;
   }
-  if (!account.email) throw error('google/email-missing');
+  if (!account.email) {
+    recordAuthDiagnostic('google_email_check', { source: 'authenticated-account', reason: 'missing' });
+    throw error('google/account-email-missing');
+  }
 
   const profile: User = {
     id: account.uid,
@@ -63,15 +67,22 @@ async function ensureProfile(account: FirebaseUser): Promise<void> {
 }
 
 let pending: Promise<User> | null = null;
+let needsEmailConsent = false;
 
 export function signInWithGoogle(): Promise<User> {
   if (pending) return pending;
   const previousAccount = auth.currentUser;
   // Obtain Google consent before touching Firebase. Firebase's own provider
   // popup can automatically upgrade an older password-based account.
-  const tokenRequest = requestGoogleAccessToken();
+  const tokenRequest = requestGoogleAccessToken({ requestEmailConsent: needsEmailConsent });
   pending = (async () => {
-    const accessToken = await tokenRequest;
+    let accessToken: string;
+    try {
+      accessToken = await tokenRequest;
+    } catch (failure) {
+      if ((failure as { code?: string })?.code === 'google/email-permission-required') needsEmailConsent = true;
+      throw failure;
+    }
     let response: Response;
     try {
       response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
@@ -84,11 +95,16 @@ export function signInWithGoogle(): Promise<User> {
     if (!response.ok) throw error('google/authorization-failed');
     const identity = await response.json() as { email?: unknown; email_verified?: unknown; sub?: unknown } | null;
     const email = typeof identity?.email === 'string' ? identity.email.trim() : '';
-    if (!email) throw error('google/email-missing');
+    recordAuthDiagnostic('google_email_check', { source: 'userinfo', reason: email ? 'present' : 'missing' });
+    if (!email) {
+      needsEmailConsent = true;
+      throw error('google/email-missing');
+    }
     if (typeof identity?.sub !== 'string' || !identity.sub.trim()) throw error('google/identity-incomplete');
     // Google's documented verification examples also use the string "true".
     // Accept only the two explicit verified values, never general truthiness.
     if (identity.email_verified !== true && identity.email_verified !== 'true') throw error('google/email-unverified');
+    needsEmailConsent = false;
     // Check every matching profile before Firebase sees this credential. Old
     // profiles have no signupProvider marker and must keep password sign-in.
     const matches = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
@@ -114,7 +130,10 @@ export function signInWithGoogle(): Promise<User> {
     }
     const profile = await authSessionService.getCurrentUser({ refresh: true });
     assertAccount(account);
-    if (!profile || !authSessionService.publishAuthenticatedProfile(profile)) throw error('google/account-unavailable');
+    // getCurrentUser resolves verification and publishes the completed session.
+    // Publishing again can race a second observer lookup and report a successful
+    // signup as unavailable, or invalidate that observer's fresh profile read.
+    if (!profile) throw error('google/account-unavailable');
     return profile;
   })().finally(() => { pending = null; });
   return pending;
