@@ -56,7 +56,7 @@ export default function VerifyEmail() {
             <section className="mt-6 rounded-2xl border border-white/10 bg-[#121016] p-6 sm:p-8">
                 <Mail className="mb-5 h-7 w-7 text-[#b8a4ff]" aria-hidden="true" />
                 <h1 id="verify-email-heading" className="text-3xl font-semibold tracking-tight">{user?.accountDeletionPending ? 'Finish deleting your account.' : 'Verify your email.'}</h1>
-                {user?.accountDeletionPending ? <p className="mt-3 text-sm leading-6 text-slate-400">Your deletion started but did not finish. Confirm your password again to complete it. Data already removed cannot be restored.</p> : <>
+                {user?.accountDeletionPending ? <p className="mt-3 text-sm leading-6 text-slate-400">Your deletion started but did not finish. {user.signupProvider === 'google' ? 'Confirm with Google' : 'Confirm your password'} again to complete it. Data already removed cannot be restored.</p> : <>
                 <p className="mt-3 text-sm leading-6 text-slate-400">{sending ? 'Your account is created. Sending a verification link to' : sent ? 'We sent a verification link to' : 'Verify your email address to continue with Filmee.'}</p>
                 <p className="mt-1 break-all text-sm font-semibold text-slate-200">{user?.email}</p>
                 <p className="mt-4 text-sm leading-6 text-slate-400">Open the link in your email, then return here. Check your spam folder if you don’t see it.</p>
@@ -72,7 +72,7 @@ export default function VerifyEmail() {
                 <button type="button" disabled={Boolean(busy)} onClick={() => void act('logout')} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl border-t border-white/10 text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">{busy === 'logout' ? 'Signing out…' : 'Sign out'}</button>
                 <button type="button" disabled={Boolean(busy)} onClick={() => setDeleting(true)} className="mt-2 min-h-11 w-full rounded-xl text-sm text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400">Delete account</button>
             </section>
-            {deleting && <AccountDeletionDialog onClose={() => setDeleting(false)} onDelete={(password, onProgress) => mockDb.deleteAccount(password, onProgress)} />}
+            {deleting && <AccountDeletionDialog method={user.signupProvider === 'google' ? 'google' : 'password'} onClose={() => setDeleting(false)} onDelete={(password, onProgress) => mockDb.deleteAccount(password, onProgress)} />}
         </main>
     </AuthShell>;
 }

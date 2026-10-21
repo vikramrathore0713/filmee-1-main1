@@ -537,4 +537,12 @@ describe('auth session readiness', () => {
       ),
     );
   });
+  it.each([['google.com', 'google'], ['password', undefined]])('restores interrupted deletion with %s confirmation', async (providerId, signupProvider) => {
+    firebaseMocks.auth.currentUser = { uid: 'deleting-member', providerData: [{ providerId }] } as any;
+    firebaseMocks.getDoc.mockResolvedValueOnce({ exists: () => false }).mockResolvedValueOnce({ exists: () => true });
+    const recovery = await authSessionService.getCurrentUser({ refresh: true });
+    expect(recovery).toMatchObject({ id: 'deleting-member', accountDeletionPending: true });
+    expect(recovery?.signupProvider).toBe(signupProvider);
+  });
+
 });

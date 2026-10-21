@@ -25,6 +25,10 @@ export function getUserFacingError(error: unknown, fallback: string): string {
     if (code === 'google/deletion-pending') return 'This account is being deleted. Sign in to your existing account to continue.';
     if (code === 'google/account-unavailable') return 'We could not open this account. Try again or contact Filmee support.';
     if (code === 'auth/session-changed') return 'Your sign-in session changed. Please try again.';
+    if (code === 'auth/user-mismatch') return 'Choose the same Google account you use for Filmee, then try again.';
+    if (code === 'profile/invalid-name') return 'Enter a profile name with 1–60 characters.';
+    if (code === 'profile/invalid-username') return 'Choose a username with 3–30 letters, numbers, or underscores.';
+    if (code === 'signup/username-taken') return 'That username is taken. Please choose another.';
     if (code === 'auth/operation-not-allowed' || code === 'auth/unauthorized-domain') return 'Google sign-in is not available here yet. Please use your Filmee username or email and password if you already have an account.';
 
     if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {

@@ -31,6 +31,7 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
+const CompleteProfile = lazy(() => import('./pages/CompleteProfile'));
 const Welcome = lazy(() => import('./pages/Welcome'));
 const Predict = lazy(() => import('./pages/Predict'));
 const BoxOffice = lazy(() => import('./pages/BoxOffice'));
@@ -130,6 +131,7 @@ function AppRoutes() {
       <Route path="/welcome" element={lazyPage('welcome', <Welcome />)} />
       <Route path="/login" element={lazyPage('login', <Login />)} />
       <Route path="/signup" element={lazyPage('signup', <Signup />)} />
+      <Route path="/complete-profile" element={lazyPage('complete-profile', <CompleteProfile />)} />
       <Route path="/verify-email" element={lazyPage('verify-email', <VerifyEmail />)} />
       <Route path="/reset-password" element={lazyPage('reset-password', <ResetPassword />)} />
       </Route>

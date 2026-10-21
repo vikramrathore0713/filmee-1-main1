@@ -5,10 +5,13 @@ import { expect, test, type Page } from '@playwright/test';
 async function fixture(page: Page, passwordAccount = false, missingEmail = false, handoffRace = false) {
   await page.addInitScript(({ passwordAccount, handoffRace }) => {
     const target = window as any;
-    target.__googleAuthStats = { prompts: [], signIns: 0, writes: 0, userinfo: 0 };
+    target.__googleAuthStats = { prompts: [], signIns: 0, writes: 0, setups: 0, deletions: 0, cleanup: 0, userinfo: 0 };
     target.__passwordAccount = passwordAccount;
-    target.__auth = { currentUser: null, authStateReady: async () => {} };
-    target.__profile = undefined;
+    target.__makeAccount = () => ({ uid: 'google-member', email: 'filmfan@example.test', emailVerified: true,
+      displayName: 'Film Fan', photoURL: null, providerData: [{ providerId: 'google.com' }],
+      getIdToken: async () => 'fresh-token', getIdTokenResult: async () => ({ claims: { email_verified: true } }) });
+    target.__profile = JSON.parse(sessionStorage.getItem('fixture-profile') || 'null') || undefined;
+    target.__auth = { currentUser: target.__profile ? target.__makeAccount() : null, authStateReady: async () => {} };
     target.__handoffRace = handoffRace;
     target.__sessionStates = [];
   }, { passwordAccount, handoffRace });
@@ -40,17 +43,18 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
     export const GoogleAuthProvider = { credential: (_id, accessToken) => ({ accessToken }) };
     export async function signInWithCredential(auth) {
       window.__googleAuthStats.signIns++;
-      const account = { uid: 'google-member', email: 'filmfan@example.test', emailVerified: true,
-        displayName: 'Film Fan', photoURL: null, providerData: [{ providerId: 'google.com' }],
-        getIdTokenResult: async () => ({ claims: { email_verified: true } }) };
+      const account = window.__makeAccount();
       auth.currentUser = account;
       void window.__emitAuth(account);
       return { user: account };
     }
     export async function signOut(auth) { auth.currentUser = null; void window.__emitAuth(null); }
     export async function sendEmailVerification() {}
-    export async function deleteUser() {}
-    export async function reauthenticateWithCredential() {}
+    export async function deleteUser() { window.__googleAuthStats.deletions++; window.__auth.currentUser = null;
+      window.__profile = undefined; sessionStorage.removeItem('fixture-profile'); void window.__emitAuth(null); }
+    export async function reauthenticateWithCredential() {
+      if (window.__wrongGoogleAccount) throw { code: 'auth/user-mismatch' };
+    }
     export const EmailAuthProvider = { credential: () => ({}) };
   ` }));
   await page.route(/\/firebase_firestore\.js(?:\?|$)/, route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -67,12 +71,19 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
       ? { empty: false, docs: [snapshot({ username: 'legacy-member' })] } : { empty: true, docs: [] };
     export const runTransaction = async (_db, callback) => callback({ get: getDoc, set(_reference, profile) {
       window.__googleAuthStats.writes++; window.__profile = profile;
+      sessionStorage.setItem('fixture-profile', JSON.stringify(profile));
+    }, update(_reference, fields) {
+      if (window.__failProfileSave) { window.__failProfileSave = false; throw new Error('Controlled save failure'); }
+      window.__googleAuthStats.setups++; window.__profile = { ...window.__profile, ...fields };
+      sessionStorage.setItem('fixture-profile', JSON.stringify(window.__profile));
     } });
     export const setDoc = async () => {}, updateDoc = setDoc, deleteDoc = setDoc, serverTimestamp = () => 0;
     export const writeBatch = () => ({ delete: () => {}, set: () => {}, update: () => {}, commit: async () => {} });
   ` }));
   await page.route('**/mockDb.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { signInWithGoogle } from '/services/googleAuthService.ts';
+    import { completeGoogleProfile } from '/services/googleProfileService.ts';
+    import { deleteOwnAccount } from '/services/accountDeletionService.ts';
     import { authSessionService } from '/services/authSessionService.ts';
     if (window.__handoffRace) authSessionService.subscribe((user, state) => {
       window.__sessionStates.push({ id: user?.id, loading: state.loading });
@@ -82,8 +93,14 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
       }
     });
     export const DEFAULT_AVATAR = '/filmee-mark.svg', TMDB_IMAGE_BASE = '', TMDB_BACKDROP_BASE = '';
-    export const mockDb = new Proxy({ getMe: async () => null, loginWithGoogle: signInWithGoogle },
+    export const mockDb = new Proxy({ getMe: async () => null, loginWithGoogle: signInWithGoogle, completeGoogleProfile, isUsernameTaken: async () => false, deleteAccount: deleteOwnAccount },
       { get: (target, name) => name in target ? target[name] : String(name).startsWith('subscribe') ? () => () => {} : async () => [] });
+  ` }));
+  await page.route('**/services/sparkAccountDeletion.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+    export async function cleanupOwnedAccount(_db, _uid, assertCurrent) { assertCurrent(); window.__googleAuthStats.cleanup++; }
+  ` }));
+  await page.route('**/services/predictService.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
+    export async function deletePredictAccountData() {}
   ` }));
   await page.route('**/pages/Home.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: `
     import React from '/node_modules/.vite/deps/react.js';
@@ -94,6 +111,13 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
 async function respond(page: Page, scope: string) {
   await page.evaluate(scope => (window as any).__googleConfig.callback({ access_token: 'controlled-token', scope }), scope);
 }
+async function finishProfile(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Make your profile yours.' })).toBeVisible();
+  await expect(page.getByLabel('Username', { exact: true })).not.toHaveValue('');
+  await page.getByLabel('Profile name', { exact: true }).fill('My Filmee Name');
+  await page.getByLabel('Username', { exact: true }).fill('my_filmee_name');
+  await page.getByRole('button', { name: 'Continue to Filmee', exact: true }).click();
+}
 const fullScope = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
 
 for (const screen of ['signup', 'login']) {
@@ -103,6 +127,7 @@ for (const screen of ['signup', 'login']) {
     await page.waitForFunction(() => Boolean((window as any).google));
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).click();
     await respond(page, fullScope);
+    await finishProfile(page);
     await expect(page.getByRole('heading', { name: 'Signed-in Google home' })).toBeVisible();
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByText('Checking your session')).toHaveCount(0);
@@ -125,6 +150,7 @@ for (const screen of ['signup', 'login']) {
     await google.click();
     expect(await page.evaluate(() => (window as any).__googleAuthStats.prompts)).toEqual(['select_account', 'consent select_account']);
     await respond(page, fullScope);
+    await finishProfile(page);
     await expect(page.getByRole('heading', { name: 'Signed-in Google home' })).toBeVisible();
     await expect(page).toHaveURL(/\/home$/);
     expect(await page.evaluate(() => (window as any).__googleAuthStats)).toMatchObject({ signIns: 1, writes: 1 });
@@ -144,6 +170,7 @@ test('missing userinfo email also reopens consent before completing signup', asy
   await google.click();
   expect(await page.evaluate(() => (window as any).__googleAuthStats.prompts)).toEqual(['select_account', 'consent select_account']);
   await respond(page, fullScope);
+  await finishProfile(page);
   await expect(page).toHaveURL(/\/home$/);
 });
 
@@ -160,4 +187,39 @@ test('consent recovery preserves password-account login without Firebase linking
   await expect(page.getByRole('alert')).toContainText('username or email and password');
   expect(await page.evaluate(() => (window as any).__googleAuthStats)).toMatchObject({ signIns: 0, writes: 0 });
   await expect(page).toHaveURL(/\/signup$/);
+});
+
+test('profile setup survives reload, retries a failed save, then skips setup on later visits', async ({ page }, testInfo) => {
+  await fixture(page); await page.goto('/signup');
+  await page.getByRole('button', { name: 'Continue with Google', exact: true }).click(); await respond(page, fullScope);
+  await expect(page).toHaveURL(/\/complete-profile$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Make your profile yours.' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('google-profile-setup.png'), fullPage: true });
+  await page.evaluate(() => { (window as any).__failProfileSave = true; });
+  await finishProfile(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('Profile name')).toHaveValue('My Filmee Name');
+  await expect(page.getByLabel('Username', { exact: true })).toHaveValue('my_filmee_name');
+  await page.getByRole('button', { name: 'Continue to Filmee', exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  expect(await page.evaluate(() => (window as any).__profile)).toMatchObject({ displayName: 'My Filmee Name', username: 'my_filmee_name', googleProfileSetupCompleted: true });
+  await page.goto('/complete-profile'); await expect(page).toHaveURL(/\/home$/);
+  expect(await page.evaluate(() => (window as any).__googleAuthStats.setups)).toBe(0);
+});
+
+test('Google account deletion rejects a different account, then confirms without a password', async ({ page }) => {
+  await fixture(page); await page.goto('/signup');
+  await page.getByRole('button', { name: 'Continue with Google', exact: true }).click(); await respond(page, fullScope);
+  await expect(page).toHaveURL(/\/complete-profile$/);
+  await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Delete account confirmation' }).locator('input[type=password]')).toHaveCount(0);
+  await page.evaluate(() => { (window as any).__wrongGoogleAccount = true; });
+  await page.getByRole('button', { name: 'Confirm with Google', exact: true }).click(); await respond(page, fullScope);
+  await expect(page.getByRole('alert')).toContainText('same Google account');
+  expect(await page.evaluate(() => (window as any).__googleAuthStats)).toMatchObject({ cleanup: 0, deletions: 0 });
+  await page.evaluate(() => { (window as any).__wrongGoogleAccount = false; });
+  await page.getByRole('button', { name: 'Confirm with Google', exact: true }).click(); await respond(page, fullScope);
+  await expect(page).toHaveURL('/');
+  expect(await page.evaluate(() => (window as any).__googleAuthStats)).toMatchObject({ cleanup: 1, deletions: 1 });
 });

@@ -5,6 +5,7 @@ import type { User } from '../types';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 import { withEmailVerification } from '../utils/emailVerification';
 import { authAccountAlias, recordAuthDiagnostic } from '../utils/authDiagnostics';
+import { isGoogleOnlyAccount } from '../utils/accountDeletionMethod';
 
 export interface AuthSessionState {
   user: User | null;
@@ -138,6 +139,7 @@ async function loadProfile(account: FirebaseUser, sequence: number): Promise<Use
             email: account.email ?? undefined,
             isProfileSetup: false,
             accountDeletionPending: true,
+            ...(isGoogleOnlyAccount(account) ? { signupProvider: 'google' as const } : {}),
           };
       } catch {
         /* Missing/older rules cannot attest deletion state. */

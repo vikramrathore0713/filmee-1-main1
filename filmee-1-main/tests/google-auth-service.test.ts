@@ -68,7 +68,7 @@ describe('Google authentication', () => {
     expect(stored).toMatchObject({
       id: 'google-member', displayName: 'Film Fan', email: 'filmfan@example.com',
       profileImageUrl: 'https://example.com/avatar.jpg', requiresEmailVerification: true,
-      isProfileSetup: true, isAdmin: false, badgeEligibleReviewCount: 0,
+      isProfileSetup: false, googleProfileSetupCompleted: false, isAdmin: false, badgeEligibleReviewCount: 0,
       signupProvider: 'google',
     });
     expect(stored?.username).toMatch(/^filmfan_[a-f0-9]{12}$/);
