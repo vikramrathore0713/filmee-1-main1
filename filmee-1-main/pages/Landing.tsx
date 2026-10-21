@@ -6,7 +6,7 @@ import { Logo } from "../components/Logo";
 import { BmsTrackerButton } from "../components/BmsTrackerButton";
 import { LandingPosterRail } from "../components/LandingPosterRail";
 import { Button } from "../components/ui";
-import { mockDb } from "../mockDb";
+import { useAuth } from "../components/AuthProvider";
 import { isStandaloneDisplayMode } from "../utils/pwaLaunch";
 import { syncVisualViewportCssVariables } from "../utils/visualViewport";
 import {
@@ -18,7 +18,7 @@ import {
 export default function LandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const { user, loading: checkingAuth } = useAuth();
   const [showcaseMovies, setShowcaseMovies] = useState<ShowcaseMovie[]>(getInitialLandingMovieShowcase);
   const [showcaseLoading, setShowcaseLoading] = useState(true);
   const reduceMotion = useReducedMotion();
@@ -92,7 +92,6 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => {
-    let isActive = true;
     const mode = searchParams.get("mode");
     const oobCode = searchParams.get("oobCode");
 
@@ -101,29 +100,11 @@ export default function LandingPage() {
       return;
     }
 
-    const checkAuth = async () => {
-      try {
-        const user = await mockDb.getMe();
-        if (!isActive) return;
-
-        if (user) {
-          navigate("/home", { replace: true });
-        } else {
-          setCheckingAuth(false);
-        }
-      } catch (error) {
-        if (!isActive) return;
-        console.error("Auth check failed", error);
-        setCheckingAuth(false);
-      }
-    };
-
-    void checkAuth();
-
-    return () => {
-      isActive = false;
-    };
-  }, [navigate, searchParams]);
+    // AuthProvider already resolves the Firebase identity and Filmee profile.
+    // A second lookup here can unmount this page via the global session guard,
+    // then repeat on every remount when an identity has no profile yet.
+    if (!checkingAuth && user) navigate("/home", { replace: true });
+  }, [navigate, searchParams, checkingAuth, user]);
 
   useEffect(() => {
     const controller = new AbortController();

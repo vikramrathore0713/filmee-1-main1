@@ -93,6 +93,9 @@ describe.each([['login', Login], ['signup', Signup]] as const)('Google option on
     ['auth/account-exists-with-different-credential', 'existing sign-in method'],
     ['google/password-account', 'username or email and password'],
     ['google/profile-incomplete', 'Continue with Google again'],
+    ['google/email-missing', 'Allow Filmee to access your email'],
+    ['google/email-unverified', 'Verify it with Google'],
+    ['google/identity-incomplete', 'Google did not return your account details'],
   ])('offers recovery for %s', async (code, message) => {
     mocks.google.mockRejectedValueOnce({ code });
     mount();

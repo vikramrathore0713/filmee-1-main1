@@ -5,11 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const landingMocks = vi.hoisted(() => ({
-    getMe: vi.fn(),
+    user: null as null | { id: string },
+    loading: false,
 }));
 
-vi.mock('../mockDb', () => ({
-    mockDb: { getMe: landingMocks.getMe },
+vi.mock('../components/AuthProvider', () => ({
+    useAuth: () => landingMocks,
 }));
 
 vi.mock('../components/LandingPosterRail', () => ({
@@ -39,8 +40,8 @@ function renderLanding() {
 
 describe('landing entry compatibility', () => {
     beforeEach(() => {
-        landingMocks.getMe.mockReset();
-        landingMocks.getMe.mockResolvedValue(null);
+        landingMocks.user = null;
+        landingMocks.loading = false;
     });
 
     it('sends the signed-out primary CTA directly to signup', async () => {
@@ -54,7 +55,7 @@ describe('landing entry compatibility', () => {
     });
 
     it('sends an authenticated launch directly to Home', async () => {
-        landingMocks.getMe.mockResolvedValue({ id: 'member-7' });
+        landingMocks.user = { id: 'member-7' };
 
         renderLanding();
 

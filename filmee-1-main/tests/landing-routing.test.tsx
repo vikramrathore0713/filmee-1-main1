@@ -4,11 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getMe: vi.fn(),
+  user: null as null | { id: string },
+  loading: false,
 }));
 
-vi.mock('../mockDb', () => ({
-  mockDb: { getMe: mocks.getMe },
+vi.mock('../components/AuthProvider', () => ({
+  useAuth: () => mocks,
 }));
 
 vi.mock('../components/LandingPosterRail', () => ({
@@ -40,11 +41,12 @@ function renderLanding() {
 
 describe('landing launch routing', () => {
   beforeEach(() => {
-    mocks.getMe.mockResolvedValue(null);
+    mocks.user = null;
+    mocks.loading = false;
   });
 
   it('sends an authenticated launch directly to Home', async () => {
-    mocks.getMe.mockResolvedValue({ id: 'member-1' });
+    mocks.user = { id: 'member-1' };
 
     renderLanding();
 
@@ -52,7 +54,7 @@ describe('landing launch routing', () => {
   });
 
   it('retains the browser fast path to Home for authenticated members', async () => {
-    mocks.getMe.mockResolvedValue({ id: 'member-1' });
+    mocks.user = { id: 'member-1' };
 
     renderLanding();
 
