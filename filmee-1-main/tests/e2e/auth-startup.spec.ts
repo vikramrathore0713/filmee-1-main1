@@ -2,11 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Real App, AuthProvider, authSessionService and VerifyEmail; only Firebase's
 // transport and unrelated feed data are controlled. No live accounts are used.
-async function fixture(page: Page, failing = false) {
-  await page.addInitScript((failing) => {
+async function fixture(page: Page, failing = false, profileMissing = false) {
+  await page.addInitScript(({ failing, profileMissing }) => {
     const target = window as any;
     target.__authStats = { homeMounts: 0, reloads: 0, tokenRefreshes: 0 };
     target.__pendingChecks = {};
+    target.__profileMissing = profileMissing;
+    target.__profileReads = 0;
     target.__checkFailure = failing;
     target.__makeAccount = (uid: string) => ({
       uid,
@@ -46,7 +48,7 @@ async function fixture(page: Page, failing = false) {
       configurable: true,
       value: true,
     });
-  }, failing);
+  }, { failing, profileMissing });
   await page.route('https://**/*', (route) => route.abort());
   await page.route('**/src/firebase.ts*', (route) =>
     route.fulfill({
@@ -73,7 +75,7 @@ async function fixture(page: Page, failing = false) {
       contentType: 'application/javascript',
       body: `
         export const doc=(_db,...parts)=>parts;
-        export async function getDoc(parts){return {exists:()=>true,metadata:{fromCache:false},data:()=>({username:parts[1],displayName:'Film fan',isProfileSetup:true,requiresEmailVerification:true})};}
+        export async function getDoc(parts){window.__profileReads++;if(window.__profileMissing){await new Promise(resolve=>setTimeout(resolve,30));return {exists:()=>false,metadata:{fromCache:false}};}return {exists:()=>true,metadata:{fromCache:false},data:()=>({username:parts[1],displayName:'Film fan',isProfileSetup:true,requiresEmailVerification:true})};}
         export const onSnapshot=()=>()=>{};
         export const collection=(...parts)=>parts;
         export const query=collection,where=collection,limit=collection,documentId=()=> '__name__';
@@ -89,7 +91,7 @@ async function fixture(page: Page, failing = false) {
       contentType: 'application/javascript',
       body: `
         export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';
-        export const mockDb=new Proxy({getMe:async()=>null},{get:(target,name)=>name in target?target[name]:String(name).startsWith('subscribe')?()=>()=>{}:async()=>[]});
+        export const mockDb=new Proxy({getMe:async()=>window.__profileMissing ? (await import('/services/authSessionService.ts')).authSessionService.getCurrentUser() : null},{get:(target,name)=>name in target?target[name]:String(name).startsWith('subscribe')?()=>()=>{}:async()=>[]});
     `,
     }),
   );
@@ -192,3 +194,20 @@ test('failed verification checks offer retry without inventing an unverified res
   await finish(page, true);
   await expect(page.getByText('Resolved Home feed')).toBeVisible();
 });
+
+for (const route of ['login', 'signup']) {
+  test(`Back from ${route} with a Firebase identity but no profile keeps landing stable`, async ({ page }) => {
+    await fixture(page, false, true);
+    await page.goto(`/${route}`);
+    await expect(page.getByRole('button', { name: 'Back to landing page' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to landing page' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    const create = page.getByRole('button', { name: 'Create account', exact: true });
+    await expect(create).toBeEnabled();
+    const reads = await page.evaluate(() => (window as any).__profileReads);
+    await expect(page.getByText('Checking your session')).toHaveCount(0);
+    await create.click();
+    await expect(page).toHaveURL(/\/signup$/);
+    expect(await page.evaluate(() => (window as any).__profileReads)).toBe(reads);
+  });
+}

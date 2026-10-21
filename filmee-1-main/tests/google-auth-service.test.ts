@@ -185,9 +185,26 @@ describe('Google authentication', () => {
     expect(mocks.credential).not.toHaveBeenCalled();
   });
 
-  it('does not send an unverified Google email to Firebase', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'filmfan@example.com', email_verified: false, sub: 'google-id' }) } as Response);
+  it.each([true, 'true'])('accepts Google’s explicit verified-email value %j', async verified => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'filmfan@example.com', email_verified: verified, sub: 'google-id' }) } as Response);
+    await expect(signInWithGoogle()).resolves.toMatchObject({ id: 'google-member' });
+  });
+
+  it.each([false, 'false', undefined, null, 1, 'yes'])('does not send an unverified Google email to Firebase (%j)', async verified => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'filmfan@example.com', email_verified: verified, sub: 'google-id' }) } as Response);
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/email-unverified' });
+    expect(mocks.credential).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, '', '   '])('reports missing email accurately (%j)', async email => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ email, email_verified: true, sub: 'google-id' }) } as Response);
     await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/email-missing' });
+    expect(mocks.credential).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, '', '   '])('does not describe a missing Google account ID as a missing email (%j)', async sub => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'filmfan@example.com', email_verified: true, sub }) } as Response);
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/identity-incomplete' });
     expect(mocks.credential).not.toHaveBeenCalled();
   });
 });

@@ -82,11 +82,16 @@ export function signInWithGoogle(): Promise<User> {
       throw error('auth/network-request-failed');
     }
     if (!response.ok) throw error('google/authorization-failed');
-    const identity = await response.json() as { email?: string; email_verified?: boolean; sub?: string };
-    if (!identity.email || identity.email_verified !== true || !identity.sub) throw error('google/email-missing');
+    const identity = await response.json() as { email?: unknown; email_verified?: unknown; sub?: unknown } | null;
+    const email = typeof identity?.email === 'string' ? identity.email.trim() : '';
+    if (!email) throw error('google/email-missing');
+    if (typeof identity?.sub !== 'string' || !identity.sub.trim()) throw error('google/identity-incomplete');
+    // Google's documented verification examples also use the string "true".
+    // Accept only the two explicit verified values, never general truthiness.
+    if (identity.email_verified !== true && identity.email_verified !== 'true') throw error('google/email-unverified');
     // Check every matching profile before Firebase sees this credential. Old
     // profiles have no signupProvider marker and must keep password sign-in.
-    const matches = await getDocs(query(collection(db, 'users'), where('email', '==', identity.email)));
+    const matches = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
     if (matches.docs.some(profile => profile.data().signupProvider !== 'google')) throw error('google/password-account');
     if (auth.currentUser !== previousAccount) throw error('auth/session-changed');
     await authPersistenceReady;
