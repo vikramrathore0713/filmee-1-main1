@@ -353,13 +353,17 @@ export const authSessionService = {
     await auth.authStateReady();
     return auth.currentUser?.uid === expectedUserId;
   },
-  async getCurrentUser(): Promise<User | null> {
+  async getCurrentUser(options: { refresh?: boolean } = {}): Promise<User | null> {
     await auth.authStateReady();
     const account = auth.currentUser;
     if (!account) {
       signedOut();
       return null;
     }
+    // A social signup may write its profile after the identity observer has
+    // already started reading a missing document. Settle that read first.
+    if (options.refresh && inFlight?.account === account) await inFlight.task;
+    if (auth.currentUser !== account) return null;
     const profile = await resolveAccount(account, 'lookup');
     if (auth.currentUser !== account) return null;
     if (state.phase === 'unavailable') throw unavailable();

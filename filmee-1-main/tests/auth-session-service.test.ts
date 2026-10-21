@@ -272,6 +272,21 @@ describe('auth session readiness', () => {
     expect(await request).toBeNull();
     expect(JSON.parse(localStorage.getItem('cachedUser') || 'null')?.id).not.toBe('old-account');
   });
+  it('refreshes after an earlier observer read missed a newly created Google profile', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'google-member' };
+    let finish!: (snapshot: unknown) => void;
+    firebaseMocks.getDoc.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const earlier = authSessionService.getCurrentUser();
+    await Promise.resolve();
+    await Promise.resolve();
+    const fresh = authSessionService.getCurrentUser({ refresh: true });
+    const profile = { username: 'googlefan', displayName: 'Google Fan', signupProvider: 'google' };
+    firebaseMocks.getDoc.mockResolvedValue({ exists: () => true, data: () => profile });
+    finish({ exists: () => false });
+    await earlier;
+    await expect(fresh).resolves.toMatchObject({ id: 'google-member', ...profile });
+    expect(authSessionService.publishAuthenticatedProfile({ id: 'google-member', isProfileSetup: true, ...profile } as User)).toBe(true);
+  });
   function account(uid = 'member', verified = false) {
     return {
       uid,

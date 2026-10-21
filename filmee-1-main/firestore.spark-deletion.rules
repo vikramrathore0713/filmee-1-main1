@@ -190,6 +190,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner(userId)
         && !exists(/databases/$(database)/documents/account_deletions/$(userId))
+        && (!request.resource.data.keys().hasAny(['signupProvider'])
+          || (request.resource.data.signupProvider == 'google'
+            && request.auth.token.firebase.sign_in_provider == 'google.com'))
         && !request.resource.data.keys().hasAny(['badgeStatsUpdatedAt', 'accountDeletionPending'])
         && (!request.resource.data.keys().hasAny(['isAdmin']) || request.resource.data.isAdmin == false)
         && request.resource.data.get('isSuspended', false) == false
@@ -198,7 +201,7 @@ service cloud.firestore {
           || request.resource.data.badgeEligibleReviewCount == 0);
       allow update: if isOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned', 'accountDeletionPending', 'isSuspended']);
+          .hasAny(['badgeEligibleReviewCount', 'badgeStatsUpdatedAt', 'isAdmin', 'isShadowBanned', 'signupProvider', 'accountDeletionPending', 'isSuspended']);
       allow update: if isContentModerator() && userId != request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isSuspended'])
         && request.resource.data.isSuspended is bool;

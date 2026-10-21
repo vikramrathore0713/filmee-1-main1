@@ -3,6 +3,7 @@ import { deliverActivity } from './utils/activityDelivery';
 import { subscribeWithSessionRecovery } from './utils/sessionSubscription';
 import { withEmailVerification } from './utils/emailVerification';
 import { sendVerificationEmail } from './services/emailVerificationService';
+import { signInWithGoogle } from './services/googleAuthService';
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
@@ -417,6 +418,16 @@ class FirebaseStorage {
         if (auth.currentUser !== userCredential.user) throw new Error('Your sign-in session changed. Please try again.');
         if (!user) throw new Error("User profile missing or suspended");
         this.currentUser = user;
+        this.notifyListeners();
+        return user;
+    }
+
+    async loginWithGoogle(): Promise<User> {
+        const user = await signInWithGoogle();
+        if (auth.currentUser?.uid !== user.id) throw new Error('Your sign-in session changed. Please try again.');
+        ++this.profileSequence;
+        this.currentUser = user;
+        writeLocalStorage('cachedUser', JSON.stringify(user));
         this.notifyListeners();
         return user;
     }

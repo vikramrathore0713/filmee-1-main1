@@ -10,6 +10,8 @@ import { ArrowRight, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, Mail, UserR
 import { getCurrentMovieShowcase } from "../services/movieCatalogService";
 import { AuthShell } from "../components/AuthShell";
 import { getUserFacingError } from "../utils/userFacingError";
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { useGoogleSignIn } from '../utils/useGoogleSignIn';
 import "../src/styles/login.css";
 
 const getTmdbArtwork = (url: string, size: 'w780' | 'w1280' = 'w1280') =>
@@ -29,6 +31,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const requestPendingRef = useRef(false);
+  const google = useGoogleSignIn(requestPendingRef, setIsLoading, setError);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const [artworkUrl, setArtworkUrl] = useState("");
 
@@ -194,6 +197,7 @@ export default function Login() {
             </form>
           ) : (
             <form onSubmit={handleLogin} className="auth-login-form">
+              <GoogleSignInButton onClick={() => void google.signIn()} disabled={isLoading} loading={google.loading} />
               <div className="auth-login-field">
                 <label htmlFor="login-identifier">Email or username</label>
                 <div className="auth-login-input-wrap">
