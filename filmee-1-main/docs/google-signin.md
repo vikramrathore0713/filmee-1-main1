@@ -43,10 +43,30 @@ Firebase authentication.
 An authenticated account with no email is reported separately from missing
 Google permission, so it does not incorrectly ask members to change consent.
 
+## Required Firebase account configuration
+
+Under **Authentication → Settings → User account linking**, select **Link accounts
+that use the same email**. Filmee requires Firebase's primary email and verified
+email token claim for profile creation and its existing verification policy.
+With **Create multiple accounts for each identity provider**, Firebase can leave
+primary profile fields empty even when Google supplies an email and the Firebase
+console shows that provider email. Treating the empty primary email as a Google
+consent failure produces a misleading error after authentication has succeeded.
+
+The Firebase setting does not replace Filmee's password-account check: the app
+still checks the verified Google email against existing Filmee profiles before
+submitting the Google credential to Firebase. Existing password members continue
+to use their password login. Do not work around the setting by writing an
+`emailVerified` profile field or skipping the Firebase token verification.
+
+Reference: [Firebase's multiple-account behavior](https://support.google.com/firebase/answer/9134820).
+
 ## Console and release setup
 
 1. Enable **Google** in Firebase Authentication's sign-in providers. Set the public
    project name to **Filmee**, choose a support email, and save.
+   Under **Settings → User account linking**, select **Link accounts that use the
+   same email**, as described above.
 2. Add production and development hostnames to Firebase Authentication's
    **Settings → Authorized domains**.
 3. In the same Google Cloud project, open **Google Auth Platform → Clients**
