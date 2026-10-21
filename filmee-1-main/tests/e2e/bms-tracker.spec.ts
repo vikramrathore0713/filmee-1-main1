@@ -41,6 +41,7 @@ test('missing history is neutral, true zero is zero, and cached figures survive 
  await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({status:503,json:{status:'unavailable'}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');
  await page.getByRole('tab',{name:'Total',exact:true}).click();const ramayana=page.locator('[data-bms-movie="656908"]');await expect(ramayana).toContainText('— today');await expect(ramayana).toContainText('— 7D');await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
  await page.clock.runFor(6000);await expect(page.getByText(/Showing last saved update/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Try again'})).toHaveCount(0);
+ await expect(page.locator('.bms-tracker-footer')).toContainText('— means a verified gain isn’t available for that period.');
 });
 test('loading, empty and network-error states are useful and search filters locally',async({page})=>{
  await prepare(page);await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:{...payload,movies:[]}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');await expect(page.getByText(/No upcoming films/)).toBeVisible();
@@ -87,10 +88,9 @@ test('refresh displays reference gains alongside a newer independent BMS total i
  const card=page.locator('[data-bms-movie="656908"]');
  for(const tab of ['Today','7 days','Total']){
   await page.getByRole('tab',{name:tab,exact:true}).click();
-  await expect(card).toContainText('3,33,000');await expect(card).toContainText('+61,000 today');await expect(card).toContainText('+1,47,000 7D');
+  await expect(card).toContainText('333K+');await expect(card).toContainText('+61,000 today');await expect(card).toContainText('+1,47,000 7D');
  }
  await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
- await expect(page.locator('.bms-tracker-footer')).toContainText('— means a verified gain isn’t available for that period.');
 });
 test('a failed manual refresh preserves saved cards, filters and sharing',async({page})=>{
  await prepare(page);await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>route.fulfill({status:503,json:{status:'failed',retryAfter:30,data:payload}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('button',{name:'Refresh BMS tracker'}).click();await expect(page.getByText(/Refresh is delayed/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Share tracker'})).toBeEnabled();await page.getByRole('tab',{name:'Total',exact:true}).click();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);
