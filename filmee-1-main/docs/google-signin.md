@@ -25,6 +25,12 @@ transaction protects profiles created concurrently in another tab. Session
 publication waits for profile loading and the existing verification checks.
 Google tokens stay in memory and are never written to browser storage or logs.
 
+The session resolver publishes the completed Google profile once. Google sign-in
+does not publish it a second time: a concurrent compatibility lookup could make
+that redundant publication fail after signup succeeded. Fresh lookups keep an
+already verified session visible while still reading and applying current profile
+status; new identities, email changes, and pending verification clear it first.
+
 ## Email permission recovery
 
 Google consent is saved per Google account and OAuth client, independently of a

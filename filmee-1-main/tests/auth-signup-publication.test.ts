@@ -34,6 +34,8 @@ const firebaseMocks = vi.hoisted(() => {
     }),
     createUserWithEmailAndPassword: vi.fn(),
     signInWithEmailAndPassword: vi.fn(),
+    signInWithCredential: vi.fn(),
+    runTransaction: vi.fn(),
     getDoc: vi.fn(),
     getDocs: vi.fn(),
     setDoc: vi.fn(),
@@ -50,6 +52,8 @@ const firebaseMocks = vi.hoisted(() => {
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: firebaseMocks.createUserWithEmailAndPassword,
   signInWithEmailAndPassword: firebaseMocks.signInWithEmailAndPassword,
+  signInWithCredential: firebaseMocks.signInWithCredential,
+  GoogleAuthProvider: { credential: (_id: unknown, accessToken: string) => ({ accessToken }) },
   signOut: vi.fn(),
   onAuthStateChanged: firebaseMocks.onAuthStateChanged,
   onIdTokenChanged: firebaseMocks.onAuthStateChanged,
@@ -68,6 +72,7 @@ vi.mock('firebase/firestore', () => {
     collection: vi.fn(makeReference),
     doc: vi.fn(makeReference),
     getDoc: firebaseMocks.getDoc,
+    getDocFromServer: firebaseMocks.getDoc,
     getDocs: firebaseMocks.getDocs,
     setDoc: firebaseMocks.setDoc,
     addDoc: vi.fn(),
@@ -83,9 +88,13 @@ vi.mock('firebase/firestore', () => {
     onSnapshot: vi.fn(() => vi.fn()),
     getCountFromServer: vi.fn(),
     increment: vi.fn((value: number) => value),
-    runTransaction: vi.fn(),
+    runTransaction: firebaseMocks.runTransaction,
   };
 });
+
+vi.mock('../services/googleIdentityService', () => ({
+  requestGoogleAccessToken: vi.fn().mockResolvedValue('controlled-google-token'),
+}));
 
 vi.mock('../src/firebase', () => ({
   auth: firebaseMocks.auth,
@@ -122,6 +131,8 @@ describe('signup auth profile publication', () => {
     firebaseMocks.batchCommit.mockReset().mockResolvedValue(undefined);
     firebaseMocks.createUserWithEmailAndPassword.mockReset();
     firebaseMocks.signInWithEmailAndPassword.mockReset();
+    firebaseMocks.signInWithCredential.mockReset();
+    firebaseMocks.runTransaction.mockReset();
     firebaseMocks.sendEmailVerification.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateProfile.mockReset().mockResolvedValue(undefined);
     firebaseMocks.updateEmail.mockReset().mockResolvedValue(undefined);
@@ -136,6 +147,53 @@ describe('signup auth profile publication', () => {
 
   afterEach(() => {
     subscriptions.splice(0).forEach((unsubscribe) => unsubscribe());
+    vi.unstubAllGlobals();
+  });
+
+  it('finishes Google signup when another profile lookup starts during the session handoff', async () => {
+    let saved: User | undefined;
+    let pauseRead = false;
+    let finishRead!: () => void;
+    const pendingRead = new Promise<void>(resolve => { finishRead = resolve; });
+    let secondaryRead: Promise<User | null> | undefined;
+    const snapshot = (value?: User) => ({ exists: () => Boolean(value), data: () => value, metadata: { fromCache: false } });
+    firebaseMocks.getDoc.mockImplementation(async (reference) => {
+      if (reference.parts[1] !== 'users') return snapshot();
+      if (pauseRead) await pendingRead;
+      return snapshot(saved);
+    });
+    firebaseMocks.runTransaction.mockImplementation(async (_db, callback) => callback({
+      get: firebaseMocks.getDoc,
+      set: (_reference: unknown, value: User) => { saved = value; },
+    }));
+    firebaseMocks.signInWithCredential.mockImplementation(async () => {
+      const account = { uid: 'google-new', email: 'google@example.test', emailVerified: true,
+        displayName: 'Google Member', photoURL: null, providerData: [{ providerId: 'google.com' }] };
+      firebaseMocks.emitAuthState(account);
+      return { user: account };
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+      email: 'google@example.test', email_verified: true, sub: 'google-account',
+    }) }));
+    const onUser = vi.fn((user: User | null) => {
+      if (user?.id === 'google-new' && !pauseRead) {
+        pauseRead = true;
+        secondaryRead = authSessionService.getCurrentUser();
+      }
+    });
+    subscriptions.push(authSessionService.subscribe(onUser));
+    try {
+      await expect(mockDb.loginWithGoogle()).resolves.toMatchObject({
+        id: 'google-new', signupProvider: 'google', emailVerified: true,
+      });
+      expect(saved?.signupProvider).toBe('google');
+      expect(mockDb.currentUser?.id).toBe('google-new');
+      expect(onUser).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'google-new' }),
+        expect.objectContaining({ loading: false, phase: 'ready' }));
+    } finally {
+      finishRead();
+      await secondaryRead;
+    }
   });
 
   it('keeps the created profile when an older auth-state read reports it missing', async () => {

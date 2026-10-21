@@ -76,7 +76,8 @@ describe('Google authentication', () => {
     expect(stored).not.toHaveProperty('emailVerified');
     expect(mocks.credential).toHaveBeenCalledWith(mocks.auth, { accessToken: 'google-access-token' });
     expect(mocks.getCurrentUser).toHaveBeenCalledWith({ refresh: true });
-    expect(mocks.publish).toHaveBeenCalledWith(profile);
+    expect(profile.emailVerified).toBe(true);
+    expect(mocks.publish).not.toHaveBeenCalled(); // Session resolution already publishes it.
   });
 
   it('preserves an existing Google member’s username, profile, and settings without writing', async () => {

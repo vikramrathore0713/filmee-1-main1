@@ -130,7 +130,10 @@ export function signInWithGoogle(): Promise<User> {
     }
     const profile = await authSessionService.getCurrentUser({ refresh: true });
     assertAccount(account);
-    if (!profile || !authSessionService.publishAuthenticatedProfile(profile)) throw error('google/account-unavailable');
+    // getCurrentUser resolves verification and publishes the completed session.
+    // Publishing again can race a second observer lookup and report a successful
+    // signup as unavailable, or invalidate that observer's fresh profile read.
+    if (!profile) throw error('google/account-unavailable');
     return profile;
   })().finally(() => { pending = null; });
   return pending;

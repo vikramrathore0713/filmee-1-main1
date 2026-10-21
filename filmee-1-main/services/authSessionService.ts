@@ -208,16 +208,19 @@ function resolveAccount(
   }
   const previous = state.user,
     sequence = ++authLoadSequence;
-  const background =
-    reason === 'token' &&
+  const sameSession =
     state.phase === 'ready' &&
     settledAccount === account &&
     settledEmail === account.email &&
     previous?.id === account.uid;
+  const background = reason === 'token' && sameSession;
   const mayKeep =
-    background &&
+    (background || (reason === 'lookup' && sameSession)) &&
     (previous.requiresEmailVerification !== true ||
       (previous.emailVerified === true && account.emailVerified === true));
+  // A lookup still reads the latest profile below. Keep an already resolved,
+  // verified session visible while that read runs, just as during token renewal.
+  // New identities, email changes and unverified accounts must clear it first.
   if (!mayKeep) notify({ user: null, loading: true, phase: 'resolving', error: null });
   report('resolution_started', account, sequence, { reason });
   const task = (async () => {

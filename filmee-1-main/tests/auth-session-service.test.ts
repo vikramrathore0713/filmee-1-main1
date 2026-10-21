@@ -403,6 +403,37 @@ describe('auth session readiness', () => {
     expect(listener.mock.calls.every(([, state]) => state?.loading === false)).toBe(true);
     expect(firebaseMocks.getDoc).toHaveBeenCalledOnce();
   });
+
+  it('keeps a verified session visible during a fresh lookup and applies a newly suspended profile', async () => {
+    const member = account('member', true);
+    firebaseMocks.auth.currentUser = member;
+    firebaseMocks.getDoc.mockResolvedValue(readyProfile());
+    const { listener, emit } = observe();
+    await emit(member);
+    listener.mockClear();
+    let finish!: (snapshot: unknown) => void;
+    firebaseMocks.getDoc.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const lookup = authSessionService.getCurrentUser();
+    await vi.waitFor(() => expect(firebaseMocks.getDoc).toHaveBeenCalledTimes(2));
+    expect(listener).not.toHaveBeenCalled();
+    finish({ exists: () => true, data: () => ({ username: 'member', requiresEmailVerification: true, isSuspended: true }) });
+    await expect(lookup).resolves.toBeNull();
+    expect(listener).toHaveBeenLastCalledWith(null, expect.objectContaining({ loading: false, phase: 'ready' }));
+  });
+
+  it('clears a previously verified session if Firebase verification becomes pending during a lookup', async () => {
+    const member = account('member', true);
+    firebaseMocks.auth.currentUser = member;
+    firebaseMocks.getDoc.mockResolvedValue(readyProfile());
+    const { listener, emit } = observe();
+    await emit(member);
+    listener.mockClear();
+    member.emailVerified = false;
+    member.getIdTokenResult.mockResolvedValue({ claims: { email_verified: false } });
+    const profile = await authSessionService.getCurrentUser();
+    expect(listener).toHaveBeenCalledWith(null, expect.objectContaining({ loading: true, phase: 'resolving' }));
+    expect(profile?.emailVerified).toBe(false);
+  });
   it('clears the previous account immediately and never replays it to a new subscriber', async () => {
     const old = account('old', true);
     firebaseMocks.auth.currentUser = old;
