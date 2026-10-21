@@ -39,6 +39,7 @@ interface Props {
   draft: MovieDraft;
   saved?: SavedPrediction;
   average?: PredictionAverage;
+  predictionCount?: number;
   onChange: (id: string, patch: Partial<MovieDraft>) => void;
   onEdit: (prediction: SavedPrediction) => void;
   onSave: (id: string) => void;
@@ -77,6 +78,7 @@ export const PredictionCard = memo(function PredictionCard({
   draft,
   saved,
   average,
+  predictionCount,
   onChange,
   onEdit,
   onSave,
@@ -222,6 +224,9 @@ export const PredictionCard = memo(function PredictionCard({
                 <strong>{formatPrediction(average.averageOpeningLakh)}</strong>
               </span>
             )}
+            </span>
+            <span className="predict-movie-total" aria-label={`Total predictions for ${movie.title}`}>
+              Total {predictionCount?.toLocaleString('en-IN') ?? '—'}
             </span>
           </span>
           <ChevronDown

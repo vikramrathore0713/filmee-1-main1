@@ -1,7 +1,7 @@
 import {trackerEligible,validateTracker,validDate} from '../../utils/bmsTracker.js';
 import {parseTrackerSource,parseTrackerHistory,fetchTrackerHtml,TRACKER_SOURCE} from './tracker-source.js';
 import {LookupError} from './errors.js';
-import {saveBmsObservation,readBmsGains} from './tracker-history.js';
+import {saveBmsObservation} from './tracker-history.js';
 import {publishedInterestCount,bookMyShowMovieUrl,INTEREST_MAX_AGE_MS,interestRefreshBoundary} from '../../utils/bookMyShow.js';
 // Verified BMS event ↔ existing Filmee/TMDB identity. No figures or dates live here.
 // New events can also resolve through Filmee's already verified BMS cache.
@@ -50,14 +50,34 @@ async function storedMovie(record,id,db,fetcher,now){
  const metadata={id,title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:now.toISOString()};
  await db.doc(`bookmyshow_interest_cache/movie-${id}`).set({movie:metadata},{merge:true});return metadata;
 }
+// Display deltas belong to the reference's calendar-day observation, never
+// Filmee's newer BMS total or its independently collected timed snapshots.
+function recentReference(data,now){
+ const age=+now-Date.parse(data?.referenceUpdatedAt || '');
+ return data?.gainSource==='filmsdiscourse' && Number.isFinite(age) && age>=-300000 && age<INTEREST_MAX_AGE_MS;
+}
+function referenceGains(movie,data,now){
+ return recentReference(data,now)
+  ? {dailyGain:movie.dailyGain ?? null,weeklyGain:movie.weeklyGain ?? null}
+  : {dailyGain:null,weeklyGain:null};
+}
+function validateReferenceTracker(payload,now){
+ const data=validateTracker(payload,now);if(!data)return null;
+ return {...data,movies:data.movies.map(movie=>{
+  const {gainApproximate:_legacyApproximation,...base}=movie;
+  return {...base,...referenceGains(movie,data,now)};
+ })};
+}
 export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={}){
- const now=clock();let source;
- try {source=parseTrackerSource(await fetchTrackerHtml(TRACKER_SOURCE,fetcher),now);}
+ const now=clock(),previous=(await db.doc('bookmyshow_tracker/current').get()).data();let source;
+ try {
+  source=parseTrackerSource(await fetchTrackerHtml(TRACKER_SOURCE,fetcher),now);
+  if(recentReference(previous,now) && Date.parse(source.updatedAt)<Date.parse(previous.referenceUpdatedAt))throw new LookupError('tracker_reference_older_revision');
+ }
  catch {
-  const previous=(await db.doc('bookmyshow_tracker/current').get()).data();
   const pool=previous?.movies?.length?previous.movies:Object.keys(TRACKER_IDENTITIES).map(eventId=>({eventId}));
-  const referenceAt=previous?.referenceUpdatedAt || previous?.sourceUpdatedAt;
-  const keepGains=Number.isFinite(Date.parse(referenceAt)) && +now-Date.parse(referenceAt)<INTEREST_MAX_AGE_MS;
+  const referenceAt=previous?.gainSource==='filmsdiscourse'?previous.referenceUpdatedAt:null;
+  const keepGains=recentReference(previous,now);
   source={updatedAt:null,referenceAt:keepGains?referenceAt:null,movies:pool.map(row=>({eventId:row.eventId,dailyGain:keepGains?row.dailyGain:null,weeklyGain:keepGains?row.weeklyGain:null}))};
  }
  let referenceFailed=!source.updatedAt;
@@ -73,40 +93,47 @@ export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={})
    const metadata=await storedMovie(records.get(id) || {},id,db,fetcher,now);
    const count=publishedInterestCount(listing.publishedCount);
    await saveBmsObservation(db,id,listing,count,clock);
-   // Deltas use the same verified BMS event and count basis as today's total.
-   // A third-party leaderboard is discovery only, never a replacement for
-   // missing BMS history. Without a comparable baseline, the gain is unknown.
-   const gains=await readBmsGains(db,id,listing,count);
+   let history=[];
+   if(source.updatedAt){try{history=parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId);}catch{referenceFailed=true;}}
+   // Validate the reference revision against its own dated count. A newer
+   // BMS count is deliberately not used to calculate or verify these deltas.
+   if(history.find(h=>h.period===source.period)?.count!==row.totalInterested)history=[];
+   if(history.length)await saveDailySnapshots(db,id,row.eventId,history,source.updatedAt,clock);
+   const daily=source.period?historicalGain(row.totalInterested,source.period,history,1):null;
+   const weekly=source.period?historicalGain(row.totalInterested,source.period,history,7):null;
+   if(source.updatedAt && (row.dailyGain!==null && daily!==row.dailyGain || row.weeklyGain!==null && weekly!==row.weeklyGain))referenceFailed=true;
+   const gains=source.referenceAt?{dailyGain:row.dailyGain ?? null,weeklyGain:row.weeklyGain ?? null}
+    :{dailyGain:daily===row.dailyGain?daily:null,weeklyGain:weekly===row.weeklyGain?weekly:null};
    return {movieId:id,title:metadata.title,posterPath:metadata.posterPath,releaseDate:metadata.releaseDate,eventId:row.eventId,upcoming:true,totalInterested:count,publishedCount:listing.publishedCount,...gains,observedAt:listing.checkedAt};
   }));movies.push(...batch.filter(Boolean));
  }
  if(!movies.length)throw new LookupError('tracker_no_matched_movies');
- const prepared={schemaVersion:1,countSource:'bookmyshow',gainSource:'bookmyshow',preparedAt:clock().toISOString(),sourceUpdatedAt:new Date(Math.max(...movies.map(m=>Date.parse(m.observedAt)))).toISOString(),referenceUpdatedAt:source.updatedAt || source.referenceAt,movies,lastFailure:movies.some(m=>trackerEligible(m,120,now) && Date.parse(m.observedAt)<+interestRefreshBoundary(now)),unmatched,snapshotTimezone:'Etc/GMT+5',snapshotCutoff:'10am/10pm-fixed-EST'};
+ const prepared={schemaVersion:1,countSource:'bookmyshow',gainSource:'filmsdiscourse',preparedAt:clock().toISOString(),sourceUpdatedAt:new Date(Math.max(...movies.map(m=>Date.parse(m.observedAt)))).toISOString(),referenceUpdatedAt:source.updatedAt || source.referenceAt,movies,lastFailure:movies.some(m=>trackerEligible(m,120,now) && Date.parse(m.observedAt)<+interestRefreshBoundary(now)),unmatched,snapshotTimezone:'Etc/GMT+5',snapshotCutoff:'10am/10pm-fixed-EST'};
  const validated=validateTracker(prepared,clock());if(!validated || validated.movies.length!==movies.length)throw new LookupError('server_tracker_data_invalid');
- await db.runTransaction(async tx=>{const ref=db.doc('bookmyshow_tracker/current'),old=(await tx.get(ref)).data();if(old?.countSource==='bookmyshow' && Date.parse(old.sourceUpdatedAt)>Date.parse(prepared.sourceUpdatedAt))throw new LookupError('tracker_source_older_revision');tx.set(ref,prepared);});clearTrackerRead();
+ await db.runTransaction(async tx=>{const ref=db.doc('bookmyshow_tracker/current'),old=(await tx.get(ref)).data();if(old?.countSource==='bookmyshow' && Date.parse(old.sourceUpdatedAt)>Date.parse(prepared.sourceUpdatedAt))throw new LookupError('tracker_source_older_revision');if(recentReference(old,clock()) && (!prepared.referenceUpdatedAt || Date.parse(old.referenceUpdatedAt)>Date.parse(prepared.referenceUpdatedAt)))throw new LookupError('tracker_reference_older_revision');tx.set(ref,prepared);});clearTrackerRead();
  return {status:'available',movies:movies.length,eligibleMovies:movies.filter(m=>trackerEligible(m,120,now)).length,preparedAt:prepared.preparedAt,sourceUpdatedAt:prepared.sourceUpdatedAt,referenceRefreshed:!referenceFailed,withDailyHistory:movies.filter(m=>m.dailyGain!==null).length,withWeeklyHistory:movies.filter(m=>m.weeklyGain!==null).length,unmatched};
 }
 let cached,pending;
 export function clearTrackerRead(){cached=null;}
 export async function readTracker(db,now=new Date()){
- if(cached?.expires>+now)return validateTracker(cached.data,now);
+ if(cached?.expires>+now)return validateReferenceTracker(cached.data,now);
  if(pending)return pending;
  pending=(async()=>{let timer;try{
   const data=await Promise.race([(async()=>{
-   const raw=(await db.doc('bookmyshow_tracker/current').get()).data(),data=raw?validateTracker(raw,now):null;if(!data)return null;
+   const raw=(await db.doc('bookmyshow_tracker/current').get()).data(),data=raw?validateReferenceTracker(raw,now):null;if(!data)return null;
    // Reconcile newer successful movie readings without scraping on public reads.
    const records=await Promise.all(data.movies.map(m=>db.doc(`bookmyshow_interest_cache/movie-${m.movieId}`).get()));
    const movies=(await Promise.all(data.movies.map(async(movie,i)=>{
-    const listing=cachedListing(records[i].data(),movie.eventId,now);if(!listing || Date.parse(listing.checkedAt)<Date.parse(movie.observedAt))return data.countSource==='bookmyshow'?[data.gainSource==='bookmyshow'?movie:{...movie,dailyGain:null,weeklyGain:null}]:[];
+    const listing=cachedListing(records[i].data(),movie.eventId,now);
+    if(!listing || Date.parse(listing.checkedAt)<Date.parse(movie.observedAt))return data.countSource==='bookmyshow'?[movie]:[];
     const count=publishedInterestCount(listing.publishedCount);
-    const gains=await readBmsGains(db,movie.movieId,listing,count);
-    return [{...movie,totalInterested:count,publishedCount:listing.publishedCount,...gains,observedAt:listing.checkedAt}];
+    return [{...movie,totalInterested:count,publishedCount:listing.publishedCount,observedAt:listing.checkedAt}];
    }))).flat();
    const sourceUpdatedAt=movies.length?new Date(Math.max(...movies.map(m=>Date.parse(m.observedAt)))).toISOString():data.sourceUpdatedAt;
    const days=Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120);
    const lastFailure=movies.some(m=>trackerEligible(m,days,now) && Date.parse(m.observedAt)<+interestRefreshBoundary(now));
-   return validateTracker({...data,movies,sourceUpdatedAt,lastFailure},now);
+   return validateReferenceTracker({...data,movies,sourceUpdatedAt,lastFailure},now);
   })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new LookupError('server_cache_read_failed')),2500);timer.unref?.();})]);
   if(data)cached={data,expires:+now+60000};return data;
- }catch{return cached?.data?validateTracker({...cached.data,lastFailure:true},now):null;}finally{clearTimeout(timer);pending=null;}})();return pending;
+ }catch{return cached?.data?validateReferenceTracker({...cached.data,lastFailure:true},now):null;}finally{clearTimeout(timer);pending=null;}})();return pending;
 }

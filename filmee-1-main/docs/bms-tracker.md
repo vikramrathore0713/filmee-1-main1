@@ -46,6 +46,16 @@ Missing/inconsistent reference history remains —; recent verified reference
 gains can survive a temporary source outage for up to two days. The imported
 reference history remains in its original Asia/Kolkata daily documents.
 
+The October 19 ingestion refactor accidentally substituted Filmee's incomplete
+timed history for these display gains. The restoration keeps each reference
+period only when its reported delta reconciles with the same event's dated
+reference counts. Reference age is checked separately on every public read,
+including warm-cache and failure fallbacks; BMS checks cannot extend it. Older
+reference revisions cannot overwrite newer verified gains. A reference failure
+makes an explicit refresh partial while independently verified BMS totals remain
+available. Preview refreshes return their validated results without persisting
+movie counts, histories or tracker figures to the production database.
+
 Filmee continues recording its own timed BMS history for future use. Its daily
 and weekly calculations compare actual observations around 24 hours / seven
 days earlier, with a three-hour tolerance for scheduler/provider delays. These

@@ -1057,11 +1057,16 @@ test("community averages are public, omit empty movies and fit beside a pick on 
     { movieId: "101", predictionCount: 37, averageOpeningLakh: 8816.6666667 },
     { movieId: "102", predictionCount: 12345, averageOpeningLakh: 30000 },
   ]);
+  state.setTotalPredictions(12400);
   await openPredict(page);
   const average = card(page).getByLabel(`Community average for ${predictRows[0].movie.title}`);
   await expect(average).toContainText("₹88.17 Cr");
   await expect(average).not.toContainText("predictions");
   await expect(card(page, 2).locator(".predict-average")).toHaveCount(0);
+  await expect(card(page).getByLabel(`Total predictions for ${predictRows[0].movie.title}`)).toHaveText('Total 37');
+  await expect(card(page, 1).getByLabel(`Total predictions for ${predictRows[1].movie.title}`)).toHaveText('Total 12,345');
+  await expect(card(page, 2).getByLabel(`Total predictions for ${predictRows[2].movie.title}`)).toHaveText('Total 0');
+  await expect(page.getByLabel('Total predictions across all films')).toContainText('Total 12,400');
   expect(state.communityRequests).toHaveLength(0);
   for (const width of [320, 390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
@@ -1086,8 +1091,10 @@ test("a signed-in saved deep link keeps its community average and updates as oth
   const average = card(page).getByLabel(`Community average for ${predictRows[0].movie.title}`);
   await expect(card(page).getByText("YOUR PREDICTION", { exact: true })).toBeVisible();
   await expect(average).toContainText("₹92 Cr");
+  await expect(card(page).getByLabel(`Total predictions for ${predictRows[0].movie.title}`)).toHaveText('Total 12');
   state.setAverages([{ movieId: "101", predictionCount: 13, averageOpeningLakh: 9250 }]);
   await expect(average).toContainText("₹92.5 Cr", { timeout: 12000 });
+  await expect(card(page).getByLabel(`Total predictions for ${predictRows[0].movie.title}`)).toHaveText('Total 13');
   await expect(average).not.toContainText("predictions");
   expect(state.communityRequests).toHaveLength(0);
 });
@@ -1100,6 +1107,8 @@ test("saving a prediction refreshes the average immediately without reopening th
   state.setAverages([{ movieId: "101", predictionCount: 1, averageOpeningLakh: 5050 }]);
   await page.getByRole("button", { name: "Submit 1 Prediction", exact: true }).click();
   await expect(card(page).locator(".predict-average")).toContainText("₹50.5 Cr");
+  await expect(card(page).getByLabel(`Total predictions for ${predictRows[0].movie.title}`)).toHaveText('Total 1');
+  await expect(page.getByLabel('Total predictions across all films')).toContainText('Total 1');
   await expect(card(page).locator(".predict-average")).not.toContainText("prediction");
   expect(state.submissions).toHaveLength(1);
 });

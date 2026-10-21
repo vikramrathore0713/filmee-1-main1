@@ -442,10 +442,11 @@ export function createPredictService({
     );
     return { predictions: entries.filter(Boolean) };
   }
-  async function averages(ids) {
+  async function averages(ids, { includeTotal = false } = {}) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 5 ||
         new Set(ids).size !== ids.length || ids.some(id => !validPredictMovieId(id)))
       throw fail(400, "Choose one to five valid prediction films.");
+    const counts = new Map();
     const rows = await Promise.all(ids.map(async movieId => {
       if (!(await db.doc(`predict_challenges/${movieId}`).get()).exists) return null;
       // Each server-owned mirror is the user's current pick, replaced on edits
@@ -455,6 +456,8 @@ export function createPredictService({
         .aggregate({ predictionCount: AggregateField.count(),
           averageOpeningLakh: AggregateField.average("openingLakh") }).get();
       const { predictionCount, averageOpeningLakh } = snapshot.data();
+      if (Number.isSafeInteger(predictionCount) && predictionCount >= 0)
+        counts.set(movieId, predictionCount);
       // Product policy: show the numeric average for every nonempty cohort,
       // including one pick. Participant identities/records remain gated.
       return Number.isSafeInteger(predictionCount) && predictionCount > 0 &&
@@ -462,7 +465,23 @@ export function createPredictService({
         averageOpeningLakh <= PREDICT_CONFIG.maxLakh
         ? { movieId, predictionCount, averageOpeningLakh } : null;
     }));
-    return { averages: rows.filter(Boolean) };
+    const result = { averages: rows.filter(Boolean) };
+    if (includeTotal) {
+      // Count current community mirrors once across every configured film,
+      // including films that have left the discovery Top 5. Never count the
+      // member copy, edit history or submission receipts a second time.
+      const challenges = await db.collection('predict_challenges').get();
+      const totals = await Promise.all(challenges.docs.filter(doc => validPredictMovieId(doc.id)).map(async doc => {
+        if (counts.has(doc.id)) return counts.get(doc.id);
+        const snapshot = await db.collection(`predict_communities/${doc.id}/entries`)
+          .aggregate({ predictionCount: AggregateField.count() }).get();
+        return snapshot.data().predictionCount;
+      }));
+      if (totals.some(count => !Number.isSafeInteger(count) || count < 0))
+        throw fail(503, 'Prediction totals are temporarily unavailable.');
+      result.totalPredictions = totals.reduce((sum, count) => sum + count, 0);
+    }
+    return result;
   }
   async function mine(account, cursor) {
     await throttle(account.uid);

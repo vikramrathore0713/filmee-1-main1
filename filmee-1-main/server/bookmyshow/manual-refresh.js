@@ -36,28 +36,29 @@ export async function manualRefresh(db,{clock=()=>new Date(),fetcher=fetch,servi
  if(!claim.started)return {...claim,data:claim.status==='running'?undefined:await figures(db,clock())};
  const work=(async()=>{
   let status='failed';
+  const store=process.env.VERCEL_ENV==='preview'?validationStore(db):db;
   try{
    // Shared request budget leaves time to persist state before the 60s function
    // limit. The established extractor and independent identity checks are reused.
    const signal=AbortSignal.timeout(42000);
    const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([signal,options.signal]):signal});
-   const service=serviceFactory===createInterestService?{refreshTrackedMovie:(movie,event,url,options)=>collectTrackedInterest(db,movie,event,url,{...options,fetcher:boundedFetch,clock})}:serviceFactory({db,fetcher:boundedFetch,clock});
-   const inventory=await trackerInventory(db,clock());
+   const service=serviceFactory===createInterestService?{refreshTrackedMovie:(movie,event,url,options)=>collectTrackedInterest(store,movie,event,url,{...options,fetcher:boundedFetch,clock})}:serviceFactory({db:store,fetcher:boundedFetch,clock});
+   const inventory=await trackerInventory(store,clock());
    let delayed=0,cursor=0;const failures=[];
    const worker=async()=>{while(cursor<inventory.length){const row=inventory[cursor++];
     try{const result=await service.refreshTrackedMovie(row.movieId,row.eventId,row.sourceUrl,{force:true});if(result.status!=='available'){delayed++;failures.push({movie:row.movieId,reason:result.reason||'source_refresh_delayed',retryAfter:result.retryAfter||0});}}
     catch{delayed++;}
    }};
    await Promise.all([worker(),worker()]);
-   const result=await publish(process.env.VERCEL_ENV==='preview'?validationStore(db):db,{clock,fetcher:boundedFetch});
-   status=!inventory.length||delayed===inventory.length?'failed':delayed?'partial':'refreshed';
+   const result=await publish(store,{clock,fetcher:boundedFetch});
+   status=!inventory.length||delayed===inventory.length?'failed':delayed||result.referenceRefreshed===false?'partial':'refreshed';
    if(failures.length)await ref.set({failures},{merge:true});
   }catch{/* Keep previously verified figures; never replace them with zeros. */}
   const completed=clock();
   await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(current?.token!==token)return;
    tx.set(ref,{...current,status,completedAt:completed.toISOString(),leaseUntil:null,...(status==='failed'?{nextAllowedAt:new Date(+completed+30000).toISOString()}:{})});
   });
-  return {status,...state((await ref.get()).data(),completed),data:await figures(db,completed)};
+  return {status,...state((await ref.get()).data(),completed),data:await figures(store,completed)};
  })();
  keepAlive(work);
  return work;
