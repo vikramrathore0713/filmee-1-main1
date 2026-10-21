@@ -19,7 +19,7 @@ body.auth-login-document .app-public-route-viewport > .app-route-view {
   --login-lavender: #b8a4ff;
   --login-secondary: #aaa3b9;
   --login-page-padding: clamp(24px, 6.8vw, 28px);
-  --login-artwork-space: clamp(max(6rem, calc(env(safe-area-inset-top, 0px) + 5rem)), min(69vw, calc(100svh - 34.75rem - env(safe-area-inset-bottom, 0px))), 20rem);
+  --login-artwork-space: clamp(max(6rem, calc(env(safe-area-inset-top, 0px) + 5rem)), calc(69vw - 7.5rem), 20rem);
   flex: 1 0 auto;
   min-height: 0;
   background: #0b0910;
@@ -333,6 +333,19 @@ body.auth-login-document .public-entry-footer__content > div > button {
 
 body.auth-login-document .public-entry-footer__separator {
   color: #80778e;
+}
+
+/* Keep both sign-in options and legal links reachable on short phone screens. */
+@media (max-width: 47.99rem) and (max-height: 46.25rem) {
+  .auth-shell.auth-cinematic-login {
+    --login-artwork-space: max(5rem, calc(env(safe-area-inset-top, 0px) + 4rem));
+  }
+  .auth-login-form { gap: 12px; margin-top: 16px; }
+  .auth-login-form .google-signin-block > div { margin-block: 8px; }
+  .auth-login-input-wrap .auth-login-input { height: 44px; min-height: 44px; }
+  .auth-login-input-icon { top: 12px; }
+  .auth-login-submit { min-height: 44px; padding-block: 9px; }
+  .auth-login-signup { margin-top: 8px; }
 }
 
 @media (min-width: 48rem) {

@@ -22,6 +22,7 @@ test.describe('standalone sign-in viewport', () => {
       await page.goto('/login', { waitUntil: 'domcontentloaded' });
 
       await expect(page.getByRole('heading', { name: 'Sign in to Filmee.' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeInViewport();
       await expect(page.getByRole('contentinfo', { name: 'Legal information' })).toContainText('Privacy Policy');
       await expect(page.getByRole('contentinfo', { name: 'Legal information' })).toContainText('Terms of Service');
 

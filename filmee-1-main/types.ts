@@ -179,6 +179,7 @@ export interface User {
   profileImageUrl?: string;
   isProfileSetup: boolean;
   requiresEmailVerification?: boolean; // Immutable signup policy; absent on legacy profiles
+  signupProvider?: 'google'; // Absent on existing password accounts; immutable after creation
   emailVerified?: boolean; // Derived from Firebase Auth, never authoritative in Firestore
   accountDeletionPending?: boolean;
   theme?: 'dark' | 'light'; // Theme preference

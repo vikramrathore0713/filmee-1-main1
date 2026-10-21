@@ -21,6 +21,9 @@ View your app in AI Studio: https://ai.studio/apps/drive/1SzJKjz9hFqfE-Q6qsuhuZ4
 
 ## Deploy on Vercel
 
+For Google signup/login setup, authorized origins, and release checks, see
+[Google sign-in](docs/google-signin.md).
+
 Add `TMDB_KEY` to the project's Vercel environment variables for Production and Preview, then redeploy. The `/api/tmdb` serverless route keeps the key off the client and forwards only validated TMDB API paths.
 
 ## Run Mobile In Expo Go

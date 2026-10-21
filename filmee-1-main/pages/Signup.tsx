@@ -11,6 +11,8 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Camera, Upload, Loader2, CheckCircle, Eye, EyeOff, XCircle } from "lucide-react";
 import { AuthShell } from "../components/AuthShell";
 import { getUserFacingError } from "../utils/userFacingError";
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { useGoogleSignIn } from '../utils/useGoogleSignIn';
 
 export default function Signup() {
     const navigate = useNavigate();
@@ -40,6 +42,7 @@ export default function Signup() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const usernameCheckRequestRef = useRef(0);
     const requestPendingRef = useRef(false);
+    const google = useGoogleSignIn(requestPendingRef, setIsLoading, setError);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const value = e.target.name === "username"
@@ -264,6 +267,7 @@ export default function Signup() {
                     <form onSubmit={handleNext} className="mt-5 flex-1 space-y-4 pb-1 sm:mt-6">
                         {step === 1 && (
                             <div className="space-y-4">
+                                <GoogleSignInButton onClick={() => void google.signIn()} disabled={isLoading} loading={google.loading} />
                                 <div className="space-y-2">
                                     <label htmlFor="signup-display-name" className="block text-xs font-semibold text-slate-300">Full name</label>
                                     <Input id="signup-display-name" name="displayName" type="text" autoComplete="name" placeholder="Your name" value={formData.displayName} onChange={handleChange} className="h-11 rounded-[10px] border-white/10 !bg-[#141316] text-base text-white placeholder:text-white/30" required />
