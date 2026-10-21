@@ -95,6 +95,20 @@ const res = () => ({
   json: vi.fn(),
 });
 describe("canonical discovery and configured cutoffs", () => {
+  it('selects the most predicted films from the full eligible pool before taking five, independently of BMS rank', async () => {
+    const s = setup();
+    for (const [id, count] of [['108', 10], ['106', 2], ['101', 1]] as const)
+      for (let i = 0; i < count; i++) s.records.set(`predict_communities/${id}/entries/member-${i}`, { openingLakh: 6000 });
+    const before = rankTracker(movies, 'daily', '', 120, new Date(at)).map(m => m.movieId);
+    const result = await s.service.discovery();
+    expect(result.movies.map(row => [row.movie.movieId, row.rank, row.predictionCount])).toEqual([
+      ['108', 1, 10], ['106', 2, 2], ['101', 3, 1], ['102', 4, 0], ['103', 5, 0],
+    ]);
+    expect(rankTracker(movies, 'daily', '', 120, new Date(at)).map(m => m.movieId)).toEqual(before);
+    s.records.delete('predict_challenges/108');
+    expect((await s.service.movie('108')).challenge.accepting).toBe(true);
+    expect(predictTopFive({ movies: movies.map(row => row.movieId === '108' ? { ...row, releaseDate: '2026-10-16' } : row) }, new Date(at), { '108': 100, '106': 2 })[0].movieId).toBe('106');
+  });
   it("uses the exact BMS default ranking and fills five eligible upcoming slots", () => {
     const released = {
       ...movie(100),

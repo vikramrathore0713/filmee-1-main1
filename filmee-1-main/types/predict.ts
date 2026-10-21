@@ -27,6 +27,7 @@ export interface PredictChallenge {
 export interface PredictRow {
   movie: PredictMovie;
   rank?: number;
+  predictionCount?: number;
   challenge: PredictChallenge;
 }
 export interface PredictionAverage {

@@ -9,6 +9,7 @@ import {
   PREDICT_PENDING_RELEASE_POLICY,
   releasePredictionCutoff,
   predictTopFive,
+  eligiblePredictionMovies,
   validPredictMovieId,
   validOpening,
   challengeState,
@@ -185,21 +186,28 @@ export function createPredictService({
       return challenge;
     });
   }
+  async function rankedMovies(data) {
+    const pool = { ...data, windowDays: Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120) }, now = clock();
+    const counts = Object.fromEntries(await Promise.all(eligiblePredictionMovies(pool, now).map(async movie => {
+      const snapshot = await db.collection(`predict_communities/${movie.movieId}/entries`)
+        .aggregate({ predictionCount: AggregateField.count() }).get();
+      const count = snapshot.data().predictionCount;
+      if (!Number.isSafeInteger(count) || count < 0)
+        throw fail(503, 'Prediction rankings are temporarily unavailable.');
+      return [movie.movieId, count];
+    })));
+    return { movies: predictTopFive(pool, now, counts), counts };
+  }
   async function discovery() {
     const data = await tracker();
     if (!data)
       throw fail(503, "BMS Tracker is temporarily unavailable. Please retry.");
-    const movies = predictTopFive(
-      {
-        ...data,
-        windowDays: Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120),
-      },
-      clock(),
-    );
+    const { movies, counts } = await rankedMovies(data);
     const rows = await Promise.all(
       movies.map(async (movie, index) => ({
         movie: cleanMovie(movie),
         rank: index + 1,
+        predictionCount: counts[movie.movieId],
         challenge: publicChallenge(
           await ensureChallenge(movie),
           movie,
@@ -226,13 +234,8 @@ export function createPredictService({
     const current = data?.movies.find((movie) => movie.movieId === id);
     if (
       current &&
-      (challenge?.deadlinePolicy === PREDICT_PENDING_RELEASE_POLICY || !challenge && predictTopFive(
-        {
-          ...data,
-          windowDays: Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120),
-        },
-        clock(),
-      ).some((movie) => movie.movieId === id))
+      (challenge?.deadlinePolicy === PREDICT_PENDING_RELEASE_POLICY || !challenge &&
+        (await rankedMovies(data)).movies.some((movie) => movie.movieId === id))
     )
       challenge = await ensureChallenge(current);
     const snapshot = current || challenge?.movie;
