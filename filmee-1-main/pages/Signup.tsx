@@ -261,7 +261,7 @@ export default function Signup() {
                         {step === 1 ? 'Create your account.' : 'Make it yours.'}
                     </h1>
                     <p className="mt-2 shrink-0 max-w-md text-[13px] leading-5 text-slate-400 sm:mt-3 sm:text-sm">
-                        {step === 1 ? 'Three details to get started.' : 'Add a name and photo people will recognize.'}
+                        {step === 1 ? 'Continue with Google or sign up with your email.' : 'Add a name and photo people will recognize.'}
                     </p>
 
                     <form onSubmit={handleNext} className="mt-5 flex-1 space-y-4 pb-1 sm:mt-6">
