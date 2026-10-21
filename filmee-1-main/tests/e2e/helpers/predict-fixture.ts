@@ -32,6 +32,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
     communityRequests: string[] = [],
     collectionReads: string[] = [];
   let fail = false,
+    totalPredictions: number | undefined,
     averages: any[] = [],
     ownError = 0,
     closed = false,
@@ -134,7 +135,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
       return;
     }
     if (action === "averages") {
-      await route.fulfill({ json: { averages } });
+      await route.fulfill({ json: { averages, ...(url.searchParams.get('total') === '1' ? { totalPredictions: totalPredictions ?? averages.reduce((sum, row) => sum + row.predictionCount, 0) } : {}) } });
       return;
     }
     if (action === "discovery") {
@@ -225,6 +226,7 @@ export async function mockPredict(page: Page, { signedIn = false } = {}) {
   return {
     submissions,
     setAverages: (value: any[]) => { averages = value; },
+    setTotalPredictions: (value: number) => { totalPredictions = value; },
     saved,
     communityRequests,
     collectionReads,

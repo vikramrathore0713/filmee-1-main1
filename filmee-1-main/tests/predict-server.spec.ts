@@ -610,6 +610,18 @@ describe("private data deletion", () => {
 });
 
 describe("public community averages", () => {
+  it('counts all films once, including films outside the requested cards, without reading participant records', async () => {
+    const s = setup();
+    await s.service.submit(account, batch([input('101', 5000), input('102', 6000)]));
+    const result = await s.service.averages(['101'], { includeTotal: true });
+    expect(result).toEqual({ averages: [{ movieId: '101', predictionCount: 1, averageOpeningLakh: 5000 }], totalPredictions: 2 });
+    const edit = batch([{ ...input('101', 7000), version: 1 }], 'request-total-edit-123456789');
+    await s.service.submit(account, edit);await s.service.submit(account, edit);
+    expect((await s.service.averages(['101'], { includeTotal: true })).totalPredictions).toBe(2);
+    s.records.set('account_deletions/member', { requestedAt: at });
+    await s.service.deleteAccountData({ uid: 'member', authTime: +new Date(at) / 1000 });
+    expect((await s.service.averages(['101'], { includeTotal: true })).totalPredictions).toBe(0);
+  });
   it("averages every existing prediction, beyond the community page size, without exposing members", async () => {
     const s = setup();
     for (let i = 0; i < 45; i++) s.records.set(`predict_communities/101/entries/user-${i}`, {

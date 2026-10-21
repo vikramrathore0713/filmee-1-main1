@@ -66,9 +66,9 @@ export const discoverPredictions = (signal?: AbortSignal) =>
   );
 export const fetchPredictMovie = (movieId: string, signal?: AbortSignal) =>
   request<PredictRow>({ action: "movie", movie: movieId }, undefined, signal);
-export const fetchPredictionAverages = (ids: string[], signal?: AbortSignal) =>
-  request<{ averages: PredictionAverage[] }>(
-    { action: "averages", movies: ids.join(",") }, undefined, signal,
+export const fetchPredictionAverages = (ids: string[], signal?: AbortSignal, includeTotal = false) =>
+  request<{ averages: PredictionAverage[]; totalPredictions?: number }>(
+    { action: "averages", movies: ids.join(","), ...(includeTotal ? { total: "1" } : {}) }, undefined, signal,
   );
 export const fetchMyPredictions = (cursor?: string, signal?: AbortSignal) =>
   request<{ predictions: SavedPrediction[]; nextCursor: string | null }>(

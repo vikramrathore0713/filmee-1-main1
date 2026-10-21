@@ -137,8 +137,8 @@ export default function PredictExperience({
   const myRequest = useRef(false),
     myController = useRef<AbortController | null>(null);
   const rowIds = rows.map((row) => row.movie.movieId).join(",");
-  const averages = usePredictionAverages(rowIds, visible && (view === "discovery" || view === "detail"),
-    rows.map(row => `${row.movie.movieId}:${saved[row.movie.movieId]?.version || 0}`).join(","));
+  const { averages, counts, totalPredictions } = usePredictionAverages(rowIds, visible && (view === "discovery" || view === "detail"),
+    rows.map(row => `${row.movie.movieId}:${saved[row.movie.movieId]?.version || 0}`).join(","), view === "discovery");
   useEffect(() => {
     if (!visible) {
       leftForAuth.current = true;
@@ -619,6 +619,10 @@ export default function PredictExperience({
             Predict the opening-day India net collection and final box-office
             verdict.
           </p>
+          <p className="predict-total-summary" aria-label="Total predictions across all films">
+            <strong>Total {totalPredictions?.toLocaleString('en-IN') ?? '—'}</strong>
+            <span>predictions across all films</span>
+          </p>
         </header>
       )}
       {stale && (
@@ -821,6 +825,7 @@ export default function PredictExperience({
                 draft={draft.movies[row.movie.movieId] || EMPTY_DRAFT}
                 saved={saved[row.movie.movieId]}
                 average={averages[row.movie.movieId]}
+                  predictionCount={counts[row.movie.movieId]}
                 onChange={updateMovie}
                 onEdit={edit}
                 onSave={saveMovie}

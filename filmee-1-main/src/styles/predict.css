@@ -118,6 +118,25 @@ html:has(.predict-experience:focus-within) {
   line-height: 1.5;
   color: var(--predict-muted);
 }
+.predict-intro > .predict-total-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.predict-total-summary strong,
+.predict-movie-total {
+  color: var(--predict-accent);
+  font-variant-numeric: tabular-nums;
+}
+.predict-movie-total {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
 .predict-progress {
   margin: 18px 0 15px;
 }

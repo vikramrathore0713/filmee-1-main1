@@ -32,6 +32,7 @@ export function createPredictHandler(
         if (action === "averages")
           return res.status(200).json(await service.averages(
             String(query.movies || "").split(","),
+            { includeTotal: query.total === "1" },
           ));
         const account = await service.identity(req);
         if (action === "own")
