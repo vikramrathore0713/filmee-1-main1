@@ -180,6 +180,7 @@ export interface User {
   isProfileSetup: boolean;
   requiresEmailVerification?: boolean; // Immutable signup policy; absent on legacy profiles
   signupProvider?: 'google'; // Absent on existing password accounts; immutable after creation
+  googleProfileSetupCompleted?: boolean; // Google members explicitly confirm their chosen profile once
   emailVerified?: boolean; // Derived from Firebase Auth, never authoritative in Firestore
   accountDeletionPending?: boolean;
   theme?: 'dark' | 'light'; // Theme preference

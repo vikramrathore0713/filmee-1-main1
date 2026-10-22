@@ -4,6 +4,8 @@ import { subscribeWithSessionRecovery } from './utils/sessionSubscription';
 import { withEmailVerification } from './utils/emailVerification';
 import { sendVerificationEmail } from './services/emailVerificationService';
 import { signInWithGoogle } from './services/googleAuthService';
+import { deleteOwnAccount } from './services/accountDeletionService';
+import { completeGoogleProfile, type GoogleProfileInput } from './services/googleProfileService';
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
@@ -432,6 +434,19 @@ class FirebaseStorage {
         return user;
     }
 
+    async completeGoogleProfile(input: GoogleProfileInput): Promise<User> {
+        const user = await completeGoogleProfile(input);
+        if (auth.currentUser?.uid !== user.id) throw new Error('Your sign-in session changed. Please try again.');
+        ++this.profileSequence;
+        this.currentUser = user;
+        writeLocalStorage('cachedUser', JSON.stringify(user));
+        this.notifyListeners();
+        // Existing Google members may already have posts. Their acknowledged
+        // profile save is immediate; historical identity/avatar sync is optional.
+        void this.syncUserData(user.id).catch(() => {});
+        return user;
+    }
+
     async register(data: Partial<User> & { password: string }): Promise<User> {
         if (!data.email || !data.password) throw new Error("Email and password required");
 
@@ -827,7 +842,6 @@ class FirebaseStorage {
     async deleteAccount(password: string, onProgress?: (message: string) => void): Promise<void> {
         const userId = auth.currentUser?.uid;
         if (!userId) throw new Error("Not logged in");
-        const { deleteOwnAccount } = await import('./services/accountDeletionService');
         await deleteOwnAccount(password, onProgress);
         // Only clear local state after Firebase Auth confirms deletion.
         await this.logout();

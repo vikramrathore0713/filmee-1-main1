@@ -33,6 +33,7 @@ function renderAt(path: string) {
             <Route path="/" element={<h1>Public landing</h1>} />
             <Route path="/login" element={<h1>Sign in</h1>} />
             <Route path="/signup" element={<h1>Create account</h1>} />
+            <Route path="/complete-profile" element={<h1>Choose your profile</h1>} />
             <Route path="/verify-email" element={<h1>Verify your email</h1>} />
             <Route element={<AuthenticatedRoute />}>
               <Route element={<ProtectedScreen />}>
@@ -148,4 +149,22 @@ describe('signed-out route recovery', () => {
     publish({ ...member, emailVerified: false });
     expect(screen.getByText('Verify your email')).toBeVisible();
   });
+  it.each(['/', '/home', '/notifications'])('resumes existing Google profiles without completion metadata at %s', path => {
+    const publish = controlled(); renderAt(path);
+    publish({ ...member, signupProvider: 'google', isProfileSetup: true });
+    expect(screen.getByText('Choose your profile')).toBeVisible();
+    expect(screen.queryByText('Home')).not.toBeInTheDocument();
+  });
+  it('allows completed Google profiles into the app', () => {
+    const publish = controlled(); renderAt('/home');
+    publish({ ...member, signupProvider: 'google', googleProfileSetupCompleted: true });
+    expect(screen.getByText('Home')).toBeVisible();
+  });
+  it.each([{ emailVerified: false }, { accountDeletionPending: true }])('keeps verification and deletion recovery ahead of Google profile setup', flags => {
+    const publish = controlled(); renderAt('/complete-profile');
+    publish({ ...member, signupProvider: 'google', ...flags });
+    expect(screen.getByText('Verify your email')).toBeVisible();
+    expect(screen.queryByText('Choose your profile')).not.toBeInTheDocument();
+  });
+
 });

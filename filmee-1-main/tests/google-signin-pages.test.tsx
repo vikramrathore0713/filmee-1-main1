@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.predictDestination.mockReturnValue(null);
   mocks.interestDestination.mockReturnValue(null);
-  mocks.google.mockResolvedValue({ id: 'google-member' });
+  mocks.google.mockResolvedValue({ id: 'google-member', signupProvider: 'google', googleProfileSetupCompleted: true });
 });
 
 describe.each([['login', Login], ['signup', Signup]] as const)('Google option on %s', (route, Page) => {
@@ -107,4 +107,13 @@ describe.each([['login', Login], ['signup', Signup]] as const)('Google option on
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
+  it.each([undefined, false])('routes incomplete Google profiles to setup without consuming pending actions (%s)', async googleProfileSetupCompleted => {
+    mocks.google.mockResolvedValueOnce({ id: 'google-member', signupProvider: 'google', googleProfileSetupCompleted });
+    mount({ from: '/movie/456?comments=1' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' })));
+    expect(mocks.navigate).toHaveBeenCalledWith('/complete-profile', { replace: true, state: { returnTo: '/movie/456?comments=1' } });
+    expect(mocks.confirmPredict).not.toHaveBeenCalled();
+    expect(mocks.confirmInterest).not.toHaveBeenCalled();
+  });
+
 });

@@ -1,9 +1,17 @@
 # Google signup and login
 
 Both `/signup` and `/login` offer **Continue with Google** alongside the existing
-forms. First-time Google members receive a generated available username, Google
-name/photo, and a complete Filmee profile. They can edit these later. Returning
-Google members keep their saved profile and return to their intended page.
+forms. First-time Google members receive a draft profile and go to
+`/complete-profile` to choose their profile name, available username, and optional
+cropped photo. The Google name/photo and generated available username are prefilled.
+Saving records `googleProfileSetupCompleted: true` and publishes the fresh session
+before restoring their destination and pending prediction/interest actions.
+
+Existing Google profiles without this marker also visit setup once, keeping all
+current details prefilled and preserving their bio, settings and data. Interrupted
+setup resumes on the next app visit. A failed save retains choices for retry;
+completed Google members keep their saved profile and go directly to their page.
+Password signup and login retain their existing forms and behavior.
 
 ## Existing password accounts
 
@@ -93,9 +101,26 @@ Reference: [Firebase's multiple-account behavior](https://support.google.com/fir
    deployment credentials. No existing user migration is required.
 7. Build and release the frontend through the existing deployment workflow.
 
-The Google library loads only on the authentication screens. If it is blocked or
+The Google library loads on authentication screens and when Google deletion confirmation opens. If it is blocked or
 still loading, the button offers retry guidance. Popup restrictions include a
 suggestion to open Filmee in the browser; email/password remains available.
+
+## Google account deletion
+
+Google-only accounts confirm deletion with their Google account, without entering
+or setting a password. The deletion service checks Firebase provider identities,
+opens the Google chooser directly from the confirmation click, and uses
+`reauthenticateWithCredential` against the current Firebase account. Choosing a
+different account or cancelling fails before cleanup. Password-provider accounts
+retain password confirmation.
+
+The existing fresh-token, server-capability and same-UID checks still protect
+cleanup. Authentication is removed last, so cleanup failures remain retryable.
+Interrupted deletion can restore Google confirmation from Firebase provider data
+even after the user profile has been removed. Setup offers Sign out and Delete
+account, and completed profiles keep deletion in their existing account settings.
+No Google password is collected, and no new rules deployment or migration is
+needed for profile completion or provider-specific deletion.
 
 ## Verification
 
@@ -113,6 +138,10 @@ partial consent followed by a retry that reopens consent, and an existing passwo
 member choosing Google with the same email. The controlled transport regressions
 are in `tests/e2e/google-consent.spec.ts`. Confirm the
 older member can still sign in with their original password after rejection.
+Also test chosen names, username availability, optional avatar upload/removal,
+setup refresh and failed-save retry, intended destinations, and deletion with
+cancelled, wrong and correct Google account selections. Controlled transport tests
+cover these paths without creating or deleting production accounts.
 
 References: [Google token popup](https://developers.google.com/identity/oauth2/web/guides/use-token-model),
 [Firebase Google credentials](https://firebase.google.com/docs/auth/web/google-signin).

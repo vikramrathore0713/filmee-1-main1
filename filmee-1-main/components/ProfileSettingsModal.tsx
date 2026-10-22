@@ -236,7 +236,7 @@ export function ProfileSettingsModal({ isOpen, onClose, user, onSave, onDeleteAc
     };
 
     if (showDeleteConfirm) {
-        return <AccountDeletionDialog onClose={() => setShowDeleteConfirm(false)} onDelete={onDeleteAccount} />;
+        return <AccountDeletionDialog method={user.signupProvider === 'google' ? 'google' : 'password'} onClose={() => setShowDeleteConfirm(false)} onDelete={onDeleteAccount} />;
     }
 
     return (

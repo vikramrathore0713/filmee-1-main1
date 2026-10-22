@@ -8,6 +8,7 @@ import { Logo } from './Logo';
 import { useScrollDiagnosticState } from './ScrollDiagnostics';
 import { needsAccountAction } from '../utils/emailVerification';
 import { scrollDiagnosticIdentity } from '../utils/scrollDiagnostics';
+import { needsProfileSetup, PROFILE_SETUP_ROUTE } from '../utils/profileSetup';
 
 interface AuthContextType {
   user: User | null;
@@ -100,6 +101,7 @@ export function AuthenticatedRoute() {
         reason={user.accountDeletionPending ? 'deletion-recovery' : 'email-unverified'}
       />
     );
+  if (needsProfileSetup(user)) return <AuthRedirect to={PROFILE_SETUP_ROUTE} reason="profile-setup" state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
   return <Outlet />;
 }
 
@@ -158,6 +160,12 @@ export function EmailVerificationBoundary({ children }: { children: React.ReactN
         reason={user?.accountDeletionPending ? 'deletion-recovery' : 'email-unverified'}
       />
     );
+  }
+  // Auth forms stay mounted until their sign-in handler can preserve its return
+  // destination. All other entry points resume unfinished Google profile setup.
+  if (!loading && user && !needsAccountAction(user) && needsProfileSetup(user)
+      && !['/login', '/signup', '/verify-email', '/reset-password', PROFILE_SETUP_ROUTE].includes(location.pathname)) {
+    return <AuthRedirect to={PROFILE_SETUP_ROUTE} reason="profile-setup" state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
   }
   return <>{children}</>;
 }

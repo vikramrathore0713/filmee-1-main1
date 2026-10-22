@@ -5,6 +5,7 @@ import { confirmPredictAuthentication, predictAuthDestination } from './predictD
 import { confirmInterestAuthentication, interestAuthDestination } from './interestIntent';
 import { getUserFacingError } from './userFacingError';
 import { loadGoogleIdentity } from '../services/googleIdentityService';
+import { needsProfileSetup, PROFILE_SETUP_ROUTE, safeAuthDestination } from './profileSetup';
 
 export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBusy: (busy: boolean) => void, setError: (error: string) => void) {
   const [loading, setLoading] = useState(false);
@@ -22,10 +23,13 @@ export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBu
       const user = await mockDb.loginWithGoogle();
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
       const requested = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination() ?? interestAuthDestination();
+      const destination = safeAuthDestination(requested);
+      if (needsProfileSetup(user)) {
+        navigate(PROFILE_SETUP_ROUTE, { replace: true, state: { returnTo: destination } });
+        return;
+      }
       confirmPredictAuthentication();
       confirmInterestAuthentication(user.id);
-      const destination = typeof requested === 'string' && requested.startsWith('/') && !requested.startsWith('//') && !requested.includes('\\')
-        ? requested : '/home';
       navigate(destination, { replace: true });
     } catch (failure) {
       setError(getUserFacingError(failure, 'We could not sign you in with Google. Please try again.'));
