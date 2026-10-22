@@ -8,7 +8,7 @@ vi.mock('firebase/firestore', () => ({
   query: (...parts: unknown[]) => parts, where: (...parts: unknown[]) => parts,
   getDocs: mocks.matches, runTransaction: mocks.transaction,
 }));
-vi.mock('../services/authSessionService', () => ({ authSessionService: { getCurrentUser: mocks.resolve } }));
+vi.mock('../services/authSessionService', () => ({ authSessionService: { resolveCommittedProfile: mocks.resolve } }));
 vi.mock('../services/sparkMediaService', () => ({ uploadSparkImage: mocks.upload }));
 import { completeGoogleProfile } from '../services/googleProfileService';
 let stored: any;
@@ -34,7 +34,7 @@ describe('Google profile completion', () => {
     });
     expect(profile).toMatchObject({ bio: 'Keep my bio', settings: { private: true }, profileImageUrl: 'google.jpg',
       email: 'owner@example.com', signupProvider: 'google', isAdmin: false });
-    expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith({ refresh: true });
+    expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith(stored);
     expect(mocks.upload).not.toHaveBeenCalled();
   });
   it('allows the member to keep their existing username', async () => {

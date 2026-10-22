@@ -305,7 +305,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     }, [needRefresh]);
 
     useEffect(() => {
-        if (!needRefresh || isStandalone || authLoading) return;
+        if (!needRefresh || isStandalone || authLoading || applyingUpdate || updateFailed) return;
         let attempted = false;
         let frame: number | null = null;
         const applyWhenSafe = () => {
@@ -318,7 +318,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             if (frame === null && !attempted) frame = requestAnimationFrame(applyWhenSafe);
         };
         const observer = new MutationObserver(schedule);
-        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy', 'hidden', 'inert', 'aria-hidden', 'style'] });
         document.addEventListener('input', schedule);
         document.addEventListener('change', schedule);
         document.addEventListener('focusout', schedule);
@@ -336,7 +336,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             window.removeEventListener('pageshow', schedule);
             window.removeEventListener('online', schedule);
         };
-    }, [needRefresh, isStandalone, authLoading, reloadUpdate]);
+    }, [needRefresh, isStandalone, authLoading, applyingUpdate, updateFailed, reloadBlocked, reloadUpdate]);
 
     useEffect(() => {
         if (!reloadBlocked || authLoading) return;

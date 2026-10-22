@@ -116,4 +116,16 @@ describe.each([['login', Login], ['signup', Signup]] as const)('Google option on
     expect(mocks.confirmInterest).not.toHaveBeenCalled();
   });
 
+  it('shows account preparation progress after Google returns and allows retry on failure', async () => {
+    let progress!: (stage: string) => void, fail!: (error: unknown) => void;
+    mocks.google.mockImplementationOnce(callback => { progress = callback; return new Promise((_resolve, reject) => { fail = reject; }); });
+    mount(); fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    act(() => progress('preparing-profile'));
+    expect(screen.getByRole('button', { name: 'Preparing your profile…' })).toBeDisabled();
+    act(() => progress('checking-session'));
+    expect(screen.getByRole('button', { name: 'Opening Filmee…' })).toBeDisabled();
+    await act(async () => fail({ code: 'auth/network-request-failed' }));
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+  });
+
 });

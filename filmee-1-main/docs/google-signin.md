@@ -33,11 +33,22 @@ transaction protects profiles created concurrently in another tab. Session
 publication waits for profile loading and the existing verification checks.
 Google tokens stay in memory and are never written to browser storage or logs.
 
-The session resolver publishes the completed Google profile once. Google sign-in
-does not publish it a second time: a concurrent compatibility lookup could make
-that redundant publication fail after signup succeeded. Fresh lookups keep an
-already verified session visible while still reading and applying current profile
-status; new identities, email changes, and pending verification clear it first.
+Google preparation returns the profile from an acknowledged Firestore transaction
+and passes it to the existing session resolver for Firebase verification and one
+publication. It supersedes an earlier missing-profile observer lookup instead of
+waiting for that obsolete read or fetching the same profile again. The transaction
+still checks existing profiles and deletion markers and never overwrites another
+tab's profile. Username availability and deletion-marker reads can run together.
+Profile completion uses the same committed-profile handoff after saving choices.
+
+The Google button reports account checking, sign-in, profile preparation, and
+session opening separately. Bounded, in-memory auth diagnostics record these
+stages and elapsed milliseconds after Google returns; they contain no emails,
+names, access tokens or raw account IDs. This measures application preparation
+separately from time a person spends choosing an account or granting consent.
+Controlled first-signup and delete/recreate tests hold the old observer lookup
+open and require setup to appear within five seconds; this is a regression limit
+for controlled transports, not a guarantee for live Google/network latency.
 
 ## Email permission recovery
 
@@ -139,7 +150,7 @@ member choosing Google with the same email. The controlled transport regressions
 are in `tests/e2e/google-consent.spec.ts`. Confirm the
 older member can still sign in with their original password after rejection.
 Also test chosen names, username availability, optional avatar upload/removal,
-setup refresh and failed-save retry, intended destinations, and deletion with
+setup refresh and failed-save retry, first/recreated signup with a stalled old profile read, intended destinations, and deletion with
 cancelled, wrong and correct Google account selections. Controlled transport tests
 cover these paths without creating or deleting production accounts.
 

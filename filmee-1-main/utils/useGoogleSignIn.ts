@@ -5,10 +5,12 @@ import { confirmPredictAuthentication, predictAuthDestination } from './predictD
 import { confirmInterestAuthentication, interestAuthDestination } from './interestIntent';
 import { getUserFacingError } from './userFacingError';
 import { loadGoogleIdentity } from '../services/googleIdentityService';
+import type { GoogleSignInStage } from '../services/googleAuthService';
 import { needsProfileSetup, PROFILE_SETUP_ROUTE, safeAuthDestination } from './profileSetup';
 
 export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBusy: (busy: boolean) => void, setError: (error: string) => void) {
   const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState('Connecting to Google…');
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => { void loadGoogleIdentity().catch(() => {}); }, []);
@@ -18,9 +20,14 @@ export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBu
     requestPending.current = true;
     setBusy(true);
     setLoading(true);
+    setStatus('Connecting to Google…');
     setError('');
     try {
-      const user = await mockDb.loginWithGoogle();
+      const labels: Record<GoogleSignInStage, string> = {
+        'checking-account': 'Checking your account…', 'signing-in': 'Signing you in…',
+        'preparing-profile': 'Preparing your profile…', 'checking-session': 'Opening Filmee…',
+      };
+      const user = await mockDb.loginWithGoogle(stage => setStatus(labels[stage]));
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
       const requested = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination() ?? interestAuthDestination();
       const destination = safeAuthDestination(requested);
@@ -40,5 +47,5 @@ export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBu
     }
   };
 
-  return { signIn, loading };
+  return { signIn, loading, status };
 }

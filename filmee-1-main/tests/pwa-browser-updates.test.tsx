@@ -56,6 +56,29 @@ describe('safe browser deployment updates', () => {
         Object.defineProperty(fileInput,'files',{value:[new File(['image'],'poster.jpg')]});document.body.append(fileInput);
         expect(canApplyBrowserUpdate()).toBe(false);fileInput.remove();
     });
+
+    it.each(['hidden', 'inert', 'aria-hidden', 'css'])('applies browser updates when cached auth fields are %s', async mode => {
+        const props = mode === 'hidden' ? { hidden: true } : mode === 'inert' ? { inert: true }
+            : mode === 'aria-hidden' ? { 'aria-hidden': true } : { style: { display: 'none' } };
+        render(<PwaProvider><section {...props}><form>
+            <input defaultValue="cached@example.test" /><input type="password" defaultValue="cached-password" />
+        </form></section><main>Browsing films</main></PwaProvider>);
+        await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(true));
+    });
+    it('rechecks cached form visibility after leaving a filled auth screen', async () => {
+        const { rerender } = render(<PwaProvider><section><form><input defaultValue="cached@example.test" /></form></section></PwaProvider>);
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        expect(update).not.toHaveBeenCalled();
+        rerender(<PwaProvider><section hidden><form><input defaultValue="cached@example.test" /></form></section><main>Browsing films</main></PwaProvider>);
+        await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(true));
+    });
+    it('continues protecting unsaved reviews and attached files on hidden screens', () => {
+        const view = render(<section hidden data-review-composer-mode="page"><textarea defaultValue="Keep this review" /></section>);
+        expect(canApplyBrowserUpdate()).toBe(false); view.unmount();
+        const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
+        Object.defineProperty(input, 'files', { value: [new File(['image'], 'photo.jpg')] }); document.body.append(input);
+        expect(canApplyBrowserUpdate()).toBe(false); input.remove();
+    });
     it('defers automatic refresh throughout a composer session, including a blank chooser', async () => {
         const {rerender}=render(<PwaProvider><div className="conversation-composer-surface">Create</div></PwaProvider>);
         await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20))});
@@ -166,4 +189,15 @@ describe('PWA update activation recovery',()=>{
         rerender(<PwaProvider><form><input type="password" defaultValue="unsaved-password"/></form></PwaProvider>);
         act(()=>worker.complete?.());expect(reload).not.toHaveBeenCalled();expect(screen.getByDisplayValue('unsaved-password')).toBeInTheDocument();
     });
+    it('finishes automatic activation after a late form entry is hidden', async () => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: false });
+        const { rerender } = render(<PwaProvider><main>Browsing</main></PwaProvider>);
+        await waitFor(() => expect(update).toHaveBeenCalledOnce());
+        rerender(<PwaProvider><section><form><input defaultValue="late@example.test" /></form></section></PwaProvider>);
+        act(() => worker.complete?.()); expect(reload).not.toHaveBeenCalled();
+        rerender(<PwaProvider><section hidden><form><input defaultValue="late@example.test" /></form></section><main>Browsing again</main></PwaProvider>);
+        await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+        act(() => worker.complete?.()); expect(reload).toHaveBeenCalledOnce();
+    });
+
 });

@@ -1,6 +1,7 @@
 import { readSessionStorage, writeSessionStorage, removeSessionStorage } from './browserStorage';
 
 type Detail = {
+  durationMs?: number;
   account?: string;
   sequence?: number;
   phase?: string;
@@ -14,6 +15,7 @@ type Detail = {
 const entries: Array<{ time: string; event: string; detail: Detail }> = [];
 const aliases = new Map<string, string>();
 const allowedDetails = new Set([
+  'durationMs',
   'account',
   'sequence',
   'phase',

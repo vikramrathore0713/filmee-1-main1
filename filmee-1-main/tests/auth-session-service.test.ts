@@ -545,4 +545,46 @@ describe('auth session readiness', () => {
     expect(recovery?.signupProvider).toBe(signupProvider);
   });
 
+  it('opens a committed Google profile without waiting for a stalled pre-signup read', async () => {
+    const account = { uid: 'fast-google', email: 'member@example.test', emailVerified: true,
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: { email_verified: true } }) };
+    firebaseMocks.auth.currentUser = account;
+    let finishOld!: (value: unknown) => void;
+    firebaseMocks.getDoc.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+    const staleLookup = authSessionService.getCurrentUser();
+    await vi.waitFor(() => expect(firebaseMocks.getDoc).toHaveBeenCalledOnce());
+    const committed = { id: account.uid, username: 'chosen', displayName: 'Chosen Name', signupProvider: 'google',
+      requiresEmailVerification: true, isProfileSetup: false } as User;
+    const user = await authSessionService.resolveCommittedProfile(committed);
+    expect(user).toMatchObject({ id: account.uid, emailVerified: true });
+    expect(firebaseMocks.getDoc).toHaveBeenCalledOnce();
+    finishOld({ exists: () => false });
+    await expect(staleLookup).resolves.toBeNull();
+    expect(authSessionService.getCachedUser()?.id).toBe(account.uid);
+  });
+  it('rejects a committed profile belonging to a different identity', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'active' };
+    await expect(authSessionService.resolveCommittedProfile({ id: 'other' } as User)).rejects.toMatchObject({ code: 'auth/session-changed' });
+    expect(firebaseMocks.getDoc).not.toHaveBeenCalled();
+  });
+  it('does not trust a client verification flag on a committed profile', async () => {
+    const account = { uid: 'unverified-committed', emailVerified: false, reload: vi.fn().mockResolvedValue(undefined) };
+    firebaseMocks.auth.currentUser = account;
+    const user = await authSessionService.resolveCommittedProfile({ id: account.uid, requiresEmailVerification: true, emailVerified: true } as User);
+    expect(user?.emailVerified).toBe(false); expect(account.reload).toHaveBeenCalledOnce();
+  });
+  it('still requires verified Firebase token claims before handing off a committed profile', async () => {
+    const account = { uid: 'token-mismatch-committed', emailVerified: true, reload: vi.fn().mockResolvedValue(undefined),
+      getIdToken: vi.fn().mockResolvedValue('token'), getIdTokenResult: vi.fn().mockResolvedValue({ claims: { email_verified: false } }) };
+    firebaseMocks.auth.currentUser = account;
+    await expect(authSessionService.resolveCommittedProfile({ id: account.uid, requiresEmailVerification: true } as User))
+      .rejects.toMatchObject({ code: 'auth/session-unavailable' });
+    expect(account.getIdToken).toHaveBeenCalledWith(true);
+  });
+  it('does not publish suspended profiles from transactions', async () => {
+    firebaseMocks.auth.currentUser = { uid: 'suspended-committed' };
+    expect(await authSessionService.resolveCommittedProfile({ id: 'suspended-committed', isSuspended: true } as User)).toBeNull();
+    expect(authSessionService.getCachedUser()).toBeNull();
+  });
+
 });

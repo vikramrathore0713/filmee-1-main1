@@ -20,7 +20,7 @@ vi.mock('firebase/firestore', () => ({
   getDocFromServer: mocks.getProfile, getDocs: mocks.getUsernames, runTransaction: mocks.transaction,
 }));
 vi.mock('../services/authSessionService', () => ({
-  authSessionService: { getCurrentUser: mocks.getCurrentUser, publishAuthenticatedProfile: mocks.publish },
+  authSessionService: { resolveCommittedProfile: mocks.getCurrentUser, publishAuthenticatedProfile: mocks.publish },
 }));
 
 let signInWithGoogle: typeof import('../services/googleAuthService').signInWithGoogle;
@@ -75,7 +75,8 @@ describe('Google authentication', () => {
     expect(stored).not.toHaveProperty('password');
     expect(stored).not.toHaveProperty('emailVerified');
     expect(mocks.credential).toHaveBeenCalledWith(mocks.auth, { accessToken: 'google-access-token' });
-    expect(mocks.getCurrentUser).toHaveBeenCalledWith({ refresh: true });
+    expect(mocks.getCurrentUser).toHaveBeenCalledWith(stored);
+    expect(mocks.getProfile).not.toHaveBeenCalled();
     expect(profile.emailVerified).toBe(true);
     expect(mocks.publish).not.toHaveBeenCalled(); // Session resolution already publishes it.
   });
@@ -83,7 +84,8 @@ describe('Google authentication', () => {
   it('preserves an existing Google member’s username, profile, and settings without writing', async () => {
     stored = { id: 'google-member', username: 'original', displayName: 'Chosen name', isProfileSetup: true, theme: 'light', signupProvider: 'google' };
     await expect(signInWithGoogle()).resolves.toMatchObject({ username: 'original', displayName: 'Chosen name', theme: 'light' });
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.transaction).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
     expect(mocks.getUsernames).toHaveBeenCalledTimes(1); // Email preflight only.
   });
 
@@ -205,9 +207,9 @@ describe('Google authentication', () => {
   });
 
   it('rejects a changed identity before writing a profile', async () => {
-    mocks.getProfile.mockImplementationOnce(async () => {
+    mocks.getUsernames.mockResolvedValueOnce({ empty: true, docs: [] }).mockImplementationOnce(async () => {
       mocks.auth.currentUser = { uid: 'another-member' };
-      return snapshot();
+      return { empty: true, docs: [] };
     });
     await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'auth/session-changed' });
     expect(write).not.toHaveBeenCalled();
@@ -257,4 +259,15 @@ describe('Google authentication', () => {
     await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'google/identity-incomplete' });
     expect(mocks.credential).not.toHaveBeenCalled();
   });
+  it('returns the committed profile without a separate profile read or second session lookup', async () => {
+    mocks.getProfile.mockImplementation(() => new Promise(() => {}));
+    const progress = vi.fn();
+    const user = await signInWithGoogle(progress);
+    expect(user.id).toBe('google-member');
+    expect(mocks.getProfile).not.toHaveBeenCalled();
+    expect(mocks.transaction).toHaveBeenCalledOnce();
+    expect(mocks.getCurrentUser).toHaveBeenCalledExactlyOnceWith(stored);
+    expect(progress.mock.calls.flat()).toEqual(['checking-account', 'signing-in', 'preparing-profile', 'checking-session']);
+  });
+
 });

@@ -3,7 +3,7 @@ import { deliverActivity } from './utils/activityDelivery';
 import { subscribeWithSessionRecovery } from './utils/sessionSubscription';
 import { withEmailVerification } from './utils/emailVerification';
 import { sendVerificationEmail } from './services/emailVerificationService';
-import { signInWithGoogle } from './services/googleAuthService';
+import { signInWithGoogle, type GoogleSignInStage } from './services/googleAuthService';
 import { deleteOwnAccount } from './services/accountDeletionService';
 import { completeGoogleProfile, type GoogleProfileInput } from './services/googleProfileService';
 import {
@@ -424,8 +424,8 @@ class FirebaseStorage {
         return user;
     }
 
-    async loginWithGoogle(): Promise<User> {
-        const user = await signInWithGoogle();
+    async loginWithGoogle(onProgress?: (stage: GoogleSignInStage) => void): Promise<User> {
+        const user = await signInWithGoogle(onProgress);
         if (auth.currentUser?.uid !== user.id) throw new Error('Your sign-in session changed. Please try again.');
         ++this.profileSequence;
         this.currentUser = user;

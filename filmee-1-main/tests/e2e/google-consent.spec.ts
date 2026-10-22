@@ -2,19 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Real auth pages, Google services and session publication; only Google consent,
 // Firebase transports and unrelated feed data are controlled. No live accounts.
-async function fixture(page: Page, passwordAccount = false, missingEmail = false, handoffRace = false) {
-  await page.addInitScript(({ passwordAccount, handoffRace }) => {
+async function fixture(page: Page, passwordAccount = false, missingEmail = false, handoffRace = false, stallInitialProfile = false) {
+  await page.addInitScript(({ passwordAccount, handoffRace, stallInitialProfile }) => {
     const target = window as any;
     target.__googleAuthStats = { prompts: [], signIns: 0, writes: 0, setups: 0, deletions: 0, cleanup: 0, userinfo: 0 };
     target.__passwordAccount = passwordAccount;
-    target.__makeAccount = () => ({ uid: 'google-member', email: 'filmfan@example.test', emailVerified: true,
+    target.__accountGeneration = Number(sessionStorage.getItem('fixture-generation') || 0);
+    target.__makeAccount = () => ({ uid: target.__profile?.id || (target.__accountGeneration ? 'google-member-2' : 'google-member'), email: 'filmfan@example.test', emailVerified: true,
       displayName: 'Film Fan', photoURL: null, providerData: [{ providerId: 'google.com' }],
       getIdToken: async () => 'fresh-token', getIdTokenResult: async () => ({ claims: { email_verified: true } }) });
     target.__profile = JSON.parse(sessionStorage.getItem('fixture-profile') || 'null') || undefined;
     target.__auth = { currentUser: target.__profile ? target.__makeAccount() : null, authStateReady: async () => {} };
     target.__handoffRace = handoffRace;
-    target.__sessionStates = [];
-  }, { passwordAccount, handoffRace });
+    target.__sessionStates = []; target.__stallInitialProfile = stallInitialProfile; target.__stalledProfileReads = [];
+  }, { passwordAccount, handoffRace, stallInitialProfile });
   await page.route('https://**/*', route => route.abort());
   await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
     contentType: 'application/javascript', body: `
@@ -50,7 +51,8 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
     }
     export async function signOut(auth) { auth.currentUser = null; void window.__emitAuth(null); }
     export async function sendEmailVerification() {}
-    export async function deleteUser() { window.__googleAuthStats.deletions++; window.__auth.currentUser = null;
+    export async function deleteUser() { window.__googleAuthStats.deletions++; window.__accountGeneration++;
+      sessionStorage.setItem('fixture-generation', String(window.__accountGeneration)); window.__auth.currentUser = null;
       window.__profile = undefined; sessionStorage.removeItem('fixture-profile'); void window.__emitAuth(null); }
     export async function reauthenticateWithCredential() {
       if (window.__wrongGoogleAccount) throw { code: 'auth/user-mismatch' };
@@ -61,6 +63,10 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
     export const doc = (_db, ...parts) => parts;
     const snapshot = value => ({ exists: () => value !== undefined, data: () => value, metadata: { fromCache: false } });
     export const getDoc = async parts => {
+      if (window.__stallInitialProfile && parts[0] === 'users' && !window.__profile) {
+        await new Promise(resolve => window.__stalledProfileReads.push(resolve));
+        return snapshot(undefined);
+      }
       if (window.__handoffRaceStarted && parts[0] === 'users') await new Promise(resolve => setTimeout(resolve, 75));
       return snapshot(parts[0] === 'users' ? window.__profile : undefined);
     };
@@ -69,7 +75,7 @@ async function fixture(page: Page, passwordAccount = false, missingEmail = false
     export const collection = (...parts) => parts, query = collection, where = collection, limit = collection, documentId = () => '__name__';
     export const getDocs = async () => window.__passwordAccount
       ? { empty: false, docs: [snapshot({ username: 'legacy-member' })] } : { empty: true, docs: [] };
-    export const runTransaction = async (_db, callback) => callback({ get: getDoc, set(_reference, profile) {
+    export const runTransaction = async (_db, callback) => callback({ get: async parts => snapshot(parts[0] === 'users' ? window.__profile : undefined), set(_reference, profile) {
       window.__googleAuthStats.writes++; window.__profile = profile;
       sessionStorage.setItem('fixture-profile', JSON.stringify(profile));
     }, update(_reference, fields) {
@@ -223,3 +229,28 @@ test('Google account deletion rejects a different account, then confirms without
   await expect(page).toHaveURL('/');
   expect(await page.evaluate(() => (window as any).__googleAuthStats)).toMatchObject({ cleanup: 1, deletions: 1 });
 });
+
+for (const recreate of [false, true]) {
+  test(`${recreate ? 'recreated' : 'first-time'} Google account opens setup without waiting for a stalled session lookup`, async ({ page }) => {
+    await fixture(page, false, false, false, true);
+    await page.goto('/signup');
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).click();
+    const start = Date.now(); await respond(page, fullScope);
+    await expect(page.getByRole('heading', { name: 'Make your profile yours.' })).toBeVisible({ timeout: 5000 });
+    expect(Date.now() - start).toBeLessThan(5000);
+    expect(await page.evaluate(() => (window as any).__stalledProfileReads.length)).toBeGreaterThan(0);
+    await page.evaluate(() => { for (const finish of (window as any).__stalledProfileReads.splice(0)) finish(); });
+    await expect(page.getByRole('heading', { name: 'Make your profile yours.' })).toBeVisible();
+    if (recreate) {
+      await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+      await page.getByRole('button', { name: 'Confirm with Google', exact: true }).click(); await respond(page, fullScope);
+      await expect(page).toHaveURL('/');
+      await page.goto('/signup'); await page.getByRole('button', { name: 'Continue with Google', exact: true }).click();
+      const again = Date.now(); await respond(page, fullScope);
+      await expect(page.getByRole('heading', { name: 'Make your profile yours.' })).toBeVisible({ timeout: 5000 });
+      expect(Date.now() - again).toBeLessThan(5000);
+      expect(await page.evaluate(() => (window as any).__profile.id)).toBe('google-member-2');
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    }
+  });
+}

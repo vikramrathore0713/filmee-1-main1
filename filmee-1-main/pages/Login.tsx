@@ -197,7 +197,7 @@ export default function Login() {
             </form>
           ) : (
             <form onSubmit={handleLogin} className="auth-login-form">
-              <GoogleSignInButton onClick={() => void google.signIn()} disabled={isLoading} loading={google.loading} />
+              <GoogleSignInButton onClick={() => void google.signIn()} disabled={isLoading} loading={google.loading} status={google.status} />
               <div className="auth-login-field">
                 <label htmlFor="login-identifier">Email or username</label>
                 <div className="auth-login-input-wrap">
