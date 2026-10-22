@@ -1,5 +1,5 @@
 import { GoogleAuthProvider, signInWithCredential, signOut, type User as FirebaseUser } from 'firebase/auth';
-import { collection, doc, getDocFromServer, getDocs, limit, query, runTransaction, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, query, runTransaction, where } from 'firebase/firestore';
 import { auth, authPersistenceReady, db } from '../src/firebase';
 import { authSessionService } from './authSessionService';
 import type { User } from '../types';
@@ -22,57 +22,52 @@ async function availableUsername(account: FirebaseUser): Promise<string> {
   throw error('google/profile-incomplete');
 }
 
-async function ensureProfile(account: FirebaseUser): Promise<void> {
+async function ensureProfile(account: FirebaseUser): Promise<User> {
   const reference = doc(db, 'users', account.uid);
-  const existing = await getDocFromServer(reference);
-  assertAccount(account);
-  if (existing.exists()) {
-    if (existing.data().signupProvider !== 'google') throw error('google/password-account');
-    return;
-  }
-  if (!account.email) {
-    recordAuthDiagnostic('google_email_check', { source: 'authenticated-account', reason: 'missing' });
-    throw error('google/account-email-missing');
-  }
-
-  const profile: User = {
-    id: account.uid,
-    username: await availableUsername(account),
-    displayName: account.displayName || 'Film fan',
-    email: account.email,
-    bio: '',
-    profileImageUrl: account.photoURL || 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png',
-    isProfileSetup: false,
-    googleProfileSetupCompleted: false,
-    requiresEmailVerification: true,
-    signupProvider: 'google',
-    isAdmin: false,
-    badgeEligibleReviewCount: 0,
-  };
-
-  // Another tab may have completed signup. Never overwrite its profile, or
-  // recreate an account that is being deleted. A failed write is safe to retry.
-  await runTransaction(db, async transaction => {
+  // Return the server-confirmed profile from this transaction. A separate
+  // existence read and a second post-write profile lookup add avoidable waits.
+  return runTransaction(db, async transaction => {
     const current = await transaction.get(reference);
     assertAccount(account);
     if (current.exists()) {
       if (current.data().signupProvider !== 'google') throw error('google/password-account');
-      return;
+      return { ...current.data(), id: account.uid } as User;
     }
-    const deletion = await transaction.get(doc(db, 'account_deletions', account.uid));
+    if (!account.email) {
+      recordAuthDiagnostic('google_email_check', { source: 'authenticated-account', reason: 'missing' });
+      throw error('google/account-email-missing');
+    }
+    const [deletion, username] = await Promise.all([
+      transaction.get(doc(db, 'account_deletions', account.uid)),
+      availableUsername(account),
+    ]);
     assertAccount(account);
     if (deletion.exists()) throw error('google/deletion-pending');
+    const profile: User = {
+      id: account.uid, username, displayName: account.displayName || 'Film fan', email: account.email,
+      bio: '', profileImageUrl: account.photoURL || '', isProfileSetup: false, googleProfileSetupCompleted: false,
+      requiresEmailVerification: true, signupProvider: 'google', isAdmin: false, badgeEligibleReviewCount: 0,
+    };
     transaction.set(reference, profile);
+    return profile;
   });
-  assertAccount(account);
 }
 
+export type GoogleSignInStage = 'checking-account' | 'signing-in' | 'preparing-profile' | 'checking-session';
 let pending: Promise<User> | null = null;
 let needsEmailConsent = false;
 
-export function signInWithGoogle(): Promise<User> {
+export function signInWithGoogle(onProgress?: (stage: GoogleSignInStage) => void): Promise<User> {
   if (pending) return pending;
   const previousAccount = auth.currentUser;
+  let stage: GoogleSignInStage | undefined, stageStarted = 0, preparationStarted = 0;
+  const finishStage = () => {
+    if (stage) recordAuthDiagnostic('google_stage_finished', { source: stage, durationMs: Math.round(performance.now() - stageStarted) });
+  };
+  const advance = (next: GoogleSignInStage) => {
+    finishStage(); stage = next; stageStarted = performance.now();
+    recordAuthDiagnostic('google_stage_started', { source: next }); onProgress?.(next);
+  };
   // Obtain Google consent before touching Firebase. Firebase's own provider
   // popup can automatically upgrade an older password-based account.
   const tokenRequest = requestGoogleAccessToken({ requestEmailConsent: needsEmailConsent });
@@ -84,6 +79,8 @@ export function signInWithGoogle(): Promise<User> {
       if ((failure as { code?: string })?.code === 'google/email-permission-required') needsEmailConsent = true;
       throw failure;
     }
+    preparationStarted = performance.now();
+    advance('checking-account');
     let response: Response;
     try {
       response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
@@ -113,6 +110,7 @@ export function signInWithGoogle(): Promise<User> {
     if (auth.currentUser !== previousAccount) throw error('auth/session-changed');
     await authPersistenceReady;
     if (auth.currentUser !== previousAccount) throw error('auth/session-changed');
+    advance('signing-in');
     const { user: account } = await signInWithCredential(auth, GoogleAuthProvider.credential(null, accessToken));
     assertAccount(account);
     // Google can automatically link a trusted email to a password account.
@@ -121,21 +119,27 @@ export function signInWithGoogle(): Promise<User> {
       await signOut(auth);
       throw error('google/password-account');
     }
+    advance('preparing-profile');
+    let committedProfile: User;
     try {
-      await ensureProfile(account);
+      committedProfile = await ensureProfile(account);
     } catch (failure) {
       if ((failure as { code?: string })?.code === 'google/password-account' && auth.currentUser === account) await signOut(auth);
       if ((failure as { code?: string })?.code?.startsWith('google/')) throw failure;
       if (auth.currentUser !== account) throw error('auth/session-changed');
       throw error('google/profile-incomplete');
     }
-    const profile = await authSessionService.getCurrentUser({ refresh: true });
+    advance('checking-session');
+    const profile = await authSessionService.resolveCommittedProfile(committedProfile);
     assertAccount(account);
-    // getCurrentUser resolves verification and publishes the completed session.
-    // Publishing again can race a second observer lookup and report a successful
-    // signup as unavailable, or invalidate that observer's fresh profile read.
+    // Resolve verification and publish once from the acknowledged transaction.
+    // Do not wait for an observer that began reading before profile creation.
     if (!profile) throw error('google/account-unavailable');
     return profile;
-  })().finally(() => { pending = null; });
+  })().finally(() => {
+    finishStage();
+    if (preparationStarted) recordAuthDiagnostic('google_preparation_finished', { durationMs: Math.round(performance.now() - preparationStarted) });
+    pending = null;
+  });
   return pending;
 }

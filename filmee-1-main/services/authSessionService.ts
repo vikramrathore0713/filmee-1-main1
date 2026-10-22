@@ -202,9 +202,10 @@ function watchStatus(account: FirebaseUser) {
 function resolveAccount(
   account: FirebaseUser,
   reason: 'identity' | 'token' | 'lookup' | 'resume' | 'retry' | 'status',
+  committedProfile?: User,
 ): Promise<User | null> {
   if (watchedAccount === account && serverSuspended) return Promise.resolve(null);
-  if (inFlight?.account === account && inFlight.sequence === authLoadSequence) {
+  if (!committedProfile && inFlight?.account === account && inFlight.sequence === authLoadSequence) {
     report('resolution_deduplicated', account, authLoadSequence, { reason });
     return inFlight.task;
   }
@@ -227,9 +228,9 @@ function resolveAccount(
   report('resolution_started', account, sequence, { reason });
   const task = (async () => {
     try {
-      const profile = background
-        ? await resolveVerification(previous!, account, sequence)
-        : await loadProfile(account, sequence);
+      const profile = committedProfile
+        ? committedProfile.isSuspended ? null : await resolveVerification(committedProfile, account, sequence)
+        : background ? await resolveVerification(previous!, account, sequence) : await loadProfile(account, sequence);
       if (!isCurrent(account, sequence)) {
         report('stale_resolution_ignored', account, sequence);
         return null;
@@ -318,6 +319,18 @@ function ensureAuthSubscription() {
 
 export const authSessionService = {
   getCachedUser: readCachedUser,
+  /** Use only a profile returned by an acknowledged server transaction. Supersede
+   * pre-signup reads instead of waiting on an obsolete missing-profile lookup.
+   * Verification and suspension checks still belong to this session resolver. */
+  async resolveCommittedProfile(profile: User): Promise<User | null> {
+    await auth.authStateReady();
+    const account = auth.currentUser;
+    if (!account || account.uid !== profile.id) throw Object.assign(new Error('Your sign-in session changed.'), { code: 'auth/session-changed' });
+    const resolved = await resolveAccount(account, 'lookup', profile);
+    if (auth.currentUser !== account) return null;
+    if (state.phase === 'unavailable') throw unavailable();
+    return resolved;
+  },
   publishAuthenticatedProfile(user: User, options: { newAccount?: boolean } = {}): boolean {
     const account = auth.currentUser;
     if (!user.id || account?.uid !== user.id || (watchedAccount === account && serverSuspended)) return false;

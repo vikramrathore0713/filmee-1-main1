@@ -45,3 +45,24 @@ Unit coverage exercises delayed startup, genuine/unconfirmed verification, token
 Browser regressions use the real App/AuthProvider/session service/VerifyEmail with controlled Firebase transport, and separately exercise existing signup/resend/signout/deletion UI flows. No production member account is created or modified. Safari-engine results are not a substitute for validating the affected account on a physical installed iPhone; the opt-in trace supports that follow-up if it recurs.
 
 Validation results: 139 distinct focused unit tests passed, 26 Chromium/mobile WebKit browser checks passed, TypeScript and PWA production-build checks passed. The broad run passed 1,192 tests and failed seven; the identical six notification test failures and native-Node child-process EPERM failure reproduce on unchanged main (`829a87e`). Those unrelated baseline failures are not included in this fix. Two additional login regressions added after that broad run passed in the focused run.
+
+
+## Browser updates and retained auth forms
+
+Cached routes keep DOM nodes for Back navigation. Hidden login/signup/settings
+inputs may contain old autofill or prefilled values; these must not hold a waiting
+browser deployment forever. Automatic update checks now consider visible form
+entries and observe route visibility changes. Real composer drafts, attached files
+and pending writes remain protected even on retained screens. Installed PWA
+updates remain manual.
+
+If a form is filled while worker activation is pending, reload stays deferred.
+When that screen becomes hidden and no protected draft/write remains, browser
+activation resumes. Failed activation keeps the manual retry prompt.
+
+After `npm run build:verify`, run `node scripts/check-browser-update.mjs` to install
+and replace real workers against the isolated local production build. It checks
+both desktop and mobile layouts, cached hidden auth fields, visible form
+preservation, and activation after hiding a retained screen. It makes no Firebase
+writes and does not sign into Google. A browser already running the older update
+guard needs one manual **Update ready → Reload** to load this fix.

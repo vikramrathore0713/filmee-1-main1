@@ -30,7 +30,7 @@ export async function completeGoogleProfile(input: GoogleProfileInput): Promise<
     assertCurrent();
   }
   const reference = doc(db, 'users', account.uid);
-  await runTransaction(db, async transaction => {
+  const committedProfile = await runTransaction(db, async transaction => {
     const current = await transaction.get(reference);
     assertCurrent();
     if (!current.exists() || current.data().signupProvider !== 'google') throw failure('google/account-unavailable');
@@ -38,10 +38,11 @@ export async function completeGoogleProfile(input: GoogleProfileInput): Promise<
     const updates: Partial<User> = { displayName, username, isProfileSetup: true, googleProfileSetupCompleted: true };
     if (photo !== undefined) updates.profileImageUrl = photo;
     transaction.update(reference, updates);
+    return { ...current.data(), ...updates, id: account.uid } as User;
   });
   assertCurrent();
   // The session resolver publishes once, including Firebase verification.
-  const profile = await authSessionService.getCurrentUser({ refresh: true });
+  const profile = await authSessionService.resolveCommittedProfile(committedProfile);
   assertCurrent();
   if (!profile?.googleProfileSetupCompleted) throw failure('google/profile-incomplete');
   return profile;
