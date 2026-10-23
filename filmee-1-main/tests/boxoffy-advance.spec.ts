@@ -311,3 +311,45 @@ describe('new counted markets and explicit zero observations',()=>{
   const changed=page.replace(before,after);expect(changed).not.toBe(page);expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();
  });
 });
+
+describe('23 October published country roll-ups',()=>{
+ const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.json',import.meta.url),'utf8'));
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.html',import.meta.url),'utf8');
+ const checked=new Date('2026-10-23T19:00:00Z');
+ it('reconciles current Canada and India coverage to the source worldwide total',()=>{
+  const report=parseBoxoffy(feed,page,metadata,checked);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:233586,estimatedGross:2592632,countryCount:9});
+  expect(report.regions.find(r=>r.id==='north-america')).toMatchObject({tickets:70679,estimatedGross:1314851});
+  expect(report.regions.find(r=>r.id==='ca')).toMatchObject({tickets:6851,estimatedGross:88789,scope:'Cineplex + Landmark · Partial coverage'});
+  expect(report.regions.find(r=>r.id==='ca').note).toContain('Cineplex only');
+  expect(report.regions.find(r=>r.id==='market-in')).toMatchObject({tickets:142810,estimatedGross:928743});
+  expect(report.usScanAt).toBe('2026-10-23T14:49:01.677Z');expect(report.fetchedAt).toBe(checked.toISOString());
+  expect(report.dates).toHaveLength(9);
+ });
+ it('follows renamed numeric totals and declarative sums without another market-specific parser edit',()=>{
+  const changed=page.replaceAll('canTix','totalTix').replaceAll('canUsd','totalUsd')
+   .replaceAll('allTix','combinedTix').replaceAll('allUsd','combinedUsd')
+   .replace('combinedTix:142810','get combinedTix(){return this.tickets + this.bmsTix;}')
+   .replace('combinedUsd:928743','get combinedUsd(){return this.usd + this.addedUsd;}')
+   .replace('bmsTix:43402','addedUsd:258248, bmsTix:43402');
+  expect(parseBoxoffy(feed,changed,metadata,checked).regions[0]).toMatchObject({tickets:233586,estimatedGross:2592632});
+ });
+ it.each([
+  ['executable getter','return this.tickets + this.lm.tickets;','return (()=>{globalThis.__rollupRan=true;return 6851;})();'],
+  ['computed access','return this.tickets + this.lm.tickets;','return this.tickets + this.lm["tickets"];'],
+  ['wrong currency','return this.usd + this.lm.usd;','return this.usd + this.lm.cad;'],
+  ['cycle','return this.tickets + this.lm.tickets;','return this.canTix;'],
+  ['extra statement','return this.tickets + this.lm.tickets;','globalThis.__rollupRan=true;return 6851;'],
+  ['non-numeric value','allTix:142810','allTix:"142810"'],
+  ['initializer this binding','allTix:142810','allTix:this.tickets + this.bmsTix'],
+  ['duplicate consumed field','allTix:142810','allTix:142810,allTix:142811'],
+  ['mismatched country','IN.allTix,IN.allUsd','IN.allTix,DE.usd'],
+  ['inconsistent headline field','tix:naTix+UK.tickets+AU.anzTix+DE.tickets+IN.allTix','tix:naTix+UK.tickets+AU.anzTix+DE.tickets+IN.tickets'],
+  ['unrecognized Canada expression','usSold+xTix()+CA.canTix','usSold+xTix()+CA.canTix+1'],
+ ])('rejects %s without evaluating it',(_kind,before,after)=>{
+  const changed=page.replace(before,after);expect(changed).not.toBe(page);
+  expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();
+  expect((globalThis as any).__rollupRan).toBeUndefined();
+ });
+});

@@ -10,7 +10,58 @@ const FEED='https://www.boxoffy.com/ramayana-map.json';
 const integer=(n)=>Number.isSafeInteger(n)&&n>=0;
 const member=(node,object,key)=>node?.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&node.object.name===object&&node.property.name===key;
 const zero=node=>node?.type==='Literal'&&node.value===0;
+const numericField=(key,unit)=>typeof key==='string'&&(unit==='tickets'?/^(?:tickets|[a-zA-Z]+Tix)$/:/^(?:usd|[a-zA-Z]+Usd)$/).test(key);
 function requireValue(ok){if(!ok)throw new Error('Boxoffy source schema or identity changed');}
+// Project only the numeric fields referenced by the published roll-up. Support
+// literal sums and declarative `this` getters without running source JavaScript.
+// Units, depth, duplicate fields and cycles are checked on every dependency.
+function sourceNumbers(root,fields){
+ const active=new Set();let budget=200;
+ const property=(object,key)=>{
+  requireValue(object?.type==='ObjectExpression');let found;
+  for(const p of object.properties){
+   requireValue(p.type==='Property'&&!p.computed);
+   const name=p.key.type==='Identifier'?p.key.name:literal(p.key);
+   requireValue(typeof name==='string'&&!['__proto__','constructor','prototype'].includes(name));
+   if(name===key){requireValue(!found);found=p;}
+  }
+  return found;
+ };
+ const read=(path,unit)=>{
+  requireValue(--budget>0&&path.length<=8&&numericField(path.at(-1),unit));
+  const id=path.join('.');requireValue(!active.has(id));active.add(id);
+  let object=root;
+  for(const key of path.slice(0,-1)){const p=property(object,key);requireValue(p?.kind==='init'&&!p.method&&!p.shorthand);object=p.value;}
+  const p=property(object,path.at(-1));requireValue(p&&!p.method&&!p.shorthand);
+  let expression=p.value;
+  if(p.kind==='get'){
+   const fn=p.value;
+   requireValue(fn.type==='FunctionExpression'&&!fn.async&&!fn.generator&&fn.params.length===0&&fn.body.body.length===1&&fn.body.body[0].type==='ReturnStatement');
+   expression=fn.body.body[0].argument;
+  }else requireValue(p.kind==='init');
+  const evaluate=node=>{
+   requireValue(--budget>0);
+   if(node?.type==='Literal'){requireValue(integer(node.value));return node.value;}
+   if(node?.type==='BinaryExpression'&&node.operator==='+'){
+    const value=evaluate(node.left)+evaluate(node.right);requireValue(integer(value));return value;
+   }
+   const parts=[];let base=node;
+   while(base?.type==='MemberExpression'&&!base.computed&&base.property.type==='Identifier'){parts.unshift(base.property.name);base=base.object;}
+   requireValue(p.kind==='get'&&base?.type==='ThisExpression'&&parts.length>0);
+   return read([...path.slice(0,-1),...parts],unit);
+  };
+  const value=evaluate(expression);active.delete(id);return value;
+ };
+ return Object.fromEntries(fields.map(([key,unit])=>[key,read([key],unit)]));
+}
+function canadaField(node,unit){
+ const parts=[];const visit=value=>{if(value?.type==='BinaryExpression'&&value.operator==='+'){visit(value.left);visit(value.right);}else parts.push(value);};visit(node);
+ const count=unit==='tickets',us=count?'usSold':'usUsd',extra=count?'xTix':'xUsd';
+ const extraPart=parts[1],publishedExtra=member(extraPart,'US_EXTRA',count?'tickets':'usd')||extraPart?.type==='CallExpression'&&extraPart.callee.type==='Identifier'&&extraPart.callee.name===extra&&extraPart.arguments.length===0;
+ requireValue(parts.length===3&&parts[0]?.type==='Identifier'&&parts[0].name===us&&publishedExtra);
+ const field=parts[2];requireValue(field?.type==='MemberExpression'&&!field.computed&&field.object.name==='CA'&&numericField(field.property.name,unit));
+ return field.property.name;
+}
 function literal(node,bindings){
  if(node?.type==='Literal' && ['string','number','boolean'].includes(typeof node.value) || node?.type==='Literal' && node.value===null)return node.value;
  // Only the published roll-up may reference these already validated values.
@@ -70,36 +121,60 @@ function worldNodes(node){
  return found;
 }
 function constants(html,priceLabels){
- const $=load(html),found={},countryNodes=new Map();
+ const $=load(html),found={},countryNodes=new Map(),northAmerica={};let canadaNode;
  const shapes={...DATA_FIELDS,ATP_FMT:Object.fromEntries(priceLabels.map(label=>[label,null]))};
  for(const script of $('script:not([src])').toArray()){
   const code=$(script).text();if(!code.includes('US_EXTRA'))continue;
   for(const statement of parse(code,{ecmaVersion:'latest'}).body){
    if(statement.type==='VariableDeclaration')for(const declaration of statement.declarations){
-    if(Object.hasOwn(shapes,declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name]);}
+    if(Object.hasOwn(shapes,declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name]);if(declaration.id.name==='CA')canadaNode=declaration.init;}
     else if(/^[A-Z]{2,3}$/.test(declaration.id.name || '')){const rows=countryNodes.get(declaration.id.name)||[];rows.push(declaration.init);countryNodes.set(declaration.id.name,rows);}
    }
    if(statement.type==='FunctionDeclaration'&&statement.id?.name==='tiles'){
-    const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator'&&node.id?.name==='WT'){requireValue(!found.worldwideExpression);found.worldwideExpression=node.init;}for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};visit(statement.body);
+    const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator'){
+     if(node.id?.name==='WT'){requireValue(!found.worldwideExpression);found.worldwideExpression=node.init;}
+     if(['naTix','naUsd'].includes(node.id?.name)){requireValue(!northAmerica[node.id.name]);northAmerica[node.id.name]=node.init;}
+    }for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};visit(statement.body);
    }
   }
  }
  for(const key of ['ATP_FMT','CA','US_EXTRA','AU','UK'])requireValue(found[key]);
- found.markets={};
+ if(northAmerica.naTix||northAmerica.naUsd){
+  const tickets=canadaField(northAmerica.naTix,'tickets'),usd=canadaField(northAmerica.naUsd,'usd');
+  const values=sourceNumbers(canadaNode,[[tickets,'tickets'],[usd,'usd']]);
+  found.canada={tickets:values[tickets],usd:values[usd],combined:tickets!=='tickets'||usd!=='usd'};
+  if(found.canada.combined){
+   // Keep the measured chain coverage separate; overlapping cinemas cannot be
+   // summed. Counts/value come from the published two-chain headline.
+   requireValue(usd===tickets.replace(/Tix$/,'Usd'));
+  }
+ }else{
+  // Historical reduced captures contain WT without its local NA declarations.
+  // Keep their original Cineplex-only contract readable.
+  found.canada={tickets:found.CA.tickets,usd:found.CA.usd,combined:false};
+ }
+ found.markets={};found.marketFields={};found.marketBindings={};
  if(found.worldwideExpression){
-  found.world=worldNodes(found.worldwideExpression);const codes=new Set();
-  const visit=node=>{if(!node||typeof node!=='object')return;if(node.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&/^[A-Z]{2,3}$/.test(node.object.name)&&['tickets','usd'].includes(node.property.name))codes.add(node.object.name);for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);};
-  [found.world.tix,found.world.usd,...found.world.rows.flat()].forEach(visit);
-  for(const code of codes){
+  found.world=worldNodes(found.worldwideExpression);
+  for(const [,ticketNode,usdNode] of found.world.rows){
+   const code=ticketNode?.object?.name;
+   if(!code)continue;
    if(['UK','AU'].includes(code))continue;
-   requireValue(!['US','CA','NA'].includes(code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
-   const market=dataFields(nodes[0],{tickets:null,usd:null});
+   requireValue(/^[A-Z]{2,3}$/.test(code)&&!['US','CA','NA'].includes(code)&&!Object.hasOwn(found.markets,code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
+   const tickets=ticketNode.property?.name,usd=zero(usdNode)?'usd':usdNode.property?.name;
+   requireValue(member(ticketNode,code,tickets)&&numericField(tickets,'tickets')&&(zero(usdNode)||member(usdNode,code,usd)&&numericField(usd,'usd')));
+   const fields=[[tickets,'tickets']];
+   const declaresUsd=nodes[0].properties?.some(p=>p.key?.name===usd||p.key?.value===usd);
+   if(!zero(usdNode)||declaresUsd)fields.push([usd,'usd']);
+   const values=sourceNumbers(nodes[0],fields),market={...values,tickets:values[tickets],usd:values[usd]};
    // A measured-zero market can publish its explicit $0 in the worldwide
    // row without declaring a separate dollar constant. Never infer missing
    // money for nonzero bookings or execute a source expression.
-   const publishedZero=market.tickets===0&&market.usd===undefined&&found.world.rows.some(([,tickets,usd])=>member(tickets,code,'tickets')&&zero(usd));
+   const publishedZero=market.tickets===0&&market.usd===undefined&&zero(usdNode);
    requireValue(integer(market.tickets)&&(integer(market.usd)||publishedZero));
    found.markets[code]={...market,...(publishedZero?{usd:0}:{})};
+   found.marketBindings[code]={...values,...(publishedZero?{usd:0}:{})};
+   found.marketFields[code]={tickets,usd};
   }
  }
  return found;
@@ -114,7 +189,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
- const {ATP_FMT:prices,CA,US_EXTRA:extra,AU,UK,world,markets}=constants(html,formats.map(row=>row.label));
+ const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings}=constants(html,formats.map(row=>row.label));
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
  requireValue(integer(extra.tickets)&&integer(extra.usd)&&integer(CA.tickets)&&integer(CA.usd)&&integer(CA.showtimes)&&integer(CA.cinemas)&&integer(AU.tickets)&&integer(AU.aud));
@@ -123,9 +198,9 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  const usTickets=total.tickets+extra.tickets,usValue=usGross+extra.usd;
  requireValue(AU.ev&&AU.hy&&integer(AU.ev.tickets)&&integer(AU.hy.tickets)&&AU.ev.tickets+AU.hy.tickets===AU.tickets&&integer(AU.ev.counted)&&integer(AU.hy.counted)&&integer(AU.ev.cinemas)&&integer(AU.hy.cinemasRead));
  const regions=[
-  {id:'north-america',label:'North America',currency:'USD',tickets:usTickets+CA.tickets,estimatedGross:usValue+CA.usd,partial:true,scope:'United States + Canada · Opening run',note:'Canada is a counted minimum; Landmark cinemas are excluded. Ticket value uses assumed prices.'},
+  {id:'north-america',label:'North America',currency:'USD',tickets:usTickets+canada.tickets,estimatedGross:usValue+canada.usd,partial:true,scope:'United States + Canada · Opening run',note:canada.combined?'Canada includes the source’s Cineplex minimum and Landmark seats unavailable, including held inventory. Ticket value uses assumed prices.':'Canada is a counted minimum; Landmark cinemas are excluded. Ticket value uses assumed prices.'},
   {id:'us',label:'United States',currency:'USD',tickets:usTickets,estimatedGross:usValue,partial:false,scope:'Opening run · All dates tracked',note:'Ticket counts are measured. Ticket value uses assumed format prices. Detailed formats and markets cover the published source dates.'},
-  {id:'ca',label:'Canada',currency:'USD',tickets:CA.tickets,estimatedGross:CA.usd,shows:CA.showtimes,cinemas:CA.cinemas,partial:true,scope:'Cineplex · Counted minimum',note:'Counts exclude Landmark and may miss tickets already sold in each auditorium’s emptiest show. US-dollar value uses an assumed price.'},
+  {id:'ca',label:'Canada',currency:'USD',tickets:canada.tickets,estimatedGross:canada.usd,shows:CA.showtimes,cinemas:CA.cinemas,partial:true,scope:canada.combined?'Cineplex + Landmark · Partial coverage':'Cineplex · Counted minimum',...(canada.combined?{countLabel:'Seats / tickets tracked'}:{}),note:canada.combined?'The published total includes Cineplex’s counted minimum and Landmark seats unavailable, including blocked seats. Show and cinema coverage shown here is Cineplex only; the chains’ cinema counts may overlap. US-dollar value uses an assumed price.':'Counts exclude Landmark and may miss tickets already sold in each auditorium’s emptiest show. US-dollar value uses an assumed price.'},
   {id:'au',label:'Australia',currency:'AUD',tickets:AU.tickets,estimatedGross:AU.aud,shows:AU.ev.counted+AU.hy.counted,cinemas:AU.ev.cinemas+AU.hy.cinemasRead,partial:true,scope:AU.hy.counted===AU.hy.shows?'Event + HOYTS · Counted minimum':'Event + selected HOYTS shows · Counted minimum',note:AU.hy.counted===AU.hy.shows?'HOYTS uses published seat plans; Event is a recovered minimum. Held seats are not counted as sales. Values use observed and assumed ticket prices.':'Event is scanned; HOYTS is a partial manual count. Value uses observed HOYTS prices and assumed equivalents for Event.'},
  ];
  // UK is the current counted dataset. EU is an older schedule-only footprint
@@ -154,7 +229,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
    requireValue(nz.byDate.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&integer(row[1]))&&sum(nz.byDate.map(row=>({tickets:row[1]})),'tickets')===nz.tickets&&new Set(nz.byDate.map(row=>row[0])).size===nz.byDate.length);
    regions.push({id:'market-nz',label:'New Zealand',currency:'USD',tickets:nz.tickets,estimatedGross:nz.usd,shows:nz.shows,cinemas:nz.cinemas,partial:true,scope:'Event NZ · Counted minimum',note:`Source-published USD equivalent of NZ$${nz.nzd.toLocaleString('en-US')}. HOYTS and independent cinemas are not counted. Not confirmed box-office revenue.`});
   }
-  const na=regions[0],bindings={naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd,...(anz?{anzTix:AU.tickets+AU.nz.tickets,anzUsd:AU.usd+AU.nz.usd}:{})},...markets};
+  const na=regions[0],bindings={naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd},AU:{tickets:AU.tickets,usd:AU.usd,...(anz?{anzTix:AU.tickets+AU.nz.tickets,anzUsd:AU.usd+AU.nz.usd}:{})},...marketBindings};
   const rows=world.rows.map(row=>row.map(node=>literal(node,bindings))),seen=new Set();
   const expected=[['North America',na.tickets,na.estimatedGross],['United Kingdom',UK.tickets,UK.usd],anz?['Australia & NZ',bindings.AU.anzTix,bindings.AU.anzUsd]:['Australia',AU.tickets,AU.usd]];
   requireValue(expected.every(row=>rows.some(value=>JSON.stringify(value)===JSON.stringify(row))));
@@ -163,8 +238,8 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
    if(expected.some(row=>row[0]===label))continue;
    if(label==='Rest of world'){requireValue(tickets===0&&usd===0);continue;}
    const [,ticketNode,usdNode]=world.rows[i],code=ticketNode?.object?.name;
-   requireValue(member(ticketNode,code,'tickets')&&Object.hasOwn(markets,code)&&
-    (member(usdNode,code,'usd')||zero(usdNode)&&tickets===0&&usd===0&&markets[code].usd===0)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
+   requireValue(Object.hasOwn(markets,code)&&member(ticketNode,code,marketFields[code].tickets)&&
+    (member(usdNode,code,marketFields[code].usd)||zero(usdNode)&&tickets===0&&usd===0&&markets[code].usd===0)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
    regions.push({id:`market-${code.toLowerCase()}`,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source estimate · Opening run',note:'Bookings and estimated ticket value are the source’s published figures. Value is shown in $.'});
   }
   const parts=regions.filter(row=>!['us','ca'].includes(row.id));

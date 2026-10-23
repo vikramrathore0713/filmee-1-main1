@@ -11,7 +11,7 @@ export async function collectOverseas(db,{fetcher=fetch,clock=Date.now,preview=p
   const movie=await fetchOverseas(previous?.snapshot?[previous.snapshot]:[],counted,{clock:()=>new Date(clock())});
   if(movie.overseasAdvanceUnavailable)throw movie.overseasRefresh;
   return movie;
- },{clock,adapterRevision:'boxoffy-zero-market-2026-10-20',sourceName:'Boxoffy',responseStatus:()=>lastStatus,validate:movie=>{if(!validOverseasAdvance(movie.overseasAdvance))throw {code:'source_schema_invalid'};},sourceTimestamp:movie=>movie.overseasAdvance.usScanAt,records:movie=>movie.overseasAdvance.regions.length});
+ },{clock,adapterRevision:'boxoffy-published-rollups-2026-10-23',sourceName:'Boxoffy',responseStatus:()=>lastStatus,validate:movie=>{if(!validOverseasAdvance(movie.overseasAdvance))throw {code:'source_schema_invalid'};},sourceTimestamp:movie=>movie.overseasAdvance.usScanAt,records:movie=>movie.overseasAdvance.regions.length});
 }
 export async function withStoredOverseas(db,catalog){
  if(!db)return catalog;
