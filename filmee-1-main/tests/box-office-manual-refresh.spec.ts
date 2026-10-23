@@ -13,6 +13,27 @@ function store(){
 }
 const raw=JSON.parse(readFileSync(new URL('./fixtures/box-office/sacnilk-catalog-response.json',import.meta.url),'utf8'));
 const source=()=>vi.fn(async()=>new Response(JSON.stringify({...raw,has_more:false,total_count:20,count:20,current_offset:0})));
+it.each([false,true])('recovers current overseas figures through manual refresh (preview=%s) despite the old parser backoff',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-23T19:00:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),before=structuredClone([...saved.entries()]);
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.json',import.meta.url),'utf8');
+  const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.html',import.meta.url),'utf8');
+  const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
+  saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-zero-market-2026-10-20',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-24T01:00:00Z'});
+  const previous=structuredClone(saved.get(pipeline));
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate}):String(url).endsWith('.json')?json:html));
+  const scope={language:'Advance',movie:overseas.source.id};
+  const result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result).toMatchObject({status:'refreshed',preview});expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:233586,estimatedGross:2592632});
+  expect(result.data.movies[0].overseasAdvance.usScanAt).toBe('2026-10-23T14:49:01.677Z');
+  if(preview){expect(saved.get(pipeline)).toEqual(previous);expect([...saved.entries()].filter(([path])=>!path.startsWith('box_office_public_refresh/')&&path!==pipeline)).toEqual(before);}
+  else expect(saved.get(pipeline).snapshot.overseasAdvance).toEqual(result.data.movies[0].overseasAdvance);
+  expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
 it('persists the current independently scoped UK report, clears failure state and honors source backoff',async()=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-19T13:10:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
  try{

@@ -131,6 +131,35 @@ it('publishes the current Boxoffy report through the real isolated producer and 
  }finally{vi.unstubAllEnvs();}
 });
 
+it('recovers the 23 October roll-ups once and retains the new complete report after a later invalid response',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {collectOverseas,withStoredOverseas}=await import('../server/box-office/overseas-pipeline.js');
+ const {default:seed}=await import('../server/box-office/boxoffy-snapshot.json');
+ const feed=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.json',import.meta.url),'utf8');
+ const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-23.html',import.meta.url),'utf8');
+ const {db,data}=store();let now=Date.parse('2026-10-23T19:00:00Z'),invalid=false;
+ const path='collection_pipeline/overseas';
+ data.set(path,{status:'failed',adapterRevision:'boxoffy-zero-market-2026-10-20',failure:{category:'parser',code:'parser_changed'},snapshot:seed,sourceTimestamp:seed.overseasAdvance.usScanAt,nextAllowedAt:new Date(now+21600000).toISOString()});
+ const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:seed.source.verifiedTitle,release_date:seed.source.releaseDate,poster_path:seed.source.posterPath}):String(url).endsWith('.json')?feed:invalid?html.replace('allTix:142810','allTix:"142810"'):html));
+ vi.stubEnv('TMDB_KEY','fixture-only');
+ try{
+  const result=await collectOverseas(db,{fetcher,clock:()=>now,preview:false});
+  expect(result).toMatchObject({status:'refreshed',attempted:true,failure:null,sourceTimestamp:'2026-10-23T14:49:01.677Z'});
+  const read=await withStoredOverseas(db,{movies:[seed]});
+  expect(read.movies[0].overseasAdvanceUnavailable).toBe(false);
+  expect(read.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:233586,estimatedGross:2592632});
+  const good=structuredClone(data.get(path).snapshot);
+  expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('cooldown');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  now+=130000;invalid=true;
+  expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('failed');
+  expect(data.get(path).snapshot).toEqual(good);
+  const retained=await withStoredOverseas(db,{movies:[seed]});
+  expect(retained.movies[0].overseasAdvance).toEqual(good.overseasAdvance);
+  expect(retained.movies[0].overseasAdvanceUnavailable).toBe(true);
+ }finally{vi.unstubAllEnvs();}
+});
+
 describe('one bounded recovery after an explicitly changed BMS transport',()=>{
  const repair={clock:()=>Date.parse(timestamp),log:()=>{},transportRevision:'bms-free-basic-v1',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing']};
  it('tries the new method once and keeps new provider denial backoff and last-good snapshots',async()=>{
