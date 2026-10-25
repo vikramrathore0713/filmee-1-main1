@@ -93,7 +93,7 @@ function countrySum(property,key){
  requireValue(expression?.type==='BinaryExpression'&&expression.operator==='+'&&path(expression.left)===`this.${field}`&&path(expression.right)===`this.nz.${field}`);
  return true; // Recognized declaration only: the getter is never executed.
 }
-const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,nz:{tickets:null,nzd:null,usd:null,shows:null,cinemas:null,byDate:null},anzTix:COUNTRY_SUM,anzUsd:COUNTRY_SUM,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null,byDateNote:SOURCE_TEXT,cwGone:null,scGone:null}};
+const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,nz:{tickets:null,nzd:null,usd:null,shows:null,cinemas:null,byDate:null},anzTix:COUNTRY_SUM,anzUsd:COUNTRY_SUM,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null,byDateNote:SOURCE_TEXT,cwGone:null,scGone:null,vueGone:null,othGone:null}};
 function dataFields(node,shape){
  if(shape===null)return literal(node);
  requireValue(node?.type==='ObjectExpression');const values={};
@@ -208,10 +208,12 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  requireValue(['tickets','gbp','seats','showsRead','showsTotal','cinemasRead','cinemasTotal'].every(key=>integer(UK[key]))&&UK.tickets<=UK.seats&&UK.showsRead<=UK.showsTotal&&UK.cinemasRead<=UK.cinemasTotal&&Number.isFinite(UK.atpGbp)&&UK.atpGbp>0&&UK.atpGbp<200&&Array.isArray(UK.byDate)&&UK.byDate.length>0&&UK.byDate.length<=20);
  const ukDates=UK.byDate.map(([label,tickets])=>{requireValue(typeof label==='string'&&/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(label)&&integer(tickets));const date=new Date(`${label} ${metadata.releaseDate.slice(0,4)} 12:00:00 GMT`);requireValue(Number.isFinite(+date));return {label:date.toISOString().slice(0,10),tickets,seats:null,shows:null};});
  // The national headline and the date table need not cover the same chains.
- // Accept a chain-only table only when the source explicitly reconciles both
- // chain components to its headline. Never scale dates or infer the missing chain.
- const chainCounts=UK.cwGone!==undefined || UK.scGone!==undefined;
- if(chainCounts)requireValue(integer(UK.cwGone)&&integer(UK.scGone)&&UK.cwGone+UK.scGone===UK.tickets&&UK.cwGone<=UK.seats);
+ // Accept a chain-only table only when every declared chain component
+ // reconciles to the national headline. Never distribute other chains over dates.
+ const expandedChains=UK.vueGone!==undefined || UK.othGone!==undefined;
+ const chainFields=expandedChains?['cwGone','scGone','vueGone','othGone']:['cwGone','scGone'];
+ const chainCounts=expandedChains || UK.cwGone!==undefined || UK.scGone!==undefined;
+ if(chainCounts)requireValue(chainFields.every(key=>integer(UK[key]))&&sum(chainFields.map(key=>({tickets:UK[key]})),'tickets')===UK.tickets&&UK.cwGone<=UK.seats);
  const ukDateTotal=sum(ukDates,'tickets'),cineworldDates=chainCounts&&ukDateTotal===UK.cwGone&&ukDateTotal!==UK.tickets;
  // A source-declared undated remainder may be kept outside the dated table.
  // Require the exact gap to be disclosed; never spread it across show dates.
@@ -219,6 +221,11 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  const partialDates=undated>0&&typeof UK.byDateNote==='string'&&new RegExp(`\\b${undated} (?:tickets|seats)\\b`).test(UK.byDateNote)&&/no date|undated|unallocated/i.test(UK.byDateNote)&&/not in (?:this|the) column/i.test(UK.byDateNote);
  requireValue((ukDateTotal===UK.tickets||cineworldDates||partialDates)&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
  regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,...(chainCounts?{countLabel:'Seats unavailable'}:{}),...(cineworldDates?{datesScope:'Cineworld only · Includes blocked seats'}:{}),partial:true,scope:'Cineworld + Showcase · Source estimate',note:chainCounts?`The source headline includes blocked seats, not just paid bookings: ${UK.cwGone.toLocaleString('en-IN')} Cineworld seats unavailable plus ${UK.scGone.toLocaleString('en-IN')} modelled Showcase seats. Show/cinema coverage is Cineworld only.${cineworldDates?' The date table also covers Cineworld only.':''} Estimated value is not paid box-office revenue.`:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
+ if(expandedChains){
+  const uk=regions.find(row=>row.id==='uk');
+  uk.countLabel='Seats / tickets tracked';uk.scope='Multiple UK chains · Source estimate';
+  uk.note=`The source tracks ${UK.cwGone.toLocaleString('en-IN')} Cineworld seats unavailable, ${UK.scGone.toLocaleString('en-IN')} Showcase, ${UK.vueGone.toLocaleString('en-IN')} Vue and ${UK.othGone.toLocaleString('en-IN')} other-chain bookings after its adjustments. Cineworld counts can include blocked seats; the other chains use the source’s room-block corrections. Coverage is ${UK.showsRead} of ${UK.showsTotal} listed shows at ${UK.cinemasRead} of ${UK.cinemasTotal} cinemas.${cineworldDates?' The date table is Cineworld only; other chains are not assigned to dates.':''} Value uses an assumed £${UK.atpGbp.toFixed(2)} price and is not confirmed box-office revenue.`;
+ }
  if(partialDates){const uk=regions.find(row=>row.id==='uk');uk.datesScope='Cineworld only · Partial dated coverage';uk.note+=` ${undated} Cineworld seats have no assigned date and are excluded from the date table. ${UK.byDateNote}`;}
  if(world){
   requireValue(integer(UK.usd)&&integer(AU.usd));
@@ -246,7 +253,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
   const totalTickets=literal(world.tix,bindings),totalUsd=literal(world.usd,bindings);
   requireValue(totalTickets===sum(parts,'tickets')&&totalUsd===rows.reduce((n,row)=>n+row[2],0)&&totalTickets===rows.reduce((n,row)=>n+row[1],0));
   for(const region of regions)if(region.id==='uk')region.usdEquivalent=UK.usd;else if(region.id==='au')region.usdEquivalent=AU.usd;
-  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,...(chainCounts?{countLabel:'Seats / tickets tracked'}:{}),partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. ${chainCounts?'UK counts include blocked seats and modelled Showcase seats; they are not paid ticket sales.':'UK booking counts are source estimates.'}`});
+  regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,...(chainCounts?{countLabel:'Seats / tickets tracked'}:{}),partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. ${expandedChains?'UK totals combine multiple chain observations and can include blocked seats; they are not paid ticket sales.':chainCounts?'UK counts include blocked seats and modelled Showcase seats; they are not paid ticket sales.':'UK booking counts are source estimates.'}`});
  }
  return {schemaVersion:1,sourceUrl:BOXOFFY_URL,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
 }

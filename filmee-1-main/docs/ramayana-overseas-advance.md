@@ -59,3 +59,30 @@ The captured consumed declarations and feed dimensions are regression fixtures, 
 Standalone overseas freshness now follows its own successful `fetchedAt` and failure flag. An India catalogue check cannot refresh that clock or make an unrelated catalogue failure mark fresh overseas data stale. When a late cached response loses to a newer observation, the client also keeps the selected observation's successful state; the response can no longer turn a just-refreshed report back into a failure.
 
 Overdue stored reports trigger a retained, nonblocking production recovery through the existing public refresh job. In-flight work is coalesced, the database lease/cooldown remains shared across instances and manual taps, and source-requested backoff is preserved in job metadata and public classified failure fields. Preview reads never start production recovery. Visible clients recheck delayed reports after 30 seconds, and the existing hourly freshness audit now checks overseas observations too. Invalid financial data still retains the last verified report rather than guessing a replacement.
+
+### UK multi-chain coverage, captured 25 October
+
+The live source expanded UK coverage beyond Cineworld and Showcase to include
+Vue and other cinemas. The saved report stayed at $2,790,712 because its two-chain
+reconciliation rejected the new four-component headline on every refresh.
+
+The adapter now consumes the source's literal `vueGone` and `othGone` fields when
+present. All four components must be nonnegative integers and sum exactly to the
+national headline; partially supplied components and executable/ambiguous values
+still fail. Older two-chain captures retain their original contract. UK coverage
+and notes describe the expanded scope without calling measured Showcase figures
+modelled. The dates remain Cineworld-only; no other-chain bookings are allocated
+to dates.
+
+The captured source reconciles 283,538 seats/tickets and $3,057,583 estimated
+worldwide value. UK is 10,844 / £146,394 ($194,016 source USD equivalent), including
+7,704 Cineworld, 1,087 Showcase, 1,687 Vue and 366 other-chain observations.
+The source US scan is 24 October at 18:59:56 UTC; Filmee's check time stays separate.
+These are test expectations from actual responses, not replacement production
+figures. The live producer validated the same report through its normal requests.
+
+A new adapter revision permits one retry of the repaired parser failure during
+its existing cooldown. Active leases and source-access/rate-limit backoff remain
+unchanged. Manual publication tests cover successful persistence, clearing stale
+state, preserving unrelated catalogues, the shared button cooldown, and preview
+validation without changing stored financial observations.

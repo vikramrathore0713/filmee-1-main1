@@ -353,3 +353,36 @@ describe('23 October published country roll-ups',()=>{
   expect((globalThis as any).__rollupRan).toBeUndefined();
  });
 });
+
+describe('24 October expanded UK chain coverage',()=>{
+ const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-25.json',import.meta.url),'utf8'));
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-25.html',import.meta.url),'utf8');
+ const checked=new Date('2026-10-25T02:00:00Z');
+ it('reconciles all UK chains and the newer worldwide headline while keeping dates Cineworld-only',()=>{
+  const report=parseBoxoffy(feed,page,metadata,checked),uk=report.regions.find(r=>r.id==='uk');
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:283538,estimatedGross:3057583,countryCount:10});
+  expect(report.usScanAt).toBe('2026-10-24T18:59:56.082Z');
+  expect(uk).toMatchObject({tickets:10844,estimatedGross:146394,usdEquivalent:194016,shows:2136,cinemas:196,
+   listedShows:2611,listedCinemas:288,scope:'Multiple UK chains · Source estimate',datesScope:'Cineworld only · Includes blocked seats'});
+  expect(uk.dates.map(row=>row.tickets)).toEqual([3376,1665,1560,1103]);
+  expect(uk.dates.reduce((n,row)=>n+row.tickets,0)).toBe(7704);
+  expect(uk.note).toContain('1,087 Showcase');expect(uk.note).toContain('1,687 Vue');expect(uk.note).toContain('366 other-chain');
+  expect(uk.note).not.toContain('modelled Showcase');expect(report.regions[0].note).not.toContain('modelled Showcase');
+  expect(report.regions[0].note).toContain('not paid ticket sales');
+ });
+ it.each([
+  ['wrong Vue component','vueGone:1687','vueGone:1686'],
+  ['missing other-chain component','othGone:366,',''],
+  ['missing Vue component','vueGone:1687,',''],
+  ['negative component','othGone:366','othGone:-366'],
+  ['computed component','vueGone:1687','["vueGone"]:1687'],
+  ['duplicate component','vueGone:1687','vueGone:1687,vueGone:1687'],
+  ['executable component','vueGone:1687','vueGone:(()=>{globalThis.__ukChainExecuted=true;return 1687;})()'],
+  ['changed Cineworld date',"['Thu 5 Nov',3376]","['Thu 5 Nov',3375]"],
+  ['wrong national total','tickets:10844','tickets:10845'],
+ ])('rejects %s and preserves strict financial validation',(_kind,before,after)=>{
+  const changed=page.replace(before,after);expect(changed).not.toBe(page);
+  expect(()=>parseBoxoffy(feed,changed,metadata,checked)).toThrow();expect((globalThis as any).__ukChainExecuted).toBeUndefined();
+ });
+});
