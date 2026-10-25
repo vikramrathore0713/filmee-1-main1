@@ -169,3 +169,28 @@ it.each([false,true])('refreshes standalone overseas bookings independently of a
   else{expect(after.lease).toEqual(before.lease);expect(after.nextAttemptAt).toBe(before.nextAttemptAt);expect(after.lastFailure).toEqual(before.lastFailure);expect(after.lastScheduledImportAt).toBe(before.lastScheduledImportAt);expect(after.movies.filter((m:any)=>m.source.id!==overseas.source.id)).toEqual(before.movies.filter((m:any)=>m.source.id!==overseas.source.id));}
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
+
+it.each([false,true])('recovers the expanded UK source through real manual publication despite the previous parser cooldown (preview=%s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-25T02:00:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),catalogs=structuredClone([...saved.entries()]);
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-25.json',import.meta.url),'utf8');
+  const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-25.html',import.meta.url),'utf8');
+  const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
+  saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-published-rollups-2026-10-23',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-25T08:00:00Z'});
+  const previous=structuredClone(saved.get(pipeline));
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate}):String(url).endsWith('.json')?json:html));
+  const scope={language:'Advance',movie:overseas.source.id};
+  const result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result).toMatchObject({status:'refreshed',preview});expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:283538,estimatedGross:3057583});
+  const uk=result.data.movies[0].overseasAdvance.regions.find((row:any)=>row.id==='uk');
+  expect(uk).toMatchObject({tickets:10844,estimatedGross:146394,scope:'Multiple UK chains · Source estimate'});
+  expect(uk.dates.reduce((n:number,row:any)=>n+row.tickets,0)).toBe(7704);
+  if(preview)expect(saved.get(pipeline)).toEqual(previous);
+  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-uk-multichain-2026-10-25',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  for(const [path,value]of catalogs)expect(saved.get(path)).toEqual(value);
+  expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});

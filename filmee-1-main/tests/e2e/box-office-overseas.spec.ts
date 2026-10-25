@@ -127,3 +127,26 @@ test('refreshed overseas report includes Netherlands and a real Sweden zero with
  const market=detail.getByRole('combobox',{name:'Overseas market'});await market.selectOption('market-nl');await expect(hero).toContainText('$24.3k');await expect(hero).toContainText('1,546');
  await market.selectOption('market-se');await expect(hero).toContainText('$0');await expect(hero).toContainText('Sweden');await expect(hero).not.toContainText(/Unavailable|Coming soon/);await expect(detail).not.toContainText(/boxoffy|sacnilk|tracktollywood/i);
 });
+
+test('manual refresh publishes the expanded UK total without assigning other chains to Cineworld dates',async({page},info)=>{
+ const raw=JSON.parse(readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-25.json',import.meta.url),'utf8'));
+ const html=readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-25.html',import.meta.url),'utf8');
+ const meta={id:'656908',title:capture.source.verifiedTitle,releaseDate:'2026-11-05',posterPath:null};
+ const next=overseasMovie(meta,parseBoxoffy(raw,html,meta,new Date('2026-10-25T02:00:00Z')));
+ const old={...structuredClone(capture),overseasAdvanceUnavailable:true,stale:true};
+ await page.setViewportSize({width:info.project.name.startsWith('mobile')?390:1440,height:900});
+ await open(page,old);await page.clock.setFixedTime(new Date('2026-10-25T02:00:00Z'));
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');await page.locator('[data-box-office-card]').click();
+ const detail=page.locator('main.box-office-detail').filter({visible:true}),hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true});
+ await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({json:{status:'refreshed',scopeMatched:true,retryAfter:0,preview:false,data:{movies:[next]}}}));
+ await detail.getByRole('button',{name:'Refresh box office collections'}).click();
+ await expect(hero).toContainText('$3.06M');await expect(hero).toContainText('2,83,538');
+ await detail.getByRole('combobox',{name:'Overseas market'}).selectOption('uk');
+ await expect(hero).toContainText('10,844');await expect(hero).toContainText('£146k');
+ const market=detail.getByRole('region',{name:'Overseas market selection'});
+ await expect(market).toContainText('1,687 Vue');await expect(market).toContainText('366 other-chain');await expect(market).not.toContainText('modelled Showcase');
+ const dates=detail.locator('summary').filter({hasText:'By show date'});await expect(dates).toContainText('Cineworld only');await dates.click();
+ await expect(detail.getByText('3,376',{exact:true})).toBeVisible();await expect(detail.getByText('1,665',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:info.outputPath('uk-expanded-refresh.png'),fullPage:true});
+});
