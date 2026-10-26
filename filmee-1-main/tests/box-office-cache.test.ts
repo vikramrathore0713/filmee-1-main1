@@ -11,6 +11,12 @@ const film = (id = 'film-1'): BoxOfficeMovie => ({
 
 describe('optional public Box Office cache', () => {
     beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.restoreAllMocks(); });
+    it('retains a released film with more than a thousand daily language and aggregate records',async()=>{
+        const cache=await import('../utils/boxOfficeCache'),movie=film('long-history');
+        movie.records=Array.from({length:1200},(_,i)=>({id:`row-${i}`,movieId:movie.source.id,collectionDate:'2026-10-01',reportingPeriod:'2026-10-01',releaseDay:1,territory:'India',language:i%2?'hindi':'all',currency:'INR',metric:'india_net',scope:'daily',amount:1,unit:'crore',status:null,sourceUrl:'',importedAt:'2026-10-01T10:00:00Z'}));
+        cache.cacheBoxOffice([movie],'All',movie.source.id);
+        expect(cache.getCachedBoxOffice('All',movie.source.id)?.[0].records).toHaveLength(1200);
+    });
     it('updates existing catalogue entries across languages after a fresh detail read and persists their figures',async()=>{
         const cache=await import('../utils/boxOfficeCache');
         const old=movieWithLiveHeadline();old.advanceHeadline!.dataAsOf='2026-10-12T12:30:00Z';

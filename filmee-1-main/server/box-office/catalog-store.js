@@ -23,7 +23,13 @@ import {compactReport,newestReport,reportUrl} from './advance-report.js';
 import {activeAdvance,advanceFetchTime,compareAdvanceObservations,freshAdvanceBookings} from './advance-observation.js';
 const isRamayanaAdvance=movie=>isRamayanaIndia(movie) && movie.source.advanceOnly;
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
-export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{const {advanceDayReports,...rest}=movie;return movie.advanceReport ? {...rest,advanceReport:compactReport(movie.advanceReport)} : rest;})};}
+export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{
+ const {advanceDayReports,...rest}=movie;
+ // Full collection histories live in box_office_movies. Copying every daily
+ // row into each language catalogue would grow its single document unbounded.
+ const summary={...rest,records:movie.records.filter(row=>row.scope!=='daily'||row.metric==='advance_booking_gross')};
+ return movie.advanceReport ? {...summary,advanceReport:compactReport(movie.advanceReport)} : summary;
+})};}
 export function mergeCatalog(previous,incoming,now){
  const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
  const movies=incoming.movies.map(candidate=>{const old=before.get(candidate.source.id);

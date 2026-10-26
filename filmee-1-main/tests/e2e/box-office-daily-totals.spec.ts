@@ -1,0 +1,49 @@
+import {expect,test} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {parseSourceMovie} from '../../server/box-office/sacnilk.js';
+const html=readFileSync(new URL('../fixtures/box-office/spiderman-daily-2026-10-26.html',import.meta.url),'utf8');
+const source='https://www.sacnilk.com/movie/Spider_Man_Brand_New_Day_2026';
+const movie=()=>({...parseSourceMovie(html,source,'2026-10-26T22:50:00Z',{id:'sacnilk-13805',availableLanguages:['English']}),stale:false,storage:'firestore'});
+
+async function open(page:any,getMovie:()=>any){
+ await page.route('https://**/*',route=>route.abort());
+ await page.route('**/src/firebase.ts*',route=>route.fulfill({contentType:'application/javascript',body:'export const auth={authStateReady:async()=>{},currentUser:null};export const db={};export const firebaseApp={};export const authPersistenceReady=Promise.resolve();export const loadAnalytics=async()=>null;'}));
+ await page.route('**/components/AuthProvider.tsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({user:null,loading:false});'}));
+ await page.route('**/mockDb.ts*',route=>route.fulfill({contentType:'application/javascript',body:"export const DEFAULT_AVATAR='/filmee-mark.svg';export const TMDB_IMAGE_BASE='';export const TMDB_BACKDROP_BASE='';export const mockDb={getMe:async()=>null,getUserMovies:async()=>[],getMovieReviews:async()=>[],getUserMovieStatus:async()=>null,getMovieInterestState:async()=>({interested:false,count:0}),subscribeToUnreadNotificationCount:()=>()=>{}};"}));
+ await page.route('**/api/box-office?**',route=>{
+  const url=new URL(route.request().url());const movies=[getMovie()];
+  return route.fulfill({json:url.searchParams.get('refresh')==='1'?{status:'refreshed',preview:true,scopeMatched:true,retryAfter:0,data:{movies}}:{movies}});
+ });
+ await page.goto('/tests/e2e/fixtures/box-office.html?start='+encodeURIComponent('/box-office/movie-13805?language=English'));
+ await expect(page.locator('main.box-office-detail').getByRole('heading',{name:'Daily collections',exact:true})).toBeVisible();
+ return page.locator('main.box-office-detail');
+}
+
+for(const width of [320,390,1440])for(const theme of ['light','dark'])test(`all-language daily totals and language history at ${width}px in ${theme}`,async({page},info)=>{
+ await page.setViewportSize({width,height:900});await page.emulateMedia({reducedMotion:'reduce'});
+ const detail=await open(page,movie);
+ await page.evaluate(theme=>{document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(theme);},theme);
+ const language=detail.getByRole('combobox',{name:'Daily collection language'});
+ await expect(language).toHaveValue('all');await expect(language.getByRole('option')).toHaveCount(7);
+ const total=detail.locator('[aria-label="Reported daily collection total"]');await expect(total).toContainText('89 reported days');await expect(total).toContainText('₹500.78 cr');
+ const table=detail.getByRole('table',{name:'all day-wise India net collections'});
+ await expect(table.getByRole('row').filter({hasText:'D1'})).toContainText('₹60.6 cr');await expect(table).toContainText('Gross ₹72.4351 cr');await expect(table).not.toContainText('70.249999');
+ await detail.getByRole('button',{name:'View all days (89)'}).click();await expect(table.getByRole('row')).toHaveCount(90);
+ await expect(table.getByRole('row').filter({hasText:/^D89/})).toContainText('₹0 cr');
+ await language.selectOption('english');await expect(total).toContainText('82 reported days');await expect(detail.getByRole('table')).toContainText('D88');
+ await language.selectOption('kannada');await expect(total).toContainText('9 reported days');await expect(detail.getByRole('table')).toContainText('previous reported day');
+ await language.selectOption('all');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await detail.getByRole('button',{name:'Show first 3 days'}).click();
+ await page.screenshot({path:info.outputPath(`daily-totals-${theme}-${width}.png`),fullPage:true});
+});
+
+test('refresh upgrades an existing released report and preserves a subsequently selected language',async({page})=>{
+ let saved=movie();saved.records=saved.records.filter(r=>r.language!=='all'||r.scope!=='daily');
+ const detail=await open(page,()=>saved),language=detail.getByRole('combobox',{name:'Daily collection language'});
+ await expect(language).toHaveValue('english');await expect(detail.getByText(/All-language daily totals are not available/)).toBeVisible();
+ saved=movie();await detail.getByRole('button',{name:'Refresh box office collections'}).click();
+ await expect(language).toHaveValue('all');await expect(detail.getByText(/All-language daily totals are not available/)).toHaveCount(0);
+ await language.selectOption('tamil');await detail.getByRole('button',{name:'Refresh box office collections'}).click();
+ await expect(language).toHaveValue('tamil');await expect(detail.locator('[aria-label="Reported daily collection total"]')).toContainText('reported days');
+});
