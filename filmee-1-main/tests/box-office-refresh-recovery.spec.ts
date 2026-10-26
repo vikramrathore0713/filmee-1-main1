@@ -37,6 +37,14 @@ describe('overseas source freshness and automatic recovery',()=>{
   const released={...overseas(true),source:{...overseas(true).source,advanceOnly:false},stale:true};
   expect(markOverdue(released)).toBe(released);
  });
+ it('becomes eligible for recovery after thirty minutes without changing the actual source scan time',()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(checked);
+  const saved=overseas(true),scan=saved.overseasAdvance.usScanAt;
+  saved.overseasAdvance.fetchedAt=new Date(checked-30*60000+1).toISOString();
+  expect(markOverdue(saved).stale).toBe(false);
+  vi.setSystemTime(checked+1);expect(markOverdue(saved).stale).toBe(true);
+  expect(saved.overseasAdvance.usScanAt).toBe(scan);
+ });
  it('returns immediately, coalesces catalogue/detail readers and respects the shared job retry delay',async()=>{
   let time=checked,finish!:(value:any)=>void;const retain=vi.fn(),refresh=vi.fn(()=>new Promise(resolve=>finish=resolve));
   const recover=createOverseasRecovery(refresh,retain,{clock:()=>time}),saved=overseas(),before=structuredClone(saved);

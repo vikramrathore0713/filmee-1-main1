@@ -150,3 +150,26 @@ test('manual refresh publishes the expanded UK total without assigning other cha
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('uk-expanded-refresh.png'),fullPage:true});
 });
+
+test('an overdue overseas report picks up recovered figures without losing the selected market',async({page},info)=>{
+ const at=new Date('2026-10-26T11:30:00Z');
+ const raw=JSON.parse(readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-26.json',import.meta.url),'utf8'));
+ const html=readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-26.html',import.meta.url),'utf8');
+ const meta={id:'656908',title:capture.source.verifiedTitle,releaseDate:'2026-11-04',releaseDates:[{iso_3166_1:'IN',release_dates:[{type:3,release_date:'2026-11-05T00:00:00.000Z'}]}]};
+ const next=overseasMovie({...meta,releaseDate:'2026-11-05'},parseBoxoffy(raw,html,meta,at));
+ const saved={...structuredClone(capture),storage:'firestore',overseasAdvanceUnavailable:true,stale:true};
+ await page.setViewportSize({width:info.project.name.startsWith('mobile')?390:1440,height:900});
+ await open(page,saved);await page.clock.setFixedTime(at);
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
+ await page.locator('[data-box-office-card]').filter({hasText:capture.source.verifiedTitle}).click();
+ const detail=page.locator('main.box-office-detail'),market=detail.getByRole('combobox',{name:'Overseas market'});
+ await market.selectOption('uk');await expect(detail.getByText('Refresh delayed · Showing saved overseas figures.')).toBeVisible();
+ Object.assign(saved,next,{storage:'firestore'});
+ await page.clock.fastForward(30_000);await page.clock.runFor(100);
+ await expect(detail.getByText('Refresh delayed · Showing saved overseas figures.')).toHaveCount(0);
+ await expect(market).toHaveValue('uk');
+ const hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true});await expect(hero).toContainText('10,844');
+ await market.selectOption('worldwide');await expect(hero).toContainText('3,23,144');await expect(hero).toContainText('$3.42M');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:info.outputPath('overseas-recovered-2026-10-26.png'),fullPage:true});
+});

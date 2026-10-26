@@ -1,0 +1,6122 @@
+{
+  "film": "Ramayana",
+  "region": "North America",
+  "scan": "2026-10-26T02:25:42.375543Z",
+  "oldestScan": "2026-10-26T01:19:14.969232Z",
+  "freshness": {
+    "2026-11-04": "2026-10-26T01:19:14.969232Z",
+    "2026-11-05": "2026-10-26T01:27:50.305116Z",
+    "2026-11-06": "2026-10-26T01:36:44.242082Z",
+    "2026-11-07": "2026-10-26T01:45:45.667987Z",
+    "2026-11-08": "2026-10-26T01:54:34.304117Z",
+    "2026-11-09": "2026-10-26T02:03:00.549773Z",
+    "2026-11-10": "2026-10-26T02:11:13.116530Z",
+    "2026-11-11": "2026-10-26T02:19:21.971971Z",
+    "2026-11-12": "2026-10-26T02:25:42.375543Z"
+  },
+  "releaseDate": "2026-11-05",
+  "built": "2026-10-26T02:25:51.318093Z",
+  "basis": "raw deduped (theatreId+time, largest seat map); artefact filter OFF; sold-out showtimes with no map counted full at their same-format room size",
+  "soldOutInferred": {
+    "shows": 6,
+    "seats": 1165
+  },
+  "dates": [
+    "2026-11-04",
+    "2026-11-05",
+    "2026-11-06",
+    "2026-11-07",
+    "2026-11-08",
+    "2026-11-09",
+    "2026-11-10",
+    "2026-11-11",
+    "2026-11-12"
+  ],
+  "total": {
+    "seats": 1487235,
+    "sold": 81437,
+    "shows": 11508
+  },
+  "metros": [
+    {
+      "metro": "New York metro",
+      "tot": {
+        "seats": 125351,
+        "sold": 10581,
+        "shows": 910
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 21435,
+          "sold": 2887,
+          "shows": 128
+        },
+        "2026-11-05": {
+          "seats": 15181,
+          "sold": 1323,
+          "shows": 107
+        },
+        "2026-11-06": {
+          "seats": 15681,
+          "sold": 1714,
+          "shows": 112
+        },
+        "2026-11-07": {
+          "seats": 15548,
+          "sold": 2367,
+          "shows": 114
+        },
+        "2026-11-08": {
+          "seats": 15281,
+          "sold": 1278,
+          "shows": 112
+        },
+        "2026-11-09": {
+          "seats": 13021,
+          "sold": 250,
+          "shows": 99
+        },
+        "2026-11-10": {
+          "seats": 13390,
+          "sold": 577,
+          "shows": 101
+        },
+        "2026-11-11": {
+          "seats": 11140,
+          "sold": 181,
+          "shows": 92
+        },
+        "2026-11-12": {
+          "seats": 4674,
+          "sold": 4,
+          "shows": 45
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 105599,
+          "sold": 9845,
+          "shows": 760
+        },
+        "Untagged": {
+          "seats": 14379,
+          "sold": 700,
+          "shows": 112
+        },
+        "English": {
+          "seats": 4997,
+          "sold": 36,
+          "shows": 35
+        },
+        "Tamil": {
+          "seats": 376,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 59981,
+          "sold": 2957,
+          "shows": 476
+        },
+        "3D": {
+          "seats": 30877,
+          "sold": 1700,
+          "shows": 265
+        },
+        "IMAX": {
+          "seats": 20204,
+          "sold": 4708,
+          "shows": 70
+        },
+        "XD": {
+          "seats": 3001,
+          "sold": 140,
+          "shows": 17
+        },
+        "PLF": {
+          "seats": 11288,
+          "sold": 1076,
+          "shows": 82
+        }
+      },
+      "nVenues": 45
+    },
+    {
+      "metro": "Dallas-Fort Worth",
+      "tot": {
+        "seats": 94928,
+        "sold": 7075,
+        "shows": 732
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 14196,
+          "sold": 2469,
+          "shows": 92
+        },
+        "2026-11-05": {
+          "seats": 14602,
+          "sold": 837,
+          "shows": 109
+        },
+        "2026-11-06": {
+          "seats": 11934,
+          "sold": 885,
+          "shows": 94
+        },
+        "2026-11-07": {
+          "seats": 12552,
+          "sold": 1270,
+          "shows": 99
+        },
+        "2026-11-08": {
+          "seats": 12298,
+          "sold": 523,
+          "shows": 96
+        },
+        "2026-11-09": {
+          "seats": 9732,
+          "sold": 181,
+          "shows": 75
+        },
+        "2026-11-10": {
+          "seats": 9600,
+          "sold": 763,
+          "shows": 75
+        },
+        "2026-11-11": {
+          "seats": 8559,
+          "sold": 147,
+          "shows": 79
+        },
+        "2026-11-12": {
+          "seats": 1455,
+          "sold": 0,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 18300,
+          "sold": 2458,
+          "shows": 89
+        },
+        "Untagged": {
+          "seats": 71798,
+          "sold": 4373,
+          "shows": 596
+        },
+        "Telugu": {
+          "seats": 1744,
+          "sold": 237,
+          "shows": 18
+        },
+        "English": {
+          "seats": 3086,
+          "sold": 7,
+          "shows": 29
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 8092,
+          "sold": 2016,
+          "shows": 25
+        },
+        "Standard": {
+          "seats": 46352,
+          "sold": 2431,
+          "shows": 427
+        },
+        "XD": {
+          "seats": 16493,
+          "sold": 1708,
+          "shows": 75
+        },
+        "PLF": {
+          "seats": 9640,
+          "sold": 388,
+          "shows": 61
+        },
+        "3D": {
+          "seats": 14351,
+          "sold": 532,
+          "shows": 144
+        }
+      },
+      "nVenues": 35
+    },
+    {
+      "metro": "Los Angeles",
+      "tot": {
+        "seats": 80302,
+        "sold": 6457,
+        "shows": 592
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 14609,
+          "sold": 1624,
+          "shows": 85
+        },
+        "2026-11-05": {
+          "seats": 9439,
+          "sold": 774,
+          "shows": 71
+        },
+        "2026-11-06": {
+          "seats": 9068,
+          "sold": 986,
+          "shows": 68
+        },
+        "2026-11-07": {
+          "seats": 9289,
+          "sold": 906,
+          "shows": 70
+        },
+        "2026-11-08": {
+          "seats": 8732,
+          "sold": 631,
+          "shows": 67
+        },
+        "2026-11-09": {
+          "seats": 8572,
+          "sold": 440,
+          "shows": 66
+        },
+        "2026-11-10": {
+          "seats": 8492,
+          "sold": 600,
+          "shows": 66
+        },
+        "2026-11-11": {
+          "seats": 7608,
+          "sold": 461,
+          "shows": 63
+        },
+        "2026-11-12": {
+          "seats": 4493,
+          "sold": 35,
+          "shows": 36
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 64537,
+          "sold": 3178,
+          "shows": 459
+        },
+        "Untagged": {
+          "seats": 13505,
+          "sold": 3205,
+          "shows": 110
+        },
+        "English": {
+          "seats": 1710,
+          "sold": 74,
+          "shows": 18
+        },
+        "Telugu": {
+          "seats": 550,
+          "sold": 0,
+          "shows": 5
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 17510,
+          "sold": 1451,
+          "shows": 71
+        },
+        "Standard": {
+          "seats": 41607,
+          "sold": 4003,
+          "shows": 357
+        },
+        "3D": {
+          "seats": 17088,
+          "sold": 744,
+          "shows": 143
+        },
+        "XD": {
+          "seats": 1827,
+          "sold": 201,
+          "shows": 9
+        },
+        "PLF": {
+          "seats": 2270,
+          "sold": 58,
+          "shows": 12
+        }
+      },
+      "nVenues": 31
+    },
+    {
+      "metro": "Raleigh-Durham",
+      "tot": {
+        "seats": 26368,
+        "sold": 4677,
+        "shows": 178
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2459,
+          "sold": 199,
+          "shows": 18
+        },
+        "2026-11-05": {
+          "seats": 3180,
+          "sold": 658,
+          "shows": 20
+        },
+        "2026-11-06": {
+          "seats": 2936,
+          "sold": 673,
+          "shows": 22
+        },
+        "2026-11-07": {
+          "seats": 2943,
+          "sold": 665,
+          "shows": 20
+        },
+        "2026-11-08": {
+          "seats": 3439,
+          "sold": 555,
+          "shows": 23
+        },
+        "2026-11-09": {
+          "seats": 3273,
+          "sold": 465,
+          "shows": 21
+        },
+        "2026-11-10": {
+          "seats": 3273,
+          "sold": 566,
+          "shows": 21
+        },
+        "2026-11-11": {
+          "seats": 2629,
+          "sold": 448,
+          "shows": 19
+        },
+        "2026-11-12": {
+          "seats": 2236,
+          "sold": 448,
+          "shows": 14
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 23105,
+          "sold": 4185,
+          "shows": 142
+        },
+        "Untagged": {
+          "seats": 2171,
+          "sold": 67,
+          "shows": 23
+        },
+        "Telugu": {
+          "seats": 1092,
+          "sold": 425,
+          "shows": 13
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 8142,
+          "sold": 1151,
+          "shows": 67
+        },
+        "IMAX": {
+          "seats": 4152,
+          "sold": 680,
+          "shows": 14
+        },
+        "Standard": {
+          "seats": 14074,
+          "sold": 2846,
+          "shows": 97
+        }
+      },
+      "nVenues": 5
+    },
+    {
+      "metro": "San Jose + South Bay",
+      "tot": {
+        "seats": 30109,
+        "sold": 4464,
+        "shows": 192
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5177,
+          "sold": 1417,
+          "shows": 32
+        },
+        "2026-11-05": {
+          "seats": 3998,
+          "sold": 483,
+          "shows": 27
+        },
+        "2026-11-06": {
+          "seats": 3919,
+          "sold": 782,
+          "shows": 24
+        },
+        "2026-11-07": {
+          "seats": 3762,
+          "sold": 749,
+          "shows": 25
+        },
+        "2026-11-08": {
+          "seats": 3874,
+          "sold": 399,
+          "shows": 24
+        },
+        "2026-11-09": {
+          "seats": 3309,
+          "sold": 135,
+          "shows": 21
+        },
+        "2026-11-10": {
+          "seats": 3309,
+          "sold": 430,
+          "shows": 21
+        },
+        "2026-11-11": {
+          "seats": 2761,
+          "sold": 69,
+          "shows": 18
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 15420,
+          "sold": 1670,
+          "shows": 114
+        },
+        "Hindi": {
+          "seats": 14689,
+          "sold": 2794,
+          "shows": 78
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 4887,
+          "sold": 836,
+          "shows": 27
+        },
+        "PLF": {
+          "seats": 4064,
+          "sold": 368,
+          "shows": 29
+        },
+        "Standard": {
+          "seats": 12836,
+          "sold": 1091,
+          "shows": 79
+        },
+        "3D": {
+          "seats": 5330,
+          "sold": 429,
+          "shows": 44
+        },
+        "IMAX": {
+          "seats": 2992,
+          "sold": 1740,
+          "shows": 13
+        }
+      },
+      "nVenues": 5
+    },
+    {
+      "metro": "Seattle",
+      "tot": {
+        "seats": 61130,
+        "sold": 3308,
+        "shows": 345
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 9827,
+          "sold": 1037,
+          "shows": 48
+        },
+        "2026-11-05": {
+          "seats": 6355,
+          "sold": 391,
+          "shows": 36
+        },
+        "2026-11-06": {
+          "seats": 7560,
+          "sold": 792,
+          "shows": 43
+        },
+        "2026-11-07": {
+          "seats": 7514,
+          "sold": 586,
+          "shows": 43
+        },
+        "2026-11-08": {
+          "seats": 7527,
+          "sold": 189,
+          "shows": 41
+        },
+        "2026-11-09": {
+          "seats": 6709,
+          "sold": 51,
+          "shows": 38
+        },
+        "2026-11-10": {
+          "seats": 6650,
+          "sold": 239,
+          "shows": 37
+        },
+        "2026-11-11": {
+          "seats": 6078,
+          "sold": 22,
+          "shows": 36
+        },
+        "2026-11-12": {
+          "seats": 2910,
+          "sold": 1,
+          "shows": 23
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 41991,
+          "sold": 1240,
+          "shows": 268
+        },
+        "Untagged": {
+          "seats": 17437,
+          "sold": 2067,
+          "shows": 61
+        },
+        "English": {
+          "seats": 1702,
+          "sold": 1,
+          "shows": 16
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 17303,
+          "sold": 365,
+          "shows": 108
+        },
+        "Standard": {
+          "seats": 33424,
+          "sold": 712,
+          "shows": 200
+        },
+        "XD": {
+          "seats": 1085,
+          "sold": 227,
+          "shows": 7
+        },
+        "IMAX": {
+          "seats": 8447,
+          "sold": 1800,
+          "shows": 25
+        },
+        "PLF": {
+          "seats": 871,
+          "sold": 204,
+          "shows": 5
+        }
+      },
+      "nVenues": 17
+    },
+    {
+      "metro": "Washington-Baltimore",
+      "tot": {
+        "seats": 44709,
+        "sold": 3282,
+        "shows": 330
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 7032,
+          "sold": 1148,
+          "shows": 38
+        },
+        "2026-11-05": {
+          "seats": 6153,
+          "sold": 510,
+          "shows": 45
+        },
+        "2026-11-06": {
+          "seats": 5622,
+          "sold": 491,
+          "shows": 45
+        },
+        "2026-11-07": {
+          "seats": 6080,
+          "sold": 490,
+          "shows": 47
+        },
+        "2026-11-08": {
+          "seats": 5864,
+          "sold": 207,
+          "shows": 46
+        },
+        "2026-11-09": {
+          "seats": 4539,
+          "sold": 82,
+          "shows": 34
+        },
+        "2026-11-10": {
+          "seats": 4785,
+          "sold": 275,
+          "shows": 37
+        },
+        "2026-11-11": {
+          "seats": 3853,
+          "sold": 75,
+          "shows": 31
+        },
+        "2026-11-12": {
+          "seats": 781,
+          "sold": 4,
+          "shows": 7
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 17536,
+          "sold": 1294,
+          "shows": 154
+        },
+        "Hindi": {
+          "seats": 25533,
+          "sold": 1744,
+          "shows": 160
+        },
+        "Telugu": {
+          "seats": 1640,
+          "sold": 244,
+          "shows": 16
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 4991,
+          "sold": 91,
+          "shows": 48
+        },
+        "XD": {
+          "seats": 6431,
+          "sold": 905,
+          "shows": 43
+        },
+        "Standard": {
+          "seats": 22016,
+          "sold": 920,
+          "shows": 196
+        },
+        "PLF": {
+          "seats": 320,
+          "sold": 18,
+          "shows": 2
+        },
+        "IMAX": {
+          "seats": 10951,
+          "sold": 1348,
+          "shows": 41
+        }
+      },
+      "nVenues": 15
+    },
+    {
+      "metro": "Chicago",
+      "tot": {
+        "seats": 57510,
+        "sold": 3219,
+        "shows": 439
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 10744,
+          "sold": 1247,
+          "shows": 60
+        },
+        "2026-11-05": {
+          "seats": 5876,
+          "sold": 133,
+          "shows": 51
+        },
+        "2026-11-06": {
+          "seats": 7093,
+          "sold": 435,
+          "shows": 57
+        },
+        "2026-11-07": {
+          "seats": 7770,
+          "sold": 518,
+          "shows": 60
+        },
+        "2026-11-08": {
+          "seats": 7520,
+          "sold": 547,
+          "shows": 59
+        },
+        "2026-11-09": {
+          "seats": 5284,
+          "sold": 64,
+          "shows": 43
+        },
+        "2026-11-10": {
+          "seats": 5099,
+          "sold": 110,
+          "shows": 43
+        },
+        "2026-11-11": {
+          "seats": 5078,
+          "sold": 73,
+          "shows": 41
+        },
+        "2026-11-12": {
+          "seats": 3046,
+          "sold": 92,
+          "shows": 25
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 26363,
+          "sold": 1131,
+          "shows": 140
+        },
+        "Hindi": {
+          "seats": 24952,
+          "sold": 2057,
+          "shows": 219
+        },
+        "English": {
+          "seats": 4333,
+          "sold": 20,
+          "shows": 55
+        },
+        "Telugu": {
+          "seats": 1862,
+          "sold": 11,
+          "shows": 25
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 16152,
+          "sold": 528,
+          "shows": 139
+        },
+        "Standard": {
+          "seats": 33273,
+          "sold": 1595,
+          "shows": 255
+        },
+        "IMAX": {
+          "seats": 5039,
+          "sold": 1067,
+          "shows": 19
+        },
+        "PLF": {
+          "seats": 3046,
+          "sold": 29,
+          "shows": 26
+        }
+      },
+      "nVenues": 24
+    },
+    {
+      "metro": "Austin",
+      "tot": {
+        "seats": 27448,
+        "sold": 2489,
+        "shows": 249
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 4415,
+          "sold": 639,
+          "shows": 35
+        },
+        "2026-11-05": {
+          "seats": 4180,
+          "sold": 279,
+          "shows": 37
+        },
+        "2026-11-06": {
+          "seats": 3937,
+          "sold": 427,
+          "shows": 38
+        },
+        "2026-11-07": {
+          "seats": 3878,
+          "sold": 461,
+          "shows": 37
+        },
+        "2026-11-08": {
+          "seats": 3884,
+          "sold": 218,
+          "shows": 37
+        },
+        "2026-11-09": {
+          "seats": 2237,
+          "sold": 97,
+          "shows": 20
+        },
+        "2026-11-10": {
+          "seats": 2237,
+          "sold": 281,
+          "shows": 20
+        },
+        "2026-11-11": {
+          "seats": 2131,
+          "sold": 85,
+          "shows": 20
+        },
+        "2026-11-12": {
+          "seats": 549,
+          "sold": 2,
+          "shows": 5
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 20445,
+          "sold": 2206,
+          "shows": 188
+        },
+        "Hindi": {
+          "seats": 6664,
+          "sold": 280,
+          "shows": 58
+        },
+        "English": {
+          "seats": 339,
+          "sold": 3,
+          "shows": 3
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 8163,
+          "sold": 295,
+          "shows": 75
+        },
+        "Standard": {
+          "seats": 15048,
+          "sold": 1103,
+          "shows": 152
+        },
+        "XD": {
+          "seats": 3280,
+          "sold": 875,
+          "shows": 16
+        },
+        "PLF": {
+          "seats": 408,
+          "sold": 45,
+          "shows": 3
+        },
+        "IMAX": {
+          "seats": 549,
+          "sold": 171,
+          "shows": 3
+        }
+      },
+      "nVenues": 11
+    },
+    {
+      "metro": "SF Bay",
+      "tot": {
+        "seats": 40748,
+        "sold": 2355,
+        "shows": 413
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5852,
+          "sold": 481,
+          "shows": 47
+        },
+        "2026-11-05": {
+          "seats": 5368,
+          "sold": 203,
+          "shows": 54
+        },
+        "2026-11-06": {
+          "seats": 5147,
+          "sold": 472,
+          "shows": 53
+        },
+        "2026-11-07": {
+          "seats": 5517,
+          "sold": 493,
+          "shows": 57
+        },
+        "2026-11-08": {
+          "seats": 5472,
+          "sold": 264,
+          "shows": 57
+        },
+        "2026-11-09": {
+          "seats": 4338,
+          "sold": 132,
+          "shows": 45
+        },
+        "2026-11-10": {
+          "seats": 4297,
+          "sold": 179,
+          "shows": 44
+        },
+        "2026-11-11": {
+          "seats": 4034,
+          "sold": 125,
+          "shows": 43
+        },
+        "2026-11-12": {
+          "seats": 723,
+          "sold": 6,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 9524,
+          "sold": 779,
+          "shows": 89
+        },
+        "Tamil": {
+          "seats": 130,
+          "sold": 7,
+          "shows": 2
+        },
+        "Telugu": {
+          "seats": 129,
+          "sold": 8,
+          "shows": 2
+        },
+        "Untagged": {
+          "seats": 30965,
+          "sold": 1561,
+          "shows": 320
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 23639,
+          "sold": 843,
+          "shows": 261
+        },
+        "PLF": {
+          "seats": 3323,
+          "sold": 618,
+          "shows": 44
+        },
+        "3D": {
+          "seats": 9995,
+          "sold": 163,
+          "shows": 91
+        },
+        "IMAX": {
+          "seats": 3791,
+          "sold": 731,
+          "shows": 17
+        }
+      },
+      "nVenues": 18
+    },
+    {
+      "metro": "Boston",
+      "tot": {
+        "seats": 36409,
+        "sold": 2287,
+        "shows": 267
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5856,
+          "sold": 719,
+          "shows": 34
+        },
+        "2026-11-05": {
+          "seats": 4926,
+          "sold": 181,
+          "shows": 36
+        },
+        "2026-11-06": {
+          "seats": 4399,
+          "sold": 343,
+          "shows": 34
+        },
+        "2026-11-07": {
+          "seats": 4432,
+          "sold": 440,
+          "shows": 34
+        },
+        "2026-11-08": {
+          "seats": 4481,
+          "sold": 193,
+          "shows": 35
+        },
+        "2026-11-09": {
+          "seats": 3307,
+          "sold": 79,
+          "shows": 26
+        },
+        "2026-11-10": {
+          "seats": 3635,
+          "sold": 220,
+          "shows": 28
+        },
+        "2026-11-11": {
+          "seats": 3286,
+          "sold": 73,
+          "shows": 27
+        },
+        "2026-11-12": {
+          "seats": 2087,
+          "sold": 39,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "English": {
+          "seats": 1936,
+          "sold": 56,
+          "shows": 24
+        },
+        "Hindi": {
+          "seats": 26332,
+          "sold": 1663,
+          "shows": 173
+        },
+        "Untagged": {
+          "seats": 8141,
+          "sold": 568,
+          "shows": 70
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 23238,
+          "sold": 1134,
+          "shows": 197
+        },
+        "IMAX": {
+          "seats": 4056,
+          "sold": 916,
+          "shows": 17
+        },
+        "3D": {
+          "seats": 7843,
+          "sold": 204,
+          "shows": 45
+        },
+        "XD": {
+          "seats": 1272,
+          "sold": 33,
+          "shows": 8
+        }
+      },
+      "nVenues": 13
+    },
+    {
+      "metro": "East Bay",
+      "tot": {
+        "seats": 28538,
+        "sold": 2282,
+        "shows": 150
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3680,
+          "sold": 729,
+          "shows": 18
+        },
+        "2026-11-05": {
+          "seats": 3228,
+          "sold": 211,
+          "shows": 18
+        },
+        "2026-11-06": {
+          "seats": 3757,
+          "sold": 338,
+          "shows": 19
+        },
+        "2026-11-07": {
+          "seats": 4111,
+          "sold": 538,
+          "shows": 22
+        },
+        "2026-11-08": {
+          "seats": 3848,
+          "sold": 213,
+          "shows": 20
+        },
+        "2026-11-09": {
+          "seats": 2820,
+          "sold": 37,
+          "shows": 16
+        },
+        "2026-11-10": {
+          "seats": 3063,
+          "sold": 173,
+          "shows": 16
+        },
+        "2026-11-11": {
+          "seats": 3251,
+          "sold": 37,
+          "shows": 17
+        },
+        "2026-11-12": {
+          "seats": 780,
+          "sold": 6,
+          "shows": 4
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 22277,
+          "sold": 912,
+          "shows": 112
+        },
+        "Hindi": {
+          "seats": 6261,
+          "sold": 1370,
+          "shows": 38
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 3251,
+          "sold": 433,
+          "shows": 16
+        },
+        "3D": {
+          "seats": 8603,
+          "sold": 793,
+          "shows": 49
+        },
+        "Standard": {
+          "seats": 15842,
+          "sold": 629,
+          "shows": 81
+        },
+        "PLF": {
+          "seats": 336,
+          "sold": 61,
+          "shows": 2
+        },
+        "IMAX": {
+          "seats": 506,
+          "sold": 366,
+          "shows": 2
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Atlanta",
+      "tot": {
+        "seats": 44503,
+        "sold": 2216,
+        "shows": 279
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 8720,
+          "sold": 1105,
+          "shows": 44
+        },
+        "2026-11-05": {
+          "seats": 4154,
+          "sold": 180,
+          "shows": 28
+        },
+        "2026-11-06": {
+          "seats": 5246,
+          "sold": 303,
+          "shows": 35
+        },
+        "2026-11-07": {
+          "seats": 4949,
+          "sold": 386,
+          "shows": 34
+        },
+        "2026-11-08": {
+          "seats": 4974,
+          "sold": 159,
+          "shows": 34
+        },
+        "2026-11-09": {
+          "seats": 4599,
+          "sold": 6,
+          "shows": 30
+        },
+        "2026-11-10": {
+          "seats": 4765,
+          "sold": 45,
+          "shows": 31
+        },
+        "2026-11-11": {
+          "seats": 4649,
+          "sold": 17,
+          "shows": 30
+        },
+        "2026-11-12": {
+          "seats": 2447,
+          "sold": 15,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 34491,
+          "sold": 2168,
+          "shows": 177
+        },
+        "Untagged": {
+          "seats": 4353,
+          "sold": 22,
+          "shows": 66
+        },
+        "English": {
+          "seats": 4241,
+          "sold": 11,
+          "shows": 24
+        },
+        "Telugu": {
+          "seats": 633,
+          "sold": 10,
+          "shows": 5
+        },
+        "Tamil": {
+          "seats": 785,
+          "sold": 5,
+          "shows": 7
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 19836,
+          "sold": 570,
+          "shows": 142
+        },
+        "3D": {
+          "seats": 18221,
+          "sold": 609,
+          "shows": 112
+        },
+        "IMAX": {
+          "seats": 6132,
+          "sold": 1019,
+          "shows": 23
+        },
+        "PLF": {
+          "seats": 314,
+          "sold": 18,
+          "shows": 2
+        }
+      },
+      "nVenues": 18
+    },
+    {
+      "metro": "Philadelphia",
+      "tot": {
+        "seats": 36938,
+        "sold": 1958,
+        "shows": 285
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 6799,
+          "sold": 640,
+          "shows": 42
+        },
+        "2026-11-05": {
+          "seats": 4811,
+          "sold": 238,
+          "shows": 33
+        },
+        "2026-11-06": {
+          "seats": 4792,
+          "sold": 250,
+          "shows": 35
+        },
+        "2026-11-07": {
+          "seats": 4401,
+          "sold": 339,
+          "shows": 35
+        },
+        "2026-11-08": {
+          "seats": 4142,
+          "sold": 171,
+          "shows": 33
+        },
+        "2026-11-09": {
+          "seats": 3721,
+          "sold": 69,
+          "shows": 31
+        },
+        "2026-11-10": {
+          "seats": 3623,
+          "sold": 137,
+          "shows": 31
+        },
+        "2026-11-11": {
+          "seats": 2879,
+          "sold": 63,
+          "shows": 27
+        },
+        "2026-11-12": {
+          "seats": 1770,
+          "sold": 51,
+          "shows": 18
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 30397,
+          "sold": 1333,
+          "shows": 220
+        },
+        "Untagged": {
+          "seats": 6061,
+          "sold": 612,
+          "shows": 61
+        },
+        "Telugu": {
+          "seats": 480,
+          "sold": 13,
+          "shows": 4
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 7284,
+          "sold": 830,
+          "shows": 34
+        },
+        "Standard": {
+          "seats": 17177,
+          "sold": 717,
+          "shows": 141
+        },
+        "3D": {
+          "seats": 11224,
+          "sold": 296,
+          "shows": 99
+        },
+        "PLF": {
+          "seats": 344,
+          "sold": 21,
+          "shows": 2
+        },
+        "XD": {
+          "seats": 909,
+          "sold": 94,
+          "shows": 9
+        }
+      },
+      "nVenues": 13
+    },
+    {
+      "metro": "Charlotte",
+      "tot": {
+        "seats": 13102,
+        "sold": 1957,
+        "shows": 117
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3036,
+          "sold": 739,
+          "shows": 22
+        },
+        "2026-11-05": {
+          "seats": 1569,
+          "sold": 172,
+          "shows": 14
+        },
+        "2026-11-06": {
+          "seats": 1686,
+          "sold": 221,
+          "shows": 16
+        },
+        "2026-11-07": {
+          "seats": 1694,
+          "sold": 402,
+          "shows": 16
+        },
+        "2026-11-08": {
+          "seats": 1694,
+          "sold": 155,
+          "shows": 16
+        },
+        "2026-11-09": {
+          "seats": 1155,
+          "sold": 67,
+          "shows": 11
+        },
+        "2026-11-10": {
+          "seats": 1423,
+          "sold": 144,
+          "shows": 12
+        },
+        "2026-11-11": {
+          "seats": 845,
+          "sold": 57,
+          "shows": 10
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 10628,
+          "sold": 1848,
+          "shows": 82
+        },
+        "Untagged": {
+          "seats": 2474,
+          "sold": 109,
+          "shows": 35
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 278,
+          "sold": 34,
+          "shows": 2
+        },
+        "3D": {
+          "seats": 2808,
+          "sold": 334,
+          "shows": 35
+        },
+        "IMAX": {
+          "seats": 4498,
+          "sold": 955,
+          "shows": 18
+        },
+        "Standard": {
+          "seats": 5518,
+          "sold": 634,
+          "shows": 62
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Houston",
+      "tot": {
+        "seats": 57414,
+        "sold": 1847,
+        "shows": 467
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 12476,
+          "sold": 679,
+          "shows": 71
+        },
+        "2026-11-05": {
+          "seats": 7506,
+          "sold": 115,
+          "shows": 63
+        },
+        "2026-11-06": {
+          "seats": 6661,
+          "sold": 275,
+          "shows": 60
+        },
+        "2026-11-07": {
+          "seats": 7347,
+          "sold": 401,
+          "shows": 64
+        },
+        "2026-11-08": {
+          "seats": 7042,
+          "sold": 213,
+          "shows": 62
+        },
+        "2026-11-09": {
+          "seats": 5122,
+          "sold": 24,
+          "shows": 44
+        },
+        "2026-11-10": {
+          "seats": 4809,
+          "sold": 104,
+          "shows": 43
+        },
+        "2026-11-11": {
+          "seats": 4318,
+          "sold": 18,
+          "shows": 41
+        },
+        "2026-11-12": {
+          "seats": 2133,
+          "sold": 18,
+          "shows": 19
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 24957,
+          "sold": 580,
+          "shows": 246
+        },
+        "Hindi": {
+          "seats": 30159,
+          "sold": 1256,
+          "shows": 204
+        },
+        "English": {
+          "seats": 2298,
+          "sold": 11,
+          "shows": 17
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 10268,
+          "sold": 278,
+          "shows": 52
+        },
+        "3D": {
+          "seats": 14365,
+          "sold": 218,
+          "shows": 135
+        },
+        "Standard": {
+          "seats": 24998,
+          "sold": 551,
+          "shows": 249
+        },
+        "IMAX": {
+          "seats": 6700,
+          "sold": 794,
+          "shows": 24
+        },
+        "PLF": {
+          "seats": 1083,
+          "sold": 6,
+          "shows": 7
+        }
+      },
+      "nVenues": 18
+    },
+    {
+      "metro": "Orlando",
+      "tot": {
+        "seats": 14649,
+        "sold": 1255,
+        "shows": 139
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3013,
+          "sold": 376,
+          "shows": 20
+        },
+        "2026-11-05": {
+          "seats": 1586,
+          "sold": 122,
+          "shows": 16
+        },
+        "2026-11-06": {
+          "seats": 1712,
+          "sold": 160,
+          "shows": 17
+        },
+        "2026-11-07": {
+          "seats": 1820,
+          "sold": 151,
+          "shows": 18
+        },
+        "2026-11-08": {
+          "seats": 1820,
+          "sold": 120,
+          "shows": 18
+        },
+        "2026-11-09": {
+          "seats": 1406,
+          "sold": 108,
+          "shows": 15
+        },
+        "2026-11-10": {
+          "seats": 1406,
+          "sold": 110,
+          "shows": 15
+        },
+        "2026-11-11": {
+          "seats": 1406,
+          "sold": 108,
+          "shows": 15
+        },
+        "2026-11-12": {
+          "seats": 480,
+          "sold": 0,
+          "shows": 5
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 7085,
+          "sold": 968,
+          "shows": 57
+        },
+        "Hindi": {
+          "seats": 5881,
+          "sold": 280,
+          "shows": 64
+        },
+        "English": {
+          "seats": 1683,
+          "sold": 7,
+          "shows": 18
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 2178,
+          "sold": 78,
+          "shows": 11
+        },
+        "3D": {
+          "seats": 3116,
+          "sold": 187,
+          "shows": 36
+        },
+        "Standard": {
+          "seats": 7850,
+          "sold": 770,
+          "shows": 87
+        },
+        "IMAX": {
+          "seats": 1505,
+          "sold": 220,
+          "shows": 5
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Phoenix",
+      "tot": {
+        "seats": 23102,
+        "sold": 1215,
+        "shows": 220
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5063,
+          "sold": 697,
+          "shows": 32
+        },
+        "2026-11-05": {
+          "seats": 2895,
+          "sold": 83,
+          "shows": 28
+        },
+        "2026-11-06": {
+          "seats": 2816,
+          "sold": 126,
+          "shows": 28
+        },
+        "2026-11-07": {
+          "seats": 2843,
+          "sold": 134,
+          "shows": 29
+        },
+        "2026-11-08": {
+          "seats": 2464,
+          "sold": 75,
+          "shows": 26
+        },
+        "2026-11-09": {
+          "seats": 1784,
+          "sold": 16,
+          "shows": 20
+        },
+        "2026-11-10": {
+          "seats": 1806,
+          "sold": 34,
+          "shows": 20
+        },
+        "2026-11-11": {
+          "seats": 1860,
+          "sold": 32,
+          "shows": 20
+        },
+        "2026-11-12": {
+          "seats": 1571,
+          "sold": 18,
+          "shows": 17
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 16604,
+          "sold": 1045,
+          "shows": 159
+        },
+        "English": {
+          "seats": 2137,
+          "sold": 40,
+          "shows": 18
+        },
+        "Untagged": {
+          "seats": 3977,
+          "sold": 123,
+          "shows": 40
+        },
+        "Telugu": {
+          "seats": 384,
+          "sold": 7,
+          "shows": 3
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 8694,
+          "sold": 262,
+          "shows": 94
+        },
+        "Standard": {
+          "seats": 12015,
+          "sold": 368,
+          "shows": 119
+        },
+        "IMAX": {
+          "seats": 2393,
+          "sold": 585,
+          "shows": 7
+        }
+      },
+      "nVenues": 15
+    },
+    {
+      "metro": "Detroit",
+      "tot": {
+        "seats": 36096,
+        "sold": 900,
+        "shows": 191
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 6660,
+          "sold": 538,
+          "shows": 27
+        },
+        "2026-11-05": {
+          "seats": 3819,
+          "sold": 42,
+          "shows": 23
+        },
+        "2026-11-06": {
+          "seats": 4028,
+          "sold": 59,
+          "shows": 23
+        },
+        "2026-11-07": {
+          "seats": 4917,
+          "sold": 185,
+          "shows": 27
+        },
+        "2026-11-08": {
+          "seats": 4663,
+          "sold": 53,
+          "shows": 26
+        },
+        "2026-11-09": {
+          "seats": 3751,
+          "sold": 6,
+          "shows": 21
+        },
+        "2026-11-10": {
+          "seats": 3731,
+          "sold": 14,
+          "shows": 21
+        },
+        "2026-11-11": {
+          "seats": 3751,
+          "sold": 3,
+          "shows": 21
+        },
+        "2026-11-12": {
+          "seats": 776,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 21039,
+          "sold": 350,
+          "shows": 119
+        },
+        "Hindi": {
+          "seats": 13265,
+          "sold": 542,
+          "shows": 56
+        },
+        "Telugu": {
+          "seats": 1792,
+          "sold": 8,
+          "shows": 16
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 18510,
+          "sold": 265,
+          "shows": 109
+        },
+        "IMAX": {
+          "seats": 4886,
+          "sold": 501,
+          "shows": 14
+        },
+        "PLF": {
+          "seats": 1053,
+          "sold": 58,
+          "shows": 9
+        },
+        "3D": {
+          "seats": 11647,
+          "sold": 76,
+          "shows": 59
+        }
+      },
+      "nVenues": 10
+    },
+    {
+      "metro": "Salt Lake City",
+      "tot": {
+        "seats": 37418,
+        "sold": 765,
+        "shows": 224
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 7164,
+          "sold": 313,
+          "shows": 26
+        },
+        "2026-11-05": {
+          "seats": 3932,
+          "sold": 38,
+          "shows": 26
+        },
+        "2026-11-06": {
+          "seats": 4001,
+          "sold": 113,
+          "shows": 26
+        },
+        "2026-11-07": {
+          "seats": 3905,
+          "sold": 75,
+          "shows": 26
+        },
+        "2026-11-08": {
+          "seats": 4001,
+          "sold": 39,
+          "shows": 26
+        },
+        "2026-11-09": {
+          "seats": 4001,
+          "sold": 36,
+          "shows": 26
+        },
+        "2026-11-10": {
+          "seats": 4001,
+          "sold": 91,
+          "shows": 26
+        },
+        "2026-11-11": {
+          "seats": 4001,
+          "sold": 32,
+          "shows": 26
+        },
+        "2026-11-12": {
+          "seats": 2412,
+          "sold": 28,
+          "shows": 16
+        }
+      },
+      "byLang": {
+        "English": {
+          "seats": 16774,
+          "sold": 255,
+          "shows": 88
+        },
+        "Untagged": {
+          "seats": 20221,
+          "sold": 494,
+          "shows": 133
+        },
+        "Hindi": {
+          "seats": 423,
+          "sold": 16,
+          "shows": 3
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 1606,
+          "sold": 39,
+          "shows": 10
+        },
+        "Standard": {
+          "seats": 30288,
+          "sold": 442,
+          "shows": 197
+        },
+        "IMAX": {
+          "seats": 3421,
+          "sold": 214,
+          "shows": 6
+        },
+        "XD": {
+          "seats": 1680,
+          "sold": 54,
+          "shows": 8
+        },
+        "PLF": {
+          "seats": 423,
+          "sold": 16,
+          "shows": 3
+        }
+      },
+      "nVenues": 8
+    },
+    {
+      "metro": "Minneapolis",
+      "tot": {
+        "seats": 11428,
+        "sold": 737,
+        "shows": 92
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2741,
+          "sold": 365,
+          "shows": 17
+        },
+        "2026-11-05": {
+          "seats": 1569,
+          "sold": 119,
+          "shows": 16
+        },
+        "2026-11-06": {
+          "seats": 1689,
+          "sold": 111,
+          "shows": 14
+        },
+        "2026-11-07": {
+          "seats": 1689,
+          "sold": 118,
+          "shows": 14
+        },
+        "2026-11-08": {
+          "seats": 1492,
+          "sold": 24,
+          "shows": 11
+        },
+        "2026-11-09": {
+          "seats": 659,
+          "sold": 0,
+          "shows": 6
+        },
+        "2026-11-10": {
+          "seats": 930,
+          "sold": 0,
+          "shows": 8
+        },
+        "2026-11-11": {
+          "seats": 659,
+          "sold": 0,
+          "shows": 6
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 5404,
+          "sold": 653,
+          "shows": 36
+        },
+        "English": {
+          "seats": 2243,
+          "sold": 9,
+          "shows": 24
+        },
+        "Untagged": {
+          "seats": 1752,
+          "sold": 73,
+          "shows": 16
+        },
+        "Tamil": {
+          "seats": 1329,
+          "sold": 2,
+          "shows": 12
+        },
+        "Telugu": {
+          "seats": 700,
+          "sold": 0,
+          "shows": 4
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 3014,
+          "sold": 497,
+          "shows": 12
+        },
+        "Standard": {
+          "seats": 6000,
+          "sold": 195,
+          "shows": 61
+        },
+        "PLF": {
+          "seats": 364,
+          "sold": 2,
+          "shows": 4
+        },
+        "3D": {
+          "seats": 2050,
+          "sold": 43,
+          "shows": 15
+        }
+      },
+      "nVenues": 9
+    },
+    {
+      "metro": "Connecticut",
+      "tot": {
+        "seats": 15555,
+        "sold": 698,
+        "shows": 102
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3151,
+          "sold": 271,
+          "shows": 16
+        },
+        "2026-11-05": {
+          "seats": 2031,
+          "sold": 45,
+          "shows": 14
+        },
+        "2026-11-06": {
+          "seats": 1713,
+          "sold": 126,
+          "shows": 12
+        },
+        "2026-11-07": {
+          "seats": 2109,
+          "sold": 140,
+          "shows": 15
+        },
+        "2026-11-08": {
+          "seats": 1967,
+          "sold": 32,
+          "shows": 14
+        },
+        "2026-11-09": {
+          "seats": 1589,
+          "sold": 10,
+          "shows": 11
+        },
+        "2026-11-10": {
+          "seats": 1589,
+          "sold": 64,
+          "shows": 11
+        },
+        "2026-11-11": {
+          "seats": 1406,
+          "sold": 10,
+          "shows": 9
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 2576,
+          "sold": 91,
+          "shows": 14
+        },
+        "Untagged": {
+          "seats": 12979,
+          "sold": 607,
+          "shows": 88
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 3660,
+          "sold": 209,
+          "shows": 12
+        },
+        "3D": {
+          "seats": 2865,
+          "sold": 69,
+          "shows": 23
+        },
+        "Standard": {
+          "seats": 6861,
+          "sold": 231,
+          "shows": 58
+        },
+        "XD": {
+          "seats": 2169,
+          "sold": 189,
+          "shows": 9
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Tampa",
+      "tot": {
+        "seats": 3663,
+        "sold": 672,
+        "shows": 23
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1420,
+          "sold": 286,
+          "shows": 6
+        },
+        "2026-11-05": {
+          "seats": 383,
+          "sold": 53,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 383,
+          "sold": 106,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 383,
+          "sold": 130,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 383,
+          "sold": 25,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 331,
+          "sold": 15,
+          "shows": 2
+        },
+        "2026-11-10": {
+          "seats": 331,
+          "sold": 26,
+          "shows": 2
+        },
+        "2026-11-11": {
+          "seats": 49,
+          "sold": 31,
+          "shows": 1
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 3663,
+          "sold": 672,
+          "shows": 23
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 3008,
+          "sold": 442,
+          "shows": 10
+        },
+        "Standard": {
+          "seats": 655,
+          "sold": 230,
+          "shows": 13
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Denver",
+      "tot": {
+        "seats": 19204,
+        "sold": 660,
+        "shows": 175
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3228,
+          "sold": 338,
+          "shows": 20
+        },
+        "2026-11-05": {
+          "seats": 2310,
+          "sold": 67,
+          "shows": 23
+        },
+        "2026-11-06": {
+          "seats": 2558,
+          "sold": 78,
+          "shows": 24
+        },
+        "2026-11-07": {
+          "seats": 2804,
+          "sold": 98,
+          "shows": 27
+        },
+        "2026-11-08": {
+          "seats": 2660,
+          "sold": 41,
+          "shows": 25
+        },
+        "2026-11-09": {
+          "seats": 1992,
+          "sold": 11,
+          "shows": 18
+        },
+        "2026-11-10": {
+          "seats": 1992,
+          "sold": 23,
+          "shows": 18
+        },
+        "2026-11-11": {
+          "seats": 1384,
+          "sold": 4,
+          "shows": 16
+        },
+        "2026-11-12": {
+          "seats": 276,
+          "sold": 0,
+          "shows": 4
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 6832,
+          "sold": 480,
+          "shows": 46
+        },
+        "Untagged": {
+          "seats": 11666,
+          "sold": 175,
+          "shows": 120
+        },
+        "English": {
+          "seats": 706,
+          "sold": 5,
+          "shows": 9
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 5112,
+          "sold": 401,
+          "shows": 17
+        },
+        "3D": {
+          "seats": 5241,
+          "sold": 69,
+          "shows": 58
+        },
+        "Standard": {
+          "seats": 8851,
+          "sold": 190,
+          "shows": 100
+        }
+      },
+      "nVenues": 11
+    },
+    {
+      "metro": "San Diego",
+      "tot": {
+        "seats": 22004,
+        "sold": 658,
+        "shows": 138
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2492,
+          "sold": 148,
+          "shows": 14
+        },
+        "2026-11-05": {
+          "seats": 2080,
+          "sold": 74,
+          "shows": 13
+        },
+        "2026-11-06": {
+          "seats": 2909,
+          "sold": 124,
+          "shows": 19
+        },
+        "2026-11-07": {
+          "seats": 2767,
+          "sold": 131,
+          "shows": 18
+        },
+        "2026-11-08": {
+          "seats": 2857,
+          "sold": 63,
+          "shows": 18
+        },
+        "2026-11-09": {
+          "seats": 2448,
+          "sold": 28,
+          "shows": 15
+        },
+        "2026-11-10": {
+          "seats": 2448,
+          "sold": 42,
+          "shows": 15
+        },
+        "2026-11-11": {
+          "seats": 2032,
+          "sold": 24,
+          "shows": 13
+        },
+        "2026-11-12": {
+          "seats": 1971,
+          "sold": 24,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 22004,
+          "sold": 658,
+          "shows": 138
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 8644,
+          "sold": 158,
+          "shows": 43
+        },
+        "Standard": {
+          "seats": 8711,
+          "sold": 125,
+          "shows": 71
+        },
+        "PLF": {
+          "seats": 280,
+          "sold": 11,
+          "shows": 2
+        },
+        "IMAX": {
+          "seats": 4369,
+          "sold": 364,
+          "shows": 22
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Pittsburgh",
+      "tot": {
+        "seats": 16534,
+        "sold": 648,
+        "shows": 161
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2004,
+          "sold": 164,
+          "shows": 17
+        },
+        "2026-11-05": {
+          "seats": 1941,
+          "sold": 77,
+          "shows": 20
+        },
+        "2026-11-06": {
+          "seats": 2580,
+          "sold": 108,
+          "shows": 24
+        },
+        "2026-11-07": {
+          "seats": 2682,
+          "sold": 140,
+          "shows": 25
+        },
+        "2026-11-08": {
+          "seats": 2391,
+          "sold": 77,
+          "shows": 24
+        },
+        "2026-11-09": {
+          "seats": 1448,
+          "sold": 17,
+          "shows": 15
+        },
+        "2026-11-10": {
+          "seats": 1784,
+          "sold": 49,
+          "shows": 18
+        },
+        "2026-11-11": {
+          "seats": 1368,
+          "sold": 15,
+          "shows": 15
+        },
+        "2026-11-12": {
+          "seats": 336,
+          "sold": 1,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 12318,
+          "sold": 397,
+          "shows": 134
+        },
+        "Hindi": {
+          "seats": 4216,
+          "sold": 251,
+          "shows": 27
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 3315,
+          "sold": 64,
+          "shows": 37
+        },
+        "Standard": {
+          "seats": 9371,
+          "sold": 227,
+          "shows": 99
+        },
+        "XD": {
+          "seats": 1274,
+          "sold": 155,
+          "shows": 14
+        },
+        "IMAX": {
+          "seats": 2574,
+          "sold": 202,
+          "shows": 11
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Other",
+      "tot": {
+        "seats": 7538,
+        "sold": 647,
+        "shows": 56
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1682,
+          "sold": 134,
+          "shows": 8
+        },
+        "2026-11-05": {
+          "seats": 732,
+          "sold": 151,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 732,
+          "sold": 137,
+          "shows": 6
+        },
+        "2026-11-07": {
+          "seats": 732,
+          "sold": 158,
+          "shows": 6
+        },
+        "2026-11-08": {
+          "seats": 732,
+          "sold": 43,
+          "shows": 6
+        },
+        "2026-11-09": {
+          "seats": 732,
+          "sold": 2,
+          "shows": 6
+        },
+        "2026-11-10": {
+          "seats": 732,
+          "sold": 20,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 732,
+          "sold": 2,
+          "shows": 6
+        },
+        "2026-11-12": {
+          "seats": 732,
+          "sold": 0,
+          "shows": 6
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 7538,
+          "sold": 647,
+          "shows": 56
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 1760,
+          "sold": 198,
+          "shows": 16
+        },
+        "Standard": {
+          "seats": 4584,
+          "sold": 402,
+          "shows": 36
+        },
+        "IMAX": {
+          "seats": 1194,
+          "sold": 47,
+          "shows": 4
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Sacramento",
+      "tot": {
+        "seats": 24976,
+        "sold": 628,
+        "shows": 212
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 4190,
+          "sold": 286,
+          "shows": 26
+        },
+        "2026-11-05": {
+          "seats": 2940,
+          "sold": 35,
+          "shows": 27
+        },
+        "2026-11-06": {
+          "seats": 2864,
+          "sold": 74,
+          "shows": 24
+        },
+        "2026-11-07": {
+          "seats": 3107,
+          "sold": 105,
+          "shows": 28
+        },
+        "2026-11-08": {
+          "seats": 3207,
+          "sold": 14,
+          "shows": 29
+        },
+        "2026-11-09": {
+          "seats": 2369,
+          "sold": 4,
+          "shows": 21
+        },
+        "2026-11-10": {
+          "seats": 2406,
+          "sold": 102,
+          "shows": 22
+        },
+        "2026-11-11": {
+          "seats": 2449,
+          "sold": 8,
+          "shows": 22
+        },
+        "2026-11-12": {
+          "seats": 1444,
+          "sold": 0,
+          "shows": 13
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 17289,
+          "sold": 398,
+          "shows": 155
+        },
+        "Hindi": {
+          "seats": 7687,
+          "sold": 230,
+          "shows": 57
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 7488,
+          "sold": 70,
+          "shows": 57
+        },
+        "Standard": {
+          "seats": 12447,
+          "sold": 256,
+          "shows": 116
+        },
+        "IMAX": {
+          "seats": 834,
+          "sold": 167,
+          "shows": 4
+        },
+        "XD": {
+          "seats": 1845,
+          "sold": 120,
+          "shows": 9
+        },
+        "PLF": {
+          "seats": 2362,
+          "sold": 15,
+          "shows": 26
+        }
+      },
+      "nVenues": 12
+    },
+    {
+      "metro": "Kansas City",
+      "tot": {
+        "seats": 9035,
+        "sold": 618,
+        "shows": 53
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1684,
+          "sold": 404,
+          "shows": 9
+        },
+        "2026-11-05": {
+          "seats": 1223,
+          "sold": 54,
+          "shows": 8
+        },
+        "2026-11-06": {
+          "seats": 1148,
+          "sold": 50,
+          "shows": 6
+        },
+        "2026-11-07": {
+          "seats": 1148,
+          "sold": 40,
+          "shows": 6
+        },
+        "2026-11-08": {
+          "seats": 1148,
+          "sold": 25,
+          "shows": 6
+        },
+        "2026-11-09": {
+          "seats": 1081,
+          "sold": 19,
+          "shows": 6
+        },
+        "2026-11-10": {
+          "seats": 1081,
+          "sold": 21,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 432,
+          "sold": 5,
+          "shows": 4
+        },
+        "2026-11-12": {
+          "seats": 90,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 6036,
+          "sold": 563,
+          "shows": 36
+        },
+        "Untagged": {
+          "seats": 2999,
+          "sold": 55,
+          "shows": 17
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 4496,
+          "sold": 471,
+          "shows": 16
+        },
+        "Standard": {
+          "seats": 3275,
+          "sold": 121,
+          "shows": 29
+        },
+        "3D": {
+          "seats": 1264,
+          "sold": 26,
+          "shows": 8
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Jacksonville",
+      "tot": {
+        "seats": 17908,
+        "sold": 593,
+        "shows": 119
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3688,
+          "sold": 195,
+          "shows": 17
+        },
+        "2026-11-05": {
+          "seats": 2348,
+          "sold": 40,
+          "shows": 16
+        },
+        "2026-11-06": {
+          "seats": 2153,
+          "sold": 89,
+          "shows": 15
+        },
+        "2026-11-07": {
+          "seats": 2108,
+          "sold": 60,
+          "shows": 15
+        },
+        "2026-11-08": {
+          "seats": 2082,
+          "sold": 63,
+          "shows": 15
+        },
+        "2026-11-09": {
+          "seats": 1605,
+          "sold": 21,
+          "shows": 12
+        },
+        "2026-11-10": {
+          "seats": 1605,
+          "sold": 86,
+          "shows": 12
+        },
+        "2026-11-11": {
+          "seats": 1605,
+          "sold": 21,
+          "shows": 12
+        },
+        "2026-11-12": {
+          "seats": 714,
+          "sold": 18,
+          "shows": 5
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 9999,
+          "sold": 326,
+          "shows": 66
+        },
+        "Untagged": {
+          "seats": 7909,
+          "sold": 267,
+          "shows": 53
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 1298,
+          "sold": 135,
+          "shows": 4
+        },
+        "3D": {
+          "seats": 5476,
+          "sold": 81,
+          "shows": 41
+        },
+        "Standard": {
+          "seats": 8469,
+          "sold": 195,
+          "shows": 61
+        },
+        "XD": {
+          "seats": 2665,
+          "sold": 182,
+          "shows": 13
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Indianapolis",
+      "tot": {
+        "seats": 17875,
+        "sold": 589,
+        "shows": 155
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 4400,
+          "sold": 245,
+          "shows": 26
+        },
+        "2026-11-05": {
+          "seats": 1793,
+          "sold": 81,
+          "shows": 16
+        },
+        "2026-11-06": {
+          "seats": 1897,
+          "sold": 60,
+          "shows": 18
+        },
+        "2026-11-07": {
+          "seats": 1861,
+          "sold": 72,
+          "shows": 18
+        },
+        "2026-11-08": {
+          "seats": 1969,
+          "sold": 26,
+          "shows": 19
+        },
+        "2026-11-09": {
+          "seats": 1789,
+          "sold": 24,
+          "shows": 17
+        },
+        "2026-11-10": {
+          "seats": 1789,
+          "sold": 56,
+          "shows": 17
+        },
+        "2026-11-11": {
+          "seats": 1789,
+          "sold": 24,
+          "shows": 17
+        },
+        "2026-11-12": {
+          "seats": 588,
+          "sold": 1,
+          "shows": 7
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 12472,
+          "sold": 454,
+          "shows": 106
+        },
+        "Untagged": {
+          "seats": 3898,
+          "sold": 79,
+          "shows": 42
+        },
+        "English": {
+          "seats": 1505,
+          "sold": 56,
+          "shows": 7
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 6220,
+          "sold": 173,
+          "shows": 59
+        },
+        "Standard": {
+          "seats": 10013,
+          "sold": 225,
+          "shows": 90
+        },
+        "IMAX": {
+          "seats": 1642,
+          "sold": 191,
+          "shows": 6
+        }
+      },
+      "nVenues": 10
+    },
+    {
+      "metro": "Ohio",
+      "tot": {
+        "seats": 43648,
+        "sold": 575,
+        "shows": 375
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5961,
+          "sold": 82,
+          "shows": 40
+        },
+        "2026-11-05": {
+          "seats": 5458,
+          "sold": 134,
+          "shows": 49
+        },
+        "2026-11-06": {
+          "seats": 5710,
+          "sold": 90,
+          "shows": 50
+        },
+        "2026-11-07": {
+          "seats": 5819,
+          "sold": 147,
+          "shows": 52
+        },
+        "2026-11-08": {
+          "seats": 5698,
+          "sold": 27,
+          "shows": 50
+        },
+        "2026-11-09": {
+          "seats": 4949,
+          "sold": 27,
+          "shows": 42
+        },
+        "2026-11-10": {
+          "seats": 4949,
+          "sold": 46,
+          "shows": 42
+        },
+        "2026-11-11": {
+          "seats": 3675,
+          "sold": 22,
+          "shows": 36
+        },
+        "2026-11-12": {
+          "seats": 1429,
+          "sold": 0,
+          "shows": 14
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 21618,
+          "sold": 125,
+          "shows": 200
+        },
+        "Hindi": {
+          "seats": 18926,
+          "sold": 409,
+          "shows": 150
+        },
+        "English": {
+          "seats": 3104,
+          "sold": 41,
+          "shows": 25
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 13055,
+          "sold": 63,
+          "shows": 125
+        },
+        "IMAX": {
+          "seats": 5699,
+          "sold": 177,
+          "shows": 15
+        },
+        "Standard": {
+          "seats": 23301,
+          "sold": 322,
+          "shows": 226
+        },
+        "XD": {
+          "seats": 1593,
+          "sold": 13,
+          "shows": 9
+        }
+      },
+      "nVenues": 18
+    },
+    {
+      "metro": "Florida",
+      "tot": {
+        "seats": 29301,
+        "sold": 574,
+        "shows": 271
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5824,
+          "sold": 128,
+          "shows": 40
+        },
+        "2026-11-05": {
+          "seats": 3736,
+          "sold": 81,
+          "shows": 34
+        },
+        "2026-11-06": {
+          "seats": 3071,
+          "sold": 76,
+          "shows": 31
+        },
+        "2026-11-07": {
+          "seats": 3213,
+          "sold": 119,
+          "shows": 33
+        },
+        "2026-11-08": {
+          "seats": 3234,
+          "sold": 56,
+          "shows": 33
+        },
+        "2026-11-09": {
+          "seats": 2851,
+          "sold": 32,
+          "shows": 28
+        },
+        "2026-11-10": {
+          "seats": 2935,
+          "sold": 52,
+          "shows": 29
+        },
+        "2026-11-11": {
+          "seats": 2851,
+          "sold": 30,
+          "shows": 28
+        },
+        "2026-11-12": {
+          "seats": 1586,
+          "sold": 0,
+          "shows": 15
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 12381,
+          "sold": 480,
+          "shows": 126
+        },
+        "Hindi": {
+          "seats": 13203,
+          "sold": 87,
+          "shows": 111
+        },
+        "English": {
+          "seats": 3717,
+          "sold": 7,
+          "shows": 34
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 2306,
+          "sold": 139,
+          "shows": 16
+        },
+        "Standard": {
+          "seats": 19921,
+          "sold": 307,
+          "shows": 205
+        },
+        "PLF": {
+          "seats": 1752,
+          "sold": 5,
+          "shows": 8
+        },
+        "IMAX": {
+          "seats": 1646,
+          "sold": 104,
+          "shows": 7
+        },
+        "3D": {
+          "seats": 3676,
+          "sold": 19,
+          "shows": 35
+        }
+      },
+      "nVenues": 14
+    },
+    {
+      "metro": "San Francisco",
+      "tot": {
+        "seats": 6205,
+        "sold": 507,
+        "shows": 45
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1022,
+          "sold": 229,
+          "shows": 5
+        },
+        "2026-11-05": {
+          "seats": 1079,
+          "sold": 73,
+          "shows": 7
+        },
+        "2026-11-06": {
+          "seats": 1079,
+          "sold": 64,
+          "shows": 7
+        },
+        "2026-11-07": {
+          "seats": 1008,
+          "sold": 71,
+          "shows": 7
+        },
+        "2026-11-08": {
+          "seats": 1069,
+          "sold": 55,
+          "shows": 7
+        },
+        "2026-11-09": {
+          "seats": 316,
+          "sold": 5,
+          "shows": 4
+        },
+        "2026-11-10": {
+          "seats": 316,
+          "sold": 10,
+          "shows": 4
+        },
+        "2026-11-11": {
+          "seats": 316,
+          "sold": 0,
+          "shows": 4
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 3733,
+          "sold": 224,
+          "shows": 35
+        },
+        "Hindi": {
+          "seats": 2472,
+          "sold": 283,
+          "shows": 10
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 954,
+          "sold": 229,
+          "shows": 4
+        },
+        "Standard": {
+          "seats": 4667,
+          "sold": 268,
+          "shows": 34
+        },
+        "3D": {
+          "seats": 584,
+          "sold": 10,
+          "shows": 7
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Columbus",
+      "tot": {
+        "seats": 9250,
+        "sold": 506,
+        "shows": 54
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1632,
+          "sold": 340,
+          "shows": 8
+        },
+        "2026-11-05": {
+          "seats": 1030,
+          "sold": 22,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 1328,
+          "sold": 35,
+          "shows": 8
+        },
+        "2026-11-07": {
+          "seats": 1328,
+          "sold": 40,
+          "shows": 8
+        },
+        "2026-11-08": {
+          "seats": 1328,
+          "sold": 7,
+          "shows": 8
+        },
+        "2026-11-09": {
+          "seats": 834,
+          "sold": 0,
+          "shows": 5
+        },
+        "2026-11-10": {
+          "seats": 936,
+          "sold": 56,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 834,
+          "sold": 6,
+          "shows": 5
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 1682,
+          "sold": 214,
+          "shows": 13
+        },
+        "Telugu": {
+          "seats": 918,
+          "sold": 44,
+          "shows": 9
+        },
+        "Untagged": {
+          "seats": 6650,
+          "sold": 248,
+          "shows": 32
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 2040,
+          "sold": 67,
+          "shows": 20
+        },
+        "XD": {
+          "seats": 2142,
+          "sold": 162,
+          "shows": 9
+        },
+        "3D": {
+          "seats": 1568,
+          "sold": 8,
+          "shows": 8
+        },
+        "Standard": {
+          "seats": 2940,
+          "sold": 78,
+          "shows": 15
+        },
+        "IMAX": {
+          "seats": 560,
+          "sold": 191,
+          "shows": 2
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Nashville",
+      "tot": {
+        "seats": 19294,
+        "sold": 494,
+        "shows": 137
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 5346,
+          "sold": 257,
+          "shows": 24
+        },
+        "2026-11-05": {
+          "seats": 1870,
+          "sold": 56,
+          "shows": 13
+        },
+        "2026-11-06": {
+          "seats": 1938,
+          "sold": 48,
+          "shows": 16
+        },
+        "2026-11-07": {
+          "seats": 2048,
+          "sold": 76,
+          "shows": 17
+        },
+        "2026-11-08": {
+          "seats": 1901,
+          "sold": 17,
+          "shows": 16
+        },
+        "2026-11-09": {
+          "seats": 1614,
+          "sold": 9,
+          "shows": 14
+        },
+        "2026-11-10": {
+          "seats": 1676,
+          "sold": 15,
+          "shows": 14
+        },
+        "2026-11-11": {
+          "seats": 1676,
+          "sold": 8,
+          "shows": 14
+        },
+        "2026-11-12": {
+          "seats": 1225,
+          "sold": 8,
+          "shows": 9
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 13442,
+          "sold": 469,
+          "shows": 78
+        },
+        "English": {
+          "seats": 2174,
+          "sold": 12,
+          "shows": 17
+        },
+        "Untagged": {
+          "seats": 3678,
+          "sold": 13,
+          "shows": 42
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 2065,
+          "sold": 155,
+          "shows": 5
+        },
+        "Standard": {
+          "seats": 9369,
+          "sold": 130,
+          "shows": 79
+        },
+        "PLF": {
+          "seats": 2398,
+          "sold": 114,
+          "shows": 14
+        },
+        "3D": {
+          "seats": 5462,
+          "sold": 95,
+          "shows": 39
+        }
+      },
+      "nVenues": 9
+    },
+    {
+      "metro": "Cleveland",
+      "tot": {
+        "seats": 12097,
+        "sold": 466,
+        "shows": 81
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2000,
+          "sold": 236,
+          "shows": 12
+        },
+        "2026-11-05": {
+          "seats": 1731,
+          "sold": 25,
+          "shows": 12
+        },
+        "2026-11-06": {
+          "seats": 1714,
+          "sold": 57,
+          "shows": 12
+        },
+        "2026-11-07": {
+          "seats": 1814,
+          "sold": 50,
+          "shows": 12
+        },
+        "2026-11-08": {
+          "seats": 1716,
+          "sold": 34,
+          "shows": 12
+        },
+        "2026-11-09": {
+          "seats": 886,
+          "sold": 6,
+          "shows": 6
+        },
+        "2026-11-10": {
+          "seats": 886,
+          "sold": 52,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 868,
+          "sold": 6,
+          "shows": 6
+        },
+        "2026-11-12": {
+          "seats": 482,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 12097,
+          "sold": 466,
+          "shows": 81
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 2845,
+          "sold": 65,
+          "shows": 22
+        },
+        "Standard": {
+          "seats": 6280,
+          "sold": 172,
+          "shows": 47
+        },
+        "XD": {
+          "seats": 2500,
+          "sold": 70,
+          "shows": 10
+        },
+        "IMAX": {
+          "seats": 472,
+          "sold": 159,
+          "shows": 2
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Missouri/KS",
+      "tot": {
+        "seats": 15245,
+        "sold": 462,
+        "shows": 218
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3516,
+          "sold": 162,
+          "shows": 24
+        },
+        "2026-11-05": {
+          "seats": 2013,
+          "sold": 34,
+          "shows": 28
+        },
+        "2026-11-06": {
+          "seats": 1829,
+          "sold": 58,
+          "shows": 30
+        },
+        "2026-11-07": {
+          "seats": 2029,
+          "sold": 56,
+          "shows": 34
+        },
+        "2026-11-08": {
+          "seats": 1724,
+          "sold": 54,
+          "shows": 28
+        },
+        "2026-11-09": {
+          "seats": 1383,
+          "sold": 27,
+          "shows": 24
+        },
+        "2026-11-10": {
+          "seats": 1296,
+          "sold": 45,
+          "shows": 24
+        },
+        "2026-11-11": {
+          "seats": 1315,
+          "sold": 26,
+          "shows": 24
+        },
+        "2026-11-12": {
+          "seats": 140,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Telugu": {
+          "seats": 4692,
+          "sold": 113,
+          "shows": 66
+        },
+        "Hindi": {
+          "seats": 4581,
+          "sold": 104,
+          "shows": 61
+        },
+        "Untagged": {
+          "seats": 4118,
+          "sold": 230,
+          "shows": 69
+        },
+        "English": {
+          "seats": 1854,
+          "sold": 15,
+          "shows": 22
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 9865,
+          "sold": 344,
+          "shows": 159
+        },
+        "3D": {
+          "seats": 4569,
+          "sold": 71,
+          "shows": 55
+        },
+        "IMAX": {
+          "seats": 224,
+          "sold": 19,
+          "shows": 1
+        },
+        "PLF": {
+          "seats": 587,
+          "sold": 28,
+          "shows": 3
+        }
+      },
+      "nVenues": 12
+    },
+    {
+      "metro": "Portland",
+      "tot": {
+        "seats": 19824,
+        "sold": 422,
+        "shows": 132
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2291,
+          "sold": 74,
+          "shows": 14
+        },
+        "2026-11-05": {
+          "seats": 2677,
+          "sold": 67,
+          "shows": 18
+        },
+        "2026-11-06": {
+          "seats": 2774,
+          "sold": 80,
+          "shows": 17
+        },
+        "2026-11-07": {
+          "seats": 2423,
+          "sold": 70,
+          "shows": 17
+        },
+        "2026-11-08": {
+          "seats": 2215,
+          "sold": 22,
+          "shows": 16
+        },
+        "2026-11-09": {
+          "seats": 2025,
+          "sold": 19,
+          "shows": 14
+        },
+        "2026-11-10": {
+          "seats": 2025,
+          "sold": 74,
+          "shows": 14
+        },
+        "2026-11-11": {
+          "seats": 2025,
+          "sold": 16,
+          "shows": 14
+        },
+        "2026-11-12": {
+          "seats": 1369,
+          "sold": 0,
+          "shows": 8
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 5686,
+          "sold": 261,
+          "shows": 54
+        },
+        "Hindi": {
+          "seats": 12871,
+          "sold": 156,
+          "shows": 71
+        },
+        "English": {
+          "seats": 1267,
+          "sold": 5,
+          "shows": 7
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 12995,
+          "sold": 286,
+          "shows": 86
+        },
+        "3D": {
+          "seats": 6580,
+          "sold": 107,
+          "shows": 45
+        },
+        "IMAX": {
+          "seats": 249,
+          "sold": 29,
+          "shows": 1
+        }
+      },
+      "nVenues": 8
+    },
+    {
+      "metro": "Providence",
+      "tot": {
+        "seats": 8189,
+        "sold": 411,
+        "shows": 52
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1502,
+          "sold": 206,
+          "shows": 7
+        },
+        "2026-11-05": {
+          "seats": 1530,
+          "sold": 45,
+          "shows": 9
+        },
+        "2026-11-06": {
+          "seats": 1530,
+          "sold": 42,
+          "shows": 9
+        },
+        "2026-11-07": {
+          "seats": 1530,
+          "sold": 60,
+          "shows": 9
+        },
+        "2026-11-08": {
+          "seats": 1530,
+          "sold": 33,
+          "shows": 9
+        },
+        "2026-11-09": {
+          "seats": 189,
+          "sold": 8,
+          "shows": 3
+        },
+        "2026-11-10": {
+          "seats": 189,
+          "sold": 11,
+          "shows": 3
+        },
+        "2026-11-11": {
+          "seats": 189,
+          "sold": 6,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 5897,
+          "sold": 344,
+          "shows": 36
+        },
+        "English": {
+          "seats": 504,
+          "sold": 20,
+          "shows": 8
+        },
+        "Untagged": {
+          "seats": 1788,
+          "sold": 47,
+          "shows": 8
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 1134,
+          "sold": 179,
+          "shows": 3
+        },
+        "PLF": {
+          "seats": 1694,
+          "sold": 135,
+          "shows": 14
+        },
+        "Standard": {
+          "seats": 5361,
+          "sold": 97,
+          "shows": 35
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Albany",
+      "tot": {
+        "seats": 7702,
+        "sold": 392,
+        "shows": 36
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1420,
+          "sold": 63,
+          "shows": 5
+        },
+        "2026-11-05": {
+          "seats": 822,
+          "sold": 64,
+          "shows": 4
+        },
+        "2026-11-06": {
+          "seats": 822,
+          "sold": 62,
+          "shows": 4
+        },
+        "2026-11-07": {
+          "seats": 822,
+          "sold": 48,
+          "shows": 4
+        },
+        "2026-11-08": {
+          "seats": 822,
+          "sold": 35,
+          "shows": 4
+        },
+        "2026-11-09": {
+          "seats": 822,
+          "sold": 32,
+          "shows": 4
+        },
+        "2026-11-10": {
+          "seats": 822,
+          "sold": 32,
+          "shows": 4
+        },
+        "2026-11-11": {
+          "seats": 822,
+          "sold": 32,
+          "shows": 4
+        },
+        "2026-11-12": {
+          "seats": 528,
+          "sold": 24,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 7702,
+          "sold": 392,
+          "shows": 36
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 554,
+          "sold": 16,
+          "shows": 2
+        },
+        "IMAX": {
+          "seats": 2646,
+          "sold": 161,
+          "shows": 9
+        },
+        "Standard": {
+          "seats": 3094,
+          "sold": 143,
+          "shows": 17
+        },
+        "3D": {
+          "seats": 1408,
+          "sold": 72,
+          "shows": 8
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Birmingham",
+      "tot": {
+        "seats": 7558,
+        "sold": 383,
+        "shows": 59
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1563,
+          "sold": 140,
+          "shows": 7
+        },
+        "2026-11-05": {
+          "seats": 727,
+          "sold": 26,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 786,
+          "sold": 25,
+          "shows": 7
+        },
+        "2026-11-07": {
+          "seats": 814,
+          "sold": 35,
+          "shows": 8
+        },
+        "2026-11-08": {
+          "seats": 845,
+          "sold": 37,
+          "shows": 8
+        },
+        "2026-11-09": {
+          "seats": 786,
+          "sold": 24,
+          "shows": 7
+        },
+        "2026-11-10": {
+          "seats": 786,
+          "sold": 48,
+          "shows": 7
+        },
+        "2026-11-11": {
+          "seats": 786,
+          "sold": 30,
+          "shows": 7
+        },
+        "2026-11-12": {
+          "seats": 465,
+          "sold": 18,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 6260,
+          "sold": 302,
+          "shows": 37
+        },
+        "Untagged": {
+          "seats": 1298,
+          "sold": 81,
+          "shows": 22
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 2982,
+          "sold": 47,
+          "shows": 21
+        },
+        "Standard": {
+          "seats": 3428,
+          "sold": 226,
+          "shows": 34
+        },
+        "IMAX": {
+          "seats": 1148,
+          "sold": 110,
+          "shows": 4
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Louisville",
+      "tot": {
+        "seats": 9539,
+        "sold": 346,
+        "shows": 110
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1613,
+          "sold": 104,
+          "shows": 14
+        },
+        "2026-11-05": {
+          "seats": 1274,
+          "sold": 33,
+          "shows": 15
+        },
+        "2026-11-06": {
+          "seats": 1274,
+          "sold": 33,
+          "shows": 15
+        },
+        "2026-11-07": {
+          "seats": 1170,
+          "sold": 77,
+          "shows": 15
+        },
+        "2026-11-08": {
+          "seats": 1274,
+          "sold": 22,
+          "shows": 15
+        },
+        "2026-11-09": {
+          "seats": 992,
+          "sold": 4,
+          "shows": 12
+        },
+        "2026-11-10": {
+          "seats": 976,
+          "sold": 69,
+          "shows": 12
+        },
+        "2026-11-11": {
+          "seats": 966,
+          "sold": 4,
+          "shows": 12
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 5440,
+          "sold": 259,
+          "shows": 60
+        },
+        "Hindi": {
+          "seats": 2657,
+          "sold": 87,
+          "shows": 29
+        },
+        "English": {
+          "seats": 1442,
+          "sold": 0,
+          "shows": 21
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 3327,
+          "sold": 92,
+          "shows": 39
+        },
+        "Standard": {
+          "seats": 5514,
+          "sold": 181,
+          "shows": 67
+        },
+        "IMAX": {
+          "seats": 698,
+          "sold": 73,
+          "shows": 4
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "San Antonio",
+      "tot": {
+        "seats": 16411,
+        "sold": 332,
+        "shows": 162
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2086,
+          "sold": 67,
+          "shows": 17
+        },
+        "2026-11-05": {
+          "seats": 2187,
+          "sold": 58,
+          "shows": 22
+        },
+        "2026-11-06": {
+          "seats": 1992,
+          "sold": 27,
+          "shows": 20
+        },
+        "2026-11-07": {
+          "seats": 1992,
+          "sold": 59,
+          "shows": 20
+        },
+        "2026-11-08": {
+          "seats": 1992,
+          "sold": 36,
+          "shows": 20
+        },
+        "2026-11-09": {
+          "seats": 1810,
+          "sold": 26,
+          "shows": 18
+        },
+        "2026-11-10": {
+          "seats": 1810,
+          "sold": 28,
+          "shows": 18
+        },
+        "2026-11-11": {
+          "seats": 1810,
+          "sold": 31,
+          "shows": 18
+        },
+        "2026-11-12": {
+          "seats": 732,
+          "sold": 0,
+          "shows": 9
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 11130,
+          "sold": 227,
+          "shows": 125
+        },
+        "English": {
+          "seats": 2974,
+          "sold": 67,
+          "shows": 16
+        },
+        "Untagged": {
+          "seats": 2307,
+          "sold": 38,
+          "shows": 21
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 5445,
+          "sold": 107,
+          "shows": 58
+        },
+        "Standard": {
+          "seats": 10966,
+          "sold": 225,
+          "shows": 104
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "Charleston SC",
+      "tot": {
+        "seats": 31839,
+        "sold": 332,
+        "shows": 242
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 4263,
+          "sold": 39,
+          "shows": 28
+        },
+        "2026-11-05": {
+          "seats": 4037,
+          "sold": 55,
+          "shows": 30
+        },
+        "2026-11-06": {
+          "seats": 3674,
+          "sold": 40,
+          "shows": 29
+        },
+        "2026-11-07": {
+          "seats": 3674,
+          "sold": 63,
+          "shows": 29
+        },
+        "2026-11-08": {
+          "seats": 3530,
+          "sold": 45,
+          "shows": 28
+        },
+        "2026-11-09": {
+          "seats": 3365,
+          "sold": 21,
+          "shows": 25
+        },
+        "2026-11-10": {
+          "seats": 3365,
+          "sold": 27,
+          "shows": 25
+        },
+        "2026-11-11": {
+          "seats": 3365,
+          "sold": 21,
+          "shows": 25
+        },
+        "2026-11-12": {
+          "seats": 2566,
+          "sold": 21,
+          "shows": 23
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 31084,
+          "sold": 310,
+          "shows": 228
+        },
+        "Untagged": {
+          "seats": 755,
+          "sold": 22,
+          "shows": 14
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 15163,
+          "sold": 186,
+          "shows": 113
+        },
+        "Standard": {
+          "seats": 15593,
+          "sold": 133,
+          "shows": 124
+        },
+        "IMAX": {
+          "seats": 574,
+          "sold": 10,
+          "shows": 2
+        },
+        "PLF": {
+          "seats": 509,
+          "sold": 3,
+          "shows": 3
+        }
+      },
+      "nVenues": 10
+    },
+    {
+      "metro": "Milwaukee",
+      "tot": {
+        "seats": 16878,
+        "sold": 317,
+        "shows": 155
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3909,
+          "sold": 144,
+          "shows": 20
+        },
+        "2026-11-05": {
+          "seats": 1721,
+          "sold": 21,
+          "shows": 19
+        },
+        "2026-11-06": {
+          "seats": 2064,
+          "sold": 48,
+          "shows": 21
+        },
+        "2026-11-07": {
+          "seats": 2032,
+          "sold": 35,
+          "shows": 21
+        },
+        "2026-11-08": {
+          "seats": 2032,
+          "sold": 12,
+          "shows": 21
+        },
+        "2026-11-09": {
+          "seats": 1670,
+          "sold": 0,
+          "shows": 18
+        },
+        "2026-11-10": {
+          "seats": 1864,
+          "sold": 57,
+          "shows": 18
+        },
+        "2026-11-11": {
+          "seats": 1544,
+          "sold": 0,
+          "shows": 16
+        },
+        "2026-11-12": {
+          "seats": 42,
+          "sold": 0,
+          "shows": 1
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 7526,
+          "sold": 278,
+          "shows": 65
+        },
+        "Telugu": {
+          "seats": 3607,
+          "sold": 15,
+          "shows": 36
+        },
+        "English": {
+          "seats": 4878,
+          "sold": 14,
+          "shows": 47
+        },
+        "Tamil": {
+          "seats": 867,
+          "sold": 10,
+          "shows": 7
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 2736,
+          "sold": 41,
+          "shows": 32
+        },
+        "IMAX": {
+          "seats": 1320,
+          "sold": 103,
+          "shows": 4
+        },
+        "3D": {
+          "seats": 10578,
+          "sold": 89,
+          "shows": 97
+        },
+        "PLF": {
+          "seats": 2244,
+          "sold": 84,
+          "shows": 22
+        }
+      },
+      "nVenues": 12
+    },
+    {
+      "metro": "Rochester",
+      "tot": {
+        "seats": 6750,
+        "sold": 300,
+        "shows": 46
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 896,
+          "sold": 58,
+          "shows": 6
+        },
+        "2026-11-05": {
+          "seats": 1069,
+          "sold": 57,
+          "shows": 7
+        },
+        "2026-11-06": {
+          "seats": 921,
+          "sold": 39,
+          "shows": 6
+        },
+        "2026-11-07": {
+          "seats": 921,
+          "sold": 43,
+          "shows": 6
+        },
+        "2026-11-08": {
+          "seats": 624,
+          "sold": 16,
+          "shows": 6
+        },
+        "2026-11-09": {
+          "seats": 773,
+          "sold": 29,
+          "shows": 5
+        },
+        "2026-11-10": {
+          "seats": 773,
+          "sold": 29,
+          "shows": 5
+        },
+        "2026-11-11": {
+          "seats": 773,
+          "sold": 29,
+          "shows": 5
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 5160,
+          "sold": 270,
+          "shows": 36
+        },
+        "Hindi": {
+          "seats": 1590,
+          "sold": 30,
+          "shows": 10
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 570,
+          "sold": 35,
+          "shows": 5
+        },
+        "IMAX": {
+          "seats": 436,
+          "sold": 52,
+          "shows": 2
+        },
+        "Standard": {
+          "seats": 2087,
+          "sold": 144,
+          "shows": 16
+        },
+        "PLF": {
+          "seats": 3657,
+          "sold": 69,
+          "shows": 23
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Omaha-Des Moines",
+      "tot": {
+        "seats": 14017,
+        "sold": 291,
+        "shows": 179
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 3371,
+          "sold": 103,
+          "shows": 20
+        },
+        "2026-11-05": {
+          "seats": 1668,
+          "sold": 18,
+          "shows": 23
+        },
+        "2026-11-06": {
+          "seats": 1662,
+          "sold": 24,
+          "shows": 25
+        },
+        "2026-11-07": {
+          "seats": 1800,
+          "sold": 39,
+          "shows": 28
+        },
+        "2026-11-08": {
+          "seats": 1739,
+          "sold": 20,
+          "shows": 25
+        },
+        "2026-11-09": {
+          "seats": 1233,
+          "sold": 4,
+          "shows": 19
+        },
+        "2026-11-10": {
+          "seats": 1311,
+          "sold": 77,
+          "shows": 20
+        },
+        "2026-11-11": {
+          "seats": 1233,
+          "sold": 6,
+          "shows": 19
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 4553,
+          "sold": 147,
+          "shows": 67
+        },
+        "English": {
+          "seats": 4076,
+          "sold": 14,
+          "shows": 52
+        },
+        "Telugu": {
+          "seats": 2727,
+          "sold": 63,
+          "shows": 34
+        },
+        "Hindi": {
+          "seats": 2309,
+          "sold": 65,
+          "shows": 18
+        },
+        "Tamil": {
+          "seats": 352,
+          "sold": 2,
+          "shows": 8
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 8192,
+          "sold": 152,
+          "shows": 119
+        },
+        "PLF": {
+          "seats": 412,
+          "sold": 2,
+          "shows": 2
+        },
+        "3D": {
+          "seats": 4023,
+          "sold": 73,
+          "shows": 54
+        },
+        "IMAX": {
+          "seats": 1390,
+          "sold": 64,
+          "shows": 4
+        }
+      },
+      "nVenues": 11
+    },
+    {
+      "metro": "Miami-Fort Lauderdale",
+      "tot": {
+        "seats": 6949,
+        "sold": 264,
+        "shows": 54
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2952,
+          "sold": 202,
+          "shows": 16
+        },
+        "2026-11-05": {
+          "seats": 648,
+          "sold": 3,
+          "shows": 5
+        },
+        "2026-11-06": {
+          "seats": 550,
+          "sold": 9,
+          "shows": 5
+        },
+        "2026-11-07": {
+          "seats": 529,
+          "sold": 28,
+          "shows": 5
+        },
+        "2026-11-08": {
+          "seats": 550,
+          "sold": 20,
+          "shows": 5
+        },
+        "2026-11-09": {
+          "seats": 452,
+          "sold": 0,
+          "shows": 5
+        },
+        "2026-11-10": {
+          "seats": 550,
+          "sold": 2,
+          "shows": 5
+        },
+        "2026-11-11": {
+          "seats": 452,
+          "sold": 0,
+          "shows": 5
+        },
+        "2026-11-12": {
+          "seats": 266,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 6653,
+          "sold": 202,
+          "shows": 52
+        },
+        "Untagged": {
+          "seats": 296,
+          "sold": 62,
+          "shows": 2
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 504,
+          "sold": 22,
+          "shows": 3
+        },
+        "IMAX": {
+          "seats": 1622,
+          "sold": 116,
+          "shows": 6
+        },
+        "3D": {
+          "seats": 1078,
+          "sold": 10,
+          "shows": 10
+        },
+        "Standard": {
+          "seats": 3449,
+          "sold": 54,
+          "shows": 33
+        },
+        "XD": {
+          "seats": 296,
+          "sold": 62,
+          "shows": 2
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Huntington WV",
+      "tot": {
+        "seats": 3640,
+        "sold": 234,
+        "shows": 23
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 320,
+          "sold": 30,
+          "shows": 2
+        },
+        "2026-11-05": {
+          "seats": 480,
+          "sold": 33,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 480,
+          "sold": 45,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 480,
+          "sold": 45,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 480,
+          "sold": 45,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 472,
+          "sold": 30,
+          "shows": 3
+        },
+        "2026-11-10": {
+          "seats": 464,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-11": {
+          "seats": 464,
+          "sold": 3,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 3640,
+          "sold": 234,
+          "shows": 23
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 1264,
+          "sold": 90,
+          "shows": 8
+        },
+        "Standard": {
+          "seats": 2376,
+          "sold": 144,
+          "shows": 15
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Virginia Beach",
+      "tot": {
+        "seats": 2628,
+        "sold": 221,
+        "shows": 22
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 792,
+          "sold": 153,
+          "shows": 4
+        },
+        "2026-11-05": {
+          "seats": 306,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 306,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 306,
+          "sold": 8,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 306,
+          "sold": 48,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 204,
+          "sold": 2,
+          "shows": 2
+        },
+        "2026-11-10": {
+          "seats": 204,
+          "sold": 2,
+          "shows": 2
+        },
+        "2026-11-11": {
+          "seats": 204,
+          "sold": 2,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 588,
+          "sold": 141,
+          "shows": 2
+        },
+        "Untagged": {
+          "seats": 2040,
+          "sold": 80,
+          "shows": 20
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 588,
+          "sold": 141,
+          "shows": 2
+        },
+        "3D": {
+          "seats": 816,
+          "sold": 52,
+          "shows": 8
+        },
+        "Standard": {
+          "seats": 1224,
+          "sold": 28,
+          "shows": 12
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Las Vegas",
+      "tot": {
+        "seats": 12618,
+        "sold": 194,
+        "shows": 78
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2024,
+          "sold": 54,
+          "shows": 10
+        },
+        "2026-11-05": {
+          "seats": 1851,
+          "sold": 27,
+          "shows": 11
+        },
+        "2026-11-06": {
+          "seats": 1667,
+          "sold": 47,
+          "shows": 11
+        },
+        "2026-11-07": {
+          "seats": 1940,
+          "sold": 21,
+          "shows": 13
+        },
+        "2026-11-08": {
+          "seats": 1803,
+          "sold": 11,
+          "shows": 12
+        },
+        "2026-11-09": {
+          "seats": 1307,
+          "sold": 8,
+          "shows": 8
+        },
+        "2026-11-10": {
+          "seats": 1123,
+          "sold": 16,
+          "shows": 7
+        },
+        "2026-11-11": {
+          "seats": 903,
+          "sold": 10,
+          "shows": 6
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 11810,
+          "sold": 163,
+          "shows": 76
+        },
+        "Hindi": {
+          "seats": 404,
+          "sold": 28,
+          "shows": 1
+        },
+        "Telugu": {
+          "seats": 404,
+          "sold": 3,
+          "shows": 1
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 6339,
+          "sold": 75,
+          "shows": 46
+        },
+        "XD": {
+          "seats": 2420,
+          "sold": 59,
+          "shows": 11
+        },
+        "IMAX": {
+          "seats": 1212,
+          "sold": 34,
+          "shows": 3
+        },
+        "3D": {
+          "seats": 2647,
+          "sold": 26,
+          "shows": 18
+        }
+      },
+      "nVenues": 5
+    },
+    {
+      "metro": "New Hampshire",
+      "tot": {
+        "seats": 3730,
+        "sold": 187,
+        "shows": 30
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 778,
+          "sold": 62,
+          "shows": 6
+        },
+        "2026-11-05": {
+          "seats": 738,
+          "sold": 27,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 738,
+          "sold": 28,
+          "shows": 6
+        },
+        "2026-11-07": {
+          "seats": 738,
+          "sold": 32,
+          "shows": 6
+        },
+        "2026-11-08": {
+          "seats": 738,
+          "sold": 38,
+          "shows": 6
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 2746,
+          "sold": 139,
+          "shows": 22
+        },
+        "Untagged": {
+          "seats": 984,
+          "sold": 48,
+          "shows": 8
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 3444,
+          "sold": 148,
+          "shows": 28
+        },
+        "IMAX": {
+          "seats": 286,
+          "sold": 39,
+          "shows": 2
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Richmond/VA",
+      "tot": {
+        "seats": 17997,
+        "sold": 163,
+        "shows": 106
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1751,
+          "sold": 26,
+          "shows": 9
+        },
+        "2026-11-05": {
+          "seats": 1698,
+          "sold": 12,
+          "shows": 12
+        },
+        "2026-11-06": {
+          "seats": 2454,
+          "sold": 45,
+          "shows": 14
+        },
+        "2026-11-07": {
+          "seats": 2502,
+          "sold": 46,
+          "shows": 15
+        },
+        "2026-11-08": {
+          "seats": 2502,
+          "sold": 15,
+          "shows": 15
+        },
+        "2026-11-09": {
+          "seats": 1891,
+          "sold": 0,
+          "shows": 11
+        },
+        "2026-11-10": {
+          "seats": 1891,
+          "sold": 15,
+          "shows": 11
+        },
+        "2026-11-11": {
+          "seats": 1891,
+          "sold": 4,
+          "shows": 11
+        },
+        "2026-11-12": {
+          "seats": 1417,
+          "sold": 0,
+          "shows": 8
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 16941,
+          "sold": 146,
+          "shows": 84
+        },
+        "Untagged": {
+          "seats": 1056,
+          "sold": 17,
+          "shows": 22
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 6694,
+          "sold": 36,
+          "shows": 43
+        },
+        "IMAX": {
+          "seats": 4158,
+          "sold": 84,
+          "shows": 11
+        },
+        "Standard": {
+          "seats": 7145,
+          "sold": 43,
+          "shows": 52
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Fresno",
+      "tot": {
+        "seats": 4440,
+        "sold": 161,
+        "shows": 51
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1530,
+          "sold": 145,
+          "shows": 8
+        },
+        "2026-11-05": {
+          "seats": 621,
+          "sold": 7,
+          "shows": 8
+        },
+        "2026-11-06": {
+          "seats": 378,
+          "sold": 4,
+          "shows": 6
+        },
+        "2026-11-07": {
+          "seats": 378,
+          "sold": 2,
+          "shows": 6
+        },
+        "2026-11-08": {
+          "seats": 378,
+          "sold": 1,
+          "shows": 6
+        },
+        "2026-11-09": {
+          "seats": 327,
+          "sold": 0,
+          "shows": 5
+        },
+        "2026-11-10": {
+          "seats": 378,
+          "sold": 2,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 225,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-12": {
+          "seats": 225,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 3787,
+          "sold": 144,
+          "shows": 47
+        },
+        "Telugu": {
+          "seats": 457,
+          "sold": 17,
+          "shows": 2
+        },
+        "Untagged": {
+          "seats": 196,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 514,
+          "sold": 100,
+          "shows": 2
+        },
+        "Standard": {
+          "seats": 2530,
+          "sold": 52,
+          "shows": 31
+        },
+        "3D": {
+          "seats": 1396,
+          "sold": 9,
+          "shows": 18
+        }
+      },
+      "nVenues": 4
+    },
+    {
+      "metro": "Cincinnati",
+      "tot": {
+        "seats": 6159,
+        "sold": 151,
+        "shows": 60
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1524,
+          "sold": 92,
+          "shows": 8
+        },
+        "2026-11-05": {
+          "seats": 721,
+          "sold": 16,
+          "shows": 8
+        },
+        "2026-11-06": {
+          "seats": 646,
+          "sold": 20,
+          "shows": 7
+        },
+        "2026-11-07": {
+          "seats": 633,
+          "sold": 20,
+          "shows": 8
+        },
+        "2026-11-08": {
+          "seats": 733,
+          "sold": 0,
+          "shows": 8
+        },
+        "2026-11-09": {
+          "seats": 559,
+          "sold": 0,
+          "shows": 6
+        },
+        "2026-11-10": {
+          "seats": 559,
+          "sold": 3,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 559,
+          "sold": 0,
+          "shows": 6
+        },
+        "2026-11-12": {
+          "seats": 225,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 2830,
+          "sold": 109,
+          "shows": 28
+        },
+        "Untagged": {
+          "seats": 3254,
+          "sold": 37,
+          "shows": 31
+        },
+        "English": {
+          "seats": 75,
+          "sold": 5,
+          "shows": 1
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 2138,
+          "sold": 23,
+          "shows": 26
+        },
+        "3D": {
+          "seats": 1867,
+          "sold": 50,
+          "shows": 23
+        },
+        "XD": {
+          "seats": 1440,
+          "sold": 20,
+          "shows": 9
+        },
+        "IMAX": {
+          "seats": 714,
+          "sold": 58,
+          "shows": 2
+        }
+      },
+      "nVenues": 3
+    },
+    {
+      "metro": "Tulsa",
+      "tot": {
+        "seats": 12285,
+        "sold": 139,
+        "shows": 98
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2506,
+          "sold": 76,
+          "shows": 14
+        },
+        "2026-11-05": {
+          "seats": 1427,
+          "sold": 6,
+          "shows": 12
+        },
+        "2026-11-06": {
+          "seats": 1620,
+          "sold": 13,
+          "shows": 14
+        },
+        "2026-11-07": {
+          "seats": 1588,
+          "sold": 17,
+          "shows": 14
+        },
+        "2026-11-08": {
+          "seats": 1296,
+          "sold": 9,
+          "shows": 11
+        },
+        "2026-11-09": {
+          "seats": 1230,
+          "sold": 4,
+          "shows": 10
+        },
+        "2026-11-10": {
+          "seats": 1230,
+          "sold": 6,
+          "shows": 10
+        },
+        "2026-11-11": {
+          "seats": 1008,
+          "sold": 4,
+          "shows": 9
+        },
+        "2026-11-12": {
+          "seats": 380,
+          "sold": 4,
+          "shows": 4
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 8045,
+          "sold": 82,
+          "shows": 60
+        },
+        "Hindi": {
+          "seats": 3151,
+          "sold": 39,
+          "shows": 29
+        },
+        "English": {
+          "seats": 1089,
+          "sold": 18,
+          "shows": 9
+        }
+      },
+      "byFmt": {
+        "XD": {
+          "seats": 3330,
+          "sold": 14,
+          "shows": 15
+        },
+        "3D": {
+          "seats": 3604,
+          "sold": 27,
+          "shows": 37
+        },
+        "Standard": {
+          "seats": 4073,
+          "sold": 35,
+          "shows": 42
+        },
+        "IMAX": {
+          "seats": 1278,
+          "sold": 63,
+          "shows": 4
+        }
+      },
+      "nVenues": 5
+    },
+    {
+      "metro": "Upstate NY",
+      "tot": {
+        "seats": 11497,
+        "sold": 130,
+        "shows": 140
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2383,
+          "sold": 45,
+          "shows": 16
+        },
+        "2026-11-05": {
+          "seats": 1382,
+          "sold": 9,
+          "shows": 16
+        },
+        "2026-11-06": {
+          "seats": 1164,
+          "sold": 8,
+          "shows": 16
+        },
+        "2026-11-07": {
+          "seats": 1164,
+          "sold": 39,
+          "shows": 16
+        },
+        "2026-11-08": {
+          "seats": 1164,
+          "sold": 22,
+          "shows": 16
+        },
+        "2026-11-09": {
+          "seats": 1060,
+          "sold": 0,
+          "shows": 15
+        },
+        "2026-11-10": {
+          "seats": 1060,
+          "sold": 7,
+          "shows": 15
+        },
+        "2026-11-11": {
+          "seats": 1060,
+          "sold": 0,
+          "shows": 15
+        },
+        "2026-11-12": {
+          "seats": 1060,
+          "sold": 0,
+          "shows": 15
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 8897,
+          "sold": 130,
+          "shows": 115
+        },
+        "Untagged": {
+          "seats": 2600,
+          "sold": 0,
+          "shows": 25
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 6603,
+          "sold": 76,
+          "shows": 81
+        },
+        "PLF": {
+          "seats": 378,
+          "sold": 3,
+          "shows": 3
+        },
+        "3D": {
+          "seats": 4094,
+          "sold": 24,
+          "shows": 54
+        },
+        "IMAX": {
+          "seats": 422,
+          "sold": 27,
+          "shows": 2
+        }
+      },
+      "nVenues": 6
+    },
+    {
+      "metro": "St Louis",
+      "tot": {
+        "seats": 1679,
+        "sold": 128,
+        "shows": 15
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1023,
+          "sold": 107,
+          "shows": 7
+        },
+        "2026-11-05": {
+          "seats": 164,
+          "sold": 0,
+          "shows": 2
+        },
+        "2026-11-06": {
+          "seats": 164,
+          "sold": 10,
+          "shows": 2
+        },
+        "2026-11-07": {
+          "seats": 164,
+          "sold": 11,
+          "shows": 2
+        },
+        "2026-11-08": {
+          "seats": 164,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 951,
+          "sold": 108,
+          "shows": 7
+        },
+        "Telugu": {
+          "seats": 200,
+          "sold": 18,
+          "shows": 2
+        },
+        "English": {
+          "seats": 528,
+          "sold": 2,
+          "shows": 6
+        }
+      },
+      "byFmt": {
+        "Standard": {
+          "seats": 1227,
+          "sold": 45,
+          "shows": 12
+        },
+        "3D": {
+          "seats": 452,
+          "sold": 83,
+          "shows": 3
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "N Carolina",
+      "tot": {
+        "seats": 24798,
+        "sold": 122,
+        "shows": 259
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 2817,
+          "sold": 35,
+          "shows": 27
+        },
+        "2026-11-05": {
+          "seats": 2933,
+          "sold": 19,
+          "shows": 29
+        },
+        "2026-11-06": {
+          "seats": 3260,
+          "sold": 20,
+          "shows": 34
+        },
+        "2026-11-07": {
+          "seats": 3132,
+          "sold": 28,
+          "shows": 33
+        },
+        "2026-11-08": {
+          "seats": 2929,
+          "sold": 4,
+          "shows": 31
+        },
+        "2026-11-09": {
+          "seats": 2645,
+          "sold": 0,
+          "shows": 29
+        },
+        "2026-11-10": {
+          "seats": 2645,
+          "sold": 16,
+          "shows": 29
+        },
+        "2026-11-11": {
+          "seats": 2645,
+          "sold": 0,
+          "shows": 29
+        },
+        "2026-11-12": {
+          "seats": 1792,
+          "sold": 0,
+          "shows": 18
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 18659,
+          "sold": 88,
+          "shows": 180
+        },
+        "Untagged": {
+          "seats": 4571,
+          "sold": 23,
+          "shows": 65
+        },
+        "Telugu": {
+          "seats": 1568,
+          "sold": 11,
+          "shows": 14
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 10337,
+          "sold": 59,
+          "shows": 97
+        },
+        "Standard": {
+          "seats": 14461,
+          "sold": 63,
+          "shows": 162
+        }
+      },
+      "nVenues": 12
+    },
+    {
+      "metro": "Little Rock",
+      "tot": {
+        "seats": 4406,
+        "sold": 100,
+        "shows": 44
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 1429,
+          "sold": 28,
+          "shows": 9
+        },
+        "2026-11-05": {
+          "seats": 492,
+          "sold": 0,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 445,
+          "sold": 5,
+          "shows": 5
+        },
+        "2026-11-07": {
+          "seats": 445,
+          "sold": 30,
+          "shows": 5
+        },
+        "2026-11-08": {
+          "seats": 445,
+          "sold": 2,
+          "shows": 5
+        },
+        "2026-11-09": {
+          "seats": 340,
+          "sold": 2,
+          "shows": 4
+        },
+        "2026-11-10": {
+          "seats": 340,
+          "sold": 33,
+          "shows": 4
+        },
+        "2026-11-11": {
+          "seats": 340,
+          "sold": 0,
+          "shows": 4
+        },
+        "2026-11-12": {
+          "seats": 130,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 1970,
+          "sold": 12,
+          "shows": 20
+        },
+        "Untagged": {
+          "seats": 2132,
+          "sold": 87,
+          "shows": 20
+        },
+        "English": {
+          "seats": 304,
+          "sold": 1,
+          "shows": 4
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 800,
+          "sold": 10,
+          "shows": 2
+        },
+        "3D": {
+          "seats": 1457,
+          "sold": 17,
+          "shows": 17
+        },
+        "Standard": {
+          "seats": 2149,
+          "sold": 73,
+          "shows": 25
+        }
+      },
+      "nVenues": 7
+    },
+    {
+      "metro": "Buffalo",
+      "tot": {
+        "seats": 4669,
+        "sold": 85,
+        "shows": 28
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 836,
+          "sold": 52,
+          "shows": 4
+        },
+        "2026-11-05": {
+          "seats": 515,
+          "sold": 14,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 474,
+          "sold": 6,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 474,
+          "sold": 13,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 474,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 474,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-10": {
+          "seats": 474,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-11": {
+          "seats": 474,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-12": {
+          "seats": 474,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 3206,
+          "sold": 70,
+          "shows": 19
+        },
+        "English": {
+          "seats": 1463,
+          "sold": 15,
+          "shows": 9
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 1422,
+          "sold": 7,
+          "shows": 9
+        },
+        "IMAX": {
+          "seats": 520,
+          "sold": 50,
+          "shows": 2
+        },
+        "Standard": {
+          "seats": 2727,
+          "sold": 28,
+          "shows": 17
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Greensboro",
+      "tot": {
+        "seats": 1784,
+        "sold": 68,
+        "shows": 24
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 385,
+          "sold": 36,
+          "shows": 4
+        },
+        "2026-11-05": {
+          "seats": 327,
+          "sold": 3,
+          "shows": 4
+        },
+        "2026-11-06": {
+          "seats": 201,
+          "sold": 13,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 201,
+          "sold": 16,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 134,
+          "sold": 0,
+          "shows": 2
+        },
+        "2026-11-09": {
+          "seats": 134,
+          "sold": 0,
+          "shows": 2
+        },
+        "2026-11-10": {
+          "seats": 134,
+          "sold": 0,
+          "shows": 2
+        },
+        "2026-11-11": {
+          "seats": 134,
+          "sold": 0,
+          "shows": 2
+        },
+        "2026-11-12": {
+          "seats": 134,
+          "sold": 0,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 1784,
+          "sold": 68,
+          "shows": 24
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 981,
+          "sold": 47,
+          "shows": 12
+        },
+        "Standard": {
+          "seats": 803,
+          "sold": 21,
+          "shows": 12
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Sioux Falls",
+      "tot": {
+        "seats": 4995,
+        "sold": 67,
+        "shows": 42
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 402,
+          "sold": 20,
+          "shows": 3
+        },
+        "2026-11-05": {
+          "seats": 642,
+          "sold": 6,
+          "shows": 5
+        },
+        "2026-11-06": {
+          "seats": 826,
+          "sold": 9,
+          "shows": 7
+        },
+        "2026-11-07": {
+          "seats": 826,
+          "sold": 8,
+          "shows": 7
+        },
+        "2026-11-08": {
+          "seats": 723,
+          "sold": 6,
+          "shows": 6
+        },
+        "2026-11-09": {
+          "seats": 541,
+          "sold": 6,
+          "shows": 5
+        },
+        "2026-11-10": {
+          "seats": 723,
+          "sold": 6,
+          "shows": 6
+        },
+        "2026-11-11": {
+          "seats": 312,
+          "sold": 6,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 2596,
+          "sold": 49,
+          "shows": 25
+        },
+        "Hindi": {
+          "seats": 1119,
+          "sold": 18,
+          "shows": 7
+        },
+        "English": {
+          "seats": 732,
+          "sold": 0,
+          "shows": 6
+        },
+        "Telugu": {
+          "seats": 548,
+          "sold": 0,
+          "shows": 4
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 1754,
+          "sold": 15,
+          "shows": 14
+        },
+        "Standard": {
+          "seats": 3241,
+          "sold": 52,
+          "shows": 28
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Portland ME",
+      "tot": {
+        "seats": 1546,
+        "sold": 52,
+        "shows": 14
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 310,
+          "sold": 20,
+          "shows": 2
+        },
+        "2026-11-05": {
+          "seats": 309,
+          "sold": 6,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 309,
+          "sold": 8,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 309,
+          "sold": 9,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 309,
+          "sold": 9,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 1238,
+          "sold": 45,
+          "shows": 10
+        },
+        "Untagged": {
+          "seats": 308,
+          "sold": 7,
+          "shows": 4
+        }
+      },
+      "byFmt": {
+        "PLF": {
+          "seats": 930,
+          "sold": 36,
+          "shows": 6
+        },
+        "Standard": {
+          "seats": 616,
+          "sold": 16,
+          "shows": 8
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Boise",
+      "tot": {
+        "seats": 1017,
+        "sold": 48,
+        "shows": 7
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 636,
+          "sold": 40,
+          "shows": 4
+        },
+        "2026-11-05": {
+          "seats": 381,
+          "sold": 8,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 382,
+          "sold": 26,
+          "shows": 2
+        },
+        "Untagged": {
+          "seats": 635,
+          "sold": 22,
+          "shows": 5
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 382,
+          "sold": 26,
+          "shows": 2
+        },
+        "Standard": {
+          "seats": 635,
+          "sold": 22,
+          "shows": 5
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Albuquerque",
+      "tot": {
+        "seats": 1963,
+        "sold": 44,
+        "shows": 28
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 310,
+          "sold": 9,
+          "shows": 4
+        },
+        "2026-11-05": {
+          "seats": 465,
+          "sold": 16,
+          "shows": 6
+        },
+        "2026-11-06": {
+          "seats": 198,
+          "sold": 9,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 198,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 198,
+          "sold": 4,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 198,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-10": {
+          "seats": 198,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-11": {
+          "seats": 198,
+          "sold": 3,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Untagged": {
+          "seats": 1518,
+          "sold": 27,
+          "shows": 23
+        },
+        "Hindi": {
+          "seats": 445,
+          "sold": 17,
+          "shows": 5
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 528,
+          "sold": 14,
+          "shows": 8
+        },
+        "Standard": {
+          "seats": 990,
+          "sold": 13,
+          "shows": 15
+        },
+        "PLF": {
+          "seats": 445,
+          "sold": 17,
+          "shows": 5
+        }
+      },
+      "nVenues": 2
+    },
+    {
+      "metro": "Asheville",
+      "tot": {
+        "seats": 1440,
+        "sold": 19,
+        "shows": 24
+      },
+      "byDate": {
+        "2026-11-05": {
+          "seats": 180,
+          "sold": 4,
+          "shows": 3
+        },
+        "2026-11-06": {
+          "seats": 180,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-07": {
+          "seats": 180,
+          "sold": 7,
+          "shows": 3
+        },
+        "2026-11-08": {
+          "seats": 180,
+          "sold": 2,
+          "shows": 3
+        },
+        "2026-11-09": {
+          "seats": 180,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-10": {
+          "seats": 180,
+          "sold": 3,
+          "shows": 3
+        },
+        "2026-11-11": {
+          "seats": 180,
+          "sold": 0,
+          "shows": 3
+        },
+        "2026-11-12": {
+          "seats": 180,
+          "sold": 0,
+          "shows": 3
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 1440,
+          "sold": 19,
+          "shows": 24
+        }
+      },
+      "byFmt": {
+        "3D": {
+          "seats": 480,
+          "sold": 12,
+          "shows": 8
+        },
+        "Standard": {
+          "seats": 960,
+          "sold": 7,
+          "shows": 16
+        }
+      },
+      "nVenues": 1
+    },
+    {
+      "metro": "Honolulu",
+      "tot": {
+        "seats": 756,
+        "sold": 13,
+        "shows": 2
+      },
+      "byDate": {
+        "2026-11-04": {
+          "seats": 756,
+          "sold": 13,
+          "shows": 2
+        }
+      },
+      "byLang": {
+        "Hindi": {
+          "seats": 756,
+          "sold": 13,
+          "shows": 2
+        }
+      },
+      "byFmt": {
+        "IMAX": {
+          "seats": 756,
+          "sold": 13,
+          "shows": 2
+        }
+      },
+      "nVenues": 1
+    }
+  ]
+}
