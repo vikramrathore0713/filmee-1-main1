@@ -25,15 +25,41 @@ describe('prepared response and background import lifetime',()=>{
   await handler({method:'POST',query:{target:'overseas',...(mode?{mode}:{})},headers:{}},res);
   expect(mocks.overseas).toHaveBeenCalledWith(expect.anything(),{preview});expect(res.json.mock.calls[0][0]).not.toHaveProperty('snapshot');
  });
- it.each(['preview','production'])('serves overdue overseas data without implicit refreshes (%s)',async environment=>{
-  vi.stubEnv('VERCEL_ENV',environment);vi.setSystemTime('2026-10-19T13:00:00Z');
+ it.each(['preview','production'])('serves overdue overseas data immediately and recovers only in production (%s)',async environment=>{
+  vi.stubEnv('VERCEL_ENV',environment);vi.stubEnv('VERCEL','1');vi.setSystemTime('2026-10-19T13:00:00Z');
   const saved={...structuredClone(overseas),storage:'firestore'};
   mocks.all.mockResolvedValue({movies:[saved],storage:'firestore'});mocks.manual.mockResolvedValue({status:'refreshed',retryAfter:120});
   const handler=(await import('../api/box-office.js')).default,res=response();
   await handler({method:'GET',query:{language:'Advance',verify:environment},headers:{}},res);
   expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies[0]).toMatchObject({stale:true,lastCheckedAt:saved.overseasAdvance.fetchedAt});
-  expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();
+  if(environment==='production'){
+   expect(mocks.retain).toHaveBeenCalledOnce();await mocks.retain.mock.calls[0][0];
+   expect(mocks.manual).toHaveBeenCalledWith(expect.anything(),{language:'Advance',movie:saved.source.id});
+  }else{expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();}
   expect(mocks.import).not.toHaveBeenCalled();
+ });
+ it('retains a stalled recovery after responding and coalesces concurrent overseas readers',async()=>{
+  vi.stubEnv('VERCEL_ENV','production');vi.stubEnv('VERCEL','1');vi.setSystemTime('2026-10-26T11:30:00Z');
+  const saved={...structuredClone(overseas),storage:'firestore'};mocks.read.mockResolvedValue(saved);mocks.all.mockResolvedValue(saved);
+  let finish!:(value:any)=>void;mocks.manual.mockImplementation(()=>new Promise(resolve=>finish=resolve));
+  const handler=(await import('../api/box-office.js')).default;
+  const a=response(),b=response();
+  await handler({method:'GET',query:{language:'Advance',movie:saved.source.id,verify:'a'}},a);
+  await handler({method:'GET',query:{language:'Hindi',movie:saved.source.id,verify:'b'}},b);
+  expect(a.status).toHaveBeenCalledWith(200);expect(b.status).toHaveBeenCalledWith(200);
+  expect(mocks.manual).toHaveBeenCalledOnce();expect(mocks.retain).toHaveBeenCalledOnce();
+  finish({status:'refreshed',retryAfter:120});await mocks.retain.mock.calls[0][0];
+  await handler({method:'GET',query:{language:'Advance',movie:saved.source.id,verify:'c'}},response());
+  expect(mocks.manual).toHaveBeenCalledOnce();
+ });
+ it('does not recover fresh overseas figures or artwork reads',async()=>{
+  vi.stubEnv('VERCEL_ENV','production');vi.stubEnv('VERCEL','1');vi.setSystemTime('2026-10-26T11:30:00Z');
+  const saved={...structuredClone(overseas),storage:'firestore'};saved.overseasAdvance.fetchedAt='2026-10-26T11:29:00Z';mocks.read.mockResolvedValue(saved);mocks.all.mockResolvedValue(saved);
+  const handler=(await import('../api/box-office.js')).default;
+  await handler({method:'GET',query:{language:'Advance',movie:saved.source.id,verify:'fresh'}},response());
+  saved.overseasAdvance.fetchedAt='2026-10-25T00:00:00Z';
+  await handler({method:'GET',query:{language:'Advance',movie:saved.source.id,artwork:'1',verify:'artwork'}},response());
+  expect(mocks.manual).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
  });
  it('serves stored preview data without starting a shared-database recovery',async()=>{
   vi.stubEnv('VERCEL_ENV','preview');mocks.read.mockResolvedValue(movie('2026-10-14T00:00:00Z'));

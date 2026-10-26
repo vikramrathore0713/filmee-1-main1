@@ -1,9 +1,10 @@
-import {REFRESH_INTERVAL_MS} from './refreshSchedule.js';
+// Overseas source checks can recover while visited even if scheduled CI is down.
+export const OVERSEAS_REFRESH_INTERVAL_MS=30*60000;
 export function validOverseasAdvance(data){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const row=r=>r&&typeof r.label==='string'&&r.label.length<=150&&count(r.tickets)&&(r.shows===null||count(r.shows))&&(r.seats===null||count(r.seats)&&r.tickets<=r.seats);
  return !!data&&data.schemaVersion===1&&data.sourceUrl==='https://www.boxoffy.com/ramayana'&&Number.isFinite(Date.parse(data.fetchedAt))&&Number.isFinite(Date.parse(data.usScanAt))
-  &&Array.isArray(data.regions)&&data.regions.length>=4&&data.regions.length<=26&&['worldwide','north-america'].includes(data.regions[0]?.id)&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>(['worldwide','north-america','us','ca','au','uk'].includes(r.id)||/^market-(?!(?:us|ca|na|uk|au)$)[a-z]{2,3}$/.test(r.id))&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&['countLabel','datesScope'].every(key=>r[key]===undefined||typeof r[key]==='string'&&r[key].length>0&&r[key].length<=150)&&(r.usdEquivalent===undefined||count(r.usdEquivalent))&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','au','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas)))
+  &&Array.isArray(data.regions)&&data.regions.length>=4&&data.regions.length<=260&&['worldwide','north-america'].includes(data.regions[0]?.id)&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>(['worldwide','north-america','us','ca','au','uk'].includes(r.id)||/^market-(?!(?:us|ca|na|uk|au)$)[a-z]{2,3}$/.test(r.id))&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&['countLabel','datesScope'].every(key=>r[key]===undefined||typeof r[key]==='string'&&r[key].length>0&&r[key].length<=150)&&(r.usdEquivalent===undefined||count(r.usdEquivalent))&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','au','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas)))
   &&['north-america','us','ca','au'].every(id=>data.regions.some(r=>r.id===id))
   &&validWorldwide(data.regions)
   &&['dates','formats','languages','cities'].every(k=>Array.isArray(data[k])&&data[k].length>0&&data[k].length<=100&&data[k].every(row))
@@ -18,7 +19,7 @@ export const defaultOverseasRegion=data=>data?.regions.find(region=>region.id===
 /** Overseas observations have their own clock, independent of India imports. */
 export function freshOverseasAdvance(movie,now=Date.now()){
  const data=movie?.overseasAdvance,checked=Date.parse(data?.fetchedAt || '');
- return !movie?.overseasAdvanceUnavailable&&validOverseasAdvance(data)&&checked<=now+60000&&now-checked<REFRESH_INTERVAL_MS;
+ return !movie?.overseasAdvanceUnavailable&&validOverseasAdvance(data)&&checked<=now+60000&&now-checked<OVERSEAS_REFRESH_INTERVAL_MS;
 }
 export const standaloneOverseas=movie=>!!movie?.overseasAdvance&&movie.source?.advanceOnly&&!movie.source.advanceBookingUrl;
 function sameCountryObservations(previous,incoming){

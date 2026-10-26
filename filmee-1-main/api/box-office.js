@@ -19,6 +19,7 @@ import {fetchTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
 import {diagnostic} from '../server/box-office/source-request.js';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
+import {createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -30,6 +31,13 @@ const readStored=createStoredReader(async key=>{
  if(['All','Advance'].includes(language))return readAllReleases(null,{movie});
  return movie ? readMovie(null,movie,language,{readOnly:true}) : readCatalog(null,language,{readOnly:true});
 });
+// Return the saved report immediately; the existing transaction-backed producer
+// coalesces refreshes and enforces its lease, cooldown and source backoff.
+const recoverOverseas=createOverseasRecovery(async scope=>{
+ const result=await manualCollections(database(),scope);
+ readStored.clear();
+ return result;
+},work=>waitUntil(work));
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');
@@ -106,8 +114,8 @@ export default async function handler(req,res) {
    // Metadata is fetched separately so TMDB cannot delay prepared financial reads.
    return res.status(200).json(data ? await readArtwork(data.source) : {posterPath:null});
   }
-  // Prepared GETs never start source work. Producers run at the two IST slots
-  // or through an explicit manual refresh, independent of visitor traffic.
+  if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL&&process.env.FIREBASE_SERVICE_ACCOUNT_JSON)recoverOverseas(language,data);
+  // Other prepared collectors retain their scheduled/manual-only behavior.
   const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue);
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.

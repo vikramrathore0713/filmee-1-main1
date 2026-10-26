@@ -189,8 +189,30 @@ it.each([false,true])('recovers the expanded UK source through real manual publi
   expect(uk).toMatchObject({tickets:10844,estimatedGross:146394,scope:'Multiple UK chains · Source estimate'});
   expect(uk.dates.reduce((n:number,row:any)=>n+row.tickets,0)).toBe(7704);
   if(preview)expect(saved.get(pipeline)).toEqual(previous);
-  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-uk-multichain-2026-10-25',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-regional-release-2026-10-26',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,value]of catalogs)expect(saved.get(path)).toEqual(value);
+  expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+
+it.each([false,true])('recovers the real 26 October release-date change, preserving financial isolation (preview=%s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-26T11:30:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),before=structuredClone([...saved.entries()]);
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.json',import.meta.url),'utf8');
+  const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.html',import.meta.url),'utf8');
+  const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
+  saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-uk-multichain-2026-10-25',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-26T17:00:00Z'});
+  const previous=structuredClone(saved.get(pipeline));
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:'2026-11-04',release_dates:{results:[{iso_3166_1:'IN',release_dates:[{type:3,release_date:'2026-11-05T00:00:00.000Z'}]}]}}):String(url).endsWith('.json')?json:html));
+  const scope={language:'Advance',movie:overseas.source.id};
+  const result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result).toMatchObject({status:'refreshed',preview});expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false,source:{releaseDate:'2026-11-05'}});
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:323144,estimatedGross:3423339});
+  if(preview)expect(saved.get(pipeline)).toEqual(previous);
+  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  for(const [path,value]of before)expect(saved.get(path)).toEqual(value);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
