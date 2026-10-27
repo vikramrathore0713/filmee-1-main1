@@ -30,7 +30,7 @@ function validMovies(value: unknown): value is BoxOfficeMovie[] {
         && (movie.advanceReport===undefined || validReport(movie.advanceReport))
         && (movie.advanceHeadline===undefined || Number.isFinite(Date.parse(movie.advanceHeadline.dataAsOf)) && Number.isFinite(Date.parse(movie.advanceHeadline.importedAt)) && Number.isInteger(movie.advanceHeadline.dateCount) && movie.advanceHeadline.dateCount>=0 && validReport({...movie.advanceHeadline,period:'all',periodLabel:'All dates'}))
         && (movie.advanceDayReports===undefined || Array.isArray(movie.advanceDayReports) && movie.advanceDayReports.length<=20 && movie.advanceDayReports.every(validReport))
-        && Array.isArray(movie.records) && movie.records.length <= 1000
+        && Array.isArray(movie.records) && movie.records.length <= 5000
         && movie.records.every((record: BoxOfficeMovie['records'][number]) => record
             && typeof record.metric === 'string' && typeof record.scope === 'string'
             && typeof record.language === 'string' && Number.isFinite(record.amount)));

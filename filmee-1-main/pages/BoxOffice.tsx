@@ -89,12 +89,16 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
 
 function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
     const rows = useMemo(() => movie.records.filter(record => record.scope === 'daily' && record.metric === 'india_net').sort((a, b) => (a.releaseDay || 0) - (b.releaseDay || 0)), [movie.records]);
-    const languages = useMemo(() => [...new Set(rows.map(record => record.language))], [rows]);
-    const [selectedLanguage, setLanguage] = useState(languages[0] || '');
+    const languages = useMemo(() => [...new Set(rows.map(record => record.language))].sort((a,b)=>a==='all'?-1:b==='all'?1:a.localeCompare(b)), [rows]);
+    const [selectedLanguage, setLanguage] = useState('all');
     const language=languages.includes(selectedLanguage) ? selectedLanguage : languages[0] || '';
     const visible = useMemo(() => rows.filter(record => record.language === language), [rows, language]);
+    const gross = useMemo(()=>new Map(movie.records.filter(record=>record.scope==='daily'&&record.metric==='india_gross'&&record.language===language).map(record=>[record.collectionDate,record.amount])),[movie.records,language]);
+    const reportedTotal=Number(visible.reduce((sum,row)=>sum+row.amount,0).toFixed(8));
+    const grossTotal=visible.length&&visible.every(row=>gross.has(row.collectionDate))?Number(visible.reduce((sum,row)=>sum+gross.get(row.collectionDate)!,0).toFixed(8)):null;
     const [expanded, setExpanded] = useState(false);
     const breakdownId = useId();
+    useEffect(()=>{setLanguage('all');setExpanded(false);},[movie.source.id]);
     if (!rows.length && (showsAdvanceSummary(movie) || !movie.overseasAdvance && !movie.records.some(row=>row.metric==='advance_booking_gross'))) return null;
     const change = (index: number) => {
         const current = visible[index]?.amount;
@@ -104,9 +108,9 @@ function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
     const renderRow = (record: typeof visible[number]) => {
         const delta = change(visible.indexOf(record));
         return <div role="row" key={record.id} className="grid min-h-[3.65rem] grid-cols-[3.25rem_1fr_auto] items-center gap-2 border-b border-border/70 text-sm last:border-0">
-            <span role="cell" className="font-semibold">D{record.releaseDay ?? '—'}</span>
+            <span role="cell" className="font-semibold">{record.releaseDay===0?'Prev.':`D${record.releaseDay ?? '—'}`}</span>
             <span role="cell" className="text-muted-foreground">{dateLabel(record.collectionDate)}</span>
-            <span role="cell" className="text-right"><span className="block font-semibold tabular-nums">{crore(record.amount)}</span><span className={`mt-0.5 block text-[11px] font-semibold tabular-nums ${delta == null ? 'text-muted-foreground' : delta >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{delta == null ? 'First day' : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous day`}</span></span>
+            <span role="cell" className="text-right"><span className="block font-semibold tabular-nums">{crore(record.amount)}</span>{gross.has(record.collectionDate)&&<span className="bo-row-sub block">Gross {crore(gross.get(record.collectionDate))}</span>}<span className={`mt-0.5 block text-[11px] font-semibold tabular-nums ${delta == null ? 'text-muted-foreground' : delta >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{delta == null ? visible.indexOf(record)===0 ? record.releaseDay===0?'Paid previews':record.releaseDay===1?'First day':'First reported day' : 'Change unavailable' : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous${record.releaseDay===(visible[visible.indexOf(record)-1]?.releaseDay ?? 0)+1?'':' reported'} day`}</span></span>
         </div>;
     };
 
@@ -114,6 +118,8 @@ function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
         <div className="bo-daily-heading"><div><h2 id="daily-heading" className="bo-section-title">Daily collections</h2><p className="bo-section-scope capitalize">{!rows.length ? 'Collections and bookings by show date' : `${language === 'all' ? 'All languages' : language} · India net`}</p></div>
             {languages.length > 1 && <label className="bo-select"><span className="sr-only">Daily collection language</span><select aria-label="Daily collection language" value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(item => <option key={item} value={item}>{item === 'all' ? 'All languages' : item}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>}
         </div>
+        {visible.length>0&&<div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/70 bg-muted/30 p-3" aria-label="Reported daily collection total"><div><p className="bo-section-scope">{language==='all'?'All languages':language} · {visible.length} reported {visible.length===1?'day':'days'}</p><p className="mt-1 text-sm font-semibold">India net {crore(reportedTotal)}</p>{grossTotal!==null&&<p className="bo-row-sub mt-1">India gross {crore(grossTotal)}</p>}</div><p className="bo-row-sub max-w-52">Total of the daily figures shown below.</p></div>}
+        {rows.length>0&&!languages.includes('all')&&<p className="bo-empty mt-3">All-language daily totals are not available in this saved report. Refresh to check the latest figures.</p>}
         {visible.length > 0 && <div className="bo-latest-day" aria-label="Latest reported daily collection">
             <div className="bo-latest-heading"><span>Latest reported · {dateLabel(visible[visible.length - 1].collectionDate)}</span>{visible[visible.length - 1].status && <span className="bo-estimate">{{ live_estimate: 'Live estimate', early_estimate: 'Early estimate', final: 'Final' }[visible[visible.length - 1].status!]}</span>}</div>
             <strong>{crore(visible[visible.length - 1].amount)}</strong>

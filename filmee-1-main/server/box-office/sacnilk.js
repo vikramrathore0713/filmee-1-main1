@@ -1,6 +1,7 @@
 import { load } from 'cheerio';
 import {parseAdvance} from './advance.js';
 import {requestSource,SourceError} from './source-request.js';
+import {collectionDay,readDailyTrend} from './daily-collections.js';
 export const LISTING_URL = 'https://www.sacnilk.com/entertainmenttopbar/Box_Office_Collection?hl=en';
 export const PILOT_TITLE = 'Drishyam 3: The Conclusion';
 const text = s => s.replace(/\s+/g, ' ').trim();
@@ -54,18 +55,31 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
     const heading = text($(list).closest('section').find('h2').first().text());
     const language = heading.match(/([A-Za-z]+) Version - Daily Net Collection/)?.[1] || (/All Languages?|All India/i.test(heading) ? 'all' : null);
     if (!language) throw new Error('Daily table language label changed');
-    $(list).find('a.dw-day').each((__, row) => {
+    $(list).find('.dw-day').each((__, row) => {
       const day = Number($(row).attr('data-day')); const dateLabel = text($(row).find('.dw-dt').text());
-      const date = new Date(`${dateLabel} ${/\b2026\b/.test(dateLabel) ? '' : '2026'} 12:00:00 UTC`);
-      if (!Number.isInteger(day) || day < 1 || Number.isNaN(+date)) throw new Error('Invalid daily date');
-      add('india_net', 'India', language.toLowerCase(), 'daily', amountInCrore($(row).find('.dw-net').text()), date.toISOString().slice(0,10), day, new URL($(row).attr('href'), sourceUrl).href);
+      if (!Number.isInteger(day) || day < 0 || day>1500) throw new Error('Invalid daily date');
+      const expectedDate=collectionDay(movie.datePublished,day);
+      const date = new Date(`${dateLabel} ${/\b\d{4}\b/.test(dateLabel) ? '' : expectedDate.slice(0,4)} 12:00:00 UTC`);
+      if (Number.isNaN(+date)||date.toISOString().slice(0,10)!==expectedDate) throw new Error('Invalid daily date');
+      const href=$(row).attr('href');const url=href?new URL(href,sourceUrl):new URL(sourceUrl);
+      if(url.origin!=='https://www.sacnilk.com')throw new Error('Untrusted daily collection URL');
+      add('india_net', 'India', language.toLowerCase(), 'daily', amountInCrore($(row).find('.dw-net').text()), expectedDate, day, url.href);
     });
   });
+  const trend=readDailyTrend($,movie.datePublished,records);
+  for(const row of trend){
+    // A directly published all-language card takes precedence over its rounded
+    // chart counterpart. Language versions are never added to either total.
+    const published=records.find(record=>record.metric==='india_net'&&record.scope==='daily'&&record.language==='all'&&record.collectionDate===row.date);
+    if(published&&Math.abs(published.amount-row.net)>0.00500001)throw new Error('Conflicting daily collection chart and cards');
+    if(!published)add('india_net','India','all','daily',row.net,row.date,row.day);
+    if(row.gross!==null&&!records.some(record=>record.metric==='india_gross'&&record.scope==='daily'&&record.language==='all'&&record.collectionDate===row.date))add('india_gross','India','all','daily',row.gross,row.date,row.day);
+  }
   if (!records.length) throw new Error('Collection layout changed: no labeled figures');
   // Chart exposes gross values explicitly; never compute them with a tax formula.
   const gross = html.match(/const grossData = (\[[\d.,\s]+\]);/);
   const dailyNet = records.filter(r => r.scope === 'daily');
-  if (gross) {
+  if (gross && !trend.length) {
     const values = JSON.parse(gross[1]);
     const candidates=dailyNet.filter(r=>r.language==='all');
     const chartRows=candidates.length ? candidates : [...new Set(dailyNet.map(r=>r.language))].length===1 ? dailyNet : [];
