@@ -14,7 +14,7 @@ export function RamayanaIndiaAdvance({movie,children}:{movie:BoxOfficeMovie;chil
    <BoxOfficeMovieIdentity movie={movie} status="India advance · INR"/>
    <div className="bo-market-heading"><span className="bo-market-tag"><IndianRupee size={13} aria-hidden="true"/>INR</span><span className="bo-section-scope">All languages · Advance booking</span></div>
    <div className="bo-advance-soon" role="status"><span className="bo-advance-soon-icon"><Clock3 size={24} aria-hidden="true"/></span><h2>Coming soon</h2><p>Ramayana’s advance booking figures aren’t available yet.</p></div>
-   <p className="bo-section-scope mt-4">Checks 10 am & 10 pm IST{checked?` · Last checked ${checked}`:''}</p>
+   <p className="bo-section-scope mt-4">Checks every 30 minutes while viewed{checked?` · Last checked ${checked}`:''}</p>
    {movie.source.advanceCheckStatus==='failed' && <p role="status" className="bo-empty mt-2">Source check delayed · Automatic checks will continue.</p>}
   </section>
  </section>;

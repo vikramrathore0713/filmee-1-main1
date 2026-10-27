@@ -33,8 +33,17 @@ export function parseTrackRamayana(html,at,previous){
    const tables=panel.find('table').filter((_,n)=>clean($(n).find('caption').text())===`${film.name} — Advance ${showDate} — ${kind}`);
    requireValue(tables.length===1,`${kind} table missing or ambiguous`);
    const cols=tables.find('thead th').map((_,n)=>clean($(n).text())).get();
-   requireValue(cols.join('|')===(heading==='City'?'#|':'')+`${heading}|Gross (₹)|%|Tickets|Shows|Occupancy`,`${kind} columns changed`);
-   const labels=new Set();const rows=tables.find('tbody tr').toArray().map(n=>{const cells=$(n).children('th,td').toArray().map(c=>clean($(c).text()));if(heading==='City')cells.shift();requireValue(cells.length===6&&cells[0]&&!labels.has(cells[0]),`${kind} rows changed`);labels.add(cells[0]);return {label:cells[0],gross:observation(trackAdvanceGross(cells[1])),sharePercent:percent(cells[2]),tickets:observation(count(cells[3])),shows:count(cells[4]),occupancy:observation(percent(cells[5])),soldOut:null,language:'all'};});
+   const required=[heading,'Gross (₹)','%','Tickets','Shows','Occupancy'];
+   // Presentation columns such as ATP can be added or moved independently.
+   // Financial cells are always selected by their unique semantic headings.
+   requireValue(new Set(cols).size===cols.length&&required.every(key=>cols.includes(key)),`${kind} columns changed`);
+   const labels=new Set();const rows=tables.find('tbody tr').toArray().map(n=>{
+    const cells=$(n).children('th,td').toArray().map(c=>clean($(c).text()));
+    requireValue(cells.length===cols.length,`${kind} rows changed`);
+    const cell=key=>cells[cols.indexOf(key)],label=cell(heading);
+    requireValue(label&&!labels.has(label),`${kind} rows changed`);labels.add(label);
+    return {label,gross:observation(trackAdvanceGross(cell('Gross (₹)'))),sharePercent:percent(cell('%')),tickets:observation(count(cell('Tickets'))),shows:count(cell('Shows')),occupancy:observation(percent(cell('Occupancy'))),soldOut:null,language:'all'};
+   });
    requireValue(rows.length>0,`${kind} rows missing`);return rows;
   };
   const cities=table('Top Cities','City'),states=table('State-wise','State'),languageTotals=table('Language-wise','Language').map(row=>({...row,language:row.label.toLowerCase()})),formats=table('Format-wise','Format');
@@ -50,7 +59,10 @@ export function parseTrackRamayana(html,at,previous){
  // coverage rather than guess which rounded panels its headline includes.
  requireValue(reports.length===1,'date coverage changed');
  const report=reports[0];requireValue(trackAdvanceGross(card.headline)===report.summary.gross.value,'headline scope disagrees');
- for(const [label,value]of [['Tickets Booked',report.summary.tickets.value],['Shows',report.summary.shows],['Theatres',report.summary.cinemas]])requireValue(count(card.tiles?.find(tile=>tile.label===label)?.value)===value,'headline counts disagree');
+ for(const [labels,value]of [[['Tickets Booked','Tickets'],report.summary.tickets.value],[['Shows'],report.summary.shows],[['Theatres'],report.summary.cinemas]]){
+  const tiles=card.tiles?.filter(tile=>labels.includes(tile.label));
+  requireValue(tiles?.length===1,'headline labels changed');requireValue(count(tiles[0].value)===value,'headline counts disagree');
+ }
  requireValue(updatedAt===report.dataAsOf,'revision disagrees');
  if(previous.source.advanceBookingUrl===url)requireValue(Date.parse(report.dataAsOf)>=Date.parse(previous.source.advanceUpdatedAt || 0),'revision regressed');
  const records=[{id:`tracktollywood|ramayana-part-1|${report.showDate}|India|all|advance_booking_gross`,movieId:previous.source.id,collectionDate:report.showDate,reportingPeriod:report.showDate,releaseDay:1,territory:'India',language:'all',currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:report.summary.gross.value,unit:'crore',status:null,sourceUrl:url,importedAt:at,tickets:report.summary.tickets.value,shows:report.summary.shows,occupancyPercent:report.summary.occupancy.value,periodLabel:report.periodLabel}];

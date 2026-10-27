@@ -139,3 +139,25 @@ it('reads only unreleased active trackers for Advance while keeping private impo
  expect(res.status).toHaveBeenCalledWith(200);expect(res.json.mock.calls[0][0].movies.map((item:any)=>item.source.id)).toEqual(['tracked']);expect(mocks.import).not.toHaveBeenCalled();
  const denied=response();await handler({method:'POST',query:{language:'Advance'},headers:{}},denied);expect(denied.status).toHaveBeenCalledWith(400);
 });
+
+it.each(['preview','production'])('recovers overdue Ramayana India independently only in %s',async environment=>{
+ const {ramayanaIndia}=await import('../server/box-office/ramayana-seed.js');
+ vi.stubEnv('VERCEL_ENV',environment);vi.stubEnv('VERCEL','1');vi.setSystemTime('2026-10-27T23:00:00Z');
+ const saved={...structuredClone(ramayanaIndia),storage:'firestore',source:{...ramayanaIndia.source,advanceCheckAt:'2026-10-27T18:00:00Z',advanceCheckStatus:'validated'}};
+ mocks.read.mockResolvedValue(saved);mocks.all.mockResolvedValue({movies:[saved],storage:'firestore'});mocks.manual.mockResolvedValue({status:'refreshed',retryAfter:120});
+ const handler=(await import('../api/box-office.js')).default,res=response();
+ await handler({method:'GET',query:{language:'Advance',verify:'india'}},res);
+ expect(res.status).toHaveBeenCalledWith(200);
+ if(environment==='production'){
+  expect(mocks.retain).toHaveBeenCalledOnce();await mocks.retain.mock.calls[0][0];expect(mocks.manual).toHaveBeenCalledWith(expect.anything(),{language:'Advance',movie:'sacnilk-9986'});
+ }else{expect(mocks.retain).not.toHaveBeenCalled();expect(mocks.manual).not.toHaveBeenCalled();}
+ expect(mocks.import).not.toHaveBeenCalled();
+});
+it('does not start India financial recovery on artwork requests',async()=>{
+ const {ramayanaIndia}=await import('../server/box-office/ramayana-seed.js');
+ vi.stubEnv('VERCEL_ENV','production');vi.stubEnv('VERCEL','1');vi.setSystemTime('2026-10-27T23:00:00Z');
+ mocks.read.mockResolvedValue({...structuredClone(ramayanaIndia),storage:'firestore'});
+ const handler=(await import('../api/box-office.js')).default;
+ await handler({method:'GET',query:{language:'Hindi',movie:'sacnilk-9986',artwork:'1',verify:'india-art'}},response());
+ expect(mocks.manual).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
+});

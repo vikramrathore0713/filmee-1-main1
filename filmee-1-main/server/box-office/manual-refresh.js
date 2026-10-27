@@ -1,5 +1,5 @@
 import {sourceTransport} from '../collection/provider.js';
-import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
+import {isRamayanaIndia,RAMAYANA_INR_ID} from '../../utils/ramayanaAdvance.js';
 import {refreshRamayanaAdvance} from './ramayana-advance.js';
 import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
@@ -15,7 +15,7 @@ import {publicBoxOfficeData} from './public-data.js';
 import {collectOverseas} from './overseas-pipeline.js';
 
 const COOLDOWN=120000,LEASE=90000;
-const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie?.startsWith('overseas-')?'-overseas':''}`;
+const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
 const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
 function state(record,now,scope){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;

@@ -173,3 +173,22 @@ test('an overdue overseas report picks up recovered figures without losing the s
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('overseas-recovered-2026-10-26.png'),fullPage:true});
 });
+
+test('expanded source estimates remain labelled separately from measured dates and native currencies',async({page},info)=>{
+ const json=JSON.parse(readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8')),html=readFileSync(new URL('../fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
+ const meta={id:'656908',title:capture.source.verifiedTitle,releaseDate:'2026-11-05',posterPath:null},report=parseBoxoffy(json,html,meta,new Date('2026-10-27T23:00:00Z'));
+ await open(page,overseasMovie(meta,report));await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');await page.locator('[data-box-office-card]').click();
+ const detail=page.locator('main.box-office-detail').filter({visible:true}),hero=detail.getByRole('region',{name:'Overseas advance summary',exact:true}),market=detail.getByRole('combobox',{name:'Overseas market'});
+ await expect(hero).toContainText('$4.14M');await expect(hero).toContainText('3,97,803');
+ await expect(detail.getByRole('region',{name:'Overseas market selection'})).toContainText('source-modelled Odeon and Village');
+ await market.selectOption('uk');await expect(hero).toContainText('17,521');await expect(hero).toContainText('£237k');await expect(detail.getByRole('region',{name:'Overseas market selection'})).toContainText('5,069 Odeon tickets estimated');
+ await expect(detail.locator('summary').filter({hasText:'By show date'})).toContainText('Partial dated coverage');
+ await market.selectOption('au');await expect(hero).toContainText('A$391k');await expect(hero).toContainText('15,246');
+ await market.selectOption('us');await expect(hero).toContainText('90,879');await expect(detail.getByRole('region',{name:'Overseas market selection'})).toContainText('807 independently tracked tickets');await expect(detail.locator('summary').filter({hasText:'By show date'})).toContainText('Map dates only');
+ await market.selectOption('market-ph');await expect(hero).toContainText('$557');await market.selectOption('market-af');await expect(hero).toContainText('$4.89k');
+ for(const theme of ['dark','light'])for(const width of [320,390,1440]){
+  await page.evaluate(theme=>{document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(theme);},theme);await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.screenshot({path:info.outputPath('ramayana-overseas-expanded-estimates.png'),fullPage:true});
+});

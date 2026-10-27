@@ -66,3 +66,65 @@ describe('Boxoffy source evolution',()=>{
   expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:323174,estimatedGross:3423399,countryCount:40});
  });
 });
+
+const expandedFeed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'));
+const expandedPage=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
+const expandedClock=new Date('2026-10-27T23:00:00Z');
+describe('27 October public worldwide contract',()=>{
+ it('reconciles the complete source including independent US cinemas, new markets and explicitly modelled chains',()=>{
+  const report=parseBoxoffy(expandedFeed,expandedPage,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:12});
+  expect(report.regions[0].note).toContain('source-modelled Odeon and Village');
+  expect(report.regions.find(r=>r.id==='us')).toMatchObject({tickets:90879,estimatedGross:1801898,partial:true});
+  expect(report.regions.find(r=>r.id==='us').note).toContain('807 independently tracked');
+  expect(report.dates.reduce((n,r)=>n+r.tickets,0)).toBe(90072);
+  expect(report.regions.find(r=>r.id==='uk')).toMatchObject({tickets:17521,estimatedGross:236534,usdEquivalent:313478,datesScope:'Cineworld only · Partial dated coverage'});
+  expect(report.regions.find(r=>r.id==='uk').note).toContain('5,069 Odeon tickets estimated by the source');
+  expect(report.regions.find(r=>r.id==='au')).toMatchObject({tickets:15246,estimatedGross:390611,usdEquivalent:257803});
+  expect(report.regions.find(r=>r.id==='market-nz')).toMatchObject({tickets:977,estimatedGross:14403});
+  expect(report.regions.find(r=>r.id==='market-se')).toMatchObject({tickets:32,estimatedGross:476});
+  expect(report.regions.find(r=>r.id==='market-ph')).toMatchObject({tickets:43,estimatedGross:557});
+  expect(report.regions.find(r=>r.id==='market-af')).toMatchObject({label:'Africa (SA + Kenya)',tickets:398,estimatedGross:4888});
+  expect(report.usScanAt).toBe(new Date(expandedFeed.scan).toISOString());
+ });
+ it.each([
+  ['mutation','return EST.odeon.c+EST.village.c;','globalThis.__boxoffyRan=true; return EST.odeon.c+EST.village.c;'],
+  ['cycle','return EST.odeon.c+EST.village.c;','return estTix();'],
+  ['arguments','estTix()','estTix(1)'],
+  ['computed property','EST.odeon.c','EST["odeon"].c'],
+  ['wrong conversion','EST.odeon.c*UK.atpGbp*UK.fx','EST.odeon.c*UK.atpGbp*AU.fx'],
+  ['wrong estimate','EST.odeon.c+EST.village.c','EST.odeon.c+EST.village.c+1'],
+  ['wrong US supplement','US_IND.tickets','US_IND.usd'],
+  ['missing price','atpAud:25.66','priceAud:25.66'],
+  ['inconsistent world','tix:naTix+UK.tickets','tix:naTix+UK.tickets+1'],
+  ['mismatched market','PH.tickets,PH.usd','PH.tickets,AF.usd'],
+  ['function result instead of money','SE.usd||0','(()=>476)()'],
+ ])('rejects %s without executing source code',(_name,from,to)=>{
+  const changed=expandedPage.replace(from,to);expect(changed).not.toBe(expandedPage);
+  expect(()=>parseBoxoffy(expandedFeed,changed,metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__boxoffyRan).toBeUndefined();
+ });
+ it('accepts a later measured Sweden zero using its numeric fallback without inferring missing money',()=>{
+  const changed=expandedPage.replace('tickets:32,usd:476','tickets:0,usd:0');
+  expect(changed).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,changed,metadata,expandedClock);
+  expect(report.regions.find(r=>r.id==='market-se')).toMatchObject({tickets:0,estimatedGross:0});
+  expect(report.regions[0]).toMatchObject({tickets:397771,estimatedGross:4138816});
+ });
+});
+
+it('accepts renamed estimate helpers and additional declared chains without changing the adapter',()=>{
+ const changed=expandedPage.replaceAll('odeonUsd','ukEstimateUsd').replaceAll('villageUsd','auEstimateUsd').replaceAll('estTix','estimatedTickets').replaceAll('estUsd','estimatedValue')
+  .replace('odeon:{c:5069','otherUk:{c:5069').replaceAll('EST.odeon.c','EST.otherUk.c');
+ const report=parseBoxoffy(expandedFeed,changed,metadata,expandedClock);
+ expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+ expect(report.regions.find(r=>r.id==='uk').note).toContain('OtherUk tickets estimated by the source');
+});
+
+it('can read pure price helpers moved into another script without executing either script',()=>{
+ const helper='function odeonUsd(){ return Math.round(EST.odeon.c*UK.atpGbp*UK.fx); }';
+ expect(expandedPage).toContain(helper);
+ const changed=expandedPage.replace(helper,'').replace('</body>','<script>'+helper+'</script></body>');
+ expect(parseBoxoffy(expandedFeed,changed,metadata,expandedClock).regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+});

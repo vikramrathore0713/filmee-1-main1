@@ -272,3 +272,28 @@ describe('independent detailed-report budgets and Nayyi Navelli observations',()
   expect(data.get(`box_office_advance_reports/${movie.source.id}`).advanceDayReports).toHaveLength(1);
  });
 });
+
+describe('Ramayana India missed-schedule recovery',()=>{
+ it('coalesces India catalogue/detail readers, honors cooldown and keeps overseas independent',async()=>{
+  const {createRamayanaRecovery}=await import('../server/box-office/overseas-recovery.js');
+  const {ramayanaIndia}=await import('../server/box-office/ramayana-seed.js');
+  let time=Date.parse('2026-10-27T23:00:00Z');const refresh=vi.fn(async()=>({status:'cooldown',retryAfter:300})),retain=vi.fn();
+  const recover=createRamayanaRecovery(refresh,retain,{clock:()=>time});
+  const saved={...structuredClone(ramayanaIndia),storage:'firestore',source:{...ramayanaIndia.source,advanceCheckAt:'2026-10-27T18:00:00Z',advanceCheckStatus:'validated'}};
+  expect(recover('Advance',{movies:[saved]})).toBe(true);expect(recover('Hindi',saved)).toBe(true);expect(retain).toHaveBeenCalledOnce();
+  await retain.mock.calls[0][0];expect(refresh).toHaveBeenCalledWith({language:'Advance',movie:saved.source.id});
+  time+=299999;expect(recover('Hindi',saved)).toBe(false);time+=2;expect(recover('Hindi',saved)).toBe(true);await retain.mock.calls[1][0];
+ });
+ it('ignores fresh, fallback, pre-start and released reports, but can retry a failed India check',async()=>{
+  const {createRamayanaRecovery}=await import('../server/box-office/overseas-recovery.js');
+  const {ramayanaIndia}=await import('../server/box-office/ramayana-seed.js');
+  let time=Date.parse('2026-10-27T23:00:00Z');const refresh=vi.fn(),retain=vi.fn(),recover=createRamayanaRecovery(refresh,retain,{clock:()=>time});
+  const saved={...structuredClone(ramayanaIndia),storage:'firestore',source:{...ramayanaIndia.source,advanceCheckAt:new Date(time-1000).toISOString(),advanceCheckStatus:'validated'}};
+  expect(recover('Hindi',saved)).toBe(false);
+  expect(recover('Hindi',{...saved,storage:'snapshot'})).toBe(false);
+  time=Date.parse('2026-10-19');expect(recover('Hindi',saved)).toBe(false);
+  time=Date.parse('2026-11-06');expect(recover('Hindi',saved)).toBe(false);
+  time=Date.parse('2026-10-27T23:00:00Z');expect(recover('Hindi',{...saved,source:{...saved.source,advanceCheckStatus:'failed'}})).toBe(true);
+  await retain.mock.calls[0][0];expect(refresh).toHaveBeenCalledOnce();
+ });
+});
