@@ -1,5 +1,5 @@
 // Preserve the existing canonical movie ID and independent overseas route.
-import {nextRefresh,REFRESH_INTERVAL_MS} from './refreshSchedule.js';
+import {REFRESH_INTERVAL_MS} from './refreshSchedule.js';
 export const RAMAYANA_INDIA_ADVANCE_URL='https://tracktollywood.com/box-office-collection/ramayana-part-1/';
 export const RAMAYANA_INDIA_LIVE_URL='https://www.sacnilk.com/livetracker/ramayana_part_1_2026_Advance-Booking-Live';
 export const RAMAYANA_INR_ID='sacnilk-9986';
@@ -7,13 +7,18 @@ export const RAMAYANA_OVERSEAS_ID='overseas-ramayana-656908';
 export const RAMAYANA_MOVIE_URL='https://www.sacnilk.com/movie/ramayana_part_1_2026';
 export const RAMAYANA_RELEASE_URL='https://www.sacnilk.com/big-release/ramayana_part_1_2026';
 export const RAMAYANA_START=Date.parse('2026-10-20T07:00:00+05:30');
-export const RAMAYANA_INTERVAL=REFRESH_INTERVAL_MS;
+export const RAMAYANA_INTERVAL=30*60000;
 export const isRamayanaIndia=movie=>movie?.source?.id===RAMAYANA_INR_ID || movie?.source?.aliasIds?.includes(RAMAYANA_INR_ID) || movie?.source?.canonicalUrl===RAMAYANA_MOVIE_URL;
 export const isRamayanaTracker=url=>{try{return new URL(url).origin==='https://www.sacnilk.com' && /^\/livetracker\/[A-Za-z0-9_%.-]*ramayana[A-Za-z0-9_%.-]*_Advance-Booking-Live$/i.test(new URL(url).pathname);}catch{return false;}};
-export const advanceFreshnessMs=(_movie)=>REFRESH_INTERVAL_MS;
+export const advanceFreshnessMs=movie=>isRamayanaIndia(movie)?RAMAYANA_INTERVAL:REFRESH_INTERVAL_MS;
+export function ramayanaCheckDue(movie,now=Date.now()){
+ const checked=Date.parse(movie?.source?.advanceCheckAt || '');
+ return isRamayanaIndia(movie)&&now>=RAMAYANA_START&&movie.source.releaseDate>=new Date(now).toISOString().slice(0,10)&&
+  (!Number.isFinite(checked)||checked>now+60000||now-checked>=RAMAYANA_INTERVAL||movie.source.advanceCheckStatus==='failed');
+}
 export const hasRamayanaIndiaAdvance=movie=>!!(movie?.advanceReport || movie?.advanceHeadline || movie?.records?.some(row=>row.metric==='advance_booking_gross' && row.territory==='India'));
 export function ramayanaNextCheck(now=Date.now()){
- return nextRefresh(Math.max(now,RAMAYANA_START-1)).toISOString();
+ return new Date(Math.max(RAMAYANA_START,now+RAMAYANA_INTERVAL)).toISOString();
 }
 
 /** A bundle must be one provider's all-language, gross (including blocked

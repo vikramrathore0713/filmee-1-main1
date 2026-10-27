@@ -55,7 +55,7 @@ test('guests see separate INR and overseas cards, a coming-soon report and compa
  const dollars=cards.filter({hasText:'Overseas · $'});await expect(dollars).toContainText('$738k');
  await india.click();const report=detail(page);await expect(report.getByRole('heading',{name:'Advance Bookings',exact:true})).toBeVisible();
  const overview=report.getByRole('region',{name:'India advance availability'});
- await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).not.toContainText('Worldwide advance');await expect(overview).toContainText('10 am & 10 pm IST');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
+ await expect(overview.getByRole('heading',{name:'Coming soon'})).toBeVisible();await expect(overview).not.toContainText('Worldwide advance');await expect(overview).toContainText('Checks every 30 minutes while viewed');await expect(overview).not.toContainText('$');await expect(overview).not.toContainText('Refresh delayed');
  await expect(report.getByRole('navigation',{name:'Ramayana advance reports'})).toHaveCount(0);
  await expect(report).not.toContainText(/sacnilk|boxoffy/i);
  await page.screenshot({path:info.outputPath('ramayana-inr-coming-soon-mobile.png'),fullPage:true});
@@ -134,4 +134,25 @@ test('manual India refresh switches to the newer, higher report without mixing p
  await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹4.5185 cr');
  await report.getByRole('combobox',{name:'Advance report language'}).selectOption('all');await expect(report.locator('.bo-inr-overview,.bo-advance-markets,.bo-overseas-banner')).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy|tracktollywood/i);
  await page.screenshot({path:info.outputPath('ramayana-dual-india-refresh.png'),fullPage:true});
+});
+
+test('an overdue India report automatically picks up recovered figures while keeping language selection',async({page},info)=>{
+ const {readFileSync}=await import('node:fs');const {parseTrackRamayana}=await import('../../server/box-office/tracktollywood-ramayana.js');
+ const fixture=(day:string)=>readFileSync(new URL('../fixtures/box-office/tracktollywood-ramayana-'+day+'.html',import.meta.url),'utf8');
+ const current=parseTrackRamayana(fixture('2026-10-27'),'2026-10-27T23:00:00Z',structuredClone(ramayanaIndia));
+ const saved={...parseTrackRamayana(fixture('2026-10-20'),'2026-10-20T16:00:00Z',structuredClone(ramayanaIndia)),storage:'firestore',stale:true};
+ await setup(page,saved);await page.clock.setFixedTime(new Date('2026-10-27T23:00:00Z'));
+ await page.locator('[data-box-office-card]').filter({hasText:'India advance · INR'}).click();
+ const report=detail(page),summary=report.getByRole('region',{name:'Advance booking summary',exact:true}),language=report.getByRole('combobox',{name:'Advance report language'});
+ await language.selectOption('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹3.52 cr');
+ Object.assign(saved,current,{storage:'firestore',stale:false});
+ await page.clock.fastForward(30_000);await page.clock.runFor(100);
+ await expect(language).toHaveValue('hindi');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹10.96 cr');
+ await language.selectOption('all');await expect(summary.locator('[data-box-office-headline]')).toHaveText('₹12.9 cr');await expect(summary).toContainText('2,39,199');
+ await expect(report.getByText('Refresh delayed · Showing the last verified figures')).toHaveCount(0);
+ for(const theme of ['dark','light'])for(const width of [320,390,1440]){
+  await page.evaluate(theme=>{document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(theme);},theme);await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.screenshot({path:info.outputPath('ramayana-india-auto-recovered.png'),fullPage:true});
 });

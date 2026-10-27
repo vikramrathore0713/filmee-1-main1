@@ -77,11 +77,11 @@ describe('Ramayana India advance source replacement',()=>{
   expect((await refreshRamayanaAdvance(db,{clock,fetcher:async()=>new Response('',{status:403}),force:true})).status).toBe('failed');const failed=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});expect(failed.records).toEqual(good.records);expect(failed.advanceReport).toEqual(good.advanceReport);
   expect(keepNewerBoxOfficeFigures([good as any],[structuredClone(ramayanaIndia) as any])[0].records).toEqual(good.records);
  });
- it('preserves unrelated catalogue failures, backoff and the existing twice-daily schedule',async()=>{
+ it('preserves unrelated catalogue failures and backoff with a bounded thirty-minute recheck',async()=>{
   const {db,saved}=store(),catalog=saved.get('box_office_catalog/hindi-2026');Object.assign(catalog,{lastFailure:{message:'other film'},failureCount:3,nextAttemptAt:'2026-10-21T00:00:00Z'});const before=structuredClone(catalog);const fetcher=source();
   await refreshRamayanaAdvance(db,{clock,fetcher,force:true});for(const key of ['lastFailure','failureCount','nextAttemptAt','lastCheckedAt','lastSuccessfulFetch'])expect(saved.get('box_office_catalog/hindi-2026')[key]).toEqual(before[key]);
   expect((await refreshRamayanaAdvance(db,{clock,fetcher})).status).toBe('already_checked');expect(fetcher).toHaveBeenCalledTimes(2);
-  expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(RAMAYANA_START-1),fetcher})).status).toBe('not_due');expect(ramayanaNextCheck(RAMAYANA_START-1)).toBe('2026-10-20T04:30:00.000Z');expect(RAMAYANA_INTERVAL).toBe(12*3600000);
+  expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(RAMAYANA_START-1),fetcher})).status).toBe('not_due');expect(ramayanaNextCheck(RAMAYANA_START-1)).toBe(new Date(RAMAYANA_START+RAMAYANA_INTERVAL-1).toISOString());expect(RAMAYANA_INTERVAL).toBe(30*60000);
  });
  it('keeps identity metadata and excludes Ramayana from other-source discovery and recovery',async()=>{
   expect(withRamayanaSeed({movies:[]},'Hindi').movies[0].source.id).toBe(RAMAYANA_INR_ID);
@@ -201,3 +201,21 @@ describe('Ramayana dual India sources',()=>{
   expect(merged.source.advanceOnly).toBe(false);expect(merged.records.find(row=>row.id==='released-india-net')?.amount).toBe(50);
   const cached=keepNewerBoxOfficeFigures([sac as any],[collection as any])[0];expect(cached.source.advanceOnly).toBe(false);expect(cached.records.find(row=>row.id==='released-india-net')?.amount).toBe(50);
  });
+
+const ttCurrent=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-10-27.html',import.meta.url),'utf8');
+it('reads the current ATP columns and renamed Tickets tile, retaining each independently validated breakdown',()=>{
+ const movie=parseTrackRamayana(ttCurrent,'2026-10-27T23:00:00Z',ramayanaIndia);
+ expect(movie.records[0]).toMatchObject({amount:12.9,tickets:239199,shows:6124});
+ expect(movie.source.advanceUpdatedAt).toBe('2026-10-27T18:28:00.000Z');
+ expect(movie.advanceReport.formats).toHaveLength(12);expect(movie.advanceReport.languageTotals).toHaveLength(4);
+ expect(()=>parseTrackRamayana(ttCurrent.replaceAll('>Tickets<','>Missing<'),'2026-10-27T23:00:00Z',ramayanaIndia)).toThrow();
+ expect(()=>parseTrackRamayana(ttCurrent.replaceAll('>ATP<','>Tickets<'),'2026-10-27T23:00:00Z',ramayanaIndia)).toThrow();
+});
+it('becomes due after thirty minutes instead of waiting for the next scheduled catalogue slot',async()=>{
+ const {db}=store(),fetcher=source();
+ await refreshRamayanaAdvance(db,{clock,fetcher});expect(fetcher).toHaveBeenCalledTimes(2);
+ expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(+clock()+29*60000),fetcher})).status).toBe('already_checked');
+ expect(fetcher).toHaveBeenCalledTimes(2);
+ expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(+clock()+30*60000),fetcher})).status).toBe('refreshed');
+ expect(fetcher).toHaveBeenCalledTimes(4);
+});

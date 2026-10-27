@@ -1,0 +1,83 @@
+<!doctype html><html><head><title>Captured public Boxoffy numeric contract, 27 October 2026</title></head><body><script>const ATP_FMT={IMAX:23.90, PLF:25.04, XD:20.47, '3D':17.13, Standard:16.36};
+const DE={tickets:5013,usd:96496};
+const CA={showtimes:342,cinemas:27,tickets:7860,usd:101866,lm:{tickets:5103, cinemas:22, shows:240, seats:34045, rate:14.99,
+      cad:91854, usd:66135, atpCad:18, format:'Hindi 2D, IMAX 3D, ScreenX and English dub',
+      buying:94, newInventory:0, newShows:1, matchedShows:239, held:105,
+      hindi2d:2693, dub:58, newCinemas:0,
+      was:5009, gapHours:4.5, was2:2199, was3:2046, was4:1952, was5:1776, was6:1323, was7:676,
+      imax:{tickets:1275, cinemas:6, shows:16, seats:4451, rate:28.64,
+            was:1242, added:72, matched:true, dates:2,
+            was2:1057, was3:963, was4:769, was5:676, was6:650, addedAll:531,
+            blockFloor:590, lo:591, hi:1181, wheelchair:72, blockRooms:6,
+            cities:[['Waterloo',341],['Whitby',337],['Kanata',232],
+                    ['Calgary Country Hills',197],['Kingston',54],
+                    ['Nanaimo',20]]},
+
+      sx:{tickets:1077, was:1057, cinemas:4, newCinemas:0, shows:61, seats:8427,
+          rate:12.78, blockTested:true, blockFloor:122,
+          matchedWas:1057, matchedNow:1077, added:81, newShows:0, newTickets:0,
+          cities:[['Surrey Guildford',522,25,3375],
+                  ['Calgary Country Hills',288,14,2394],
+                  ['St. Catharines Pen Centre',105,14,1610],
+                  ['Orleans',103,8,1048]]},
+      blockFloor:712, lo:4391, hi:5103, wheelchair:72, blockRooms:10,
+
+      byDate:[['Wed 4 Nov',1841],['Thu 5 Nov',1224],['Fri 6 Nov',586],
+              ['Sat 7 Nov',754],['Sun 8 Nov',283],['Mon 9 Nov',138],
+              ['Tue 10 Nov',256],['Wed 11 Nov',16],['Thu 12 Nov',5]],
+      byDateWas:[['Wed 4 Nov',805],['Thu 5 Nov',552]]},get canTix(){ return this.tickets + this.lm.tickets; },get canUsd(){ return this.usd + this.lm.usd; }};
+const US_EXTRA = {tickets:0, usd:0, dates:"folded into the map 19 Oct",
+                  byDate:{},
+                  wasTickets:10282, wasUsd:184973, wasAtp:17.99};
+const US_IND = {tickets:807, usd:16003, cinemas:37, shows:671, seats:63508, held:743};
+function xTix(){ return (MAP_HAS_78 ? 0 : (US_EXTRA.tickets || 0)) + US_IND.tickets; }
+function xUsd(){ return (MAP_HAS_78 ? 0 : (US_EXTRA.usd     || 0)) + US_IND.usd; }
+const AU={tickets:14099,aud:361179,usd:238378,atpAud:25.66,fx:0.66,ev:{tickets:3015, shows:428, counted:428, cinemas:38, seats:99909, rate:3.02},hy:{tickets:9222, shows:437, counted:437, cinemas:47, cinemasRead:47,
+      seats:73158, rate:12.61, held:2604, carried:0, carriedShows:0,
+      wasCarried:496, chadstoneRead:797, chadstoneHand:797,
+      capacityWas:182, capacityNow:174},byDate:[['Thu 5 Nov',4394],['Fri 6 Nov',3982],['Sat 7 Nov',3940],['Sun 8 Nov',1343],
+          ['Mon 9 Nov',51],['Tue 10 Nov',336],['Wed 11 Nov',49],['Thu 12 Nov',4]],nz:{tickets:977, nzd:25678, usd:14403, atpNzd:26.35, fx:0.5609,
+      cinemas:14, shows:110, seats:23413, rate:2.07,
+      inBasis:396, inBasisNzd:10434, secondWeek:95, secondWeekNote:'10 Nov',
+      cinemasAll:14, showsAll:110, hoytsCinemas:7, hoytsShows:98,
+      byDate:[['Thu 5 Nov',331],['Fri 6 Nov',260],['Sat 7 Nov',194],
+              ['Sun 8 Nov',39],['Mon 9 Nov',3],['Tue 10 Nov',115]],
+      cities:[['Auckland Queen Street',174],['Wellington Queensgate',129],
+              ['Auckland Manukau',48],['Auckland St Lukes',22],
+              ['Auckland Westgate',21],['Hamilton Chartwell',18],
+              ['Auckland Westcity',7],['Palmerston North',6],
+              ['Kapiti Coastlands',2],['New Plymouth',2]]},get anzTix(){ return this.tickets + this.nz.tickets; },get anzUsd(){ return this.usd + this.nz.usd; }};
+const IN={allTix:251000,allUsd:1422515};
+const NL={tickets:3717,usd:58475};
+const FR={tickets:14,usd:302};
+const SE={tickets:32,usd:476};
+function renderTotals(){const naTix=usSold+xTix()+CA.canTix;
+const naUsd=usUsd+xUsd()+CA.canUsd;
+const WT={tix:naTix+UK.tickets+AU.anzTix+DE.tickets+IN.allTix+NL.tickets+FR.tickets+SE.tickets+PH.tickets+AF.tickets+estTix(),
+              usd:naUsd+UK.usd+AU.anzUsd+DE.usd+IN.allUsd+NL.usd+FR.usd+(SE.usd||0)+PH.usd+AF.usd+estUsd(),
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets+EST.odeon.c,UK.usd+odeonUsd()],
+                    ['Australia & NZ',AU.anzTix+EST.village.c,AU.anzUsd+villageUsd()],
+
+                    ['Germany',DE.tickets,DE.usd],
+
+                    ['India',IN.allTix,IN.allUsd],
+
+                    ['Netherlands',NL.tickets,NL.usd],
+                    ['France',FR.tickets,FR.usd],
+                    ['Sweden',SE.tickets,SE.usd||0],
+                    ['Philippines',PH.tickets,PH.usd],
+                    ['Africa (SA + Kenya)',AF.tickets,AF.usd],
+                    ['Rest of world',0,0]]};}
+const UK={tickets:12452,gbp:168102,usd:222786,atpGbp:13.50,fx:1.3253,cwGone:8833,scGone:1346,vueGone:1752,othGone:521,seats:439927,showsRead:2136,showsTotal:2611,cinemasRead:196,cinemasTotal:288,byDate:[['Thu 5 Nov',3715],['Fri 6 Nov',1881],['Sat 7 Nov',1836],
+          ['Sun 8 Nov',1260]],byDateNote:'Cineworld only — every Cineworld showtime on every '+
+    'date, with the relabelled seats taken out of each day. It sums to the '+
+    'Cineworld total with nothing unallocated.'};
+const PH={tickets:43,usd:557};
+const AF={tickets:398,usd:4888};
+const EST={odeon:{c:5069, lo:4178, hi:6930, boi:3408, boiShows:281, cinemas:96},
+  village:{c:1147, lo:878, hi:1484, boi:1332, cinemas:8},
+  asOf:'26 Oct, 7:40pm CT', src:'BoxofficeIndia24 chain tables'};
+function odeonUsd(){ return Math.round(EST.odeon.c*UK.atpGbp*UK.fx); }
+function villageUsd(){ return Math.round(EST.village.c*AU.atpAud*AU.fx); }
+function estUsd(){ return odeonUsd()+villageUsd(); }
+function estTix(){ return EST.odeon.c+EST.village.c; }</script></body></html>

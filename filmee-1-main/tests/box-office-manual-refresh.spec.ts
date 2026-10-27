@@ -189,7 +189,7 @@ it.each([false,true])('recovers the expanded UK source through real manual publi
   expect(uk).toMatchObject({tickets:10844,estimatedGross:146394,scope:'Multiple UK chains · Source estimate'});
   expect(uk.dates.reduce((n:number,row:any)=>n+row.tickets,0)).toBe(7704);
   if(preview)expect(saved.get(pipeline)).toEqual(previous);
-  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-regional-release-2026-10-26',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-declarative-estimates-2026-10-27',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,value]of catalogs)expect(saved.get(path)).toEqual(value);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
@@ -214,5 +214,37 @@ it.each([false,true])('recovers the real 26 October release-date change, preserv
   else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,value]of before)expect(saved.get(path)).toEqual(value);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+
+it.each([false,true])('publishes the actual expanded 27 October report through isolated/shared storage (preview=%s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-27T23:00:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),before=structuredClone([...saved]);
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
+  const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
+  saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-regional-release-2026-10-26',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-28T05:00:00Z'});
+  const prior=structuredClone(saved.get(pipeline));
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:'2026-11-05'}):String(url).endsWith('.json')?json:html));
+  const scope={language:'Advance',movie:overseas.source.id},result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result).toMatchObject({status:'refreshed',preview});expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+  if(preview)expect(saved.get(pipeline)).toEqual(prior);else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  for(const [path,data]of before)expect(saved.get(path)).toEqual(data);
+  expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+it.each([false,true])('refreshes the current India report despite another public collection job (preview=%s)',async preview=>{
+ const {RAMAYANA_INDIA_ADVANCE_URL}=await import('../utils/ramayanaAdvance.js');
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-27T23:00:00Z');
+ try{
+  const {db,saved}=store(),html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-10-27.html',import.meta.url),'utf8');
+  const job=`box_office_public_refresh/${preview?'preview':'current'}`;
+  saved.set(job,{status:'running',leaseUntil:'2026-10-27T23:01:00Z',scope:{language:'Tamil'}});const original=structuredClone([...saved]);
+  const fetcher=vi.fn(async(url:any)=>String(url)==='https://api.firecrawl.dev/v2/scrape'?new Response(JSON.stringify({success:true,data:{rawHtml:html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})):new Response('',{status:403}));
+  const result=await manualCollections(db,{language:'Advance',movie:'sacnilk-9986'},{preview,fetcher});
+  expect(result).toMatchObject({status:'refreshed',preview});expect(result.data.movies[0]).toMatchObject({stale:false,records:[{amount:12.9,tickets:239199,shows:6124}]});
+  expect(saved.get(job)).toEqual(original.find(([path])=>path===job)?.[1]);
+  if(preview)for(const [path,data]of original)expect(saved.get(path)).toEqual(data);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
