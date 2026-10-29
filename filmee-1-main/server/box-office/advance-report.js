@@ -88,7 +88,9 @@ export function parseAdvanceReport(html,url,importedAt,source) {
   }
   const rows=$(node).find('tr').toArray();const header=rows.find(row=>$(row).find('th').length);
   if(!header)return;
-  const heads=$(header).children('th,td').toArray().map(cell=>clean($(cell).text()).toLowerCase());
+  // The provider now labels the same count "Tickets booked". Normalize only
+  // this explicit alias, and reject duplicate meanings rather than guessing.
+  const heads=$(header).children('th,td').toArray().map(cell=>clean($(cell).text()).toLowerCase()).map(name=>name==='tickets booked'?'tickets':name);
   let kind=null;let language='all';
   if(heads.includes('day') && heads.includes('gross') && heads.includes('tickets'))kind='dates';
   else if(heads.includes('state') && /states/i.test(section))kind='states';
@@ -97,6 +99,7 @@ export function parseAdvanceReport(html,url,importedAt,source) {
   else if(heads.includes('part of day'))kind='showTimes';
   else if(heads.includes('band') && heads.includes('share of shows'))kind='fillBands';
   if(!kind)return;
+  if(new Set(heads).size!==heads.length)throw new Error('Ambiguous advance report columns');
   const key=`${kind}:${language}`;if(seen.has(key))throw new Error('Ambiguous advance report table');seen.add(key);
   const parsed=[];
   for(const row of rows){

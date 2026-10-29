@@ -262,7 +262,7 @@ it.each([false,true])('Advance-list Refresh includes the dedicated Ramayana Indi
   const result=await manualCollections(db,request,{preview,fetcher});
   expect(fetcher.mock.calls.some(([url])=>String(url)==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
   expect(['partial','refreshed']).toContain(result.status);
-  expect(result.data.movies.find((movie:any)=>movie.source.id==='sacnilk-9986')).toMatchObject({advanceUnavailable:false,records:[{amount:12.9,tickets:239199,shows:6124}]});
+  expect(result.data.movies.find((movie:any)=>movie.source.id==='sacnilk-9986')).toMatchObject({source:{advanceCheckStatus:'validated'},records:[{amount:12.9,tickets:239199,shows:6124}]});
   if(preview)for(const [path,value]of before)expect(saved.get(path)).toEqual(value);
   const count=fetcher.mock.calls.length;
   expect((await manualCollections(db,request,{preview,fetcher})).status).toBe('cooldown');
