@@ -248,3 +248,24 @@ it.each([false,true])('refreshes the current India report despite another public
   if(preview)for(const [path,data]of original)expect(saved.get(path)).toEqual(data);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
+
+it.each([false,true])('Advance-list Refresh includes the dedicated Ramayana India producer and retains partial-source results (preview=%s)',async preview=>{
+ const {RAMAYANA_INDIA_ADVANCE_URL}=await import('../utils/ramayanaAdvance.js');
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-27T23:00:00Z');
+ try{
+  const {db,saved}=store(),before=structuredClone([...saved]);
+  const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-10-27.html',import.meta.url),'utf8');
+  const fetcher=vi.fn(async(url:any)=>String(url)==='https://api.firecrawl.dev/v2/scrape'
+   ?new Response(JSON.stringify({success:true,data:{rawHtml:html,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}}))
+   :new Response('',{status:403}));
+  const request={language:'Advance'};
+  const result=await manualCollections(db,request,{preview,fetcher});
+  expect(fetcher.mock.calls.some(([url])=>String(url)==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
+  expect(['partial','refreshed']).toContain(result.status);
+  expect(result.data.movies.find((movie:any)=>movie.source.id==='sacnilk-9986')).toMatchObject({advanceUnavailable:false,records:[{amount:12.9,tickets:239199,shows:6124}]});
+  if(preview)for(const [path,value]of before)expect(saved.get(path)).toEqual(value);
+  const count=fetcher.mock.calls.length;
+  expect((await manualCollections(db,request,{preview,fetcher})).status).toBe('cooldown');
+  expect(fetcher).toHaveBeenCalledTimes(count);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
