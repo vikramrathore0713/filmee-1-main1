@@ -9,7 +9,7 @@ import {ramayanaIndia,withRamayanaSeed} from '../server/box-office/ramayana-seed
 import {RAMAYANA_START,RAMAYANA_INTERVAL,RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_INR_ID,ramayanaNextCheck} from '../utils/ramayanaAdvance.js';
 import {readAllReleases,readCatalog,readMovie,mergeCatalog} from '../server/box-office/catalog-store.js';
 import {fetchBookingRecoveryCatalog,fetchUpcomingMovies} from '../server/box-office/upcoming-source.js';
-import {validationStore} from '../server/box-office/manual-refresh.js';
+import {validationStore,manualCollections} from '../server/box-office/manual-refresh.js';
 import {refreshRamayanaTarget} from '../scripts/refresh-box-office.mjs';
 import {keepNewerBoxOfficeFigures} from '../utils/advanceReportFreshness';
 import {advanceBookingSummary} from '../services/boxOfficeService';
@@ -218,4 +218,50 @@ it('becomes due after thirty minutes instead of waiting for the next scheduled c
  expect(fetcher).toHaveBeenCalledTimes(2);
  expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(+clock()+30*60000),fetcher})).status).toBe('refreshed');
  expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+const live29=readFileSync(new URL('./fixtures/box-office/ramayana-2026-10-29-live.html',import.meta.url),'utf8');
+const day29=readFileSync(new URL('./fixtures/box-office/ramayana-2026-10-29-day.html',import.meta.url),'utf8');
+const clock29=()=>new Date('2026-10-29T11:40:00Z');
+const source29=(day=day29)=>vi.fn(async(url:any)=>String(url).includes('firecrawl')?new Response('',{status:403}):new Response(String(url)===RAMAYANA_INDIA_LIVE_URL?live29:day));
+describe('captured 29 October Tickets booked report contract',()=>{
+ it('accepts the renamed count column in every section without rounding the separate live headline',async()=>{
+  vi.setSystemTime(clock29());
+  const movie=await fetchRamayanaAdvance(ramayanaIndia,{clock:clock29,fetcher:source29()});
+  expect(movie.source).toMatchObject({advanceUpdatedAt:'2026-10-29T10:30:00.000Z',advanceCheckStatus:'validated'});
+  expect(movie.records[0]).toMatchObject({amount:15.9495823,tickets:307070,shows:6476,collectionDate:'2026-11-05',currency:'INR'});
+  expect(movie.advanceHeadline.summary.gross).toEqual({value:15.9495823,withoutBlocked:13.1297637});
+  expect(movie.advanceReport.summary).toMatchObject({gross:{value:15.95},tickets:{value:307000},shows:6476});
+  expect(movie.advanceReport.formats).toHaveLength(23);expect(movie.advanceReport.missingSections).toEqual([]);
+  expect(movie.advanceReport.states.every((row:any)=>row.tickets.value!==null)).toBe(true);
+  expect(movie.refreshDiagnostics.ramayana.providers.sacnilk.status).toBe('validated');
+ });
+ it.each([false,true])('manual movie refresh persists/readbacks the verified new observation and isolates preview writes (preview=%s)',async preview=>{
+  vi.setSystemTime(clock29());const {db,saved}=store(),before=structuredClone([...saved]);
+  const result=await manualCollections(db,{language:'Advance',movie:RAMAYANA_INR_ID},{clock:clock29,preview,fetcher:source29()});
+  expect(result.status).toBe('refreshed');
+  expect(result.data.movies[0].records[0]).toMatchObject({amount:15.9495823,tickets:307070});
+  expect(result.data.movies[0].source.advanceUpdatedAt).toBe('2026-10-29T10:30:00.000Z');
+  if(preview)for(const [path,value]of before)expect(saved.get(path)).toEqual(value);
+  else{
+   const stored=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});
+   expect(stored.records[0]).toMatchObject({amount:15.9495823,tickets:307070});
+   expect(stored.advanceReport.summary.tickets.value).toBe(307000);
+   expect(stored.source.advanceCheckStatus).toBe('validated');
+  }
+ });
+ it.each(['unknown column','duplicate semantic count'])('rejects %s without publishing unverifiable values',async kind=>{
+  vi.setSystemTime(clock29());
+  const page=kind==='unknown column'?day29.replaceAll('Tickets booked','Paid seats'):day29.replace(/(<th[^>]*>Tickets booked<\/th>)/,'$1<th>Tickets</th>');
+  expect(page).not.toBe(day29);
+  await expect(fetchSacnilkRamayana(ramayanaIndia,{fetcher:source29(page),at:clock29().toISOString(),deadline:AbortSignal.timeout(2000)})).rejects.toThrow();
+ });
+ it('retains verified figures and source timestamps if a later refresh loses its required report',async()=>{
+  vi.setSystemTime(clock29());const {db}=store();await refreshRamayanaAdvance(db,{clock:clock29,force:true,fetcher:source29()});
+  const before=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});
+  const later=()=>new Date(+clock29()+180000);vi.setSystemTime(later());
+  const result=await refreshRamayanaAdvance(db,{clock:later,force:true,fetcher:source29(day29.replaceAll('Tickets booked','Paid seats'))});
+  expect(result.status).toBe('failed');const after=await readMovie(db,RAMAYANA_INR_ID,'Hindi',{readOnly:true});
+  expect(after.records).toEqual(before.records);expect(after.source.advanceUpdatedAt).toBe(before.source.advanceUpdatedAt);
+ });
 });
