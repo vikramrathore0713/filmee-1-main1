@@ -1,6 +1,6 @@
 import {sourceTransport} from '../collection/provider.js';
 import {isRamayanaIndia,RAMAYANA_INR_ID} from '../../utils/ramayanaAdvance.js';
-import {refreshRamayanaAdvance} from './ramayana-advance.js';
+import {refreshRamayanaAdvance,fetchRamayanaAdvance} from './ramayana-advance.js';
 import {upcomingWithBookings} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {randomUUID} from 'node:crypto';
@@ -69,9 +69,20 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
     const visible=await readCatalog(db,language,{readOnly:true});
     const upcoming=visible.movies.filter(movie=>upcomingWithBookings(movie));
     if(!upcoming.length)return {language,year:2026,movies:[]};
-    const result=await fetchBookingRecoveryCatalog(language,upcoming,undefined,fetcher,{force:true});
-    if(result.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
-    return result;
+    // The general collector deliberately excludes Ramayana India. Include its
+    // dedicated producer in this explicit catalogue refresh under the existing
+    // Hindi import lease, rather than attempting a nested catalogue import.
+    const india=upcoming.find(isRamayanaIndia);
+    const [bookings,ramayana]=await Promise.allSettled([
+     fetchBookingRecoveryCatalog(language,upcoming,undefined,fetcher,{force:true}),
+     india?fetchRamayanaAdvance(india,{fetcher}):Promise.resolve(null)
+    ]);
+    if(bookings.status==='rejected'&&!india)throw bookings.reason;
+    const result=bookings.status==='fulfilled'?bookings.value:{language,year:2026,movies:upcoming.filter(movie=>!isRamayanaIndia(movie)).map(movie=>({...movie,...(movie.overseasAdvance?{overseasAdvanceUnavailable:true}:{advanceUnavailable:true})}))};
+    const checked=ramayana.status==='fulfilled'?ramayana.value:india?{...india,advanceUnavailable:true}:null;
+    // A failed source retains its saved figures without discarding a healthy
+    // source's independently verified update. Existing flags report partials.
+    return {...result,movies:[...result.movies.filter(movie=>!isRamayanaIndia(movie)),...(checked?[checked]:[])]};
    }
    if(!target)return fetchLanguageCatalog(language,fetcher);
    // Prepared reads may have resolved a retired tracker through another
