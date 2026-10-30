@@ -2,6 +2,8 @@ import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {parseBoxoffy,fetchOverseas} from '../server/box-office/boxoffy.js';
 import {validOverseasAdvance} from '../utils/overseasAdvance.js';
+import {diagnostic} from '../server/box-office/source-request.js';
+import {failureInfo} from '../server/collection/runtime.js';
 
 const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.json',import.meta.url),'utf8'));
 const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.html',import.meta.url),'utf8');
@@ -127,4 +129,31 @@ it('can read pure price helpers moved into another script without executing eith
  expect(expandedPage).toContain(helper);
  const changed=expandedPage.replace(helper,'').replace('</body>','<script>'+helper+'</script></body>');
  expect(parseBoxoffy(expandedFeed,changed,metadata,expandedClock).regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+});
+
+describe('safe actionable Boxoffy parser diagnostics',()=>{
+ it.each([
+  ['UK counts','showsTotal:','showsTotal:1,oldShowsTotal:','parser_boxoffy_uk_counts','uk_counts',undefined],
+  ['country numeric expression','tickets:32,usd:476','tickets:32,usd:(()=>476)()','parser_boxoffy_country_numbers','country_numbers','SE.usd'],
+  ['consumed data field','tickets:0, usd:0','tickets:(()=>0)(), usd:0','parser_boxoffy_data_field','data_field','US_EXTRA.tickets'],
+  ['worldwide total','tix:naTix+UK.tickets','tix:1+naTix+UK.tickets','parser_boxoffy_worldwide_totals','worldwide_totals',undefined],
+ ])('identifies %s without changing the rejection or leaking source bodies',(_name,from,to,code,contract,field)=>{
+  const changed=expandedPage.replace(from,to);expect(changed).not.toBe(expandedPage);
+  let caught:any;try{parseBoxoffy(expandedFeed,changed,metadata,expandedClock);}catch(error){caught=error;}
+  expect(caught).toBeTruthy();const result=failureInfo(diagnostic(caught));
+  expect(result).toMatchObject({code,category:'parser',contract,...(field?{field}:{})});
+  expect(Object.keys(result)).not.toEqual(expect.arrayContaining(['message','stack','body']));
+  expect(JSON.stringify(result)).not.toContain('<script');
+ });
+ it('retains the expression contract alongside the existing controlled expression code',()=>{
+  const changed=expandedPage.replace('return EST.odeon.c+EST.village.c;','return estTix();');
+  expect(changed).not.toBe(expandedPage);
+  let caught:any;try{parseBoxoffy(expandedFeed,changed,metadata,expandedClock);}catch(error){caught=error;}
+  expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_expression_changed',contract:'worldwide_totals',category:'parser'});
+ });
+ it('strips uncontrolled diagnostic context and source strings',()=>{
+  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
+  const result=failureInfo(diagnostic(unsafe));expect(result.contract).toBeUndefined();expect(result.field).toBeUndefined();expect(JSON.stringify(result)).not.toContain('sensitive');
+  expect(failureInfo({code:'collector_failed',contract:'data_field',field:'UK.tickets'})).not.toHaveProperty('contract');
+ });
 });

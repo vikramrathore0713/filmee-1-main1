@@ -8,11 +8,11 @@ import {LANGUAGES,fetchLanguageCatalog} from './catalog-source.js';
 import {readCatalog,readMovie,readAllReleases,ingestCatalog} from './catalog-store.js';
 import {refreshDetail} from './detail-refresh.js';
 import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
-import {fetchOverseas,attachOverseas,BOXOFFY_URL} from './boxoffy.js';
+import {fetchOverseas,attachOverseas,BOXOFFY_URL,OVERSEAS_ID} from './boxoffy.js';
 import {diagnostic} from './source-request.js';
 import {refreshResult} from './refresh-result.js';
 import {publicBoxOfficeData} from './public-data.js';
-import {collectOverseas} from './overseas-pipeline.js';
+import {collectOverseas,OVERSEAS_ADAPTER_REVISION} from './overseas-pipeline.js';
 
 const COOLDOWN=120000,LEASE=90000;
 const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
@@ -46,7 +46,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
   }
   if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
    const result=await collectOverseas(db,{fetcher});
-   if(result.status!=='refreshed')return {status:result.status==='running'?'partial':'failed',failure:result.failure || {code:'source_cooldown',retryAfterMs:result.retryAfter*1000}};
+   if(result.status!=='refreshed')return {status:result.status==='running'?'partial':'failed',failure:{...(result.failure || {code:'source_cooldown'}),retryAfterMs:Math.max(result.failure?.retryAfterMs || 0,(result.retryAfter || 0)*1000)}};
    return 'refreshed';
   }
  }
@@ -111,11 +111,13 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
  // Resolve unknown IDs before claiming a job or contacting any source.
  if(scope.movie && !(await prepared(db,scope))?.source)throw Object.assign(new Error('Unknown film'),{statusCode:404});
  const ref=db.doc(jobPath(preview,scope)),now=clock(),token=randomUUID();
+ const adapterRevision=scope.movie===OVERSEAS_ID?OVERSEAS_ADAPTER_REVISION:null;
  const claim=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data();
   if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {...state(old,now,scope)};
-  if(Date.parse(old?.nextAllowedAt)>+now)return {...state(old,now,scope),status:'cooldown'};
-  tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+COOLDOWN).toISOString()});return null;
+  const parserRepair=adapterRevision && old?.adapterRevision!==adapterRevision && old?.status==='failed' && old?.failure?.category==='parser';
+  if(Date.parse(old?.nextAllowedAt)>+now && !parserRepair)return {...state(old,now,scope),status:'cooldown'};
+  tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},...(adapterRevision?{adapterRevision}:{}),token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+COOLDOWN).toISOString()});return null;
  });
  if(claim)return {...claim,preview,...(claim.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
  const work=(async()=>{

@@ -13,6 +13,15 @@ const member=(node,object,key)=>node?.type==='MemberExpression'&&!node.computed&
 const zero=node=>node?.type==='Literal'&&node.value===0;
 const numericField=(key,unit)=>typeof key==='string'&&(unit==='tickets'?/^(?:tickets|[a-zA-Z]+Tix)$/:/^(?:usd|[a-zA-Z]+Usd)$/).test(key);
 function requireValue(ok,code){if(!ok)throw Object.assign(new Error('Boxoffy source schema or identity changed'),code?{code}:{});}
+// Stable parser locations are safe to retain; raw pages, exception messages,
+// arbitrary source strings and stack traces are never part of public failures.
+function parserContract(error,contract,field){
+ if(!error || typeof error!=='object')error=new Error('Boxoffy source contract changed');
+ if(!error.code)error.code=`parser_boxoffy_${contract}`;
+ if(!error.contract)error.contract=contract;
+ if(!error.field && typeof field==='string' && /^[A-Za-z][A-Za-z0-9_.]{0,100}$/.test(field))error.field=field;
+ return error;
+}
 // TMDB's primary date can move to a US preview. Verify the source's Indian
 // theatrical date independently rather than treating every regional date as equal.
 function releaseMatches(date,metadata){
@@ -21,8 +30,10 @@ function releaseMatches(date,metadata){
 // Project only the numeric fields referenced by the published roll-up. Support
 // literal sums and declarative `this` getters without running source JavaScript.
 // Units, depth, duplicate fields and cycles are checked on every dependency.
-function sourceNumbers(root,fields){
+function sourceNumbers(root,fields,label='country'){
  const active=new Set();let budget=200;
+ let currentField=`${label}.${fields[0]?.[0]}`;
+ try{
  const property=(object,key)=>{
   requireValue(object?.type==='ObjectExpression');let found;
   for(const p of object.properties){
@@ -34,6 +45,7 @@ function sourceNumbers(root,fields){
   return found;
  };
  const read=(path,unit)=>{
+  currentField=`${label}.${path.join('.')}`;
   requireValue(--budget>0&&path.length<=8&&numericField(path.at(-1),unit));
   const id=path.join('.');requireValue(!active.has(id));active.add(id);
   let object=root;
@@ -59,6 +71,7 @@ function sourceNumbers(root,fields){
   const value=evaluate(expression);active.delete(id);return value;
  };
  return Object.fromEntries(fields.map(([key,unit])=>[key,read([key],unit)]));
+ }catch(error){throw parserContract(error,'country_numbers',currentField);}
 }
 function canadaField(node,unit){
  const parts=[];const visit=value=>{if(value?.type==='BinaryExpression'&&value.operator==='+'){visit(value.left);visit(value.right);}else parts.push(value);};visit(node);
@@ -100,7 +113,8 @@ function countrySum(property,key){
  return true; // Recognized declaration only: the getter is never executed.
 }
 const DATA_FIELDS={ATP_FMT:null,CA:{tickets:null,usd:null,showtimes:null,cinemas:null},US_EXTRA:{tickets:null,usd:null,byDate:null},AU:{tickets:null,aud:null,usd:null,atpAud:null,fx:null,byDate:null,nz:{tickets:null,nzd:null,usd:null,shows:null,cinemas:null,byDate:null},anzTix:COUNTRY_SUM,anzUsd:COUNTRY_SUM,ev:{tickets:null,counted:null,cinemas:null},hy:{tickets:null,counted:null,shows:null,cinemasRead:null}},UK:{tickets:null,gbp:null,usd:null,fx:null,seats:null,showsRead:null,showsTotal:null,cinemasRead:null,cinemasTotal:null,atpGbp:null,byDate:null,byDateNote:SOURCE_TEXT,cwGone:null,scGone:null,vueGone:null,othGone:null}};
-function dataFields(node,shape){
+function dataFields(node,shape,path='data'){
+ try{
  if(shape===null)return literal(node);
  requireValue(node?.type==='ObjectExpression');const values={};
  for(const property of node.properties){
@@ -111,9 +125,10 @@ function dataFields(node,shape){
   if(!Object.hasOwn(shape,key)&&!chain)continue;
   if(shape[key]===COUNTRY_SUM){requireValue(!Object.hasOwn(values,key));values[key]=countrySum(property,key);continue;}
   requireValue(property.kind==='init'&&!property.method&&!property.shorthand&&!Object.hasOwn(values,key));
-  values[key]=shape[key]===SOURCE_TEXT?sourceText(property.value):dataFields(property.value,chain?null:shape[key]);
+  values[key]=shape[key]===SOURCE_TEXT?sourceText(property.value):dataFields(property.value,chain?null:shape[key],`${path}.${key}`);
  }
  return values;
+ }catch(error){throw parserContract(error,'data_field',path);}
 }
 function worldNodes(node){
  requireValue(node?.type==='ObjectExpression');const found={};
@@ -129,6 +144,8 @@ function worldNodes(node){
 }
 function constants(html,priceLabels,data){
  const $=load(html),found={},countryNodes=new Map(),northAmerica={},declarations=new Map(),functions=new Map();let canadaNode;
+ let contract='script_constants',field;
+ try{
  const add=(map,key,node)=>map.set(key,[...(map.get(key)||[]),node]);
  const shapes={...DATA_FIELDS,ATP_FMT:Object.fromEntries(priceLabels.map(label=>[label,null]))};
  for(const script of $('script:not([src])').toArray()){
@@ -137,7 +154,7 @@ function constants(html,priceLabels,data){
   for(const statement of parse(code,{ecmaVersion:'latest'}).body){
    if(statement.type==='VariableDeclaration')for(const declaration of statement.declarations){
     add(declarations,declaration.id.name,declaration.init);
-    if(Object.hasOwn(shapes,declaration.id.name)){requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name]);if(declaration.id.name==='CA')canadaNode=declaration.init;}
+    if(Object.hasOwn(shapes,declaration.id.name)){field=declaration.id.name;requireValue(!Object.hasOwn(found,declaration.id.name));found[declaration.id.name]=dataFields(declaration.init,shapes[declaration.id.name],declaration.id.name);if(declaration.id.name==='CA')canadaNode=declaration.init;}
     else if(/^[A-Z]{2,3}$/.test(declaration.id.name || '')){const rows=countryNodes.get(declaration.id.name)||[];rows.push(declaration.init);countryNodes.set(declaration.id.name,rows);}
    }
    if(statement.type==='FunctionDeclaration'){
@@ -156,6 +173,7 @@ function constants(html,priceLabels,data){
  const reference=(object,key)=>({type:'MemberExpression',computed:false,object:{type:'Identifier',name:object},property:{type:'Identifier',name:key}});
  const call=name=>({type:'CallExpression',callee:{type:'Identifier',name},arguments:[]});
  if(declarations.has('US_IND')){
+  contract='us_supplement';field='US_IND';
   found.independent={tickets:expression(reference('US_IND','tickets')),usd:expression(reference('US_IND','usd'))};
   requireValue(integer(found.independent.tickets)&&integer(found.independent.usd));
   // Reconcile the source's date-aware supplement, including independently
@@ -163,6 +181,7 @@ function constants(html,priceLabels,data){
   requireValue(expression(call('xTix'))===found.US_EXTRA.tickets+found.independent.tickets&&expression(call('xUsd'))===found.US_EXTRA.usd+found.independent.usd);
  }
  if(declarations.has('EST')){
+  contract='chain_estimates';field='EST';
   const rows=worldNodes(found.worldwideExpression).rows;
   const estimate=(label,currency,market,price,baseTickets,baseUsd)=>{
    const matching=rows.filter(row=>literal(row[0])===label);requireValue(matching.length===1);
@@ -184,9 +203,10 @@ function constants(html,priceLabels,data){
  }
  found.expression=(node,bindings)=>sourceExpressions(declarations,functions,bindings)(node);
  for(const key of ['ATP_FMT','CA','US_EXTRA','AU','UK'])requireValue(found[key]);
+ contract='canada_rollup';field='CA';
  if(northAmerica.naTix||northAmerica.naUsd){
   const tickets=canadaField(northAmerica.naTix,'tickets'),usd=canadaField(northAmerica.naUsd,'usd');
-  const values=sourceNumbers(canadaNode,[[tickets,'tickets'],[usd,'usd']]);
+  const values=sourceNumbers(canadaNode,[[tickets,'tickets'],[usd,'usd']],'CA');
   found.canada={tickets:values[tickets],usd:values[usd],combined:tickets!=='tickets'||usd!=='usd'};
   if(found.canada.combined){
    // Keep the measured chain coverage separate; overlapping cinemas cannot be
@@ -200,11 +220,13 @@ function constants(html,priceLabels,data){
  }
  found.markets={};found.marketFields={};found.marketBindings={};
  if(found.worldwideExpression){
+  contract='worldwide_rows';field='WT';
   found.world=worldNodes(found.worldwideExpression);
   for(const [,ticketNode,usdNode] of found.world.rows){
    const code=ticketNode?.object?.name;
    if(!code)continue;
    if(['UK','AU'].includes(code))continue;
+   contract='market_fields';field=code;
    requireValue(/^[A-Z]{2,3}$/.test(code)&&!['US','CA','NA'].includes(code)&&!Object.hasOwn(found.markets,code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
    const money=usdNode?.type==='LogicalExpression'&&usdNode.operator==='||'&&zero(usdNode.right)?usdNode.left:usdNode;
    const tickets=ticketNode.property?.name,usd=zero(money)?'usd':money.property?.name;
@@ -212,7 +234,7 @@ function constants(html,priceLabels,data){
    const fields=[[tickets,'tickets']];
    const declaresUsd=nodes[0].properties?.some(p=>p.key?.name===usd||p.key?.value===usd);
    if(!zero(usdNode)||declaresUsd)fields.push([usd,'usd']);
-   const values=sourceNumbers(nodes[0],fields),market={...values,tickets:values[tickets],usd:values[usd]};
+   const values=sourceNumbers(nodes[0],fields,code),market={...values,tickets:values[tickets],usd:values[usd]};
    // A measured-zero market can publish its explicit $0 in the worldwide
    // row without declaring a separate dollar constant. Never infer missing
    // money for nonzero bookings or execute a source expression.
@@ -224,24 +246,32 @@ function constants(html,priceLabels,data){
   }
  }
  return found;
+ }catch(error){throw parserContract(error,contract,field);}
 }
 function totals(row){requireValue(row&&['sold','seats','shows'].every(k=>integer(row[k]))&&row.sold<=row.seats);return {tickets:row.sold,seats:row.seats,shows:row.shows};}
 const sum=(rows,key)=>rows.reduce((value,row)=>value+row[key],0);
 export function parseBoxoffy(data,html,metadata,now=new Date()){
+ let contract='film_contract';
+ try{
  requireValue(data?.film==='Ramayana'&&data.region==='North America'&&String(metadata.id)==='656908'&&/^Ramayana(?::|$)/i.test(metadata.title));
  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(data.releaseDate)&&releaseMatches(data.releaseDate,metadata),'source_release_mismatch');
  const scan=Date.parse(data.scan);requireValue(Number.isFinite(scan)&&scan<=+now+300000&&Array.isArray(data.metros)&&data.metros.length>0&&data.metros.length<1000);
+ contract='map_totals';
  const total=totals(data.total),metros=data.metros.map(m=>{requireValue(typeof m.metro==='string'&&m.metro.length<=150&&integer(m.nVenues));return {...m,counts:totals(m.tot)};});
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
  const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression}=constants(html,formats.map(row=>row.label),data);
+ contract='format_prices';
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
+ contract='map_dates';
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
+ contract='us_extra_dates';
  requireValue(integer(extra.tickets)&&integer(extra.usd)&&integer(CA.tickets)&&integer(CA.usd)&&integer(CA.showtimes)&&integer(CA.cinemas)&&integer(AU.tickets)&&integer(AU.aud));
  const extraDates=Object.entries(extra.byDate || {});requireValue((extraDates.length>0 || extra.tickets===0 && extra.usd===0)&&extraDates.every(([day,count])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&!data.dates.includes(day)&&integer(count))&&sum(extraDates.map(([,count])=>({count})),'count')===extra.tickets);
  for(const [day,count]of extraDates)dates.push({label:day,tickets:count,seats:null,shows:null});
  const usTickets=total.tickets+extra.tickets+(independent?.tickets||0),usValue=usGross+extra.usd+(independent?.usd||0);
+ contract='australia_counts';
  const auDates=Array.isArray(AU.byDate)&&AU.byDate.length>0&&AU.byDate.length<=20&&AU.byDate.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&integer(row[1]))&&sum(AU.byDate.map(row=>({tickets:row[1]})),'tickets')===AU.tickets;
  requireValue(AU.ev&&AU.hy&&integer(AU.ev.tickets)&&integer(AU.hy.tickets)&&(AU.ev.tickets+AU.hy.tickets===AU.tickets||auDates&&AU.ev.tickets+AU.hy.tickets<=AU.tickets)&&integer(AU.ev.counted)&&integer(AU.hy.counted)&&integer(AU.ev.cinemas)&&integer(AU.hy.cinemasRead));
  const regions=[
@@ -254,7 +284,9 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  if(AU.ev.tickets+AU.hy.tickets!==AU.tickets){const au=regions.find(row=>row.id==='au');au.countLabel='Tickets tracked';au.scope='Published Australian markets · Partial coverage';au.note='The published Australian total includes additional chains and dates beyond Event + HOYTS. Show/cinema coverage shown here is Event + HOYTS only. Values use observed and assumed ticket prices; held seats are not paid sales.';}
  // UK is the current counted dataset. EU is an older schedule-only footprint
  // that can lag by shows or cinemas and must not veto a newer verified count.
+ contract='uk_counts';
  requireValue(['tickets','gbp','seats','showsRead','showsTotal','cinemasRead','cinemasTotal'].every(key=>integer(UK[key]))&&UK.tickets<=UK.seats&&UK.showsRead<=UK.showsTotal&&UK.cinemasRead<=UK.cinemasTotal&&Number.isFinite(UK.atpGbp)&&UK.atpGbp>0&&UK.atpGbp<200&&Array.isArray(UK.byDate)&&UK.byDate.length>0&&UK.byDate.length<=20);
+ contract='uk_dates';
  const ukDates=UK.byDate.map(([label,tickets])=>{requireValue(typeof label==='string'&&/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(label)&&integer(tickets));const date=new Date(`${label} ${metadata.releaseDate.slice(0,4)} 12:00:00 GMT`);requireValue(Number.isFinite(+date));return {label:date.toISOString().slice(0,10),tickets,seats:null,shows:null};});
  // The national headline and the date table need not cover the same chains.
  // Accept a chain-only table only when every declared chain component
@@ -262,6 +294,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  const chainFields=Object.keys(UK).filter(key=>/^[a-z][a-zA-Z]*Gone$/.test(key));
  const expandedChains=chainFields.some(key=>!['cwGone','scGone'].includes(key));
  const chainCounts=expandedChains || UK.cwGone!==undefined || UK.scGone!==undefined;
+ contract='uk_chain_counts';
  if(chainCounts)requireValue(integer(UK.cwGone)&&integer(UK.scGone)&&chainFields.every(key=>integer(UK[key]))&&sum(chainFields.map(key=>({tickets:UK[key]})),'tickets')===UK.tickets&&UK.cwGone<=UK.seats);
  const ukDateTotal=sum(ukDates,'tickets'),cineworldDates=chainCounts&&ukDateTotal===UK.cwGone&&ukDateTotal!==UK.tickets;
  // A source-declared undated remainder may be kept outside the dated table.
@@ -269,6 +302,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  const undated=chainCounts?UK.cwGone-ukDateTotal:0;
  const partialDates=undated>0&&typeof UK.byDateNote==='string'&&new RegExp(`\\b${undated} (?:tickets|seats)\\b`).test(UK.byDateNote)&&/no date|undated|unallocated/i.test(UK.byDateNote)&&/not in (?:this|the) column/i.test(UK.byDateNote);
  const laggingDates=!!estimates&&chainCounts&&ukDateTotal<UK.cwGone;
+ contract='uk_date_coverage';
  requireValue((ukDateTotal===UK.tickets||cineworldDates||partialDates||laggingDates)&&new Set(ukDates.map(row=>row.label)).size===ukDates.length);
  regions.push({id:'uk',label:'United Kingdom',currency:'GBP',tickets:UK.tickets,estimatedGross:UK.gbp,shows:UK.showsRead,cinemas:UK.cinemasRead,listedShows:UK.showsTotal,listedCinemas:UK.cinemasTotal,dates:ukDates,...(chainCounts?{countLabel:'Seats unavailable'}:{}),...(cineworldDates?{datesScope:'Cineworld only · Includes blocked seats'}:{}),partial:true,scope:'Cineworld + Showcase · Source estimate',note:chainCounts?`The source headline includes blocked seats, not just paid bookings: ${UK.cwGone.toLocaleString('en-IN')} Cineworld seats unavailable plus ${UK.scGone.toLocaleString('en-IN')} modelled Showcase seats. Show/cinema coverage is Cineworld only.${cineworldDates?' The date table also covers Cineworld only.':''} Estimated value is not paid box-office revenue.`:`Counts cover ${UK.cinemasRead} of ${UK.cinemasTotal} listed cinemas and ${UK.showsRead} of ${UK.showsTotal} shows. Ticket value uses an assumed £${UK.atpGbp.toFixed(2)} price. The source cannot distinguish held seats from sales reliably; booking counts may be estimates.`});
  if(expandedChains){
@@ -281,21 +315,26 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  if(partialDates){const uk=regions.find(row=>row.id==='uk');uk.datesScope='Cineworld only · Partial dated coverage';uk.note+=` ${undated} Cineworld seats have no assigned date and are excluded from the date table. ${UK.byDateNote}`;}
  if(laggingDates){const uk=regions.find(row=>row.id==='uk');uk.datesScope='Cineworld only · Partial dated coverage';uk.note+=' The published date table lags the chain headline; the remaining counts are not assigned to dates.';}
  if(world){
+  contract='worldwide_currency';
   requireValue(integer(UK.usd)&&integer(AU.usd));
   const anz=world.rows.some(row=>literal(row[0])==='Australia & NZ');
   if(anz){
+   contract='new_zealand_counts';
    const nz=AU.nz;
    requireValue(AU.anzTix===true&&AU.anzUsd===true&&nz&&['tickets','nzd','usd','shows','cinemas'].every(key=>integer(nz[key]))&&Array.isArray(nz.byDate)&&nz.byDate.length>0&&nz.byDate.length<=20);
    requireValue(nz.byDate.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&integer(row[1]))&&(estimates?sum(nz.byDate.map(row=>({tickets:row[1]})),'tickets')<=nz.tickets:sum(nz.byDate.map(row=>({tickets:row[1]})),'tickets')===nz.tickets)&&new Set(nz.byDate.map(row=>row[0])).size===nz.byDate.length);
    regions.push({id:'market-nz',label:'New Zealand',currency:'USD',tickets:nz.tickets,estimatedGross:nz.usd,shows:nz.shows,cinemas:nz.cinemas,partial:true,scope:estimates?'Published NZ markets · Partial coverage':'Event NZ · Counted minimum',note:`Source-published USD equivalent of NZ$${nz.nzd.toLocaleString('en-US')}. ${estimates?'The published date table has partial coverage; show/cinema coverage is the source’s Event NZ sample.':'HOYTS and independent cinemas are not counted.'} Not confirmed box-office revenue.`});
   }
   const na=regions[0],bindings={naTix:na.tickets,naUsd:na.estimatedGross,UK:{tickets:UK.tickets,usd:UK.usd,atpGbp:UK.atpGbp,fx:UK.fx},AU:{tickets:AU.tickets,usd:AU.usd,atpAud:AU.atpAud,fx:AU.fx,...(anz?{anzTix:AU.tickets+AU.nz.tickets,anzUsd:AU.usd+AU.nz.usd}:{})},...marketBindings};
+  contract='worldwide_expressions';
   // Labels remain literals; only numeric cells use the bounded expression
   // reader. Reconcile every source row with the independently parsed markets.
   const rows=world.rows.map(row=>[literal(row[0]),...row.slice(1).map(node=>expression(node,bindings))]),seen=new Set();
   const expected=[['North America',na.tickets,na.estimatedGross],['United Kingdom',UK.tickets+(estimates?.uk.tickets||0),UK.usd+(estimates?.uk.usd||0)],anz?['Australia & NZ',bindings.AU.anzTix+(estimates?.au.tickets||0),bindings.AU.anzUsd+(estimates?.au.usd||0)]:['Australia',AU.tickets,AU.usd]];
+  contract='worldwide_core_markets';
   requireValue(expected.every(row=>rows.some(value=>JSON.stringify(value)===JSON.stringify(row))));
   for(let i=0;i<rows.length;i++){
+   contract='worldwide_market_rows';
    const [label,tickets,usd]=rows[i];requireValue(typeof label==='string'&&label.length>0&&label.length<=80&&!seen.has(label)&&integer(tickets)&&integer(usd));seen.add(label);
    if(expected.some(row=>row[0]===label))continue;
    if(label==='Rest of world'){requireValue(tickets===0&&usd===0);continue;}
@@ -312,13 +351,16 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
    region.note+=` Includes ${estimate.tickets.toLocaleString('en-US')} ${name} tickets estimated by the source, valued at its assumed local price and exchange rate. These estimates are not assigned to show dates or counted show/cinema coverage.`;
   }
   const parts=regions.filter(row=>!['us','ca'].includes(row.id));
+  contract='worldwide_totals';
   const totalTickets=expression(world.tix,bindings),totalUsd=expression(world.usd,bindings);
   requireValue(totalTickets===sum(parts,'tickets')&&totalUsd===rows.reduce((n,row)=>n+row[2],0)&&totalTickets===rows.reduce((n,row)=>n+row[1],0));
   for(const region of regions)if(region.id==='uk')region.usdEquivalent=UK.usd+(estimates?.uk.usd||0);else if(region.id==='au')region.usdEquivalent=AU.usd+(estimates?.au.usd||0);
   regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,...(chainCounts?{countLabel:'Seats / tickets tracked'}:{}),partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. ${expandedChains?'UK totals combine multiple chain observations and can include blocked seats; they are not paid ticket sales.':chainCounts?'UK counts include blocked seats and modelled Showcase seats; they are not paid ticket sales.':'UK booking counts are source estimates.'}`});
   if(estimates)regions[0].note+=` Includes source-modelled ${estimates.uk.name} and ${estimates.au.name} estimates; these are not measured ticket sales.`;
  }
+ contract='map_languages';
  return {schemaVersion:1,sourceUrl:BOXOFFY_URL,releaseDate:data.releaseDate,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
+ }catch(error){throw parserContract(error,contract);}
 }
 export function overseasMovie(metadata,data){return {source:{id:OVERSEAS_ID,sourceName:'Boxoffy',sourceMovieId:null,canonicalUrl:BOXOFFY_URL,overseasBookingUrl:BOXOFFY_URL,advanceOnly:true,verifiedTitle:metadata.title,filmeeTitle:metadata.title,releaseYear:Number(metadata.releaseDate.slice(0,4)),releaseDate:metadata.releaseDate,tmdbId:656908,filmeeMovieId:'656908',posterPath:metadata.posterPath,availableLanguages:data.languages.map(row=>row.label).filter(label=>['Hindi','Tamil','Telugu','Kannada','Malayalam','English'].includes(label)),lastSuccessfulFetch:data.fetchedAt,lastDetailSuccessfulFetch:data.fetchedAt,sourceUpdatedAt:data.usScanAt},records:[],overseasAdvance:data,overseasAdvanceUnavailable:false,lastCheckedAt:data.fetchedAt,storage:'verified-snapshot',stale:false};}
 export function attachOverseas(catalog,movie=snapshot,{seed=false}={}){

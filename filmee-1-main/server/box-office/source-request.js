@@ -1,4 +1,5 @@
 /** Classified, bounded source transport; never log response bodies or credentials. */
+import {sourceFailureContext} from '../collection/failure-context.js';
 export class SourceError extends Error {
  constructor(code,stage='fetch',httpStatus=null){super(`Box office ${stage}: ${code}${httpStatus ? ` (HTTP ${httpStatus})` : ''}`);Object.assign(this,{code,stage,httpStatus});}
 }
@@ -14,7 +15,7 @@ export function diagnostic(error,stage='parse') {
   : /FIREBASE|credential|configured/i.test(message) ? 'import_configuration'
   : error instanceof TypeError && stage==='fetch' ? 'source_unavailable'
   : resolvedStage==='database' ? 'database_import' : /unavailable|no labeled|missing|empty/i.test(message) ? 'missing_expected_data' : 'parser_changed';
- return {stage:resolvedStage,code,httpStatus,retryAfterMs:Number.isFinite(error?.retryAfterMs)?error.retryAfterMs:null};
+ return {stage:resolvedStage,code,httpStatus,retryAfterMs:Number.isFinite(error?.retryAfterMs)?error.retryAfterMs:null,...sourceFailureContext(error)};
 }
 export async function requestSource(url,{fetcher=fetch,deadline=AbortSignal.timeout(30000),options={},maxBytes=2_000_000,validate=()=>{},timeoutMs=12000,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random}={}) {
  for(let attempt=0;attempt<2;attempt++){
