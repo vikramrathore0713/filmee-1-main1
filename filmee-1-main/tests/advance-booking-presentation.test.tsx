@@ -22,7 +22,7 @@ describe('advance report presentation without data changes', () => {
         expect(advanceBookingSummary(film,language)).toMatchObject({tickets:film.advanceHeadline!.summary.tickets.value,shows:film.advanceHeadline!.summary.shows});
         expect(advanceBookingSummary(film,'Unsupported')).toMatchObject({amount:undefined,tickets:undefined,shows:undefined});
     });
-    it('shows Nayyi Navelli live Hindi ticket and show counts and keeps unreported cinema coverage explicit', () => {
+    it('shows verified live city coverage when cinema counts are not published', () => {
         const fixture=(name:string)=>readFileSync(`${process.cwd()}/tests/fixtures/box-office/sacnilk-nayyi-${name}-captured.html`,'utf8');
         const url='https://www.sacnilk.com/livetracker/Nayyi_Navelli_2026_Advance-Booking-Live',at='2026-10-14T13:00:00Z';
         const film=parseUpcomingMovie(fixture('live'),url,at);
@@ -30,8 +30,48 @@ describe('advance report presentation without data changes', () => {
         view(film as BoxOfficeMovie,'Hindi');
         const hero=screen.getByRole('region',{name:'Advance booking summary'});
         expect(hero).toHaveTextContent('₹1.0331 cr');expect(hero).toHaveTextContent('40,452');expect(hero).toHaveTextContent('1,937');
-        expect(within(hero).getByText('—')).toBeVisible();
-        expect(hero.querySelector('[title="The current live tracker does not publish a cinema count."]')).toBeTruthy();
+        expect(within(hero).getByText('Cities (all)')).toBeVisible();
+        expect(within(hero).getByText('72')).toBeVisible();
+        expect(hero).not.toHaveTextContent(/Cinemas|Unavailable|—/);
+    });
+    it.each(['all','Tamil'])('uses the live city count for %s without borrowing older report coverage',language=>{
+        const film=movieWithLiveHeadline();view(film,language);
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(within(hero).getByText(language==='all'?'Cities':'Cities (all)')).toBeVisible();
+        expect(within(hero).getByText('278')).toBeVisible();expect(hero).not.toHaveTextContent(/Cinemas|219|650/);
+        if(language!=='all')expect(hero.querySelector('.bo-headline-metrics')!.children).toHaveLength(1);
+    });
+    it.each([null,undefined,-1,1.5,NaN,Infinity])('omits unavailable or invalid coverage (%s) even when an older report has it',value=>{
+        const film=movieWithLiveHeadline();film.advanceHeadline!.summary.cities=value as number|null;
+        view(film,'all');const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(hero).not.toHaveTextContent(/Cinemas|Cities|Unavailable|—/);
+        expect(hero.querySelector('.bo-headline-metrics')!.children).toHaveLength(2);
+    });
+    it('retains confirmed zero city coverage rather than treating zero as missing',()=>{
+        const film=movieWithLiveHeadline();film.advanceHeadline!.summary.cities=0;view(film,'all');
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(within(hero).getByText('Cities')).toBeVisible();expect(within(hero).getByText('0')).toBeVisible();
+    });
+    it('uses available report cities and removes missing coverage from the information section',async()=>{
+        const film=structuredClone(movie);film.advanceReport!.summary.cinemas=null;view(film,'all');
+        const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(within(hero).getByText('Cities')).toBeVisible();expect(within(hero).getByText('219')).toBeVisible();
+        await userEvent.setup().click(screen.getByText('About these figures'));
+        expect(screen.getByText(/All-language coverage: 219 cities/)).toBeVisible();
+        expect(screen.queryByText(/Unavailable cinemas/)).not.toBeInTheDocument();
+    });
+    it('retains published cinema coverage when both counts are available',()=>{
+        view(movie,'all');const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(within(hero).getByText('Cinemas')).toBeVisible();expect(within(hero).getByText('650')).toBeVisible();
+        expect(within(hero).queryByText('Cities')).not.toBeInTheDocument();
+    });
+    it('omits an empty metrics row and unavailable report coverage',async()=>{
+        const film=movieWithLiveHeadline();film.advanceHeadline!.summary.cities=null;
+        film.advanceReport!.summary.cinemas=null;film.advanceReport!.summary.cities=null;
+        view(film,'Tamil');const hero=screen.getByRole('region',{name:'Advance booking summary'});
+        expect(hero.querySelector('.bo-headline-metrics')).toBeNull();
+        await userEvent.setup().click(screen.getByText('About these figures'));
+        expect(screen.queryByText(/All-language coverage:/)).not.toBeInTheDocument();
     });
     it('shows the newer verified live total with IST time and independently dated older breakdowns', () => {
         const film=movieWithLiveHeadline();view(film,'all');

@@ -8,7 +8,10 @@ test.beforeEach(async({page})=>{
  await mockBoxOfficeFixture(page);
  await page.route('https://**/*',request=>request.abort());await page.goto('/tests/e2e/fixtures/box-office.html');
  await page.clock.install({time:new Date('2026-10-11T16:30:00Z')});
- await page.getByRole('button',{name:'Box Office',exact:true}).click();await expect(page.getByRole('heading',{name:'Jailer 2',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Box Office',exact:true}).click();
+ // Unreleased films live in Advance; language catalogues contain collections.
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
+ await expect(page.getByRole('heading',{name:'Jailer 2',exact:true})).toBeVisible();
 });
 test('a newer live headline has its own IST clock and keeps older detailed tables dated separately',async({page})=>{
  await page.clock.setFixedTime(new Date('2026-10-12T12:40:00Z'));
@@ -21,21 +24,26 @@ test('a newer live headline has its own IST clock and keeps older detailed table
  await expect(detail).not.toContainText(/sacnilk/i);
  await expect(detail.locator('a[href*="sacnilk"]')).toHaveCount(0);
 });
-async function open(page:any,language='Hindi'){
- await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
+async function open(page:any,language='Hindi',advance=true){
+ await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Advance');
  await page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})}).click();
  await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
- return page.locator(`[data-route-path="${route}"]`);
+ const detail=page.locator(`[data-route-path="${route}"]`);
+ if(advance)await detail.getByRole('combobox',{name:'Advance report language'}).selectOption(language.toLowerCase());
+ return detail;
 }
-test('each releasing language has its own catalogue figures and matching initial detail selection',async({page})=>{
+test('the Advance catalogue preserves every releasing language in the report and returns to Advance',async({page})=>{
  const expected:any={Hindi:['₹1.62 lakh','635'],Tamil:['₹9.25 cr','4,98,429'],Telugu:['₹26.34 lakh','17,130']};
+ let selected='all';
  for(const language of ['Hindi','Tamil','Telugu']){
-  await page.getByRole('combobox',{name:'Box Office language'}).selectOption(language);
   const card=page.locator('[data-route-path="/box-office"]').getByRole('link').filter({has:page.getByRole('heading',{name:'Jailer 2',exact:true})});
-  await expect(card).toContainText(`Advance booking · ${language}`);await expect(card).toContainText(expected[language][0]);await expect(card).toContainText(expected[language][1]);
+  await expect(card).toContainText('Advance booking · All languages');await expect(card).toContainText('₹9.53 cr');await expect(card).toContainText('5,17,000');
   await card.click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
-  const detail=page.locator(`[data-route-path="${route}"]`);await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue(language.toLowerCase());await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toContainText(expected[language][0]);
-  await detail.getByRole('button',{name:'Go back',exact:true}).click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue(language);
+  const detail=page.locator(`[data-route-path="${route}"]`);await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue(selected);
+  await detail.getByRole('combobox',{name:'Advance report language'}).selectOption(language.toLowerCase());
+  await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText(expected[language][0]);await expect(detail.getByRole('region',{name:'Advance booking summary'})).toContainText(expected[language][1]);
+  await detail.getByRole('button',{name:'Go back',exact:true}).click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue('Advance');
+  selected=language.toLowerCase();
  }
  await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Kannada');await expect(page.getByRole('heading',{name:'Jailer 2',exact:true})).toHaveCount(0);
 });
@@ -71,15 +79,21 @@ test('complete report is usable at 320px in both themes and reduced motion witho
  }
  expect(errors).toEqual([]);
 });
-test('failed refresh retains the complete report and provides retry without new console errors',async({page,request})=>{
+test('failed refresh retains the complete report and recovers without new console errors',async({page,request})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));const body=await boxOfficeFixture('Tamil','sacnilk-advance-Jailer_2_2025');
  body.movies[0].advanceReportUnavailable=true;body.movies[0].advanceDayReportsUnavailable=true;await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');await expect(detail).toContainText('Detailed refresh delayed');
- await page.route('**/api/box-office*movie=*',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(detail).toContainText('Showing saved figures');await expect(detail).toContainText('₹9.25 cr');await expect(detail.getByRole('button',{name:'Try again'})).toBeVisible();await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue('tamil');expect(errors).toEqual([]);
+ const clock=await detail.locator('.bo-hero .bo-freshness').innerText();
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(detail).toContainText('Connection delayed · Updates will resume automatically.');await expect(detail).toContainText('Showing the last verified figures');
+ await expect(detail).toContainText('₹9.25 cr');await expect(detail.getByRole('button',{name:'Refresh box office collections'})).toBeEnabled();await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue('tamil');
+ await expect(detail.locator('.bo-hero .bo-freshness')).toHaveText(clock);
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(detail.getByText('Connection delayed · Updates will resume automatically.',{exact:true})).toHaveCount(0);await expect(detail).toContainText('₹9.25 cr');expect(errors).toEqual([]);
 });
 test('released films switch to the regular collection view on the same route',async({page,request})=>{
  const body=await boxOfficeFixture('Tamil','sacnilk-advance-Jailer_2_2025');const film=body.movies[0];film.source.advanceOnly=false;film.source.releaseDate='2026-10-10';
  const base=film.records[0];film.records.push({...base,id:'world',scope:'cumulative',metric:'worldwide_gross',amount:20},{...base,id:'net',scope:'cumulative',metric:'india_net',amount:16},{...base,id:'daily',scope:'daily',metric:'india_net',amount:16,collectionDate:'2026-10-10'});
- await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil',false);
  await expect(page).toHaveURL(new RegExp(route));await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('Worldwide gross');await expect(detail.getByRole('region',{name:'Collection summary'})).toContainText('₹20 cr');await expect(detail.getByRole('heading',{name:'Daily collections'})).toBeVisible();await expect(detail.getByRole('region',{name:'Detailed advance bookings'})).toHaveCount(0);
 });
 test('a refreshed detailed report replaces old figures while retaining language and booking controls', async ({ page, request }) => {
