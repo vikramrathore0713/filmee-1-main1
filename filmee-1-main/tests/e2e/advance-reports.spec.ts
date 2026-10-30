@@ -79,10 +79,16 @@ test('complete report is usable at 320px in both themes and reduced motion witho
  }
  expect(errors).toEqual([]);
 });
-test('failed refresh retains the complete report and provides retry without new console errors',async({page,request})=>{
+test('failed refresh retains the complete report and recovers without new console errors',async({page,request})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));const body=await boxOfficeFixture('Tamil','sacnilk-advance-Jailer_2_2025');
  body.movies[0].advanceReportUnavailable=true;body.movies[0].advanceDayReportsUnavailable=true;await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));const detail=await open(page,'Tamil');await expect(detail).toContainText('Detailed refresh delayed');
- await page.route('**/api/box-office*movie=*',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(detail).toContainText('Showing saved figures');await expect(detail).toContainText('₹9.25 cr');await expect(detail.getByRole('button',{name:'Try again'})).toBeVisible();await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue('tamil');expect(errors).toEqual([]);
+ const clock=await detail.locator('.bo-hero .bo-freshness').innerText();
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(detail).toContainText('Connection delayed · Updates will resume automatically.');await expect(detail).toContainText('Showing the last verified figures');
+ await expect(detail).toContainText('₹9.25 cr');await expect(detail.getByRole('button',{name:'Refresh box office collections'})).toBeEnabled();await expect(detail.getByRole('combobox',{name:'Advance report language'})).toHaveValue('tamil');
+ await expect(detail.locator('.bo-hero .bo-freshness')).toHaveText(clock);
+ await page.route('**/api/box-office*movie=*',r=>r.fulfill({json:body}));await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(detail.getByText('Connection delayed · Updates will resume automatically.',{exact:true})).toHaveCount(0);await expect(detail).toContainText('₹9.25 cr');expect(errors).toEqual([]);
 });
 test('released films switch to the regular collection view on the same route',async({page,request})=>{
  const body=await boxOfficeFixture('Tamil','sacnilk-advance-Jailer_2_2025');const film=body.movies[0];film.source.advanceOnly=false;film.source.releaseDate='2026-10-10';
