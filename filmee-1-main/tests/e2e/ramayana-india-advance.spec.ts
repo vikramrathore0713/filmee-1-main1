@@ -21,6 +21,32 @@ async function setup(page:Page,movie:any=structuredClone(ramayanaIndia),start='/
 }
 const detail=(page:Page)=>page.locator('main.box-office-detail:not([inert] *)').filter({visible:true});
 
+test('verified Sacnilk cities replace missing cinemas without mixing report clocks or empty metrics',async({page},info)=>{
+ const {readFileSync}=await import('node:fs');const {fetchSacnilkRamayana}=await import('../../server/box-office/sacnilk-ramayana.js');
+ const at='2026-10-29T14:00:00Z',fixture=(name:string)=>readFileSync(new URL('../fixtures/box-office/ramayana-2026-10-29-'+name+'.html',import.meta.url),'utf8');
+ const movie=await fetchSacnilkRamayana(structuredClone(ramayanaIndia),{at,fetcher:async(url:any)=>new Response(fixture(String(url).includes('/livetracker/')?'live':'day'))});
+ await setup(page,movie,'/box-office/movie-9986?language=Advance');await page.clock.setSystemTime(new Date(at));
+ const report=detail(page),hero=report.getByRole('region',{name:'Advance booking summary',exact:true});
+ await expect(hero).toContainText('₹15.9496 cr');await expect(hero.getByText('Cities',{exact:true})).toBeVisible();
+ await expect(hero.getByText('195',{exact:true})).toBeVisible();await expect(hero).not.toContainText(/Cinemas|Unavailable|—/);
+ await expect(hero.locator('.bo-headline-metrics > div')).toHaveCount(3);
+ await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
+ for(const theme of ['dark','light']){
+  await page.evaluate(theme=>{document.documentElement.classList.remove('dark','light');document.documentElement.classList.add(theme);},theme);
+  for(const width of [320,390,1440]){
+   await page.setViewportSize({width,height:844});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   await expect(hero.getByText('Cities',{exact:true})).toBeVisible();
+  }
+ }
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:info.outputPath('ramayana-verified-cities.png'),fullPage:true});
+ await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');
+ await expect(hero.getByText('Cities (all)',{exact:true})).toBeVisible();await expect(hero.getByText('195',{exact:true})).toBeVisible();
+ await expect(hero.locator('.bo-headline-metrics > div')).toHaveCount(1);
+ await expect(hero).not.toContainText(/Tickets sold|Shows|Cinemas|Unavailable|—/);
+});
+
 for(const initial of ['India advance · INR','Overseas · $'])for(const back of ['app','browser']){
  test(`separate reports return to the Advance overview with ${back} Back after opening ${initial}`,async({page})=>{
   await setup(page);

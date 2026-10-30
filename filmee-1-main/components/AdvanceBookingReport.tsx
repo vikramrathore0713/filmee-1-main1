@@ -13,6 +13,7 @@ const observation = (value: AdvanceObservation, excluded: boolean) => excluded ?
 const title = (language: string) => language === 'all' ? 'All languages' : language[0].toUpperCase() + language.slice(1);
 const date = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const groupedCity = (row: AdvanceRow) => /^others?\b/i.test(row.label);
+const validCoverage = (value: number | null | undefined) => value != null && Number.isSafeInteger(value) && value >= 0;
 
 function Metrics({ items }: { items: [string, string][] }) {
     return <dl className="bo-row-metrics">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
@@ -103,13 +104,24 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const gross = headline ? headlineRow ? observation(headlineRow.gross, excluded) : null : all ? observation(report.summary.gross, excluded) : (published && observation(published.gross, excluded)) ?? sum('gross');
     const tickets = headline ? headlineRow ? observation(headlineRow.tickets, excluded) : null : all ? observation(report.summary.tickets, excluded) : (published && observation(published.tickets, excluded)) ?? sum('tickets');
     const shows = headline ? headlineRow?.shows ?? null : all ? report.summary.shows : published?.shows ?? sum('shows');
+    const coverage = headline ? headline.summary : report.summary;
+    const coverageMetric = validCoverage(coverage.cinemas)
+        ? { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(coverage.cinemas), note: 'Cinema coverage is reported across all languages.' }
+        : validCoverage(coverage.cities)
+            ? { label: all ? 'Cities' : 'Cities (all)', value: number(coverage.cities), note: 'City coverage is reported across all languages.' }
+            : null;
+    const reportCoverage = [
+        ...(validCoverage(report.summary.cinemas) ? [`${number(report.summary.cinemas)} cinemas`] : []),
+        ...(validCoverage(report.summary.cities) ? [`${number(report.summary.cities)} cities`] : []),
+    ];
     const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
     const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
     return <section aria-label="Detailed advance bookings">
         <BoxOfficeHero movie={movie} language={title(activeLanguage)} artworkLanguage={initialLanguage} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
             metrics={[
-                { label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }, { label: 'Shows', value: number(shows) },
-                { label: all ? 'Cinemas' : 'Cinemas (all)', value: number(headline ? headline.summary.cinemas : report.summary.cinemas), displayValue: headline && headline.summary.cinemas==null ? '—' : undefined, note: headline && headline.summary.cinemas==null ? 'The current live tracker does not publish a cinema count.' : 'Cinema coverage is reported across all languages.' },
+                ...(tickets != null ? [{ label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }] : []),
+                ...(shows != null ? [{ label: 'Shows', value: number(shows) }] : []),
+                ...(coverageMetric ? [coverageMetric] : []),
             ]}
             scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= advanceFreshnessMs(movie) : delayed}/>
         {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}
@@ -133,7 +145,7 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
         </>}
         <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
             <p>India · Online advance sales · INR. {report.blockedSeatAdjustments===false?'Blocked-seat adjustments are not published.':`${excluded ? 'Excluding' : 'Including'} cinema-blocked seats.`}</p>
-            <p>All-language coverage: {number(report.summary.cinemas)} cinemas · {number(report.summary.cities)} cities. Cinema coverage is not published separately for each language.</p>
+            {reportCoverage.length > 0 && <p>All-language coverage: {reportCoverage.join(' · ')}. Coverage is not published separately for each language.</p>}
             {!all && <p>Language figures include every reported format. Figures may be rounded. Unpublished values are shown as unavailable.</p>}
             <p>City tables show the source's named top cities and grouped Others totals. Groups are listed after ranked cities. State, show-time and availability figures cover all languages. These breakdowns describe the same sales and must not be added together.</p>
             <Metrics items={[

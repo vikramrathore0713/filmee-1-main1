@@ -44,9 +44,9 @@ export function BoxOfficeHero({ movie, language, artworkLanguage, status, label,
             <p className="bo-eyebrow">{label}</p>
             <p className="bo-headline" data-box-office-headline>{amount}</p>
         </div>
-        <dl className="bo-headline-metrics">{metrics.map(metric => <div key={metric.label} title={metric.note}>
+        {metrics.length > 0 && <dl className="bo-headline-metrics">{metrics.map(metric => <div key={metric.label} title={metric.note}>
             <dt>{metric.label}</dt><dd>{metric.displayValue && metric.displayValue !== metric.value ? <><abbr title={metric.value} aria-hidden="true">{metric.displayValue}</abbr><span className="sr-only">{metric.value}</span></> : metric.value}</dd>
-        </div>)}</dl>
+        </div>)}</dl>}
         <div className="bo-hero-foot"><span>{scope}</span>{timestamp && <span className={`bo-freshness ${delayed ? 'is-delayed' : ''}`} title={`${overseas ? 'Filmee checked overseas presales' : advance ? 'Source observation' : 'Filmee fetched the worldwide total'}: ${new Date(observedAt!).toISOString()}`}><span aria-hidden="true"/>{freshnessLabel} {timestamp}</span>}</div>
     </section>;
 }
