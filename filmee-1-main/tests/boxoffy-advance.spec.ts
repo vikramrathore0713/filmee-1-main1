@@ -67,7 +67,7 @@ describe('source data isolated from presentation changes',()=>{
   if(kind==='financial-expression'){
    vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
    const fetcher=async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate}):String(url).endsWith('.json')?JSON.stringify(refreshedRaw):page);
-   const failed=await fetchOverseas([],fetcher,{clock:()=>new Date(capture.overseasAdvance.fetchedAt)});expect(failed.overseasRefresh).toMatchObject({stage:'parse',code:'parser_changed'});
+   const failed=await fetchOverseas([],fetcher,{clock:()=>new Date(capture.overseasAdvance.fetchedAt)});expect(failed.overseasRefresh).toMatchObject({stage:'parse',code:'parser_boxoffy_data_field',contract:'data_field',field:'UK.tickets'});
   }
  });
 });
@@ -140,8 +140,8 @@ describe('independently updated UK counts',()=>{
   vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');
   const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:metadata.title,release_date:metadata.releaseDate,poster_path:metadata.posterPath}):String(url).endsWith('.json')?JSON.stringify(raw):expandedHtml.replace('showsTotal:1437','showsTotal:1435')));
   const failed=await fetchOverseas([movie()],fetcher,{clock:()=>at});
-  expect(failed.overseasAdvance).toEqual(movie().overseasAdvance);expect(failed.overseasRefresh).toMatchObject({status:'failed',stage:'parse',code:'parser_changed'});
-  expect(refreshResult({movies:[failed]}).failures).toContainEqual(expect.objectContaining({source:'overseas',stage:'parse',code:'parser_changed'}));
+  expect(failed.overseasAdvance).toEqual(movie().overseasAdvance);expect(failed.overseasRefresh).toMatchObject({status:'failed',stage:'parse',code:'parser_boxoffy_uk_counts',contract:'uk_counts'});
+  expect(refreshResult({movies:[failed]}).failures).toContainEqual(expect.objectContaining({source:'overseas',stage:'parse',code:'parser_boxoffy_uk_counts'}));
   const blocked=await fetchOverseas([movie()],async()=>new Response('',{status:403}),{clock:()=>at});expect(blocked.overseasRefresh).toMatchObject({stage:'fetch',code:'source_access_restricted',httpStatus:403});
  });
  it('preserves a source-requested retry delay in the scheduled refresh result',async()=>{

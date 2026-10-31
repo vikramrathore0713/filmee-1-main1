@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {parseBoxoffy,fetchOverseas} from '../server/box-office/boxoffy.js';
-import {validOverseasAdvance} from '../utils/overseasAdvance.js';
+import {validOverseasAdvance,publishedOverseasMarketId} from '../utils/overseasAdvance.js';
+import {diagnostic} from '../server/box-office/source-request.js';
+import {failureInfo} from '../server/collection/runtime.js';
 
 const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.json',import.meta.url),'utf8'));
 const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-26.html',import.meta.url),'utf8');
@@ -70,7 +72,201 @@ describe('Boxoffy source evolution',()=>{
 const expandedFeed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'));
 const expandedPage=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
 const expandedClock=new Date('2026-10-27T23:00:00Z');
+const withPublishedRows=(rows:string,tickets=0,usd=0,extra='')=>expandedPage
+ .replace("['Rest of world',0,0]",`${rows},['Rest of world',0,0]`)
+ .replace('tix:naTix+',`tix:${tickets}+naTix+`).replace('usd:naUsd+',`usd:${usd}+naUsd+`)
+ .replace('function renderTotals()',`${extra}\nfunction renderTotals()`);
+
+describe('nested source market objects',()=>{
+ it.each([
+  ['EXTRA.ie','const EXTRA={ie:{tickets:100,usd:1234}};'],
+  ['EU.ireland','const EU={ireland:{tickets:100,usd:1234}};'],
+  ['MARKETS.europe.ireland','const MARKETS={europe:{ireland:{tickets:100,usd:1234}}};'],
+ ])('reads the complete country path %s without requiring a top-level country variable',(path,declaration)=>{
+  const html=withPublishedRows(`['Ireland',${path}.tickets,${path}.usd]`,100,1234,declaration);
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({label:'Ireland',tickets:100,estimatedGross:1234,currency:'USD'});
+  expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526,countryCount:13});
+ });
+ it('reads all additional markets independently from a shared source container',()=>{
+  const html=withPublishedRows("['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd],['Spain',EXTRA.es.tickets,EXTRA.es.usd]",140,1734,'const EXTRA={ie:{tickets:100,usd:1234},es:{tickets:40,usd:500}};');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:397943,estimatedGross:4141026,countryCount:14});
+  expect(report.regions.find(r=>r.id==='market-source-spain')).toMatchObject({tickets:40,estimatedGross:500});
+ });
+ it('preserves zero observations and applies existing pure getter and accessor restrictions',()=>{
+  const zero=withPublishedRows("['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",0,0,'const EXTRA={ie:{tickets:0,usd:0}};');
+  expect(parseBoxoffy(expandedFeed,zero,metadata,expandedClock).regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:0,estimatedGross:0});
+  const html=withPublishedRows("['Ireland',ieTix(),EXTRA.ie.usd||0]",100,1234,'const EXTRA={ie:{first:{tickets:60,usd:734},second:{tickets:40,usd:500},get tickets(){return this.first.tickets+this.second.tickets;},get usd(){return this.first.usd+this.second.usd;}}}; function ieTix(){return EXTRA.ie.tickets||0;}');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it.each([
+  ['another market currency',"['Ireland',EXTRA.ie.tickets,EXTRA.es.usd]",''],
+  ['local currency',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.eur]",''],
+  ['wrong unit',"['Ireland',EXTRA.ie.usd,EXTRA.ie.tickets]",''],
+  ['computed country',"['Ireland',EXTRA['ie'].tickets,EXTRA.ie.usd]",''],
+  ['computed field',"['Ireland',EXTRA.ie['tickets'],EXTRA.ie.usd]",''],
+  ['duplicate country reference',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd],['Another Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",''],
+  ['duplicate country property',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'duplicate'],
+  ['getter side effect',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'mutation'],
+  ['cross-unit getter',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'wrong-getter'],
+ ])('rejects %s without executing code',(_name,rows,kind)=>{
+  let declaration='const EXTRA={ie:{tickets:100,usd:1234,eur:1234},es:{tickets:100,usd:1234}};';
+  if(kind==='duplicate')declaration='const EXTRA={ie:{tickets:100,usd:1234},ie:{tickets:100,usd:1234}};';
+  if(kind==='mutation')declaration='const EXTRA={ie:{get tickets(){globalThis.__nestedMarketRan=true;return 100;},usd:1234}};';
+  if(kind==='wrong-getter')declaration='const EXTRA={ie:{first:{usd:100},get tickets(){return this.first.usd;},usd:1234}};';
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(rows,100,1234,declaration),metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__nestedMarketRan).toBeUndefined();
+ });
+});
+
+describe('declarative country accessors in worldwide tables',()=>{
+ it.each([
+  ['numeric fallback','IE.tickets||0','IE.usd||0',''],
+  ['scalar aliases','IE_TIX','IE_USD','const IE_TIX=IE.tickets||0,IE_USD=IE.usd||0;'],
+  ['pure helpers','ieTix()','ieUsd()','function ieTix(){return IE.tickets||0;} function ieUsd(){return IE.usd||0;}'],
+  ['nested helpers and aliases','ieTix()','IE_USD','const IE_TIX=IE.tickets||0,IE_USD=ieUsd(); function ieTix(){return IE_TIX;} function ieUsd(){return IE.usd||0;}'],
+ ])('retains country units and stable IDs through %s',(_name,tickets,usd,accessors)=>{
+  const html=withPublishedRows(`['Ireland',${tickets},${usd}]`,100,1234,`const IE={tickets:100,usd:1234}; ${accessors}`);
+  expect(html).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-ie')).toMatchObject({label:'Ireland',tickets:100,estimatedGross:1234,currency:'USD'});
+  expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526,countryCount:13});
+ });
+ it('reads explicit zero helpers without inferring absent values',()=>{
+  const extra='const IE={tickets:0,usd:0}; function ieTix(){return IE.tickets||0;} function ieUsd(){return IE.usd||0;}';
+  const html=withPublishedRows("['Ireland',ieTix(),ieUsd()]",0,0,extra);
+  expect(parseBoxoffy(expandedFeed,html,metadata,expandedClock).regions.find(r=>r.id==='market-ie')).toMatchObject({tickets:0,estimatedGross:0});
+  expect(()=>parseBoxoffy(expandedFeed,html.replace('tickets:0,usd:0','tickets:0'),metadata,expandedClock)).toThrow();
+ });
+ it('accepts a pure helper for an explicitly published numeric row',()=>{
+  const html=withPublishedRows("['Ireland',ieTix(),ieUsd()]",100,1234,'function ieTix(){return 100;} function ieUsd(){return 1234;}');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it.each([
+  ['foreign money','IE.tickets||0','DE.usd||0',''],
+  ['wrong units','IE.usd||0','IE.tickets||0',''],
+  ['missing money','IE.tickets||0','IE.missing||0',''],
+  ['computed property','IE["tickets"]||0','IE.usd||0',''],
+  ['helper arguments','ieTix(1)','IE.usd||0','function ieTix(){return IE.tickets;}'],
+  ['helper cycle','ieTix()','IE.usd||0','function ieTix(){return ieTix();}'],
+  ['alias cycle','IE_TIX','IE.usd||0','const IE_TIX=IE_OTHER,IE_OTHER=IE_TIX;'],
+  ['duplicate alias','IE_TIX','IE.usd||0','var IE_TIX=100;var IE_TIX=100;'],
+  ['side effect','ieTix()','IE.usd||0','function ieTix(){globalThis.__countryAccessorRan=true;return IE.tickets;}'],
+  ['duplicate country alias','IE.tickets||0','IE.usd||0',"const IE_ALIAS_TIX=IE.tickets,IE_ALIAS_USD=IE.usd;"],
+ ])('rejects %s and retains all financial checks',(_name,tickets,usd,accessors)=>{
+  const rows=`['Ireland',${tickets},${usd}]`+(_name==='duplicate country alias'?",['Another Ireland',IE_ALIAS_TIX,IE_ALIAS_USD]":'');
+  const html=withPublishedRows(rows,100,1234,`const IE={tickets:100,usd:1234}; ${accessors}`);
+  expect(()=>parseBoxoffy(expandedFeed,html,metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__countryAccessorRan).toBeUndefined();
+ });
+});
+
+describe('published worldwide numeric market tables',()=>{
+ it('accepts explicit published zero counts and amounts without a JavaScript country object',()=>{
+  const page=withPublishedRows("['Singapore',0,0]");expect(page).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:13});
+  expect(report.regions.find(r=>r.id==='market-source-singapore')).toMatchObject({tickets:0,estimatedGross:0,currency:'USD'});
+ });
+ it('uses only declared ticket and USD cells and includes each new market once',()=>{
+  const page=withPublishedRows("['Singapore',100,1234]",100,1234);
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526});
+  const market=report.regions.find(r=>r.id==='market-source-singapore');expect(market).toMatchObject({tickets:100,estimatedGross:1234,currency:'USD'});expect(market.shows).toBeUndefined();expect(market.cinemas).toBeUndefined();
+  market.id='market-source-another-country';expect(validOverseasAdvance(report)).toBe(false);
+ });
+ it('supports bounded scalar declarations and price arithmetic without executing the page',()=>{
+  const page=withPublishedRows("['Singapore',NEW_TIX,NEW_USD]",100,1234,'const NEW_TIX=50+50,NEW_USD=Math.round(NEW_TIX*12.34);');
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-source-singapore')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it('preserves all existing countries while accepting an expanded literal country table',()=>{
+  const countries=['Singapore','Malaysia','Spain','Italy','Denmark','Finland','Norway','Poland','Austria','Switzerland','Japan','South Korea'];
+  const report=parseBoxoffy(expandedFeed,withPublishedRows(countries.map(label=>JSON.stringify([label,0,0])).join(',')),metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:24});
+  for(const country of countries)expect(report.regions.filter(r=>r.label===country)).toHaveLength(1);
+  expect(report.regions.find(r=>r.id==='market-in')).toMatchObject({label:'India',tickets:251000});
+ });
+ it('reconciles a source table displaying parent totals and exact child country rows without counting them twice',()=>{
+  const original=parseBoxoffy(expandedFeed,expandedPage,metadata,expandedClock);
+  const rows=['us','ca','au','market-nz'].map(id=>{
+   const region=original.regions.find(r=>r.id===id);return JSON.stringify([region.label,region.tickets,region.currency==='USD'?region.estimatedGross:region.usdEquivalent]);
+  }).join(',');
+  const report=parseBoxoffy(expandedFeed,withPublishedRows(rows),metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions).toEqual(original.regions);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:12});
+  const us=original.regions.find(r=>r.id==='us');
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(JSON.stringify(['United States',us.tickets,us.estimatedGross]),us.tickets,us.estimatedGross),metadata,expandedClock)).toThrow();
+ });
+ it('accepts a source-published nonzero remainder only when the worldwide totals include it',()=>{
+  const page=expandedPage.replace("['Rest of world',0,0]","['Rest of world',2,30]").replace('tix:naTix+','tix:2+naTix+').replace('usd:naUsd+','usd:30+naUsd+');
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397805,estimatedGross:4139322});
+  expect(report.regions.find(r=>r.id==='market-source-rest-of-world')).toMatchObject({tickets:2,estimatedGross:30});
+ });
+ it.each([
+  ['unreconciled tickets',"['Singapore',1,0]",0,0,''],
+  ['unreconciled money',"['Singapore',1,1]",1,2,''],
+  ['unavailable money',"['Singapore',1,0]",1,0,''],
+  ['value without tickets',"['Singapore',0,1]",0,1,''],
+  ['missing amount',"['Singapore',1,null]",1,0,''],
+  ['numeric string',"['Singapore','0',0]",0,0,''],
+  ['noninteger count',"['Singapore',0.5,1]",0,1,''],
+  ['negative count',"['Singapore',-1,0]",0,0,''],
+  ['duplicate country',"['Singapore',0,0],['singapore',0,0]",0,0,''],
+  ['overlapping US',"['United States',0,0]",0,0,''],
+  ['overlapping US alias',"['USA',0,0]",0,0,''],
+  ['overlapping NZ',"['New Zealand',0,0]",0,0,''],
+  ['another country through aliases',"['Singapore',NEW_TIX,NEW_USD]",0,0,'const NEW_TIX=DE.tickets,NEW_USD=DE.usd;'],
+  ['executable data',"['Singapore',(()=>{globalThis.__publishedMarketRan=true;return 0;})(),0]",0,0,''],
+ ])('rejects %s while preserving all financial and expression checks',(_name,rows,tickets,usd,extra)=>{
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(String(rows),Number(tickets),Number(usd),String(extra)),metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__publishedMarketRan).toBeUndefined();
+ });
+ it('normalizes stable market IDs without accepting missing or mismatched IDs',()=>{
+  expect(publishedOverseasMarketId('South Korea')).toBe('market-source-south-korea');
+  expect(publishedOverseasMarketId('Réunion')).toBe(publishedOverseasMarketId('Reunion'));
+  expect(publishedOverseasMarketId('')).toBeNull();
+  const report=parseBoxoffy(expandedFeed,withPublishedRows("['Singapore',0,0]"),metadata,expandedClock),market=report.regions.at(-1);
+  market.id=null;market.label='日本';expect(validOverseasAdvance(report)).toBe(false);
+ });
+});
+
 describe('27 October public worldwide contract',()=>{
+ it.each([
+  ['lagging dated sample',"['Thu 5 Nov',4394]","['Thu 5 Nov',4393]",true],
+  ['unreported sample cinema count','counted:428, cinemas:38','counted:428',false],
+  ['unreported sample show count','shows:428, counted:428','shows:428',false],
+  ['unreported chain ticket count','ev:{tickets:3015,','ev:{',false],
+ ])('keeps independently reconciled national figures with a %s',(_name,from,to,hasCoverage)=>{
+  const changed=expandedPage.replace(from,to);expect(changed).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,changed,metadata,expandedClock),au=report.regions.find(r=>r.id==='au');
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+  expect(au).toMatchObject({tickets:15246,estimatedGross:390611,usdEquivalent:257803,currency:'AUD',partial:true});
+  expect(au.dates).toBeUndefined();expect(au.note).toContain('partial chain/date breakdown');
+  if(hasCoverage)expect(au).toMatchObject({shows:865,cinemas:85});
+  else {expect(au.shows).toBeUndefined();expect(au.cinemas).toBeUndefined();expect(au.note).toContain('omitted');}
+ });
+ it('still rejects contradictory Australian financial counts and inconsistent worldwide totals',()=>{
+  const changed=expandedPage.replace('ev:{tickets:3015,','ev:{tickets:30150,');expect(changed).not.toBe(expandedPage);
+  expect(()=>parseBoxoffy(expandedFeed,changed,metadata,expandedClock)).toThrow(expect.objectContaining({code:'parser_boxoffy_australia_ticket_reconciliation'}));
+  for(const [from,to] of [['aud:361179','aud:"361179"'],['aud:361179','aud:-1'],['usd:naUsd+UK.usd','usd:1+naUsd+UK.usd']]){
+   const invalid=expandedPage.replace(from,to);expect(invalid).not.toBe(expandedPage);expect(()=>parseBoxoffy(expandedFeed,invalid,metadata,expandedClock)).toThrow();
+  }
+ });
+ it('permits absent Australian operational coverage but never accepts half-present or invalid coverage',()=>{
+  const report=parseBoxoffy(expandedFeed,expandedPage.replace('counted:428, cinemas:38','counted:428'),metadata,expandedClock),au=report.regions.find(r=>r.id==='au');
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(validOverseasAdvance({...report,regions:report.regions.filter(r=>r.id!=='worldwide')})).toBe(false);
+  au.shows=0;expect(validOverseasAdvance(report)).toBe(false);
+  au.cinemas=0;expect(validOverseasAdvance(report)).toBe(true);
+  au.shows=-1;expect(validOverseasAdvance(report)).toBe(false);
+ });
  it('reconciles the complete source including independent US cinemas, new markets and explicitly modelled chains',()=>{
   const report=parseBoxoffy(expandedFeed,expandedPage,metadata,expandedClock);
   expect(validOverseasAdvance(report)).toBe(true);
@@ -127,4 +323,39 @@ it('can read pure price helpers moved into another script without executing eith
  expect(expandedPage).toContain(helper);
  const changed=expandedPage.replace(helper,'').replace('</body>','<script>'+helper+'</script></body>');
  expect(parseBoxoffy(expandedFeed,changed,metadata,expandedClock).regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+});
+
+describe('safe actionable Boxoffy parser diagnostics',()=>{
+ it.each([
+  ["['Ireland',0.5,1]",'ticket_count'],
+  ["['Ireland',1,0.5]",'usd_value'],
+  ["['Ireland',0,0],['Ireland',0,0]",'duplicate_market'],
+ ])('identifies a failing row check with controlled categories', (rows,reason)=>{
+  let caught:any;try{parseBoxoffy(expandedFeed,withPublishedRows(rows),metadata,expandedClock);}catch(error){caught=error;}
+  expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_worldwide_market_rows',check:reason,ticketShape:'literal',usdShape:'literal'});
+ });
+ it.each([
+  ['UK counts','showsTotal:','showsTotal:1,oldShowsTotal:','parser_boxoffy_uk_counts','uk_counts',undefined],
+  ['country numeric expression','tickets:32,usd:476','tickets:32,usd:(()=>476)()','parser_boxoffy_country_numbers','country_numbers','SE.usd'],
+  ['consumed data field','tickets:0, usd:0','tickets:(()=>0)(), usd:0','parser_boxoffy_data_field','data_field','US_EXTRA.tickets'],
+  ['worldwide total','tix:naTix+UK.tickets','tix:1+naTix+UK.tickets','parser_boxoffy_worldwide_totals','worldwide_totals',undefined],
+ ])('identifies %s without changing the rejection or leaking source bodies',(_name,from,to,code,contract,field)=>{
+  const changed=expandedPage.replace(from,to);expect(changed).not.toBe(expandedPage);
+  let caught:any;try{parseBoxoffy(expandedFeed,changed,metadata,expandedClock);}catch(error){caught=error;}
+  expect(caught).toBeTruthy();const result=failureInfo(diagnostic(caught));
+  expect(result).toMatchObject({code,category:'parser',contract,...(field?{field}:{})});
+  expect(Object.keys(result)).not.toEqual(expect.arrayContaining(['message','stack','body']));
+  expect(JSON.stringify(result)).not.toContain('<script');
+ });
+ it('retains the expression contract alongside the existing controlled expression code',()=>{
+  const changed=expandedPage.replace('return EST.odeon.c+EST.village.c;','return estTix();');
+  expect(changed).not.toBe(expandedPage);
+  let caught:any;try{parseBoxoffy(expandedFeed,changed,metadata,expandedClock);}catch(error){caught=error;}
+  expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_expression_changed',contract:'worldwide_totals',category:'parser'});
+ });
+ it('strips uncontrolled diagnostic context and source strings',()=>{
+  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',check:'sensitive',ticketShape:'sensitive',usdShape:'sensitive',ticketPath:'https://sensitive',usdPath:'IE.usd=sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
+  const result=failureInfo(diagnostic(unsafe));expect(result.contract).toBeUndefined();expect(result.field).toBeUndefined();expect(JSON.stringify(result)).not.toContain('sensitive');
+  expect(failureInfo({code:'collector_failed',contract:'data_field',field:'UK.tickets'})).not.toHaveProperty('contract');
+ });
 });

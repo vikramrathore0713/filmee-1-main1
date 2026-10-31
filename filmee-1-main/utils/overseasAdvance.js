@@ -1,10 +1,17 @@
 // Overseas source checks can recover while visited even if scheduled CI is down.
 export const OVERSEAS_REFRESH_INTERVAL_MS=30*60000;
+// Source-published numeric table rows need stable IDs even when the provider
+// does not declare a separate two-letter JavaScript country object.
+export function publishedOverseasMarketId(label){
+ if(typeof label!=='string'||!label.trim()||label.length>80)return null;
+ const slug=label.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+ return slug&&slug.length<=100?`market-source-${slug}`:null;
+}
 export function validOverseasAdvance(data){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const row=r=>r&&typeof r.label==='string'&&r.label.length<=150&&count(r.tickets)&&(r.shows===null||count(r.shows))&&(r.seats===null||count(r.seats)&&r.tickets<=r.seats);
  return !!data&&data.schemaVersion===1&&data.sourceUrl==='https://www.boxoffy.com/ramayana'&&Number.isFinite(Date.parse(data.fetchedAt))&&Number.isFinite(Date.parse(data.usScanAt))
-  &&Array.isArray(data.regions)&&data.regions.length>=4&&data.regions.length<=260&&['worldwide','north-america'].includes(data.regions[0]?.id)&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>(['worldwide','north-america','us','ca','au','uk'].includes(r.id)||/^market-(?!(?:us|ca|na|uk|au)$)[a-z]{2,3}$/.test(r.id))&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&['countLabel','datesScope'].every(key=>r[key]===undefined||typeof r[key]==='string'&&r[key].length>0&&r[key].length<=150)&&(r.usdEquivalent===undefined||count(r.usdEquivalent))&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','au','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas)))
+  &&Array.isArray(data.regions)&&data.regions.length>=4&&data.regions.length<=260&&['worldwide','north-america'].includes(data.regions[0]?.id)&&new Set(data.regions.map(r=>r.id)).size===data.regions.length&&data.regions.every(r=>(['worldwide','north-america','us','ca','au','uk'].includes(r.id)||/^market-(?!(?:us|ca|na|uk|au)$)[a-z]{2,3}$/.test(r.id)||data.regions[0].id==='worldwide'&&typeof r.id==='string'&&r.id===publishedOverseasMarketId(r.label))&&typeof r.label==='string'&&r.currency===(r.id==='au'?'AUD':r.id==='uk'?'GBP':'USD')&&count(r.tickets)&&count(r.estimatedGross)&&typeof r.partial==='boolean'&&typeof r.note==='string'&&typeof r.scope==='string'&&['countLabel','datesScope'].every(key=>r[key]===undefined||typeof r[key]==='string'&&r[key].length>0&&r[key].length<=150)&&(r.usdEquivalent===undefined||count(r.usdEquivalent))&&(r.dates===undefined||Array.isArray(r.dates)&&r.dates.length<=20&&r.dates.every(row))&&(r.listedCinemas===undefined||count(r.listedCinemas)&&count(r.listedShows))&&(!['ca','uk'].includes(r.id)||count(r.shows)&&count(r.cinemas))&&(r.id!=='au'||count(r.shows)&&count(r.cinemas)||data.regions[0].id==='worldwide'&&r.shows===undefined&&r.cinemas===undefined))
   &&['north-america','us','ca','au'].every(id=>data.regions.some(r=>r.id===id))
   &&validWorldwide(data.regions)
   &&['dates','formats','languages','cities'].every(k=>Array.isArray(data[k])&&data[k].length>0&&data[k].length<=100&&data[k].every(row))

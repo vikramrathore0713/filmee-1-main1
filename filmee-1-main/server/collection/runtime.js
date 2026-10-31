@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {changedRecords,snapshotRecords} from './records.js';
+import {sourceFailureContext} from './failure-context.js';
 
 // Controlled codes only: never persist upstream bodies, URLs containing keys,
 // Authorization headers, or arbitrary exception messages.
@@ -14,7 +15,7 @@ export function failureInfo(error){
   :/mismatch|identity|scope|abnormal|regression|decrease|invalid/.test(code)?'validation'
   :/parser|schema|unrecognized|expected_data|missing|sections_unavailable/.test(code)?'parser'
   :/timeout|queue_deadline/.test(code)?'timeout':'upstream';
- return {code,httpStatus,category,retryable:!['access_denied','rate_limited','configuration','validation','parser'].includes(category),retryAfterMs:Math.max(0,Number(error?.retryAfterMs)||0)};
+ return {code,httpStatus,category,retryable:!['access_denied','rate_limited','configuration','validation','parser'].includes(category),retryAfterMs:Math.max(0,Number(error?.retryAfterMs)||0),...sourceFailureContext(error)};
 }
 export function nextBackoff(failure,count){
  const minimum=['access_denied','configuration','validation','parser'].includes(failure.category)?6*3600000:failure.category==='rate_limited'?3600000:30000;

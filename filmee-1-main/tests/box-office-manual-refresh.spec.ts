@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
+import {OVERSEAS_ADAPTER_REVISION} from '../server/box-office/overseas-pipeline.js';
 import snapshot from '../server/box-office/catalog-snapshot.json' with {type:'json'};
 import overseas from '../server/box-office/boxoffy-snapshot.json' with {type:'json'};
 const now=new Date('2026-10-16T19:00:00Z'),scope={language:'Hindi'};
@@ -13,6 +14,34 @@ function store(){
 }
 const raw=JSON.parse(readFileSync(new URL('./fixtures/box-office/sacnilk-catalog-response.json',import.meta.url),'utf8'));
 const source=()=>vi.fn(async()=>new Response(JSON.stringify({...raw,has_more:false,total_count:20,count:20,current_offset:0})));
+it.each([false,true])('publishes only safe parser diagnostics and preserves last-good data (preview=%s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-30T23:50:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
+  saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-declarative-estimates-2026-10-27',failure:{category:'parser',code:'parser_changed'},snapshot:structuredClone(overseas),sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-31T06:00:00Z'});
+  saved.set(`box_office_public_refresh/${preview?'preview':'current'}-overseas`,{status:'failed',scope:{language:'Advance',movie:overseas.source.id},adapterRevision:'boxoffy-declarative-estimates-2026-10-27',failure:{category:'parser',code:'parser_changed'},nextAllowedAt:'2026-10-31T06:00:00Z'});
+  const before=structuredClone(saved.get(pipeline));
+  const html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8').replace('showsTotal:','showsTotal:1,oldShowsTotal:');
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8');
+  const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:overseas.source.releaseDate}):String(url).endsWith('.json')?json:html));
+  const scope={language:'Advance',movie:overseas.source.id},result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result).toMatchObject({status:'failed',failure:{code:'parser_boxoffy_uk_counts',contract:'uk_counts',category:'parser',retryable:false}});
+  expect(result.data.movies[0].overseasAdvance).toEqual(overseas.overseasAdvance);
+  const read=await readManualCollections(db,scope,{preview});expect(read.failure).toEqual(result.failure);expect(read.completedAt).toBe(result.completedAt);expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(read.failure)).not.toMatch(/<script|themoviedb|test-key|stack|message/);
+  if(preview)expect(saved.get(pipeline)).toEqual(before);
+  else {
+   expect(saved.get(pipeline).snapshot).toEqual(before.snapshot);
+   vi.setSystemTime('2026-10-30T23:51:00Z');expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
+  }
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+it.each(['active','access_denied','rate_limited','validation','current-parser'])('a parser diagnostic release respects an existing %s block',async kind=>{
+ const {db,saved}=store(),at=new Date('2026-10-30T23:50:00Z'),fetcher=vi.fn();
+ saved.set('box_office_public_refresh/current-overseas',{status:kind==='active'?'running':'failed',scope:{language:'Advance',movie:overseas.source.id},adapterRevision:kind==='current-parser'?OVERSEAS_ADAPTER_REVISION:'older',failure:{category:kind==='current-parser'?'parser':kind,code:'source_blocked'},leaseUntil:'2026-10-30T23:51:00Z',nextAllowedAt:'2026-10-31T06:00:00Z'});
+ const result=await manualCollections(db,{language:'Advance',movie:overseas.source.id},{clock:()=>at,preview:false,fetcher});
+ expect(result.status).toBe(kind==='active'?'running':'cooldown');expect(result.retryAfter).toBeGreaterThan(0);expect(fetcher).not.toHaveBeenCalled();
+});
 it.each([false,true])('recovers current overseas figures through manual refresh (preview=%s) despite the old parser backoff',async preview=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-23T19:00:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
  try{
@@ -49,7 +78,7 @@ it('persists the current independently scoped UK report, clears failure state an
   expect(saved.get('box_office_catalog/hindi-2026').lastScheduledImportAt).toBe(catalog.lastScheduledImportAt);
   vi.setSystemTime('2026-10-19T13:13:00Z');const blocked=vi.fn(async()=>new Response('',{status:429,headers:{'Retry-After':'600'}}));
   const failure=await manualCollections(db,scope,{preview:false,fetcher:blocked});
-  expect(failure).toMatchObject({status:'failed',retryAfter:600,failure:{code:'source_rate_limited',httpStatus:429,retryAfterMs:600000}});
+  expect(failure).toMatchObject({status:'failed',retryAfter:3600,failure:{code:'source_rate_limited',httpStatus:429,retryAfterMs:3600000}});
   const other=await readManualCollections(db,{language:'Tamil'},{preview:false});expect(other.failure).toBeUndefined();
   vi.setSystemTime('2026-10-19T13:14:00Z');const later=vi.fn();
   expect((await manualCollections(db,scope,{preview:false,fetcher:later})).status).toBe('cooldown');expect(later).not.toHaveBeenCalled();
@@ -189,7 +218,7 @@ it.each([false,true])('recovers the expanded UK source through real manual publi
   expect(uk).toMatchObject({tickets:10844,estimatedGross:146394,scope:'Multiple UK chains · Source estimate'});
   expect(uk.dates.reduce((n:number,row:any)=>n+row.tickets,0)).toBe(7704);
   if(preview)expect(saved.get(pipeline)).toEqual(previous);
-  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:'boxoffy-declarative-estimates-2026-10-27',snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
+  else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,adapterRevision:OVERSEAS_ADAPTER_REVISION,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,value]of catalogs)expect(saved.get(path)).toEqual(value);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
@@ -217,18 +246,27 @@ it.each([false,true])('recovers the real 26 October release-date change, preserv
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
 
-it.each([false,true])('publishes the actual expanded 27 October report through isolated/shared storage (preview=%s)',async preview=>{
+it.each([{preview:false,partial:false},{preview:true,partial:false},{preview:false,partial:true},{preview:true,partial:true}])('publishes reconciled worldwide figures through storage (preview=$preview, partial dates and country accessors=$partial)',async({preview,partial})=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-27T23:00:00Z');vi.stubEnv('TMDB_API_KEY','test-key');vi.stubEnv('TMDB_KEY','');vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
  try{
   const {db,saved}=store(),before=structuredClone([...saved]);
-  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'),html=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
+  const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'),original=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
+  const html=partial?original.replace("['Thu 5 Nov',4394]","['Thu 5 Nov',4393]")
+   .replace("['Rest of world',0,0]","['Singapore',0,0],['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd],['Rest of world',0,0]")
+   .replace('function renderTotals()','const EXTRA={ie:{tickets:100,usd:1234}}; function renderTotals()')
+   .replace('tix:naTix+','tix:100+naTix+').replace('usd:naUsd+','usd:1234+naUsd+'):original;
   const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
   saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-regional-release-2026-10-26',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-28T05:00:00Z'});
+  if(partial)saved.set(`box_office_public_refresh/${preview?'preview':'current'}-overseas`,{status:'failed',scope:{language:'Advance',movie:overseas.source.id},adapterRevision:'boxoffy-contract-diagnostics-2026-10-31',failure:{category:'parser',code:'parser_boxoffy_australia_counts'},nextAllowedAt:'2026-10-28T05:00:00Z'});
   const prior=structuredClone(saved.get(pipeline));
   const fetcher=vi.fn(async(url:any)=>new Response(String(url).includes('api.themoviedb')?JSON.stringify({id:656908,title:overseas.source.verifiedTitle,release_date:'2026-11-05'}):String(url).endsWith('.json')?json:html));
   const scope={language:'Advance',movie:overseas.source.id},result=await manualCollections(db,scope,{preview,fetcher});
   expect(result).toMatchObject({status:'refreshed',preview});expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
-  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+  expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:397803+(partial?100:0),estimatedGross:4139292+(partial?1234:0)});
+  if(partial){
+   expect(result.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='market-source-singapore')).toMatchObject({tickets:0,estimatedGross:0});
+   expect(result.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='market-source-ireland')).toMatchObject({tickets:100,estimatedGross:1234});
+  }
   if(preview)expect(saved.get(pipeline)).toEqual(prior);else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,data]of before)expect(saved.get(path)).toEqual(data);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
