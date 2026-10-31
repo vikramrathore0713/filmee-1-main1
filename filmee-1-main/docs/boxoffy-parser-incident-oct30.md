@@ -140,3 +140,38 @@ alongside a lagging Australian dated sample and a new numeric market. Production
 mode atomically stores the verified snapshot; preview validates without writing
 production observations. Both layers allow one repaired-adapter attempt through
 the previous parser cooldown and retain all other cooldown/lease restrictions.
+
+## Confirmed reference-check failure and nested market projection
+
+The deployed 7a36075 attempt completed at 01:58:00.073 UTC, still rejecting
+Ireland row 9. Its new diagnostics report `check: market_reference`, with both
+`ticketShape` and `usdShape` equal to `member`. The row's numeric ticket count
+and USD value have therefore already passed validation. It is not a timeout or
+an invalid-number failure. A direct core-country reference under the wrong label
+must remain invalid; the independent market reader also incorrectly assumes
+that additional countries can only be top-level variables.
+
+An adapted historical fixture using `EXTRA.ie.tickets` / `EXTRA.ie.usd` at
+row 9 reproduces every reported diagnostic on 7a36075. Project complete static
+object paths, requiring ticket/USD units under the identical country object.
+Reuse the existing bounded literal/getter reader for the referenced fields;
+do not execute source scripts. Use canonical label-derived IDs for these grouped
+markets, prevent duplicate object contributions and require exact worldwide
+ticket and currency reconciliation. Different countries under one container
+are independent records. Wrong-parent currency, wrong units, computed fields,
+duplicate countries/properties, absent values and unsafe getters still fail.
+
+The precise current public variable names are not captured. Bounded static
+`ticketPath` / `usdPath` diagnostics now retain those public field references
+if another reference check fails; no numeric values or source bodies are exposed.
+The actual live-source refresh remains pending after deployment.
+
+Sacnilk and Boxoffy already share `requestSource`, provider access/rate protection,
+transactional publication, manual refresh and last-good retention. Sacnilk's
+catalogue uses a source JSON response containing labelled HTML. Its India live
+adapter has an existing free/basic extraction path where direct access fails.
+Boxoffy's observed HTTP-success/parser failure is after transport; copying that
+extraction route cannot repair rejected data references and adds an unnecessary
+service dependency. The repair belongs in Boxoffy's source adapter. The public
+Boxoffy page currently confirms that scan-file reloads do not cause new scans;
+FILMEE must distinguish its own check time from the provider's scan time.

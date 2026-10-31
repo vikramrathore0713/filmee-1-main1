@@ -12,6 +12,14 @@ const integer=(n)=>Number.isSafeInteger(n)&&n>=0;
 const member=(node,object,key)=>node?.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&node.object.name===object&&node.property.name===key;
 const zero=node=>node?.type==='Literal'&&node.value===0;
 const numericField=(key,unit)=>typeof key==='string'&&(unit==='tickets'?/^(?:tickets|[a-zA-Z]+Tix)$/:/^(?:usd|[a-zA-Z]+Usd)$/).test(key);
+function fieldPath(node){
+ const keys=[];let base=node;
+ while(base?.type==='MemberExpression'&&!base.computed&&base.property.type==='Identifier'){
+  const key=base.property.name;if(['__proto__','prototype','constructor'].includes(key)||keys.length>=8)return null;
+  keys.unshift(key);base=base.object;
+ }
+ return base?.type==='Identifier'&&keys.length?{root:base.name,keys}:null;
+}
 function requireValue(ok,code){if(!ok)throw Object.assign(new Error('Boxoffy source schema or identity changed'),code?{code}:{});}
 // Stable parser locations are safe to retain; raw pages, exception messages,
 // arbitrary source strings and stack traces are never part of public failures.
@@ -70,7 +78,7 @@ function sourceNumbers(root,fields,label='country'){
   };
   const value=evaluate(expression);active.delete(id);return value;
  };
- return Object.fromEntries(fields.map(([key,unit])=>[key,read([key],unit)]));
+ return Object.fromEntries(fields.map(([key,unit])=>[key,read(key.split('.'),unit)]));
  }catch(error){throw parserContract(error,'country_numbers',currentField);}
 }
 function canadaField(node,unit){
@@ -202,6 +210,18 @@ function constants(html,priceLabels,data){
   found.estimates={uk:estimate('United Kingdom','GBP','UK','atpGbp',found.UK.tickets,found.UK.usd),au:estimate('Australia & NZ','AUD','AU','atpAud',found.AU.tickets+found.AU.nz.tickets,found.AU.usd+found.AU.nz.usd)};
  }
  found.expression=(node,bindings)=>sourceExpressions(declarations,functions,bindings)(node);
+ // A provider may group new markets under one object instead of declaring a
+ // global variable per country. Project only the row's two explicit fields;
+ // both units must come from the same complete object path.
+ found.nestedCountry=(ticket,money)=>{
+  const t=fieldPath(ticket),u=fieldPath(money);
+  requireValue(t&&u&&t.keys.length>=2&&t.root===u.root&&numericField(t.keys.at(-1),'tickets')&&numericField(u.keys.at(-1),'usd'));
+  const prefix=t.keys.slice(0,-1);requireValue(JSON.stringify(prefix)===JSON.stringify(u.keys.slice(0,-1)));
+  const nodes=declarations.get(t.root);requireValue(nodes?.length===1);
+  const ticketField=t.keys.join('.'),usdField=u.keys.join('.');
+  const values=sourceNumbers(nodes[0],[[ticketField,'tickets'],[usdField,'usd']],t.root);
+  return {reference:[t.root,...prefix].join('.'),tickets:values[ticketField],usd:values[usdField]};
+ };
  // Normalize declarative accessors before checking a country's field/units.
  // The numeric reader already accepts these wrappers. Unwrapping them here
  // prevents a valid reference from being mistaken for an unrelated scalar.
@@ -297,7 +317,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
- const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar,countryCell}=constants(html,formats.map(row=>row.label),data);
+ const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar,countryCell,nestedCountry}=constants(html,formats.map(row=>row.label),data);
  contract='format_prices';
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  contract='map_dates';
@@ -379,7 +399,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
   // A country table may repeat the children of a published parent total.
   // Verify those rows against the independently parsed country observations;
   // retain their existing IDs and count their parent contribution only once.
-  const children=new Map(),childIndices=new Set();
+  const children=new Map(),childIndices=new Set(),countryReferences=new Set(['UK','AU','US','CA','AU.nz']);
   const addChild=(labels,tickets,usd)=>{for(const label of labels)children.set(publishedOverseasMarketId(label),{tickets,usd});};
   const us=regions.find(row=>row.id==='us'),ca=regions.find(row=>row.id==='ca');
   addChild(['United States','United States of America','US','USA'],us.tickets,us.estimatedGross);
@@ -410,17 +430,30 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
     regions.push({id:publishedId,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source-published market · Opening run',note:'Tickets and estimated USD value are explicitly published in the source worldwide table and reconcile with its total. They are not confirmed box-office revenue.'});
     covered.add(publishedId);continue;
    }
+   if(ticketNode?.object?.type==='MemberExpression'){
+    const market=nestedCountry(ticketNode,usdNode),child=children.get(publishedId);
+    requireValue(tickets===market.tickets&&usd===market.usd);
+    if(child){requireValue(tickets===child.tickets&&usd===child.usd,'parser_boxoffy_market_overlap_or_value');childIndices.add(i);continue;}
+    rowCheck='market_overlap_or_value';
+    requireValue(!covered.has(publishedId)&&!countryReferences.has(market.reference)&&(tickets===0?usd===0:usd>0),'parser_boxoffy_market_overlap_or_value');
+    countryReferences.add(market.reference);
+    regions.push({id:publishedId,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source-published market · Opening run',note:'Tickets and estimated USD value are explicitly published in the source worldwide table and reconcile with its total. They are not confirmed box-office revenue.'});
+    covered.add(publishedId);continue;
+   }
    const code=ticketNode?.object?.name;
    requireValue(Object.hasOwn(markets,code)&&member(ticketNode,code,marketFields[code].tickets)&&
     (member(usdNode,code,marketFields[code].usd)||zero(usdNode)&&tickets===0&&usd===0&&markets[code].usd===0)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
    regions.push({id:`market-${code.toLowerCase()}`,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source estimate · Opening run',note:'Bookings and estimated ticket value are the source’s published figures. Value is shown in $.'});
-   covered.add(publishedId);
+   covered.add(publishedId);countryReferences.add(code);
    }catch(error){
     // Only fixed diagnostic categories leave the parser. No source text,
     // numeric observations, function bodies or URLs are returned in failures.
     error.check=rowCheck;
     const shape=node=>({Literal:'literal',Identifier:'identifier',MemberExpression:'member',LogicalExpression:'fallback',CallExpression:'call',BinaryExpression:'arithmetic',ConditionalExpression:'conditional'})[node?.type]||'unsupported';
     error.ticketShape=shape(world.rows[i][1]);error.usdShape=shape(world.rows[i][2]);
+    for(const [key,node]of [['ticketPath',world.rows[i][1]],['usdPath',world.rows[i][2]]]){
+     const path=fieldPath(node);if(path)error[key]=[path.root,...path.keys].join('.');
+    }
     throw parserContract(error,contract,`WT.rows.${i}.${(publishedId||'unknown').replaceAll('-','.').slice(0,70)}`);
    }
   }

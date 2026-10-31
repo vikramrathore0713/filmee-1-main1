@@ -8,5 +8,6 @@ export function sourceFailureContext(error){
  return {...(contracts.has(error.contract)?{contract:error.contract}:{}),
   ...(typeof error.field==='string'&&/^[A-Za-z][A-Za-z0-9_.]{0,100}$/.test(error.field)?{field:error.field}:{}),
   ...(reasons.has(error.check)?{check:error.check}:{}),
-  ...Object.fromEntries(['ticketShape','usdShape'].filter(key=>shapes.has(error[key])).map(key=>[key,error[key]]))};
+  ...Object.fromEntries(['ticketShape','usdShape'].filter(key=>shapes.has(error[key])).map(key=>[key,error[key]])),
+  ...Object.fromEntries(['ticketPath','usdPath'].filter(key=>typeof error[key]==='string'&&/^[A-Za-z][A-Za-z0-9_.]{0,100}$/.test(error[key])).map(key=>[key,error[key]]))};
 }

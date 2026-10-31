@@ -77,6 +77,52 @@ const withPublishedRows=(rows:string,tickets=0,usd=0,extra='')=>expandedPage
  .replace('tix:naTix+',`tix:${tickets}+naTix+`).replace('usd:naUsd+',`usd:${usd}+naUsd+`)
  .replace('function renderTotals()',`${extra}\nfunction renderTotals()`);
 
+describe('nested source market objects',()=>{
+ it.each([
+  ['EXTRA.ie','const EXTRA={ie:{tickets:100,usd:1234}};'],
+  ['EU.ireland','const EU={ireland:{tickets:100,usd:1234}};'],
+  ['MARKETS.europe.ireland','const MARKETS={europe:{ireland:{tickets:100,usd:1234}}};'],
+ ])('reads the complete country path %s without requiring a top-level country variable',(path,declaration)=>{
+  const html=withPublishedRows(`['Ireland',${path}.tickets,${path}.usd]`,100,1234,declaration);
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({label:'Ireland',tickets:100,estimatedGross:1234,currency:'USD'});
+  expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526,countryCount:13});
+ });
+ it('reads all additional markets independently from a shared source container',()=>{
+  const html=withPublishedRows("['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd],['Spain',EXTRA.es.tickets,EXTRA.es.usd]",140,1734,'const EXTRA={ie:{tickets:100,usd:1234},es:{tickets:40,usd:500}};');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions[0]).toMatchObject({tickets:397943,estimatedGross:4141026,countryCount:14});
+  expect(report.regions.find(r=>r.id==='market-source-spain')).toMatchObject({tickets:40,estimatedGross:500});
+ });
+ it('preserves zero observations and applies existing pure getter and accessor restrictions',()=>{
+  const zero=withPublishedRows("['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",0,0,'const EXTRA={ie:{tickets:0,usd:0}};');
+  expect(parseBoxoffy(expandedFeed,zero,metadata,expandedClock).regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:0,estimatedGross:0});
+  const html=withPublishedRows("['Ireland',ieTix(),EXTRA.ie.usd||0]",100,1234,'const EXTRA={ie:{first:{tickets:60,usd:734},second:{tickets:40,usd:500},get tickets(){return this.first.tickets+this.second.tickets;},get usd(){return this.first.usd+this.second.usd;}}}; function ieTix(){return EXTRA.ie.tickets||0;}');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it.each([
+  ['another market currency',"['Ireland',EXTRA.ie.tickets,EXTRA.es.usd]",''],
+  ['local currency',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.eur]",''],
+  ['wrong unit',"['Ireland',EXTRA.ie.usd,EXTRA.ie.tickets]",''],
+  ['computed country',"['Ireland',EXTRA['ie'].tickets,EXTRA.ie.usd]",''],
+  ['computed field',"['Ireland',EXTRA.ie['tickets'],EXTRA.ie.usd]",''],
+  ['duplicate country reference',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd],['Another Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",''],
+  ['duplicate country property',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'duplicate'],
+  ['getter side effect',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'mutation'],
+  ['cross-unit getter',"['Ireland',EXTRA.ie.tickets,EXTRA.ie.usd]",'wrong-getter'],
+ ])('rejects %s without executing code',(_name,rows,kind)=>{
+  let declaration='const EXTRA={ie:{tickets:100,usd:1234,eur:1234},es:{tickets:100,usd:1234}};';
+  if(kind==='duplicate')declaration='const EXTRA={ie:{tickets:100,usd:1234},ie:{tickets:100,usd:1234}};';
+  if(kind==='mutation')declaration='const EXTRA={ie:{get tickets(){globalThis.__nestedMarketRan=true;return 100;},usd:1234}};';
+  if(kind==='wrong-getter')declaration='const EXTRA={ie:{first:{usd:100},get tickets(){return this.first.usd;},usd:1234}};';
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(rows,100,1234,declaration),metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__nestedMarketRan).toBeUndefined();
+ });
+});
+
 describe('declarative country accessors in worldwide tables',()=>{
  it.each([
   ['numeric fallback','IE.tickets||0','IE.usd||0',''],
@@ -308,7 +354,7 @@ describe('safe actionable Boxoffy parser diagnostics',()=>{
   expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_expression_changed',contract:'worldwide_totals',category:'parser'});
  });
  it('strips uncontrolled diagnostic context and source strings',()=>{
-  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',check:'sensitive',ticketShape:'sensitive',usdShape:'sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
+  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',check:'sensitive',ticketShape:'sensitive',usdShape:'sensitive',ticketPath:'https://sensitive',usdPath:'IE.usd=sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
   const result=failureInfo(diagnostic(unsafe));expect(result.contract).toBeUndefined();expect(result.field).toBeUndefined();expect(JSON.stringify(result)).not.toContain('sensitive');
   expect(failureInfo({code:'collector_failed',contract:'data_field',field:'UK.tickets'})).not.toHaveProperty('contract');
  });
