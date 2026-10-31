@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {parseBoxoffy,fetchOverseas} from '../server/box-office/boxoffy.js';
-import {validOverseasAdvance} from '../utils/overseasAdvance.js';
+import {validOverseasAdvance,publishedOverseasMarketId} from '../utils/overseasAdvance.js';
 import {diagnostic} from '../server/box-office/source-request.js';
 import {failureInfo} from '../server/collection/runtime.js';
 
@@ -72,6 +72,81 @@ describe('Boxoffy source evolution',()=>{
 const expandedFeed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'));
 const expandedPage=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
 const expandedClock=new Date('2026-10-27T23:00:00Z');
+const withPublishedRows=(rows:string,tickets=0,usd=0,extra='')=>expandedPage
+ .replace("['Rest of world',0,0]",`${rows},['Rest of world',0,0]`)
+ .replace('tix:naTix+',`tix:${tickets}+naTix+`).replace('usd:naUsd+',`usd:${usd}+naUsd+`)
+ .replace('function renderTotals()',`${extra}\nfunction renderTotals()`);
+
+describe('published worldwide numeric market tables',()=>{
+ it('accepts explicit published zero counts and amounts without a JavaScript country object',()=>{
+  const page=withPublishedRows("['Singapore',0,0]");expect(page).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:13});
+  expect(report.regions.find(r=>r.id==='market-source-singapore')).toMatchObject({tickets:0,estimatedGross:0,currency:'USD'});
+ });
+ it('uses only declared ticket and USD cells and includes each new market once',()=>{
+  const page=withPublishedRows("['Singapore',100,1234]",100,1234);
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526});
+  const market=report.regions.find(r=>r.id==='market-source-singapore');expect(market).toMatchObject({tickets:100,estimatedGross:1234,currency:'USD'});expect(market.shows).toBeUndefined();expect(market.cinemas).toBeUndefined();
+  market.id='market-source-another-country';expect(validOverseasAdvance(report)).toBe(false);
+ });
+ it('supports bounded scalar declarations and price arithmetic without executing the page',()=>{
+  const page=withPublishedRows("['Singapore',NEW_TIX,NEW_USD]",100,1234,'const NEW_TIX=50+50,NEW_USD=Math.round(NEW_TIX*12.34);');
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-source-singapore')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it('preserves all existing countries while accepting an expanded literal country table',()=>{
+  const countries=['Singapore','Malaysia','Spain','Italy','Denmark','Finland','Norway','Poland','Austria','Switzerland','Japan','South Korea'];
+  const report=parseBoxoffy(expandedFeed,withPublishedRows(countries.map(label=>JSON.stringify([label,0,0])).join(',')),metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:24});
+  for(const country of countries)expect(report.regions.filter(r=>r.label===country)).toHaveLength(1);
+  expect(report.regions.find(r=>r.id==='market-in')).toMatchObject({label:'India',tickets:251000});
+ });
+ it('reconciles a source table displaying parent totals and exact child country rows without counting them twice',()=>{
+  const original=parseBoxoffy(expandedFeed,expandedPage,metadata,expandedClock);
+  const rows=['us','ca','au','market-nz'].map(id=>{
+   const region=original.regions.find(r=>r.id===id);return JSON.stringify([region.label,region.tickets,region.currency==='USD'?region.estimatedGross:region.usdEquivalent]);
+  }).join(',');
+  const report=parseBoxoffy(expandedFeed,withPublishedRows(rows),metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions).toEqual(original.regions);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292,countryCount:12});
+  const us=original.regions.find(r=>r.id==='us');
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(JSON.stringify(['United States',us.tickets,us.estimatedGross]),us.tickets,us.estimatedGross),metadata,expandedClock)).toThrow();
+ });
+ it('accepts a source-published nonzero remainder only when the worldwide totals include it',()=>{
+  const page=expandedPage.replace("['Rest of world',0,0]","['Rest of world',2,30]").replace('tix:naTix+','tix:2+naTix+').replace('usd:naUsd+','usd:30+naUsd+');
+  const report=parseBoxoffy(expandedFeed,page,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397805,estimatedGross:4139322});
+  expect(report.regions.find(r=>r.id==='market-source-rest-of-world')).toMatchObject({tickets:2,estimatedGross:30});
+ });
+ it.each([
+  ['unreconciled tickets',"['Singapore',1,0]",0,0,''],
+  ['unreconciled money',"['Singapore',1,1]",1,2,''],
+  ['unavailable money',"['Singapore',1,0]",1,0,''],
+  ['value without tickets',"['Singapore',0,1]",0,1,''],
+  ['missing amount',"['Singapore',1,null]",1,0,''],
+  ['numeric string',"['Singapore','0',0]",0,0,''],
+  ['noninteger count',"['Singapore',0.5,1]",0,1,''],
+  ['negative count',"['Singapore',-1,0]",0,0,''],
+  ['duplicate country',"['Singapore',0,0],['singapore',0,0]",0,0,''],
+  ['overlapping US',"['United States',0,0]",0,0,''],
+  ['overlapping US alias',"['USA',0,0]",0,0,''],
+  ['overlapping NZ',"['New Zealand',0,0]",0,0,''],
+  ['another country through aliases',"['Singapore',NEW_TIX,NEW_USD]",0,0,'const NEW_TIX=DE.tickets,NEW_USD=DE.usd;'],
+  ['executable data',"['Singapore',(()=>{globalThis.__publishedMarketRan=true;return 0;})(),0]",0,0,''],
+ ])('rejects %s while preserving all financial and expression checks',(_name,rows,tickets,usd,extra)=>{
+  expect(()=>parseBoxoffy(expandedFeed,withPublishedRows(String(rows),Number(tickets),Number(usd),String(extra)),metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__publishedMarketRan).toBeUndefined();
+ });
+ it('normalizes stable market IDs without accepting missing or mismatched IDs',()=>{
+  expect(publishedOverseasMarketId('South Korea')).toBe('market-source-south-korea');
+  expect(publishedOverseasMarketId('Réunion')).toBe(publishedOverseasMarketId('Reunion'));
+  expect(publishedOverseasMarketId('')).toBeNull();
+  const report=parseBoxoffy(expandedFeed,withPublishedRows("['Singapore',0,0]"),metadata,expandedClock),market=report.regions.at(-1);
+  market.id=null;market.label='日本';expect(validOverseasAdvance(report)).toBe(false);
+ });
+});
+
 describe('27 October public worldwide contract',()=>{
  it.each([
   ['lagging dated sample',"['Thu 5 Nov',4394]","['Thu 5 Nov',4393]",true],

@@ -77,3 +77,33 @@ contradictions, unchanged totals and strict optional-coverage validation.
 The $5.45M live refresh must still be verified in the deployed preview before
 merging. No source totals are hardcoded; regression fixtures retain their own
 historical national and worldwide figures.
+
+## Expanded worldwide table
+
+The next actual preview attempt completed 31 October at 01:09:53.915 UTC.
+It passed Australia and reached `parser_boxoffy_worldwide_market_rows`. Map
+totals, source constants, the principal country rows and their expressions
+therefore passed; the remaining failure concerns additional table rows.
+
+The previous reader required those rows to reference a named country object.
+An explicit `['Singapore', 0, 0]` row reproduces the exact reported failure on
+the prior commit. Accept source-published numeric rows and bounded scalar
+declarations, preserving explicit zero versus unavailable values. Use stable
+label-derived IDs for rows with no country object, without a new country
+allowlist. Country-object rows retain their unit/reference checks. The raw current
+response is still unavailable, so this replay is a matching contract regression,
+not a claim of a newly captured live page.
+
+Reject missing, string, fractional or negative counts, unavailable/nonpositive
+money for nonzero tickets, ambiguous IDs, duplicate labels, foreign country
+references and unreconciled totals. Source-executed code is never evaluated.
+Exact US/Canada rows under North America, or Australia/NZ rows under their
+combined parent, must match the independently parsed country observations.
+Verify those display rows without counting their parent contribution twice.
+Any worldwide total that double-counts them still fails. A numeric remainder
+is accepted only when explicitly published and included in the world totals.
+Additional failure locations now include the row index and a sanitized market ID.
+
+The same preview branch keeps all earlier repairs. Its next adapter revision
+permits a single repaired-source attempt, retaining access/rate/lease safeguards.
+Final tests, preview result and eventual production verification belong in #166.

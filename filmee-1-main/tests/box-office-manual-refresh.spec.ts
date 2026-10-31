@@ -251,7 +251,7 @@ it.each([{preview:false,partial:false},{preview:true,partial:false},{preview:fal
  try{
   const {db,saved}=store(),before=structuredClone([...saved]);
   const json=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.json',import.meta.url),'utf8'),original=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
-  const html=partial?original.replace("['Thu 5 Nov',4394]","['Thu 5 Nov',4393]"):original;
+  const html=partial?original.replace("['Thu 5 Nov',4394]","['Thu 5 Nov',4393]").replace("['Rest of world',0,0]","['Singapore',0,0],['Rest of world',0,0]"):original;
   const pipeline=`collection_pipeline/${preview?'preview-backend-reliability-overseas':'overseas'}`;
   saved.set(pipeline,{status:'failed',adapterRevision:'boxoffy-regional-release-2026-10-26',failure:{category:'parser',code:'parser_changed'},snapshot:overseas,sourceTimestamp:overseas.overseasAdvance.usScanAt,nextAllowedAt:'2026-10-28T05:00:00Z'});
   if(partial)saved.set(`box_office_public_refresh/${preview?'preview':'current'}-overseas`,{status:'failed',scope:{language:'Advance',movie:overseas.source.id},adapterRevision:'boxoffy-contract-diagnostics-2026-10-31',failure:{category:'parser',code:'parser_boxoffy_australia_counts'},nextAllowedAt:'2026-10-28T05:00:00Z'});
@@ -260,6 +260,7 @@ it.each([{preview:false,partial:false},{preview:true,partial:false},{preview:fal
   const scope={language:'Advance',movie:overseas.source.id},result=await manualCollections(db,scope,{preview,fetcher});
   expect(result).toMatchObject({status:'refreshed',preview});expect(result.data.movies[0]).toMatchObject({stale:false,overseasAdvanceUnavailable:false});
   expect(result.data.movies[0].overseasAdvance.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+  if(partial)expect(result.data.movies[0].overseasAdvance.regions.find((r:any)=>r.id==='market-source-singapore')).toMatchObject({tickets:0,estimatedGross:0});
   if(preview)expect(saved.get(pipeline)).toEqual(prior);else expect(saved.get(pipeline)).toMatchObject({status:'refreshed',failure:null,snapshot:{overseasAdvance:result.data.movies[0].overseasAdvance}});
   for(const [path,data]of before)expect(saved.get(path)).toEqual(data);
   expect((await manualCollections(db,scope,{preview,fetcher})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
