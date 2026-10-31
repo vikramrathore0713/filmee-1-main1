@@ -50,7 +50,30 @@ current contract. Named failures, status readback, snapshot retention, preview
 isolation and stripping unsafe diagnostic metadata have regression coverage.
 Final command results and preview deployment are recorded in the PR.
 
-This diagnostic change does **not** claim the $5.45M refresh is repaired. A manual
-refresh in the deployed preview can return the exact contract/field without
-publishing financial data. Use that evidence to repair and replay the source
-change before merging the completed fix. No source totals are hardcoded.
+## Observed failing contract and repair
+
+The user's deployed preview attempt completed at 23:57:03.767 UTC with
+`parser_boxoffy_australia_counts` / `australia_counts`. The failing check ties
+Australia's national tickets to a complete Event/HOYTS date breakdown and its
+operational coverage fields. A one-ticket lag in the captured dated sample
+reproduces that exact code before the repair, without changing national figures.
+The current raw response remains unavailable; the precise failing member of
+that combined check is not independently known.
+
+Separate the scopes. A national headline can include more chains/dates than the
+sample. Preserve its source-published AUD and USD values, subject to the existing
+complete worldwide market/currency/estimate reconciliation. A known chain ticket
+sum exceeding the national count still fails. Do not publish the partial date
+sample as a national total, assign its remainder, or invent coverage. Omit shows
+and cinemas when that sample cannot be verified. Existing frontend types and
+rendering already support both coverage counts being absent. Legacy contracts
+without a worldwide roll-up still require complete chain reconciliation.
+
+The adapter revision permits one attempt after this repair through both existing
+parser cooldown layers. Access/rate-limit/active-job blocks remain protected.
+Regression cases cover lagging dates, missing operational fields, financial
+contradictions, unchanged totals and strict optional-coverage validation.
+
+The $5.45M live refresh must still be verified in the deployed preview before
+merging. No source totals are hardcoded; regression fixtures retain their own
+historical national and worldwide figures.

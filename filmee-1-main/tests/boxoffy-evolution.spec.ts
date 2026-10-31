@@ -73,6 +73,35 @@ const expandedFeed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-
 const expandedPage=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-10-27.html',import.meta.url),'utf8');
 const expandedClock=new Date('2026-10-27T23:00:00Z');
 describe('27 October public worldwide contract',()=>{
+ it.each([
+  ['lagging dated sample',"['Thu 5 Nov',4394]","['Thu 5 Nov',4393]",true],
+  ['unreported sample cinema count','counted:428, cinemas:38','counted:428',false],
+  ['unreported sample show count','shows:428, counted:428','shows:428',false],
+  ['unreported chain ticket count','ev:{tickets:3015,','ev:{',false],
+ ])('keeps independently reconciled national figures with a %s',(_name,from,to,hasCoverage)=>{
+  const changed=expandedPage.replace(from,to);expect(changed).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,changed,metadata,expandedClock),au=report.regions.find(r=>r.id==='au');
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions[0]).toMatchObject({tickets:397803,estimatedGross:4139292});
+  expect(au).toMatchObject({tickets:15246,estimatedGross:390611,usdEquivalent:257803,currency:'AUD',partial:true});
+  expect(au.dates).toBeUndefined();expect(au.note).toContain('partial chain/date breakdown');
+  if(hasCoverage)expect(au).toMatchObject({shows:865,cinemas:85});
+  else {expect(au.shows).toBeUndefined();expect(au.cinemas).toBeUndefined();expect(au.note).toContain('omitted');}
+ });
+ it('still rejects contradictory Australian financial counts and inconsistent worldwide totals',()=>{
+  const changed=expandedPage.replace('ev:{tickets:3015,','ev:{tickets:30150,');expect(changed).not.toBe(expandedPage);
+  expect(()=>parseBoxoffy(expandedFeed,changed,metadata,expandedClock)).toThrow(expect.objectContaining({code:'parser_boxoffy_australia_ticket_reconciliation'}));
+  for(const [from,to] of [['aud:361179','aud:"361179"'],['aud:361179','aud:-1'],['usd:naUsd+UK.usd','usd:1+naUsd+UK.usd']]){
+   const invalid=expandedPage.replace(from,to);expect(invalid).not.toBe(expandedPage);expect(()=>parseBoxoffy(expandedFeed,invalid,metadata,expandedClock)).toThrow();
+  }
+ });
+ it('permits absent Australian operational coverage but never accepts half-present or invalid coverage',()=>{
+  const report=parseBoxoffy(expandedFeed,expandedPage.replace('counted:428, cinemas:38','counted:428'),metadata,expandedClock),au=report.regions.find(r=>r.id==='au');
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(validOverseasAdvance({...report,regions:report.regions.filter(r=>r.id!=='worldwide')})).toBe(false);
+  au.shows=0;expect(validOverseasAdvance(report)).toBe(false);
+  au.cinemas=0;expect(validOverseasAdvance(report)).toBe(true);
+  au.shows=-1;expect(validOverseasAdvance(report)).toBe(false);
+ });
  it('reconciles the complete source including independent US cinemas, new markets and explicitly modelled chains',()=>{
   const report=parseBoxoffy(expandedFeed,expandedPage,metadata,expandedClock);
   expect(validOverseasAdvance(report)).toBe(true);
