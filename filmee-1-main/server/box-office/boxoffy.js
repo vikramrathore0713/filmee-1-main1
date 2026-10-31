@@ -202,6 +202,27 @@ function constants(html,priceLabels,data){
   found.estimates={uk:estimate('United Kingdom','GBP','UK','atpGbp',found.UK.tickets,found.UK.usd),au:estimate('Australia & NZ','AUD','AU','atpAud',found.AU.tickets+found.AU.nz.tickets,found.AU.usd+found.AU.nz.usd)};
  }
  found.expression=(node,bindings)=>sourceExpressions(declarations,functions,bindings)(node);
+ // Normalize declarative accessors before checking a country's field/units.
+ // The numeric reader already accepts these wrappers. Unwrapping them here
+ // prevents a valid reference from being mistaken for an unrelated scalar.
+ // Never evaluate source functions or manufacture a missing value via || 0.
+ found.countryCell=node=>{
+  const active=new Set();let budget=100;
+  const read=(value,depth=0)=>{
+   requireValue(--budget>0&&depth<20&&value);
+   if(value.type==='LogicalExpression'&&value.operator==='||'&&zero(value.right))return read(value.left,depth+1);
+   let key,next;
+   if(value.type==='Identifier'){
+    const nodes=declarations.get(value.name);if(!nodes)return value;requireValue(nodes.length===1);key=`value:${value.name}`;next=nodes[0];
+   }else if(value.type==='CallExpression'&&value.callee.type==='Identifier'&&value.arguments.length===0){
+    const nodes=functions.get(value.callee.name);requireValue(nodes?.length===1);const fn=nodes[0];
+    requireValue(!fn.async&&!fn.generator&&fn.params.length===0&&fn.body.body.length===1&&fn.body.body[0].type==='ReturnStatement');
+    key=`function:${value.callee.name}`;next=fn.body.body[0].argument;
+   }else return value;
+   requireValue(!active.has(key));active.add(key);
+   try{return read(next,depth+1);}finally{active.delete(key);}
+  };return read(node);
+ };
  // Additional rows may publish numbers directly or through scalar constants.
  // Reject aliases into another country's objects: those retain their stricter
  // unit/market checks below. No source statements or functions are executed.
@@ -239,22 +260,21 @@ function constants(html,priceLabels,data){
   contract='worldwide_rows';field='WT';
   found.world=worldNodes(found.worldwideExpression);
   for(const [,ticketNode,usdNode] of found.world.rows){
-   const code=ticketNode?.object?.name;
+   const ticket=found.countryCell(ticketNode),money=found.countryCell(usdNode),code=ticket?.object?.name;
    if(!code)continue;
    if(['UK','AU'].includes(code))continue;
    contract='market_fields';field=code;
    requireValue(/^[A-Z]{2,3}$/.test(code)&&!['US','CA','NA'].includes(code)&&!Object.hasOwn(found.markets,code));const nodes=countryNodes.get(code);requireValue(nodes?.length===1);
-   const money=usdNode?.type==='LogicalExpression'&&usdNode.operator==='||'&&zero(usdNode.right)?usdNode.left:usdNode;
-   const tickets=ticketNode.property?.name,usd=zero(money)?'usd':money.property?.name;
-   requireValue(member(ticketNode,code,tickets)&&numericField(tickets,'tickets')&&(zero(money)||member(money,code,usd)&&numericField(usd,'usd')));
+   const tickets=ticket.property?.name,usd=zero(money)?'usd':money.property?.name;
+   requireValue(member(ticket,code,tickets)&&numericField(tickets,'tickets')&&(zero(money)||member(money,code,usd)&&numericField(usd,'usd')));
    const fields=[[tickets,'tickets']];
    const declaresUsd=nodes[0].properties?.some(p=>p.key?.name===usd||p.key?.value===usd);
-   if(!zero(usdNode)||declaresUsd)fields.push([usd,'usd']);
+   if(!zero(money)||declaresUsd)fields.push([usd,'usd']);
    const values=sourceNumbers(nodes[0],fields,code),market={...values,tickets:values[tickets],usd:values[usd]};
    // A measured-zero market can publish its explicit $0 in the worldwide
    // row without declaring a separate dollar constant. Never infer missing
    // money for nonzero bookings or execute a source expression.
-   const publishedZero=market.tickets===0&&market.usd===undefined&&zero(usdNode);
+   const publishedZero=market.tickets===0&&market.usd===undefined&&zero(money);
    requireValue(integer(market.tickets)&&(integer(market.usd)||publishedZero));
    found.markets[code]={...market,...(publishedZero?{usd:0}:{})};
    found.marketBindings[code]={...values,...(publishedZero?{usd:0}:{})};
@@ -277,7 +297,7 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
  const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
  const formats=dimensions('byFmt');let usGross=0;
- const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar}=constants(html,formats.map(row=>row.label),data);
+ const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar,countryCell}=constants(html,formats.map(row=>row.label),data);
  contract='format_prices';
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
  contract='map_dates';
@@ -373,24 +393,36 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
   for(let i=0;i<rows.length;i++){
    contract='worldwide_market_rows';
    const [label,tickets,usd]=rows[i],publishedId=publishedOverseasMarketId(label);
+   let rowCheck='market_identity';
    try{
-   requireValue(publishedId&&!seen.has(publishedId)&&integer(tickets)&&integer(usd));seen.add(publishedId);
+   requireValue(publishedId);rowCheck='duplicate_market';requireValue(!seen.has(publishedId));
+   rowCheck='ticket_count';requireValue(integer(tickets));rowCheck='usd_value';requireValue(integer(usd));seen.add(publishedId);
    if(expected.some(row=>row[0]===label))continue;
    if(publishedId===publishedOverseasMarketId('Rest of world')&&tickets===0&&usd===0)continue;
    const ticketCell=world.rows[i][1],usdCell=world.rows[i][2];
-   if(tableScalar(ticketCell)&&tableScalar(usdCell)){
+   rowCheck='market_reference';
+   const ticketNode=countryCell(ticketCell),usdNode=countryCell(usdCell);
+   if(tableScalar(ticketNode)&&tableScalar(usdNode)){
+    rowCheck='market_overlap_or_value';
     const child=children.get(publishedId);
     if(child){requireValue(tickets===child.tickets&&usd===child.usd,'parser_boxoffy_market_overlap_or_value');childIndices.add(i);continue;}
     requireValue(!covered.has(publishedId)&&(tickets===0?usd===0:usd>0),'parser_boxoffy_market_overlap_or_value');
     regions.push({id:publishedId,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source-published market · Opening run',note:'Tickets and estimated USD value are explicitly published in the source worldwide table and reconcile with its total. They are not confirmed box-office revenue.'});
     covered.add(publishedId);continue;
    }
-   const [,ticketNode,rawUsd]=world.rows[i],usdNode=rawUsd?.type==='LogicalExpression'&&rawUsd.operator==='||'&&zero(rawUsd.right)?rawUsd.left:rawUsd,code=ticketNode?.object?.name;
+   const code=ticketNode?.object?.name;
    requireValue(Object.hasOwn(markets,code)&&member(ticketNode,code,marketFields[code].tickets)&&
     (member(usdNode,code,marketFields[code].usd)||zero(usdNode)&&tickets===0&&usd===0&&markets[code].usd===0)&&!regions.some(row=>row.id===`market-${code.toLowerCase()}`));
    regions.push({id:`market-${code.toLowerCase()}`,label,currency:'USD',tickets,estimatedGross:usd,partial:true,scope:'Source estimate · Opening run',note:'Bookings and estimated ticket value are the source’s published figures. Value is shown in $.'});
    covered.add(publishedId);
-   }catch(error){throw parserContract(error,contract,`WT.rows.${i}.${(publishedId||'unknown').replaceAll('-','.').slice(0,70)}`);}
+   }catch(error){
+    // Only fixed diagnostic categories leave the parser. No source text,
+    // numeric observations, function bodies or URLs are returned in failures.
+    error.check=rowCheck;
+    const shape=node=>({Literal:'literal',Identifier:'identifier',MemberExpression:'member',LogicalExpression:'fallback',CallExpression:'call',BinaryExpression:'arithmetic',ConditionalExpression:'conditional'})[node?.type]||'unsupported';
+    error.ticketShape=shape(world.rows[i][1]);error.usdShape=shape(world.rows[i][2]);
+    throw parserContract(error,contract,`WT.rows.${i}.${(publishedId||'unknown').replaceAll('-','.').slice(0,70)}`);
+   }
   }
   if(estimates)for(const id of ['uk','au']){
    const region=regions.find(row=>row.id===id),estimate=estimates[id];

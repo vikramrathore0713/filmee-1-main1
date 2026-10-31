@@ -77,6 +77,50 @@ const withPublishedRows=(rows:string,tickets=0,usd=0,extra='')=>expandedPage
  .replace('tix:naTix+',`tix:${tickets}+naTix+`).replace('usd:naUsd+',`usd:${usd}+naUsd+`)
  .replace('function renderTotals()',`${extra}\nfunction renderTotals()`);
 
+describe('declarative country accessors in worldwide tables',()=>{
+ it.each([
+  ['numeric fallback','IE.tickets||0','IE.usd||0',''],
+  ['scalar aliases','IE_TIX','IE_USD','const IE_TIX=IE.tickets||0,IE_USD=IE.usd||0;'],
+  ['pure helpers','ieTix()','ieUsd()','function ieTix(){return IE.tickets||0;} function ieUsd(){return IE.usd||0;}'],
+  ['nested helpers and aliases','ieTix()','IE_USD','const IE_TIX=IE.tickets||0,IE_USD=ieUsd(); function ieTix(){return IE_TIX;} function ieUsd(){return IE.usd||0;}'],
+ ])('retains country units and stable IDs through %s',(_name,tickets,usd,accessors)=>{
+  const html=withPublishedRows(`['Ireland',${tickets},${usd}]`,100,1234,`const IE={tickets:100,usd:1234}; ${accessors}`);
+  expect(html).not.toBe(expandedPage);
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.regions.find(r=>r.id==='market-ie')).toMatchObject({label:'Ireland',tickets:100,estimatedGross:1234,currency:'USD'});
+  expect(report.regions[0]).toMatchObject({tickets:397903,estimatedGross:4140526,countryCount:13});
+ });
+ it('reads explicit zero helpers without inferring absent values',()=>{
+  const extra='const IE={tickets:0,usd:0}; function ieTix(){return IE.tickets||0;} function ieUsd(){return IE.usd||0;}';
+  const html=withPublishedRows("['Ireland',ieTix(),ieUsd()]",0,0,extra);
+  expect(parseBoxoffy(expandedFeed,html,metadata,expandedClock).regions.find(r=>r.id==='market-ie')).toMatchObject({tickets:0,estimatedGross:0});
+  expect(()=>parseBoxoffy(expandedFeed,html.replace('tickets:0,usd:0','tickets:0'),metadata,expandedClock)).toThrow();
+ });
+ it('accepts a pure helper for an explicitly published numeric row',()=>{
+  const html=withPublishedRows("['Ireland',ieTix(),ieUsd()]",100,1234,'function ieTix(){return 100;} function ieUsd(){return 1234;}');
+  const report=parseBoxoffy(expandedFeed,html,metadata,expandedClock);
+  expect(validOverseasAdvance(report)).toBe(true);expect(report.regions.find(r=>r.id==='market-source-ireland')).toMatchObject({tickets:100,estimatedGross:1234});
+ });
+ it.each([
+  ['foreign money','IE.tickets||0','DE.usd||0',''],
+  ['wrong units','IE.usd||0','IE.tickets||0',''],
+  ['missing money','IE.tickets||0','IE.missing||0',''],
+  ['computed property','IE["tickets"]||0','IE.usd||0',''],
+  ['helper arguments','ieTix(1)','IE.usd||0','function ieTix(){return IE.tickets;}'],
+  ['helper cycle','ieTix()','IE.usd||0','function ieTix(){return ieTix();}'],
+  ['alias cycle','IE_TIX','IE.usd||0','const IE_TIX=IE_OTHER,IE_OTHER=IE_TIX;'],
+  ['duplicate alias','IE_TIX','IE.usd||0','var IE_TIX=100;var IE_TIX=100;'],
+  ['side effect','ieTix()','IE.usd||0','function ieTix(){globalThis.__countryAccessorRan=true;return IE.tickets;}'],
+  ['duplicate country alias','IE.tickets||0','IE.usd||0',"const IE_ALIAS_TIX=IE.tickets,IE_ALIAS_USD=IE.usd;"],
+ ])('rejects %s and retains all financial checks',(_name,tickets,usd,accessors)=>{
+  const rows=`['Ireland',${tickets},${usd}]`+(_name==='duplicate country alias'?",['Another Ireland',IE_ALIAS_TIX,IE_ALIAS_USD]":'');
+  const html=withPublishedRows(rows,100,1234,`const IE={tickets:100,usd:1234}; ${accessors}`);
+  expect(()=>parseBoxoffy(expandedFeed,html,metadata,expandedClock)).toThrow();
+  expect((globalThis as any).__countryAccessorRan).toBeUndefined();
+ });
+});
+
 describe('published worldwide numeric market tables',()=>{
  it('accepts explicit published zero counts and amounts without a JavaScript country object',()=>{
   const page=withPublishedRows("['Singapore',0,0]");expect(page).not.toBe(expandedPage);
@@ -237,6 +281,14 @@ it('can read pure price helpers moved into another script without executing eith
 
 describe('safe actionable Boxoffy parser diagnostics',()=>{
  it.each([
+  ["['Ireland',0.5,1]",'ticket_count'],
+  ["['Ireland',1,0.5]",'usd_value'],
+  ["['Ireland',0,0],['Ireland',0,0]",'duplicate_market'],
+ ])('identifies a failing row check with controlled categories', (rows,reason)=>{
+  let caught:any;try{parseBoxoffy(expandedFeed,withPublishedRows(rows),metadata,expandedClock);}catch(error){caught=error;}
+  expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_worldwide_market_rows',check:reason,ticketShape:'literal',usdShape:'literal'});
+ });
+ it.each([
   ['UK counts','showsTotal:','showsTotal:1,oldShowsTotal:','parser_boxoffy_uk_counts','uk_counts',undefined],
   ['country numeric expression','tickets:32,usd:476','tickets:32,usd:(()=>476)()','parser_boxoffy_country_numbers','country_numbers','SE.usd'],
   ['consumed data field','tickets:0, usd:0','tickets:(()=>0)(), usd:0','parser_boxoffy_data_field','data_field','US_EXTRA.tickets'],
@@ -256,7 +308,7 @@ describe('safe actionable Boxoffy parser diagnostics',()=>{
   expect(failureInfo(diagnostic(caught))).toMatchObject({code:'parser_boxoffy_expression_changed',contract:'worldwide_totals',category:'parser'});
  });
  it('strips uncontrolled diagnostic context and source strings',()=>{
-  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
+  const unsafe={code:'parser_boxoffy_data_field',contract:'https://example.com?token=sensitive',field:'UK.tickets=sensitive',check:'sensitive',ticketShape:'sensitive',usdShape:'sensitive',body:'sensitive',message:'sensitive',stack:'sensitive'};
   const result=failureInfo(diagnostic(unsafe));expect(result.contract).toBeUndefined();expect(result.field).toBeUndefined();expect(JSON.stringify(result)).not.toContain('sensitive');
   expect(failureInfo({code:'collector_failed',contract:'data_field',field:'UK.tickets'})).not.toHaveProperty('contract');
  });

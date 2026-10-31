@@ -107,3 +107,36 @@ Additional failure locations now include the row index and a sanitized market ID
 The same preview branch keeps all earlier repairs. Its next adapter revision
 permits a single repaired-source attempt, retaining access/rate/lease safeguards.
 Final tests, preview result and eventual production verification belong in #166.
+
+## Ireland row and declarative accessors
+
+The next actual preview attempt completed at 01:29:57.138 UTC on 31 October:
+`parser_boxoffy_worldwide_market_rows`, field
+`WT.rows.9.market.source.ireland`. Its preserved snapshot remained $4,755,251
+with 466,192 tickets, verified on 29 October. This is an unsuccessful refresh;
+no current live-source figure has yet been verified in this environment.
+
+The country projection and final reference checks previously inspected only a
+direct `IE.tickets` expression, while the numeric reader already understood
+`IE.tickets || 0`, unique scalar aliases and pure zero-argument single-return
+helpers. An adapted historical fixture with the first form reproduces the
+reported Ireland-row error on 2c02366. Normalize those declarative wrappers at
+both reference checks, without executing source code, broadening units or
+inferring absent data. Preserve country IDs, exact worldwide reconciliation,
+zero versus unavailable values and rejection of foreign references, duplicate
+countries, cycles, arguments, mutation and computed access.
+
+The current Ireland source expression is not independently captured. The replay
+proves the repaired class of parser inconsistency, not its exact live syntax.
+If the live attempt still rejects that row, controlled `check`, `ticketShape`
+and `usdShape` categories now distinguish invalid counts/value, duplicate market,
+and unsupported reference forms. Raw source code, values and exception messages
+are excluded from these failure diagnostics. Parser classification and backoff
+are preserved; `check` deliberately avoids the runtime's legacy `reason` field,
+which carries a failure code for other adapters.
+
+Manual-refresh integration regressions exercise the normalized country reference
+alongside a lagging Australian dated sample and a new numeric market. Production
+mode atomically stores the verified snapshot; preview validates without writing
+production observations. Both layers allow one repaired-adapter attempt through
+the previous parser cooldown and retain all other cooldown/lease restrictions.
