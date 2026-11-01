@@ -359,3 +359,30 @@ describe('safe actionable Boxoffy parser diagnostics',()=>{
   expect(failureInfo({code:'collector_failed',contract:'data_field',field:'UK.tickets'})).not.toHaveProperty('contract');
  });
 });
+
+describe('1 November captured live source contract',()=>{
+ const liveFeed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-01.json',import.meta.url),'utf8'));
+ const livePage=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-01.html',import.meta.url),'utf8');
+ const now=new Date('2026-11-01T11:00:00Z');
+ it('reconciles the actual short ticket fields and grouped European sums with the world headline',()=>{
+  const report=parseBoxoffy(liveFeed,livePage,metadata,now);
+  expect(validOverseasAdvance(report)).toBe(true);
+  expect(report.usScanAt).toBe('2026-10-31T21:17:52.130Z');
+  expect(report.regions[0]).toMatchObject({tickets:630236,estimatedGross:6207772});
+  expect(report.regions.find(r=>r.label==='Ireland')).toMatchObject({tickets:1031,estimatedGross:13734});
+  expect(report.regions.find(r=>r.id==='north-america')).toMatchObject({tickets:158158,estimatedGross:2973363});
+ });
+ it.each([
+  ['wrong units','EU2.IE.t,EU2.IE.usd','EU2.IE.usd,EU2.IE.usd'],
+  ['different country','EU2.IE.t,EU2.IE.usd','EU2.IE.t,EU2.BE.usd'],
+  ['wrong sum','a+v.t,0','a+v.usd,0'],
+  ['side effects','a+v.t,0','a+(globalThis.__boxoffyExecuted=true),0'],
+  ['computed field','a+v.t,0',"a+v['t'],0"],
+  ['nonzero seed','a+v.t,0','a+v.t,1'],
+  ['duplicate records','IE:{t:1031','IE:{t:1,usd:1},IE:{t:1031'],
+ ])('rejects %s rather than publishing unverified totals',(_name,from,to)=>{
+  const changed=livePage.replace(from,to);expect(changed).not.toBe(livePage);
+  expect(()=>parseBoxoffy(liveFeed,changed,metadata,now)).toThrow();
+  expect((globalThis as any).__boxoffyExecuted).toBeUndefined();
+ });
+});

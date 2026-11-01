@@ -1,5 +1,5 @@
 // Interpret only declarative numeric expressions. Source JavaScript is never
-// executed: no statements, computed properties, arguments, mutation or globals.
+// executed: no statements, computed properties, arbitrary callbacks or mutation.
 export function sourceExpressions(declarations,functions,bindings={}){
  let budget=10000;
  const active=new Set();
@@ -36,6 +36,27 @@ export function sourceExpressions(declarations,functions,bindings={}){
   }
   if(node.type==='ConditionalExpression'){
    const test=read(node.test,self);check(typeof test==='boolean');return read(test?node.consequent:node.alternate,self);
+  }
+  if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'&&!node.callee.computed&&node.callee.property.name==='reduce'){
+   // Recognize only Object.values(records).reduce((sum,row)=>sum+row.field,0).
+   // Inspect and sum static data ourselves; never invoke the source callback.
+   const values=node.callee.object,fn=node.arguments[0],seed=node.arguments[1];
+   check(node.arguments.length===2&&seed?.type==='Literal'&&seed.value===0);
+   check(values?.type==='CallExpression'&&values.arguments.length===1&&values.callee.type==='MemberExpression'&&!values.callee.computed&&values.callee.object.name==='Object'&&values.callee.property.name==='values');
+   check(fn?.type==='ArrowFunctionExpression'&&!fn.async&&fn.params.length===2&&fn.params.every(p=>p.type==='Identifier')&&fn.params[0].name!==fn.params[1].name);
+   const addition=fn.body;
+   check(addition.type==='BinaryExpression'&&addition.operator==='+'&&addition.left.type==='Identifier'&&addition.left.name===fn.params[0].name);
+   const cell=addition.right;
+   check(cell.type==='MemberExpression'&&!cell.computed&&cell.object.type==='Identifier'&&cell.object.name===fn.params[1].name&&cell.property.type==='Identifier');
+   const object=read(values.arguments[0],self);
+   check(object?.type==='ObjectExpression'&&object.properties.length>0&&object.properties.length<=260);
+   const keys=new Set();let total=0;
+   for(const p of object.properties){
+    check(p.type==='Property'&&!p.computed&&!p.method&&!p.shorthand&&p.kind==='init'&&p.value.type==='ObjectExpression');
+    const key=p.key.name??p.key.value;check(typeof key==='string'&&!['__proto__','prototype','constructor'].includes(key)&&!keys.has(key));keys.add(key);
+    check(--budget>0);total=numeric(total+numeric(field(p.value,cell.property.name)));
+   }
+   return total;
   }
   if(node.type==='CallExpression'){
    if(node.callee.type==='MemberExpression'&&!node.callee.computed&&node.callee.object.name==='Math'&&node.callee.property.name==='round'){
