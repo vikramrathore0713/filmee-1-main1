@@ -184,3 +184,34 @@ describe('upcoming discovery, bounded imports and cached full reports',()=>{
   }finally{vi.doUnmock('../server/box-office/source-fallback.js');vi.resetModules();}
  });
 });
+
+describe('captured 3 November language/format matrix',()=>{
+ const page=readFileSync(new URL('./fixtures/reliability/2026-11-03-nakhre-day2.html',import.meta.url),'utf8');
+ const source={id:'sacnilk-14354',verifiedTitle:'Nakhrewaalii',releaseDate:'2026-10-30',releaseYear:2026,availableLanguages:['Hindi'],advanceBookingUrl:'https://www.sacnilk.com/livetracker/Nakhrewaalii_2026_Advance-Booking-Live'};
+ const url='https://www.sacnilk.com/quicknews/Nakhrewaalii_2026_Second_Day_Advance_Booking_Report';
+ it('reads published formats and language subtotals without counting All India or Total twice',()=>{
+  const report=parseAdvanceReport(page,url,'2026-11-03T22:00:00Z',source);
+  expect(report.missingSections).not.toContain('formats');expect(report.formats).toHaveLength(2);
+  expect(report.formats[0]).toMatchObject({language:'hindi',format:'2D',gross:{value:.245,withoutBlocked:.0992},tickets:{value:7139,withoutBlocked:2890},shows:541});
+  expect(report.formats[1]).toMatchObject({language:'hindi',format:'ATMOS',gross:{value:.00112,withoutBlocked:0},tickets:{value:20,withoutBlocked:0},shows:1});
+  expect(report.languageTotals[0]).toMatchObject({language:'hindi',tickets:{value:7159},shows:542});
+ });
+ it.each([
+  ['missing labelled observations','sn-count','unlabelled-count'],
+  ['inconsistent national count','7,159','7,158'],
+  ['changed columns','<th class="n">ATMOS</th>',''],
+  ['duplicate columns','<th class="n">ATMOS</th>','<th class="n">2D</th>'],
+ ])('rejects %s',(_name,from,to)=>{
+  const changed=page.replaceAll(from,to);expect(changed).not.toBe(page);
+  expect(()=>parseAdvanceReport(changed,url,'2026-11-03T22:00:00Z',source)).toThrow();
+ });
+});
+
+ it('compares source-rounded matrix ticket intervals while retaining exact show checks',()=>{
+ const page=readFileSync(new URL('./fixtures/reliability/2026-11-03-nakhre-day2.html',import.meta.url),'utf8');
+ const rounded=page.replaceAll('>7,159 <span','>7.16 K <span');expect(rounded).not.toBe(page);
+ const source={verifiedTitle:'Nakhrewaalii',releaseDate:'2026-10-30',releaseYear:2026,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Nakhrewaalii_2026_Advance-Booking-Live'};
+ const url='https://www.sacnilk.com/quicknews/Nakhrewaalii_2026_Second_Day_Advance_Booking_Report';
+ expect(parseAdvanceReport(rounded,url,'2026-11-03T23:00:00Z',source).languageTotals[0].tickets.value).toBe(7160);
+ expect(()=>parseAdvanceReport(rounded.replaceAll('>7.16 K <span','>8.16 K <span'),url,'2026-11-03T23:00:00Z',source)).toThrow();
+ });

@@ -21,7 +21,7 @@ export function rankTracker(movies,sort='daily',query='',days=TRACKER_DEFAULT_DA
   return (y ?? 0)-(x ?? 0) || b.totalInterested-a.totalInterested || String(a.releaseDate || '9999').localeCompare(String(b.releaseDate || '9999')) || a.movieId.localeCompare(b.movieId);
  }).slice(0,5);
 }
-// Match the production IST slots; retain existing historical partition IDs.
+// Match the production UTC slots; retain existing historical partition IDs.
 export function trackerRefreshBoundary(now=new Date()){
  return refreshBoundary(now);
 }

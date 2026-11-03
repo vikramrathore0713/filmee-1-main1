@@ -85,7 +85,8 @@ async function main(){
  }
  const results=await refreshLanguages({endpoint:process.env.IMPORT_URL,mode,identity,batches:ADVANCE_BATCH_COUNT,selected:process.env.REFRESH_LANGUAGE?[process.env.REFRESH_LANGUAGE]:languages});
  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Box office ${mode}\n\n| Language | Required refresh | Report details | Failures |\n| --- | --- | --- | --- |\n${results.map(r=>`| ${r.language} | ${r.status} | ${r.detailsStatus || 'unknown'} | ${r.failures?.length ?? r.code ?? 0} |`).join('\n')}\n`);
- const failed=results.filter(r=>r.status!=='complete'||r.detailsStatus!=='complete');
+ // Archived/optional detail warnings remain visible without failing a complete required refresh.
+ const failed=results.filter(r=>r.status!=='complete');
  if(failed.length){for(const result of failed)console.error(`::error::${result.language}: ${result.status}; inspect the classified stage diagnostics above.`);process.exitCode=1;}
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main();

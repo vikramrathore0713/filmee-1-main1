@@ -265,3 +265,15 @@ describe('captured 29 October Tickets booked report contract',()=>{
   expect(after.records).toEqual(before.records);expect(after.source.advanceUpdatedAt).toBe(before.source.advanceUpdatedAt);
  });
 });
+
+it('reads the captured opening-day panel separately after the provider adds a second day',async()=>{
+ const {parseTrackRamayana}=await import('../server/box-office/tracktollywood-ramayana.js');
+ const {ramayanaIndia}=await import('../server/box-office/ramayana-seed.js');
+ const page=readFileSync(new URL('./fixtures/reliability/2026-11-03-track-ramayana.html',import.meta.url),'utf8');
+ const report=parseTrackRamayana(page,'2026-11-03T23:00:00Z',ramayanaIndia);
+ expect(report.records).toHaveLength(1);
+ expect(report.records[0]).toMatchObject({collectionDate:'2026-11-05',amount:37.11,tickets:949193,shows:23558});
+ expect(report.advanceReport.showDate).toBe('2026-11-05');
+ expect(report.advanceDayReports).toEqual([]);
+ expect(()=>parseTrackRamayana(page.replace('"headline":"₹37.11 Cr"','"headline":"₹50.73 Cr"'),'2026-11-03T23:00:00Z',ramayanaIndia)).toThrow();
+});

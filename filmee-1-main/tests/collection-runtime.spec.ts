@@ -187,3 +187,36 @@ it('recovers the overseas zero-market parser incident once and persists the new 
   expect(data.get('collection_pipeline/overseas').failure).toBeNull();expect((await collectOverseas(db,{fetcher,clock:()=>now,preview:false})).status).toBe('cooldown');expect(fetcher).toHaveBeenCalledTimes(3);
  }finally{vi.unstubAllEnvs();}
 });
+
+describe('independent regional confirmation of a large interest increase',()=>{
+ const url='https://in.bookmyshow.com/movies/chandigarh/scene/ET00516631';
+ const listing={eventId:'ET00516631',sourceUrl:url,publishedCount:'265K+',releaseDate:'2026-11-06',checkedAt:timestamp};
+ it('requires a second verified city page with the same event, release and current count',async()=>{
+  const {confirmInterestIncrease}=await import('../server/bookmyshow/count-verification.js');
+  const read=vi.fn(async(sourceUrl:string)=>({...listing,sourceUrl}));
+  const confirmed=await confirmInterestIncrease(listing,{publishedCount:'11.9K+'},read);
+  expect(read).toHaveBeenCalledWith(url.replace('chandigarh','mumbai'));
+  const {db,data}=store();data.set('bookmyshow_interest_cache/movie-1',{checkedAt:timestamp,listings:[{...listing,publishedCount:'11.9K+'}]});
+  await writeInterestRecord(db,'movie-1',{checkedAt:timestamp,listings:[confirmed],failed:false},()=>new Date(timestamp));
+  expect(data.get('bookmyshow_interest_cache/movie-1').listings[0].publishedCount).toBe('265K+');
+ });
+ it.each([
+  {publishedCount:'266K+'},{eventId:'ET00000000'},{releaseDate:'2026-11-07'},{sourceUrl:url},{checkedAt:'2020-01-01T00:00:00Z'},
+ ])('keeps mismatching confirmation quarantined: %j',async change=>{
+  const {confirmInterestIncrease}=await import('../server/bookmyshow/count-verification.js');
+  await expect(confirmInterestIncrease(listing,{publishedCount:'11.9K+'},async sourceUrl=>({...listing,sourceUrl,...change}))).rejects.toThrow('source_count_abnormal_increase');
+ });
+ it('never uses a second page to approve a decrease',async()=>{
+  const {confirmInterestIncrease,interestCountFailure}=await import('../server/bookmyshow/count-verification.js');
+  const read=vi.fn();expect(interestCountFailure(300000,listing)).toBe('source_count_decrease');
+  await confirmInterestIncrease(listing,{publishedCount:'300K+'},read);expect(read).not.toHaveBeenCalled();
+ });
+});
+
+it.each(['source_count_abnormal_increase','source_count_decrease','extractor_http_403'])('permits only the repaired interest validation incident once: %s',async code=>{
+ const {db,data}=store(),now=Date.parse(timestamp),collect=vi.fn(async()=>{throw {code};});
+ data.set('collection_pipeline/interest',{status:'failed',failure:failureInfo({code}),nextAllowedAt:new Date(now+86400000).toISOString()});
+ const options={clock:()=>now,validationRevision:'confirmed-increase-v1',repairedValidationFailures:['source_count_abnormal_increase'],log:()=>{}};
+ await collectJob(db,'interest',collect,options);await collectJob(db,'interest',collect,options);
+ expect(collect).toHaveBeenCalledTimes(code==='source_count_abnormal_increase'?1:0);
+});

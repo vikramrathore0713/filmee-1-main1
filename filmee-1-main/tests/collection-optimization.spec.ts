@@ -12,7 +12,7 @@ const read=(name:string)=>readFileSync(new URL(`./fixtures/reliability/2026-10-2
 const url='https://www.sacnilk.com/livetracker/Street_Fighter_2026_Advance-Booking-Live';
 const at='2026-10-20T02:00:00Z';
 const expected={id:'street',verifiedTitle:'Street Fighter (Tamil)',releaseDate:'2026-10-16',releaseYear:2026,advanceBookingUrl:url,availableLanguages:['Tamil']};
-describe('twice-daily IST workflow and CI contracts',()=>{
+describe('twice-daily UTC workflow and CI contracts',()=>{
  it('validates every workflow and permits exactly two production cron slots, with no push imports',()=>{
   const dir=new URL('../../.github/workflows/',import.meta.url);
   const scheduled=[];
@@ -27,20 +27,20 @@ describe('twice-daily IST workflow and CI contracts',()=>{
     if(typeof timeout==='number')expect(timeout).toBeGreaterThan(0);
     else expect(timeout).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.full && 120 || 25 }}");
    }
-   if(workflow.on.schedule){scheduled.push(name);expect(workflow.on.schedule).toEqual([{cron:'30 4 * * *'},{cron:'30 16 * * *'}]);expect(workflow.on.push).toBeUndefined();expect(workflow.on.workflow_dispatch).not.toBeUndefined();}
+   if(workflow.on.schedule){scheduled.push(name);expect(workflow.on.schedule).toEqual([{cron:'0 10 * * *'},{cron:'0 22 * * *'}]);expect(workflow.on.push).toBeUndefined();expect(workflow.on.workflow_dispatch).not.toBeUndefined();}
   }
   expect(scheduled.sort()).toEqual(['bookmyshow-refresh.yml','box-office-refresh.yml','overseas-refresh.yml']);
   const workflow=parse(readFileSync(new URL('box-office-refresh.yml',dir),'utf8'));
   expect(workflow.jobs.import['timeout-minutes']).toBeGreaterThanOrEqual(30);
   expect(workflow.jobs.import.steps.some((s:any)=>s.env?.REFRESH_TARGET==='ramayana'&&s.if.includes('always()'))).toBe(true);
  });
- it('uses half-hour UTC boundaries across midnight, year end and daylight saving dates',()=>{
+ it('uses UTC boundaries across midnight, year end and daylight saving dates',()=>{
   for(const day of ['2026-01-01','2026-07-01','2026-11-01']){
-   expect(refreshBoundary(new Date(day+'T04:29:59Z')).getUTCHours()).toBe(16);
-   expect(refreshBoundary(new Date(day+'T04:30:00Z')).toISOString()).toBe(day+'T04:30:00.000Z');
-   expect(nextRefresh(day+'T04:30:00Z').toISOString()).toBe(day+'T16:30:00.000Z');
+   expect(refreshBoundary(new Date(day+'T09:59:59Z')).getUTCHours()).toBe(22);
+   expect(refreshBoundary(new Date(day+'T10:00:00Z')).toISOString()).toBe(day+'T10:00:00.000Z');
+   expect(nextRefresh(day+'T10:00:00Z').toISOString()).toBe(day+'T22:00:00.000Z');
   }
-  expect(nextRefresh('2026-12-31T16:30:00Z').toISOString()).toBe('2027-01-01T04:30:00.000Z');
+  expect(nextRefresh('2026-12-31T22:00:00Z').toISOString()).toBe('2027-01-01T10:00:00.000Z');
  });
  it('runs backend PR checks without browsers, scoped Safari for UI, full engines on explicit dispatch',()=>{
   expect(browserScope(['filmee-1-main/server/box-office/store.js']).browser).toBe(false);
@@ -60,7 +60,7 @@ describe('twice-daily IST workflow and CI contracts',()=>{
  it('covers both halves of discovery and day-report pools at the two daily targets',()=>{
   for(const [size,chunk] of [[24,12],[14,7]]){
    const selected=new Set<number>();
-   for(const time of ['2026-10-20T04:30:00Z','2026-10-20T16:30:00Z']){
+   for(const time of ['2026-10-20T10:00:00Z','2026-10-20T22:00:00Z']){
     const start=refreshRotationStart(size,chunk,time);
     for(let i=0;i<chunk;i++)selected.add((start+i)%size);
    }
@@ -101,4 +101,14 @@ describe('live captured language scope regression',()=>{
   expect(next.movies[0].refreshDiagnostics.report).toMatchObject({status:'failed',code:'source_language_scope_mismatch'});
   expect(next.movies[0].advanceDayReports.some((day:any)=>day.showDate==='2026-10-19')).toBe(true);
  });
+});
+
+it('waits for the exact deployed commit and refuses failed or still-building deployments',async()=>{
+ const {waitForCollectionDeployment}=await import('../scripts/wait-for-collection-deployment.mjs');
+ const options={repository:'owner/repo',commit:'a'.repeat(40),token:'fixture',wait:async()=>{}};
+ let calls=0;
+ await waitForCollectionDeployment({...options,fetcher:async url=>{expect(String(url)).toContain(options.commit);return new Response(JSON.stringify({statuses:[{context:'Vercel',state:++calls===1?'pending':'success'}]}));}});
+ expect(calls).toBe(2);
+ await expect(waitForCollectionDeployment({...options,fetcher:async()=>new Response(JSON.stringify({statuses:[{context:'Vercel',state:'failure'}]}))})).rejects.toThrow('no collection requested');
+ await expect(waitForCollectionDeployment({...options,attempts:1,fetcher:async()=>new Response(JSON.stringify({statuses:[]}))})).rejects.toThrow('did not become ready');
 });

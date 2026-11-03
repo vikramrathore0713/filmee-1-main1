@@ -1,4 +1,5 @@
 import {providerFetcher} from './provider.js';
+import {confirmInterestIncrease} from './count-verification.js';
 import {writeInterestRecord} from './cache-store.js';
 import {failureInfo,nextBackoff} from '../collection/runtime.js';
 import { CATALOGUE_URLS, INTEREST_LANGUAGES, discoverListings, fetchPublicPage, parseListing, possibleListing } from './source.js';
@@ -42,16 +43,17 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         const current = Date.parse(previous?.checkedAt) >= +interestRefreshBoundary(new Date(now));
         const freeMethod=process.env.BMS_SOURCE_PROVIDER!=='direct';
         const knownDateRepair=previous?.reason==='source_release_mismatch' && previous.movie?.id===key.slice(6) && previous.listings?.some(row=>row.releaseDate && bookMyShowMovieUrl(row.sourceUrl));
-        const repair=freeMethod && previous?.failed && previous.sourceMethod!==FREE_SOURCE_METHOD && (repairedFailures.has(previous.reason)||knownDateRepair);
+        const countRepair=previous?.failed && previous.reason==='source_count_abnormal_increase' && previous.countVerificationVersion!==1;
+        const repair=countRepair || freeMethod && previous?.failed && previous.sourceMethod!==FREE_SOURCE_METHOD && (repairedFailures.has(previous.reason)||knownDateRepair);
         if(!repair && compatible && previous?.failed && previous.retryAfter>now && !failureInfo({reason:previous.reason}).retryable)return previous;
         if (!repair && !forceReload && compatible && !(retryFailure && previous?.failed) && (current || previous?.retryAfter > now)) return previous;
         if (pending.has(key)) return pending.get(key);
         const request = (async () => {
-            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) }); }
+            try { return await save(key, { ...await load(previous), checkedAt: clock().toISOString(), retryAfter: 0, lookupVersion: version,countVerificationVersion:1,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) }); }
             catch (error) {
                 const reason = stageError(error, 'lookup').reason;
                 reportFailure(reason);
-                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: now+nextBackoff(failureInfo(error),(previous?.failureCount||0)+1), lastAttemptAt:clock().toISOString(),failureCount:(previous?.failureCount||0)+1, failed: true, reason, lookupVersion: version,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) });
+                return await save(key, { ...previous, checkedAt: previous?.checkedAt || '', retryAfter: now+nextBackoff(failureInfo(error),(previous?.failureCount||0)+1), lastAttemptAt:clock().toISOString(),failureCount:(previous?.failureCount||0)+1, failed: true, reason, lookupVersion: version,countVerificationVersion:1,...(freeMethod?{sourceMethod:FREE_SOURCE_METHOD}:{}) });
             }
         })();
         pending.set(key, request);
@@ -96,7 +98,10 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             const candidates = (await catalogue(signal)).filter(listing => possibleListing(listing, movie));
             // Never guess between an unbounded set of similarly named films.
             if (candidates.length > 6) throw new LookupError('source_listings_ambiguous');
-            const pages = await Promise.allSettled(candidates.map(async listing => parseListing(await fetchPublicPage(listing.sourceUrl, signal, fetcher), listing.sourceUrl, movie, clock().toISOString(), clock())));
+            const pages = await Promise.allSettled(candidates.map(async listing => {
+                const readListing=async address=>parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock());
+                return confirmInterestIncrease(await readListing(listing.sourceUrl),previous?.listings?.find(row=>row.eventId===listing.eventId),readListing);
+            }));
             const listings = pages.filter(page => page.status === 'fulfilled').map(page => page.value);
             if (candidates.length && !listings.length) throw pages.find(page => page.status === 'rejected')?.reason || new LookupError('source_listing_unverified');
             // A catalogue title is only a hint. A different film (for example
@@ -137,7 +142,8 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
             if(String(movie.id)!==String(movieId))throw new LookupError('tmdb_identity_mismatch');
             const address=old?.listings?.find(row=>row.eventId===eventId)?.sourceUrl || sourceUrl;
             if(!bookMyShowMovieUrl(address) || address.split('/').pop()!==eventId)throw new LookupError('source_listing_unverified');
-            const listing=parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId,previousVerifiedReleaseDate:old?.movie?.id===String(movie.id)?old.listings?.find(row=>row.eventId===eventId)?.releaseDate:null});
+            const readListing=async address=>parseListing(await fetchPublicPage(address,signal,fetcher),address,movie,clock().toISOString(),clock(),{allowUndated:true,verifiedEventId:eventId,previousVerifiedReleaseDate:old?.movie?.id===String(movie.id)?old.listings?.find(row=>row.eventId===eventId)?.releaseDate:null});
+            const listing=await confirmInterestIncrease(await readListing(address),old?.listings?.find(row=>row.eventId===eventId),readListing);
             return {movie:{id:String(movie.id),title:movie.title,releaseDate:movie.release_date || null,posterPath:movie.poster_path || null,updatedAt:clock().toISOString()},listings:[listing,...(old?.listings || []).filter(row=>row.eventId!==eventId)],eligible:true,failed:false};
         },true,true);
         return {status:record.failed?'stale':'available',movie:movieId,...(record.failed?{reason:record.reason,retryAfter:Math.max(0,Math.ceil((record.retryAfter-+clock())/1000))}:{})};

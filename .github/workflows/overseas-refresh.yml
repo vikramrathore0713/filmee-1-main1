@@ -1,8 +1,8 @@
 name: Refresh overseas presales
 on:
   schedule:
-    - cron: '30 4 * * *'
-    - cron: '30 16 * * *'
+    - cron: '0 10 * * *'
+    - cron: '0 22 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       run:
         working-directory: filmee-1-main
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/preview/automatic-refresh-nov3' && 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,6 +28,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - name: Wait for the matching deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/wait-for-collection-deployment.mjs
       - name: Independently collect and atomically publish verified overseas observations
         env:
           GH_TOKEN: ${{ github.token }}

@@ -138,6 +138,8 @@ describe('manual collection source refresh',()=>{
 });
 
 it('refreshes the requested film daily table through the trusted canonical detail page',async()=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now);
+ try{
  const {db,saved}=store();
  const html=readFileSync(new URL('./fixtures/box-office/sacnilk-pilot.html',import.meta.url),'utf8');
  const advance=readFileSync(new URL('./fixtures/box-office/sacnilk-advance.html',import.meta.url),'utf8');
@@ -146,6 +148,7 @@ it('refreshes the requested film daily table through the trusted canonical detai
  expect(result.status).toBe('partial');expect(fetcher.mock.calls[0][0]).toBe('https://www.sacnilk.com/movie/drishyam_3_hindi_2026');
  expect(result.data.movies).toHaveLength(1);expect(result.data.movies[0].records.some((row:any)=>row.scope==='daily')).toBe(true);
  expect(saved.get('box_office_movies/sacnilk-drishyam-conclusion-2026').detailRefresh.status).toBe('validated');
+ }finally{vi.useRealTimers();}
 });
 
 it('manually refreshes the overseas source through the existing public refresh job',async()=>{

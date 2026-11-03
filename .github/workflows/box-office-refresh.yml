@@ -1,8 +1,8 @@
 name: Refresh Filmee box office
 on:
   schedule:
-    - cron: '30 4 * * *'
-    - cron: '30 16 * * *'
+    - cron: '0 10 * * *'
+    - cron: '0 22 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      IMPORT_URL: ${{ github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/actions-data-optimization' && 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
+      IMPORT_URL: ${{ github.ref == 'refs/heads/preview/automatic-refresh-nov3' && 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/main' && 'https://filmee-1-main1.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/box-office-identity' && 'https://filmee-1-main1-git-preview-box-office-identity-harry-team3.vercel.app/api/box-office' || github.ref == 'refs/heads/preview/actions-data-optimization' && 'https://filmee-1-main1-git-preview-actions-data-opti-42d454-harry-team3.vercel.app/api/box-office' || 'https://filmee-1-main1-git-preview-box-office-resilience-harry-team3.vercel.app/api/box-office' }}
       SKIP_OVERSEAS: 'true'
       REFRESH_MODE: ${{ github.ref != 'refs/heads/main' && 'validate' || github.event_name == 'workflow_dispatch' && inputs.mode || 'import' }}
       REFRESH_TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'catalogues' }}
@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node filmee-1-main/scripts/collection-workflow.mjs "box-office-${REFRESH_TARGET}" node filmee-1-main/scripts/refresh-box-office.mjs
       - name: Independently check Ramayana INR after the catalogue lease is released
-        if: always() && env.REFRESH_TARGET == 'catalogues' && steps.deployment.outcome == 'success'
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.target == 'catalogues') && steps.deployment.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REFRESH_TARGET: ramayana

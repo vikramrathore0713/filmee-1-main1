@@ -41,7 +41,7 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
   };
   for (const [label, metric, territory] of [['Worldwide','worldwide_gross','worldwide'], ['India Net','india_net','India'], ['India Gross','india_gross','India'], ['Overseas','overseas_gross','overseas']]) {
     const candidates = $('div').filter((_, el) => $(el).children().length === 0 && text($(el).text()) === label);
-    const values = candidates.toArray().map(el => $(el).parent().text()).filter(v => /₹/.test(v));
+    const values = candidates.toArray().map(el => $(el).parent().contents().toArray().map(node=>$(node).text()).join(' ')).filter(v => /₹/.test(v));
     const properties=Array.isArray(movie.additionalProperty) ? movie.additionalProperty : [movie.additionalProperty];
     const structured=metric==='worldwide_gross' ? properties.find(p=>p?.name==='Worldwide Gross Collection')?.value : null;
     if(structured) {

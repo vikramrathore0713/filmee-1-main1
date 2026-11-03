@@ -40,21 +40,21 @@ describe('authenticated background refresh requests',()=>{
         const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:1,eligibleMovies:null}},trackerScript);
         expect(result.code).not.toBe(0);
     });
-    it('uses only the two IST schedules and keeps discovery independent',()=>{
+    it('uses only the two UTC schedules and keeps discovery independent',()=>{
         const workflow=readFileSync(new URL('../../.github/workflows/bookmyshow-refresh.yml',import.meta.url),'utf8');
-        expect(workflow).toContain("cron: '30 4 * * *'");expect(workflow).toContain("cron: '30 16 * * *'");
+        expect(workflow).toContain("cron: '0 10 * * *'");expect(workflow).toContain("cron: '0 22 * * *'");
         expect(workflow).not.toContain('  push:');expect(workflow).not.toContain('needs: tracker');
     });
     it('only forces a new current-period reading when explicitly requested by the private operator job',async()=>{
-        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:1,eligibleMovies:1,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T04:30:00Z',sourceUpdatedAt:'2026-10-20T04:30:00Z'}},trackerScript,{FORCE_BMS_REFRESH:'true'});
+        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:1,eligibleMovies:1,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T10:00:00Z',sourceUpdatedAt:'2026-10-20T10:00:00Z'}},trackerScript,{FORCE_BMS_REFRESH:'true'});
         expect(result.code).toBe(0);expect(result.calls).toEqual(['?tracker=1&inventory=1','?tracker=1&movie=1&force=1','?tracker=1']);
     });
     it('refreshes each tracker movie once before publishing the shared cached leaderboard',async()=>{
-        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'},{movieId:'2'},{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:2,eligibleMovies:2,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T04:30:00Z',sourceUpdatedAt:'2026-10-20T04:30:00Z'}},trackerScript);
+        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'},{movieId:'2'},{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'available'}}:{body:{status:'available',movies:2,eligibleMovies:2,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T10:00:00Z',sourceUpdatedAt:'2026-10-20T10:00:00Z'}},trackerScript);
         expect(result.code).toBe(0);expect(result.calls).toEqual(['?tracker=1&inventory=1','?tracker=1&movie=1','?tracker=1&movie=2','?tracker=1']);
     });
     it('keeps partial tracker refreshes observable while publishing the bounded saved readings',async()=>{
-        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'stale'}}:{body:{status:'available',movies:1,eligibleMovies:1,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T04:30:00Z',sourceUpdatedAt:'2026-10-20T04:30:00Z'}},trackerScript);
+        const result=await run(url=>url.searchParams.has('inventory')?{body:{movies:[{movieId:'1'}]}}:url.searchParams.has('movie')?{body:{status:'stale'}}:{body:{status:'available',movies:1,eligibleMovies:1,withDailyHistory:0,withWeeklyHistory:0,preparedAt:'2026-10-20T10:00:00Z',sourceUpdatedAt:'2026-10-20T10:00:00Z'}},trackerScript);
         expect(result.code).not.toBe(0);expect(result.calls.at(-1)).toBe('?tracker=1');expect(result.stderr).toContain('remain delayed');
     });
     it('refreshes and deduplicates films while withholding unverified matches',async()=>{

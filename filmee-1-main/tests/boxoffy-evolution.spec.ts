@@ -386,3 +386,12 @@ describe('1 November captured live source contract',()=>{
   expect((globalThis as any).__boxoffyExecuted).toBeUndefined();
  });
 });
+
+it('reads explicitly numbered ticket and USD day fields without accepting wrong units',()=>{
+ const base=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-01.html',import.meta.url),'utf8');
+ const data=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-01.json',import.meta.url),'utf8'));
+ const page=base.replace(/allTix:(\d+)/,'d2Tix:$1, get allTix(){ return this.d2Tix; }').replace(/allUsd:(\d+)/,'d2Usd:$1, get allUsd(){ return this.d2Usd; }');
+ expect(page).not.toBe(base);
+ expect(parseBoxoffy(data,page,metadata,new Date('2026-11-01T11:00:00Z')).regions[0]).toMatchObject({tickets:630236,estimatedGross:6207772});
+ expect(()=>parseBoxoffy(data,page.replace('return this.d2Tix','return this.d2Usd'),metadata,new Date('2026-11-01T11:00:00Z'))).toThrow();
+});
