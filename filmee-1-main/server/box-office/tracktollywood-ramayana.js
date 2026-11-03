@@ -55,10 +55,11 @@ export function parseTrackRamayana(html,at,previous){
   const day=1+Math.round((Date.parse(showDate)-Date.parse(film.dateCreated))/86400000);
   return {sourceUrl:url,importedAt:at,updatedAt:dataAsOf,dataAsOf,period:'day',periodLabel:`Day ${day}`,showDate,summary,cities,states,languageTotals,formats,showTimes:[],fillBands:[],dates:[{...summary,label:`Day ${day}`,showDate,releaseDay:day,language:'all'}],missingSections:['showTimes','fillBands'],blockedSeatAdjustments:false};
  }).sort((a,b)=>a.showDate.localeCompare(b.showDate));
- // This provider currently exposes one opening-day panel. Fail closed on new
- // coverage rather than guess which rounded panels its headline includes.
- requireValue(reports.length===1,'date coverage changed');
- const report=reports[0];requireValue(trackAdvanceGross(card.headline)===report.summary.gross.value,'headline scope disagrees');
+ // Additional explicitly dated panels are separate observations. Publish only
+ // the release-day panel and still reconcile the card headline with that scope.
+ const report=reports.find(day=>day.showDate===film.dateCreated);
+ requireValue(report,'opening day missing');
+ requireValue(trackAdvanceGross(card.headline)===report.summary.gross.value,'headline scope disagrees');
  for(const [labels,value]of [[['Tickets Booked','Tickets'],report.summary.tickets.value],[['Shows'],report.summary.shows],[['Theatres'],report.summary.cinemas]]){
   const tiles=card.tiles?.filter(tile=>labels.includes(tile.label));
   requireValue(tiles?.length===1,'headline labels changed');requireValue(count(tiles[0].value)===value,'headline counts disagree');

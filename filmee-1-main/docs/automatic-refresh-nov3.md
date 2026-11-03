@@ -73,3 +73,20 @@ Local checks pass: 615 box-office regressions, 196 collection/BMS/workflow check
 TypeScript and the production/PWA build contract. Collection fixtures use a single
 worker and 15-second test deadline to accommodate local runner CPU contention;
 workflow HTTP/lease/source deadlines are unchanged.
+
+Further current-source repairs:
+- Sacnilk's language/format table is now a labelled matrix with Language, Total,
+  and per-format columns. Read explicit money/count/show cells, keep All India
+  and Total out of format contributions, and reconcile per-language and national
+  ticket/show counts. Preserve published rounded money rather than invent ATP,
+  occupancy or blocked-seat observations. A captured Nakhrewaalii Day 2 page now
+  supplies all previously missing format rows; malformed/mismatched cells fail.
+- TrackTollywood added a separately dated Day 2 panel. Select the exact release-
+  day panel, reconcile its own headline and clocks, and never sum the second day
+  into opening-day India. Captured and fresh full-fetch verification succeeds at
+  Rs 37.11 crore / 949,193 opening-day tickets. TrackTollywood validates while
+  Sacnilk currently fails its format-matrix reconciliation; one verified provider
+  is sufficient under the existing independent-source selection contract.
+- Gated overseas preview run 41736306282 executes the intended source check and
+  rejects parser_boxoffy_map_totals, confirming the documented provider mismatch.
+  Gated BMS run 41736301255 passes tracker publication; catalogue is independent.

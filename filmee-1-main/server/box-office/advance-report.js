@@ -91,6 +91,37 @@ export function parseAdvanceReport(html,url,importedAt,source) {
   // The provider now labels the same count "Tickets booked". Normalize only
   // this explicit alias, and reject duplicate meanings rather than guessing.
   const heads=$(header).children('th,td').toArray().map(cell=>clean($(cell).text()).toLowerCase()).map(name=>name==='tickets booked'?'tickets':name);
+  // The current source pivots language/format observations into a matrix.
+  // Total is a subtotal, never an additional format. Read only labelled cells.
+  if(heads[0]==='language'&&heads[1]==='total'){
+   if(seen.has('formats:all')||new Set(heads).size!==heads.length||heads.length<3||heads.length>30)throw new Error('Ambiguous advance format matrix');
+   seen.add('formats:all');const languages=new Set(),totals=[];let allIndia;
+   for(const row of rows){
+    if(row===header)continue;const cells=$(row).children('td');if(!cells.length)continue;
+    if(cells.length!==heads.length)throw new Error('Advance format matrix columns changed');
+    const language=label(text($,cells.eq(0))).toLowerCase();
+    if(languages.has(language))throw new Error('Duplicate advance matrix language');languages.add(language);
+    if(language!=='all india'&&!/^(hindi|tamil|telugu|kannada|malayalam|english|bengali|marathi|punjabi|gujarati|odia|bhojpuri)$/.test(language))throw new Error('Advance matrix language unverified');
+    const readCell=cell=>{
+     for(const selector of ['.sn-money','.sn-count','.sn-gshows'])if(cell.find(selector).length!==1)throw new Error('Advance format matrix observation missing');
+     const value={gross:gross(text($,cell.find('.sn-money'))),tickets:integer(text($,cell.find('.sn-count'))),shows:count(text($,cell.find('.sn-gshows')))};
+     if(value.gross.value===null||!Number.isSafeInteger(value.tickets.value)||!Number.isSafeInteger(value.shows))throw new Error('Invalid advance matrix counts');
+     return value;
+    };
+    const total=readCell(cells.eq(1)),formats=[];
+    if(language==='all india'){allIndia=total;continue;}
+    totals.push(total);
+    for(let index=2;index<heads.length;index++){
+     const cell=cells.eq(index);if(/^(?:—|–|-)$/.test(text($,cell)))continue;
+     const format=label(text($,$(header).children().eq(index)));if(!format||format.length>60)throw new Error('Invalid advance matrix format');
+     formats.push({label:language+' '+format,language,format,...readCell(cell),occupancy:{value:null,withoutBlocked:null},soldOut:null,averageTicketPrice:null});
+    }
+    if(formats.reduce((n,row)=>n+row.tickets.value,0)!==total.tickets.value||formats.reduce((n,row)=>n+row.shows,0)!==total.shows)throw new Error('Advance matrix counts disagree');
+    report.formats.push(...formats);report.languageTotals.push({label:language,language,...total,occupancy:{value:null,withoutBlocked:null},soldOut:null});
+   }
+   if(allIndia&&(totals.reduce((n,row)=>n+row.tickets.value,0)!==allIndia.tickets.value||totals.reduce((n,row)=>n+row.shows,0)!==allIndia.shows))throw new Error('Advance matrix national counts disagree');
+   return;
+  }
   let kind=null;let language='all';
   if(heads.includes('day') && heads.includes('gross') && heads.includes('tickets'))kind='dates';
   else if(heads.includes('state') && /states/i.test(section))kind='states';
