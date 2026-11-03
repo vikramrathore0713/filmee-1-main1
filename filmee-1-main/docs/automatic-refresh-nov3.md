@@ -90,3 +90,15 @@ Further current-source repairs:
 - Gated overseas preview run 41736306282 executes the intended source check and
   rejects parser_boxoffy_map_totals, confirming the documented provider mismatch.
   Gated BMS run 41736301255 passes tracker publication; catalogue is independent.
+
+Hosted validation on 085264f executes all 18 source batches and the independent
+INR step (which passes), with 11 complete and 7 partial batches. This exposed
+rounded matrix ticket counts such as 1.28 Lac: their printed centres do not add
+exactly to the finer-format figures. Reconcile the intervals implied by each
+printed unit/decimal precision, while plain integer counts and shows remain
+exact. Do not adjust any reported figures to force equality. Exact-count mismatch
+regressions still fail. The actual Jailer Day 7 and Scene overall captures now
+parse successfully. A fresh full INR fetch validates BOTH providers and selects
+the newer Sacnilk opening-day observation: Rs 38.27 Cr / 1,006,000 source-rounded
+tickets. The earlier deployed India preview refresh returned HTTP 200,
+preview:true, unavailable:false at the then-verified Rs 37.11 Cr / 949,193.

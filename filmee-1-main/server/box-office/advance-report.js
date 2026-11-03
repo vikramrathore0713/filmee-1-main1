@@ -106,20 +106,25 @@ export function parseAdvanceReport(html,url,importedAt,source) {
      for(const selector of ['.sn-money','.sn-count','.sn-gshows'])if(cell.find(selector).length!==1)throw new Error('Advance format matrix observation missing');
      const value={gross:gross(text($,cell.find('.sn-money'))),tickets:integer(text($,cell.find('.sn-count'))),shows:count(text($,cell.find('.sn-gshows')))};
      if(value.gross.value===null||!Number.isSafeInteger(value.tickets.value)||!Number.isSafeInteger(value.shows))throw new Error('Invalid advance matrix counts');
-     return value;
+     // Abbreviated source counts are rounded (1.28 Lac has 1,000-ticket precision).
+     // Compare their intervals; never require their rounded centres to add exactly.
+     const abbreviated=clean(text($,cell.find('.sn-count')).split('[')[0]).match(/^[\d,]+(?:\.(\d+))?\s*(lac|lakh|k|million)$/i);
+     const scale=abbreviated?(/^la/i.test(abbreviated[2])?100000:/^m/i.test(abbreviated[2])?1000000:1000):0;
+     return {value,tolerance:abbreviated?scale/10**(abbreviated[1]?.length||0)/2:0};
     };
-    const total=readCell(cells.eq(1)),formats=[];
-    if(language==='all india'){allIndia=total;continue;}
-    totals.push(total);
+    const totalCell=readCell(cells.eq(1)),total=totalCell.value,formats=[];let formatTolerance=0;
+    if(language==='all india'){allIndia=totalCell;continue;}
+    totals.push(totalCell);
     for(let index=2;index<heads.length;index++){
      const cell=cells.eq(index);if(/^(?:—|–|-)$/.test(text($,cell)))continue;
      const format=label(text($,$(header).children().eq(index)));if(!format||format.length>60)throw new Error('Invalid advance matrix format');
-     formats.push({label:language+' '+format,language,format,...readCell(cell),occupancy:{value:null,withoutBlocked:null},soldOut:null,averageTicketPrice:null});
+     const measured=readCell(cell);formatTolerance+=measured.tolerance;
+     formats.push({label:language+' '+format,language,format,...measured.value,occupancy:{value:null,withoutBlocked:null},soldOut:null,averageTicketPrice:null});
     }
-    if(formats.reduce((n,row)=>n+row.tickets.value,0)!==total.tickets.value||formats.reduce((n,row)=>n+row.shows,0)!==total.shows)throw new Error('Advance matrix counts disagree');
+    if(Math.abs(formats.reduce((n,row)=>n+row.tickets.value,0)-total.tickets.value)>totalCell.tolerance+formatTolerance||formats.reduce((n,row)=>n+row.shows,0)!==total.shows)throw new Error('Advance matrix counts disagree');
     report.formats.push(...formats);report.languageTotals.push({label:language,language,...total,occupancy:{value:null,withoutBlocked:null},soldOut:null});
    }
-   if(allIndia&&(totals.reduce((n,row)=>n+row.tickets.value,0)!==allIndia.tickets.value||totals.reduce((n,row)=>n+row.shows,0)!==allIndia.shows))throw new Error('Advance matrix national counts disagree');
+   if(allIndia&&(Math.abs(totals.reduce((n,row)=>n+row.value.tickets.value,0)-allIndia.value.tickets.value)>allIndia.tolerance+totals.reduce((n,row)=>n+row.tolerance,0)||totals.reduce((n,row)=>n+row.value.shows,0)!==allIndia.value.shows))throw new Error('Advance matrix national counts disagree');
    return;
   }
   let kind=null;let language='all';

@@ -206,3 +206,12 @@ describe('captured 3 November language/format matrix',()=>{
   expect(()=>parseAdvanceReport(changed,url,'2026-11-03T22:00:00Z',source)).toThrow();
  });
 });
+
+ it('compares source-rounded matrix ticket intervals while retaining exact show checks',()=>{
+ const page=readFileSync(new URL('./fixtures/reliability/2026-11-03-nakhre-day2.html',import.meta.url),'utf8');
+ const rounded=page.replaceAll('>7,159 <span','>7.16 K <span');expect(rounded).not.toBe(page);
+ const source={verifiedTitle:'Nakhrewaalii',releaseDate:'2026-10-30',releaseYear:2026,advanceBookingUrl:'https://www.sacnilk.com/livetracker/Nakhrewaalii_2026_Advance-Booking-Live'};
+ const url='https://www.sacnilk.com/quicknews/Nakhrewaalii_2026_Second_Day_Advance_Booking_Report';
+ expect(parseAdvanceReport(rounded,url,'2026-11-03T23:00:00Z',source).languageTotals[0].tickets.value).toBe(7160);
+ expect(()=>parseAdvanceReport(rounded.replaceAll('>7.16 K <span','>8.16 K <span'),url,'2026-11-03T23:00:00Z',source)).toThrow();
+ });
