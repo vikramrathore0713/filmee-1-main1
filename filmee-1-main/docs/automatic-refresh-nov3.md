@@ -92,7 +92,7 @@ Further current-source repairs:
   Gated BMS run 41736301255 passes tracker publication; catalogue is independent.
 
 Hosted validation on 085264f executes all 18 source batches and the independent
-INR step (which passes), with 11 complete and 7 partial batches. This exposed
+INR step (which passes), with 10 complete and 8 partial batches. This exposed
 rounded matrix ticket counts such as 1.28 Lac: their printed centres do not add
 exactly to the finer-format figures. Reconcile the intervals implied by each
 printed unit/decimal precision, while plain integer counts and shows remain
@@ -102,3 +102,14 @@ parse successfully. A fresh full INR fetch validates BOTH providers and selects
 the newer Sacnilk opening-day observation: Rs 38.27 Cr / 1,006,000 source-rounded
 tickets. The earlier deployed India preview refresh returned HTTP 200,
 preview:true, unavailable:false at the then-verified Rs 37.11 Cr / 949,193.
+
+Final local validation: 622 box-office tests and 196 collection/BMS tests pass.
+The final preview deploy is verified and its INR refresh succeeds. BMS hosted
+validation verifies 48 films, including Scene at 265K+ with matching second-city
+provenance. Tracker passes. Its bulk catalogue result remains partial because
+nine source reads return extractor_http_408 after prewarming. Preview warming
+uses per-instance in-memory validation stores, so warm cache entries are not
+guaranteed to survive across invocations; the production cache is persistent.
+Do not present that preview result as a completely healthy automatic run.
+The earlier production Hindi database errors still need production verification
+after an approved merge. Current source validation performs no production writes.
