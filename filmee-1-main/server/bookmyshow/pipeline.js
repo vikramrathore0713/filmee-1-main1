@@ -1,3 +1,4 @@
+import {interestCountFailure} from './count-verification.js';
 import {providerFetcher} from './provider.js';
 import {collectJob} from '../collection/runtime.js';
 import {validationStore} from '../box-office/manual-refresh.js';
@@ -18,11 +19,10 @@ export async function collectTrackedInterest(db,movieId,eventId,sourceUrl,{force
   const outcome=await service.refreshTrackedMovie(movieId,eventId,sourceUrl,{force:true});
   if(outcome.status!=='available')throw {reason:outcome.reason||'source_observation_unavailable',retryAfterMs:(outcome.retryAfter||0)*1000};
   return (await staged.doc(path).get()).data();
- },{sourceName:'BookMyShow',...(process.env.BMS_SOURCE_PROVIDER!=='direct'?{transportRevision:'bms-free-basic-v2',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing',...(old?.movie?.id===String(movieId)&&existing?.releaseDate?['source_release_mismatch']:[])]}:{}),responseStatus:()=>transport.metrics?.lastStatus??null,clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
+ },{sourceName:'BookMyShow',validationRevision:'bms-confirmed-increase-2026-11-03',repairedValidationFailures:['source_count_abnormal_increase'],...(process.env.BMS_SOURCE_PROVIDER!=='direct'?{transportRevision:'bms-free-basic-v2',repairedTransportFailures:['source_http_403','extractor_credentials_missing','source_authorization_missing',...(old?.movie?.id===String(movieId)&&existing?.releaseDate?['source_release_mismatch']:[])]}:{}),responseStatus:()=>transport.metrics?.lastStatus??null,clock:()=>+clock(),sourceTimestamp:value=>value.listings.find(row=>row.eventId===eventId).checkedAt,records:value=>value.listings.length,
   validate:value=>{
    const next=value.listings.find(row=>row.eventId===eventId),count=publishedInterestCount(next.publishedCount),before=publishedInterestCount(existing?.publishedCount);
-   if(count===null)throw {code:'source_count_invalid'};
-   if(before!==null && (count<before || count>Math.max(before*2,before+100000)))throw {code:count<before?'source_count_decrease':'source_count_abnormal_increase'};
+   const failure=interestCountFailure(before,next);if(failure)throw {code:failure};
   },
   publish:preview?undefined:async(tx,value)=>{
    const latest=(await tx.get(db.doc(path))).data();

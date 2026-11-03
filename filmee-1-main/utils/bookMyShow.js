@@ -4,7 +4,7 @@ import {refreshBoundary,REFRESH_INTERVAL_MS} from './refreshSchedule.js';
 export const INTEREST_REFRESH_MS = REFRESH_INTERVAL_MS;
 export const INTEREST_MAX_AGE_MS = 2 * 86_400_000;
 
-// 10 AM / 10 PM IST. History partitions retain their original timezone.
+// 10 AM / 10 PM UTC. History partitions retain their original timezone.
 export function interestRefreshBoundary(now = new Date()) {
     return refreshBoundary(now);
 }

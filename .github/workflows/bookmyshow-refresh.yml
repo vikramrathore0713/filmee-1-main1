@@ -1,9 +1,9 @@
 name: Refresh BookMyShow interests
 on:
   schedule:
-    # 10:00 and 22:00 Asia/Kolkata; GitHub timers are best effort.
-    - cron: '30 4 * * *'
-    - cron: '30 16 * * *'
+    # 10:00 and 22:00 UTC; GitHub timers are best effort.
+    - cron: '0 10 * * *'
+    - cron: '0 22 * * *'
   workflow_dispatch:
     inputs:
       probe_browser:
@@ -41,7 +41,7 @@ jobs:
         working-directory: filmee-1-main
         run: node scripts/check-bookmyshow-browser.mjs
   tracker:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/automatic-refresh-nov3'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -51,12 +51,12 @@ jobs:
       - name: Check the scheduled tracker period without scraping
         id: due
         env:
-          BASE_URL: https://www.filmeeweb.com
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' }}
         run: node filmee-1-main/scripts/check-bms-refresh.mjs
       - name: Independently refresh and publish verified tracker observations
         if: steps.due.outputs.due == 'true'
         env:
-          BASE_URL: https://www.filmeeweb.com
+          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' }}
           GH_TOKEN: ${{ github.token }}
         run: node filmee-1-main/scripts/collection-workflow.mjs bms-tracker bash filmee-1-main/scripts/refresh-bms-tracker.sh
       - uses: actions/upload-artifact@v7
@@ -66,7 +66,7 @@ jobs:
           path: collection-results
           retention-days: 14
   refresh:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/automatic-refresh-nov3'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -75,7 +75,7 @@ jobs:
           persist-credentials: false
       - name: Refresh eligible films within the next six months
         env:
-          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
+          BASE_URL: ${{ github.ref == 'refs/heads/preview/automatic-refresh-nov3' && 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' || github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}
           COMMIT: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         shell: bash

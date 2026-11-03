@@ -329,10 +329,29 @@ describe('workflow contract and notification accuracy',()=>{
   expect(await checkBookingFreshness('https://filmee-1-main1.vercel.app/api/box-office',{fetcher:async()=>new Response('{"movies":[]}'),log:()=>{}})).toHaveLength(6);
  });
  it('reports UTC scheduling delay separately from runner queue time across DST dates',()=>{
-  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'),Date.parse('2026-11-01T06:28:00Z'))).toEqual({schedulerDelayLowerBoundMs:6900000,runnerQueueMs:120000,setupAndDeploymentWaitMs:60000});
+  expect(workflowTiming('2026-11-01T06:25:00Z',Date.parse('2026-11-01T06:27:00Z'),Date.parse('2026-11-01T06:28:00Z'))).toEqual({schedulerDelayLowerBoundMs:30300000,runnerQueueMs:120000,setupAndDeploymentWaitMs:60000});
  });
- it('uses only the two IST crons, validation-only previews, matching deployment gate and visible failures',()=>{
+ it('uses only the two UTC crons, validation-only previews, matching deployment gate and visible failures',()=>{
   const yaml=readFileSync(new URL('../../.github/workflows/box-office-refresh.yml',import.meta.url),'utf8');
-  expect(yaml).toContain("cron: '30 4 * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
+  expect(yaml).toContain("cron: '0 10 * * *'");expect(yaml).toContain('default: validate');expect(yaml).toContain("github.ref != 'refs/heads/main' && 'validate'");expect(yaml).toContain('cancel-in-progress: false');expect(yaml).not.toContain('continue-on-error');
  });
+});
+
+it('keeps a verified final day historical when an overview calls it At release',()=>{
+ const url='https://www.sacnilk.com/quicknews/Example_2026_Second_Day_Advance_Booking_Report';
+ const report={dates:[{reportUrl:url,showDate:'2026-10-31',status:'At release'}]};
+ const day={sourceUrl:url,showDate:'2026-10-31',summary:{status:'Final (6:00 AM)'}};
+ expect(requiredDayReport(report,url,'2026-11-03',day)).toBe(false);
+ expect(requiredDayReport(report,url,'2026-10-31',day)).toBe(true);
+ expect(requiredDayReport(report,url,'2026-11-03',{...day,sourceUrl:url+'different'})).toBe(true);
+});
+
+it.each([
+ ['prahaar','Prahaar_2026',30.81,3.03],['jailer','Jailer_2_2026',816.9,275.25]
+])('reads captured %s stat cards without joining crore units to percentage text',async(file,slug,worldwide,overseas)=>{
+ const {parseSourceMovie}=await import('../server/box-office/sacnilk.js');
+ const html=readFileSync(new URL(`./fixtures/reliability/2026-11-03-${file}.html`,import.meta.url),'utf8');
+ const report=parseSourceMovie(html,`https://www.sacnilk.com/movie/${slug}`,'2026-11-03T22:00:00Z');
+ expect(report.records.find(row=>row.metric==='worldwide_gross').amount).toBe(worldwide);
+ expect(report.records.find(row=>row.metric==='overseas_gross').amount).toBe(overseas);
 });

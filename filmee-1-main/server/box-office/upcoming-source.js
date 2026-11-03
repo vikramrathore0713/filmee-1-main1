@@ -19,8 +19,9 @@ import {refreshRotationStart} from '../../utils/refreshSchedule.js';
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
 export const upcomingMovies=seed.movies;
 const nativeFetch=globalThis.fetch,sharedReports=createReportCache();
-export function requiredDayReport(report,url,today=new Date().toISOString().slice(0,10)){
- const day=report?.dates?.find(row=>row.reportUrl===url);
+export function requiredDayReport(report,url,today=new Date().toISOString().slice(0,10),verifiedDay=null){
+ const overview=report?.dates?.find(row=>row.reportUrl===url);
+ const day=verifiedDay?.sourceUrl===url && verifiedDay.showDate<today && /^Final\b/i.test(verifiedDay.summary?.status || '') ? {showDate:verifiedDay.showDate,status:verifiedDay.summary.status} : overview;
  return !(day?.showDate<today && /^Final\b/i.test(day.status || ''));
 }
 export function advanceUrl(value) {
@@ -191,9 +192,9 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
       let day;try{day=parseAdvanceReport(await page(link,dayDeadline,true),link,new Date().toISOString(),movie.source);}catch(error){if(!error.httpStatus && !/timeout|queue|unavailable/i.test(error.code||error.message))reports?.reject(link,movie.source,error);throw error;}
       reports?.put(link,movie.source,day);
       const old=previous?.advanceDayReports?.find(report=>report.sourceUrl===link);
-      if(old && day.missingSections?.some(key=>old[key]?.length)){failures.push({stage:'validate',code:'missing_expected_data',httpStatus:null,sourcePath:new URL(link).pathname,required:requiredDayReport(report,link,today)});return old;}
+      if(old && day.missingSections?.some(key=>old[key]?.length)){failures.push({stage:'validate',code:'missing_expected_data',httpStatus:null,sourcePath:new URL(link).pathname,required:requiredDayReport(report,link,today,old)});return old;}
       return day;
-     }catch(error){failures.push({...diagnostic(error,'parse'),sourcePath:new URL(link).pathname,required:requiredDayReport(report,link,today)});return null;}}));
+     }catch(error){failures.push({...diagnostic(error,'parse'),sourcePath:new URL(link).pathname,required:requiredDayReport(report,link,today,previous?.advanceDayReports?.find(day=>day.sourceUrl===link))});return null;}}));
      refreshDiagnostics.days=failures.length ? {status:'failed',failures} : {status:linked.length?'validated':'not_published'};
      movie.advanceDayReports=days.filter(Boolean);
      movie.advanceDayReportsUnavailable=failures.length>0;

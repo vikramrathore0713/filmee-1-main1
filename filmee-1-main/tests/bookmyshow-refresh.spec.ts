@@ -11,32 +11,32 @@ const catalogue=`<a href="${sourceUrl}"><img alt="Jailer 2"></a>`;
 const response=(body:string)=>new Response(body,{headers:{'Content-Type':'text/html'}});
 beforeEach(()=>vi.stubEnv('TMDB_API_KEY','test-key'));
 afterEach(()=>vi.unstubAllEnvs());
-describe('shared 10 AM / 10 PM IST refresh',()=>{
-    it('uses the exact twice-daily boundary before, at and after 10pm IST without DST shifts',()=>{
-        expect(interestRefreshBoundary(new Date('2026-10-11T16:29:59.999Z')).toISOString()).toBe('2026-10-11T04:30:00.000Z');
-        expect(nextInterestRefresh(new Date('2026-10-11T16:29:59.999Z')).toISOString()).toBe('2026-10-11T16:30:00.000Z');
-        expect(interestRefreshBoundary(new Date('2026-10-11T16:30:00Z')).toISOString()).toBe('2026-10-11T16:30:00.000Z');
-        expect(nextInterestRefresh(new Date('2026-10-11T16:30:00Z')).toISOString()).toBe('2026-10-12T04:30:00.000Z');
-        expect(nextInterestRefresh(new Date('2026-12-31T18:30:00Z')).toISOString()).toBe('2027-01-01T04:30:00.000Z');
+describe('shared 10 AM / 10 PM UTC refresh',()=>{
+    it('uses the exact twice-daily boundary before, at and after 10pm UTC without DST shifts',()=>{
+        expect(interestRefreshBoundary(new Date('2026-10-11T21:59:59.999Z')).toISOString()).toBe('2026-10-11T10:00:00.000Z');
+        expect(nextInterestRefresh(new Date('2026-10-11T21:59:59.999Z')).toISOString()).toBe('2026-10-11T22:00:00.000Z');
+        expect(interestRefreshBoundary(new Date('2026-10-11T22:00:00Z')).toISOString()).toBe('2026-10-11T22:00:00.000Z');
+        expect(nextInterestRefresh(new Date('2026-10-11T22:00:00Z')).toISOString()).toBe('2026-10-12T10:00:00.000Z');
+        expect(nextInterestRefresh(new Date('2026-12-31T23:30:00Z')).toISOString()).toBe('2027-01-01T10:00:00.000Z');
         expect(interestWindowDates(new Date('2026-08-31T12:00:00Z'))).toEqual({start:'2026-09-01',end:'2027-02-28'});
     });
     it('expires a count checked at 9:59pm at 10pm, including across a cold start',async()=>{
-        let now=new Date('2026-10-11T16:29:00Z');const saved=new Map<string,any>();
+        let now=new Date('2026-10-11T21:59:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
         const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : response(String(url).includes('/explore/') ? catalogue : html)));
         const get=createInterestService({db,fetcher,clock:()=>now});await get('1234139');expect(fetcher).toHaveBeenCalledTimes(16);
-        now=new Date('2026-10-11T16:29:59Z');await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(16);
-        now=new Date('2026-10-11T16:30:00Z');const data=await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(32);expect(data.listings[0].checkedAt).toBe(now.toISOString());
+        now=new Date('2026-10-11T21:59:59Z');await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(16);
+        now=new Date('2026-10-11T22:00:00Z');const data=await createInterestService({db,fetcher,clock:()=>now})('1234139');expect(fetcher).toHaveBeenCalledTimes(32);expect(data.listings[0].checkedAt).toBe(now.toISOString());
     });
     it('keeps access denials backed off across the next schedule boundary',async()=>{
-        let now=new Date('2026-10-11T16:29:00Z');const saved=new Map<string,any>();
+        let now=new Date('2026-10-11T21:59:00Z');const saved=new Map<string,any>();
         const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
         const fetcher=vi.fn(renderedCatalogueFetch(async(url:URL|string)=>String(url).includes('themoviedb.org') ? new Response(JSON.stringify(movie)) : new Response('',{status:403})));
         const get=createInterestService({db,fetcher,clock:()=>now});expect((await get('1234139')).reason).toBe('extractor_http_403');
-        expect(saved.get('bookmyshow_interest_cache/movie-1234139').retryAfter).toBe(+new Date('2026-10-11T22:29:00Z'));
+        expect(saved.get('bookmyshow_interest_cache/movie-1234139').retryAfter).toBe(+new Date('2026-10-12T03:59:00Z'));
         await get('1234139');expect(fetcher).toHaveBeenCalledTimes(15);
-        now=new Date('2026-10-11T16:30:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(15);
-        now=new Date('2026-10-11T22:29:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(30);
+        now=new Date('2026-10-11T22:00:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(15);
+        now=new Date('2026-10-12T03:59:00Z');await get('1234139');expect(fetcher).toHaveBeenCalledTimes(30);
     });
     it('discovers unvisited eligible films while excluding released, undated and distant films',async()=>{
         const clock=()=>new Date('2026-10-11T16:30:00Z');const getInterests={catalogue:vi.fn(async()=>[{title:'Jailer 2',sourceUrl}])};

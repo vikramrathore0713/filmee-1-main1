@@ -12,7 +12,7 @@ const integer=(n)=>Number.isSafeInteger(n)&&n>=0;
 const member=(node,object,key)=>node?.type==='MemberExpression'&&!node.computed&&node.object.type==='Identifier'&&node.object.name===object&&node.property.name===key;
 const zero=node=>node?.type==='Literal'&&node.value===0;
 // The captured grouped European records publish their ticket count as `t`.
-const numericField=(key,unit)=>typeof key==='string'&&(unit==='tickets'?/^(?:t|tickets|[a-zA-Z]+Tix)$/:/^(?:usd|[a-zA-Z]+Usd)$/).test(key);
+const numericField=(key,unit)=>typeof key==='string'&&(unit==='tickets'?/^(?:t|tickets|[a-zA-Z][a-zA-Z0-9]*Tix)$/:/^(?:usd|[a-zA-Z][a-zA-Z0-9]*Usd)$/).test(key);
 function fieldPath(node){
  const keys=[];let base=node;
  while(base?.type==='MemberExpression'&&!base.computed&&base.property.type==='Identifier'){

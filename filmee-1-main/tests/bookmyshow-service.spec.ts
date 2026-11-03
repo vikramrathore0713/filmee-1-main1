@@ -36,7 +36,7 @@ describe('cached public interest lookup', () => {
         saved.set('bookmyshow_interest_cache/movie-1234139',{lookupVersion:8,failed:false,checkedAt:now.toISOString(),listings:[{eventId:'ET00518674',sourceUrl,publishedCount:'100K+',checkedAt:new Date(+now-86400000).toISOString()}]});
         const fetcher=vi.fn(renderedCatalogueFetch(async(input:any)=>String(input).includes('themoviedb.org')?new Response(JSON.stringify(movie)):page(html)));
         await createInterestService({db,fetcher,clock:()=>now}).refreshTrackedMovie('1234139','ET00518674',sourceUrl);
-        expect(fetcher).toHaveBeenCalledTimes(2);expect(saved.get('bookmyshow_interest_cache/movie-1234139').listings[0].publishedCount).toBe('206K+');
+        expect(fetcher).toHaveBeenCalledTimes(3);expect(saved.get('bookmyshow_interest_cache/movie-1234139').listings[0].publishedCount).toBe('206K+');
     });
     it('refreshes a verified TBA tracker event through the existing extractor and movie cache',async()=>{
         const saved=new Map<string,any>(),db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>saved.set(path,value)})};
@@ -134,7 +134,7 @@ describe('cached public interest lookup', () => {
         run.advance(2 * 3_600_000);
         expect(await run.service('1234139')).toEqual(first);
         expect(run.fetcher).toHaveBeenCalledTimes(16);
-        run.advance(4 * 3_600_000);
+        run.advance(8 * 3_600_000);
         const refreshed = await run.service('1234139');
         expect(refreshed.status).toBe('available');
         expect(refreshed.listings[0].checkedAt).not.toBe(first.listings[0].checkedAt);

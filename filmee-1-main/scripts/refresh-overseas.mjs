@@ -10,7 +10,8 @@ const response=await fetch(endpoint,{method:'POST',headers:{Authorization:`Beare
 const result=await response.json();console.log(JSON.stringify(result));
 if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Overseas: ${result.status}\n\nLast success: ${result.lastSuccessAt||'none'}; source observation: ${result.sourceTimestamp||'none'}.\n`);
 if(!response.ok||!['refreshed','cooldown'].includes(result.status)||result.status==='cooldown'&&result.failure)process.exitCode=1;
-if(response.ok&&result.status==='refreshed'){
+if(response.ok&&result.status==='refreshed'&&result.preview)console.log(JSON.stringify({event:'overseas_preview_validation',validated:true,sourceTimestamp:result.sourceTimestamp}));
+if(response.ok&&result.status==='refreshed'&&!result.preview){
  const read=new URL(endpoint);read.search='';read.searchParams.set('language','Hindi');read.searchParams.set('movie','overseas-ramayana-656908');read.searchParams.set('verify',process.env.GITHUB_SHA||String(Date.now()));
  let verified=false;
  for(let attempt=0;attempt<3;attempt++){
