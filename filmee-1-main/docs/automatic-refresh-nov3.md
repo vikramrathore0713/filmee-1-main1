@@ -64,3 +64,12 @@ visible; preview results and any production recovery must be reported honestly.
 
 Validation and deployment evidence are included in the PR and final handoff.
 No main change or scheduled production activation until preview approval.
+
+The first preview dispatch caught an additional deployment race: BMS and overseas
+contacted the new branch while Vercel returned an HTTP-200 HTML building page.
+Both now gate on the exact commit's Vercel status before collection, with bounded
+waiting and terminal deployment failure handling. Box office already had a gate.
+Local checks pass: 615 box-office regressions, 196 collection/BMS/workflow checks,
+TypeScript and the production/PWA build contract. Collection fixtures use a single
+worker and 15-second test deadline to accommodate local runner CPU contention;
+workflow HTTP/lease/source deadlines are unchanged.

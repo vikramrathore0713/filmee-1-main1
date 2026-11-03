@@ -48,6 +48,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Wait for the matching deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node filmee-1-main/scripts/wait-for-collection-deployment.mjs
       - name: Check the scheduled tracker period without scraping
         id: due
         env:
@@ -73,6 +77,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Wait for the matching deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node filmee-1-main/scripts/wait-for-collection-deployment.mjs
       - name: Refresh eligible films within the next six months
         env:
           BASE_URL: ${{ github.ref == 'refs/heads/preview/automatic-refresh-nov3' && 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' || github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || github.ref == 'refs/heads/preview/bookmyshow-refresh-fix' && 'https://filmee-1-main1-git-preview-bookmyshow-refresh-fix-harry-team3.vercel.app' || 'https://filmee-1-main1-git-preview-bookmyshow-interests-harry-team3.vercel.app' }}

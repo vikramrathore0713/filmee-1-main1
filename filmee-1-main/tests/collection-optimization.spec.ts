@@ -102,3 +102,13 @@ describe('live captured language scope regression',()=>{
   expect(next.movies[0].advanceDayReports.some((day:any)=>day.showDate==='2026-10-19')).toBe(true);
  });
 });
+
+it('waits for the exact deployed commit and refuses failed or still-building deployments',async()=>{
+ const {waitForCollectionDeployment}=await import('../scripts/wait-for-collection-deployment.mjs');
+ const options={repository:'owner/repo',commit:'a'.repeat(40),token:'fixture',wait:async()=>{}};
+ let calls=0;
+ await waitForCollectionDeployment({...options,fetcher:async url=>{expect(String(url)).toContain(options.commit);return new Response(JSON.stringify({statuses:[{context:'Vercel',state:++calls===1?'pending':'success'}]}));}});
+ expect(calls).toBe(2);
+ await expect(waitForCollectionDeployment({...options,fetcher:async()=>new Response(JSON.stringify({statuses:[{context:'Vercel',state:'failure'}]}))})).rejects.toThrow('no collection requested');
+ await expect(waitForCollectionDeployment({...options,attempts:1,fetcher:async()=>new Response(JSON.stringify({statuses:[]}))})).rejects.toThrow('did not become ready');
+});
