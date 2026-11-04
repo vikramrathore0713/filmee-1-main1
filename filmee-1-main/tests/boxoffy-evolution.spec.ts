@@ -395,3 +395,40 @@ it('reads explicitly numbered ticket and USD day fields without accepting wrong 
  expect(parseBoxoffy(data,page,metadata,new Date('2026-11-01T11:00:00Z')).regions[0]).toMatchObject({tickets:630236,estimatedGross:6207772});
  expect(()=>parseBoxoffy(data,page.replace('return this.d2Tix','return this.d2Usd'),metadata,new Date('2026-11-01T11:00:00Z'))).toThrow();
 });
+
+describe('4 November source-declared partial format pricing',()=>{
+ const feed=JSON.parse(readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-04.json',import.meta.url),'utf8'));
+ const page=readFileSync(new URL('./fixtures/boxoffy/ramayana-2026-11-04.html',import.meta.url),'utf8');
+ const now=new Date('2026-11-04T05:00:00Z');
+ it('reproduces the actual worldwide value and retains unassigned format/language coverage',()=>{
+  const r=parseBoxoffy(feed,page,metadata,now);
+  expect(validOverseasAdvance(r)).toBe(true);
+  expect(r.regions[0]).toMatchObject({tickets:2464353,estimatedGross:14478665});
+  expect(r.formats.reduce((n,row)=>n+row.tickets,0)).toBe(194818);
+  expect(r.languages.reduce((n,row)=>n+row.tickets,0)).toBe(194818);
+  expect(r.dates.reduce((n,row)=>n+row.tickets,0)).toBe(195855);
+  expect(r.formatScope).toContain('194,818 of 195,855');expect(r.languageScope).toContain('Partial');
+  expect(r.regions.find(row=>row.id==='us')).toMatchObject({partial:true});
+  expect(r.regions.find(row=>row.id==='us').note).toContain('Unclassified tickets are not assigned');
+ });
+ it.each([
+  ['modified pricing arithmetic','v+=o.sold*p','v+=o.sold*p+1'],
+  ['unsupported default price','return blendedATP();','return 19;'],
+  ['modified headline multiplier','usSold*atp','usSold*19'],
+  ['executable price callback','v+=o.sold*p','v+=globalThis.__boxoffyPriceExecuted=1'],
+ ])('rejects %s instead of guessing a price',(_name,from,to)=>{
+  const changed=page.replace(from,to);expect(changed).not.toBe(page);
+  expect(()=>parseBoxoffy(feed,changed,metadata,now)).toThrow();
+  expect((globalThis as any).__boxoffyPriceExecuted).toBeUndefined();
+ });
+ it('requires full map/date agreement and rejects over-counted or unequal breakdown coverage',()=>{
+  for(const field of ['total','byDate','byFmt','byLang']){
+   const d=structuredClone(feed);
+   if(field==='total')d.total.sold++;
+   else if(field==='byDate')Object.values(d.metros[0].byDate)[0].sold++;
+   else if(field==='byFmt')Object.values(d.metros[0].byFmt)[0].sold+=d.total.sold;
+   else Object.values(d.metros[0].byLang)[0].sold++;
+   expect(()=>parseBoxoffy(d,page,metadata,now)).toThrow();
+  }
+ });
+});
