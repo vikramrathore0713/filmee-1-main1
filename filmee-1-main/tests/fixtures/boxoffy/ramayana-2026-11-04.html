@@ -1,0 +1,2792 @@
+<!doctype html><title>Captured public Boxoffy numeric contract, 4 November 2026</title><script>const ATP_FMT={IMAX:23.90, PLF:25.04, XD:20.47, '3D':17.13, Standard:16.36};
+function blendedATP(){
+  let n=0,v=0;
+  for(const m of DATA.metros) for(const [k,o] of Object.entries(m.byFmt||{})){
+    const p=ATP_FMT[k]; if(!p) continue;
+    n+=o.sold; v+=o.sold*p;
+  }
+  return n ? v/n : 19;
+}
+function atpNow(){
+  const a=activeDim();
+  if(a && a.key==='fmt' && ATP_FMT[a.val]) return ATP_FMT[a.val];
+  /* 29 OCT, PB: a single-date view uses that date's own price - preview night
+     at ATP_PREV, any other date at the rest-of-run average. */
+  if(a && a.key==='date') return a.val===PREM_DATE ? ATP_PREV : restATP();
+  return blendedATP();
+}
+const DE = {
+  /* 2 NOV GROK (Germany's Monday evening). 332 matched to the 1 Nov read:
+     raw +1,285; 18 seats moved held -> sold taken off - real +1,267.
+     CinemaxX +424, CineStar +260, Kinopolis +169, Cineplex +144, Mathaeser
+     +60. UCI (22) and Cineplex (22) still blocked - last count kept. Muse's
+     parallel German read (538 rows, UCI also 403) is the same ground on an
+     older basis and is not added on top. Thu +635, Fri +145, Sat +166,
+     Sun +295. 8,604 -> 9,871. */
+  /* 1 NOV GROK (12:20-12:44 UTC, Germany's Sunday afternoon). 337 matched
+     to the 31 Oct read: raw +2,402; seats moved held -> sold taken off
+     (-783) - real +1,619 (1,621 up, 2 down), the weekend rush. Main-Taunus
+     +122, Leonberg +88, Mathaeser +69, CinemaxX Berlin +66, Muenchen +62.
+     UCI and 23 Cineplex rows blocked - last count kept. Thu +712, Fri +275,
+     Sat +245, Sun +339. 6,985 -> 8,604. */
+  /* 31 OCT GROK OVERNIGHT (Germany's Saturday morning). 342 showtimes read,
+     338 matched to the 30 Oct 10:30 CT read: raw +1,327, but most CinemaxX
+     and CineStar rooms now report their held seats as taken - 772 seats
+     moved held -> sold are taken off (1 added back). Real +556 (575 up, 19
+     down): Mathaeser +44, Main-Taunus +35, Leonberg +30, Dammtor +30,
+     CinemaxX Muenchen +25. UCI still blocked; 44 blocked / 31 gone rows
+     keep their count. Thu +244, Fri +84, Sat +101, Sun +114. 6,429 -> 6,985. */
+  /* 30 OCT LATE-AM RE-READ (Grok, ~10:30 AM CT). 6,131 -> 6,429. 338
+     showtimes matched to the 00:00 CT read: raw +300. 31 seats that moved
+     sold -> held are added back (CinemaxX Muenchen/Hannover, Alhambra,
+     Lumen, Ingolstadt...); 33 that moved held -> sold are taken off
+     (Cineplex Mannheim 26, Promenade 4, Neukoelln 2, Mannheim 1). Real
+     +298: Main-Taunus +23, Hafencity +22, Dammtor +22, Mathaeser +15.
+     4 new showtimes (0 sold); UCI still blocked (403). Held 1,212 -> 1,291. */
+  /* 30 OCT ~00:00 CT RE-READ (Germany's early Friday). 6,121 -> 6,131.
+     361 showtimes matched to last night's read: +15 up, -17 down. 12 of
+     the fall is CinemaxX Dammtor's Kino 6 moving 4 seats on each of 3
+     shows into a 19-seat held block - relabelled, added back. Real: +10
+     (Kinopolis Main-Taunus +6, CineStar Rostock +4; Muenchen -3, Mathaeser
+     -2 kept). 55 unread rows keep their count. Held 1,212 kept out. */
+  /* 29 OCT EVENING RE-READ (Grok, ~7 PM CT). 5,701 -> 6,121. 342
+     showtimes matched to this morning's read: +443 up, -48 down (mostly
+     CineStar/CinemaxX seats moving between sold and held), net +395.
+     Mathaeser +37, Kinopolis Main-Taunus +34, Hafencity +27, CinemaxX
+     Dammtor +27, UFA Duesseldorf +17. 19 new showtimes (+25). 47 unread
+     rows keep their last count (UCI still blocked). Held 1,195 kept out.
+     Germany's Thursday 5 Nov +175 on its own. */
+  /* 29 OCT AM RE-READ (Grok, ~8 AM CT, Germany's Thursday afternoon).
+     5,553 -> 5,701. 347 showtimes matched to last night's read: 58 rose by
+     211, 28 fell by 63 (+148). Kinopolis Main-Taunus +24, Mathaeser +22,
+     CinemaxX Hannover +18, CineStar Chemnitz/Erlangen and CinemaxX Offenbach
+     +10 each. 3 new showtimes (0 sold); 7 unread, their 88 carried.
+     Held 1,053 -> 1,121, kept out. */
+  /* 28 OCT EVENING RE-READ (Grok, Germany's late night). 5,467 -> 5,553.
+     351 showtimes matched to the afternoon read: 41 rose by 127, 19 fell by
+     41 (+86). Kinopolis Main-Taunus +11, CinemaxX Berlin +10, Oberhausen
+     CentrO +8, CinemaxX Essen +8. No new showtimes; 3 unread, 65 carried.
+     Held 1,054 -> 1,053, kept out. */
+  /* 28 OCT PM RE-READ (Grok, ~3 PM CT). 5,279 -> 5,467. 348 showtimes
+     matched to the morning read: 62 rose by 223, 12 fell by 35 (+188).
+     CinemaxX Hamburg-Dammtor +18, CinemaxX Berlin +17, Kinopolis
+     Main-Taunus +15, C1 +13, CUBIX +12. 4 new showtimes (0 sold), 2 unread
+     carried. Held 991 -> 1,054, kept out. Group booking unchanged (470). */
+  /* 28 OCT AM RE-READ (Grok, Germany's Wednesday). 5,048 -> 5,279. 343
+     showtimes matched to last night's read: 73 rose by 255, 7 fell by 24
+     (+231). Mathaeser +30, CinemaxX Berlin/Munich/Freiburg +13 each,
+     Kinopolis Hafencity +12. 4 new showtimes (0 sold). 33 unread, their
+     last 35 tickets carried (UCI still blocked). Held 962 -> 991, kept out. */
+  /* 27 OCT 21:30 CT RE-READ (Grok, Germany's early Wednesday). 5,013 ->
+     5,048. 342 showtimes matched to the afternoon read: 25 rose by 57, 11
+     fell by 22 (+35). Leonberg +6, Main-Taunus +6, CineStar Duesseldorf +4,
+     CinemaxX Stuttgart +4. 3 new showtimes (0 sold). UCI still blocked
+     (10), 14 gone, 4 free seating, 1 carried. Held 945 -> 962, kept out. */
+  /* 27 OCT AFTERNOON RE-READ (Grok). 4,824 -> 5,013.
+     342 showtimes matched to this morning's read: 65 rose by 223, 16 fell
+     by 34 (+189). Kinopolis Main-Taunus +27, UFA Palast Duesseldorf +17,
+     CineStar Dortmund +13, Mathaeser +10, Cineplex Mannheim +10. No new
+     showtimes. UCI still blocked (10 rows), 14 gone, 4 free seating, 1
+     carried. Held 912 -> 945, kept out. */
+  /* 27 OCT THOROUGH RE-READ (Grok, Germany's Tuesday). 4,653 -> 4,824.
+     332 showtimes matched to the 26 Oct night read: 59 rose by 182, 7 fell
+     by 12 (+170). Kinopolis Main-Taunus +15, Kristallpalast Dresden +15,
+     Mathaeser +14, UFA Duesseldorf +9, Traumpalast Schwaebisch Gmuend +9.
+     10 new showtimes (+1). UCI still Cloudflare 403 (10 rows), 7 gone from
+     cineplex.de, 4 free seating, 1 carried. Held 883 -> 912, kept out. */
+  /* 26 OCT NIGHT (Grok, Germany's early morning). 4,643 -> 4,653. All 332
+     readable showtimes matched: 6 rose by 15, 4 fell by 5 (+10). Mathaeser
+     +6, Hafencity +3. UCI still 403, 7 never loaded, 8 off sale (1 carried).
+     Held 883, kept out. */
+  /* 26 OCT EVENING (Grok, read 22:51-23:01Z). 4,546 -> 4,643.
+     MATCHED 325 showtimes read this morning and tonight: 4,545 -> 4,615,
+     +70 net (72 rose by 275, 54 fell by 205 - kept, both directions are
+     the read). The falls are mostly Cineplex weekend matinees letting go
+     of seats: Neckarsulm Sun 11:00 74 -> 0, Mannheim Sun 11:30 48 -> 26
+     and Sat 18:00 37 -> 20 - group or school reservations released, not
+     buying in reverse. Risers: Leonberg +24 (the group show 452 -> 470),
+     Kinopolis Hafencity +24, Main-Taunus +21, CinemaxX Berlin +18, UFA
+     Palast Duesseldorf +17. FIRST READS 7, +27 (Capitol Kassel 8, Alsdorf
+     7, Passau 8). UNREAD 25: UCI still Cloudflare 403 (10, not worked
+     around), 7 never loaded, 8 shows gone from sale - their last figure
+     (1 ticket) is carried. Held 890, kept out. EUR 17.13 pinned, 1.1237. */
+  /* 19 OCT, ALL-PRESALE BASIS. 1,192 = 1,179 on 5-8 Nov + 13 on 9-11 Nov.
+     The 9-11 Nov rows were counted on 18 Oct and then deliberately excluded
+     to match the other markets' window; PB retired that window on 19 Oct on
+     the grounds that everything is a presale until release, so they are in.
+     The +2 on 5-8 Nov is CineStar Emden, the one showtime the footprint
+     gained: 189 seats, 2 sold, 3 flagged broken.
+
+     THE DELTA RE-READ RETURNED ALMOST NOTHING, AND THAT IS THE FINDING.
+     10 scannable rows, 1 produced a figure. Five 10 Nov showtimes that the
+     Sony footprint still lists are GONE at the booking page - it redirects
+     to the programme and kinotickets.express answers 'Vorstellung nicht
+     gefunden'. Three Kinopolis Giessen showtimes say no tickets can be sold
+     online for them at all. Cineplex Admiral errored twice. So Sony's
+     listing OVERSTATES late-week inventory, and a footprint showtime is not
+     proof a show is bookable. Do not treat footShows as countable rows. */
+  /* 19 OCT 13:35 DELTA, read by hand off the booking pages. +38 tickets.
+
+     The footprint grew to 298 showtimes at 103 cinemas, 11 of them new,
+     and NOTHING was withdrawn. 22 rows went out to be opened: 11 new and
+     11 retests. 13 came back with a figure, 12 of them unique - Filmhaus
+     and Filmhaus-Huber share one booking URL for the same physical show,
+     so that row is counted once and its 130 seats are not double-counted.
+
+     THE 10 NOVEMBER QUESTION IS ANSWERED, AND IT IS NOT "GONE".
+     Six of the eight 10 Nov rows do not open. Four of them - Cineworld
+     Lünen, Das Lumen Düren, Hall of Fame Kamp-Lintfort and Hall of Fame
+     Osnabrück - redirect to the chain's own programme page, where Ramayana
+     is listed as "Zum Vorverkauf ab 05.11/06.11": PRESALE OPENS LATER.
+     The inventory exists and is simply not bookable yet. That is a better
+     and more useful statement than "show gone", which is what the 18 Oct
+     pass concluded, and it means German second-week sales have not started
+     rather than been withdrawn.
+
+     THE 38 NEW TICKETS ARE PRICED AT EUR 18, AND HERE IS WHY THAT IS NOT
+     A CHANGE OF POLICY.
+     Not one of the 22 rows carried an adult price - several showed a
+     generic "ab 15,49" or a 16,99-22,99 range by seat category, and none
+     of those is an adult price, so priceEur stayed blank on all of them.
+     germany_total.py's own rule says a blank row contributes no revenue.
+     But the PUBLISHED figure never worked that way: 22,553 / 1,192 is
+     exactly 18.92, the stated atpEur, which means the observed average was
+     already being applied to every unpriced ticket. Leaving these 38 at
+     zero would have made them the only tickets in the market with no money
+     attached. So they carry EUR 18, PB's median, and the blended ATP moves
+     18.92 -> 18.89.
+     What this does NOT license is calling the result published pricing.
+     49% of tickets carry a price a German cinema actually printed. The
+     other 51% carry our figure. The panel copy already says so and reads
+     DE.priced to do it, so that split updates itself.
+
+     TWO ROWS NEED A CAVEAT IF THEY ARE EVER QUOTED ALONE.
+     ASTOR Braunschweig contributes 30 of the 38, and its seat map has no
+     separate block flag - sold there is "seats rendered unavailable",
+     which is the UK problem, not the Compeso one. Cinetech Ahaus
+     shows 4 identical disabled seats on every showing of Saal Cine 06;
+     those are recorded as held, not sold, which is the same house-seat
+     test we apply everywhere.
+
+     CineStar Emden still has no figure: Sony lists it at 19:00 and the
+     cinema's own page says 12:00. A footprint time is not a showtime. */
+  /* 21-22 OCT NIGHT, GROK INTERIM (file stamped 23:30 CT). 196 of 298
+     showtimes re-read; 195 had a 21 Oct figure: 1,886 -> 2,208, +322 bought
+     (16 rows fell by 24 in all and are kept - both directions or neither).
+     One first-time read, 15. The other 86 with a figure carry their 21 Oct
+     reading (137 tickets), 74 of them only because Grok has not reached
+     them yet. STILL UNVALIDATED: no second reads in this file. Version and
+     language splits below stay on their 21 Oct 191-showtime basis. */
+  /* 22 OCT, GROK FULL RE-READ (file ramayana_germany_update_22oct.csv),
+     RECONCILED ON OUR BASIS. 2,360 -> 2,436.
+     GROK'S OWN "+1,039" IS NOT USED. Its sold_prev_21oct column sums 1,190
+     on the rows where our 21 Oct master has 1,944 - it is not our previous
+     read, so its change column is not a change. Every row was joined to our
+     own last figure by bookUrl instead.
+     261 showtimes have a figure on both our last read and this one:
+     2,269 -> 2,345. 61 rose by 135, 33 fell by 59 (kept - both directions
+     or neither). 4 Cineplex rows had seats in state 8 that Grok left out
+     this time and counted as sold last time (Neckarsulm 72, Mannheim 21+18,
+     +2) - 113 seats, put back so the basis does not change between reads.
+     16 rows carry their last figure, 91 tickets: 9 not reached or not
+     loading, 7 no longer listed. 4 UCI rows untouched by policy.
+     eur moves by each row's change at its own printed price, else EUR 17.13.
+     seats and held stay on the 21-22 Oct basis. Still UNVALIDATED. */
+  /* 24 OCT, GROK FULL RE-READ PLUS NEW SHOWTIMES. 2,436 -> 3,954, rebuilt
+     from this read rather than stacked on the old one (the 22 Oct total
+     carried 113 Cineplex 'state 8' seats we had put back by hand; this read
+     counts them itself, so stacking would double them).
+     LISTED 323 showtimes at 113 cinemas (was 298 at 103); 313 maps read,
+     72,429 seats. 10 maps would not open and carry their 22 Oct figure (18
+     tickets); 8 are no longer listed (1 ticket, dropped).
+     MATCHED  257 showtimes read on 22 and 24 Oct: 2,213 -> 3,124. 138 rose
+              by 935, 21 fell by 24 - kept. Part of the rise is Cineplex
+              Neckarsulm and Mannheim counting held-then-sold seats again
+              (+171 between them); the rest is buying.
+     NEW      53 showtimes at 22 cinemas, 51 read: +812. Traumpalast
+              Leonberg, Schwaebisch Gmuend and Esslingen, CinemaxX Stuttgart
+              SI, Cinedom Koeln, Gloria Stuttgart and more. COVERAGE.
+     FLAG     Traumpalast Leonberg IMAX, Sat 7 Nov 11:00am: 418 of 582 seats
+              gone, on a cinema we had never read. A Saturday-morning IMAX
+              that full that early is a group booking - Amritsar again. It is
+              counted, because every seat shown as taken counts, and the
+              range below takes it out: Germany is 3,536 to 3,954.
+     UCI: no Ramayana showtimes found on the four rows; not counted.
+     euro at the pinned EUR 17.13 (no price column this read). */
+  /* 25 OCT, GROK RE-READ (file ramayana_germany_25oct.csv). 3,954 -> 4,244.
+     331 rows, 318 maps read (73,723 seats). MATCHED 313 showtimes read on
+     24 and 25 Oct: 3,936 -> 4,216, +280 net (82 rose by 334, 23 fell by 54
+     - kept). FIRST READS 5, +28: Capitol Lichtspiele Kornwestheim's four
+     (its server answered this time) and C1 Braunschweig 8 Nov, re-listed.
+     The 18 tickets carried from 22 Oct are retired - those rows are read.
+     STILL UNREAD 6 (Cineplex Mannheim/Alsdorf, Admiral Nuernberg: Cineplex
+     API 401/400/500), none carrying a figure. NOT LISTED 7. No new
+     showtimes found. LEONBERG 418 -> 434: still counted, still ranged out.
+     Grok printed 50 prices; the total stays at the pinned EUR 17.13 so the
+     series does not jump on a method change. */
+  /* 25 OCT ~19:30 CT, GROK RE-READ (ramayana_germany_25oct_pm.csv). 4,244 ->
+     4,597. 196 showtimes re-read like for like against the 01:03 read:
+     2,154 -> 2,507, +353 net (63 rose by 356, 1 fell by 3 - kept). The
+     other 122 (Cineplex and Kinopolis behind a Cloudflare bot check this
+     time, Mathaeser, Cinedom) were NOT re-read and are CARRIED at their
+     01:03 count - a presale does not run backwards, so a floor. Not
+     listed 7. Thursday 5 Nov +137, Sunday 8 Nov +142. LEONBERG 434 -> 449,
+     still counted, still ranged out. EUR at the pinned 17.13. */
+  /* 26 OCT ~14:00Z, GROK FULL RE-READ (Ramayana_Germany_filled_2026-10-26.csv).
+     4,597 -> 4,546, and the fall is a RULE CHANGE, not refunds. Every one
+     of the 318 showtimes carried in the worklist was read this time -
+     Cineplex and Kinopolis answered, nothing is carried.
+     - 259 showtimes read on the same basis as before: 3,131 -> 3,444, +313
+       (real buying; Kinopolis Main-Taunus 213 on Thu 7:30pm, Mathaeser 198).
+     - 59 showtimes in rooms where the SAME seats show taken on every session
+       (Dietrich-Theater Neu-Ulm 25 a show, C1 Braunschweig 10, Kinopolis
+       Hafencity 6...) now count those seats as HELD, our rule everywhere
+       (IMAX Sydney, SM Manila): 1,466 -> 1,102. Held 327 -> 898.
+     23 new rows: 8 read at 0 (CineStar Wildau, Filmpalast Hofheim, Zinema
+     Rheine); 15 not readable - UCI 8 (Cloudflare 403), Cineplex Alsdorf /
+     Kassel stall, Passau, Heidelberg late show. 116 cinemas, 94 towns.
+     Leonberg 449 -> 452, still counted, still ranged out. EUR 17.13 pinned. */
+  /* 3 NOV GROK (PB's cumulative file, Germany Bot scan 16, ~9:30 AM PT):
+     530 of 670 showtimes read, 10,563 taken (51 UCI/Filmpalast blocked, 16
+     Cineplex errors - those carried). A second re-read (RomuGiku) found
+     10,109; the higher read is kept. 9,871 -> 10,563. */
+  tickets:10563, eur:180945, usd:203328, atpEur:17.13, fx:1.1237, lowNoGroup:9401,
+  leonberg:{sold:470, of:582, when:'Sat 7 Nov, 11:00am'},
+  inBasis:2393, outBasis2:43, deltaRead:12, deltaScannable:18, showsGone:0,
+  notYetOnSale:4, sharedUrlDupes:1,
+  /* 21 OCT. THE TOTAL IS NOW TWO READS AND THE PAGE SAYS WHICH IS WHICH.
+     191 showtimes were opened on 21 Oct. 90 more were read on 20 Oct and
+     could not be opened again - Cineplex began answering 403 and took 78
+     of them with it, and 12 showtimes are no longer listed at all. Those
+     90 keep their 20 Oct figure, 226 tickets, because a presale does not
+     run backwards; a stale read is a floor, not a guess. */
+  read21:261, carried:16, carriedTickets:91, cineplexGone:9, delisted:7,
+  /* 20 OCT, SECOND FULL GERMAN READ. 277 of 298 showtimes opened by hand at
+     98 cinemas in 72 towns. 1,230 -> 1,706. The four UCI rows were left
+     untouched and marked "UCI - policy", which is what the brief asked for.
+
+     THE OPEN QUESTION IN THE OLD NOTE HERE IS NOW ANSWERED, AND WE WERE
+     WRONG. That note said 130 seats sat outside the date rows, that 13
+     tickets in 130 seats would be a 10% second week, and that the next scan
+     had to attribute them row by row. It did: the second week is 3,662
+     seats carrying 24 tickets, which is 0.66% - an ordinary second-week
+     number, not the implausible one the arithmetic implied. outSeats was
+     not 130; it was never measured. The date rows now sum to 63,539 seats
+     and 63,539 + 3,662 = 67,201, which is `seats`, with nothing left over.
+
+     GERMANY IS TWO KINDS OF NUMBER AND THIS SCAN FINALLY SPLITS THEM.
+       Compeso houses - Cineplex, Kinopolis, Mathaeser, Gloria - publish
+       SOLD separately from BLOCKED. 117 showtimes, 976 tickets, 3.02%.
+       That is a true sold count, like HOYTS.
+       The other nine platforms publish one off-state. 160 showtimes,
+       730 seats gone, 2.09%. That is the Cineworld problem.
+     So 976 of the 1,706 are sales we can prove and 730 are seats that are
+     merely unavailable. The room-minimum test on the one-state rooms finds
+     only 12 seats that never move across 20 testable rooms, so the 730 is
+     close to clean - but 62 of those rooms have fewer than three showings
+     and cannot be tested at all. Publish the total, say the split. */
+  /* 21 OCT - GERMANY'S FIRST CLEAN VELOCITY READING, AND THE REASON THE
+     SAME 298 ROWS WENT OUT TWICE INSTEAD OF A WIDER NET.
+     187 showtimes were read on BOTH days. The footprint behind them did
+     not move: same cinemas, same sittings, same booking links. So the
+     whole of the change on those rows is buying, not coverage.
+         187 matched showtimes   1,480  ->  1,789   =  +309
+     Four showtimes were opened for the first time and carried 8 more.
+     +309 of the +317 is people buying tickets. Nothing else in this
+     market has ever been measurable that cleanly. */
+  matchedShows:332, matchedWas:8604, matchedNow:9871, buying:1267,
+  newShows:4, newTickets:0,
+  seats:84746, rate:11.65, held:1291, outSeats:3756,
+  shows:380, cinemas:120, showsScan:323, footShows:323, footCinemas:113,
+  cities:96, priced:51, zeroShows:116, outBasis:30, soldOut:0,
+  compeso:1835, compesoShows:117, compesoRate:3.95,
+  oneState:2119, oneStateShows:196, oneStateRate:3.26,
+  blockFloor:12, testedRooms:20, untestedRooms:62,
+  byDate:[['Thu 5 Nov',4685,141,36012,13.01],['Fri 6 Nov',1098,49,9081,12.09],
+          ['Sat 7 Nov',1972,51,10957,18.00],['Sun 8 Nov',1876,99,22173,8.46],
+          ['Mon 9 Nov',181,17,3131,5.78],['Tue 10 Nov',59,19,2799,2.11],
+          ['Wed 11 Nov',0,4,593,0.00]],
+  /* THE VERSION SPLIT IS CORRECTED, NOT UPDATED, AND IT WAS WRONG BY A
+     LOT. The old 1,073 original / 633 dubbed came off OUR isOV flag in
+     the worklist. On 21 Oct the booking pages themselves were read and
+     63 of 191 rows had that flag wrong - rows carrying 578 tickets, and
+     nearly every one was a row we had marked dubbed that the page states
+     as the original with subtitles.
+     Germany is not a half-dubbed market. It is an original-language
+     market with a dub attached: 1,749 of 1,797 on the 21 Oct rows.
+     These figures are the 21 Oct rows ONLY. They are the only rows where
+     the version came off the page instead of off our own flag, and
+     mixing them with the carried rows would put the bad flag back in. */
+  verBasis:'the 191 showtimes opened on 21 October',
+  verShowsRead:191, verTickets:1797, flagsCorrected:63, flagTickets:578,
+  orig:1749, origSeats:40103, origRate:4.36, origShows:166,
+  dub:36,    dubSeats:2521,   dubRate:1.43, dubShows:9,
+  verUnstated:12, verUnstatedSeats:2036, verUnstatedShows:16,
+  origShare:97, origSeatShare:90,
+  /* AND A LANGUAGE WE DID NOT KNOW WAS THERE. The worklist has no
+     language column at all - only a yes/no original flag - so nobody had
+     ever asked which original. The pages name it: Tamil is playing in
+     Germany, at 17 cinemas in 16 towns, on 32 of the 191 showtimes read.
+     119 tickets so far against Hindi's 1,194, and 43 showtimes carrying
+     484 tickets where the page prints the version but not the language.
+     Every German figure we have published until now has been reported as
+     if this were a Hindi-and-dub market. It is three tracks. */
+  hindi:1194, hindiShows:116, hindiSeats:30457,
+  tamil:119,  tamilShows:32,  tamilSeats:5242,
+  tamilCinemas:17, tamilCities:16,
+  langUnnamed:484, langUnnamedShows:43,
+  top:{cinema:'CinemaxX München', when:'Thu 5 Nov, 7:00p',
+       sold:93, of:121, pct:76.9}
+};
+const CA = {showtimes:477, cinemas:57, auditoriums:89, dates:5,
+            /* 3 NOV 06:29 CT (autopilot, Tuesday morning): 16,634 -> 16,932. 483 showtimes matched to the 22:17 read (none new): 132 bought 435 seats, 16 gave back 38. Edmonton +51, Toronto +45, Calgary +43. */
+            /* 2 NOV 22:17 CT (autopilot, Monday night). 15,784 -> 16,634. 480
+               showtimes matched to the 16:19 read (4 new on sale): 243 bought
+               1,321 seats; 12 gave back 35. Brampton +132, Eglinton +83,
+               South Edmonton +78. */
+            /* 2 NOV 16:19 CT (autopilot, Monday afternoon). 15,311 -> 15,784. All
+               481 showtimes matched to the 10:33 read: 191 bought 769 seats;
+               24 gave back 64. Winston Churchill +83, Brampton +78, Eglinton
+               +41. */
+            /* 2 NOV 10:33 CT (autopilot, Monday morning). 15,142 -> 15,311. All
+               481 showtimes matched to the 04:24 read: 81 bought 225 seats; 9
+               gave back 26. Brampton +18, Vaughan +17, Winston Churchill +15. */
+            /* 2 NOV 04:24 CT (autopilot, overnight). 15,050 -> 15,142. All 481
+               showtimes matched to the 22:16 read: 84 bought 272 seats; 6
+               gave back 13. Strawberry Hill +36, Sunridge +26, South
+               Edmonton +18. */
+            /* 1 NOV 22:16 CT (autopilot, Sunday night). 14,250 -> 15,050. 479
+               showtimes matched to the 16:14 read (2 new on sale): 215 bought
+               1,138 seats; 9 gave back 18. Brampton +120, Sunridge +106,
+               Eglinton +72. */
+            /* 1 NOV 16:14 CT (autopilot, Sunday afternoon). 13,568 -> 14,250. 477
+               showtimes matched to the 10:17 read (2 new on sale): 180 bought
+               901 seats; 9 gave back 23. Brampton +78, Scarborough +66,
+               Vaughan +58. */
+            /* 1 NOV 10:17 CT (autopilot, Sunday morning). 13,420 -> 13,568. All 477
+               showtimes matched to the 04:08 read: 73 bought 259 seats; 6 gave
+               back 12. Halifax +28, Winston Churchill +21, Brampton +20. */
+            /* 1 NOV 04:08 CT (autopilot, overnight). 13,178 -> 13,420. All 477
+               showtimes matched to the 22:14 read: 96 bought 329 seats; 8 gave
+               back 14. Brampton +40, South Edmonton +30, Eglinton +26. */
+            /* 31 OCT 22:14 CT (autopilot, Saturday night). 12,605 -> 13,178. All 477
+               showtimes matched to the 16:17 read: 174 bought 784 seats; 9 gave
+               back 25. Winston Churchill +91, Brampton +71, Vaughan +51. */
+            /* 31 OCT 16:17 CT (autopilot, Saturday). 12,006 -> 12,605. All 477
+               showtimes matched to the 10:16 read: 161 bought 752 seats; 6 gave
+               back 14. Brampton +100, Winston Churchill +78, Vaughan +62. */
+            /* 31 OCT 10:16 CT (autopilot). 11,922 -> 12,006. All 477 showtimes
+               matched to the 04:11 read: 46 bought 121 seats; 2 gave back 4.
+               Brampton +21, Winston Churchill +12, Eglinton +11. */
+            /* 31 OCT 04:11 CT (autopilot). 11,832 -> 11,922. All 477 showtimes
+               matched to the 23:16 read: 55 bought 175 seats; 10 gave back 31
+               (overnight). Strawberry Hill +21, Square One +13, South
+               Edmonton +12. */
+            /* 30 OCT 23:16 CT. 11,209 -> 11,832. All 477 showtimes matched to
+               the 15:51 read: 182 bought 858 seats; 6 gave back 12. Brampton
+               +116, Vaughan +68, Winston Churchill +65, Strawberry Hill +65,
+               Sunridge +56. Floor rises 623 (room floors re-drawn lower). */
+            /* 30 OCT 15:51 CT. 10,935 -> 11,209. All 477 showtimes matched to
+               the 11:37 read: 104 bought 367 seats; 14 gave back 41. Brampton
+               +36, Sunridge +30, Winston Churchill +29, Vaughan +27, Square
+               One +24. */
+            /* 30 OCT 11:37 CT. 10,727 -> 10,935. All 471 showtimes matched to
+               the 01:04 read: 105 bought 357 seats; 5 gave back 11. Brampton
+               +49, Strawberry Hill +38, Winston Churchill +38, Kirkland +16,
+               Chinook +14. 6 new showtimes at Normanview. */
+            /* 30 OCT 01:04 CT. 10,372 -> 10,727. All 471 showtimes matched to
+               the 19:01 read: 166 bought 683 seats; 11 gave back 25. Sunridge
+               +61, South Edmonton +59, Brampton +45, Scarborough +39, Square
+               One +37. No new or dropped showtimes. */
+            /* 29 OCT 19:01 CT. 9,886 -> 10,372. 464 showtimes matched to the
+               10:00 read: 179 bought 733 seats; 6 gave back 14. Brampton
+               +67, Strawberry Hill +55, Vaughan +46, Winston Churchill +46,
+               Square One +43. 7 new showtimes, 3 new auditoriums. */
+            /* 29 OCT 10:00 CT. 9,553 -> 9,886. All 464 showtimes matched to
+               last night's 21:16 read: 139 bought, 480 seats; 15 back (32).
+               Strawberry Hill +53, Brampton +46, Scarborough +42, Vaughan
+               +34, Sunridge +31. */
+            /* 28 OCT 21:16 CT. 8,984 -> 9,553. All 464 showtimes matched to
+               the 16:16 read: 152 bought, 656 seats; 9 back (23). No new
+               showtimes. Brampton +80, Scarborough +67, Sunridge +65,
+               Winston Churchill +41, Vaughan +40, SilverCity London +34. */
+            /* 28 OCT 16:16 CT. 8,540 -> 8,984. All 460 showtimes matched to
+               the 08:24 read: 133 bought, 542 seats; 21 back (126). 4 new
+               showtimes, no new cinemas. Brampton +76, SilverCity London +34,
+               Scarborough +32, Courtney Park +30, Eglinton +30, Vaughan +29. */
+            /* 28 OCT 08:24 CT. 8,420 -> 8,540. 434 showtimes matched to the
+               22:39 read: 61 bought, 167 seats; 7 back (20). 26 new
+               showtimes, 5 cinemas new to the count (Cambridge, Milton,
+               SilverCity London, Normanview, Meadowtown). Strawberry Hill
+               +32, Scarborough +18, Brampton +17, Square One +14. */
+            /* 27 OCT 22:39 CT. 8,137 -> 8,420. 359 showtimes matched to the
+               17:35 read: 80 bought, 310 seats; 8 back (19). 85 new showtimes
+               on 4-5 Nov at 25 cinemas, 19 of them new to the count (Riverport
+               14, Courtney Park 9, Waterloo, Fairview, Queensway, Kitchener,
+               Hamilton Mountain...) - opening-week rooms added. 21 rooms now
+               appear on one show only, so they read 0 by construction: the
+               floor is softer, not lower. Brampton +44, Scarborough +40,
+               Winston Churchill +40, Vaughan +37, Sunridge +20. */
+            /* 27 OCT 17:35 CT. 7,860 -> 8,137. 342 showtimes matched to the
+               10:50 read: 64 bought, 233 seats; 12 back (28). 17 new
+               showtimes at 8 cinemas, 6 of them new to the count (Yorkdale,
+               Chinook, South Keys, Niagara Square, Aberdeen Mall, Barrie).
+               Brampton +52, Winston Churchill +22, Square One +18,
+               Strawberry Hill +16, Sunridge +15. */
+            /* 27 OCT 10:50 CT. 7,758 -> 7,860. 338 showtimes matched to the
+               00:56 read: 44 bought, 113 seats; 5 back. 4 new showtimes
+               (Galaxy Guelph 4 Nov x2, Cinema City Northgate 4+5 Nov).
+               Brampton +16, Scarborough +13, South Edmonton +13, Strawberry
+               Hill +12, Sunridge +12. */
+            /* 27 OCT 00:56 CT. 7,640 -> 7,758. 338 showtimes matched to the
+               20:14 read: 58 bought, 182 seats; 5 back. 1 dropped (Saskatoon
+               Thu 17:30, 294 open), none new. Sunridge +20, Winston
+               Churchill +19, Strawberry Hill +19, Vaughan +17, Brampton +16. */
+            /* 26 OCT 20:14 CT. 7,363 -> 7,640. 337 showtimes matched to the
+               16:00 read: 70 bought, 285 seats; 10 back. 2 new showtimes.
+               Winston Churchill +51, Brampton +46, Square One +31,
+               Scarborough +28, Sunridge +21. */
+            /* 26 OCT 16:00 CT. 7,203 -> 7,363 on the same 337 showtimes,
+               nothing added or dropped. 61 showtimes bought, 193 seats; 11
+               back. Brampton +22, Vaughan +20, Devonshire +18, Sunridge +18,
+               Square One +17. Floor basis unchanged. */
+            /* 21 OCT 04:33Z. 3,040 -> 3,719, AND THIS ONE IS CLEAN.
+     The last Canada read came with a warning: the capacity floor is
+     max(seatsAvail) over a room's own showtimes, so adding near-empty
+     second-week sittings raises recovered capacity and mechanically
+     raises computed sold everywhere else. Half of that +152 on 4-8 Nov
+     was the mechanic rather than buying.
+     IT IS NOT THE MECHANIC THIS TIME. The denominator did not move:
+       4 Nov 6,616 -> 6,618      8 Nov 14,845 -> 14,839
+       5 Nov 14,374 -> 14,369    9 Nov 14,311 -> 14,309
+       6 Nov 15,020 -> 15,015   10 Nov 14,909 -> 14,907
+       7 Nov 15,606 -> 15,601
+     95,681 -> 95,658, twenty-three seats DOWN across seven dates. So the
+     +679 sits on a flat denominator and is buying. It is the first
+     Canadian delta we can say that about.
+     Saturday is Canada's best date, not the premiere: 7 Nov reads 7.08%
+     and took the largest single gain, +194. That is the opposite shape to
+     the United States, where the 4 Nov premiere is 33% of everything. */
+            /* 20 OCT 06:27, ALL-PRESALE. Cineplex has 9 and 10 November on sale and
+     nothing on the 11th or 12th, so this is seven dates, not nine.
+     2,449 -> 3,040. READ THE MOVE CAREFULLY: 4-8 Nov went 2,449 -> 2,601,
+     and only about half of that +152 is buying. The capacity floor is
+     max(seatsAvail) over a room's OWN showtimes, so adding near-empty
+     second-week sittings raises each room's recovered capacity, which
+     raises the computed sold on every other date too. Per-date seats rose
+     5 to 18 across 4-8 Nov and that is the mechanical part.
+     The other 439 is genuinely new: 9 Nov 56, 10 Nov 383. The 10th reads
+     2.57% against the 9th's 0.39% - the same discount-Tuesday shape the
+     American second week shows. soloRooms is back to 1. */
+  /* 21 OCT 23:29 CT. 3,719 -> 4,344 on the SAME 328 showtimes, 26 cinemas
+     and 32 auditoriums. Seats offered 95,658 -> 95,602, so the denominator
+     barely moved and the +625 is buying. Still nothing on 11-12 Nov. */
+  /* 22 OCT 08:22 CT. 4,344 -> 4,447 on the same 328 showtimes and 32
+     auditoriums; seats offered 95,602 both reads, so the +103 is buying. */
+  /* 22 OCT 20:18 CT. 4,447 -> 4,711. Showtimes 328 -> 330, cinemas
+     26 -> 27, auditoriums 32 -> 33, seats offered 95,602 -> 96,156: two
+     new 4 Nov sittings at one new cinema, so a small part of the +264 is
+     coverage; the rest is buying on an otherwise flat denominator. */
+  /* 22 OCT 21:51 CT. 4,711 -> 4,851 on the SAME 330 showtimes, 27
+     cinemas and 33 auditoriums; seats offered 96,156 both reads, so all
+     +140 is buying. Sat 7 Nov still leads at 9.23%. */
+  /* 23 OCT 01:03 CT. 4,851 -> 4,986 on the SAME 330 showtimes and 96,156
+     seats, so all +135 is buying. Sat 7 Nov leads at 9.44%. */
+  /* 23 OCT 09:49 CT. 4,986 -> 5,075 on the SAME 330 showtimes and 96,156
+     seats: all +89 is buying. Sat 7 Nov leads at 9.64%. */
+  /* 23 OCT 19:53 CT. 5,075 -> 5,412. Showtimes 330 -> 340, seats offered
+     96,156 -> 99,387: ten new sittings, which hold almost nothing. On the
+     330 showtimes read both times, available seats fell by 335 - so +335 of
+     the +337 is buying. Sat 7 Nov leads at 9.68%. */
+  /* 24 OCT 01:43 CT. 5,412 -> 5,555. All 337 showtimes still listed were
+     read both times (3 of 340 were taken down); on them available seats fell
+     by 155 and rose by 12, so +143 is buying. Seats offered 99,387 ->
+     99,051, the three dropped sittings. Sat 7 Nov leads at 9.89%. */
+  /* 24 OCT 10:06 CT. 5,555 -> 5,633 on the SAME 337 showtimes and 99,051
+     seats: available seats fell by 78 and none rose, so all +78 is buying.
+     Sat 7 Nov leads at 10.05%. */
+  /* 24 OCT 14:00 CT. 5,633 -> 5,811 on the same 337 showtimes and 99,051
+     seats: available seats fell by 186 on 42 showtimes and rose by 8, so
+     +178 is buying. Sat 7 Nov leads at 10.23%. */
+  /* 24 OCT 21:39 CT. 5,811 -> 6,252 on the same 337 showtimes: available
+     seats fell by 463 on 108 showtimes and rose by 5, so this is buying -
+     Canada's busiest stretch of the day, Saturday evening. Seats offered
+     99,051 -> 99,034 (the recovered floor moved by 17). Sat 7 Nov leads
+     at 10.96%. */
+  /* 25 OCT 02:28 CT. 6,252 -> 6,389 on the same 337 showtimes and 99,034
+     seats: available seats fell by 167 on 45 showtimes and rose by 30, so
+     +137 net - Canada's overnight. Sat 7 Nov leads at 11.15%. */
+  /* 25 OCT 21:25 CT. 6,389 -> 7,138 on the same 337 showtimes, 99,008
+     seats (Cineplex re-drew one room, -26). +749 across Canada's Sunday,
+     about 39 an hour over 19 hours. Sat 7 Nov leads at 12.85%; Wed 4 Nov
+     preview 855 (11.79%). C$18 flat, US$92,508; banded US$112,123. */
+  /* 26 OCT 08:38 CT. 7,138 -> 7,203 on the same 337 showtimes, 98,843
+     seats. +65 overnight. Sat 7 Nov leads at 13.0%; Wed 4 Nov preview 863.
+     Mon 9 Nov reads 154 (was 167) - a room re-drawn, not refunds. */
+  tickets:16932, seats:128899, rate:13.14, usd:219439, atpCad:18,
+            medianHouse:211, bandedUsd:261097, bandedAtpCad:21.42,
+            soloRooms:1, floorWas:1912, handCount:1899, publishedWas:1473,
+            /* The retired Canadian figures are a SERIES, not one slot. Each
+               one was the published number once, and dropping the older to
+               make room for the newer is how a figure stops being checkable. */
+            wasTickets:16634, wasTickets2:15784, wasTickets3:15311, wasTickets4:15142, wasTickets5:15050, wasTickets6:14250, wasTickets7:13568, wasTickets8:13420, wasTickets9:13178, wasTickets10:12605, wasTickets11:12006, wasTickets12:11922, wasTickets13:11832, wasTickets14:11209, wasTickets15:10935, wasTickets16:10727, wasTickets17:10372, wasTickets18:9886, wasTickets19:9553, wasTickets20:8984, wasTickets21:8540, wasTickets22:8420, wasTickets23:8137, wasTickets24:7860, wasTickets25:7758, wasTickets26:7640, wasTickets27:7363, wasTickets28:7203, wasTickets29:7138, wasTickets30:6389, wasTickets31:6252, wasTickets32:5811, wasTickets33:5633, wasTickets34:5555, wasTickets35:5412, wasTickets36:5075, wasTickets37:4986, wasTickets38:4851, wasTickets39:4711, wasTickets40:4447, wasTickets41:4344, wasTickets42:3719, wasTickets43:3040, wasTickets44:2449, wasSeats:99051, wasSeats2:99387, wasSeats3:96156, wasSeats4:95602,
+            wasSoloRooms:2, dates:7,
+            buying:435, seatsMoved:397, bestDate:'Sat 7 Nov', bestRate:24.53,
+            byDate:[['Wed 4 Nov',2572,21908,11.74],['Thu 5 Nov',2427,28889,8.40],
+                    ['Fri 6 Nov',3515,16075,21.87],['Sat 7 Nov',4228,17237,24.53],
+                    ['Sun 8 Nov',1312,15241,8.61],['Mon 9 Nov',339,14240,2.38],
+                    ['Tue 10 Nov',2539,15309,16.59]],
+            exactMatch:165, within2:191,
+            provHand:[['Ontario',1471,6.71],['BC',410,3.54],['Alberta',388,2.58],
+                  ['Manitoba',62,1.39],['Quebec',54,0.93],['Nova Scotia',48,2.08],
+                  ['Saskatchewan',15,0.51],['Newfoundland',1,0.04]],
+            avx:2140, zeroShows:87, soldOut:0,
+  /* LANDMARK, FIRST READ, 20 OCT. Landmark's robots.txt answers 403, so no
+     scanner of ours has ever fetched it; these twelve showtimes were opened
+     by hand in a browser, the way Germany and the UK were done.
+
+     IT IS A DIFFERENT KIND OF NUMBER FROM CINEPLEX'S AND THE PANEL SAYS SO.
+     Cineplex above is a recovered FLOOR - capacity inferred from the seats
+     a room leaves free. Landmark draws every seat, so this is SEATS GONE
+     off a full map, and its map has one off-state: a grey seat may be a
+     sale, a house hold, a broken recliner or a companion lock.
+
+     AND THE BLOCK SHARE IS NOT LARGE, IT IS ALMOST ALL OF IT. 650 of 3,292
+     is 19.7%, six times any other market here, which is not what two IMAX
+     nights at T-16 should read. The room-minimum test says why: every one of
+     the six rooms repeats a floor on both nights - Waterloo 91 of its 223,
+     Whitby 82 of 344, Kanata 52, Calgary 50 - and that floor is carried by
+     EACH showtime, not once per room. 295 x 2 = 590 of the 650 is floor and
+     the clean read is 60.
+
+     THE PER-SHOWTIME PART IS THE WHOLE POINT AND I GOT IT WRONG FIRST TIME.
+     I published a 355-650 band by subtracting the floor once per room. The
+     page's own UK figure proves the rule: Solihull screen 6 reads 57 across
+     eight showings and its block is published as 456, which is 57 x 8. Same
+     rule here gives 590, not 295.
+
+     WITH TWO SITTINGS THE TEST IS THE WEAKEST VERSION OF ITSELF. Our own
+     rule says a room needs three or more showings to be testable and all six
+     of these have exactly two, so if both nights genuinely sold alike the
+     'floor' is partly real. 60 is a hard floor, 650 a ceiling, and a band
+     that wide is itself the finding. PB's call, 20 Oct: publish the 650 on
+     the seats-gone basis the UK already uses and carry the block in the
+     footnote. A third sitting per room is what would settle it.
+
+     COVERAGE IS SIX CINEMAS AND TWO NIGHTS. Every row is IMAX 3D Hindi at
+     about 9pm on 4 or 5 November. Landmark has far more locations than six
+     and this film plays more than IMAX. Canada can only go up.
+     No price: Landmark shows none before seat selection, so these carry
+     the same C$18 flat assumption as Cineplex, which for an IMAX 3D ticket
+     is conservative. */
+  /* LANDMARK RE-READ 20 OCT 09:11 CT, AND THIS ONE IS A MATCHED PAIR.
+     The same twelve showtimes at the same six cinemas, opened by hand
+     again 9h38m after the first read. Nothing was added to the worklist,
+     so EVERY ONE OF THE 26 EXTRA SEATS IS MOVEMENT, not coverage - the
+     only market on this page where we can say that without a caveat.
+       Whitby                183 -> 200  (+17)
+       Kanata                119 -> 123  (+4)
+       Waterloo              194 -> 198  (+4)
+       Calgary Country Hills 105 -> 106  (+1)
+       Kingston               34 ->  34  (0)
+       Nanaimo                15 ->  15  (0)
+     THE BLOCK IS UNCHANGED AT 590 AND THE CLEAN READ RISES WITH THE MOVE.
+     A block is a count that does not move; these moved, so the 26 belongs
+     to the clean figure: 60 -> 86. Each room still has only TWO sittings,
+     below the three our own test needs, so 86 stays a hard floor and 676 a
+     ceiling. A third sitting per room is still what would settle it. */
+  /* 20 OCT 23:36 CT, THIRD LANDMARK READ, AND IT IS TWO DIFFERENT THINGS
+     IN ONE FILE. Read the split before quoting the total.
+
+       IMAX     same 12 showtimes, same 6 cinemas, 676 -> 769 in 14h25m.
+                A matched pair. All six cinemas moved. +93 is BUYING.
+       ScreenX  36 showtimes at 3 cinemas, 5,332 seats, 554 gone.
+                NEVER READ BEFORE. Entirely new footprint, zero of it buying.
+
+     676 -> 1,323 looks like +647. It is +93 bought and +554 inventory we
+     had simply never opened. 86% of the jump is coverage. Anyone quoting
+     the move without that split is repeating the mistake the US basis note
+     above was written to prevent.
+
+     AND SCREENX IS THE THIRD SITTING WE HAVE BEEN ASKING FOR. The note
+     below this used to end "a third sitting per room is still what would
+     settle it" - because with two sittings a repeated floor cannot be told
+     from a coincidence. Surrey Guildford and Calgary Country Hills now have
+     FOURTEEN showtimes each. That is more than enough to run the
+     room-minimum test properly for the first time at this chain.
+     We cannot run it yet: this file gives per-cinema totals, not per
+     showtime. The figures are asked for in the follow-up brief. Until they
+     arrive ScreenX's 554 is completely untested for blocks, which is why
+     the band below starts at 179 and not at 179 plus some share of it. */
+  /* 23 OCT 07:57 CT, FOURTH LANDMARK READ (Grok, by hand, every seat map
+     counted twice and identical). 1,323 -> 1,776, and again it is two
+     things in one file:
+       MATCHED  the same 12 IMAX + 36 ScreenX showtimes as 20 Oct.
+                IMAX 769 -> 963 (+194), ScreenX 554 -> 671 (+117).
+                +311 is BUYING.
+       NEW      25 showtimes never opened before: St. Catharines Pen Centre
+                (a new cinema, 14 ScreenX showtimes) and 11 extra Surrey
+                Guildford sittings, incl. 11-12 Nov. +142 is COVERAGE.
+     THE SCREENX BLOCK TEST HAS NOW BEEN RUN. With 8-25 sittings per room,
+     the room minimum is a real test: Calgary 4 x 14, Surrey 2 x 25,
+     Orleans 2 x 8, St. Catharines 0 x 14 = 122 seats that never move -
+     about the wheelchair/companion seats each room holds. IMAX still has
+     two sittings per room, so its 590 floor stands untested. Block total
+     590 + 122 = 712; clean floor 1,776 - 712 = 1,064. */
+  /* 24 OCT 12:52Z, GROK RE-READ. 1,776 -> 1,952.
+     MATCHED  all 73 showtimes of 23 Oct, 24 hours apart: 1,776 -> 1,911.
+              24 rose by 138, one fell by 3 (Calgary ScreenX Fri, kept) -
+              +135 buying. Every map counted twice and matched.
+     NEW      three 4:40pm IMAX sittings on 4 Nov at Kanata, Waterloo and
+              Whitby, listed since yesterday: 41 seats gone. COVERAGE.
+     BLOCK    unchanged at 712. Those three rooms now have three sittings,
+              but the third is one day old, so its low count says nothing
+              about a hold - the 590 IMAX floor stays untested and carried.
+              ScreenX's room test still gives 122. Clean floor 1,952 - 712
+              = 1,240. */
+  /* 25 OCT 05:36-05:42Z, GROK RE-READ. 1,952 -> 2,046.
+     MATCHED  all 76 showtimes of 24 Oct, about 17 hours apart, every
+              capacity identical: 25 rose by 105, two fell by 11 (Surrey
+              ScreenX 4 Nov -9, Kingston IMAX 4 Nov -2, kept) - +94 net.
+              IMAX 1,057 -> 1,109; ScreenX 895 -> 937.
+     NEW      none. BLOCK unchanged at 712; clean floor 2,046 - 712 = 1,334.
+     Waterloo's 4 Nov 9pm IMAX is the fullest room in Canada: 156 of 223,
+     70%. */
+  /* 25 OCT 19:29 CT LANDMARK RE-READ (PB, Grok, read-only, no quantity).
+     2,046 -> 2,199 on the same 76 showtimes, 9 cinemas. Against the 10:32
+     read, 9 hours apart: +134 bought, none fell. IMAX 1,109 -> 1,181,
+     ScreenX 937 -> 1,018. Waterloo's 4 Nov 9pm IMAX still the fullest room
+     in Canada, 156 of 223 (70%); Whitby's preview 176 of 344. Block not
+     re-tested - floor held at 712, so the clean floor is 1,487. */
+  /* 26 OCT 22:54-23:13Z LANDMARK RE-READ (PB, Grok, read-only). THE CHAIN
+     IS NOW READ WHOLE: 239 showtimes at 22 cinemas, every version - Hindi
+     2D, IMAX 3D, ScreenX, English dub. 2,199 -> 5,009.
+     MATCHED  the same 76 IMAX + ScreenX showtimes: 2,199 -> 2,299, +100
+              BUYING (IMAX 1,181 -> 1,242, ScreenX 1,018 -> 1,057).
+     NEW      163 showtimes never opened before, 2,710 tickets - the Hindi
+              2D rooms (Whitby 40, Kanata 35, London 14, Kelowna 13, Caledon
+              Bolton 11 - 49% full - Windsor 9...) at 13 more cinemas, and
+              32 English-dub sittings. COVERAGE: these were on sale all
+              along and simply not read.
+     HELD 95 seats (the same count on 3+ shows of one screen, mostly the
+     English dub) - kept out of the 5,009. Block floor still the 712 tested
+     on IMAX/ScreenX, so the clean floor is 4,297. */
+  /* 26 OCT ~23:00 CT LANDMARK RE-READ (PB, Grok, read-only). 5,009 -> 5,103.
+     All 239 showtimes of the 6:26pm read again, plus 1 new (Kingston IMAX,
+     4 Nov). +94: Whitby +30, Kanata +17, Calgary +10, Surrey +8, Waterloo +8;
+     Kelowna -4 kept. IMAX 1,242 -> 1,275, ScreenX 1,057 -> 1,077, Hindi 2D
+     2,656 -> 2,693. Held 95 -> 105, kept out. */
+  /* 27 OCT 21:24 CT LANDMARK RE-READ (PB, Grok, read-only). 5,103 -> 5,603.
+     MATCHED  all 240 showtimes of the 26 Oct night read: 59 rose by 271,
+              19 fell by 26 - +245 BUYING. Whitby +79, Calgary Country Hills
+              +34, Kanata +21, Surrey +17, Waterloo +14.
+     NEW      113 showtimes on 4-5 Nov, +255, at 26 cinemas now (4 new:
+              Cranbrook, Penticton, Hamilton Jackson Square, Winkler) -
+              regular 2D/3D/ULTRA rooms added for opening week.
+     IMAX 1,275 -> 1,374, ScreenX 1,077 -> 1,156, Hindi 2D 2,693 -> 2,845.
+     Grok reports held 0 (Landmark has no block flag); our 105 held from the
+     26 Oct read stays out. Price not shown, so C$18 stays. */
+  /* 28 OCT ~9 AM CT LANDMARK RE-READ (PB, Grok, read-only). 5,603 -> 5,977.
+     MATCHED  all 353 showtimes of last night's read: 42 rose by 149, 5 fell
+              by 13 - +136 BUYING. Whitby +35, Kanata +21, Calgary Country
+              Hills +14, Caledon Bolton +13, Waterloo +11.
+     NEW      37 showtimes on 4-5 Nov, +238: Calgary Country Hills 23 (171),
+              Calgary Shawnessy 12 (65), Nanaimo 2 (2). None dropped.
+     IMAX 1,374 -> 1,416, ScreenX 1,156 -> 1,171, Hindi with subtitles (all
+     2D/3D/ULTRA rooms) 3,356, English dub 121 -> 139. Our 105 held from 26
+     Oct stays out (Landmark has no block flag). C$18 assumed. */
+  /* 28 OCT ~3:15 PM CT LANDMARK RE-READ (Grok, read-only). 5,977 -> 6,141.
+     MATCHED  389 showtimes of the morning read: 52 rose by 169, 4 fell by
+              7 - +162. Surrey Guildford +26, Whitby +23, Waterloo +21,
+              Calgary Country Hills +17, Edmonton Tamarack +16.
+     NEW      14 showtimes, +10: Fort St. John 4 (6), Edmonton City Centre 6
+              (4), Calgary Market Mall 4 (0). 1 dropped (8). 105 held stays out. */
+  /* 28 OCT ~7:30 PM CT LANDMARK RE-READ (Grok, read-only). 6,141 -> 6,325.
+     All 403 showtimes matched to the afternoon read: 56 rose by 199, 8 fell
+     by 15 - +184. Caledon Bolton +31, Whitby +30, Surrey Guildford +24,
+     Waterloo +20, Kanata +13. No new or dropped shows. 105 held stays out. */
+  /* 29 OCT ~11:55 PM - 30 OCT 12:40 AM CT LANDMARK RE-READ (Grok, read-only).
+     6,325 -> 7,462. 403 showtimes matched to the 28 Oct evening read: 181
+     rose by 1,087, 12 fell by 55 - +1,032. Whitby +199, Caledon Bolton +151,
+     Kanata +124, Surrey Guildford +92, Calgary Country Hills +65.
+     NEW 16 showtimes, +105: Surrey Guildford 13 (104), West Kelowna Xtreme
+     3 (1, a new cinema). None dropped. IMAX 1,501 -> 1,645, ScreenX 1,228
+     -> 1,363. 105 held stays out. C$18 assumed. */
+  /* 30 OCT ~9:27-9:45 AM CT LANDMARK RE-READ (read-only, public seat map,
+     no quantity). 7,462 -> 7,568. All 419 showtimes matched to last night's
+     read: 44 rose by 134, 5 fell by 28 - +106. Whitby +27, Kanata +22,
+     Calgary Shawnessy +9, Fort McMurray +8, Calgary Country Hills +8. No new
+     or dropped shows. 105 held stays out. */
+  /* 31 OCT OVERNIGHT GROK LANDMARK RE-READ (public seat map, no quantity).
+     7,568 -> 8,614. 419 showtimes matched: +677 (708 up, 31 down on 12).
+     Whitby +131, Surrey Guildford +113, Kanata +102, Calgary Country Hills
+     +60. 33 NEW showtimes, 369 sold (Waterloo 168, Calgary Country Hills
+     78, Caledon Bolton 75). 105 held stays out. C$18 assumed. */
+  /* 2 NOV GROK: LANDMARK 452 matched to the 1 Nov read, +1,199 (Wed
+     previews +264, Sat +252, Thu +204), plus 10 new showtimes with 129.
+     8,614 -> 9,942. */
+  /* 2 NOV NIGHT LANDMARK RE-READ (PB's file, 06:38-06:52 UTC 3 Nov):
+     456 matched to Grok's read, +1,036 (37 down) - Whitby +175, Calgary
+     Country Hills +155, Surrey Guildford +140, Kanata +116; Thu +328, Fri
+     +184, Wed previews +155. 36 new showtimes, 23 sold. 6 gone (16) carried.
+     9,942 -> 11,001. */
+  lm:{tickets:11001, cinemas:29, shows:498, seats:69819, rate:15.76,
+      cad:198018, usd:142573, atpCad:18, format:'Hindi 2D, 3D, IMAX 3D, ScreenX, ULTRA and English dub',
+      buying:677, newInventory:369, newShows:33, matchedShows:419, held:105,
+      hindi2d:4503, dub:147, newCinemas:0,
+      was:9942, was0b:8614, was1b:7568, gapHours:19, was2:7462, was3:6325, was4:6141, was5:5977, was6:5603, was7:5103, was8:5009, was9:2199, was10:2046, was11:1952, was12:1776, was13:1323, was14:676,
+      imax:{tickets:1666, cinemas:6, shows:23, seats:6352, rate:26.23,
+            was:1645, added:72, matched:true, dates:2,
+            was2:1057, was3:963, was4:769, was5:676, was6:650, addedAll:531,
+            blockFloor:590, lo:591, hi:1181, wheelchair:72, blockRooms:6,
+            cities:[['Whitby',477],['Waterloo',461],['Kanata',345],
+                    ['Calgary Country Hills',270],['Kingston',88],
+                    ['Nanaimo',25]]},
+      /* ScreenX. Columns are tickets, showtimes, seats. */
+      sx:{tickets:1357, was:1363, cinemas:4, newCinemas:0, shows:63, seats:8709,
+          rate:15.58, blockTested:true, blockFloor:122,
+          matchedWas:1057, matchedNow:1077, added:81, newShows:0, newTickets:0,
+          cities:[['Surrey Guildford',679,24,3240],
+                  ['Calgary Country Hills',406,15,2565],
+                  ['St. Catharines Pen Centre',153,15,1725],
+                  ['Orleans',119,9,1179]]},
+      blockFloor:712, lo:6856, hi:7568, wheelchair:72, blockRooms:10,
+      /* Both formats, all 73 showtimes, seats gone by show date. */
+      byDate:[['Wed 4 Nov',3136],['Thu 5 Nov',2694],['Fri 6 Nov',1098],
+              ['Sat 7 Nov',1346],['Sun 8 Nov',575],['Mon 9 Nov',299],
+              ['Tue 10 Nov',589],['Wed 11 Nov',79],['Thu 12 Nov',10]],
+      byDateWas:[['Wed 4 Nov',805],['Thu 5 Nov',552]]},
+  /* Canada's two chains, for every roll-up on the page. CA.tickets stays
+     Cineplex alone so the Cineplex paragraph keeps being about Cineplex. */
+  /* 3 NOV GROK: IMAGINE CINEMAS + CINE STARZ, never counted before. 144 of
+     207 shows read from the public seat map, no quantity, no seat clicked:
+     Imagine 337 at 4 cinemas (Timmins 177, London 128), Cine Starz 171 at 3
+     (Taschereau 127). Cine Starz Burlington, Cote-des-Neiges, St. Laurent,
+     Lacordaire and Albion Cinemas show no seat map - not counted. Imagine's
+     measured price CAD 10.40 used for both. */
+  im:{tickets:508, shows:144, showsListed:207, cinemas:7, seats:14315, cad:5284, usd:3805},
+  get canTix(){ return this.tickets + this.lm.tickets + this.im.tickets; },
+  get canUsd(){ return this.usd + this.lm.usd + this.im.usd; }};
+const US_EXTRA = {tickets:0, usd:0, dates:"folded into the map 19 Oct",
+                  byDate:{},
+                  wasTickets:10282, wasUsd:184973, wasAtp:17.99};
+const US_IND = {tickets:134, usd:2657, cinemas:2, shows:47, seats:4100, held:0};
+function xTix(){ return (MAP_HAS_78 ? 0 : (US_EXTRA.tickets || 0)) + US_IND.tickets; }
+function xUsd(){ return (MAP_HAS_78 ? 0 : (US_EXTRA.usd     || 0)) + US_IND.usd; }
+const AU = {
+  /* 21 OCT 21:39-21:54 CT RE-READ. HOYTS 3,864 -> 5,496 on the same 419
+     sessions (0 failed - Chadstone read cleanly, 797, and PB's hand read of
+     all 28 Chadstone sessions matched it seat for seat). Event 1,142 ->
+     1,535 on 424 sessions; part of any Event rise is the recovered floor.
+     Australia still only sells 5-8 Nov. byDate now sums to tickets (the
+     84-short defect is gone). NZ Event 259 -> 314, NZ$8,378. eveningPct
+     is NOT recomputed here and is not rendered. */
+  /* 18 Oct: both chains counted end to end. HOYTS is the only figure on this
+     page measured against a real published seat plan; everything else is a
+     recovered floor. `held` is seats the cinema has blocked - counted as
+     capacity, never as a sale. */
+  /* 19 Oct 11:15. 4,598 tickets, and 496 of that is CARRIED, not read today.
+
+     CHADSTONE IS ANSWERING HTTP 500. All 28 of its sessions failed at 11:15
+     and 25 of 28 failed at 08:56; every one read cleanly at 22:01 last night.
+     A 500 is HOYTS' own server erroring - not a 403, not a rate limit - so
+     the host is NOT retired and there is nothing here to work around. It is
+     a fault that will clear by itself. One Sunnybank session failed too.
+
+     Those 29 sessions are CARRIED at last night's count, 496 tickets across
+     6,194 seats, instead of being dropped. Dropping them is what produced
+     the 3,119 that looked like a fall. On the 391 sessions readable in BOTH
+     reads, HOYTS went 2,763 -> 3,120, up 357. The market did not fall; one
+     cinema stopped answering.
+
+     So 496 of the 4,598 is thirteen hours old and therefore LOW - Chadstone
+     has sold more since. hy.counted is what was actually read today; the gap
+     to hy.shows is the carried 29.
+
+     VICTORIA IS NOW THE TOP STATE, 1,213 against New South Wales' 1,086, and
+     that is only Chadstone coming back into the total. On the two reads that
+     lost it, NSW led. Do NOT write a Victoria-overtakes-NSW story off a run
+     where Victoria's biggest site was missing.
+
+     The 13-session hand-count validation passed again: all equal or higher
+     than PB's 17 Oct reads. */
+  /* 19 OCT 14:40. THE CARRY IS GONE - ALL 28 CHADSTONE SESSIONS WERE READ
+     BY HAND, AND THE CARRY WAS CONSERVATIVE BY 60 TICKETS.
+     HOYTS' 500s never cleared for our reader, so the 28 seat maps were
+     opened in a browser instead. They came back 556 against the 496 we
+     carried - up 12% in a day, every ticket of it real, and not one session
+     lower. The cross-check is exact: 4,598 - 496 = 4,102, which is the
+     Chadstone-less figure we refused to publish yesterday, and 4,102 + 556
+     = 4,658. Carrying beat dropping by 556 tickets.
+     WHERE IT GREW: evening Hindi, and almost nowhere else. 6 Nov 9:00p
+     Xtreme 29 -> 47, 6 Nov 9:20p IMAX 49 -> 57, 7 Nov 9:00p 16 -> 26. The
+     Telugu, Tamil, Kannada and Malayalam sessions sit at 0-5 and did not
+     move, so the whole +60 is Hindi. 8 Nov nights are still at 0.
+
+     THE CAPACITY READS 174 WHERE IT READ 182, AND WE DID NOT MOVE THE
+     DENOMINATOR. Every Xtremescreen session shows the same 8-seat drop with
+     `unavailable` still at 4. The hand read found 174 seat buttons plus 4
+     marked unavailable and not broken out further, which makes this a
+     DIFFERENCE IN COUNTING METHOD, not eight seats leaving the room. An
+     earlier pass here called it a room-level block and would have cut
+     hy.seats to 70,475 and printed a rate of 5.22%. That rate would have
+     been manufactured out of a measurement artefact. seats stays 70,603 and
+     the rate moves only because the numerator did. Compare sold, not
+     occupancy, across these two reads.
+
+     ONE CARRIED SESSION REMAINS: the Sunnybank row, still unread. Its last
+     count was 0, so it costs the headline nothing and sits only in seats. */
+  /* 19 OCT 20:39/20:54. CHADSTONE ANSWERED. FULL CLEAN READ AT LAST.
+     All 28 Chadstone sessions came back through our own reader - no 500s,
+     nothing carried, nothing hand-read. They read 564 against the 556 a
+     human counted six hours earlier, so the hand count was right and the
+     market kept moving. Exactly one HOYTS row is blank now (Belconnen),
+     and its last count was 0.
+     The 13-session hand-count gate passed again and by a wide margin:
+     those shows went 286 -> 463 in a day, +62%. Event went 666 -> 1,022
+     nationally, +53%.
+     SAY WHICH KIND OF GROWTH THIS IS. The old 952 -> 3,900 leap was
+     COVERAGE - 4 HOYTS cinemas becoming 47. That is finished; the
+     footprint is fully read. Movement from 3,964 onward is BUYING, and
+     this +178 is the first increase that is entirely demand. */
+  /* 19 OCT 22:26 / 22:40 RE-READ. 4,836 -> 4,922, AND ALL 86 OF IT IS
+     BUYING. Both chains came back on exactly the inventory they were read
+     on before: HOYTS 419 sessions, none new, none gone, none failed, +50
+     spread over eleven named sittings - Salisbury +15, Chadstone +8,
+     Sunnybank +5 and +4, Carousel +4, Blacktown +4. Event 443 sessions and
+     the same 107,490 seats, +36. There is no coverage in this move at all,
+     which is the second market tonight where that can be said and the
+     reason both are worth posting.
+     australia_total.py validated with 0 failures and 0 missing. */
+  /* 20 OCT 06:27, EVENT RE-READ ON THE WIDENED DATES. Event returned 443
+     sessions for 5-12 Nov - the SAME 443 it returned for 5-8 Nov - so that
+     chain has nothing on sale past the 8th and every one of those sessions
+     is matched inventory. 1,058 -> 1,142, and all 84 of it is buying.
+     HOYTS is still the 22:26 read: its re-run is the 30-minute job and has
+     not happened yet, so this total is a 06:27 Event read beside a 22:26
+     HOYTS one. Both are current for their own chain. */
+  /* 22 OCT 21:54-22:11 CT RE-READ. 7,031 -> 8,000, and it is buying.
+     HOYTS 5,496 -> 6,219 on the same 419 sessions and the same 70,459-seat
+     plan, 0 failed. Event 1,535 -> 1,781 on 421 sessions (3 FEWER than 424)
+     with the recovered floor DOWN 101,354 -> 99,860, so none of the +246 is
+     new coverage. The 13-session hand-count gate passed again. NZ Event
+     314 -> 369 on 110 sessions (111 before), seats 23,743 -> 23,423: buying.
+     NZ dollars are Event NZ's own printed prices, NZ$9,751. */
+  /* 23 OCT 08:47-09:04 CT RE-READ. 8,000 -> 8,631, ALL OF IT BUYING.
+     HOYTS: the same 419 sessions went 6,219 -> 6,653 (+434). 15 sessions
+     are new (incl. English-language HOYTS sessions for the first time) and
+     hold 0 sold, so the seat plan grows 70,459 -> 72,027 without adding a
+     ticket. Event: the same 421 sessions 1,781 -> 1,978 (+197); 4 new
+     sessions, 0 sold. Validation gate passed again (0 failures, 0 missing).
+     NZ Event: same 110 sessions, 369 -> 390 (+21), NZ$10,289 printed. */
+  /* 24 OCT 00:28-00:47 CT RE-READ. 8,631 -> 8,972, ALL BUYING: every
+     session matched on both reads, none added or dropped. HOYTS 6,653 ->
+     6,911 (+258) on the same 434; Event 1,978 -> 2,061 (+83) on the same
+     425. HOYTS' seat plan reads 71,775 (was 72,027) - one session missing
+     from the validation, not a sale. NZ Event 390 -> 429 (+39), same 110. */
+  /* 24 OCT 07:57-08:15 CT RE-READ. 8,972 -> 9,561. HOYTS 6,911 -> 7,366
+     (+455) on 437 sessions (434 before; the three new ones are in the plan,
+     71,775 -> 71,892 seats); Event 2,061 -> 2,195 (+134) on the same 425,
+     floor 99,604 -> 99,600. The 13-session hand-count gate passed again (0
+     failures, 0 missing). Held seats 2,501 -> 2,518, never counted as sales.
+     NZ Event 429 -> 434 (+5) on the same 110 sessions, NZ$11,480 printed. */
+  /* 24 OCT 18:38-18:57 CT RE-READ. 9,561 -> 9,653. HOYTS 7,366 -> 7,437
+     (+71) on the same 437 sessions and 71,892 seats; Event 2,195 -> 2,216
+     (+21) on the same 425, floor 99,600 -> 99,592. Hand-count gate passed
+     (0 failures, 0 missing). Held 2,518, unchanged, never counted as sales.
+     NZ Event 434 -> 451 (+17) on the same 110 sessions, NZ$11,864.
+     A quiet Sunday-noon read in Australia: +92 in about ten and a half
+     hours, under 10 an hour. States, suburbs and languages below are still
+     the earlier read's. */
+  /* 25 OCT 00:28-00:47 CT RE-READ (Sunday evening in Australia). 9,653 ->
+     9,991. HOYTS 7,437 -> 7,706 (+269) on the same 437 sessions; the plan
+     now draws 72,180 seats (+288, rooms re-mapped by HOYTS). Event 2,216 ->
+     2,285 (+69) on the same 425, floor 99,560. Hand-count gate passed (0
+     failures, 0 missing). Held 2,530. NZ Event 451 -> 462 (+11), NZ$12,158.
+     About 60 an hour across Australia on a Sunday afternoon and evening -
+     faster than the quiet Sunday midday read before it. */
+  /* 25 OCT 09:15-09:33 CT RE-READ (Monday 1-2am in Sydney). 9,991 ->
+     10,629. HOYTS read 431 of 438 sessions; 7 answered HTTP 503 (HOYTS'
+     own server - Carousel 4, Broadmeadows, Entertainment Quarter, Erina)
+     and are CARRIED at their 00:29 count, 214 tickets on 1,272 seats - a
+     floor, never dropped. On the 431 read both times: 7,492 -> 7,996,
+     +509 / -5. HOYTS 8,210 incl. carry; Event 2,285 -> 2,419 (+134) on
+     425, floor 99,466. NZ Event 462 -> 484, NZ$12,752. Australia's Sunday
+     evening buying, landing overnight. */
+  /* 25 OCT 19:26-19:45 CT RE-READ (Monday midday in Sydney). 10,629 ->
+     10,782. HOYTS read ALL 437 sessions, 0 failed - the 7 that answered
+     503 at 09:15 came back, so nothing is carried any more. 8,210 (incl.
+     214 carried) -> 8,324; the plan now draws 72,985 seats, held 2,620.
+     Event 2,419 -> 2,458 on 428 sessions, floor 100,059. Hand-count gate
+     passed (13 of 13 at or above). NZ Event 484 -> 494, NZ$13,016.
+     A quiet Monday-morning read: +153 in ten hours. */
+  /* 26 OCT 07:35-07:53 CT RE-READ (Monday night in Sydney). 10,782 ->
+     11,375. HOYTS 8,324 -> 8,696 (+372) - 441 of 442 read, one failed
+     (a 0-sold Warringah Mall row), plan 72,838 seats, held 2,618. Event
+     2,458 -> 2,679 (+221) on 428, floor 100,027. Hand-count gate passed.
+     Event still lists Ramayana for 5-8 Nov only in its API; Grok saw
+     9-11 Nov sessions on the website (BCC, IMAX Sydney) - not yet
+     counted. NZ Event 494 -> 534, NZ$14,032. */
+  /* 26 OCT GROK GAPS RUN (ramayana_anz_gaps_filled_26oct.csv).
+     11,375 -> 11,828. READING CINEMAS counted for the first time: 355 on
+     122 sessions at 27 cinemas (Rouse Hill 88, Millers Junction 65), 420
+     held seats - the same seats on every session of a room - kept out.
+     EVENT'S SECOND WEEK, 9-12 Nov, which Event's own listing API does not
+     return yet: 98 on 14 sessions (IMAX Sydney 10 Nov 73 once its 189 held
+     seats come out). Priced at our ATPs (Reading at A$25.65, Event at
+     A$26.39). NOT READ: Village (8 cinemas, Cloudflare 403), Dendy, IMAX
+     Melbourne, United (login wall before the map), Limelight. NZ: HOYTS NZ
+     347 at 7 cinemas (Ormiston 173; 810 held kept out) and Reading NZ 45
+     at 7 - NZ 534 -> 926. */
+  /* 26 OCT 14:00-14:15 CT RE-READ. Same 442 HOYTS and 428 Event sessions,
+     none failed. HOYTS 8,696 -> 8,761 (+65: Carousel +39); Event 2,679 ->
+     2,697 (+18: Parramatta +11). Australia's Tuesday early morning - quiet.
+     Thu +37, Sat +17, Sun +31, Fri -2. Reading and 2nd week unchanged.
+     NZ Event read 522 (floor) vs 534 - kept at the higher NZ 926. */
+  /* 26 OCT 20:52-21:07 CT RE-READ (Australia's Tuesday afternoon). Same
+     442 HOYTS and 428 Event sessions, none failed, hand-read validation
+     passed. HOYTS 8,761 -> 8,879 (+118), Event 2,697 -> 2,764 (+67): +185.
+     Thu +58, Fri +46, Sat +64, Sun +17. Parramatta +31, Woden +20, Arndale
+     +17. NZ Event floor 534 -> 543, so NZ 926 -> 935. */
+  /* 26 OCT PM GROK GAPS RE-READ (ramayana_anz_gaps_filled_26oct_pm.csv).
+     Same sessions as the morning gaps run. Reading 355 -> 362 (+7:
+     Devonport +4, Auburn +2, Harbour Town +1). Event second week and
+     Brisbane gaps 98 -> 117 (+19, all IMAX Sydney). Australia 12,096 ->
+     12,122. Village still Cloudflare 403 (re-checked 27 Oct 05:05Z, not
+     worked around); Dendy and United still login walls. NZ: HOYTS NZ 347
+     -> 359 (Ormiston +6), Reading NZ 45 -> 49 (Invercargill +4), NZ 935 ->
+     951. Held seats kept out as before. */
+  /* 27 OCT 08:48-09:06 CT RE-READ (Australia's Wednesday early morning).
+     HOYTS 8,879 -> 9,222 (+343), Event 2,764 -> 3,015 (+251): +594. Hand-
+     read validation passed (0 failures, 0 missing). Carousel 948, Parramatta
+     669, Sunnybank 378. HOYTS held 2,604, kept out. Reading 362 and Event
+     second week 117 carried from the 26 Oct PM gaps read. NZ Event floor
+     543 -> 569, so NZ 951 -> 977. */
+  /* 27 OCT GROK QTY-1 READS (ramayana_anz_qty1_27oct.xlsx; PB approved
+     choosing quantity 1 to open the seat map). +1,383 not counted before:
+     IMAX MELBOURNE 1,295 on 5 shows (6 Nov 342 of 459, 7 Nov 500 on two,
+     8 Nov 216, 10 Nov 237; 29 held seats a show kept out), United
+     Craigieburn 84 (10 Nov, 3 shows; possible block not applied), Limelight
+     4, Dendy 0 on 3 Canberra maps (E1-E2 house block; 23 Dendy sessions
+     behind reCAPTCHA, not read). Priced at A$25.66. Village still 403. */
+  /* 27 OCT 15:38-15:54 CT RE-READ. HOYTS 9,222 -> 9,304 (+82), Event
+     3,015 -> 3,021 (+6): +88. Validation passed (0 failures, 0 missing).
+     Fri 6 Nov +67 leads. HOYTS held 2,622, kept out. Reading, Event second
+     week and the qty-1 reads carried. NZ Event floor unchanged at 569. */
+  /* 27 OCT 20:36-20:55 CT RE-READ (Australia's Wednesday lunchtime).
+     HOYTS 9,304 -> 9,436 (+132), Event 3,021 -> 3,054 (+33): +165.
+     Validation passed. Thu +55, Fri +47, Sat +39, Sun +24. HOYTS held
+     2,622, kept out. Reading, Event second week and qty-1 reads carried.
+     NZ Event floor 569 -> 575, so NZ 977 -> 983. */
+  /* 28 OCT 06:23-06:41 CT RE-READ (Australia's Wednesday night). HOYTS
+     9,436 -> 9,790 (+354), Event 3,054 -> 3,348 (+294): +648. Validation
+     passed. Thu +274, Sat +170, Fri +106, Sun +98. HOYTS held 2,647, kept
+     out. Reading, Event second week, qty-1 reads carried. NZ Event floor
+     575 -> 623, so NZ 983 -> 1,031. */
+  /* 28 OCT 19:17-19:35 CT RE-READ (Australia's Thursday midday). HOYTS
+     9,790 -> 10,099 (+309), Event 3,348 -> 3,420 (+72): +381. Validation
+     passed (all 13 hand reads at or above). Thu +128, Fri +128, Sat +75,
+     Sun +50. HOYTS held 2,651, kept out. NZ Event floor 623 -> 630, so NZ
+     1,031 -> 1,038. Other parts carried unchanged. */
+  /* 29 OCT 07:57-08:15 CT RE-READ (Australia's Thursday night). HOYTS
+     10,099 -> 10,903 (+804), Event 3,420 -> 3,683 (+263): +1,067, the
+     biggest Australian day yet. Thu +385, Fri +258, Sat +271, Sun +153.
+     HOYTS held 2,659 kept out. NZ Event floor 630 -> 734, so NZ 1,038 ->
+     1,142. */
+  /* 29 OCT 13:42-13:59 CT RE-READ. HOYTS 10,903 -> 10,986 (+83), Event
+     3,683 -> 3,693 (+10): +93 over the Australian evening. Thu +39, Fri
+     +24, Sat +25, Sun +5. HOYTS held 2,606 kept out. NZ Event 734 -> 737. */
+  /* 29 OCT 16:57-17:15 CT RE-READ (Australia's Friday morning). HOYTS
+     10,986 -> 11,040 (+54), Event 3,693 -> 3,705 (+12): +66. Thu +30, Fri
+     +17, Sat +12, Sun +7. HOYTS held 2,675 kept out. NZ Event 737 -> 751. */
+  /* 29 OCT 23:47 - 30 OCT 00:03 CT RE-READ (Australia's Friday afternoon).
+     HOYTS 11,040 -> 11,344 (+304), Event 3,705 -> 3,842 (+137): +441. Thu
+     +154, Fri +108, Sat +121, Sun +58. HOYTS held 2,661 kept out. NZ Event
+     751 -> 827 (+76): Wellington Queensgate +34, Queen Street +17. */
+  /* 30 OCT 09:41-09:58 CT RE-READ (Australia's Saturday 1-2 AM - so this
+     is Friday evening's buying). HOYTS 11,344 -> 12,101 (+757 on 452
+     matched; 3 sessions answered HTTP 500, last count carried). Event
+     3,842 -> 4,139 (+297; 6 sessions gone, their 13 carried). +1,054, the
+     biggest Australian read yet. Thu +267, Fri +347, Sat +303, Sun +137.
+     Chadstone +96, Blacktown +81, Carousel +76. HOYTS held 2,640 kept out.
+     NZ Event 1,235 -> 1,329 (+94): Wellington Queensgate +59. Queen Street
+     IMAX was redrawn 394 -> 354 seats, which made its computed sold FALL
+     142 - counted on seats-available instead (+18). All 21 Sun 8 Nov NZ
+     sessions missing from this read, carried (38). */
+  /* 30 OCT MUSE GAPS SWEEP. Reading re-read in full via its own seat-plan
+     feed: 27 cinemas, 122 shows, 594 sold (was 362), 456 held - all fixed
+     blocks, kept out. +232. Village read for the first time - see EST. */
+  /* 30 OCT 13:52-14:10 CT RE-READ (Australia's Saturday 5-6 AM - quiet).
+     HOYTS 12,101 -> 12,127 (+26; the 3 sessions that errored this morning
+     read again). Event 4,139 -> 4,163 (+24). +50. NZ Event: the 21 Sun 8
+     Nov sessions are back (43 vs 38 carried) +2 elsewhere: 1,907 -> 1,914. */
+  /* 31 OCT 02:13-02:30 CT RE-READ (autopilot; Australia's Saturday 6-7 PM).
+     HOYTS 12,127 -> 12,846 (+685 on 452 matched, 31 back; 12 new Tea Tree
+     Plaza sessions +34). Event 4,163 -> 4,481 (+318 on 419). +1,037.
+     Chadstone +83, Blacktown +69, Parramatta +65, Docklands +61. Thu +284,
+     Fri +305, Sat +354, Sun +90. NZ Event +161 on 110 matched (Queen Street
+     +56, Queensgate +53): 1,914 -> 2,075. */
+  /* 31 OCT OVERNIGHT GROK: Reading 121 of 122 shows re-read on its own
+     seat-plan feed, 594 -> 671 (+77, none down); house blocks still out. */
+  /* 31 OCT 08:13-08:30 CT AUTOPILOT RE-READ (Australia's Sunday 0-1 AM, so
+     Saturday night's buying). HOYTS 12,846 -> 13,419 (+573 on 464, 14
+     back), Event 4,481 -> 4,786 (+305 on 419). +878. Chadstone +76,
+     Blacktown +71, Docklands +54, Parramatta +52. NZ Event +89 (Queen
+     Street +40): 2,075 -> 2,164. */
+  /* 31 OCT 14:13-14:30 CT AUTOPILOT RE-READ (Australia's Sunday 6-7 AM,
+     overnight - quiet). HOYTS +46, Event +76 (Innaloo +18): +122. NZ +5. */
+  /* 31 OCT 20:14-20:30 CT AUTOPILOT RE-READ (Australia's Sunday 12-1 PM).
+     HOYTS +298 on 452 (12 Tea Tree Plaza sessions did not return - carried),
+     Event +140: +438. Chadstone +52, Tea Tree +44, Parramatta +38. NZ +105
+     (Queen Street +38, Westgate +28). */
+  /* 1 NOV 02:14-02:30 CT AUTOPILOT RE-READ (Australia's Sunday 6-7 PM).
+     HOYTS +570 on 446 matched, plus the 12 Tea Tree Plaza sessions back
+     (58 vs 34 carried, +24): +594. 6 sessions missing this time, carried.
+     Event +354 (Parramatta +73, Hornsby +42). +948. NZ +118 (Queensgate
+     +43): 2,274 -> 2,392. */
+  /* 1 NOV 08:13-08:31 CT AUTOPILOT RE-READ (Australia's Monday 0-1 AM, so
+     Sunday night's buying). HOYTS +550 (Chadstone +73, Tea Tree +61), Event
+     +326 (Parramatta +65), none down at Event: +876. NZ +61. */
+  /* 1 NOV 14:13-14:30 CT AUTOPILOT RE-READ (Australia's Monday 7 AM, before
+     the working day). Quiet: HOYTS +56 (Carousel +21, Karrinyup +13), Event
+     +19: +75. NZ net -14 (one Sun 8 Nov hold of 19 released, +5 bought) -
+     NZ kept at its last count. */
+  /* 1 NOV 20:13-20:30 CT AUTOPILOT RE-READ (Australia's Monday 1 PM). HOYTS
+     +328 (Chadstone +62, Tea Tree +44, Docklands +36), Event +252 (sold
+     column - 51 screens changed size, so seats-left deltas are not used;
+     39 new sessions, none sold yet): +580. NZ: Event added 98 sessions;
+     +325 since the last count (Coastlands +105, Queensgate +31). */
+  /* 2 NOV 02:13-02:33 CT AUTOPILOT RE-READ (Australia's Monday 7 PM). Big
+     evening. HOYTS +654 (Tea Tree +63, Blacktown +60, Chadstone +59; 89 new
+     sessions, 92 sold). Event +1,470: 474 NEW sessions (mostly 9-11 Nov,
+     second week, 386 sold) + 1,084 on existing ones (Parramatta +177, IMAX
+     Sydney +164, Innaloo +109). +2,124. NZ +141 (Queensgate +57). */
+  /* 2 NOV 08:13-08:36 CT AUTOPILOT RE-READ (Australia's Tuesday 1 AM, so
+     Monday night's buying). HOYTS +1,007 (Blacktown +255, Carousel +91,
+     Chadstone +81; 4 Frankston sessions not returned, carried), Event +712
+     (Parramatta +183, Castle Hill +66): +1,719. NZ +67. */
+  /* 2 NOV 14:13-14:35 CT AUTOPILOT RE-READ (Australia's Tuesday 7 AM).
+     HOYTS +300 (Blacktown +17, Southlands +15, Melbourne Central +15).
+     Event net -21 (small releases, none bought) - Event kept at its last
+     count, not reduced. NZ +23. */
+  /* 2 NOV 20:14-20:45 CT AUTOPILOT RE-READ (Australia's Tuesday 1 PM).
+     HOYTS +554 (Blacktown +168, Chadstone +61, Docklands +49; 286 new
+     sessions listed). Event +271 net of the 21 held back last read (Castle
+     Hill +45, Parramatta +30). +825. NZ +63 (St Lukes +15, Queen St +15). */
+  /* 2 NOV GROK: Reading 119 matched, +109 (Sat +51, Fri +32). 28,383 -> 28,492. */
+  /* 3 NOV 02:13-02:54 CT AUTOPILOT RE-READ (Australia's Tuesday 7 PM).
+     HOYTS +1,023 (914 sessions matched: Blacktown +185, Chadstone +111,
+     Highpoint +69; 251 new sessions listed, 203 sold). 202 released on
+     Wed 11 Nov held back, not taken off. Event +423 (Castle Hill +42,
+     Innaloo +41, Marion +35; 8 released on Sun held back). +1,446.
+     NZ +127 (Queen St +27, Queensgate +26, St Lukes +22). */
+  /* 3 NOV GROK (PB's ANZ file, seat maps read ~00:57-04:54 CT, after our
+     02:13-02:54 scans). Matched session by session to our own scans and the
+     HIGHER of the two kept: Event's API figure is a floor (capacity is
+     recovered per screen) and the seat maps run above it almost everywhere -
+     IMAX Sydney 1,717 on 7 shows against 440, Liverpool +187, Indooroopilly
+     +176, Parramatta +160. Event 8,829 -> 12,170. HOYTS 18,829 -> 19,018.
+     Reading 780 -> 1,041. Ace Hoyts (Midland Gates, Rockingham) counted for
+     the first time, 125, + State Cinema Hobart 1. Australia +3,917. NZ:
+     Event 2,621 -> 2,768, HOYTS NZ 578 -> 1,245, Reading NZ (7 cinemas)
+     counted for the first time, 191. NZ +1,005. Village, Dendy, United,
+     Limelight and the small independents were blocked or not read. */
+  /* 3 NOV 08:13-08:57 CT AUTOPILOT RE-READ (Australia's Wednesday 1 AM).
+     Movement since the 02:13-02:54 scans added on top of the higher-of-two
+     base (so Event never drops back to the API floor). HOYTS +1,641 (1,613
+     bought on matched sessions - Chadstone +332, Blacktown +237, Carousel
+     +125; 25 new sessions 28; 270 released held back). Event +683
+     (Parramatta +85, Innaloo +52, Burwood +50; 80 released held back).
+     Australia +2,324. NZ Event +57 (Queensgate +16). */
+  /* 3 NOV 14:13-14:57 CT AUTOPILOT RE-READ (Australia's Wednesday 7 AM).
+     HOYTS +434 (374 bought, Chadstone +238; 7 new sessions 60; 247 released
+     held back). Event +84 (Liverpool +12, Parramatta +11). NZ +12. */
+  tickets:36697, aud:941645, usd:621486, atpAud:25.66, fx:0.66,
+  rd:{tickets:1041, shows:369, cinemas:27, held:1063}, wk2:117,
+  ace:{tickets:126, cinemas:3, note:'Ace Hoyts Midland Gates + Rockingham 125, State Cinema Hobart 1'},
+  q1:{tickets:1383, imaxMel:1295, united:84, limelight:4, dendy:0, dendyUnread:23},
+  ev:{tickets:12937, shows:943, counted:943, cinemas:41, seats:210865, rate:6.14},
+  hy:{tickets:21093, shows:1201, counted:1201, cinemas:47, cinemasRead:47,
+      seats:74243, rate:16.33, held:2646, carried:0, carriedShows:0,
+      wasCarried:496, chadstoneRead:797, chadstoneHand:797,
+      capacityWas:182, capacityNow:174},
+  byDate:[['Thu 5 Nov',10844],['Fri 6 Nov',9299],['Sat 7 Nov',9073],['Sun 8 Nov',4137],
+          ['Mon 9 Nov',745],['Tue 10 Nov',1891],['Wed 11 Nov',583],['Thu 12 Nov',8]],
+  /* NEW ZEALAND, FOLDED INTO THIS MARKET 20 OCT. PB's call: one line, not
+     two, so the tile and the worldwide roll-up read "Australia & NZ".
+     AU.tickets, AU.aud and everything in auBody above stay AUSTRALIA ALONE -
+     the Australian panel has to keep being about Australia. Only the roll-ups
+     use anzTix/anzUsd.
+
+     EVERY DATE ON SALE IS IN, PB 20 OCT. The whole run is presale, so the
+     basis is now every date a market has open rather than a window we chose.
+     New Zealand is 5-11 November and all 259 count, the 59 in the second
+     week included - 38 of them one IMAX sitting at Auckland Queen Street on
+     10 Nov. inBasis below keeps the 5-8 Nov subset so the earlier figure
+     stays checkable and the two are never confused.
+     THE OTHER MARKETS ARE NOT ALL THERE YET and that is a scan limit, not a
+     basis one: the UK, Australia and Canada have only had 5-8 Nov read, so
+     their totals are everything we have, not everything on sale. Each one
+     widens on its next sweep.
+
+     EVENT ONLY, AND THAT IS A THIRD OF THE COUNTRY AT BEST. HOYTS New
+     Zealand carries the film across 7 cinemas and about 98 shows and is not
+     counted, nor are the independents. New Zealand can only go up.
+     The money is THEIRS, not ours: Event NZ prints a price on every session,
+     so NZ$5,378 over 200 tickets is an observed ATP of NZ$26.89, not an
+     assumption. FX 0.5609, OFX, 18 Oct - pinned like every other rate here
+     and not to be refreshed quietly mid-week. */
+  /* 30 OCT: HOYTS NZ read for the first time (Muse, public seat maps, opened
+     once): 7 cinemas, 95 shows 5-8 Nov, 578 sold, 790 fixed-block seats
+     held out. NZ 1,329 -> 1,907. NZ$ at the Event ATP. */
+  nz:{tickets:4273, nzd:112593, usd:63154, hy:{tickets:1245, shows:186, cinemas:9, held:1452}, rd:{tickets:191, shows:92, cinemas:7, held:44}, atpNzd:26.35, fx:0.5609,
+      cinemas:14, shows:268, seats:52103, rate:3.97,
+      inBasis:396, inBasisNzd:10434, secondWeek:95, secondWeekNote:'10 Nov',
+      cinemasAll:14, showsAll:110, hoytsCinemas:7, hoytsShows:98,
+      byDate:[['Thu 5 Nov',814],['Fri 6 Nov',802],['Sat 7 Nov',586],
+              ['Sun 8 Nov',272],['Mon 9 Nov',87],['Tue 10 Nov',548]],
+      cities:[['Wellington Queensgate',222],['Auckland Queen Street',209],
+              ['Auckland Manukau',64],['Auckland St Lukes',38],
+              ['Auckland Westgate',21],['Hamilton Chartwell',18],
+              ['Auckland Westcity',11],['Palmerston North',6],
+              ['Kapiti Coastlands',2],['New Plymouth',2]]},
+  langs:[['Hindi',11482],['Telugu',505],['Tamil',161],['Kannada',68],['English',12],['Malayalam',9]],
+  /* The two figures every roll-up on this page uses. Australia alone stays
+     available as AU.tickets / AU.usd for the panel that is about Australia. */
+  get anzTix(){ return this.tickets + this.nz.tickets; },
+  get anzUsd(){ return this.usd + this.nz.usd; },
+  /* 18 Oct 18:38 re-read, and the validation gate PASSED: all 13 sessions PB
+     hand-read on 17 Oct came back equal or higher, so the ticketing API is
+     reporting what the seat map shows. Like-for-like in one day those 13 went
+     286 -> 389 (+36%) and Event went 666 -> 831 (+25%).
+
+     THE HEADLINE BARELY MOVED AND THAT IS CORRECT. 3,900 -> 3,964 is +1.6%,
+     because the footprint was already fully covered on 18 Oct - the earlier
+     952 -> 3,900 leap was COVERAGE (4 HOYTS cinemas became 47), not buying.
+     Never present a coverage jump as demand.
+
+     EVENT FELL 9 TICKETS AND THAT IS NOT A LOSS. Event capacity is recovered
+     as the largest availability a room ever shows, so when a room sells on its
+     emptiest date its own denominator drops and computed `sold` falls with it.
+     4 Event rooms appear in a single session and read 0 by construction. Floor
+     noise, in the direction a floor is meant to be wrong. */
+  /* HOYTS ONLY - the chain publishes a state field and Event does not, so
+     these sum to hy.tickets (3,864), never to tickets (4,922). */
+  states:[['VIC',3132],['NSW',2226],['WA',1204],['SA',990],['ACT',672],
+          ['QLD',472]],
+  /* Both chains, 19 Oct 14:40. Chadstone's 556 is now READ, not carried, so
+     Victoria's lead over New South Wales is measured rather than restored -
+     1,273 to 1,086. The warning above still stands for the two reads that
+     LOST Chadstone; it no longer applies to this one. */
+  /* 24 Oct 08:15, both chains. */
+  cities:[['Western Sydney',1636],['Melbourne Chadstone',1204],['Perth Carousel',858],
+          ['Sydney Parramatta',572],['Sydney Castle Hill',523],
+          ['Melbourne Docklands',462],['Melbourne Highpoint',385],
+          ['Adelaide Arndale',377],['Brisbane Sunnybank',360],
+          ['Canberra Belconnen',351]],
+  premiumPct:91, premiumStd:485, eveningPct:91,
+  top:{cinema:"HOYTS Blacktown, Sydney", when:"Fri 6 Nov, 8:45p",
+       room:"Xtremescreen", sold:195, pct:79.9, next:187,
+       nextAt:"Blacktown, Thu 6:40p"},
+  price:[["IMAX","A$45.00"],["ScreenX","A$36.50"],["Xtremescreen","A$27.00"]]
+};
+const IN = {
+  /* 3 NOV 14:12 CT (1:45 AM IST, 4 Nov) AUTOPILOT READ. 472,176 ->
+     497,167. 10,282 showtimes matched to the 7:45 PM IST read: 2,724 gained
+     19,216, 242 gave back 1,058 - +18,158. Mumbai +1,453, Hyderabad +1,086,
+     New Delhi +1,048, Bengaluru +978. 237 genuinely new showtimes, 4,527 sold
+     (Kanpur 994, Mandapeta 779). BENGALURU RE-LISTED: District now shows 486
+     Bengaluru sessions (686 before), many under new session ids - at the 38
+     cinemas where that happened the higher of old and new is kept, never both.
+     Block rule +20 (101,190). Sacnilk unchanged since 12:48 PM IST 3 Nov. */
+  /* 3 NOV 08:12 CT (7:45 PM IST) AUTOPILOT READ. 443,584 ->
+     472,176. India's Tuesday evening: 10,185 showtimes matched to the 1:45 PM IST read:
+     2,689 gained 19,269, 262 gave back 1,595 - +17,674 in 6 hours. Bengaluru +2,445,
+     New Delhi +974, Hyderabad +907. 555 NEW showtimes, 10,918 sold (Greater Noida 1,316,
+     Lucknow 1,265). Room-block rule total rose +2,840, added to the block (101,170). 327 not
+     returned carried (11,577). Sacnilk unchanged since 12:48 PM IST 3 Nov. */
+  /* 3 NOV 02:12 CT (1:45 PM IST) AUTOPILOT READ. 421,563 ->
+     443,584. India's Tuesday morning: 9,793 showtimes matched to the 7:42 AM IST read:
+     2,272 gained 15,729, 122 gave back 1,082 - +14,647 in 6 hours. Bengaluru +1,812,
+     Hyderabad +1,052, Mumbai +883. 432 NEW showtimes, 7,374 sold (Bengaluru 2,539).
+     Room-block rule total rose +1,437, added to the block (98,330). 287 not
+     returned carried (10,906). Sacnilk moved to 12:48 PM IST 3 Nov: Day 1 8.27 lakh / Rs 32.85 Cr. */
+  /* 2 NOV 20:12 CT (7:42 AM IST, Tuesday 3 Nov) AUTOPILOT READ. 418,458 ->
+     421,563. India's night: 9,759 showtimes matched to the 1:42 AM IST read:
+     461 gained 2,626, 92 gave back 494 - +2,132 in 6 hours. Chennai +610,
+     Bengaluru +173, Noida +164. 80 NEW showtimes, 973 sold (Chennai 911).
+     Room-block rule total rose +439, added to the block (96,893). 241 not
+     returned carried (10,031). Sacnilk unchanged since 12:48 PM IST 2 Nov. */
+  /* 2 NOV 14:12 CT (1:42 AM IST, Tuesday 3 Nov) AUTOPILOT READ. 390,713 ->
+     418,458. 8,378 showtimes matched to the 7:42 PM IST read: 2,164 gained
+     14,969, 150 gave back 721 - +14,248 in 6 hours, ~2,370 an hour, the
+     fastest yet. Bengaluru +2,495, Mumbai +1,123, New Delhi +644, Kolkata
+     +601, Jaipur +579. 1,381 NEW showtimes, 13,497 sold (Chennai 4,253,
+     Hyderabad 3,554, Irinjalakuda 755 - Tamil/Telugu/Malayalam opening up).
+     Room-block rule total rose +1,553, added to the block (96,454). 241 not
+     returned carried (10,031). Sacnilk unchanged since 12:48 PM IST 2 Nov. */
+  /* 2 NOV 08:12 CT (7:42 PM IST, Monday) AUTOPILOT READ. 365,940 -> 390,713.
+     7,642 showtimes matched to the 1:42 PM IST read: 1,721 gained 12,320,
+     180 gave back 962 - +11,358 in 6 hours, ~1,890 an hour. Bengaluru
+     +1,685, Mumbai +881, Hyderabad +682, Varanasi +603, New Delhi +563.
+     746 NEW showtimes, 13,415 sold (Ghaziabad 3,423, Gaya 1,471, Meerut
+     1,140 - Hindi-belt single screens, many printing a quota). Room-block
+     rule total rose +5,193, added to the block (94,901). 231 not returned
+     carried (9,953). File read from the prev-0823-2 folder (the US sweep
+     moved it). Sacnilk unchanged since 12:48 PM IST 2 Nov. */
+  /* 2 NOV 02:12 CT (1:42 PM IST, Monday) AUTOPILOT READ. 349,925 -> 365,940.
+     7,531 showtimes matched to the 7:42 AM IST read: 1,471 gained 9,636, 78
+     gave back 915 - +8,721 in 6 hours, ~1,450 an hour. Bengaluru +1,538,
+     Mumbai +793, New Delhi +476, Hyderabad +472. 137 NEW showtimes, 7,294
+     sold (Hyderabad 2,759, Warangal 1,396, Guntur 770, Mylavaram 698 -
+     Telugu single screens). Room-block rule total fell, block kept (89,708).
+     205 not returned carried (9,659). SACNILK MOVED (12:48 PM IST 2 Nov):
+     Day 1 6.05 lakh, Rs 25.94 Cr incl. blocks [5.01 lakh, Rs 21.78 Cr
+     excl.], 15,136 shows, 1,733 cinemas, 540 cities. Day 2 3.19 lakh,
+     Rs 13.44 Cr. Day 3 (Sat 7 Nov) now on sale: 2.62 lakh, Rs 10.28 Cr. */
+  /* 1 NOV 20:12 CT (7:42 AM IST, Monday 2 Nov) AUTOPILOT READ. 349,241 ->
+     349,925. India's night: all 7,547 showtimes matched to the 1:42 AM IST
+     read: 247 gained 1,012, 62 gave back 328 - +684 in 6 hours. Bengaluru
+     +155, Noida +91, Pune +60. No new showtimes. Room-block rule total rose
+     +392, added to the block (89,708). 189 not returned carried (8,465).
+     Sacnilk unchanged since 12:48 PM IST 1 Nov. */
+  /* 1 NOV 14:12 CT (1:42 AM IST, Monday 2 Nov) AUTOPILOT READ. 338,677 ->
+     349,241. 7,469 showtimes matched to the 7:42 PM IST read: 1,553 gained
+     10,330, 153 gave back 730 - +9,600 in 6 hours, ~1,600 an hour. Bengaluru
+     +1,365, Hyderabad +662, Mumbai +585, Pune +513, New Delhi +507. 83 NEW
+     showtimes, 964 sold (Bengaluru 421, Alangulam 336). Room-block rule
+     total fell vs the 7:42 PM read, so the block is NOT reduced (89,316 kept).
+     184 not returned carried (7,640). Sacnilk unchanged since 12:48 PM IST. */
+  /* 1 NOV 08:12 CT (7:42 PM IST, Sunday evening) AUTOPILOT READ. 314,447 ->
+     338,677. 7,085 showtimes matched to the 1:42 PM IST read: 1,501 gained
+     9,754, 152 gave back 852 - +8,902 in 6 hours, ~1,480 an hour. Mumbai
+     +667, Pune +580, Bengaluru +546, New Delhi +493. 393 NEW showtimes,
+     15,328 sold (Warangal 3,158, Hyderabad 2,273, Greater Noida 2,261,
+     Indore 2,216 - more single screens, many printing a quota). Room-block
+     rule total 38,714 -> 43,374: +4,660 to the block (89,316). 175 not
+     returned carried (8,313). Sacnilk unchanged since 12:48 PM IST. */
+  /* 1 NOV 02:12 CT (1:42 PM IST, Sunday) AUTOPILOT READ. 304,123 ->
+     314,447. 6,992 showtimes matched to the 7:42 AM IST read: 1,270
+     gained 7,520, 65 gave back 419 - +7,101 in 6 hours, ~1,180 an hour.
+     Bengaluru +534, New Delhi +511, Mumbai +495, Hyderabad +379. 97 NEW
+     showtimes, 3,223 sold (Karimnagar 2,086, Khammam 533 - Telangana single
+     screens). Room-block rule total 36,575 -> 38,714: +2,139 to the block
+     (84,656). 173 not returned carried (7,599). Clean 229,791.
+     SACNILK MOVED: Day 1 (Thu 5 Nov) as of 12:48 PM IST 1 Nov - 5.07 lakh,
+     Rs 22.77 Cr incl. blocks (4.16 lakh / Rs 18.98 Cr excl.), 12,929 shows.
+     Day 2 (Fri 6 Nov) is now on sale too: 2.72 lakh, Rs 11.95 Cr - NOT in
+     this figure, which stays opening day only. */
+  /* 31 OCT 20:12 CT (7:42 AM IST, Sunday 1 Nov) AUTOPILOT READ - India's
+     night. 303,246 -> 304,123. All 6,991 showtimes matched: 271 gained
+     1,163, 111 gave back 286 - +877 in 6 hours. Mumbai +129, New Delhi
+     +71. No new showtimes; 182 not returned carried (6,383). Some of last
+     night's counter quotas broke as single screens sold; the block is
+     NOT reduced for that (82,517 kept). Sacnilk unchanged since 11:44 AM
+     IST 31 Oct (4.05 lakh, Rs 19.81 Cr). */
+  /* 31 OCT 14:12 CT (12:42 AM IST, 1 Nov) AUTOPILOT READ. 278,175 ->
+     303,246 raw. 6,711 showtimes matched to the 6:42 PM IST read: 1,349
+     gained 14,020, 142 gave back 1,614 - +12,406, but part of that is
+     single screens printing a counter quota on every show (Bhujanga
+     98 -> 896 x4, Shri Krishna Uppal 0 -> 648 x4). 286 NEW showtimes,
+     12,665 sold (Durgapur 3,691, Hyderabad 3,161, Ajmer 1,696 - again
+     mostly the same count on every show). The room-block rule over every
+     room grows 30,229 -> 39,871: +9,642 to the block (82,517 on 297).
+     Buying after blocks about 1,780 an hour. 176 not returned carried
+     (6,262). Clean 220,729. Sacnilk unchanged (11:44 AM IST, 4.05 lakh). */
+  /* 31 OCT 08:12 CT (6:42 PM IST, Saturday evening) AUTOPILOT READ.
+     260,109 -> 278,175. 6,320 showtimes matched to the 12:42 PM IST read:
+     1,062 gained 6,423, 123 gave back 389 - +6,034 in 6 hours, about
+     1,006 an hour. Bengaluru +711, New Delhi +384, Mumbai +383, Pune +316.
+     405 NEW showtimes, 12,048 sold - Hyderabad's single screens arrive on
+     District (Sushma 70MM, Bhujanga, Kumar, Rajdhani, SVC: 7,917). Many
+     carry the same count on every show - counter quotas - so the block
+     rule adds 6,958 on 26 rooms (72,875 on 278). 162 not returned carried
+     (5,817). Raw 272,358. Clean 205,300.
+     Sacnilk 31 Oct 11:44 AM IST: 4.05 lakh, Rs 19.81 Cr incl. blocks
+     (3.32 lakh / Rs 16.47 Cr excl.), 9,264 shows, 972 cinemas, 273 cities. */
+  /* 31 OCT 02:12 CT (12:42 PM IST) AUTOPILOT READ. 255,273 -> 260,109.
+     6,161 showtimes matched to the 9:10 AM IST read: 707 gained 4,000, 56
+     gave back 225 - +3,775 in 3.5 hours, about 1,079 an hour. Mumbai +594,
+     Bengaluru +332, New Delhi +277, Kolkata +202, Surat +176. 173 new
+     showtimes, 1,061 sold (Guntur 278, Jalandhar 259, Mumbai 220). 158 not
+     returned carried, 5,714. Raw 254,395. Same-count rows on 3+ shows of 6
+     new rooms add 488 to the block (65,917, 252 rooms).
+     Sacnilk unchanged since 6:48 AM IST (4.00 lakh, Rs 19.59 Cr). */
+  /* 30 OCT 22:40 CT (9:10 AM IST, 31 Oct). 252,703 -> 255,273: +2,475
+     overnight on 6,169 matched, 10 new, 143 carried. */
+  /* 30 OCT 22:40 CT (9:10 AM IST, 31 Oct). 252,703 -> 255,273. 6,169
+     showtimes matched to the 12:22 AM IST read - India's overnight: 405
+     gained 2,770, 111 gave back 295 - +2,475 in 8.8 hours, about 281 an
+     hour. Mumbai +510, Surat +410, Bengaluru +206, Gurgaon +151, Pune +128.
+     10 new showtimes (Gold Cinema Santacruz 95, PVR KC Jammu 0). 143 not
+     returned carried at their last count, 5,245. Raw 250,028. No new
+     blocks; block 65,429 on 246 rooms. Clean 189,844.
+     Sacnilk 31 Oct 6:48 AM IST: 4.00 lakh, Rs 19.59 Cr incl. blocks
+     (3.28 lakh / Rs 16.29 Cr excl.), 9,050 shows, 950 cinemas, 267 cities.
+     Surat replaces Lucknow in the named ten. */
+  /* 30 OCT 13:52 CT (12:22 AM IST, 31 Oct). 244,891 -> 252,703. 5,866
+     showtimes matched to the 8:09 PM IST read - India's Friday evening:
+     1,034 gained 6,531, 93 gave back 352 - +6,179, about 1,470 an hour.
+     Pune +714, Bengaluru +567, Mumbai +521, New Delhi +489, Kolkata +335.
+     NEW 294 showtimes, 1,633 sold - 24 cinemas new to District (Vadodara,
+     Surat, Ahmedabad single screens). 152 not returned carried at their
+     last count, 5,407. Raw 247,296. Same-count rows on 3+ shows of a room
+     add 1,422 to the block (65,429, 246 rooms). Clean 187,274.
+     Sacnilk unchanged since 4:50 AM IST (3.33 lakh, Rs 17.07 Cr). */
+  /* 30 OCT 09:39 CT (8:09 PM IST). 226,872 -> 244,891. 4,981 showtimes
+     matched to the 10:13 AM IST read, a full Indian day: 1,307 gained 8,954,
+     101 gave back 558 - +8,396, about 850 an hour. Bengaluru +1,203, New
+     Delhi +597, Mumbai +583, Kolkata +494, Chennai +251, Ahmedabad +245.
+     NEW 915 showtimes, 9,623 sold - mostly coverage: 70 cinemas District
+     had not listed before (Jodhpur, Surat, Jaipur, Meerut, Jammu single
+     screens). 9 shows re-listed under new IDs, same counts, not doubled.
+     118 not returned this read carried at their last count, 3,017. Raw
+     241,874. Same-count rows on 3+ shows of a room in the new rooms add
+     5,424 to the block (64,007, 227 rooms). Clean 180,884.
+     Sacnilk 30 Oct 4:50 AM IST: 3.33 lakh, Rs 17.07 Cr (2.74 lakh / Rs
+     14.22 Cr without blocks), 6,768 shows - the floor moves up. Republic
+     (30 Oct noon IST) quotes Sacnilk at 3.34 lakh / Rs 17.13 Cr -
+     corroboration only. District now beats Sacnilk in Ahmedabad and Jaipur. */
+  /* 29 OCT 23:43 CT (10:13 AM IST, 30 Oct). 225,349 -> 226,872. 5,029
+     showtimes matched to the 3:27 AM IST read, 7 hours of Indian night and
+     early morning: 360 gained 1,592, 25 gave back 69. Mumbai +180, Pune
+     +167, New Delhi +144, Bengaluru +102, Ahmedabad +78, Dehradun +60.
+     15 new showtimes (0 sold). 64 not returned this read (Mumbai 18, Surat
+     13, Thane 8) carried at their last count, 2,526. Raw 224,346. Block
+     held at 58,583. Clean 168,289. Sacnilk unchanged since 11 PM IST:
+     3.19 lakh, Rs 16.43 Cr - the all-India call stays on its floor. */
+  /* 29 OCT 16:57 CT (3:27 AM IST, 30 Oct). 219,681 -> 225,349. 4,933
+     showtimes matched to the 8:29 PM IST read, 7 hours apart: 925 gained
+     5,909 (about 844 an hour, nearly all of it before Indian midnight);
+     96 gave back 487. Bengaluru +659, Mumbai +607, Kolkata +310, New Delhi
+     +280, Ahmedabad +236, Pune +218. 80 new showtimes (+246). 80 not
+     returned this read (Mumbai 18, Bhopal 16, Surat 13) carried at their
+     last count, 2,952. Raw 222,397. Block held at 58,583 on 160 rooms.
+     Clean 166,766. Format and chain splits re-read off this file.
+     BMS: SACNILK UPDATED, 29 Oct 11:00 PM IST - Rs 16.43 Cr incl. blocks
+     [13.60 excl.], 3.19 lakh tickets [2.61], 6,556 shows. This replaces
+     the provisional ETV Bharat 3.07 lakh. District now trails Sacnilk in
+     Jaipur too, so every named city gets a BMS top-up. Conversion 2.95
+     lakh < 3.19, floored: 3.07 -> 3.19 lakh, Rs 16.43 Cr. */
+  /* 29 OCT 09:59 CT (8:29 PM IST). 217,228 -> 219,681. 4,905 showtimes
+     matched to the 6:27 PM IST read, 2 hours apart: 442 gained 2,294 -
+     about 1,130 an hour, India's busiest evening yet; 53 gave back 139.
+     Bengaluru +297, Mumbai +218, New Delhi +169, Gurgaon +111, Mysuru +97,
+     Kolkata +96. 43 new showtimes (+298: PVR Palladium Ahmedabad,
+     Galleria Guwahati, Cinepolis Kannur). 65 not returned this read (Mumbai
+     18, Surat 13, Guwahati 10...) carried at their last count, 2,672. Raw
+     217,009. Block held at 58,583 on 160 rooms (the rule swung -6,939 on
+     re-listed rooms, too noisy to use over 2 hours). Clean 161,098.
+     BMS FLOOR, PB 29 OCT ("update on what we have as latest"): ETV Bharat,
+     5:32 PM IST, Rs 15.94 Cr incl. blocks [13.12 excl.], 3.07 lakh
+     [2.49], 6,472 shows - reported in Sacnilk's own format but NOT yet on
+     Sacnilk's page (still its 2:49 AM read, 2.97 lakh). PROVISIONAL until
+     Sacnilk confirms. City top-ups still use Sacnilk's 2:49 AM city table.
+     Conversion 2.78 lakh < 3.07, floored: 2.97 -> 3.07 lakh, Rs 15.94 Cr. */
+  /* 29 OCT 07:57 CT (6:27 PM IST). 202,682 -> 217,228. 4,865 showtimes
+     matched to the 10:14 AM IST read, 8.2 hours apart: 1,103 gained 6,544 -
+     about 800 an hour through India's Thursday, the fastest yet; 72 gave
+     back 714. Bengaluru +912, Mumbai +667, New Delhi +518, Kolkata +431,
+     Gurgaon +250, Pune +244. 78 NEW showtimes arrived holding 8,716 - most
+     of it house blocks on single screens (Sri Vajreshwari Bengaluru 528 x 5,
+     New Kohinoor Jodhpur 414 x 6 and 372 x 3, Santosh Bengaluru 782/784,
+     Rajhans Surat 18-20 a show), new coverage not new buying. 27 not
+     returned (Guwahati 10, Dehradun 1, Patiala, Thane, Gurgaon, Ludhiana)
+     carried at their last count, 440. Raw 216,788.
+     BLOCK by the same rule: +10,474 (the new single-screen blocks) so
+     48,109 -> 58,583 on 160 rooms. Clean floor 158,645 (+4,072).
+     Sacnilk still at its 2:49 AM IST read (2.97 lakh, Rs 15.56 Cr); the
+     conversion is 2.78 lakh, so the call stays 2.97 lakh, Rs 15.57 Cr. */
+  /* 28 OCT 23:44 CT (10:14 AM IST, 29 Oct). 202,215 -> 202,682. 4,873
+     showtimes matched to the 9:20 AM IST read, 54 minutes apart: 129 gained
+     548 - about 610 an hour on India's Thursday morning; 43 gave back 102.
+     Bengaluru +46, Kochi +42, Pune +32, Trivandrum +30, Kolkata +28. 1 new
+     showtime (Jaipur, 21). The same 18 (Guwahati, Thane, Ludhiana, 265)
+     still not returned, carried. Raw 202,417. Block held at 48,109 on 158
+     rooms (the like-for-like rule swings too much over 54 minutes to move
+     it). Clean floor 154,573. Sacnilk unchanged since 2:49 AM IST (2.97
+     lakh, Rs 15.56 Cr), so the call stays 2.97 lakh; rupees Rs 15.57 Cr. */
+  /* 28 OCT 22:50 CT (9:20 AM IST, 29 Oct). 194,722 -> 202,215. 4,868
+     showtimes matched to the 7:53 PM IST read, 13.45 hours apart: 1,038
+     gained 7,860 - about 580 an hour through India's Wednesday night and
+     Thursday morning; 85 gave back 407. Bengaluru +1,184, Mumbai +659,
+     Hyderabad +500, New Delhi +460, Kolkata +413, Chennai +372. 5 new
+     showtimes (+40, Chandigarh, Gurgaon). 18 not returned this read
+     (Guwahati 10, Thane 4, Ludhiana 4) carried at their last count, 265.
+     Raw 201,950.
+     BLOCK by the same rule: 48,688 -> 48,109 (-579 like for like; rooms
+     that sold past their block) on 158 rooms. Clean floor 154,106.
+     SACNILK 2:49 AM IST, 29 Oct: Rs 15.56 Cr incl. blocks [12.77 excl.],
+     2.97 lakh tickets [2.40], 6,382 shows. NCR 2.87, Bengaluru 2.45,
+     Mumbai 2.16, Hyderabad 0.83, Pune 0.64, Kolkata 0.62, Ahmedabad 0.47,
+     Jaipur 0.32, Bhubaneswar 0.27, Lucknow 0.26; others 4.67 Cr. Hindi
+     13.06, Kannada 1.62, Telugu 0.37. District still wins Jaipur only.
+     Rupees Rs 15.57 Cr. Tickets: conversion 275,377 < 297,000, floored at
+     297,000. 2.86 -> 2.97 lakh. */
+  /* 28 OCT 09:23 CT (7:53 PM IST). 172,862 -> 194,722. 4,633 showtimes
+     matched to the 7:41 AM IST read, 12.2 hours apart: 1,089 gained 6,689 -
+     about 550 an hour through India's Wednesday; 62 gave back 350. Mumbai
+     +665, New Delhi +580, Pune +429, Kolkata +358, Bengaluru +348.
+     THE KANNADA LISTING IS BACK ON DISTRICT. 245 new showtimes (+29,285),
+     178 of them Bengaluru (25,213) - the shows that moved to a separate
+     Kannada listing on 26 Oct, now read again; the 11,029 we carried for
+     them is retired (8 rows, 9 tickets, still carried). Meerut 8 new shows
+     (2,454) are a house block. 91 dropped (-2,735, mostly Bengaluru
+     re-listings). Raw 194,713.
+     BLOCK by the usual rule: 38,064 -> 52,700 (+14,636, Bengaluru's
+     re-listed rooms and Meerut) so 34,052 -> 48,688 on 157 rooms. Clean
+     floor 146,034.
+     SACNILK 7:00 PM IST, 28 Oct: Rs 14.95 Cr incl. blocks [12.13 excl.],
+     2.86 lakh tickets [2.28], 6,307 shows. NCR 2.81, Bengaluru 2.30,
+     Mumbai 2.09, Hyderabad 0.82, Pune 0.62, Kolkata 0.58, Ahmedabad 0.46,
+     Jaipur 0.31, Bhubaneswar 0.26, Lucknow 0.25; others ~4.44 Cr. Hindi
+     12.57, Kannada 1.92, Telugu 0.45. District still wins Jaipur only.
+     Rupees Rs 14.96 Cr. Tickets: conversion 264,712 < 286,000, floored at
+     286,000. 2.59 -> 2.86 lakh. */
+  /* 27 OCT 21:11 CT (7:41 AM IST, 28 Oct). 172,776 -> 172,862. 4,724
+     showtimes matched to the 2:05 AM IST read, 5.6 hours apart: India's
+     small hours, so only 93 gained 341 (about 60 an hour); 25 gave back
+     181. Thane +35, Bengaluru +33, Lucknow +32, Hyderabad +26. No new
+     showtimes; 8 dropped (-74, Gurgaon). Kannada 149 still CARRIED
+     (11,029); raw read 161,824. BLOCK: 37,802 -> 38,064 (+262) so 33,790
+     -> 34,052 on 155 rooms. Clean floor 138,810.
+     SACNILK 11:00 PM IST, 27 Oct: Rs 13.87 Cr incl. blocks [11.14 excl.],
+     2.59 lakh tickets [2.04], 6,128 shows. NCR 2.73 Cr, Mumbai 2.02,
+     Bengaluru 1.85, Hyderabad 0.80, Pune 0.60, Kolkata 0.55; others ~4.10
+     Cr. Hindi 11.99, Kannada 1.44, Telugu 0.44. District still wins Jaipur
+     only. Rupees Rs 13.88 Cr. Tickets: conversion 235,329 < 259,000,
+     floored at 259,000. 2.51 -> 2.59 lakh. */
+  /* 27 OCT 15:35 CT (2:05 AM IST, 28 Oct). 168,011 -> 172,776. 4,689
+     showtimes matched to the 7:19 PM IST read, 6.8 hours apart: 804 gained
+     4,737 - about 700 an hour through India's Tuesday night; 64 gave back
+     354. Bengaluru +474, Mumbai +394, New Delhi +371, Pune +242, Kochi +227,
+     Kolkata +211. 43 new showtimes (+406; Navi Mumbai, Mumbai), 4 dropped
+     (-24, Lucknow). Kannada 149 still CARRIED (11,029); raw read 161,738.
+     BLOCK by the usual rule: 35,744 -> 37,802 (+2,058) so 31,732 -> 33,790
+     on 157 rooms. Clean floor 138,986. Sacnilk re-checked: still its 4:50 PM
+     IST, 27 Oct read (2.51 lakh, Rs 13.53 Cr); District is below it in every
+     named city except Jaipur, so the call stays 2.51 lakh / Rs 13.55 Cr. */
+  /* 27 OCT 16:50 IST SACNILK REFRESH. First Day report updated 5:20 PM IST:
+     Rs 13.53 Cr incl. blocks [10.89 excl.], 2.51 lakh tickets [1.99], 5,862
+     shows, 621 cinemas, 169 cities; others Rs 3.94 Cr over 159. Hindi Rs
+     11.69 Cr, Kannada 1.42, Telugu 0.42. Against our 7:19 PM IST District
+     read, District still wins Jaipur only. Rupees Rs 13.54 Cr. Tickets:
+     conversion 228,809 < 251,000, floored at 251,000. 2.37 -> 2.51 lakh. */
+  /* 27 OCT 08:49 CT (7:19 PM IST). 166,091 -> 168,011. 4,634 showtimes
+     matched to the 4:34 PM IST read, 2.75 hours apart: 385 gained 1,928 -
+     about 700 an hour; 50 gave back 127. Mumbai +275, Bengaluru +232, New
+     Delhi +146, Kolkata +77, Chennai +68. 59 new showtimes (+332), 16
+     dropped (-213) - mostly re-timed shows in Kolkata and Surat. Kannada
+     149 still CARRIED (11,029); raw read 156,973. BLOCK by the usual rule:
+     37,115 -> 35,744 (-1,371) so 33,103 -> 31,732 on 169 rooms - held
+     rows are breaking up as seats around them sell. Clean floor 136,279.
+     Sacnilk re-checked: still its 12:42 AM IST read; the call stays 2.37
+     lakh, rupees Rs 12.88 Cr. */
+  /* 27 OCT 06:04 CT (4:34 PM IST). 158,828 -> 166,091. India's Tuesday
+     daytime: 4,372 showtimes matched to the 09:50 IST read, 6.7 hours
+     apart; 717 gained 4,637 - about 690 an hour; 33 gave back 143. Mumbai
+     +482, Bengaluru +453, New Delhi +388, Kolkata +242, Hyderabad +203.
+     278 new showtimes (+3,106; Delhi NCR, Haryana, Maharashtra, UP). 27
+     dropped (-193; Kerala Cinepolis Hindi, Noida Logix). Kannada 149 still
+     CARRIED (11,029); raw read 155,053. BLOCK by the usual rule on the
+     carried file: 33,952 -> 37,115 (+3,163) so 29,940 -> 33,103 on 169
+     rooms - most of it is new showtimes listing already-held rooms.
+     Clean floor 132,988. Sacnilk re-checked: still its 12:42 AM IST read,
+     so the call stays 2.37 lakh; rupees move to Rs 12.87 Cr. */
+  /* 27 OCT 00:42 IST SACNILK REFRESH - THE CALL MOVES. First Day report
+     updated 1:20 AM IST 27 Oct, data as of 12:42 AM: Rs 12.85 Cr incl. blocks
+     [10.30 excl.], 2.37 lakh tickets [1.87], 5,498 shows, 610 cinemas, 165
+     cities; others Rs 3.68 Cr over 155. Hindi Rs 11.08 Cr, Kannada 1.35,
+     Telugu 0.42. Against our 09:50 IST District read, city by city: District
+     still wins Jaipur only. Rupees Rs 12.86 Cr. Tickets: conversion 214,913
+     < 237,000, floored at 237,000; BookMyShow rings rescaled. 2.17 -> 2.37
+     lakh, +9% in eight hours of India's night and morning. */
+  /* 26 OCT 23:20 CT (09:50 IST, 27 Oct). 158,447 -> 158,828. 4,392 showtimes
+     matched to 22:15, 1.1 hours apart: 108 gained 432 - about 400 an hour;
+     20 gave back 69. Kolkata +61, Bengaluru +51, New Delhi +45, Raipur +38.
+     7 new showtimes (Noida 4, Bengaluru 3), +18. Kannada 166 still CARRIED
+     (11,182); raw read 147,646. BLOCK, LIKE FOR LIKE: +57 seats; 29,883 ->
+     29,940 on 143. Clean floor 128,888. Sacnilk re-checked: still its
+     4:49 PM IST, 26 Oct read. */
+  /* 26 OCT 22:15 CT (08:45 IST, 27 Oct). 158,114 -> 158,447. India's
+     Tuesday morning: all 4,392 showtimes matched to 20:32, 77 gained 358 -
+     about 208 an hour; 14 gave back 25. Hyderabad +51, Gurgaon +39,
+     Bhubaneswar +38, Bengaluru +36. No new showtimes. Kannada 166 still
+     CARRIED (11,182); raw read 147,265. BLOCK, LIKE FOR LIKE: +1,078 seats,
+     -1 room; 28,805 -> 29,883 on 143 - the room test swings with fresh
+     buying in clustered rooms (it fell 355 last read). Clean floor 128,564.
+     Sacnilk re-checked: still its 4:49 PM IST, 26 Oct read. */
+  /* 26 OCT 20:32 CT (07:02 IST, 27 Oct). 158,075 -> 158,114. India's dawn:
+     4,383 showtimes matched to 17:48, 36 gained 73, 9 gave back 34 (+39).
+     9 new Mumbai showtimes, nothing sold. Kannada 166 still CARRIED (11,182).
+     Raw read 146,932. BLOCK, LIKE FOR LIKE: -355 seats, +1 room; 29,160 ->
+     28,805 on 144. Clean floor 129,309. Sacnilk still its 4:49 PM IST read. */
+  /* 26 OCT 17:48 CT (04:18 IST, 27 Oct). 157,410 -> 158,075.
+     MATCHED  all 4,366 showtimes of the 13:58 pass, 3.8 hours apart
+              (India's small hours): 146,228 -> 146,893. 151 gained 791 -
+              about 206 an hour; 44 gave back 126. Mumbai +179, Bengaluru
+              +104, Kolkata +67.
+     NEW      17 showtimes, nothing sold (Mumbai 13, Zirakpur 4).
+     KANNADA  166 showtimes (11,182) still CARRIED at their 06:38 reading.
+              Raw read 146,893.
+     BLOCK, LIKE FOR LIKE: +57 seats, +7 rooms; 29,103 -> 29,160 on 143.
+     Clean floor 128,915. Gross Rs 97,804,648.
+     ALL-INDIA CALL: Sacnilk still its 4:49 PM IST read. Rupees Rs 11.97
+     Cr. Tickets: conversion 197,877 < 217,000, floor holds. */
+  /* 26 OCT 13:58 CT (00:28 IST, 27 Oct). 154,867 -> 157,410.
+     MATCHED  all 4,287 showtimes of the 10:54 pass, 3.1 hours apart
+              (India's Monday night into Tuesday): 143,685 -> 146,076. 491
+              gained 2,547 - about 830 an hour; 44 gave back 156. Bengaluru
+              +308, New Delhi +204, Kolkata +161, Mumbai +156, Pune +138.
+     NEW      79 showtimes, +152 (Pune 19, Gurgaon 10). DROPPED none.
+     KANNADA  the 166 showtimes (11,182) carried since 10:54 are still not
+              back on the listing we read - still CARRIED at their 06:38
+              reading. Raw read 146,228.
+     SOLD OUT 4.
+     BLOCK, LIKE FOR LIKE: +195 seats, +8 rooms; 28,908 -> 29,103 on 136.
+     Clean floor 128,307. Gross Rs 97,389,725.
+     ALL-INDIA CALL: Sacnilk still its 4:49 PM IST read (Rs 11.94 Cr, 2.17
+     lakh). Rupees Rs 11.97 Cr. Tickets: conversion 197,935 < 217,000,
+     floor holds. */
+  /* 26 OCT 10:54 CT (21:24 IST, 26 Oct). 147,970 -> 154,867.
+     KANNADA SPLIT: 149 Bengaluru showtimes at 35 cinemas (11,029 sold,
+              Rs 63.2 lakh - Santosh, KRG Soundarya Mahal, Forum, Orion...)
+              left the one District listing we read. Sacnilk counts Kannada
+              as its own version (337 shows, Rs 1.30 Cr), so these moved to
+              a separate Kannada listing - not refunds. CARRIED at their last
+              reading, with 17 more re-listed elsewhere (153), until the scan
+              reads the Kannada id. Raw read without carry: 143,685.
+     MATCHED  3,948 showtimes, 4.3 hours apart: 136,788 -> 139,583. 492
+              gained 3,193 - about 748 an hour; 57 gave back 398 (PVR
+              Treasure Island Indore -173). New Delhi +380, Chennai +266,
+              Mumbai +198, Ahmedabad +174, Lucknow +156.
+     NEW      339 showtimes, +4,102, at 78 cinemas: Bengaluru 96 (+1,786,
+              Hindi IMAX/4DX/ScreenX re-listed), Nellore 10 (+1,141, Parvi),
+              Gaya (Sawan Cinema +384). New cities Meerut, Gaya, Kannur,
+              Kozhikode.
+     SOLD OUT 3.
+     BLOCK, LIKE FOR LIKE: +2,947 seats, +34 rooms (Chennai Phoenix
+     Velachery and Express Avenue, Ahmedabad Palladium, Gaya, Nellore);
+     25,961 -> 28,908 on 128. Clean floor 125,959. Gross Rs 96,074,763.
+     ALL-INDIA CALL: Sacnilk re-checked - still its 4:49 PM IST read
+     (Rs 11.94 Cr, 2.17 lakh). Rupees Rs 11.96 Cr. Tickets: conversion
+     197,692 < 217,000, so the floor holds; BookMyShow rings scaled so the
+     map adds to the call. */
+  /* 26 OCT 06:38 CT (17:08 IST, 26 Oct). 141,441 -> 147,970.
+     MATCHED  3,705 showtimes of the 19:26 pass, 11.2 hours apart (India's
+              Monday): 141,379 -> 146,258. 710 gained 5,095 - about 455 an
+              hour; 29 gave back 216. Bengaluru +657, CHENNAI +489, Mumbai
+              +347, New Delhi +335, Kolkata +267, Tumakuru +212.
+     NEW      409 showtimes, +1,712, at 95 cinemas - District widened its
+              Hindi footprint (New Delhi 59, Ahmedabad 35, Gurgaon 30...).
+              Two new cities: Nellore and Kakinada (Andhra Pradesh). Biggest
+              new listings: Miraj Ashok Anil, Ulhasnagar 307 on 5 shows; SP
+              Anand, Kakinada 239 on 4 - shows on sale elsewhere, now listed.
+              DROPPED 3, -62.
+     SOLD OUT 3 (was 5).
+     BLOCK, LIKE FOR LIKE: -628 seats, +21 rooms (new rooms); 26,589 ->
+     25,961 on 94. Clean floor 122,009. Gross Rs 91,812,244, Rs 620.
+     ALL-INDIA CALL vs a FRESH SACNILK: First Day report updated 26 Oct
+     5:20 PM IST, data as of 4:49 PM IST: Rs 11.94 Cr incl. blocks [9.72
+     excl.], 2.17 lakh tickets [1.74], 4,746 shows, 589 cinemas, 157
+     cities; others Rs 3.33 Cr over 147 cities. District read 17:08 IST,
+     19 minutes later. District wins Jaipur only. Rupees Rs 11.96 Cr.
+     Tickets: conversion 198,427 < Sacnilk 217,000, so floored at 217,000;
+     BookMyShow rings scaled by 1.368 so the map adds to the call. */
+  /* 25 OCT 19:26 CT (05:56 IST, 26 Oct). 138,497 -> 141,441.
+     MATCHED  all 3,708 showtimes still listed from the 10:21 pass, 9.1
+              hours apart (India's Sunday night into Monday dawn): 138,445
+              -> 141,441. 539 gained 3,175 - about 349 an hour; 58 gave back
+              179. Mumbai +415, Bengaluru +329, New Delhi +230, Kolkata +200,
+              Pune +199, Tumakuru +129 (INOX S Mall, one room 160 -> 233).
+     NEW      none. DROPPED 4 Bengaluru showtimes, 52 sold - re-listed, not
+              pulled sales.
+     SOLD OUT 5 (was 6).
+     BLOCK, LIKE FOR LIKE: -697 seats, -5 rooms; 27,286 -> 26,589 on 73.
+     Clean floor 114,852. Gross Rs 88,276,868, Rs 624 a ticket.
+     ALL-INDIA CALL: Sacnilk re-checked 26 Oct - still its 4:50 PM IST,
+     25 Oct read (Rs 11.18 Cr, 2.03 lakh). Rupees, higher of the two city
+     by city: Rs 11.19 Cr. Tickets: conversion gives 184,392, below
+     Sacnilk's own 203,000, so the floor holds at 203,000 and the BookMyShow
+     rings are scaled by 1.433 so the map adds to the call. The call only
+     moves when Sacnilk moves; District's overnight growth is inside it. */
+  /* 25 OCT 10:21 CT (20:51 IST, 25 Oct). 134,200 -> 138,497.
+     MATCHED  all 3,678 showtimes of the 09:11 pass, 1.2 hours apart:
+              134,200 -> 134,872. 216 gained 890 - about 761 an hour, India's
+              Sunday night; 52 gave back 218.
+     NEW      34 showtimes, +3,625: 30 at seven BENGALURU cinemas (PVR Nexus
+              Koramangala, Vega City, VR Whitefield, Forum Kanakapura,
+              Cinepolis Nexus Shantiniketan...), mostly IMAX and ICE, ALREADY
+              carrying 3,625 tickets (Rs 49.7 lakh) - shows that were on sale
+              on BookMyShow and have just appeared on District. COVERAGE, not
+              buying. Patna 4, nothing sold.
+     SOLD OUT 6: a second PVR Irrum Manzil 4DX show (58 seats).
+     BLOCK, LIKE FOR LIKE: +510 seats, -1 room; 26,776 -> 27,286 on 78.
+     Gross Rs 86,297,697, Rs 623 a ticket.
+     ALL-INDIA CALL - THE TICKET COUNT IS NOW FLOORED AT SACNILK'S OWN.
+     Sacnilk unchanged (4:50 PM IST): Rs 11.18 Cr, 2.03 lakh tickets incl.
+     blocks. Rupees: same higher-of-two rule, Rs 11.19 Cr. Tickets: turning
+     each city's rupee gap into tickets at Sacnilk's blended Rs 551 gives
+     185,010 - BELOW Sacnilk's own 203,000, which already includes District.
+     That is the conversion artefact flagged since 24 Oct, now large because
+     District has picked up Bengaluru's IMAX rooms (Rs 1,371 a ticket): the
+     richer District gets, the fewer tickets the Rs 551 conversion leaves for
+     BookMyShow. A combined count cannot sit below the tracker that counts
+     both platforms, so allTix = max(conversion, Sacnilk tickets) = 203,000,
+     and the city rings are scaled up by the same factor (1.387) so the map
+     still adds to the call. Implied BookMyShow-side price Rs 397 - its
+     cheaper single screens and southern tracks. */
+  /* 25 OCT 09:11 CT (19:41 IST, 25 Oct). 122,644 -> 134,200, and it is
+     three things.
+     MATCHED  3,654 showtimes of the 00:07 pass, 9.1 hours apart (India's
+              Sunday): 122,190 -> 128,291. 944 gained 6,370 - BUYING, about
+              702 an hour; 60 gave back 269. Bengaluru +768, Mumbai +654,
+              Kolkata +360, New Delhi +356, Kochi +314, Pune +314.
+     NEW      24 showtimes, +5,909, and two cinemas are most of it:
+              DEVI 70MM, RTC X Roads, HYDERABAD - the 1,266-seat single
+              screen, four shows listed at 1,005-1,015 sold each (4,040),
+              Rs 174 a ticket. A fan-club opening at a landmark hall, or a
+              hold - identical counts across a room trip the block test.
+              MSX CINEMAS, GREATER NOIDA, screen 3 - 281 of 365 on all five
+              shows (1,405). Identical, so a block.
+              Also TUMAKURU (Karnataka), a new city, 339 on four shows.
+     DROPPED  14 showtimes, -454 (INOX Malad MX4D, Lucknow Palassio, Indore
+              C-21) - re-listed as other rooms, not pulled sales.
+     BLOCK, LIKE FOR LIKE: +5,678 seats, -3 rooms; 21,098 -> 26,776 on 79.
+     Almost all of the rise is Devi 70MM and MSX. Clean floor 107,424.
+     Gross Rs 80,932,458, Rs 603 a ticket (Devi's Rs 174 pulls it down).
+     ALL-INDIA CALL vs a FRESH SACNILK: First Day report "Updated 25 Oct
+     2026, 5:20 PM IST", data as of 4:50 PM IST: Rs 11.18 Cr incl. blocks
+     [8.96 excl.], 2.03 lakh tickets [1.61], 4,597 shows, 577 cinemas in
+     152 cities; ten named, others Rs 3.09 Cr over 142 cities. District
+     read 7:41 PM IST, three hours after. District wins Jaipur only.
+     Additions Rs 3,09,73,692 -> +56,239 tickets at Sacnilk's Rs 551. */
+  /* 25 OCT 00:07 CT (10:37 IST, 25 Oct). 121,279 -> 122,644.
+     MATCHED  3,652 showtimes of the 18:45 pass, 5.4 hours apart (India's
+              Sunday morning): 121,279 -> 122,536. 260 gained 1,282 - about
+              237 an hour; 11 gave back 25. Bengaluru +207, Jaipur +100,
+              New Delhi +94, Hyderabad +83. No single bulk buy this time.
+     NEW      16 showtimes, +108: Surat 11 (a new cinema, 425), Bengaluru 4,
+              Thane 1. DROPPED 1 (Surat, 0 sold).
+     SOLD OUT still 5.
+     BLOCK, LIKE FOR LIKE: +389 seats, +4 rooms; 20,709 -> 21,098 on 82.
+     Gross Rs 76,176,095, Rs 621 a ticket.
+     ALL-INDIA CALL: Sacnilk unchanged (10:00 PM IST, 24 Oct). */
+  /* 24 OCT 18:45 CT (05:15 IST, 25 Oct). 120,373 -> 121,279.
+     MATCHED  all 3,651 showtimes of the 14:58 pass, 3.8 hours apart (India's
+              small hours): 120,373 -> 121,275. 75 gained 937; 17 gave back
+              35. 582 OF THE 937 IS ONE CINEMA: INOX Metro Junction Mall,
+              KALYAN, screen 3 - 7:30am show 28 -> 308, 11:30pm show 0 -> 302,
+              both bought between 1:30 and 5:15 am IST. Two near-full rooms
+              at that hour is a bulk booking, not two crowds - Amritsar again.
+              Counted, because every seat shown as taken counts, and named.
+              The rest of India bought 355, about 93 an hour.
+     NEW      2 showtimes, Surat, 4 sold. A new cinema (424).
+     SOLD OUT still 5.
+     BLOCK, LIKE FOR LIKE: +165 seats, +1 room; 20,544 -> 20,709 on 78.
+     Gross Rs 75,394,792, Rs 622 a ticket.
+     ALL-INDIA CALL: Sacnilk unchanged (10:00 PM IST). Kalyan sits in
+     Sacnilk's "others", so District's growth fills the others gap and the
+     call is flat: 177,713 -> 177,727. */
+  /* 24 OCT 14:58 CT (01:28 IST, 25 Oct). 119,879 -> 120,373.
+     MATCHED  all 3,639 showtimes of the 13:00 pass, 2.0 hours apart (India's
+              midnight): 119,879 -> 120,370. 174 gained 699 - about 350 an
+              hour; 40 gave back 208. Mumbai +57, Pune +57, New Delhi +55,
+              Lucknow +41.
+     NEW      12 showtimes, 3 sold: Ludhiana 10 (a new cinema), Bengaluru 2.
+     SOLD OUT still 5.
+     BLOCK, LIKE FOR LIKE: +742 seats, -2 rooms; 19,802 -> 20,544 on 77.
+     The clean floor is 99,829 - back under one lakh because the block
+     check found more held seats, not because anyone handed tickets back.
+     Gross Rs 74,899,915, Rs 622 a ticket.
+     ALL-INDIA CALL RE-RUN AGAINST A FRESH SACNILK. Its live page, headline
+     "Updated 10:00 PM IST" 24 Oct: Day 1 Rs 10.67 Cr incl. blocks [8.45
+     excl.], 1.92 lakh tickets [1.49], 4,516 shows. Ten-city split from its
+     10:20 PM IST overall report; that page gives no "others" row, so others
+     = total minus the ten (Rs 2.95 Cr), as on 23 Oct. City counts (138, 128
+     others) are still the 4:50 PM report's. District read 1:28 AM IST,
+     3.5 hours after Sacnilk. District wins Jaipur only. Additions
+     Rs 3,18,65,795 -> +57,340 tickets at Sacnilk's Rs 556. */
+  /* 24 OCT 13:00 CT (23:30 IST, 24 Oct). 118,309 -> 119,879.
+     MATCHED  all 3,635 showtimes of the 10:32 pass, 2.5 hours apart (India's
+              Saturday late evening): 118,309 -> 119,875. 335 gained 1,809 -
+              BUYING, about 724 an hour; 68 gave back 243. Bengaluru +251,
+              Kolkata +234, New Delhi +98, Gurugram +76.
+     NEW      4 showtimes, Gurugram, 4 sold. DROPPED none.
+     SOLD OUT 5: PVR Irrum Manzil, Hyderabad, 4DX (64 seats) joins the four.
+     BLOCK, LIKE FOR LIKE: -704 seats, -8 rooms; 20,506 -> 19,802 on 79.
+     CLEAN FLOOR PASSES ONE LAKH: 100,077 with every held seat taken out.
+     Gross Rs 74,655,639, Rs 623 a ticket.
+     ALL-INDIA CALL: Sacnilk still 4:50 pm IST. Same conversion effect as
+     10:32 - rupees +Rs 4,900, tickets -227 (District's added gross fills
+     gaps priced at Sacnilk's Rs 559). Resolves when Sacnilk updates. */
+  /* 24 OCT 10:32 CT (21:02 IST, 24 Oct). 116,217 -> 118,309.
+     MATCHED  3,618 of 3,619 showtimes, 2.7 hours apart (India's Saturday
+              evening): 116,213 -> 118,309. 410 gained 2,299 - BUYING,
+              about 851 an hour, the fastest stretch since Friday evening;
+              53 gave back 203.
+     NEW      17 showtimes, 0 sold yet: BADDI, Himachal Pradesh, 8 (a new
+              city and a new state - 25 now), Mumbai 5, Indore 4.
+     DROPPED  1 showtime, -4.  SOLD OUT still 4.
+     BLOCK, LIKE FOR LIKE: +826 seats, -7 rooms; 19,680 -> 20,506 on 87.
+     Gross Rs 73,646,075, Rs 622 a ticket.
+     ALL-INDIA CALL: Sacnilk unchanged (4:50 pm IST). Under the higher-of-two
+     rule District's growth fills each city's gap to Sacnilk, so the call's
+     RUPEES rise (Rs 10.173 -> 10.178 Cr) while its ticket count dips 320:
+     District's added gross is worth more per ticket (Rs 622+) than the
+     Sacnilk ATP (Rs 559) used to turn a gap into tickets. A conversion
+     effect, not a fall in sales - it resolves when Sacnilk next updates. */
+  /* 24 OCT 07:51 CT (18:21 IST, 24 Oct). 111,268 -> 116,217.
+     MATCHED  all 3,591 showtimes of the 01:17 pass, 6.6 hours apart
+              (India's Saturday morning and afternoon): 111,268 -> 115,602.
+              684 gained 4,709 - BUYING, about 713 an hour; 57 gave back 375.
+     NEW      28 showtimes, +615: Mumbai 10, Hyderabad 6, DORAHA 4 (Punjab,
+              a new city), Bengaluru 3, Ahmedabad 3. COVERAGE.
+     DROPPED  none.
+     SOLD OUT 4: PVR Palladium, Ahmedabad (234 seats) joins the three.
+     BLOCK, LIKE FOR LIKE. Same rebuilt room_block on both files: +159
+     seats, -6 rooms; applied: 19,521 -> 19,680 on 94 rooms.
+     Gross Rs 72,252,940, so Rs 622 a ticket. */
+  /* 24 OCT 01:17 CT (11:47 IST, 24 Oct). 106,675 -> 111,268.
+     MATCHED  3,578 showtimes on both the 15:26 and 01:17 passes, 9.9 hours
+              apart (India's night and morning): 106,638 -> 109,719. 485
+              gained 3,273 - BUYING, about 332 an hour; 30 gave back 192.
+     NEW      13 showtimes, +1,549: Chennai 7, Coimbatore 2, MADURAI 2 (a
+              new city), Bengaluru 2. Chennai also bought +636 on its
+              matched shows. COVERAGE.
+     DROPPED  1 showtime, -37.
+     BLOCK, LIKE FOR LIKE. Same rebuilt room_block on both files: +635
+     seats, -13 rooms; applied: 18,886 -> 19,521 on 100 rooms.
+     Gross Rs 69,512,361, so Rs 625 a ticket. */
+  /* 23 OCT 15:26 CT (01:56 IST, 24 Oct). 99,408 -> 106,675.
+     MATCHED  3,530 showtimes on both the 08:48 and 15:26 passes, 6.6 hours
+              apart (India's evening): 99,399 -> 104,765. 757 gained 5,515 -
+              BUYING, about 832 an hour; 56 gave back 149.
+     NEW      49 showtimes, +1,910: TAMIL NADU ARRIVES - Chennai 22,
+              Coimbatore 4, Vellore 2, Puducherry 2, plus Bengaluru 14.
+              Chennai also bought +802 on its matched shows. COVERAGE.
+     DROPPED  4 showtimes, -9.
+     BLOCK, LIKE FOR LIKE. Same rebuilt room_block on both files: +3,038
+     seats, +4 rooms (more IMAX rooms filling evenly, which the test cannot
+     tell from a hold); applied: 15,848 -> 18,886 on 113 rooms.
+     Gross Rs 67,693,337, so Rs 635 a ticket. */
+  /* 23 OCT 08:48 CT (19:18 IST). 91,171 -> 99,408, and it is three things.
+     MATCHED  3,364 showtimes read on both the 21:32 and 08:48 passes,
+              11.3 hours apart and India's whole Friday morning:
+              90,057 -> 96,870. 962 showtimes gained 7,862 - BUYING, about
+              698 an hour. 60 gave back 1,049, and 620 of that is ONE
+              cinema: Movietime Novelty Mall, Amritsar, 622 -> 2. The bulk
+              hold we flagged on 21 Oct has been released. Both directions
+              or neither, so it comes off.
+     NEW      170 showtimes listed for the first time, +2,538: Bengaluru 46,
+              Kochi 33, Mumbai 15, Hyderabad 12 (District now carries
+              Hyderabad, 977 tickets). COVERAGE, not buying.
+     DROPPED  38 showtimes no longer listed, -1,114.
+     BLOCK, LIKE FOR LIKE. Same rebuilt room_block on both files: -910 seats,
+     -14 rooms; applied to the published figure: 16,758 -> 15,848 on 109
+     rooms. Gross is the platform's own, Rs 63,856,643, so Rs 642 a ticket. */
+  /* 22 OCT 21:32 CT (08:02 IST, 23 Oct). 82,298 -> 90,828 -> 91,171.
+
+     All 3,402 showtimes were read on both the 18:18 and 21:32 passes (3.2
+     hours, India's early morning): 90,828 -> 91,171. 96 showtimes gained
+     362, 9 gave back 19. No showtime added or dropped.
+
+     BLOCK, LIKE FOR LIKE. Same rebuilt room_block on both files: -587 seats,
+     -7 rooms; applied to the published figure: 17,345 -> 16,758 on 123 rooms.
+     Gross is the platform's own, Rs 58,619,091, so Rs 643 a ticket. */
+  tickets:497167, clean:395977, block:101190, blockRooms:317,
+  inr:237680080, cleanInr:189359114, usd:2495641, cleanUsd:1988271,
+  atpInr:478, distAsOf:'4 Nov, 1:45 am IST', fx:0.0105, fxDate:'19 Oct', fxSrc:'valutafx',
+  seats:2466305, rate:20.2, shows:11337, cinemas:865, cities:165, states:25,
+  soldOutShows:22, soldOutOneCinema:0,
+  platform:'District', pvrShare:70, dateRead:'5 November only',
+  benchmark:36,
+  /* the series, because each one was the published figure once. The 20
+     Oct 21:52 read (46,539) was DESTROYED by the North American sweep,
+     which owns the same output folder - it is reconstructed here from
+     what we published, not from a file we still hold. */
+  wasTickets:472176, wasTickets2:443584, wasTickets3:421563, wasTickets4:418458, wasTickets5:390713, wasTickets6:365940, wasTickets7:349925, wasTickets8:349241, wasTickets9:338677, wasTickets10:314447, wasTickets11:304123, wasTickets12:303246, wasTickets13:278175, wasTickets14:260109, wasTickets15:255273, wasTickets16:252703, wasTickets17:244891, wasTickets18:226872, wasTickets19:225349, wasTickets20:219681, wasTickets21:217228, wasTickets22:202682, wasTickets23:202215, wasTickets24:194722, wasTickets25:172862, wasTickets26:172776, wasTickets27:168011, wasTickets28:166091, wasTickets29:158828, wasTickets30:158447, wasTickets31:158114, wasTickets32:158075, wasTickets33:157410, wasTickets34:154867, wasTickets35:147970, wasTickets36:141441, wasTickets37:138497, wasTickets38:134200,
+  wasTickets39:122644, wasTickets40:121279, wasTickets41:120373, wasTickets42:119879,
+  wasTickets43:118309, wasTickets44:116217, wasTickets45:111268, wasTickets46:106675,
+  wasTickets47:99408, wasTickets48:91171, wasTickets49:90828, wasTickets50:82298,
+  wasTickets51:76297, wasTickets52:76227, wasTickets53:64696, wasTickets54:50758,
+  wasTickets55:46539, wasTickets56:24588,
+  wasShows:11067, wasCinemas:841, wasInr:226059851,
+  /* THE ALL-INDIA CALL, 23 OCT. PB's rule: our District count PLUS the
+     BookMyShow side from Sacnilk, reconciled and time-stamped.
+     Sacnilk's Day 1 page (data as of 23 Oct 01:50 IST): Rs 8.16 Cr incl.
+     blocks [Rs 6.15 Cr excl.], 1.45 lakh tickets [1.07 lakh], 3,935 shows,
+     466 cinemas, 120 cities. It is District + BMS: where District lists
+     every show (NCR 772/776, Pune 217/217, Jaipur 97/92) the two agree on
+     shows, and the cities District cannot see - Hyderabad (Rs 46.7 L, 44
+     shows), Kannada Bengaluru, Telugu - are BMS.
+     RECONCILIATION, CITY BY CITY: for each of Sacnilk's ten named cities
+     and its "others" bucket, take the HIGHER of our District gross and
+     Sacnilk's. Ours wins in Jaipur (and on IMAX, where District reads
+     19,128 tickets to Sacnilk's 16,525); Sacnilk wins everywhere BMS adds
+     shows or seats. The additions sum to Rs 2,32,91,447 on top of our
+     Rs 5,84,26,773 = Rs 8,17,18,220. Added gross is turned into tickets at
+     Sacnilk's own blended Rs 563 a ticket: +41,388. District read is 23 Oct
+     04:48 IST, Sacnilk's 01:50 IST - three hours of Indian night apart.
+     The District figure above stays the MEASURED number; this is the call. */
+  /* 23 OCT 08:48 CT RE-RUN of the call. Sacnilk Day 1 page "updated 23
+     Oct 5:20 PM IST", data as of 4:50 PM IST: Rs 8.84 Cr incl. blocks
+     [Rs 6.77 Cr excl.], 1.56 lakh tickets [1.17 lakh], 4,058 shows, 483
+     cinemas, 122 cities. District read 19:18 IST - 2.5 hours later. Same
+     higher-of-two rule, incl. blocks on both sides (our District figure
+     carries its held seats too, so like for like). District wins Jaipur
+     only; Sacnilk wins the other nine and "others". Additions Rs 2,45,95,067
+     -> +43,402 tickets at Sacnilk's Rs 567. Mysuru, Shivamogga and Tumakuru
+     are no longer split out of "others": Sacnilk's page no longer names
+     them, and District now lists Mysuru itself. */
+  /* 23 OCT 15:26 CT RE-RUN of the call against Sacnilk's live page,
+     totals "Updated 23 Oct 2026, 9:00 PM IST" (Rs 9.44 Cr incl. blocks
+     [7.29 excl.], 1.66 lakh tickets [1.25], 4,249 shows), ten-city split
+     from its 9:20 PM IST report. The live page names no "others" row, so
+     others = total minus the ten (Rs 2.42 Cr). District wins Jaipur only.
+     Additions Rs 2,67,47,002 -> +47,034 tickets at Sacnilk's Rs 569. */
+  /* 24 OCT 01:17 CT RE-RUN of the call. Sacnilk's Overall Advance Booking
+     Report "updated 24 Oct 2026, 2:20 AM IST", data as of 1:50 AM IST:
+     Day 1 Rs 9.79 Cr incl. blocks [7.64 excl.], 1.72 lakh tickets [1.31],
+     4,288 shows, with its own "others" row (120 cities, Rs 2.56 Cr).
+     Bhubaneswar (Rs 17.00 L) replaces Chandigarh in the ten; the tri-city
+     now sits in others. District read 11:47 IST - TEN HOURS AFTER Sacnilk,
+     so District's side is the fresher one. District wins Jaipur only.
+     Additions Rs 2,85,08,978 -> +50,087 tickets at Sacnilk's Rs 569. */
+  /* 24 OCT 07:51 CT RE-RUN. Sacnilk has not moved since 1:50 AM IST, so
+     the District read is now 16.5 HOURS fresher. Same higher-of-two rule:
+     District's growth fills part of each city's gap to Sacnilk, so the
+     call rises only +192 while District itself rose +4,949. That is the
+     rule working, not the market stalling - the BookMyShow side is frozen
+     until Sacnilk updates. Additions Rs 2,58,00,630 -> +45,330 tickets. */
+  /* 24 OCT 07:51 CT, RE-RUN AGAINST A FRESH SACNILK. First Day Advance
+     Booking Report "updated 24 Oct 2026, 5:20 PM IST", data as of 4:50 PM
+     IST: Day 1 Rs 10.17 Cr incl. blocks [7.99 excl.], 1.82 lakh tickets
+     [1.40], 4,369 shows; ten cities named, others Rs 2.74 Cr over 128
+     cities. District read 6:21 PM IST - 91 MINUTES after Sacnilk, the
+     closest pair yet. District wins Jaipur only. Additions Rs 2,94,81,630
+     -> +52,760 tickets at Sacnilk's Rs 559. */
+  allTix:927000, allInr:356200000, allUsd:3740100, bmsTix:429833, bmsInr:118519920, convTix:736104, tixFloor:'sacnilk',
+  sacInr:356200000, sacInrEx:298100000, sacTix:927000, sacTixEx:772000,
+  sacShows:22622, sacCinemas:2146, sacCities:722, sacOthersCities:712, sacNamed:10,
+  /* Named by Sacnilk but our District read is HIGHER, so District stands
+     and nothing is added: [Sacnilk gross incl. blocks]. */
+  bmsBelow:{'Jaipur':4286000},
+  /* 24 OCT, PB: FORMAT AND CHAIN SPLITS, like the US panel. District read
+     only (07:51 CT), [name, tickets, seats, showtimes, Rs per ticket from
+     District's own gross]. Screen type is read off District's format field
+     plus the auditorium name (IMAX, 4DX, Insignia...). District files PVR
+     and INOX together as 'PVR'; they are split by the cinema's own name.
+     Both lists sum to tickets exactly. */
+  byFmt:[['3D', 303078, 1423312, 5973, 423],
+         ['2D', 132315, 933695, 4654, 327],
+         ['IMAX', 37149, 52639, 152, 1189],
+         ['4DX', 8862, 14072, 141, 916],
+         ['Luxury', 6599, 22046, 346, 1195],
+         ['P[XL]', 5947, 12474, 31, 636],
+         ['ScreenX', 1947, 4511, 19, 793],
+         ['ICE', 1268, 3328, 18, 723],
+         ['MX4D', 2, 228, 3, 690]],
+  byChain:[['Others', 168390, 884481, 3536, 257],
+           ['PVR', 154286, 593800, 3095, 639],
+           ['INOX', 98939, 502991, 2396, 569],
+           ['Cinépolis', 48980, 285340, 1412, 574],
+           ['Miraj', 19767, 149564, 653, 444],
+           ['Movietime', 6805, 50129, 245, 385]],
+  /* 3 NOV 15:45 CT: SACNILK MOVED (big-release page, 8:00 PM IST 3 Nov):
+     Day 1 9.27 lakh / Rs 35.62 Cr [7.72 lakh / Rs 29.81 Cr excl. blocks],
+     22,622 shows. Fri 4.22 lakh / Rs 16.43 Cr, Sat 4.49 lakh / Rs 18.12 Cr,
+     Sun 3.44 lakh / Rs 12.10 Cr. All days 21.42 lakh / Rs 82.27 Cr. The
+     quicknews pages are still frozen at 12:48 PM; the city split for Day 1
+     is not published at 8 PM, so the BookMyShow side by city keeps the
+     12:48 PM split and the rest goes to Others. */
+  sacAsOf:'3 Nov, 8:00 pm IST',
+  /* 1 NOV, PB: "COUNT EVERY DAY". India now has more than opening day on
+     sale, and every other market here counts every day on sale, so India
+     does too. Day 2 (Fri 6 Nov) is BookMyShow + District as Sacnilk reports
+     it (incl. blocks) - our District scan reads 5 Nov only, so this part is
+     Sacnilk's alone. allTix/allInr stay OPENING DAY; the worldwide roll-up
+     uses wwTix/wwUsd. Add later days to d2* (or a d3*) as they open. */
+  d2Tix:422000, d2Inr:164300000, d2Usd:1725150, d2AsOf:'3 Nov, 8:00 pm IST',
+  /* 2 NOV: Day 3 (Sat 7 Nov) opened on BookMyShow + District - Sacnilk's
+     own count, incl. blocks, like Day 2. */
+  d3Tix:449000, d3Inr:181200000, d3Usd:1902600, d3AsOf:'3 Nov, 8:00 pm IST',
+  /* 3 NOV: Day 4 (Sun 8 Nov) opened - Sacnilk's own count, incl. blocks.
+     Days 2-4 are Sacnilk's day-wise table (4:48 AM IST 3 Nov), the latest
+     day-wise read; Day 1 is their 12:48 PM IST read. */
+  d4Tix:344000, d4Inr:121000000, d4Usd:1270500, d4AsOf:'3 Nov, 8:00 pm IST',
+  get wwTix(){ return this.allTix+this.d2Tix+this.d3Tix+this.d4Tix; },
+  get wwUsd(){ return this.allUsd+this.d2Usd+this.d3Usd+this.d4Usd; },
+  get wwInr(){ return this.allInr+this.d2Inr+this.d3Inr+this.d4Inr; },
+  coverInr:67,
+  /* 21:32 CT RE-RUN of the call. Sacnilk data as of 06:47 IST, District read
+     08:02 IST - 75 minutes apart, the closest pair yet. Same city-by-city
+     higher-of-two rule; additions Rs 2,31,14,479 -> +41,074 tickets at
+     Sacnilk's Rs 563. */
+  /* THE MATCHED COMPARISON, 18:18 -> 21:32 CT. All 3,402 showtimes. */
+  matchedShows:10282, matchedWas:414248, matchedNow:432406, netMove:18158,
+  buying:19216, buyingShows:2724, gapHours:6.0, perHour:3026,
+  falls:1058, fallShows:242, deviBulk:4040, msxBlock:1405, blrNew:3625, blrNewInr:4969820, kalyanBulk:582, restPerHour:93,
+  amritsarPeak:1842, amritsarWas:622, amritsarNow:2,
+  kurnoolWas:440, kurnoolNow:451,
+  newShows:237, newInvTickets:4527, bengaluruNew:0, chennaiNew:0,
+  chennaiBought:421, bengaluruBought:978, tamilNaduNewCities:0,
+  droppedShows:0, droppedTickets:0, mumbaiBought:1453, kolkataBought:773,
+  delhiBought:1048, hyderabadBought:1086, kannadaCarry:11029, kannadaShows:149, carryTotal:0, rawTickets:448629,
+  /* the previous matched reads, so the rate is checkable */
+  wasPerHour:3026, wasPerHour2:2946, wasPerHour3:2441, wasPerHour4:355, wasPerHour5:2375, wasPerHour6:1893, wasPerHour7:1454, wasPerHour8:114, wasPerHour9:1600, wasPerHour10:1484, wasPerHour11:1180, wasPerHour12:146, wasPerHour13:1780, wasPerHour14:1006, wasPerHour15:1079, wasPerHour16:281, wasPerHour17:1471, wasPerHour18:848, wasPerHour19:234, wasPerHour20:844, wasPerHour21:1130, wasPerHour22:798, wasPerHour23:609, wasPerHour24:584, wasPerHour25:548, wasPerHour26:60, wasPerHour27:700, wasPerHour28:690, wasPerHour29:400, wasPerHour30:208, wasPerHour31:27, wasPerHour32:206, wasPerHour33:830, wasPerHour34:748, wasPerHour35:455, wasPerHour36:349, wasPerHour37:761, wasPerHour38:702, wasPerHour39:237, wasPerHour40:247, wasPerHour41:350, wasPerHour42:724, wasPerHour43:851, wasPerHour44:713, wasPerHour45:332, wasPerHour46:832, wasPerHour47:698, wasPerHour48:113, wasPerHour49:591, wasPerHour50:853, wasPerHour51:526, wasPerHour52:737,
+  /* BookMyShow, re-swept 21:33. Footprint only - no capacity anywhere. */
+  bmsSwept:true, bmsShows:2751, bmsCities:37, bmsStates:18, bmsCodes:4,
+  bmsSoldOutShows:70, bmsSoldOutClasses:86, bmsClassesPriced:10184,
+  bmsPriceLo:200, bmsPriceMid:440, bmsPriceHi:2920,
+  bmsWasShows:65, bmsWasCities:9,
+  /* NO VENUE COUNT ON PURPOSE. bms_sweep.py reports one, but venueName and
+     venueCode come back empty on every row, so its figure is really the
+     city count and its chain column is a default string. Not published
+     until the parser is fixed. */
+  top:[['Delhi NCR',66879,17.2],['Bengaluru',63339,38.8],['Hyderabad',38243,32.9],['Mumbai',33231,16.9],['Kolkata',17646,21.8],['Chennai',17495,42.9],['Pune',15697,16.7],['Jaipur',13857,18.7],['Ahmedabad',11171,11.4],['Surat',9083,9.2]],
+  /* EVERY CITY, 22 OCT 21:32 read: [city, state, tickets (seats taken,
+     before the block check), seats, cinemas, showtimes]. The India map is
+     drawn from this list and nothing else. */
+  cityRows:[['Bengaluru','Karnataka',63339,163321,52,751],
+    ['Hyderabad','Telangana',38243,116338,49,348],
+    ['Mumbai','Maharashtra',33231,196238,57,915],
+    ['New Delhi','Delhi',29170,144246,46,771],
+    ['Kolkata','West Bengal',17646,80842,22,333],
+    ['Chennai','Tamil Nadu',17495,40827,28,143],
+    ['Pune','Maharashtra',15697,93853,20,464],
+    ['Jaipur','Rajasthan',13857,74226,21,281],
+    ['Ahmedabad','Gujarat',11171,97875,35,616],
+    ['Gurgaon','Haryana',10053,91007,34,543],
+    ['Surat','Gujarat',9083,99093,27,516],
+    ['Noida','Uttar Pradesh',8696,41468,11,228],
+    ['Lucknow','Uttar Pradesh',7978,58522,16,275],
+    ['Ghaziabad','Uttar Pradesh',7812,59640,20,247],
+    ['Greater Noida','Uttar Pradesh',7699,23976,7,141],
+    ['Indore','Madhya Pradesh',7558,57013,18,296],
+    ['Kanpur','Uttar Pradesh',5712,26670,11,96],
+    ['Agra','Uttar Pradesh',5590,23451,9,94],
+    ['Meerut','Uttar Pradesh',5383,10460,4,34],
+    ['Warangal','telangana',5300,6969,3,22],
+    ['Bhubaneswar','Odisha',5278,19042,5,95],
+    ['Patna','Bihar',5065,14294,7,73],
+    ['Kochi','Kerala',4990,12727,7,67],
+    ['Guwahati','Assam',4713,21246,9,111],
+    ['Jodhpur','Rajasthan',4285,15258,5,62],
+    ['Vijayawada','andhra-pradesh',4284,13163,8,49],
+    ['Raipur','Chhattisgarh',4274,19219,5,87],
+    ['Mysuru','Karnataka',4247,9764,4,47],
+    ['Vadodara','Gujarat',4160,65172,20,316],
+    ['Durgapur','west-bengal',4138,6682,2,13],
+    ['Bhopal','Madhya Pradesh',3709,19936,8,96],
+    ['Navi Mumbai','Maharashtra',3572,15912,5,75],
+    ['Faridabad','Haryana',3449,29175,10,151],
+    ['Thane','Maharashtra',3345,33626,9,165],
+    ['Guntur','andhra-pradesh',3289,13489,8,47],
+    ['Nagpur','Maharashtra',3236,18121,5,62],
+    ['Dehradun','Uttarakhand',3232,14753,5,80],
+    ['Jammu','Jammu & Kashmir',3133,10436,5,49],
+    ['Chandigarh','Chandigarh',3110,24164,6,103],
+    ['Nellore','Andhra Pradesh',3007,7350,4,22],
+    ['Mohali','Punjab',2937,11896,3,76],
+    ['Gwalior','Madhya Pradesh',2920,13739,6,69],
+    ['Ranchi','Jharkhand',2832,11445,3,49],
+    ['Ajmer','Rajasthan',2420,8128,3,37],
+    ['Kota','Rajasthan',2384,13637,4,55],
+    ['Karimnagar','telangana',2326,5676,3,13],
+    ['Siliguri','West Bengal',2291,11342,3,44],
+    ['Kakinada','Andhra Pradesh',2266,7100,4,20],
+    ['Nashik','Maharashtra',2185,8450,2,34],
+    ['Gorakhpur','Uttar Pradesh',2151,10639,4,48],
+    ['Goa','Goa',2067,16573,7,75],
+    ['Trivandrum','Kerala',2000,7699,3,32],
+    ['Ludhiana','Punjab',1953,22137,6,106],
+    ['Gaya','Bihar',1947,2371,2,11],
+    ['Anantapur','andhra-pradesh',1907,5752,2,10],
+    ['Varanasi','uttar-pradesh',1824,6040,2,20],
+    ['Jamshedpur','Jharkhand',1815,7502,2,39],
+    ['Aurangabad','Maharashtra',1774,8085,2,32],
+    ['Rajkot','Gujarat',1710,20996,8,113],
+    ['Udaipur','Rajasthan',1681,11629,3,53],
+    ['Tumakuru','Karnataka',1625,2830,1,11],
+    ['Irinjalakuda','kerala',1556,4496,1,8],
+    ['Jalandhar','Punjab',1555,14306,5,83],
+    ['Dhanbad','Jharkhand',1527,7687,2,34],
+    ['Muzaffarpur','Bihar',1513,9843,4,54],
+    ['Kolhapur','Maharashtra',1495,7098,2,32],
+    ['Coimbatore','Tamil Nadu',1322,5453,5,24],
+    ['Bareilly','Uttar Pradesh',1316,10171,4,41],
+    ['Ujjain','Madhya Pradesh',1266,4156,2,19],
+    ['Kalyan','Maharashtra',1240,11176,2,44],
+    ['Bhilai','Chhattisgarh',1226,3399,1,17],
+    ['Perambra','kerala',1212,2240,1,4],
+    ['Kurnool','Andhra Pradesh',1207,2562,1,7],
+    ['Jabalpur','Madhya Pradesh',1194,8958,3,52],
+    ['Amritsar','Punjab',1081,15167,4,80],
+    ['Moradabad','Uttar Pradesh',1072,8640,4,38],
+    ['Cuttack','Odisha',1050,4017,1,19],
+    ['Ulhasnagar','Maharashtra',1045,6373,1,18],
+    ['Khammam','telangana',1014,4118,2,6],
+    ['Nagercoil','tamil-nadu',1004,5412,3,14],
+    ['Kozhikode','Kerala',986,8208,4,31],
+    ['Vellore','Tamil Nadu',961,3607,3,18],
+    ['Howrah','West Bengal',937,6433,2,24],
+    ['Bokaro','Jharkhand',857,3836,1,15],
+    ['Pithampur','madhya-pradesh',844,1060,1,7],
+    ['Davanagere','Karnataka',843,1496,1,6],
+    ['Bhadravati','karnataka',825,2032,1,4],
+    ['Buchireddypalem','andhra-pradesh',804,1236,1,4],
+    ['Jalgaon','Maharashtra',787,4306,1,14],
+    ['Mandapeta','andhra-pradesh',779,1210,1,4],
+    ['Panipat','Haryana',771,8403,3,38],
+    ['Kalaburagi','karnataka',754,6211,3,22],
+    ['Zirakpur','Punjab',748,7461,2,33],
+    ['Mylavaram','andhra-pradesh',721,1472,1,4],
+    ['Gokavaram','andhra-pradesh',712,1548,1,4],
+    ['Karnal','Haryana',658,1388,1,9],
+    ['Thrissur','Kerala',647,3454,2,13],
+    ['Ravulapalem','andhra-pradesh',635,1044,1,4],
+    ['Patiala','Punjab',628,10657,3,53],
+    ['Jhansi','uttar-pradesh',622,2032,2,12],
+    ['Sircilla','telangana',615,2496,1,4],
+    ['Navsari','gujarat',606,4063,1,13],
+    ['Puducherry','Puducherry',569,876,1,4],
+    ['Belagavi','Karnataka',545,1176,1,4],
+    ['Nizamabad','telangana',490,4314,2,10],
+    ['Ambernath','Maharashtra',489,3087,1,18],
+    ['Pithapuram','andhra-pradesh',486,1736,1,4],
+    ['Undavalli','andhra-pradesh',446,1332,1,4],
+    ['Gandhinagar','Gujarat',442,5018,2,15],
+    ['Alangulam','nan',438,1512,1,4],
+    ['Panchkula','Haryana',424,5772,2,26],
+    ['Amravati','Maharashtra',415,6589,3,23],
+    ['Thanjavur','tamil-nadu',382,1398,1,4],
+    ['Bhavnagar','gujarat',360,12137,3,49],
+    ['Vasai','Maharashtra',353,2250,1,9],
+    ['Chalakudy','kerala',336,1257,1,3],
+    ['Mukkam','kerala',319,1504,2,7],
+    ['Kothapeta','andhra-pradesh',316,1512,1,4],
+    ['Hosur','tamil-nadu',305,700,1,2],
+    ['Kannur','Kerala',303,1500,1,9],
+    ['Asansol','west-bengal',285,2057,1,10],
+    ['Srikalahasti','andhra-pradesh',281,2500,1,5],
+    ['Mughalsarai','uttar-pradesh',279,2756,1,8],
+    ['Salem','tamil-nadu',278,944,1,4],
+    ['Aligarh','uttar-pradesh',277,2914,2,13],
+    ['Vuyyuru','andhra-pradesh',259,1208,1,4],
+    ['Sankarankovil','tamil-nadu',244,1616,1,4],
+    ['Pudukkottai','tamil-nadu',242,1912,1,4],
+    ['Anand','Gujarat',223,12566,3,72],
+    ['Tirunelveli','tamil-nadu',211,4368,2,7],
+    ['Bardoli','gujarat',200,7998,2,30],
+    ['Madurai','Tamil Nadu',185,1191,1,4],
+    ['Bikaner','rajasthan',177,4132,1,8],
+    ['Hapur','uttar-pradesh',177,3240,1,12],
+    ['Aranthangi','tamil-nadu',174,2016,1,4],
+    ['Dewas','madhya-pradesh',159,1893,1,6],
+    ['Hajipur','bihar',156,3900,2,16],
+    ['Kunnamangalam','kerala',144,428,1,4],
+    ['Alappuzha','kerala',140,1911,2,8],
+    ['Kathipudi','andhra-pradesh',120,556,1,4],
+    ['Armoor','telangana',107,2373,1,6],
+    ['Shamli','nan',90,972,1,8],
+    ['Mala','kerala',86,405,1,3],
+    ['Sanand','Gujarat',77,1496,1,12],
+    ['Cuddalore','tamil-nadu',70,364,1,2],
+    ['Punjai Puliampatti','tamil-nadu',64,1528,1,4],
+    ['Kozhinjampara','kerala',44,1840,1,4],
+    ['Pallipattu','tamil-nadu',40,1104,1,4],
+    ['Hathras','uttar-pradesh',27,1844,1,8],
+    ['Sattenapalle','andhra-pradesh',21,1396,1,4],
+    ['Avinashi','tamil-nadu',12,772,1,7],
+    ['Ponnur','andhra-pradesh',12,1836,1,4],
+    ['Udumalpet','tamil-nadu',3,1944,1,4],
+    ['Borsad','gujarat',3,1346,1,8],
+    ['Pedakurapadu','andhra-pradesh',1,1304,1,4],
+    ['Athagarh','odisha',1,669,1,7],
+    ['Annur','tamil-nadu',1,1492,2,8],
+    ['Belghoria','nan',0,450,1,3],
+    ['Baddi','Himachal Pradesh',0,624,1,8],
+    ['Doraha','Punjab',0,1000,1,8],
+    ['Kosamba','gujarat',0,662,1,7],
+    ['Madgaon','nan',0,1500,1,8],
+    ['Pilkhuwa','uttar-pradesh',0,2030,2,12],
+    ['Vadakkencherry','kerala',0,1108,1,4],
+    ['Uluberia','nan',0,315,1,3]],
+  /* THE BOOKMYSHOW SIDE ON THE MAP, 23 OCT. The all-India call adds Rs 2.31 Cr
+     on top of District, city by city (higher-of-two against Sacnilk 06:47
+     IST; re-run 23 Oct against 4:50 PM IST, Rs 2.46 Cr, tickets at Rs 567).
+     Each named city's addition is a slice of its circle.
+     Mysuru/Shivamogga/Tumakuru are Sacnilk's Kannada cities (District lists
+     Hindi only), so they come out of Sacnilk's "others" bucket. What is left,
+     bmsOthers, sits in ~100 smaller cities Sacnilk does not name: no circle.
+     [tickets, rupees, state]; key = the District city name the circle uses
+     (NCR on New Delhi). From 24 Oct Sacnilk names Bhubaneswar, not
+     Chandigarh, so the tri-city's BookMyShow side is in bmsOthers. */
+  bmsCity:{'Bengaluru':[25312,7045800,'Karnataka'],
+    'Mumbai':[36079,10043068,'Maharashtra'],
+    'Hyderabad':[51217,14256706,'Telangana'],
+    'Pune':[8832,2458305,'Maharashtra'],
+    'Kolkata':[1628,453170,'West Bengal'],
+    'Ahmedabad':[1677,466930,'Gujarat'],
+    'Chennai':[10115,2815394,'Tamil Nadu'],
+    'Surat':[103,28420,'Gujarat']},
+  bmsOthers:[141168,80952127],
+  /* Chennai left this list 23 Oct: District now lists 3 IMAX showtimes there
+     (0 sold), so it is a listed city, not a silent one. */
+  silent:['Visakhapatnam','Varanasi']
+};
+const NL = {
+  /* 21 OCT MATCHED RE-READ, by hand in a browser (Grok). The SAME showtimes
+     as 20 Oct: 1,546 -> 1,959, +413 in a day, and all of it buying - no new
+     showtimes were added. Two Vue Amsterdam showtimes are no longer listed
+     (both held 0), so 104 read against 106. Two Schiedam rows fell by 1 and
+     are left in: take the measurement both ways or not at all. Block test
+     re-run with the rebuilt room_block (the same code used for India
+     tonight): 51 seats on 3 rooms, Arnhem Zaal 1 the largest at 33. */
+  /* 22 OCT, GROK RE-READ. 1,959 -> 2,175. 97 showtimes read on both
+     nights: 1,706 -> 1,922, +216, and not one fell - all buying, no new
+     Pathe showtimes. SEVEN PATHE DOLBY SHOWTIMES (Scheveningen Zaal 4 x4,
+     de Kuip Zaal 9 x3) now answer "volgeboekt" with no seat map. Some had
+     sold 1 seat the night before, so this is not demand filling the room -
+     most likely the Dolby rooms were taken off sale or booked out whole.
+     They are NOT counted full; they carry last night's figure, 253, as a
+     floor. Two Vue Amsterdam rows are listed again (0 each); Vue Enschede
+     still will not open. Block test not re-run: 51 on 3 rooms carried. */
+  /* 24 OCT, GROK RE-READ. 2,175 -> 2,639. The list is wider now (124
+     showtimes at 31 cinemas, every chain allowed); 100 seat maps read.
+     MATCHED  88 showtimes read on 22 and 24 Oct: 1,869 -> 2,113, +244, and
+              again NOT ONE FELL - all buying.
+     NEW      Vue Kerkrade, Enschede, Hoogezand, Vlaardingen and more read
+              for the first time: +273.
+     PULLED   11 showtimes with a 22 Oct figure are gone - Vue Hilversum and
+              Eindhoven now 404, Tilburg "niet meer beschikbaar": -53.
+     CARRIED  the same seven Dolby rooms still say "volgeboekt" with no
+              map; they keep 253 as a floor, as before.
+     2,175 + 244 + 273 - 53 = 2,639 = 2,386 read + 253 carried.
+     BLOCK. Vue Kerkrade Zaal 2 reads 78, 85, 77 on its three showings in a
+     271-seat room, all new today - the flat shape of a held block, not of
+     buying. Its 231-seat floor is added to the 51 carried: 282 on 4 rooms.
+     Every Pathe room decays properly and is left alone.
+     Kinepolis, Euroscoop, Cinemec and three independents list it but ask
+     for a ticket quantity first or show nothing yet: not counted. */
+  /* 25 OCT ~22:50 CT GROK RE-READ (ramayana_nl_se_25oct.xlsx). 2,639 ->
+     3,060. 55 showtimes re-read on s.pathe.nl and Vue: 1,753 -> 2,174,
+     +421 (Pathe +393, Vue +28). Pathe started refusing loads partway, so
+     45 showtimes keep their 24 Oct count (633) and the 7 sold-out shows
+     keep their 253. Pathe Ypenburg's Thu 7pm is 203 of 213. */
+  /* 27 OCT 09:09-09:31 CT GROK RE-READ (ramayana_nl_se_27oct.xlsx). 3,060
+     -> 3,668. EVERY Pathe and Vue showtime read this time - 118 (88 Pathe
+     at 15 cinemas, 30 Vue at 8), nothing carried. Like for like on the 55
+     re-read shows: 2,174 -> 2,399 (+225; Pathe +199, Vue +26). The 52
+     shows carried at 886 (24 Oct counts + 7 sold-outs) now read 1,269.
+     Vue held 231 (same seats on 3+ shows of a room) kept as the block;
+     the 51 carried earlier is dropped - nothing is carried now. Pathe
+     Tilburg pulled 1 show. Kinepolis Leidschendam BLOCKED; De Vlugt, LAB-1,
+     Forum Groningen need a quantity - not counted. SE unchanged at 32. */
+  /* 27 OCT QTY-1: LAB-1 Ede read for the first time (quantity 1, PB
+     approved): 12 sold + 37 held, added the NL way (taken in tickets, held
+     in block). De Vlugt and Forum Groningen still not read. */
+  /* 27 OCT ~23:00 CT LATE RE-READ (pathe_late.csv, vue_late.csv). Pathe 31
+     of 88 shows re-read before Akamai answered 403 (not worked around): +41
+     (11 rose by 42, 1 fell by 1) - Arena +25, Eindhoven +7, Amsterdam-Noord
+     +5, Leeuwarden +4. The other 57 keep this morning's count. Vue all 30
+     re-read: +8 (Amsterdam +3, Eindhoven +3, Kerkrade +2); Kerkrade's 77-seat
+     house block unchanged and kept out. +49: 3,717 -> 3,766. */
+  /* 29 OCT 09:35-09:58 CT GROK RE-READ (nl_se_seats_29oct.csv). All 118
+     Pathe and Vue showtimes read again, no quantity chosen: +611 (615 up,
+     4 down). Pathe +547, Vue +64. Arena +101, Ypenburg +79, de Kuip +64,
+     Spuimarkt +60. Kerkrade's 77-seat house block still kept out. Vue
+     Amsterdam's Sun show moved to a 157-seat room. 3,766 -> 4,377.
+     Sweden re-read: unchanged at 34. */
+  /* 30 OCT 00:00-01:05 CT GROK RE-READ (nl_se_seats_night.csv). All 118
+     showtimes read again, no quantity chosen: +256 (Pathe +235, Vue +21).
+     Arena +62, Utrecht Leidsche Rijn +38, de Kuip +30, Eindhoven +23.
+     Some Pathe reads came off the header count while the box was busy.
+     Kerkrade's 77-seat house block still out. 4,377 -> 4,633. Sweden
+     unchanged at 34. */
+  /* 30 OCT ~11:00-11:40 CT BROWSER RE-READ (nl_se_gr_seats_browser.csv),
+     no quantity chosen. 116 showtimes read again: +151 (Pathe +137, Vue +14).
+     Arena +40, Eindhoven +24, Leeuwarden +14, Arnhem +11. Pathe pulled
+     Scheveningen's 8 Nov 4DX show (7 sold) - taken off. Two Vue 5 Nov
+     shows gone (0 sold). Kerkrade's 77 house block still out. 4,633 ->
+     4,777. Sweden re-read: unchanged at 34. */
+  /* 30 OCT ~8:40-9:25 PM CT BROWSER RE-READ (seats_browser.csv), no
+     quantity chosen. 116 showtimes matched: +357 (66 up by 364, 6 down by
+     7; Pathe +338, Vue +19). Arena +80, Eindhoven +52, Spuimarkt +41,
+     Ypenburg +25, Schouwburgplein +23. Tilburg 1 show pulled, two Vue
+     shows still 404 (0 sold). Kerkrade's 77 house block still out.
+     4,777 -> 5,134. Sweden: bio.se unchanged at 34, Filmstaden blocked
+     (Cloudflare) - its count carried. */
+  /* 1 NOV ~04:30 CT BROWSER RE-READ (seats_browser_nov1.csv), no quantity.
+     116 matched to the 30 Oct night read: +720 (723 up, 3 down; Pathe +658,
+     Vue +62). Spuimarkt +114, Arena +105, Eindhoven +92, de Kuip +80.
+     5 new showtimes +207 - Pathe Ypenburg added a Fri 8pm show and it
+     already has 204. 5,134 -> 6,061. */
+  /* 2 NOV GROK: Vue NL 14 matched to the 1 Nov read, +82. Pathe NL (89)
+     blocked - last count kept. 6,061 -> 6,143. */
+  /* 3 NOV GROK: PATHE NL READ IN A DESKTOP BROWSER AGAIN (04:48 PT), no
+     quantity: 172 sessions - Pathe has nearly doubled its listings from the
+     89 we last counted - 6,517 taken (5,366 on 1 Nov). Ypenburg's 5 Nov
+     shows now 212, 210, 196, 195 of 213. Vue NL 50 shows, 808 (728). Other
+     carried 49. 6,143 -> 7,374. Sweden: bio.se 34 -> 37, Filmstaden blocked,
+     carried. */
+  /* 3 NOV ~9:30 AM PT GROK (cumulative file): Pathe 96 shows re-read fresh,
+     5,767, + 84 carried (862) = 6,629; Vue 49 shows 835. Each chain kept at
+     the higher of this and the 04:48 PT read. 7,374 -> 7,513. */
+  tickets:7513, clean:7245, block:268, blockRooms:5,
+  eur:105182, usd:118193, atpEur:14.00, fx:1.1237, atpIsOurs:true,
+  shows:124, showsRead:118, cinemas:31, cinemasRead:23, cities:15, seats:29681, rate:14.42,
+  pathe:6629, patheShows:180, patheCinemas:15,
+  vue:835, vueShows:49, vueCinemas:8,
+  pulledShows:1, pulledTickets:0, newRead:0,
+  soldOutCarried:0, soldOutCarriedTickets:0,
+  wasTickets:5134, wasTickets2:4777, wasTickets3:4633, wasTickets4:4377, wasTickets5:3766, wasTickets6:3717, wasTickets7:3060, wasTickets8:2639, wasTickets9:2175, wasTickets10:1959, matchedAdded:720,
+  byDate:[['Thu 5 Nov',1202,25],['Fri 6 Nov',1898,20],['Sat 7 Nov',1528,23],['Sun 8 Nov',769,26],['Mon 9 Nov',192,7],['Tue 10 Nov',314,14],['Wed 11 Nov',109,6]],
+  cities_:[['Amsterdam · Arena',927,25.6],['Den Haag · Ypenburg',779,53.6],
+           ['Rotterdam · de Kuip',504,44.9],['Den Haag · Spuimarkt',493,14.1],
+           ['Eindhoven · Pathe',482,20.6],['Utrecht Leidsche Rijn',326,17.5],
+           ['Kerkrade · Vue',245,30.1],['Amsterdam-Noord',157,30.2]],
+  top:{cinema:'Pathe Ypenburg, Den Haag', when:'Thu 5 Nov, 7:00p',
+       sold:207, of:213, pct:97.2}
+};
+const FR = { tickets:1110, eur:18821, usd:21149, shows:37, showsRead:26, cinemas:21,
+             cinemasRead:15, seats:6120, opens:'Fri 6 Nov', premiere:'Le Grand Rex, 4 Nov', low:30,
+             wasTickets:159, wasTickets2:144, wasTickets3:98, wasTickets4:34, wasTickets5:14, wasTickets6:15, wasTickets7:16, wasTickets8:7 };
+const SE = { tickets:1229, usd:18288, /* SEK 150 assumed, as BoxofficeIndia24 */ shows:58, showsRead:32, cinemas:28, cities:27, seats:5961,
+             fsTickets:1192, fsShows:24, fsCinemas:18, chainBlocked:'', blockedShows:0, blockedCinemas:0 };
+function publishedWorld(){const atp=atpNow();
+const usSold=sold;
+const usUsd=Math.round(usSold*atp);
+const naTix=usSold+xTix()+CA.canTix;
+const naUsd=usUsd+xUsd()+CA.canUsd;
+const WT={tix:naTix+UK.tickets+AU.anzTix+DE.tickets+IN.wwTix+NL.tickets+FR.tickets+SE.tickets+PH.tickets+TH.tickets+MY.tickets+GR.tickets+eu2Tix()+AF.tickets+ME.tickets+estTix(),
+              usd:naUsd+UK.usd+AU.anzUsd+DE.usd+IN.wwUsd+NL.usd+FR.usd+(SE.usd||0)+PH.usd+TH.usd+MY.usd+GR.usd+eu2Usd()+AF.usd+ME.usd+estUsd(),
+              rows:[['North America',naTix,naUsd],['United Kingdom',UK.tickets+EST.odeon.c,UK.usd+odeonUsd()],
+                    ['Australia & NZ',AU.anzTix+EST.village.c,AU.anzUsd+villageUsd()],
+                    /* Germany went from footprint to counted on 18 Oct and
+                       now adds to the total like any other read market.
+                       The 4th field stays in the shape for whatever is
+                       seen-but-not-counted next. */
+                    ['Germany',DE.tickets,DE.usd],
+                    /* India went live 20 Oct on one platform's own seat
+                       data. It is ONE platform and ONE date and the panel
+                       says so; in this row it behaves like every other
+                       partial market on the page. */
+                    ['India',IN.wwTix,IN.wwUsd],
+                    /* The Netherlands joined 20 Oct, read by hand like
+                       Germany. Sweden is listed at zero ON PURPOSE - four
+                       showtimes were read and every seat map was empty. A
+                       measured zero is information; leaving it off the page
+                       would let a reader assume we had not looked. */
+                    ['Netherlands',NL.tickets,NL.usd],
+                    ['France',FR.tickets,FR.usd],
+                    ['Sweden',SE.tickets,SE.usd||0],
+                    ['Greece',GR.tickets,GR.usd],
+                    ['Ireland',EU2.IE.t,EU2.IE.usd],
+                    ['Belgium',EU2.BE.t,EU2.BE.usd],
+                    ['Luxembourg',EU2.LU.t,EU2.LU.usd],
+                    ['Austria',EU2.AT.t,EU2.AT.usd],
+                    ['Denmark',EU2.DK.t,EU2.DK.usd],
+                    ['Norway',EU2.NO.t,EU2.NO.usd],
+                    ['Latvia',EU2.LV.t,EU2.LV.usd],
+                    ['Philippines',PH.tickets,PH.usd],
+                    ['Thailand',TH.tickets,TH.usd],
+                    ['Malaysia',MY.tickets,MY.usd],
+                    ['Africa (SA + Kenya)',AF.tickets,AF.usd],
+                    ['Middle East (UAE + Oman)',ME.tickets,ME.usd],
+                    ['Rest of world',0,0]]};}
+const ME={tickets:5866, aed:285725, usd:77803, oman:671, omanUsd:6106, roxy:108, fx:0.2723, atpAed:55, shows:406, showsRead:392,
+  cinemas:15, cinemasRead:15, seats:101569, held:2209, firstDate:'Thu 5 Nov',
+  fmt:[['Standard',202],['MAX',158],['IMAX 3D',28],['GOLD',18]],
+  /* 30 OCT PM RE-READ (Grok): 61 of 406 maps before VOX answered 400
+     "header too large" - a block, not worked around. 108 -> 227 on the
+     same 54 maps plus 7 new (Mirdif's 128-seat room, Sharjah). House
+     blocks kept out: Deira 61 x4 and 2 x6, Ajman 1 x4, and Mirdif 128's
+     three shows at 28/29/35 read as a 28-seat block (only 8 counted). */
+  cin:[['Megaplex Grand Hyatt, Dubai',298,47],['Dubai Festival City',202,40],
+       ['Burjuman, Dubai',196,38],['City Centre Deira, Dubai',148,38],
+       ['City Centre Mirdif, Dubai',126,26],['Galleria Al Maryah, Abu Dhabi',93,26],
+       ['Palm Jumeirah Mall, Dubai',41,16],['City Centre Sharjah',35,36],
+       ['Reem Mall, Abu Dhabi',31,19],['City Centre Al Zahia, Sharjah',17,16],
+       ['City Centre Ajman',14,20],['City Centre Shindagha, Dubai',11,35],
+       ['Mercato, Dubai',4,16],['Al Hamra Mall, Ras Al Khaimah',2,16],
+       ['Al Jimi Mall, Al Ain',0,16]]};
+const UK = {
+  /* 19 OCT: EVERY CINEWORLD SEAT MAP WAS OPENED BY HAND. 1,084 showtimes at
+     84 cinemas. This replaces the modelled midpoint, and it narrows the band
+     from 2,103-9,253 (modelled) to 2,619-4,985 (MEASURED). Read on, because
+     the headline is a SEATS-GONE figure, not a ticket count.
+
+     WHAT THE SCAN SETTLED. Cineworld's map does not label held seats, which
+     is why this market was a range at all. The scan separated them anyway:
+     11,117 seats are off sale, 6,132 of them identifiable as held, leaving
+     4,985. The old model implied 6,160 held against the 6,132 measured - 28
+     seats apart, which is the best validation any modelled figure of ours
+     has had.
+
+     WHAT THE SCAN DID NOT SETTLE, AND WHY THE HEADLINE IS NOT A COUNT.
+     Our room-minimum test says a count that never moves across a room's own
+     showtimes is a house block, not a sale. The scan applied it to 95 rows
+     and stopped. Re-run across all 226 rooms it fires on 31 more, worth
+     2,366 seats - 47% of the 4,985. The patterns are not ambiguous:
+
+         Solihull screen 6   [57,57,57,57,57,57,59,61]
+         Feltham screen 8    [20,20,20,20,20,20,20,20,20,27]
+         Rugby screen 6      [36,36,36,36,36,40]
+
+     A floor repeating six or nine times across a room then ticking up by two
+     is a block plus a handful of real sales. So real bookings are between
+     2,619 and 4,985, and 88 rooms carrying 475 seats have fewer than three
+     showtimes and cannot be tested at all.
+
+     THE DECISION, PB 19 OCT: publish the seats-gone total. When a reader
+     opens the map those seats ARE gone, which is true and checkable; the
+     block share is disclosed rather than modelled away. tickets is therefore
+     SEATS GONE and real* is the measured band.
+
+     CITIES ARE ON THE CORRECTED BASIS AND MUST STAY THERE. On the
+     seats-gone basis Solihull reads 462 and would be the UK's second
+     cinema; corrected it is 6, because 456 of it is one room's block.
+     Feltham 281 -> 9. Publishing those as top cinemas would be false at the
+     item level and a reader could disprove it from the seat map. The
+     national headline can carry blocks with a disclosure. A named cinema
+     cannot. */
+  /* HEADLINE IS BOTH CHAINS ON A SEATS-GONE BASIS. 5,472 = Cineworld 4,985
+     MEASURED, every seat map opened by hand, plus Showcase 487 MODELLED.
+     Showcase cannot be read - its ticketing host answers Disallow: / - so
+     its 1,087 seats off sale are multiplied by the sold-share the Cineworld
+     scan actually measured, 44.84%. That share used to be a guess at 48.0%;
+     it is now a measurement, which is the whole gain from this scan.
+     The old 5,678 is retired: it sits ABOVE 4,985, the highest reading the
+     Cineworld data can support, so it is not defensible as either seats
+     gone or tickets booked. */
+  /* 20 OCT PARTIAL RE-READ, BATCH 3. 13 of 84 cinemas, 267 of 1,084
+     showtimes, taken highest-selling first.
+     +294 TICKETS, AND ANOTHER 147 ARE NOT SALES.
+     The raw delta is +441. A hundred and forty-seven of that is London
+     Feltham rows where sold rises by what held falls - 0->15 against
+     23->8, 0->17 against 25->8, over and over. Rows do not mirror to the
+     seat by chance. Those are the same seats being RELABELLED from held
+     to sold by the chain, not bought by anyone, and they are excluded.
+     This is the UK problem happening in front of us: we cannot tell a
+     held seat from a sold one, and here the label moved on its own.
+
+     THE TEST HAD TO GET SMARTER, AND BATCH 2 IS WHY. Batch 1 tested for
+     sold_change == -held_change exactly. One row breaks that: Feltham
+     5 Nov 19:30 went sold +19 while held fell 17. Seventeen of those are
+     a relabel and two are a real sale, and an exact-match test would have
+     waved all nineteen through. The rule now is per row: whatever held
+     gave up is a relabel, the remainder is a sale.
+
+     THREE O2 GREENWICH ROWS WENT DOWN, AND THEY ARE LEFT IN. Two 4DX
+     sessions on 5 Nov read -1 and -2. A presale does not usually fall, so
+     these are refunds or a re-read difference, and they are small. They
+     stay in the clean figure because excluding only the falls while
+     keeping every rise is how a number drifts upward one batch at a time.
+     Take the measurement in both directions or do not take it.
+
+     Because we exclude the relabels, our 5,279 sits 147 BELOW Cineworld's
+     own seats-gone basis. That is the conservative direction and it is the
+     one to be wrong in.
+     GROK'S COLUMN HEADERS ARE OFF BY A DAY. Its "sold_18oct" is our
+     19 Oct hand scan - Leicester Square's 18:30 IMAX reads 209 there and
+     209 is what this page published. Taking the headers literally would
+     have added a delta that is already inside the 4,985.
+     THE BASIS IS MIXED AND THE POST MUST SAY SO: 13 cinemas are 20 Oct,
+     the other 71 are still 19 Oct. Grok is working highest-selling first,
+     so the re-read cinemas are the ones most likely to have moved and the
+     remaining 72 will add less per cinema than these did. This is a
+     FLOOR. */
+  /* 20 OCT, BATCH 4 - AND IT REPLACES BATCH 3 RATHER THAN ADDING TO IT.
+     Grok's file is cumulative: 26 cinemas, 599 showtimes, measured from the
+     SAME 19 Oct baseline batch 3 was measured from. Adding its +468 on top
+     of the +294 already published would have counted the first thirteen
+     cinemas twice. The published figure is therefore 4,985 + 468, not
+     5,279 + 468.
+
+     THE RELABEL RULE DID MOST OF THE WORK AGAIN. Raw movement was +635.
+     Held fell by exactly 167 across three cinemas - Feltham 320 -> 173,
+     Luton 208 -> 192, Basildon 28 -> 24 - and in each one sold rose by at
+     least as much as held fell. Per cinema, relabel = min(sold rise, held
+     fall); clean = the rest. Feltham alone is 151 raw and 4 clean. 167 of
+     the 635 is the chain moving its own label, not a person buying a seat,
+     and it is excluded. 468 is the number.
+
+     WHAT THIS FILE CANNOT DO. It is a CINEMA-level summary with no rooms
+     and no dates in it, so three things deliberately did not move: the
+     block-corrected city list (a named cinema needs room-level data, and
+     approximating one is exactly what the rule below forbids), the
+     per-date split, and the Showcase model, whose 44.84% sold-share came
+     off an off-sale total this file does not restate. */
+  /* 20 OCT, BATCH 5 - 47 CINEMAS, 830 SHOWTIMES, AND THE FIRST ROW-LEVEL
+     FILE WE HAVE HAD. Grok sent the per-showtime deltas this time, not just
+     cinema totals, so the relabel test ran per row the way it is supposed
+     to rather than per cinema. Both answers agreed: 214 seats across 51
+     showtimes moved from held to sold with nobody buying them, and the
+     row file names every one of them - Feltham nine times, Leeds White Rose
+     fifteen, Glasgow Silverburn six. Raw movement 746, relabel 214,
+     CLEAN 532.
+
+     ONE CINEMA WAS RE-BASELINED AND IT MATTERS. Ilford was in batch 4 at
+     27 showtimes, 37 -> 62. This file reads it at 56 showtimes starting
+     from 62, so its earlier +25 is folded into this file's baseline rather
+     than into its delta. Every other cinema in the file still starts from
+     the 19 Oct scan. The gain over 19 October is therefore 532 + 25 = 557,
+     and the published Cineworld figure is 4,985 + 557. Checking only the
+     file's own total would have lost those 25.
+
+     FOUR SHOWTIMES WENT BACKWARDS and are left in: Hounslow 5 Nov 20:20
+     is -3, Greenwich -1 and -2, Enfield -1. Seats came back on sale. A
+     basis that only ever rises is not a measurement. */
+  /* 20 OCT, FINAL: EVERY CINEWORLD SHOWTIME RE-READ. 85 cinemas, 1,092
+     rows, 1,091 of them with numbers - one Ilford seat map would not open
+     and is BLANK, not zero, exactly as the brief asks. The baseline column
+     sums to 4,985 and the held column to 6,132, which are our own 19 Oct
+     figures to the seat, so this file is measured against the right thing.
+
+     THE CHAIN NOW SHOWS 6,098 AND WE ARE PUBLISHING 5,551. The 547 between
+     them is seats Cineworld moved from HELD to SOLD with nobody buying
+     them, and two cinemas are almost two thirds of it:
+         Bradford   held 308 -> 128,  sold   0 -> 180
+         Whiteley   held 192 ->  48,  sold   0 -> 144
+     Neither had a sale on 19 October and neither has a seat fewer off sale
+     today. Their maps simply relabelled the same seats. Counting that as
+     +324 would have been the easiest wrong number of the week, and the
+     per-row rule caught it the same way it caught Feltham's 147.
+     Raw movement 1,118. Relabelled 552. CLEAN 566, and 4,985 + 566 = 5,551.
+
+     WHAT IS GENUINELY BETTER THIS TIME: the file carries dates, so the
+     per-date split below is a complete measurement rather than a 19 Oct
+     base plus a patch, and nothing is left unallocated. */
+  /* 21 OCT RE-READ. 1,083 showtimes read twice in one evening - 20 Oct
+     14:55 CT and 23:24 CT, an 8h29m window - with the footprint behind
+     them unchanged. Raw movement 536. CLEAN 427. Relabelled 109.
+     So cwGone 5,551 + 427 = 5,978 and tickets 5,978 + 487 = 6,465.
+
+     BRADFORD DID IT AGAIN, AND THAT IS WORTH MORE THAN THE 427.
+     On 20 October Bradford and Whiteley relabelled 324 seats from held to
+     sold without a single seat leaving the inventory, and the per-row rule
+     caught it. Bradford screen 8 has now done exactly the same thing on all
+     twelve of its showtimes: held 10 -> 4, sold 0 -> 6 or 7, every time.
+       raw +73   clean +1   relabelled 72
+     One seat actually left Bradford's inventory in eight and a half hours.
+     A reader taking the chain's own 'sold' column at face value would have
+     published 73. Luton relabelled 16 of 18 the same way, Speke 12 of 15,
+     Milton Keynes 9 of 48.
+     The rule holds across reads, against the same cinema, twice. That is
+     the strongest thing this market has told us. */
+  /* 24 OCT: THE UK IS NO LONGER ONE CHAIN. Grok worked the 2,611-row list
+     the UK Cinema API gave us (288 cinemas listing the film) and opened
+     2,136 seat maps by hand: Cineworld 1,082, Showcase 657, Vue 308,
+     Omniplex 33, The Light 20, Everyman 17 and four independents. Read only:
+     guest view, no quantity chosen, no seat selected, no sign-in. Odeon's
+     453 showtimes at 90 cinemas answered BLOCKED and are not counted.
+
+     CINEWORLD, MATCHED AGAINST 20 OCT 23:24 CT, row by row, same per-row
+     relabel rule as before: 1,073 showtimes matched, raw +1,763, relabelled
+     260, CLEAN +1,503. So cwGone 5,978 + 1,503 = 7,481. Whiteley did the
+     Bradford trick: raw +147, clean +3. 59 showtimes went backwards (-251)
+     and are left in - both directions or neither.
+
+     SHOWCASE, VUE AND THE REST show ONE non-open state, so a house block
+     looks exactly like a sale. Every room with 3+ showings has its minimum
+     taken off every showing (the room-minimum test Cineworld already gets):
+       Showcase 2,549 seats gone -> 1,087   (blocks 1,454; Reading screens
+                                             6 and 7 are most of it)
+       Vue      1,869            -> 1,687
+       others     547            ->   366   (The Light 255, Everyman 48,
+                                             Omniplex 39, Savoy 14,
+                                             Aberystwyth 10, PDJ 0)
+     CROSS-CHECK: the old model, Showcase off-sale x the 44.84% sold-share,
+     gives 1,143 on today's 2,549 - 5% from the measured 1,087. Two methods,
+     one answer. Showcase is no longer modelled.
+
+     tickets = 7,481 + 1,087 + 1,687 + 366 = 10,621, at the pinned £13.50. */
+  /* 24 OCT AFTERNOON: CINEWORLD FRI 6 AND SAT 7 NOV RE-READ BY GROK (files
+     cineworld_rescan_24oct_2026-11-06/-07). All 539 showtimes on those two
+     dates matched to the overnight all-chain read by cinema, date and time;
+     534 have a figure on both. Raw +243, relabelled 21 (Wolverhampton: held
+     -21, sold +28 - per-row rule), CLEAN +222; 6 rows fell (-11), kept.
+     Edinburgh 6 Nov 11:30 read for the first time, 1. Crawley 6 Nov 14:20
+     and 18:40 and Brighton 7 Nov 14:40 and 19:00 did not load and had no
+     figure before either. So cwGone 7,481 + 223 = 7,704; Fri +119, Sat +104.
+     Thu 5 and Sun 8 Nov and the other chains are unchanged from overnight.
+     tickets = 7,704 + 1,087 + 1,687 + 366 = 10,844. */
+  /* 26 OCT GROK RE-READ, ALL CHAINS (ramayana_uk_full_26oct.csv). 2,604
+     showtimes listed at 288 cinemas, 1,379 read; 1,378 matched to the last
+     read: 11,227 -> 11,463 raw, +236 (+2.1%). Applied chain by chain to the
+     clean figures, so the relabel/room-minimum rules stand:
+       Cineworld +141 on 394 matched (7,704 -> 7,845); unread Cineworld
+         rows keep their last count
+       Showcase  +84 on 644 (1,087 -> 1,171)
+       Vue       +65 on 301 (1,687 -> 1,752)
+       others     0  (Aberystwyth -48 and The Light Wisbech -12 are seats
+                     Grok now files as HELD - already outside our clean
+                     figure, so nothing moves)
+     ODEON (453 shows), Everyman, Omniplex: not read - still NOT counted.
+     Grok's held column: 2,248 seats, never counted.
+     tickets = 7,845 + 1,171 + 1,752 + 366 = 11,134, at the pinned £13.50. */
+  /* 27 OCT GROK QTY-1 READS, UK SMALL CHAINS (ramayana_uk_smallchains_
+     qty1_27oct.xlsx; PB approved quantity 1). Everyman 48 -> 82 (all 17
+     shows), Omniplex 39 -> 88 (33 shows; 81 'Seat Broken' kept out as
+     held), IMC Enniskillen 18 new (45 social-distanced seats held). others
+     366 -> 467 (+101). The Light, PDJ, Aberystwyth, Piccadilly Leicester
+     not read this time (basket/contact step) - last counts kept.
+     tickets = 7,845 + 1,171 + 1,752 + 467 = 11,235, at the pinned 13.50. */
+  /* 27 OCT GROK FULL RE-READ (ramayana_uk_full_27oct.csv). 2,612 showtimes
+     listed, 1,705 read; each matched to its last read (26 Oct, else 25 Oct).
+       Cineworld +1,033 raw on 1,048 matched (+1 new, 6). Feltham again:
+         3 rows rose 15-17 while held fell 23 -> 8 - relabelled, 45 kept
+         out. Clean +988 (7,845 -> 8,833): Thu +339, Fri +216, Sat +276,
+         Sun +157.
+       Showcase  +175 on 618 (1,171 -> 1,346), now readable.
+       Others    +54 (467 -> 521): The Light +37 risers and +14 on 8 first
+         reads; Aberystwyth +2, Savoy +1. The Light Cambridge -203 and
+         Walsall -8 are seats now filed as a 52-seat house block (HELD) -
+         not sales lost, so nothing comes off.
+     Vue (308, Cloudflare), ODEON (453), Omniplex, Everyman, IMC, PDJ,
+     Piccadilly: not readable this round - last counts kept, ODEON stays
+     the estimate. Grok held 6,078, never counted.
+     tickets = 8,833 + 1,346 + 1,752 + 521 = 12,452, at the pinned 13.50. */
+  /* 27 OCT 21:30 CT GROK RE-READ (ramayana_uk_full_27oct_2130.csv). 1,699
+     showtimes read, every one matched to this morning's read.
+       Cineworld +525 raw (563 up, 37 down); 6 relabelled from held, kept
+         out. Clean +519 (8,833 -> 9,352): Thu +255, Fri +126, Sat +93,
+         Sun +45. Wembley +51, Belfast +35, Watford +35, O2 +34.
+       Showcase  +71 (1,346 -> 1,417). Reading +26, Southampton +13.
+       Others    -2 (521 -> 519): Savoy +2, The Light Cambridge -4.
+     Vue, ODEON, Omniplex, Everyman, IMC, PDJ, Piccadilly still not readable.
+     tickets = 9,352 + 1,417 + 1,752 + 519 = 13,040, at the pinned 13.50. */
+  /* 28 OCT 14:45 CT GROK RE-READ (ramayana_uk_full_28oct_1445.csv). 1,698
+     showtimes read, every one matched to last night's 21:30 read. No
+     held-to-sold relabels this time.
+       Cineworld +936 (255 up by 969, 19 down by 33): 9,352 -> 10,288.
+         Thu +387, Fri +173, Sat +230, Sun +146. South Ruislip +76,
+         Watford +69, Wembley +56, Edinburgh +52, O2 +49, Leicester Sq +47.
+       Showcase  +225 (1,417 -> 1,642). Leicester +69, Reading +61,
+         Bluewater +23.
+       Others    +43 (519 -> 562): Savoy Grantham +17, The Light
+         Cambridge +16, Banbury +4, Aberystwyth +4.
+     Vue, ODEON, Omniplex, Everyman, IMC, PDJ, Piccadilly still not readable;
+     Vue stays at its 1,752 seats-gone read.
+     tickets = 10,288 + 1,642 + 1,752 + 562 = 14,244, at the pinned 13.50. */
+  /* 29 OCT 10:00 CT GROK RE-READ (ramayana_uk_full_29oct.csv). 1,729
+     showtimes read at 127 cinemas, matched to the 28 Oct 14:45 read.
+       Cineworld +638 (669 up, 31 down): 10,288 -> 10,926. Thu +344,
+         Fri +113, Sat +77, Sun +104. South Ruislip +50, Hounslow +44,
+         Birmingham Broad St +41, O2 +41, Edinburgh +38, Sheffield +38.
+       Showcase  +153 (1,642 -> 1,795). Reading +46, Leicester +23,
+         Southampton +24, Coventry +22.
+       Others    +99 (562 -> 661): Omniplex 88 -> 129, Everyman 82 -> 105,
+         IMC 18 -> 23, The Light +24, Savoy +6.
+     Vue (Cloudflare), ODEON, PDJ, Piccadilly still not readable; Vue stays
+     at 1,752. Quantity 1 only where a map needed one; held kept out.
+     tickets = 10,926 + 1,795 + 1,752 + 661 = 15,134, at the pinned 13.50. */
+  /* 29 OCT 11:30 CT GROK RE-READ (ramayana_uk_full_29oct_1130.csv), 90
+     minutes after the 10:00 read. 1,657 showtimes matched.
+       Cineworld +147 (196 up, 49 down) plus 4 showtimes read for the first
+         time (Aberdeen, Stevenage x2, Swindon: +47): 10,926 -> 11,120.
+         O2 +24, Broad Street +19, Watford +16, South Ruislip +15.
+       Showcase  +90 (1,795 -> 1,885). Leicester +32, Coventry +21.
+       Others    +6 (661 -> 667). The Light Cambridge now files 416 of its
+         819 taken seats as a house block (row A and N on every show) -
+         moved to held, not sales lost, so nothing comes off. Savoy,
+         Everyman, Omniplex, IMC not re-read: last counts kept.
+     Vue still 1,752. No quantity chosen, no seat clicked.
+     tickets = 11,120 + 1,885 + 1,752 + 667 = 15,424, at the pinned 13.50. */
+  /* 30 OCT NIGHT GROK RE-READ (ramayana_uk_full_30oct_night.csv).
+       Cineworld +642 real on matched showtimes plus 4 read for the first
+         time: 11,120 -> 11,766. 63 seats that moved out of held are a
+         relabel, not buying, and stay out. Wembley +49, Watford +48, South
+         Ruislip +44, Hounslow +39, O2 +36.
+       Showcase  +59 (1,885 -> 1,944).
+       Others    +5 (667 -> 672): The Light +12, Savoy +3, Everyman +3, IMC
+         -6, Omniplex -7. The Light Cambridge's 424 relabel kept as held.
+     Vue still 1,752. City map and top-10 stay on the 11:30 read.
+     tickets = 11,766 + 1,944 + 1,752 + 672 = 16,134, at the pinned 13.50. */
+  /* 30 OCT AFTERNOON GROK RE-READ (ramayana_uk_full_30oct_pm.csv). 1,724
+     showtimes matched to the night read.
+       Cineworld +788 real (3 seats moved out of held kept out) plus Bradford
+         +98 on 6 showtimes read for the first time since they were 0:
+         11,766 -> 12,652. Hounslow +105, South Ruislip +63, O2 +59, Broad
+         Street +51, Wembley +41. 18 other newly read showtimes (241) are
+         NOT added - they may already sit in the carried count.
+       Showcase  +245 (1,944 -> 2,189). Leicester +59, Reading +44, Derby +42.
+       Others    unchanged at 672. Vue, ODEON, PDJ, Piccadilly still unread.
+     tickets = 12,652 + 2,189 + 1,752 + 672 = 17,265, at the pinned 13.50. */
+  /* 31 OCT OVERNIGHT GROK: VUE READ AGAIN, FOR THE FIRST TIME SINCE THE
+     1,752. 504 UK showtimes at 70 cinemas (207 new to our list) opened
+     without a quantity: 5,357 seats taken. Vue has no block flag, so the
+     lowest count a room shows on every one of its 3+ shows is taken off
+     as a house block (850) - most rooms have too few shows to test, so
+     this can still run high. Vue 1,752 -> 4,507. Harrow 491, Star City
+     377, Printworks 246. ODEON still Cloudflare-blocked.
+     tickets = 12,652 + 2,189 + 4,507 + 672 = 20,020, at the pinned 13.50. */
+  tickets:20020, gbp:270270, usd:358189, atpGbp:13.50, fx:1.3253,
+  cwGone:12652, scGone:2189, vueGone:4507, othGone:672, soldShare:44.84, scOffSale:2549,
+  scRaw:2549, vueRaw:1869, othRaw:547, odeonShows:453, odeonCinemas:90,
+  chainShows:6098, reRead:85, reReadShows:1091, reReadDelta:566,
+  relabelled:552,
+  reRead3Shows:1073, reRead3Raw:1763, reRead3Delta:1503, reRead3Relabelled:260,
+  reRead4Shows:534, reRead4Raw:243, reRead4Delta:222, reRead4Relabelled:21, reRead4New:1, reRead5Delta:141,
+  whiteleyRaw:147, whiteleyClean:3, chainShows3:8211,
+  /* The 21 Oct round kept as its own fields. reReadDelta/relabelled above
+     are the 20 Oct record and are not overwritten - two clean deltas on two
+     dates is the series, and collapsing them would lose it. */
+  reRead2Shows:1083, reRead2Raw:536, reRead2Delta:427, reRead2Relabelled:109,
+  reRead2Hours:8.5, reRead2PerHour:50,
+  bradfordRaw:73, bradfordClean:1, bradfordShows:12,
+  /* rate and seats are CINEWORLD ONLY and measured. There is no both-chains
+     denominator, because Showcase's seat counts were never read - do not
+     invent one to make the percentage look national. */
+  seats:439927, rate:2.46,   /* 24 Oct: every seat map read, all chains */
+  /* offSale is now a DIRECT read: 6,098 the chain shows sold plus 5,576 it
+     labels held. Our published sold is 5,551 because 547 of that 6,098 is
+     relabelling, and the gap is disclosed rather than reconciled away. */
+  offSale:14119, held:5908,
+  realLo:16623, realHi:20020, blockSeats:3397, blockRooms:59,
+  /* 24 Oct: offSale/held are Cineworld's own map, 8,211 shown + 5,908 held.
+     blockSeats is Cineworld's room-minimum on today's read; the other
+     chains' 1,982 are already off their figures. realLo = (7,481 - 3,397)
+     + 1,087 + 1,687 + 366 = 7,224. */
+  /* offSale, held, blockSeats, blockRooms, booked and realLo are STILL ON
+     THE 19-20 OCT BASIS and are deliberately not moved. The 21 Oct file
+     gives us our own sold and held per showtime, but not the chain's own
+     displayed 'sold' column, so chainShows cannot be re-derived from it and
+     offSale would be half-new. A half-new figure is worse than a dated one.
+     realHi moves because it is cwGone by definition. */
+  /* BOTH COLUMNS, PB 19 OCT. The headline INCLUDES blocks and the footer
+     says so. blockedAll is every held seat we can name: 6,132 the chain
+     labels plus 2,366 the room-minimum test infers. blockedUsd is NOTIONAL -
+     nobody paid it - and it is never summed into a worldwide dollar total.
+     booked* is the organic figure on Gemini's definition of a true sale. */
+  booked:7737, bookedGbp:104450, bookedUsd:138427,
+  blockedAll:11287, blockedGbp:152375, blockedUsd:201943,
+  /* trueOcc, onlineOcc and bookableSeats are NOT rendered anywhere and are
+     left at their 19 Oct values on purpose. Two of the three no longer
+     reconcile to the fields above them and I could not pin which definition
+     each was built on, so they are flagged rather than guessed at. Do not
+     publish one until it is rederived. */
+  trueOcc:1.07, onlineOcc:0.99, bookableSeats:264144,
+  untestedRooms:88, untestedSeats:475,
+  wasMidpoint:5678, wasRawOffSale:11838, wasHeldEst:9735, wasImpliedHeld:6160,
+  zeroShows:499, soldOut:0, roomsTested:138, roomsTotal:226,
+  foot:'',   /* BUILT BELOW, NEVER TYPED - see the note after this object */
+  showsRead:2136, showsTotal:2611, cinemasRead:196, cinemasTotal:288,
+  /* Days are MEASURED, not a share of a midpoint. These four add to cwGone
+     exactly - 2,445 + 1,251 + 1,210 + 1,072 = 5,978 - with nothing
+     unallocated. They carry the same block share as the headline. (The note
+     here used to say 4,985, which was the 19 Oct total and stopped being
+     what the array summed to two reads ago.) */
+  /* Each date carries its own clean delta, not a share of the national one:
+     Thu +240, Fri +77, Sat +61, Sun +49. They still sum to cwGone exactly.
+     Opening day took 56% of everything bought in the window. */
+  /* 24 Oct: 2,445+931, 1,251+295, 1,210+246, 1,072+31 = 7,481. */
+  byDate:[['Thu 5 Nov',5319],['Fri 6 Nov',2669],['Sat 7 Nov',2755],
+          ['Sun 8 Nov',1767]],
+  byDateAdded:[['Thu 5 Nov',931],['Fri 6 Nov',414],['Sat 7 Nov',350],
+               ['Sun 8 Nov',31]],
+  /* THE UK IS THREE LANGUAGE TRACKS AND TELUGU IS THE BEST OF THEM.
+     The 21 Oct file carries a language on every row, which no earlier UK
+     file did. Hindi is the market, but per seat it is the WORST of the
+     three: Telugu sells at 4.45% against Hindi's 2.16% - more than double -
+     off 49 showtimes at 17 cinemas, nearly all of them London (Ilford 12,
+     Hounslow 8, the O2 8, Luton 4, Feltham 3, Wembley 3). Tamil has the
+     wider footprint of the two southern tracks, 73 showtimes, and the
+     weakest result at 0.76%.
+     Rates here are seats-gone rates and carry the same blocks-included
+     caveat as the rest of this market. The comparison between them is
+     still fair, because all three are measured the same way. */
+  langs:[['Hindi',961,84,245695,5297,2.16],
+         ['Telugu',49,17,9140,407,4.45],
+         ['Tamil',73,17,15849,120,0.76]],
+  /* London Leicester Square went unread this round - 9 showtimes, all of
+     them IMAX or Superscreen, the premium West End rooms. Its figure is
+     carried from the previous read, so it is in the 6,465 but it did not
+     move in it. Named because an unnamed gap is how things hide. */
+  lsUnread:0,
+  byDateNote:'Cineworld only — every Cineworld showtime on every '+
+    'date, with the relabelled seats taken out of each day. It sums to the '+
+    'Cineworld total with nothing unallocated.',
+  dateSeats:[['Thu 5 Nov',77657],['Fri 6 Nov',70398],['Sat 7 Nov',63093],
+             ['Sun 8 Nov',61494]],
+  /* BLOCK-CORRECTED. Do not swap these for the seats-gone figures.
+     The gap, written out rather than stored as a second array: Solihull
+     reads four six two as scanned and six corrected, Feltham two eight one
+     and nine, Rugby two four eight and thirty-two, Wembley two one three
+     and fifty-five, Aberdeen one eight four and thirty. They are spelled
+     out because an array of those numbers in this file is one careless
+     edit away from being rendered, and verify-update8.ps1 fails on the
+     digits for exactly that reason. */
+  /* 24 Oct, every chain, each room's own block removed. */
+  /* 29 Oct, every chain read (Vue carried from 26 Oct), each room's own
+     block removed. */
+  cities:[['Showcase Reading',836],['Hounslow',685],['The O2 Greenwich',642],['Watford',521],['South Ruislip',465],['Showcase Leicester',459],['Milton Keynes',436],['Showcase Southampton',431],['Wembley',428],['The Light Cambridge',403]],
+  langs:[['Hindi',4669,962,1.89],['Telugu',238,49,2.60],['Tamil',78,73,0.49]],
+  fmt:[['IMAX 3D',17.72],['IMAX',12.88],['4DX 3D Laser',12.26],['4DX 3D',8.33],
+       ['4DX',7.66],['Superscreen Laser',5.41],['2D',2.30],
+       ['2D Laser',1.75]],
+  imax:{tickets:1778, shows:29, pct:21.7},
+  prices:0,   /* not one published price in 1,136 rows - GBP stays our ATP */
+  /* THE PER-DATE SPLIT IS A COMPLETE MEASUREMENT NOW. The final file has a
+     date on every row, so this is the 19 Oct split plus that date's own
+     CLEAN delta - +317 Thu, +120 Fri, +76 Sat, +53 Sun - and it sums to
+     5,551, the whole Cineworld figure, with nothing left over. The earlier
+     version was 25 short because one cinema's gain arrived with no date
+     attached; that hole is closed. */
+  top:{cinema:'Cineworld Leicester Square', when:'Thu 5 Nov, 6:30p',
+       room:'IMAX 3D', sold:254, of:644, pct:39.4}
+};
+const EU2={IE:{t:1031, usd:13734, loc:12222, cur:'EUR', shows:94, cin:21, seats:13698, held:562, d5:573},
+  BE:{t:323, usd:6533, loc:5814, cur:'EUR', shows:2, cin:2, seats:670, held:0, d5:323},
+  LU:{t:166, usd:3358, loc:2988, cur:'EUR', shows:1, cin:1, seats:317, held:0, d5:166},
+  AT:{t:42, usd:661, loc:588, cur:'EUR', shows:2, cin:2, seats:472, held:0, d5:0},
+  DK:{t:60, usd:1331, loc:8840, cur:'DKK', shows:12, cin:2, seats:1018, held:14, d5:24},
+  NO:{t:93, usd:2010, loc:20739, cur:'NOK', shows:4, cin:3, seats:588, held:4, d5:0},
+  LV:{t:32, usd:326, loc:290, cur:'EUR', shows:5, cin:2, seats:1030, held:0, d5:0}};
+function eu2Tix(){ return Object.values(EU2).reduce((a,v)=>a+v.t,0); }
+function eu2Usd(){ return Object.values(EU2).reduce((a,v)=>a+v.usd,0); }
+const GR={tickets:63, eur:945, usd:1062, fx:1.1237, shows:7, cinemas:1, seats:4200,
+  held:56, taken:119};
+const MY={tickets:199, myr:3980, usd:876, fx:0.22, shows:773, cinemas:42, seats:101714, held:685};
+const TH={tickets:2151, thb:955044, usd:29415, fx:0.0308, shows:756, cinemas:88,
+  cinemasSold:71, seats:174603, held:5384, imax:275, hindi:203, thaiDub:63, group:185,
+  sfShows:405, sfCinemas:21,
+  byDate:[['Thu 5 Nov',643],['Fri 6 Nov',270],['Sat 7 Nov',500],['Sun 8 Nov',63]]};
+const PH={tickets:120, held:2584, php:72360, usd:1245, fx:0.0172,
+  shows:816, showsRead:807, cinemas:77, cinemasRead:77, seats:111906,
+  byDate:[['Thu 5 Nov',54],['Fri 6 Nov',8],['Sat 7 Nov',36],['Sun 8 Nov',9],['Mon 9 Nov',0]],
+  cin:[['SM Mall of Asia, Pasay',35,32],['SM Aura Premier, Taguig',29,9],
+       ['SM City Clark, Pampanga',10,9],['SM Lanang Premier, Davao',5,9],
+       ['SM City BF Paranaque',4,12],['SM City La Union',4,7],
+       ['SM City Marikina',3,8],['SM City North Edsa, Quezon City',3,9],
+       ['SM City Cebu',2,6],['SM Seaside City Cebu',2,6],
+       ['SM City Butuan',2,6],['The Podium, Mandaluyong',2,8],
+       ['SM City Dasmarinas',2,4]]};
+const AF={tickets:487, zar:99348, usd:5981, fx:0.0602, atpZar:204,
+  shows:299, cinemas:26, seats:54333, held:622,
+  nm:{tickets:245, shows:162, cinemas:12, seats:25098, held:387},
+  sk:{tickets:226, shows:119, cinemas:13, seats:26611, held:9},
+  ts:{tickets:0, shows:0, cinemas:0},
+  ke:{tickets:16, shows:32, seats:7216, held:232},
+  boi:382,
+  byDate:[['Thu 5 Nov',30],['Fri 6 Nov',189],['Sat 7 Nov',133],['Sun 8 Nov',38],
+          ['Tue 10 Nov',5],['Wed 11 Nov',3]],
+  cin:[['Nu Metro Gateway, Umhlanga',87],['Nu Metro The Pavilion, Durban',60],
+       ['Ster-Kinekor V&A Waterfront, Cape Town',41],['Nu Metro Cornubia, Durban',33],
+       ['Ster-Kinekor Mall of Africa, Midrand',31],['Ster-Kinekor Eastgate, Johannesburg',26],
+       ['Nu Metro Ballito Junction',23],['Westgate, Nairobi (Kenya)',16],
+       ['Ster-Kinekor Rosebank, Johannesburg',15],['Nu Metro Menlyn Park, Pretoria',11]]};
+const EST={odeon:{c:5069, lo:4178, hi:6930, boi:3408, boiShows:281, cinemas:96},
+  /* VILLAGE IS NOW MEASURED, 30 OCT (Muse, all 8 VIC cinemas, 146 shows,
+     5-8 Nov). Village flags its fixed house blocks as 'sold' (501 of 507
+     are the same seats on every show) and marks real bookings as
+     unavailable on that one show: 810 such seats + 6 = 816. The BoxofficeIndia24
+     estimate (1,147) is retired. */
+  village:{c:816, lo:816, hi:816, boi:1332, cinemas:8, measured:true, shows:146, held:1606},
+  asOf:'26 Oct, 7:40pm CT', src:'BoxofficeIndia24 chain tables'};
+function odeonUsd(){ return Math.round(EST.odeon.c*UK.atpGbp*UK.fx); }
+function villageUsd(){ return Math.round(EST.village.c*AU.atpAud*AU.fx); }
+function estUsd(){ return odeonUsd()+villageUsd(); }
+function estTix(){ return EST.odeon.c+EST.village.c; }</script>

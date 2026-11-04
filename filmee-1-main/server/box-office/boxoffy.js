@@ -1,3 +1,4 @@
+import {declaredPartialMapPricing} from './boxoffy-map-pricing.js';
 import {isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {latestOverseasAdvance,publishedOverseasMarketId} from '../../utils/overseasAdvance.js';
 import {parse} from 'acorn';
@@ -152,7 +153,7 @@ function worldNodes(node){
  return found;
 }
 function constants(html,priceLabels,data){
- const $=load(html),found={},countryNodes=new Map(),northAmerica={},declarations=new Map(),functions=new Map();let canadaNode;
+ const $=load(html),found={},countryNodes=new Map(),northAmerica={},declarations=new Map(),functions=new Map();let canadaNode,worldDeclarations=[];
  let contract='script_constants',field;
  try{
  const add=(map,key,node)=>map.set(key,[...(map.get(key)||[]),node]);
@@ -171,6 +172,7 @@ function constants(html,priceLabels,data){
     const declarations=[];
     const collect=node=>{if(!node||typeof node!=='object')return;if(node.type==='VariableDeclarator')declarations.push(node);for(const value of Object.values(node))if(Array.isArray(value))value.forEach(collect);else if(value&&typeof value==='object')collect(value);};collect(statement.body);
     if(!declarations.some(node=>node.id?.name==='WT'))continue;
+    worldDeclarations=declarations;
     for(const node of declarations){
      if(node.id?.name==='WT'){requireValue(!found.worldwideExpression);found.worldwideExpression=node.init;}
      if(['naTix','naUsd'].includes(node.id?.name)){requireValue(!northAmerica[node.id.name]);northAmerica[node.id.name]=node.init;}
@@ -178,6 +180,7 @@ function constants(html,priceLabels,data){
    }
   }
  }
+ found.partialMapPricing=declaredPartialMapPricing(functions,worldDeclarations);
  const expression=node=>sourceExpressions(declarations,functions,{MAP_HAS_78:data.dates.includes('2026-11-07')})(node);
  const reference=(object,key)=>({type:'MemberExpression',computed:false,object:{type:'Identifier',name:object},property:{type:'Identifier',name:key}});
  const call=name=>({type:'CallExpression',callee:{type:'Identifier',name},arguments:[]});
@@ -316,11 +319,23 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
  contract='map_totals';
  const total=totals(data.total),metros=data.metros.map(m=>{requireValue(typeof m.metro==='string'&&m.metro.length<=150&&integer(m.nVenues));return {...m,counts:totals(m.tot)};});
  for(const key of ['tickets','seats','shows'])requireValue(sum(metros.map(m=>m.counts),key)===total[key]);
- const dimensions=field=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(sum(rows,key)===total[key]);return rows;};
- const formats=dimensions('byFmt');let usGross=0;
- const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar,countryCell,nestedCountry}=constants(html,formats.map(row=>row.label),data);
+ const dimensions=(field,partial=false)=>{const map=new Map();for(const m of metros)for(const [label,value]of Object.entries(m[field]||{})){requireValue(label.length<=100);const next=totals(value),old=map.get(label)||{tickets:0,seats:0,shows:0};map.set(label,{label,tickets:old.tickets+next.tickets,seats:old.seats+next.seats,shows:old.shows+next.shows});}const rows=[...map.values()];for(const key of ['tickets','seats','shows'])requireValue(partial?sum(rows,key)<=total[key]:sum(rows,key)===total[key]);if(partial)for(const m of metros)for(const key of ['sold','seats','shows'])requireValue(Object.values(m[field]||{}).reduce((n,row)=>n+row[key],0)<=m.tot[key]);return rows;};
+ const formats=dimensions('byFmt',true),languages=dimensions('byLang',true);
+ const partialFormats=['tickets','seats','shows'].some(key=>sum(formats,key)!==total[key]);
+ const partialLanguages=['tickets','seats','shows'].some(key=>sum(languages,key)!==total[key]);
+ let usGross=0;
+ const {ATP_FMT:prices,CA,canada,US_EXTRA:extra,AU,UK,world,markets,marketFields,marketBindings,independent,estimates,expression,tableScalar,countryCell,nestedCountry,partialMapPricing}=constants(html,formats.map(row=>row.label),data);
  contract='format_prices';
  for(const row of formats){requireValue(typeof prices[row.label]==='number'&&prices[row.label]>0&&prices[row.label]<200);row.estimatedGross=Math.round(row.tickets*prices[row.label]);usGross+=row.estimatedGross;}
+ if(partialFormats||partialLanguages){
+  contract='partial_map_pricing';requireValue(world&&partialMapPricing,'parser_boxoffy_partial_map_pricing');
+  requireValue(sum(formats,'tickets')>0&&['tickets','seats','shows'].every(key=>sum(formats,key)===sum(languages,key)));
+  // Reproduce the source's explicit blend over measured formats and its single
+  // rounding of the full map value. Missing formats/languages remain unassigned.
+  let measured=0,measuredTickets=0;
+  for(const metro of metros)for(const [label,row] of Object.entries(metro.byFmt||{})){measuredTickets+=row.sold;measured+=row.sold*prices[label];}
+  usGross=Math.round(total.tickets*(measured/measuredTickets));
+ }
  contract='map_dates';
  const dates=dimensions('byDate').sort((a,b)=>a.label.localeCompare(b.label));requireValue(Array.isArray(data.dates)&&JSON.stringify(dates.map(d=>d.label))===JSON.stringify([...data.dates].sort()));
  contract='us_extra_dates';
@@ -474,8 +489,9 @@ export function parseBoxoffy(data,html,metadata,now=new Date()){
   regions.unshift({id:'worldwide',label:'Worldwide',currency:'USD',tickets:totalTickets,estimatedGross:totalUsd,countryCount:parts.length+1,...(chainCounts?{countLabel:'Seats / tickets tracked'}:{}),partial:true,scope:'Tracked markets · Opening run',note:`Tracked markets: US, Canada, ${parts.filter(row=>row.id!=='north-america').map(row=>row.label).join(', ')}. Other markets are not yet counted. Values are estimates in $. ${expandedChains?'UK totals combine multiple chain observations and can include blocked seats; they are not paid ticket sales.':chainCounts?'UK counts include blocked seats and modelled Showcase seats; they are not paid ticket sales.':'UK booking counts are source estimates.'}`});
   if(estimates)regions[0].note+=` Includes source-modelled ${estimates.uk.name} and ${estimates.au.name} estimates; these are not measured ticket sales.`;
  }
+ if(partialFormats||partialLanguages){const us=regions.find(row=>row.id==='us');us.partial=true;us.note+=` The source's format and language breakdowns cover ${sum(formats,'tickets').toLocaleString('en-US')} of ${total.tickets.toLocaleString('en-US')} map tickets. Unclassified tickets are not assigned to a format or language. The map ticket value uses the source-declared measured-format price blend applied to the full map count.`;}
  contract='map_languages';
- return {schemaVersion:1,sourceUrl:BOXOFFY_URL,releaseDate:data.releaseDate,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages:dimensions('byLang'),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
+ return {schemaVersion:1,sourceUrl:BOXOFFY_URL,releaseDate:data.releaseDate,fetchedAt:now.toISOString(),usScanAt:new Date(scan).toISOString(),regions,dates,formats,languages,...(partialFormats||partialLanguages?{formatScope:`Partial map coverage · ${sum(formats,'tickets').toLocaleString('en-US')} of ${total.tickets.toLocaleString('en-US')} map tickets`,languageScope:`Partial map coverage · ${sum(languages,'tickets').toLocaleString('en-US')} of ${total.tickets.toLocaleString('en-US')} map tickets`}:{}),cities:metros.sort((a,b)=>b.counts.tickets-a.counts.tickets).slice(0,5).map(m=>({label:m.metro,...m.counts})),detailScope:data.dates.join(', ')};
  }catch(error){throw parserContract(error,contract);}
 }
 export function overseasMovie(metadata,data){return {source:{id:OVERSEAS_ID,sourceName:'Boxoffy',sourceMovieId:null,canonicalUrl:BOXOFFY_URL,overseasBookingUrl:BOXOFFY_URL,advanceOnly:true,verifiedTitle:metadata.title,filmeeTitle:metadata.title,releaseYear:Number(metadata.releaseDate.slice(0,4)),releaseDate:metadata.releaseDate,tmdbId:656908,filmeeMovieId:'656908',posterPath:metadata.posterPath,availableLanguages:data.languages.map(row=>row.label).filter(label=>['Hindi','Tamil','Telugu','Kannada','Malayalam','English'].includes(label)),lastSuccessfulFetch:data.fetchedAt,lastDetailSuccessfulFetch:data.fetchedAt,sourceUpdatedAt:data.usScanAt},records:[],overseasAdvance:data,overseasAdvanceUnavailable:false,lastCheckedAt:data.fetchedAt,storage:'verified-snapshot',stale:false};}

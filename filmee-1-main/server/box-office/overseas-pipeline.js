@@ -3,7 +3,7 @@ import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {validOverseasAdvance} from '../../utils/overseasAdvance.js';
 
 export const overseasJobId=(preview=process.env.VERCEL_ENV==='preview')=>preview?'preview-backend-reliability-overseas':'overseas';
-export const OVERSEAS_ADAPTER_REVISION='boxoffy-numbered-day-fields-2026-11-03';
+export const OVERSEAS_ADAPTER_REVISION='boxoffy-declared-partial-blend-2026-11-04';
 export async function collectOverseas(db,{fetcher=fetch,clock=Date.now,preview=process.env.VERCEL_ENV==='preview'}={}){
  let lastStatus=null;
  const previous=(await db.doc(`collection_pipeline/${overseasJobId(preview)}`).get()).data();
