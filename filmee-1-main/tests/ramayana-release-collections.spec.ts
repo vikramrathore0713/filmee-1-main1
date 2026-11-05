@@ -15,7 +15,7 @@ import {mergeCatalog,readMovie} from '../server/box-office/catalog-store.js';
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-11-05T11:10:00Z');
 const seed=()=>structuredClone(ramayanaIndia);
-const source=(body=html)=>vi.fn(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response('Not published',{status:200}):String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(body):new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
+const source=(body=html)=>vi.fn(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response('Not published',{status:200}):String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(body):String(url).includes('/wp-json/')?new Response('',{status:503}):new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
 afterEach(()=>vi.useRealTimers());
 const store=()=>{
  const saved=new Map<string,any>([['box_office_catalog/hindi-2026',{movies:[seed()]}]]);

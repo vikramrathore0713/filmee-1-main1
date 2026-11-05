@@ -7,6 +7,7 @@ import {parseSourceMovie,fetchPage} from './sacnilk.js';
 import {trackAdvanceGross} from './tracktollywood-ramayana.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
 import {diagnostic} from './source-request.js';
+import {fetchTrackRamayanaCollectionApi} from './tracktollywood-collection-api.js';
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const requireValue=(ok,message)=>{if(!ok)throw Object.assign(new Error(`Ramayana collections ${message}`),{code:'parser_ramayana_collections',stage:'validate'});};
 const timestamp=(value,at)=>{
@@ -70,6 +71,12 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
   // A publisher rate limit or changed financial scope must stay a failure.
   // Only an origin transport/access failure can use the existing free extractor.
   if(error.httpStatus===429 || error.stage==='validate')throw error;
+  // Public machine-readable reports avoid the HTML access restriction and the
+  // extractor's unrelated quota. Publisher API limits are still respected.
+  try{return await fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,at);}
+  catch(apiError){
+   if(apiError.httpStatus===429 || apiError.stage==='validate')throw apiError;
+  }
   try{return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);}
   catch(fallback){fallback.originFailure=diagnostic(error,'fetch');throw fallback;}
  }
