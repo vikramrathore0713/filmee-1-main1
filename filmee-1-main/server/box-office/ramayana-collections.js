@@ -7,7 +7,7 @@ import {parseSourceMovie,fetchPage} from './sacnilk.js';
 import {trackAdvanceGross} from './tracktollywood-ramayana.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
 import {diagnostic} from './source-request.js';
-import {parseTrackRamayanaCollectionApi,fetchTrackRamayanaCollectionApi} from './tracktollywood-collection-api.js';
+import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,fetchTrackRamayanaCollectionApi} from './tracktollywood-collection-api.js';
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const requireValue=(ok,message)=>{if(!ok)throw Object.assign(new Error(`Ramayana collections ${message}`),{code:'parser_ramayana_collections',stage:'validate'});};
 const timestamp=(value,at)=>{
@@ -85,7 +85,7 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
  const at=clock().toISOString(),deadline=AbortSignal.timeout(35000);
  const results=await Promise.allSettled([
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
-  sourceReport ? Promise.resolve().then(()=>parseTrackRamayanaCollectionApi(sourceReport,at,previous)) : fetchTrackCollections(previous,fetcher,deadline,at),
+  sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)) : fetchTrackCollections(previous,fetcher,deadline,at),
  ]);
  const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
  // Prefer Sacnilk's verified collections when published. Never replace an

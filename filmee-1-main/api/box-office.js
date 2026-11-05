@@ -92,7 +92,7 @@ export default async function handler(req,res) {
   if(query.target!=null){
    if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
    const sourceReport=req.body?.sourceReport;
-   if(req.body && (Object.keys(req.body).length!==1 || !Array.isArray(sourceReport) || sourceReport.length!==1 || Buffer.byteLength(JSON.stringify(req.body))>300000))return res.status(400).json({error:'Invalid publisher report'});
+   if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(JSON.stringify(req.body))>300000))return res.status(400).json({error:'Invalid publisher report'});
    if(sourceReport && (identity.event_name==='manual' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@'+identity.ref)))return res.status(403).json({error:'Publisher report requires scheduled workflow identity'});
    try{
     const result=await refreshRamayanaAdvance(validate?validationStore(database()):database(),...(sourceReport?[{sourceReport}]:[]));

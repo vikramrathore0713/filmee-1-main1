@@ -1,20 +1,37 @@
 import {describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {parseTrackRamayanaCollectionApi,ramayanaCollectionApiUrl} from '../server/box-office/tracktollywood-collection-api.js';
+import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,ramayanaCollectionApiUrl} from '../server/box-office/tracktollywood-collection-api.js';
 import {fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
 import {sourceTransport} from '../server/collection/provider.js';
 import {fetchPublishedRamayanaReport,refreshRamayanaTarget} from '../scripts/refresh-box-office.mjs';
 import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_INDIA_ADVANCE_URL} from '../utils/ramayanaAdvance.js';
 const at='2026-11-05T14:00:00.000Z';
+const rssAt='2026-11-05T16:00:00.000Z';
 const seed=()=>structuredClone(ramayanaIndia);
 const fixture=()=>JSON.parse(readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-rest-2026-11-05.json',import.meta.url),'utf8'));
+const rss=(description='Ramayana: Part 1 box office collection Day 1: ₹74.05 Cr on Thursday, 5 Nov 2026 from 26,622 shows across 1,219 cities at 36.0% occupancy. Total ₹74.09 Cr. Day-wise: Premiere ₹3.97 L, Day 1 ₹74.05 Cr.')=>({format:'rss',body:`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>TrackTollywood</title><atom:link href="https://tracktollywood.com/feed/?post_type=tt_daily_update" rel="self" type="application/rss+xml"/><link>https://tracktollywood.com/</link><lastBuildDate>Thu, 05 Nov 2026 15:37:14 +0000</lastBuildDate><language>en-US</language><item><title>Ramayana: Part 1: Box Office Collections Day 1 (India)</title><link>https://tracktollywood.com/box-office-daily/ramayana-part-1-box-office-collections-day-1-india/</link><dc:creator><![CDATA[TrackTollywood]]></dc:creator><category><![CDATA[Box Office Daily]]></category><guid isPermaLink="false">https://tracktollywood.com/box-office-daily/ramayana-part-1-box-office-collections-day-1-india/</guid><description><![CDATA[<p>${description}</p>]]></description></item></channel></rss>`});
 const store=(host:any)=>{
  const saved=new Map<string,any>([['collection_source_health/tracktollywood',host]]);
  const db={doc:(path:string)=>({get:async()=>({data:()=>saved.get(path)}),set:async(value:any)=>{saved.set(path,value);}})};
  return {saved,db};
 };
 describe('published Ramayana collection API',()=>{
+ it('imports the current India gross and cumulative total from the official RSS feed',()=>{
+  const movie=parseTrackRamayanaCollectionRss(rss(),rssAt,seed());
+  expect(movie.source).toMatchObject({advanceOnly:false,collectionsUpdatedAt:'2026-11-05T15:37:14.000Z',collectionSourceUrl:RAMAYANA_INDIA_ADVANCE_URL});
+  expect(movie.records.map((r:any)=>[r.scope,r.collectionDate,r.amount])).toEqual([
+   ['cumulative',null,74.09],['daily','2026-11-04',0.0397],['daily','2026-11-05',74.05],
+  ]);
+ });
+ it.each([
+  ['wrong film',(value:any)=>value.body=value.body.replaceAll('Ramayana: Part 1','Jailer 2')],
+  ['wrong scope',(value:any)=>value.body=value.body.replace('box office collection Day 1','worldwide collection Day 1')],
+  ['wrong date',(value:any)=>value.body=value.body.replace('5 Nov 2026','6 Nov 2026')],
+  ['wrong current gross',(value:any)=>value.body=value.body.replace('Day 1 ₹74.05 Cr.','Day 1 ₹75.05 Cr.')],
+  ['wrong currency',(value:any)=>value.body=value.body.replaceAll('₹','$')],
+  ['future clock',(value:any)=>value.body=value.body.replace('Thu, 05 Nov 2026 15:37:14 +0000','Fri, 06 Nov 2026 15:37:14 +0000')],
+ ])('rejects RSS %s',(_,change)=>{const value=rss();change(value);expect(()=>parseTrackRamayanaCollectionRss(value,rssAt,seed())).toThrow();});
  it('imports the published India report and daily table, excluding advance and chain subtotals',()=>{
   const movie=parseTrackRamayanaCollectionApi(fixture(),at,seed());
   expect(movie.source).toMatchObject({advanceOnly:false,collectionsUpdatedAt:'2026-11-05T13:35:47.000Z',collectionSourceUrl:RAMAYANA_INDIA_ADVANCE_URL});
@@ -69,11 +86,11 @@ describe('published Ramayana collection API',()=>{
   expect(saved.get('collection_source_health/extractor')).toBeUndefined();
  });
  it('forwards the official report through the scheduled workflow and uses the existing validation result',async()=>{
-  const fetcher=vi.fn(async(url:any,options:any)=>String(url).includes('tracktollywood.com')?new Response(JSON.stringify(fixture())):new Response(JSON.stringify({mode:'validate',status:'refreshed',data:{movies:[{source:{id:'sacnilk-9986'}}]}})));
-  const sourceReport=await fetchPublishedRamayanaReport(fetcher,new Date(at));
+  const fetcher=vi.fn(async(url:any,options:any)=>String(url).includes('tracktollywood.com')?new Response(rss().body):new Response(JSON.stringify({mode:'validate',status:'refreshed',data:{movies:[{source:{id:'sacnilk-9986'}}]}})));
+  const sourceReport=await fetchPublishedRamayanaReport(fetcher,new Date(rssAt));
   await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'validate',identity:async()=>'fixture',fetcher,sourceReport,log:()=>{}});
   const body=JSON.parse(fetcher.mock.calls[1][1].body);
-  expect(body.sourceReport[0].slug).toBe(fixture()[0].slug);
+  expect(body.sourceReport).toEqual(sourceReport);
   expect(fetcher.mock.calls[1][1].headers.Authorization).toBe('Bearer fixture');
  });
 });

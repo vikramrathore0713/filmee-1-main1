@@ -15,7 +15,7 @@ it('requires the existing workflow authorization before any scheduled source wor
  const res=response();await handler(request('import','not-authorized'),res);expect(res.status).toHaveBeenCalledWith(401);expect(mocks.refresh).not.toHaveBeenCalled();
 });
 it('accepts publisher data only from the authorized workflow and passes it to the parser path',async()=>{
- const sourceReport=[{slug:'report'}],req={...request(),body:{sourceReport}},res=response();
+ const sourceReport={format:'rss',body:'<?xml version="1.0"?><rss version="2.0"></rss>'},req={...request(),body:{sourceReport}},res=response();
  await handler(req,res);expect(res.status).toHaveBeenCalledWith(200);
  expect(mocks.refresh).toHaveBeenCalledWith(mocks.db,{sourceReport});
  const invalid=response();await handler({...request(),body:{sourceReport,extra:true}},invalid);expect(invalid.status).toHaveBeenCalledWith(400);

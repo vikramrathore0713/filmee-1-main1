@@ -69,16 +69,12 @@ export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fe
  }
 }
 export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date()){
- const indiaDate=new Date(+now+19800000).toISOString().slice(0,10);
- const day=1+Math.round((Date.parse(indiaDate)-Date.parse('2026-11-05'))/86400000);
- if(day<1 || day>1500)return null;
- const slug=`ramayana-part-1-box-office-collections-day-${day}-india`;
- const url=`https://tracktollywood.com/wp-json/wp/v2/tt_daily_update?slug=${slug}&context=view`;
- const response=await fetcher(url,{headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw new Error(`Publisher public report HTTP ${response.status}`);
+ const url='https://tracktollywood.com/feed/?post_type=tt_daily_update';
+ const response=await fetcher(url,{headers:{Accept:'application/rss+xml, application/xml;q=0.9','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw new Error(`Publisher RSS report HTTP ${response.status}`);
  const raw=await response.text();if(raw.length>300000)throw new Error('Publisher report too large');
- const data=JSON.parse(raw);if(!Array.isArray(data)||data.length!==1||data[0]?.slug!==slug)throw new Error('Published Ramayana daily report unavailable');
- return data;
+ if(!raw.startsWith('<?xml')||!raw.includes('<rss version="2.0"'))throw new Error('Published Ramayana RSS report unavailable');
+ return {format:'rss',body:raw};
 }
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
