@@ -9,7 +9,7 @@ const path=`box_office_movies/${RAMAYANA_INR_ID}`;
 
 /** Released-film checks use their own detail lease. A failed/oversized language
  * catalogue cannot block this independently scheduled movie refresh. */
-export async function refreshRamayanaCollections(db,previous,{fetcher=fetch,clock=()=>new Date(),force=false}={}){
+export async function refreshRamayanaCollections(db,previous,{fetcher=fetch,clock=()=>new Date(),force=false,sourceReport=null}={}){
  const ref=db.doc(path),token=randomUUID(),now=+clock();let current=previous;
  const acquired=await db.runTransaction(async tx=>{
   const stored=(await tx.get(ref)).data();
@@ -20,7 +20,7 @@ export async function refreshRamayanaCollections(db,previous,{fetcher=fetch,cloc
  });
  if(!acquired)return {status:'already_checked',movie:current,nextCheckAt:nextRefresh(new Date(now)).toISOString()};
  try{
-  const checked=await fetchRamayanaCollections(current,{fetcher,clock});
+  const checked=await fetchRamayanaCollections(current,{fetcher,clock,sourceReport});
   await db.runTransaction(async tx=>{
    const before=(await tx.get(ref)).data();if(before?.lease?.token!==token)throw new Error('Ramayana collection lease lost');
    const detail=applyImport(before,checked,clock().toISOString());

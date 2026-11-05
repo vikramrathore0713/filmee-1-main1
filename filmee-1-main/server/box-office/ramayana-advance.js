@@ -29,11 +29,11 @@ export async function fetchRamayanaAdvance(previous=ramayanaIndia,{fetcher=fetch
  return {...previous,source:{...previous.source,...checked,advanceCheckStatus:'failed'},advanceUnavailable:true,refreshDiagnostics:{ramayana:{status:'failed',...detail,providers}}};
 }
 
-export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Date(),force=false}={}){
+export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Date(),force=false,sourceReport=null}={}){
  const catalog=await readCatalog(db,'Hindi',{readOnly:true}),previous=catalog.movies.find(isRamayanaIndia) || structuredClone(ramayanaIndia),now=+clock();
  const last=Date.parse(previous.source.advanceCheckAt || '');
  if(now<RAMAYANA_START)return {status:'not_due',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
- if(previous.source.releaseDate<=boxOfficeToday(clock()))return refreshRamayanaCollections(db,previous,{fetcher,clock,force});
+ if(previous.source.releaseDate<=boxOfficeToday(clock()))return refreshRamayanaCollections(db,previous,{fetcher,clock,force,sourceReport});
  const cutoff=now-RAMAYANA_INTERVAL;
  if(!force && last>cutoff)return {status:'already_checked',movie:previous,nextCheckAt:ramayanaNextCheck(last)};
  let checked;

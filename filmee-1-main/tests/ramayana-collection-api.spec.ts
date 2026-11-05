@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {parseTrackRamayanaCollectionApi,ramayanaCollectionApiUrl} from '../server/box-office/tracktollywood-collection-api.js';
 import {fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
 import {sourceTransport} from '../server/collection/provider.js';
+import {fetchPublishedRamayanaReport,refreshRamayanaTarget} from '../scripts/refresh-box-office.mjs';
 import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_INDIA_ADVANCE_URL} from '../utils/ramayanaAdvance.js';
 const at='2026-11-05T14:00:00.000Z';
@@ -66,5 +67,13 @@ describe('published Ramayana collection API',()=>{
   await expect(guarded(RAMAYANA_INDIA_ADVANCE_URL,{})).rejects.toThrow();expect(fetcher).toHaveBeenCalledOnce();
   expect(saved.get('collection_source_health/tracktollywood-api').failure.httpStatus).toBe(429);
   expect(saved.get('collection_source_health/extractor')).toBeUndefined();
+ });
+ it('forwards the official report through the scheduled workflow and uses the existing validation result',async()=>{
+  const fetcher=vi.fn(async(url:any,options:any)=>String(url).includes('tracktollywood.com')?new Response(JSON.stringify(fixture())):new Response(JSON.stringify({mode:'validate',status:'refreshed',data:{movies:[{source:{id:'sacnilk-9986'}}]}})));
+  const sourceReport=await fetchPublishedRamayanaReport(fetcher,new Date(at));
+  await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'validate',identity:async()=>'fixture',fetcher,sourceReport,log:()=>{}});
+  const body=JSON.parse(fetcher.mock.calls[1][1].body);
+  expect(body.sourceReport[0].slug).toBe(fixture()[0].slug);
+  expect(fetcher.mock.calls[1][1].headers.Authorization).toBe('Bearer fixture');
  });
 });
