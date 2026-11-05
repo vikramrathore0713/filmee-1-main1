@@ -1,3 +1,4 @@
+import { ReviewSaveStatus } from './components/ReviewSaveStatus';
 import { lazy, useEffect, type ReactNode } from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthenticatedRoute, AuthProvider, EmailVerificationBoundary } from './components/AuthProvider';
@@ -197,6 +198,7 @@ function App() {
                 <StandaloneHistoryFallback />
                 <AppRoutes />
                 <NetworkStatus />
+                <ReviewSaveStatus />
                 <PublicEntryFooter />
               </Router>
             </PwaProvider>

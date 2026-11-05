@@ -1,3 +1,4 @@
+import { queueReviewSave } from '../services/reviewSaveQueue';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -93,6 +94,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const dialogChoiceRef = useRef<HTMLButtonElement>(null);
     const reviewMovieKeyRef = useRef<string | null>(null);
+    const completedReviewLookupRef = useRef<string | null>(null);
     const submissionLockRef = useRef(false);
 
     const [movieTags, setMovieTags] = useState<MovieTag[]>([]);
@@ -137,6 +139,7 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
         setReviewText(recoveredDraft?.reviewText || '');
         setReviewIsSpoiler(recoveredDraft?.reviewIsSpoiler || false);
         setExistingReview(null);
+        completedReviewLookupRef.current = null;
         setReviewLookupPending(false);
 
         if (dialogToEdit) {
@@ -380,7 +383,9 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             setReviewLookupPending(true);
             void mockDb.getUserReviewForMovie(viewerId, tag.id, tag.media_type)
                 .then((review) => {
-                    if (!review || reviewMovieKeyRef.current !== selectedKey) return;
+                    if (reviewMovieKeyRef.current !== selectedKey) return;
+                    completedReviewLookupRef.current = selectedKey;
+                    if (!review) return;
                     setExistingReview(review);
                     setReviewRating(review.rating);
                     setReviewRatingMode(review.ratingMode || 'reaction');
@@ -535,13 +540,20 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
             if (composeKind === 'review') {
                 if (!reviewMovie) return;
                 const mediaType = reviewMovie.media_type === 'tv' ? 'tv' : 'movie';
+                // Reuse the completed selection lookup. Restored drafts still
+                // need their first lookup to avoid creating a duplicate review.
+                const lookupKey = `${mediaType}:${reviewMovie.id}`;
                 const viewerId = currentUser?.id || mockDb.currentUser?.id;
-                const matchingReview = existingReview || (viewerId
-                    ? await mockDb.getUserReviewForMovie(viewerId, reviewMovie.id, mediaType)
-                    : null);
+                const matchingReview = existingReview || (completedReviewLookupRef.current === lookupKey ? null
+                    : viewerId ? await mockDb.getUserReviewForMovie(viewerId, reviewMovie.id, mediaType) : null);
+                const onCommitted = () => {
+                    void Promise.resolve(onReviewPosted?.()).catch((refreshError) => {
+                        console.error('Review was saved, but the surrounding view could not refresh', refreshError);
+                    });
+                };
 
                 if (matchingReview && (matchingReview.mediaType || 'movie') === mediaType) {
-                    await mockDb.updateReview(
+                    await queueReviewSave(onQueued => mockDb.updateReview(
                         matchingReview.id,
                         reviewText.trim(),
                         reviewRating,
@@ -549,9 +561,10 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         mediaType,
                         reviewIsSpoiler,
                         reviewRatingMode,
-                    );
+                        { existingReview: matchingReview, onQueued },
+                    ), { movieId: reviewMovie.id, mediaType, isEdit: true, onCommitted });
                 } else {
-                    await mockDb.addReview({
+                    await queueReviewSave(onQueued => mockDb.addReview({
                         movieId: reviewMovie.id,
                         movieTitle: reviewMovie.title,
                         moviePoster: reviewMovie.poster || '',
@@ -565,14 +578,8 @@ export function ComposeDialog({ isOpen, onClose, onSubmit, onReviewPosted, dialo
                         userDisplayName: '',
                         userUsername: '',
                         isSpoiler: reviewIsSpoiler,
-                    });
+                    }, { onQueued }), { movieId: reviewMovie.id, mediaType, isEdit: false, onCommitted });
                 }
-                // Live Firestore subscriptions update the feed. Any optional
-                // surrounding refresh (such as TMDB trending data) should not
-                // keep a successfully posted review on its loading screen.
-                void Promise.resolve(onReviewPosted?.()).catch((refreshError) => {
-                    console.error('Review was saved, but the surrounding view could not refresh', refreshError);
-                });
                 setReviewMovie(null);
                 setReviewMovieQuery('');
                 setReviewRating(0);

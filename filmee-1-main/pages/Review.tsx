@@ -1,3 +1,4 @@
+import { queueReviewSave } from '../services/reviewSaveQueue';
 import { haptic } from '../utils/haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -55,15 +56,15 @@ export default function Review() {
     const movie = location.state?.movie as Movie | undefined;
     const reviewToEdit = location.state?.reviewToEdit as ReviewType | undefined;
     const prefersReducedMotion = useReducedMotion();
-    const draftKey = !reviewToEdit && movie ? getDraftKey(movie) : null;
+    const draftKey = reviewToEdit ? `review-edit:${reviewToEdit.id}` : movie ? getDraftKey(movie) : null;
     const [restoredDraft] = useState<ReviewDraft | null>(() => draftKey ? readDraft(draftKey) : null);
 
-    const [text, setText] = useState(reviewToEdit?.text || restoredDraft?.text || '');
-    const [rating, setRating] = useState(reviewToEdit?.rating || restoredDraft?.rating || 0);
-    const [ratingMode, setRatingMode] = useState<ReviewRatingMode>(reviewToEdit?.ratingMode || restoredDraft?.ratingMode || 'reaction');
+    const [text, setText] = useState(restoredDraft?.text ?? reviewToEdit?.text ?? '');
+    const [rating, setRating] = useState(restoredDraft?.rating ?? reviewToEdit?.rating ?? 0);
+    const [ratingMode, setRatingMode] = useState<ReviewRatingMode>(restoredDraft?.ratingMode ?? reviewToEdit?.ratingMode ?? 'reaction');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [currentUser, setCurrentUser] = useState<User | null>(null);
-    const [isSpoiler, setIsSpoiler] = useState(reviewToEdit?.isSpoiler || restoredDraft?.isSpoiler || false);
+    const [isSpoiler, setIsSpoiler] = useState(restoredDraft?.isSpoiler ?? reviewToEdit?.isSpoiler ?? false);
     const [submitState, setSubmitState] = useState<SubmitState>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [showDraftRecovered, setShowDraftRecovered] = useState(Boolean(restoredDraft));
@@ -98,7 +99,7 @@ export default function Review() {
         if (!draftKey || submitState === 'success') return;
 
         try {
-            if (!text && rating === 0 && !isSpoiler) {
+            if ((reviewToEdit && !isDirty) || (!text && rating === 0 && !isSpoiler)) {
                 draftStore.remove(draftKey);
             } else {
                 draftStore.write(draftKey, { text, rating, ratingMode, isSpoiler } satisfies ReviewDraft);
@@ -106,7 +107,7 @@ export default function Review() {
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.
         }
-    }, [draftKey, isSpoiler, rating, ratingMode, submitState, text]);
+    }, [draftKey, isSpoiler, rating, ratingMode, submitState, text, isDirty, reviewToEdit]);
 
     useEffect(() => {
         if (!isDirty || isSubmitting) return;
@@ -179,7 +180,7 @@ export default function Review() {
         setShowDraftRecovered(false);
         try {
             if (reviewToEdit) {
-                await mockDb.updateReview(
+                await queueReviewSave(onQueued => mockDb.updateReview(
                     reviewToEdit.id,
                     text,
                     rating,
@@ -187,9 +188,10 @@ export default function Review() {
                     movie?.media_type === 'tv' || reviewToEdit.mediaType === 'tv' ? 'tv' : 'movie',
                     isSpoiler,
                     ratingMode,
-                );
+                    { existingReview: reviewToEdit, onQueued },
+                ), { movieId: reviewToEdit.movieId, mediaType: reviewToEdit.mediaType || 'movie', isEdit: true });
             } else if (movie) {
-                await mockDb.addReview({
+                await queueReviewSave(onQueued => mockDb.addReview({
                     movieId: movie.id,
                     movieTitle: movie.title,
                     moviePoster: movie.poster || '',
@@ -203,7 +205,7 @@ export default function Review() {
                     userDisplayName: '',
                     userUsername: '',
                     isSpoiler,
-                });
+                }, { onQueued }), { movieId: movie.id, mediaType: movie.media_type === 'tv' ? 'tv' : 'movie', isEdit: false });
             }
         } catch (error) {
             console.error('Failed to post review', error);

@@ -293,6 +293,12 @@ function subscribeToHydratedFeed<T extends RepostablePost>(
 
 type UserCallback = (user: User | null) => void;
 
+// A queued review is visible through Firestore's local snapshot before server acknowledgement.
+export interface ReviewSaveOptions {
+    existingReview?: Review;
+    onQueued?: (review: Review) => void;
+}
+
 class FirebaseStorage {
     currentUser: User | null = null;
     private listeners: UserCallback[] = [];
@@ -2006,7 +2012,7 @@ class FirebaseStorage {
 
     // --- Review Methods ---
 
-    async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>): Promise<Review> {
+    async addReview(reviewData: Omit<Review, 'id' | 'createdAt' | 'likes' | 'likedBy' | 'comments' | 'reposts' | 'repostedBy'>, options: ReviewSaveOptions = {}): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
         if (!isValidReviewRating(reviewData.rating, reviewData.ratingMode)) throw new Error('Choose a valid review rating');
 
@@ -2033,19 +2039,24 @@ class FirebaseStorage {
             tmdbRefreshedAt: new Date().toISOString()
         };
 
-        const docRef = await addDoc(collection(db, "reviews"), newReview);
+        // Allocate the ID locally so the UI can leave the composer while the
+        // SDK synchronizes. The returned promise still means server-confirmed.
+        const docRef = doc(collection(db, "reviews"));
+        const postedReview = { id: docRef.id, ...newReview };
+        const committed = setDoc(docRef, newReview);
+        options.onQueued?.(postedReview);
+        await committed;
 
         // The review is already durable at this point. Mention notifications
         // can involve several lookups and writes, so keep them off the submit
         // path rather than holding the review composer open.
-        void this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text)
+        if (this.currentUser?.id === newReview.userId) void this.createMentionNotifications(reviewData.text, docRef.id, 'review', reviewData.text)
             .catch((error) => {
                 console.error("Review posted, but mention notifications could not be created:", error);
             });
 
         void import('./utils/predictAnalytics').then(({predictFollowup})=>predictFollowup('review',newReview.userId,docRef.id)).catch(()=>{});
-        const postedReview = { id: docRef.id, ...newReview };
-        window.dispatchEvent(new CustomEvent('filmee:review-posted', { detail: postedReview }));
+        if (this.currentUser?.id === newReview.userId) window.dispatchEvent(new CustomEvent('filmee:review-posted', { detail: postedReview }));
         return postedReview;
     }
 
@@ -2291,21 +2302,26 @@ class FirebaseStorage {
         await deleteDoc(reviewRef);
     }
 
-    async updateReview(reviewId: string, text: string, rating: number, movieBackdrop?: string, mediaType?: 'movie' | 'tv', isSpoiler?: boolean, ratingMode?: ReviewRatingMode): Promise<Review> {
+    async updateReview(reviewId: string, text: string, rating: number, movieBackdrop?: string, mediaType?: 'movie' | 'tv', isSpoiler?: boolean, ratingMode?: ReviewRatingMode, options: ReviewSaveOptions = {}): Promise<Review> {
         if (!this.currentUser) throw new Error("Not logged in");
 
+        const editor = this.currentUser;
         const reviewRef = doc(db, "reviews", reviewId);
-        const reviewSnap = await getDoc(reviewRef);
-
-        if (!reviewSnap.exists()) {
-            throw new Error("Review not found");
+        // All composers already have the original review. Reuse that snapshot;
+        // Firestore rules remain authoritative for ownership and permissions.
+        let reviewData = options.existingReview?.id === reviewId && !options.existingReview.isRetweet
+            ? options.existingReview
+            : undefined;
+        if (!reviewData) {
+            const reviewSnap = await getDoc(reviewRef);
+            if (!reviewSnap.exists()) throw new Error("Review not found");
+            reviewData = { ...reviewSnap.data(), id: reviewId } as Review;
         }
 
-        // Match deleteReview's legacy ownership support. Older reviews can lack
-        // userId, but their author should still be able to edit them.
-        const reviewData = reviewSnap.data();
-        const isOwner = reviewData.userId === this.currentUser.id ||
-            (!reviewData.userId && reviewData.userUsername === this.currentUser.username);
+        if (this.currentUser?.id !== editor.id) throw new Error('Your account changed. Please reopen the review.');
+        // Preserve legacy reviews without a userId.
+        const isOwner = reviewData.userId === editor.id ||
+            (!reviewData.userId && reviewData.userUsername === editor.username);
         if (!isOwner) {
             throw new Error("Not authorized to update this review");
         }
@@ -2322,10 +2338,12 @@ class FirebaseStorage {
         if (isSpoiler !== undefined) {
             updates.isSpoiler = isSpoiler;
         }
-        await updateDoc(reviewRef, updates);
-
-        const snap = await getDoc(reviewRef);
-        return { id: snap.id, ...snap.data() } as Review;
+        const updatedReview = { ...reviewData, ...updates, id: reviewId } as Review;
+        const committed = updateDoc(reviewRef, updates);
+        options.onQueued?.(updatedReview);
+        await committed;
+        // No read-after-write: the exact edited fields are already known.
+        return updatedReview;
     }
 
     async getUserByUsername(username: string): Promise<User | null> {

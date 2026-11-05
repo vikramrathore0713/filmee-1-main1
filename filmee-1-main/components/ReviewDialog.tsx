@@ -1,3 +1,4 @@
+import { queueReviewSave } from '../services/reviewSaveQueue';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, Check, CheckCircle2, Loader2, X } from 'lucide-react';
@@ -56,7 +57,7 @@ interface ReviewDialogProps {
 
 export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewPosted }: ReviewDialogProps) {
     const prefersReducedMotion = useReducedMotion();
-    const draftKey = existingReview ? null : getDraftKey(movie);
+    const draftKey = existingReview ? `review-edit:${existingReview.id}` : getDraftKey(movie);
     const [rating, setRating] = useState(0);
     const [ratingMode, setRatingMode] = useState<ReviewRatingMode>('reaction');
     const [text, setText] = useState('');
@@ -105,12 +106,12 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         setSubmitState('idle');
         setErrorMessage('');
         setShowDiscardConfirmation(false);
-        setRating(existingReview?.rating || restoredDraft?.rating || 0);
-        setRatingMode(existingReview?.ratingMode || restoredDraft?.ratingMode || 'reaction');
-        setText(existingReview?.text || restoredDraft?.text || '');
+        setRating(restoredDraft?.rating ?? existingReview?.rating ?? 0);
+        setRatingMode(restoredDraft?.ratingMode ?? existingReview?.ratingMode ?? 'reaction');
+        setText(restoredDraft?.text ?? existingReview?.text ?? '');
         setMovieBackdrop(suppliedBackdrop);
         setCurrentMediaType(knownMediaType);
-        setIsSpoiler(existingReview?.isSpoiler || restoredDraft?.isSpoiler || false);
+        setIsSpoiler(restoredDraft?.isSpoiler ?? existingReview?.isSpoiler ?? false);
         setCurrentUser(null);
         setShowDraftRecovered(Boolean(restoredDraft));
         setInitializedDraftKey(draftKey);
@@ -156,7 +157,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
     useEffect(() => {
         if (!isOpen || !draftKey || initializedDraftKey !== draftKey || submitState === 'success') return;
         try {
-            if (!text && rating === 0 && !isSpoiler) {
+            if ((existingReview && !isDirty) || (!text && rating === 0 && !isSpoiler)) {
                 draftStore.remove(draftKey);
             } else {
                 draftStore.write(draftKey, { text, rating, ratingMode, isSpoiler } satisfies ReviewDraft);
@@ -164,7 +165,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         } catch {
             // Draft recovery is an enhancement and must never block reviewing.
         }
-    }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, ratingMode, submitState, text]);
+    }, [draftKey, initializedDraftKey, isOpen, isSpoiler, rating, ratingMode, submitState, text, isDirty, existingReview]);
 
     const clearTransientStatus = () => {
         if (submitState === 'error') {
@@ -217,9 +218,10 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         setShowDraftRecovered(false);
         try {
             if (existingReview) {
-                await mockDb.updateReview(existingReview.id, text, rating, movieBackdrop, currentMediaType, isSpoiler, ratingMode);
+                await queueReviewSave(onQueued => mockDb.updateReview(existingReview.id, text, rating, movieBackdrop, currentMediaType, isSpoiler, ratingMode,
+                    { existingReview, onQueued }), { movieId: movie.id, mediaType: currentMediaType, isEdit: true, onCommitted: onReviewPosted });
             } else {
-                await mockDb.addReview({
+                await queueReviewSave(onQueued => mockDb.addReview({
                     movieId: movie.id,
                     movieTitle: movie.title,
                     moviePoster: movie.poster || '',
@@ -233,7 +235,7 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
                     userDisplayName: '',
                     userUsername: '',
                     isSpoiler,
-                });
+                }, { onQueued }), { movieId: movie.id, mediaType: currentMediaType, isEdit: false, onCommitted: onReviewPosted });
             }
         } catch (error) {
             console.error('Failed to post review', error);
@@ -245,11 +247,6 @@ export function ReviewDialog({ isOpen, onClose, movie, existingReview, onReviewP
         }
 
         removeDraft(draftKey);
-        try {
-            onReviewPosted();
-        } catch (error) {
-            console.error('Review was saved, but the feed could not refresh', error);
-        }
         onCloseRef.current();
     };
 
