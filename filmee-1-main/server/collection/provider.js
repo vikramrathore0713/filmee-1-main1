@@ -6,7 +6,17 @@ export function sourceTransport(db,fetcher,{clock=Date.now}={}){
  const cache=new Map();
  const metrics={requests:0,statusCounts:{},lastStatus:null};
  const transport=async(input,options)=>{
-  const id=providers[new URL(input).hostname];if(!id)return fetcher(input,options);
+  const url=new URL(input),hostId=providers[url.hostname];if(!hostId)return fetcher(input,options);
+  // The publisher explicitly exposes published reports over WordPress REST.
+  // HTML bot-access failures do not describe API availability. Authentication
+  // failures and rate limits remain shared across both transports.
+  const publicApi=hostId==='tracktollywood'&&url.pathname==='/wp-json/wp/v2/tt_daily_update'&&(!options?.method||options.method==='GET');
+  const id=publicApi?'tracktollywood-api':hostId;
+  const hostRef=db.doc(`collection_source_health/${hostId}`);
+  if(publicApi){
+   const host=(await hostRef.get()).data();
+   if(Date.parse(host?.nextAllowedAt)>clock()&&[401,429].includes(host.failure?.httpStatus))throw Object.assign(new Error(host.failure.code),host.failure,{reason:host.failure.code,stage:'fetch',retryAfterMs:Date.parse(host.nextAllowedAt)-clock()});
+  }
   const ref=db.doc(`collection_source_health/${id}`),entry=cache.get(id);
   const old=entry?.until>clock()?entry.value:(await ref.get()).data();cache.set(id,{value:old,until:clock()+5000});
   if(Date.parse(old?.nextAllowedAt)>clock())throw Object.assign(new Error(old.failure.code),old.failure,{reason:old.failure.code,stage:'fetch',retryAfterMs:Date.parse(old.nextAllowedAt)-clock()});
@@ -19,6 +29,10 @@ export function sourceTransport(db,fetcher,{clock=Date.now}={}){
    const value={status:'failed',lastAttemptAt:new Date(clock()).toISOString(),failure,nextAllowedAt:new Date(clock()+nextBackoff(failure,1)).toISOString()};
    cache.set(id,{value,until:clock()+5000});
    if(ref.set)await ref.set(value,{merge:true});else await db.runTransaction(async tx=>{await tx.get(ref);tx.set(ref,value);});
+   if(publicApi&&[401,429].includes(response.status)){
+    cache.set(hostId,{value,until:clock()+5000});
+    if(hostRef.set)await hostRef.set(value,{merge:true});else await db.runTransaction(async tx=>{await tx.get(hostRef);tx.set(hostRef,value);});
+   }
   }
   return response;
  };transport.metrics=metrics;return transport;

@@ -5,7 +5,7 @@ const mocks=vi.hoisted(()=>({db:{},isolated:{},refresh:vi.fn(),validation:vi.fn(
 vi.mock('../server/box-office/store.js',()=>({database:()=>mocks.db}));
 vi.mock('../server/box-office/ramayana-advance.js',()=>({refreshRamayanaAdvance:mocks.refresh}));
 vi.mock('../server/box-office/manual-refresh.js',()=>({manualCollections:vi.fn(),readManualCollections:vi.fn(),validationStore:mocks.validation}));
-vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:async(token:string)=>token==='workflow-fixture'?{ref:'refs/heads/main',event_name:'schedule'}:false}));
+vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:async(token:string)=>token==='workflow-fixture'?{ref:'refs/heads/main',event_name:'schedule',workflow_ref:'vikramrathore0713/filmee-1-main1/.github/workflows/box-office-refresh.yml@refs/heads/main'}:false}));
 import handler from '../api/box-office.js';
 const response=()=>({setHeader:vi.fn(),status:vi.fn().mockReturnThis(),json:vi.fn()});
 const request=(mode='import',token='workflow-fixture')=>({method:'POST',query:{language:'Hindi',target:'ramayana-inr',mode},headers:{authorization:`Bearer ${token}`}});
@@ -13,6 +13,13 @@ beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-19
 afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
 it('requires the existing workflow authorization before any scheduled source work',async()=>{
  const res=response();await handler(request('import','not-authorized'),res);expect(res.status).toHaveBeenCalledWith(401);expect(mocks.refresh).not.toHaveBeenCalled();
+});
+it('accepts publisher data only from the authorized workflow and passes it to the parser path',async()=>{
+ const sourceReport={format:'rss',body:'<?xml version="1.0"?><rss version="2.0"></rss>'},req={...request(),body:{sourceReport}},res=response();
+ await handler(req,res);expect(res.status).toHaveBeenCalledWith(200);
+ expect(mocks.refresh).toHaveBeenCalledWith(mocks.db,{sourceReport,force:true});
+ const invalid=response();await handler({...request(),body:{sourceReport,extra:true}},invalid);expect(invalid.status).toHaveBeenCalledWith(400);
+ const unauthorized=response();await handler({...request('import','not-authorized'),body:{sourceReport}},unauthorized);expect(unauthorized.status).toHaveBeenCalledWith(401);
 });
 it('imports only the fixed Hindi Ramayana target through the existing store',async()=>{
  const res=response();await handler(request(),res);expect(res.status).toHaveBeenCalledWith(200);expect(mocks.refresh).toHaveBeenCalledWith(mocks.db);

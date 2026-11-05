@@ -7,6 +7,7 @@ import {parseSourceMovie,fetchPage} from './sacnilk.js';
 import {trackAdvanceGross} from './tracktollywood-ramayana.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
 import {diagnostic} from './source-request.js';
+import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,fetchTrackRamayanaCollectionApi} from './tracktollywood-collection-api.js';
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const requireValue=(ok,message)=>{if(!ok)throw Object.assign(new Error(`Ramayana collections ${message}`),{code:'parser_ramayana_collections',stage:'validate'});};
 const timestamp=(value,at)=>{
@@ -15,6 +16,7 @@ const timestamp=(value,at)=>{
  requireValue(Number.isFinite(+date)&&+date<=Date.parse(at)+60000,'source clock invalid');return date.toISOString();
 };
 const bookingRows=movie=>(movie.records || []).filter(row=>row.metric==='advance_booking_gross');
+const reportMissing=error=>error?.code==='parser_ramayana_api_report_missing';
 
 /** Read only explicitly labelled theatrical gross. Advance panels, overlapping
  * breakdowns and net/worldwide estimates never become collection records. */
@@ -70,15 +72,21 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
   // A publisher rate limit or changed financial scope must stay a failure.
   // Only an origin transport/access failure can use the existing free extractor.
   if(error.httpStatus===429 || error.stage==='validate')throw error;
+  // Public machine-readable reports avoid the HTML access restriction and the
+  // extractor's unrelated quota. Publisher API limits are still respected.
+  try{return await fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,at);}
+  catch(apiError){
+   if(apiError.httpStatus===429 || apiError.stage==='validate'&&!reportMissing(apiError))throw apiError;
+  }
   try{return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);}
   catch(fallback){fallback.originFailure=diagnostic(error,'fetch');throw fallback;}
  }
 }
-export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=>new Date()}={}){
+export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=>new Date(),sourceReport=null}={}){
  const at=clock().toISOString(),deadline=AbortSignal.timeout(35000);
  const results=await Promise.allSettled([
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
-  fetchTrackCollections(previous,fetcher,deadline,at),
+  sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
  ]);
  const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
  // Prefer Sacnilk's verified collections when published. Never replace an

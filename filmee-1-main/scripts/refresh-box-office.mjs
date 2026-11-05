@@ -51,13 +51,13 @@ export async function refreshLanguages({endpoint,mode='validate',fetcher=fetch,i
  // page starts; failed languages never stop later languages from being checked.
  await worker();return results;
 }
-export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fetch,identity,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log}){
+export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fetch,identity,sourceReport=null,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log}){
  const url=new URL(endpoint);
  if(url.protocol!=='https:' || !url.hostname.endsWith('.vercel.app') || url.pathname!=='/api/box-office' || !['import','validate'].includes(mode))throw new Error('Unexpected refresh endpoint');
  url.searchParams.set('language','Hindi');url.searchParams.set('target','ramayana-inr');url.searchParams.set('mode',mode);
  for(let attempt=1;attempt<=3;attempt++){
   const token=await identity();
-  const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(65000)});
+  const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,...(sourceReport?{'Content-Type':'application/json'}:{})},...(sourceReport?{body:JSON.stringify({sourceReport})}:{}),signal:AbortSignal.timeout(65000)});
   const result=await response.json();
   const valid=response.ok && result.mode===mode && ['not_due','already_checked','coming_soon','refreshed'].includes(result.status) && result.data?.movies?.length===1 && result.data.movies[0].source.id==='sacnilk-9986';
   log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt}));
@@ -67,6 +67,14 @@ export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fe
   const delay=Math.max(2000,result.retryAfterMs || 0);if(delay>120000)throw new Error('Ramayana INR import is backing off');
   await wait(Math.min(60000,delay));
  }
+}
+export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date()){
+ const url='https://tracktollywood.com/feed/?post_type=tt_daily_update';
+ const response=await fetcher(url,{headers:{Accept:'application/rss+xml, application/xml;q=0.9','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw new Error(`Publisher RSS report HTTP ${response.status}`);
+ const raw=await response.text();if(raw.length>300000)throw new Error('Publisher report too large');
+ if(!raw.startsWith('<?xml')||!raw.includes('<rss version="2.0"'))throw new Error('Published Ramayana RSS report unavailable');
+ return {format:'rss',body:raw};
 }
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');
@@ -79,7 +87,8 @@ async function main(){
   console.log(`::add-mask::${data.value}`);return data.value;
  };
  if(process.env.REFRESH_TARGET==='ramayana'){
-  const result=await refreshRamayanaTarget({endpoint:process.env.IMPORT_URL,mode,identity});
+  const sourceReport=await fetchPublishedRamayanaReport();
+  const result=await refreshRamayanaTarget({endpoint:process.env.IMPORT_URL,mode,identity,sourceReport});
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`Ramayana INR advance: ${result.status}\n\nNext scheduled check: ${result.nextCheckAt}\n`);
   return;
  }
