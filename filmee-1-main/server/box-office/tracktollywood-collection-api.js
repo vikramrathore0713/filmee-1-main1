@@ -27,7 +27,8 @@ export function parseTrackRamayanaCollectionRss(report,at,previous){
  const day=releaseDay(previous,at),today=boxOfficeToday(new Date(at)),url=reportUrl(day),title=`Ramayana: Part 1: Box Office Collections Day ${day} (India)`;
  check(day>=1&&day<=1500,'report_missing');
  const item=channel.children('item').filter((_,node)=>clean($(node).children('title').text())===title);
- check(item.length===1&&clean(item.children('link').text())===url&&clean(item.children('guid').text())===url
+ check(item.length===1,'report_missing');
+ check(clean(item.children('link').text())===url&&clean(item.children('guid').text())===url
   &&clean(item.children('dc\\:creator').text())==='TrackTollywood'&&clean(item.children('category').text())==='Box Office Daily','identity');
  const description=load(item.children('description').text())('p').first().text(),weekday=new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'});
  const escapedDate=dateLabel(today).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');

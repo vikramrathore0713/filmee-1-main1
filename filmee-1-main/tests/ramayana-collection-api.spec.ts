@@ -72,6 +72,22 @@ describe('published Ramayana collection API',()=>{
   expect(saved.get('collection_source_health/tracktollywood')).toEqual(host);
   expect(saved.get('collection_source_health/extractor')).toEqual(extractor);
  });
+ it('uses the existing extractor when the next daily report has not been published yet',async()=>{
+  const page=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
+  const fetcher=vi.fn(async(url:any)=>String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response('',{status:403}):String(url).includes('/wp-json/')?new Response('[]'):new Response(JSON.stringify({success:true,data:{rawHtml:page,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
+  const movie=await fetchRamayanaCollections(seed(),{clock:()=>new Date(at),fetcher});
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(45.89);
+  expect(fetcher.mock.calls.map(call=>String(call[0]))).toContain('https://api.firecrawl.dev/v2/scrape');
+ });
+ it('falls back from a supplied RSS feed only when its current daily item is absent',async()=>{
+  const page=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8'),missing=rss();
+  missing.body=missing.body.replaceAll('Ramayana: Part 1: Box Office Collections Day 1 (India)','Jailer 2: Box Office Collections Day 1 (India)');
+  const movie=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:missing,fetcher:async(url:any)=>String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(page):new Response('')});
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(45.89);
+  const malformed=rss().body.replace('India)</title>','India)</title><broken>');
+  const failed=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:{format:'rss',body:malformed},fetcher:vi.fn()});
+  expect(failed.source.advanceCheckStatus).toBe('failed');
+ });
  it.each([401,429])('honours existing publisher HTTP %s cooldowns on the public API too',async status=>{
   const {db}=store({nextAllowedAt:'2026-11-06T00:00:00Z',failure:{code:`source_http_${status}`,httpStatus:status}}),fetcher=vi.fn();
   await expect(sourceTransport(db,fetcher,{clock:()=>Date.parse(at)})(ramayanaCollectionApiUrl(seed(),at),{})).rejects.toThrow();

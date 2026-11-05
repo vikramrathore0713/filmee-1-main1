@@ -16,6 +16,7 @@ const timestamp=(value,at)=>{
  requireValue(Number.isFinite(+date)&&+date<=Date.parse(at)+60000,'source clock invalid');return date.toISOString();
 };
 const bookingRows=movie=>(movie.records || []).filter(row=>row.metric==='advance_booking_gross');
+const reportMissing=error=>error?.code==='parser_ramayana_api_report_missing';
 
 /** Read only explicitly labelled theatrical gross. Advance panels, overlapping
  * breakdowns and net/worldwide estimates never become collection records. */
@@ -75,7 +76,7 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
   // extractor's unrelated quota. Publisher API limits are still respected.
   try{return await fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,at);}
   catch(apiError){
-   if(apiError.httpStatus===429 || apiError.stage==='validate')throw apiError;
+   if(apiError.httpStatus===429 || apiError.stage==='validate'&&!reportMissing(apiError))throw apiError;
   }
   try{return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);}
   catch(fallback){fallback.originFailure=diagnostic(error,'fetch');throw fallback;}
@@ -85,7 +86,7 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
  const at=clock().toISOString(),deadline=AbortSignal.timeout(35000);
  const results=await Promise.allSettled([
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
-  sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)) : fetchTrackCollections(previous,fetcher,deadline,at),
+  sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
  ]);
  const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
  // Prefer Sacnilk's verified collections when published. Never replace an
