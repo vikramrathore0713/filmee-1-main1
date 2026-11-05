@@ -1,5 +1,6 @@
+import {refreshBoundary,nextRefresh} from '../../utils/refreshSchedule.js';
 import {randomUUID} from 'node:crypto';
-import {RAMAYANA_INR_ID,RAMAYANA_INTERVAL,isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
+import {RAMAYANA_INR_ID,isRamayanaIndia} from '../../utils/ramayanaAdvance.js';
 import {hasPublishedCollections} from '../../utils/boxOfficeCatalogView.js';
 import {mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {applyImport} from './store.js';
@@ -14,10 +15,10 @@ export async function refreshRamayanaCollections(db,previous,{fetcher=fetch,cloc
   const stored=(await tx.get(ref)).data();
   if(stored?.lease?.expiresAt>now)return false;
   if(stored?.source && isRamayanaIndia(stored))current=stored;
-  if(!force && Date.parse(current.source.advanceCheckAt || '')>now-RAMAYANA_INTERVAL)return false;
+  if(!force && Date.parse(current.source.advanceCheckAt || '')>=+refreshBoundary(new Date(now)))return false;
   tx.set(ref,{...current,lease:{token,expiresAt:now+90000}});return true;
  });
- if(!acquired)return {status:'already_checked',movie:current,nextCheckAt:new Date(now+RAMAYANA_INTERVAL).toISOString()};
+ if(!acquired)return {status:'already_checked',movie:current,nextCheckAt:nextRefresh(new Date(now)).toISOString()};
  try{
   const checked=await fetchRamayanaCollections(current,{fetcher,clock});
   await db.runTransaction(async tx=>{

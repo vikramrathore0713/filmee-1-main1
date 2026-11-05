@@ -13,7 +13,7 @@ export const isRamayanaTracker=url=>{try{return new URL(url).origin==='https://w
 export const advanceFreshnessMs=movie=>isRamayanaIndia(movie)?RAMAYANA_INTERVAL:REFRESH_INTERVAL_MS;
 export function ramayanaCheckDue(movie,now=Date.now()){
  const checked=Date.parse(movie?.source?.advanceCheckAt || '');
- return isRamayanaIndia(movie)&&now>=RAMAYANA_START&&movie.source.releaseDate>=new Date(now).toISOString().slice(0,10)&&
+ return isRamayanaIndia(movie)&&movie.source.advanceOnly!==false&&now>=RAMAYANA_START&&movie.source.releaseDate>=new Date(now).toISOString().slice(0,10)&&
   (!Number.isFinite(checked)||checked>now+60000||now-checked>=RAMAYANA_INTERVAL||movie.source.advanceCheckStatus==='failed');
 }
 export const hasRamayanaIndiaAdvance=movie=>!!(movie?.advanceReport || movie?.advanceHeadline || movie?.records?.some(row=>row.metric==='advance_booking_gross' && row.territory==='India'));

@@ -1,3 +1,4 @@
+import {nextRefresh} from '../../utils/refreshSchedule.js';
 import {load} from 'cheerio';
 import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_MOVIE_URL} from '../../utils/ramayanaAdvance.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
@@ -52,6 +53,13 @@ export function parseSacnilkRamayanaCollections(html,at,previous){
  requireValue(['Ramayana','Ramayana Part 1','Ramayana: Part 1','Ramayana: Rise of a Legend'].includes(parsed.source.verifiedTitle)
   && parsed.source.releaseDate===previous.source.releaseDate && parsed.source.sourceMovieId==='9986'
   && parsed.source.identityEvidence.director==='Nitesh Tiwari' && hasPublishedCollections(parsed),'Sacnilk release identity or collections unavailable');
+ const published=parsed.source.sourceUpdatedAt;
+ if(published){
+  requireValue(Number.isFinite(Date.parse(published)) && Date.parse(published)<=Date.parse(at)+60000,'Sacnilk source clock invalid');
+  if(previous.source.collectionSourceUrl===RAMAYANA_MOVIE_URL)requireValue(Date.parse(published)>=Date.parse(previous.source.collectionsUpdatedAt || 0),'Sacnilk revision regressed');
+ }else if(previous.source.collectionSourceUrl===RAMAYANA_MOVIE_URL && previous.source.sourceUpdatedAt){
+  requireValue(false,'Sacnilk source clock missing');
+ }
  return {...previous,source:{...previous.source,sourceName:'Sacnilk',verifiedTitle:parsed.source.verifiedTitle,advanceOnly:false,collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:parsed.source.sourceUpdatedAt || at,sourceUpdatedAt:parsed.source.sourceUpdatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookingRows(previous),...parsed.records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
 }
 async function fetchTrackCollections(previous,fetcher,deadline,at){
@@ -62,7 +70,8 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
   // A publisher rate limit or changed financial scope must stay a failure.
   // Only an origin transport/access failure can use the existing free extractor.
   if(error.httpStatus===429 || error.stage==='validate')throw error;
-  return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);
+  try{return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);}
+  catch(fallback){fallback.originFailure=diagnostic(error,'fetch');throw fallback;}
  }
 }
 export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=>new Date()}={}){
@@ -71,11 +80,11 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
   fetchTrackCollections(previous,fetcher,deadline,at),
  ]);
- const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch')}]));
+ const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
  // Prefer Sacnilk's verified collections when published. Never replace an
  // existing Sacnilk financial report with a different provider on failure.
  const selected=results[0].status==='fulfilled'?results[0].value
   : previous.source.collectionSourceUrl===RAMAYANA_MOVIE_URL && hasPublishedCollections(previous)?null
   : results[1].status==='fulfilled'?results[1].value:null;
- return {...(selected || previous),source:{...(selected || previous).source,advanceCheckAt:at,advanceNextCheckAt:new Date(Date.parse(at)+30*60000).toISOString(),advanceCheckStatus:selected?'validated':'failed'},advanceUnavailable:!selected,refreshDiagnostics:{ramayana:{status:selected?'validated':'failed',stage:'validate',code:selected?null:'collections_unavailable',httpStatus:null,providers}}};
+ return {...(selected || previous),source:{...(selected || previous).source,advanceCheckAt:at,advanceNextCheckAt:nextRefresh(new Date(at)).toISOString(),advanceCheckStatus:selected?'validated':'failed'},advanceUnavailable:!selected,refreshDiagnostics:{ramayana:{status:selected?'validated':'failed',stage:'validate',code:selected?null:'collections_unavailable',httpStatus:null,providers}}};
 }

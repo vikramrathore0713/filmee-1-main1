@@ -33,9 +33,9 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
  const catalog=await readCatalog(db,'Hindi',{readOnly:true}),previous=catalog.movies.find(isRamayanaIndia) || structuredClone(ramayanaIndia),now=+clock();
  const last=Date.parse(previous.source.advanceCheckAt || '');
  if(now<RAMAYANA_START)return {status:'not_due',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
+ if(previous.source.releaseDate<=boxOfficeToday(clock()))return refreshRamayanaCollections(db,previous,{fetcher,clock,force});
  const cutoff=now-RAMAYANA_INTERVAL;
  if(!force && last>cutoff)return {status:'already_checked',movie:previous,nextCheckAt:ramayanaNextCheck(last)};
- if(previous.source.releaseDate<=boxOfficeToday(clock()))return refreshRamayanaCollections(db,previous,{fetcher,clock,force});
  let checked;
  await ingestCatalog(db,'Hindi',false,async(_language,known)=>{
   const current=prepareRamayanaIndia(known.find(isRamayanaIndia) || previous);

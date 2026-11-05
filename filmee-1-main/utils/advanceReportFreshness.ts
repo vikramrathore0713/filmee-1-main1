@@ -1,3 +1,4 @@
+import {hasPublishedCollections} from './boxOfficeCatalogView.js';
 import {latestOverseasAdvance,freshOverseasAdvance,standaloneOverseas} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
 import {advanceFreshnessMs,hasRamayanaIndiaAdvance,isRamayanaIndia,selectRamayanaAdvance} from './ramayanaAdvance.js';
@@ -14,7 +15,16 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
         const old=before.get(movie.source.id);
         if(old && isRamayanaIndia(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate){
             if(!old.source.advanceOnly && movie.source.advanceOnly)return old;
-            if(!movie.source.advanceOnly)return movie;
+            if(!movie.source.advanceOnly){
+                if(!old.source.advanceOnly && hasPublishedCollections(old)){
+                    const primary=(item:BoxOfficeMovie)=>item.source.collectionSourceUrl===item.source.canonicalUrl || item.source.sourceName==='Sacnilk';
+                    if(primary(old) && !primary(movie))return old;
+                    if(!primary(old) && primary(movie))return movie;
+                    const revision=(item:BoxOfficeMovie)=>Date.parse(item.source.collectionsUpdatedAt || item.source.sourceUpdatedAt || item.source.lastSuccessfulFetch) || 0;
+                    if(revision(old)>revision(movie))return old;
+                }
+                return movie;
+            }
         }
         if(old && old.source.advanceOnly && movie.source.advanceOnly && isRamayanaIndia(movie) && hasRamayanaIndiaAdvance(old) && !hasRamayanaIndiaAdvance(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate){
             const newerCheck=Date.parse(movie.source.advanceCheckAt || '')>Date.parse(old.source.advanceCheckAt || '');
@@ -50,6 +60,9 @@ export function keepNewerBoxOfficeFigures(previous:BoxOfficeMovie[]|null,incomin
         const selected=overseas && overseas!==incomingMovie.overseasAdvance?{...incomingMovie,overseasAdvance:overseas,overseasAdvanceUnavailable:!!previousMovie?.overseasAdvanceUnavailable}:incomingMovie;
         const movie=standaloneOverseas(selected)?{...selected,stale:!freshOverseasAdvance(selected),lastCheckedAt:selected.overseasAdvance!.fetchedAt}:selected;
         const old=before.get(movie.source.id);
+        // The released Ramayana provider bundle was selected above by source
+        // priority/revision. Provider-specific record IDs cannot be mixed back in.
+        if(isRamayanaIndia(movie) && !movie.source.advanceOnly)return movie;
         if(!old || old.source.canonicalUrl!==movie.source.canonicalUrl || old.source.releaseDate!==movie.source.releaseDate)return movie;
         const records=new Map(old.records.map(record=>[record.id,record]));
         const sameTracker=old.source.advanceBookingUrl===movie.source.advanceBookingUrl;

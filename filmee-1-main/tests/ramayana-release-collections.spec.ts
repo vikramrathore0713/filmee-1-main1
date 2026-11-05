@@ -1,9 +1,11 @@
+import snapshot from '../server/box-office/ramayana-collections-snapshot.json' with {type:'json'};
+import {withVerifiedRamayanaCollections} from '../server/box-office/ramayana-collection-fallback.js';
 import {sourceTransport} from '../server/collection/provider.js';
 import {markOverdue} from '../server/box-office/public-data.js';
 import {manualCollections} from '../server/box-office/manual-refresh.js';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {parseTrackRamayanaCollections,fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
+import {parseTrackRamayanaCollections,parseSacnilkRamayanaCollections,fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
 import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
 import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_MOVIE_URL,RAMAYANA_INR_ID} from '../utils/ramayanaAdvance.js';
@@ -92,6 +94,36 @@ describe('Ramayana release-day collections',()=>{
   const failed=await fetchRamayanaCollections(movie,{clock,fetcher:source()});
   expect(failed.records).toEqual(movie.records);expect(failed.source.collectionSourceUrl).toBe(RAMAYANA_MOVIE_URL);
  });
+ it('rejects regressed or future Sacnilk publication clocks instead of stamping stale money as fresh',()=>{
+  const primary=(updated:string,amount:number)=>`<link rel="canonical" href="${RAMAYANA_MOVIE_URL}"><meta property="article:modified_time" content="${updated}"><script type="application/ld+json">${JSON.stringify({'@type':'Movie',name:'Ramayana',datePublished:'2026-11-05',director:{name:'Nitesh Tiwari'}})}</script><script id="ratingWidgetConfig">{"targets":{"movie":{"fields":{"movie_id":9986}}}}</script><section><div>India Gross</div><span>₹${amount} Cr</span></section>`;
+  const current=parseSacnilkRamayanaCollections(primary('2026-11-05T11:00:00Z',50),clock().toISOString(),seed());
+  expect(()=>parseSacnilkRamayanaCollections(primary('2026-11-05T10:00:00Z',40),clock().toISOString(),current)).toThrow('regressed');
+  expect(()=>parseSacnilkRamayanaCollections(primary('2026-11-05T12:00:00Z',40),clock().toISOString(),current)).toThrow('clock invalid');
+ });
+ it('keeps one authoritative provider bundle when an older cached provider response arrives late',()=>{
+  const track=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
+  const primary={...track,source:{...track.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:'2026-11-05T11:00:00Z'},records:[{...track.records[0],id:'sacnilk-new-gross',amount:50,importedAt:'2026-11-05T11:01:00Z',sourceUrl:RAMAYANA_MOVIE_URL}]};
+  const late={...track,records:track.records.map((row:any)=>({...row,importedAt:'2026-11-05T11:05:00Z'}))};
+  const result=keepNewerBoxOfficeFigures([primary],[late])[0];
+  expect(result.source.sourceName).toBe('Sacnilk');expect(result.records.filter((row:any)=>row.metric==='india_gross'&&row.scope==='cumulative').map((row:any)=>row.amount)).toEqual([50]);
+  const switched=keepNewerBoxOfficeFigures([late],[primary])[0];
+  expect(switched.records.filter((row:any)=>row.metric==='india_gross'&&row.scope==='cumulative')).toHaveLength(1);
+  expect(switched.records[0].amount).toBe(50);
+ });
+ it('serves an explicitly saved verified report when the release identity has no live figures',()=>{
+  const at=Date.parse(snapshot.source.lastSuccessfulFetch)+1000,current=seed();
+  const result=withVerifiedRamayanaCollections(current,at);
+  expect(result.source.advanceOnly).toBe(false);expect(result.storage).toBe('verified-snapshot');expect(result.stale).toBe(true);
+  expect(result.records.filter((row:any)=>row.scope==='cumulative').map((row:any)=>[row.metric,row.amount])).toEqual([['india_gross',50.33]]);
+  expect(withVerifiedRamayanaCollections(current,Date.parse(snapshot.source.lastSuccessfulFetch)-1)).toBe(current);
+ });
+ it('does not replace a newer live report or verified Sacnilk collections with a saved snapshot',()=>{
+  const at=Date.parse(snapshot.source.lastSuccessfulFetch)+1000,track=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
+  const newer={...track,source:{...track.source,collectionsUpdatedAt:new Date(Date.parse(snapshot.source.collectionsUpdatedAt)+60000).toISOString()}};
+  expect(withVerifiedRamayanaCollections(newer,at)).toBe(newer);
+  const primary={...track,source:{...track.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL}};
+  expect(withVerifiedRamayanaCollections(primary,at)).toBe(primary);
+ });
  it('retains the last confirmed collection and its source clock after provider failure or an older revision',async()=>{
   const previous=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
   const movie=await fetchRamayanaCollections(previous,{clock,fetcher:async()=>new Response('',{status:503})});
@@ -124,6 +156,15 @@ describe('Ramayana release-day collections',()=>{
   expect(result.data.movies[0].records.some((row:any)=>row.metric==='india_gross'&&row.scope==='daily'&&row.amount===45.85)).toBe(true);
   expect(saved.get(`box_office_movies/${RAMAYANA_INR_ID}`)).toBeUndefined();
   expect(saved.get('box_office_catalog/hindi-2026').movies[0].source.advanceOnly).toBe(true);
+ });
+ it('checks released collections once per 10 AM/10 PM UTC slot, with manual refresh still allowed',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(clock());const {db}=store();const fetcher=source();
+  expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(),fetcher})).status).toBe('refreshed');
+  const count=fetcher.mock.calls.length;vi.setSystemTime('2026-11-05T11:30:00Z');
+  expect((await refreshRamayanaAdvance(db,{clock:()=>new Date(),fetcher})).status).toBe('already_checked');
+  expect(fetcher).toHaveBeenCalledTimes(count);vi.setSystemTime('2026-11-05T22:00:00Z');
+  const next=await refreshRamayanaAdvance(db,{clock:()=>new Date(),fetcher});
+  expect(next.status).toBe('refreshed');expect(next.nextCheckAt).toBe('2026-11-06T10:00:00.000Z');
  });
  it('keeps one financial observation per metric when a provider changes',()=>{
   const current=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
