@@ -20,5 +20,5 @@ export function upcomingWithBookings(movie,today=boxOfficeToday()){
 }
 /** A published collection establishes release when an archive omits its date. */
 export function boxOfficeCatalogView(movies,filter='All',today=boxOfficeToday()){
- return movies.filter(movie=>filter==='Advance' ? upcomingWithBookings(movie,today) : !(movie.source.releaseDate>today) && !movie.source.advanceOnly && hasPublishedCollections(movie));
+ return movies.filter(movie=>filter==='Advance' ? upcomingWithBookings(movie,today) : !(movie.source.releaseDate>today) && ((!movie.source.advanceOnly && hasPublishedCollections(movie)) || (movie.source.advanceOnly && awaitingCollections(movie,today) && (!!movie.source.advanceBookingUrl || isRamayanaIndia(movie)) && !!movie.source.releaseDate)));
 }

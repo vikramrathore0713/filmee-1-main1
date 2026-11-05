@@ -23,10 +23,10 @@ describe('collection and advance filter membership',()=>{
   expect(collectionHeadline(movie)).toMatchObject({metric:'india_net',amount:2});expect(boxOfficeCatalogView([movie],'All','2026-10-16')).toHaveLength(1);
   movie.records[1].scope='daily';expect(awaitingCollections(movie,'2026-10-16')).toBe(true);
  });
- it('removes a film from Advance at India release midnight and keeps it hidden until actual collections arrive',()=>{
+ it('moves a tracked film from Advance into collections-pending at India release midnight',()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-11-04T18:29:59Z');const movie=future();
   expect(boxOfficeCatalogView([movie],'Advance')).toHaveLength(1);vi.setSystemTime('2026-11-04T18:30:00Z');
-  expect(boxOfficeCatalogView([movie],'Advance')).toHaveLength(0);expect(boxOfficeCatalogView([movie],'All')).toHaveLength(0);
+  expect(boxOfficeCatalogView([movie],'Advance')).toHaveLength(0);expect(boxOfficeCatalogView([movie],'All')).toHaveLength(1);expect(awaitingCollections(movie)).toBe(true);
   movie.source.advanceOnly=false;movie.records[0].amount=1;expect(boxOfficeCatalogView([movie],'All')).toHaveLength(1);
  });
  it('keeps later-day bookings inside the same released collection identity',()=>{

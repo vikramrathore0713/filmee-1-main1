@@ -3,7 +3,7 @@ import {RamayanaIndiaAdvance} from '../components/RamayanaIndiaAdvance';
 import {advanceFreshnessMs,isRamayanaIndia,hasRamayanaIndiaAdvance,RAMAYANA_INR_ID,RAMAYANA_OVERSEAS_ID} from '../utils/ramayanaAdvance.js';
 import {defaultOverseasRegion,overseasMoney} from '../utils/overseasAdvance.js';
 import '../src/styles/predict.css';
-import {boxOfficeCatalogView,collectionHeadline} from '../utils/boxOfficeCatalogView.js';
+import {boxOfficeCatalogView,collectionHeadline,awaitingCollections} from '../utils/boxOfficeCatalogView.js';
 import {useCollectionsRefresh} from '../hooks/useCollectionsRefresh';
 import React, { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -37,7 +37,7 @@ function Poster({ movie, language }: { movie: BoxOfficeMovie; language:string })
 
 function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: string }) {
     const advance = showsAdvanceSummary(movie);
-    const pending=isRamayanaIndia(movie) && !hasRamayanaIndiaAdvance(movie);
+    const pending=advance ? isRamayanaIndia(movie) && !hasRamayanaIndiaAdvance(movie) : awaitingCollections(movie);
     const overseas=advance && !hasIndiaAdvance(movie) ? defaultOverseasRegion(movie.overseasAdvance) : undefined;
     const headline=collectionHeadline(movie);
     const metricLabels={worldwide_gross:'Worldwide gross',india_net:'India net',india_gross:'India gross',overseas_gross:'Overseas gross'};
@@ -53,9 +53,9 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
                 <div className="bo-catalog-card-heading"><h2>{boxOfficeTitle(movie)}</h2><ChevronRight size={18} aria-hidden="true"/></div>
                 <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>
                 <div className="bo-catalog-figures">
-                    {(overseas || isRamayanaIndia(movie)) && <span className={`bo-market-tag${overseas?' is-overseas':''}`}>{overseas?'Overseas · $':'India advance · INR'}</span>}
+                    {(overseas || isRamayanaIndia(movie)) && <span className={`bo-market-tag${overseas?' is-overseas':''}`}>{overseas?'Overseas · $':advance?'India advance · INR':'India · INR'}</span>}
                     <p className="bo-catalog-metric">{overseas?`${overseas.label} advance`:advance ? `Advance booking · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
-                    <p className="bo-catalog-gross">{pending?'Coming soon':overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline?.amount)}</p>
+                    <p className="bo-catalog-gross">{pending?(advance?'Coming soon':'Collections coming soon'):overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline?.amount)}</p>
                     {overseas&&<p className="bo-catalog-net">Estimated ticket value · {count(overseas.tickets)} tickets</p>}
                     {!overseas && !advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}
                 </div>
@@ -68,12 +68,14 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
 
 function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;language?:string }) {
     const advance = showsAdvanceSummary(movie);
+    const headline=collectionHeadline(movie);
+    const label={worldwide_gross:'Worldwide gross',india_net:'India net',india_gross:'India gross',overseas_gross:'Overseas gross'};
     const booking = advanceBookingSummary(movie,language);
     const scope=['all','advance'].includes(language.toLowerCase()) ? 'All languages' : language;
     return <BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
         status={advance ? 'Advance booking' : 'Box office collections'}
-        label={advance ? 'Total advance gross' : 'Worldwide gross'}
-        amount={advance ? advanceGross(booking.amount) : crore(total(movie, 'worldwide_gross'))}
+        label={advance ? 'Total advance gross' : label[headline?.metric as keyof typeof label] || 'Collections'}
+        amount={advance ? advanceGross(booking.amount) : awaitingCollections(movie) ? 'Collections coming soon' : crore(headline?.amount)}
         metrics={advance ? [
             { label: 'Tickets sold', value: count(booking.tickets) ?? 'Unavailable' },
             { label: 'Shows', value: count(booking.shows) ?? 'Unavailable' },
@@ -83,19 +85,21 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
             { label: 'India gross', value: crore(total(movie, 'india_gross')) },
             { label: 'Overseas', value: crore(total(movie, 'overseas_gross')) },
         ]}
-        scope={advance ? `${scope} · All dates on sale` : 'Cumulative · All languages · INR'}
+        scope={advance ? `${scope} · All dates on sale` : `Cumulative · All languages · INR${headline?.status==='live_estimate'?' · Live estimate':''}`}
         observedAt={advance ? movie.source.sourceUpdatedAt : collectionFetchedAt(movie)} delayed={movie.stale}/>
 }
 
 function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
-    const rows = useMemo(() => movie.records.filter(record => record.scope === 'daily' && record.metric === 'india_net').sort((a, b) => (a.releaseDay || 0) - (b.releaseDay || 0)), [movie.records]);
+    const dailyMetric=movie.records.some(record=>record.scope==='daily' && record.metric==='india_net')?'india_net':'india_gross';
+    const metricLabel=dailyMetric==='india_net'?'India net':'India gross';
+    const rows = useMemo(() => movie.records.filter(record => record.scope === 'daily' && record.metric === dailyMetric).sort((a, b) => (a.releaseDay || 0) - (b.releaseDay || 0)), [movie.records,dailyMetric]);
     const languages = useMemo(() => [...new Set(rows.map(record => record.language))].sort((a,b)=>a==='all'?-1:b==='all'?1:a.localeCompare(b)), [rows]);
     const [selectedLanguage, setLanguage] = useState('all');
     const language=languages.includes(selectedLanguage) ? selectedLanguage : languages[0] || '';
     const visible = useMemo(() => rows.filter(record => record.language === language), [rows, language]);
     const gross = useMemo(()=>new Map(movie.records.filter(record=>record.scope==='daily'&&record.metric==='india_gross'&&record.language===language).map(record=>[record.collectionDate,record.amount])),[movie.records,language]);
     const reportedTotal=Number(visible.reduce((sum,row)=>sum+row.amount,0).toFixed(8));
-    const grossTotal=visible.length&&visible.every(row=>gross.has(row.collectionDate))?Number(visible.reduce((sum,row)=>sum+gross.get(row.collectionDate)!,0).toFixed(8)):null;
+    const grossTotal=dailyMetric==='india_net'&&visible.length&&visible.every(row=>gross.has(row.collectionDate))?Number(visible.reduce((sum,row)=>sum+gross.get(row.collectionDate)!,0).toFixed(8)):null;
     const [expanded, setExpanded] = useState(false);
     const breakdownId = useId();
     useEffect(()=>{setLanguage('all');setExpanded(false);},[movie.source.id]);
@@ -110,23 +114,23 @@ function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {
         return <div role="row" key={record.id} className="grid min-h-[3.65rem] grid-cols-[3.25rem_1fr_auto] items-center gap-2 border-b border-border/70 text-sm last:border-0">
             <span role="cell" className="font-semibold">{record.releaseDay===0?'Prev.':`D${record.releaseDay ?? '—'}`}</span>
             <span role="cell" className="text-muted-foreground">{dateLabel(record.collectionDate)}</span>
-            <span role="cell" className="text-right"><span className="block font-semibold tabular-nums">{crore(record.amount)}</span>{gross.has(record.collectionDate)&&<span className="bo-row-sub block">Gross {crore(gross.get(record.collectionDate))}</span>}<span className={`mt-0.5 block text-[11px] font-semibold tabular-nums ${delta == null ? 'text-muted-foreground' : delta >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{delta == null ? visible.indexOf(record)===0 ? record.releaseDay===0?'Paid previews':record.releaseDay===1?'First day':'First reported day' : 'Change unavailable' : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous${record.releaseDay===(visible[visible.indexOf(record)-1]?.releaseDay ?? 0)+1?'':' reported'} day`}</span></span>
+            <span role="cell" className="text-right"><span className="block font-semibold tabular-nums">{crore(record.amount)}</span>{dailyMetric==='india_net'&&gross.has(record.collectionDate)&&<span className="bo-row-sub block">Gross {crore(gross.get(record.collectionDate))}</span>}<span className={`mt-0.5 block text-[11px] font-semibold tabular-nums ${delta == null ? 'text-muted-foreground' : delta >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{delta == null ? visible.indexOf(record)===0 ? record.releaseDay===0?'Paid previews':record.releaseDay===1?'First day':'First reported day' : 'Change unavailable' : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous${record.releaseDay===(visible[visible.indexOf(record)-1]?.releaseDay ?? 0)+1?'':' reported'} day`}</span></span>
         </div>;
     };
 
     return <section className="bo-card bo-section" aria-labelledby="daily-heading">
-        <div className="bo-daily-heading"><div><h2 id="daily-heading" className="bo-section-title">Daily collections</h2><p className="bo-section-scope capitalize">{!rows.length ? 'Collections and bookings by show date' : `${language === 'all' ? 'All languages' : language} · India net`}</p></div>
+        <div className="bo-daily-heading"><div><h2 id="daily-heading" className="bo-section-title">Daily collections</h2><p className="bo-section-scope capitalize">{!rows.length ? 'Collections and bookings by show date' : `${language === 'all' ? 'All languages' : language} · ${metricLabel}`}</p></div>
             {languages.length > 1 && <label className="bo-select"><span className="sr-only">Daily collection language</span><select aria-label="Daily collection language" value={language} onChange={event => setLanguage(event.target.value)}>{languages.map(item => <option key={item} value={item}>{item === 'all' ? 'All languages' : item}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></label>}
         </div>
-        {visible.length>0&&<div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/70 bg-muted/30 p-3" aria-label="Reported daily collection total"><div><p className="bo-section-scope">{language==='all'?'All languages':language} · {visible.length} reported {visible.length===1?'day':'days'}</p><p className="mt-1 text-sm font-semibold">India net {crore(reportedTotal)}</p>{grossTotal!==null&&<p className="bo-row-sub mt-1">India gross {crore(grossTotal)}</p>}</div><p className="bo-row-sub max-w-52">Total of the daily figures shown below.</p></div>}
+        {visible.length>0&&<div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/70 bg-muted/30 p-3" aria-label="Reported daily collection total"><div><p className="bo-section-scope">{language==='all'?'All languages':language} · {visible.length} reported {visible.length===1?'day':'days'}</p><p className="mt-1 text-sm font-semibold">{metricLabel} {crore(reportedTotal)}</p>{grossTotal!==null&&<p className="bo-row-sub mt-1">India gross {crore(grossTotal)}</p>}</div><p className="bo-row-sub max-w-52">Total of the daily figures shown below.</p></div>}
         {rows.length>0&&!languages.includes('all')&&<p className="bo-empty mt-3">All-language daily totals are not available in this saved report. Refresh to check the latest figures.</p>}
         {visible.length > 0 && <div className="bo-latest-day" aria-label="Latest reported daily collection">
             <div className="bo-latest-heading"><span>Latest reported · {dateLabel(visible[visible.length - 1].collectionDate)}</span>{visible[visible.length - 1].status && <span className="bo-estimate">{{ live_estimate: 'Live estimate', early_estimate: 'Early estimate', final: 'Final' }[visible[visible.length - 1].status!]}</span>}</div>
             <strong>{crore(visible[visible.length - 1].amount)}</strong>
-            <p className="bo-section-scope">Day {visible[visible.length - 1].releaseDay ?? '—'} · India net · {language === 'all' ? 'All languages' : language}</p>
+            <p className="bo-section-scope">Day {visible[visible.length - 1].releaseDay ?? '—'} · {metricLabel} · {language === 'all' ? 'All languages' : language}</p>
         </div>}
-        {rows.length>0 && <div role="table" aria-label={`${language} day-wise India net collections`} className="mt-4">
-            <div role="row" className="grid grid-cols-[3.25rem_1fr_auto] gap-2 border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><span role="columnheader">Day</span><span role="columnheader">Date</span><span role="columnheader" className="text-right">India net</span></div>
+        {rows.length>0 && <div role="table" aria-label={`${language} day-wise ${metricLabel} collections`} className="mt-4">
+            <div role="row" className="grid grid-cols-[3.25rem_1fr_auto] gap-2 border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><span role="columnheader">Day</span><span role="columnheader">Date</span><span role="columnheader" className="text-right">{metricLabel}</span></div>
             <div>{visible.slice(0, 3).map(renderRow)}</div>
             <div id={breakdownId} aria-hidden={!expanded} inert={!expanded || undefined} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div role="rowgroup" className="overflow-hidden">{visible.slice(3).map(renderRow)}</div></div>
         </div>
@@ -157,7 +161,7 @@ function AdvanceBookings({ movie, embedded=false }: { movie: BoxOfficeMovie; emb
 }
 
 function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detailed?: boolean }) {
-    if(isRamayanaIndia(movie) && !hasRamayanaIndiaAdvance(movie))return null;
+    if(showsAdvanceSummary(movie) && isRamayanaIndia(movie) && !hasRamayanaIndiaAdvance(movie))return null;
     if(movie.overseasAdvance && showsAdvanceSummary(movie) && !hasIndiaAdvance(movie))return null;
     const advance = showsAdvanceSummary(movie);
     const sourceUpdate = boxOfficeTimestamp(movie.source.sourceUpdatedAt);
@@ -170,7 +174,8 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
         <details className="bo-info"><summary>Data freshness<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
             {sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}
             {filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}
-            {!advance && <p>Fetched shows when Filmee retrieved the worldwide total. It does not mean the source published new figures at that time.</p>}
+            {!advance && <p>Fetched shows when Filmee retrieved the collection figures. It does not mean the source published new figures at that time.</p>}
+            {movie.source.collectionSourceUrl && <p>Source: <a href={movie.source.collectionSourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{movie.source.sourceName}</a></p>}
             <p>Estimates may change as the source publishes updates. Cumulative collections and advance sales are separate figures.</p>
         </div></details>
     </footer>;
@@ -221,7 +226,7 @@ export default function BoxOffice() {
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies && boxOfficeCatalogView(movies,language).filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId || item.source.aliasIds?.includes(sourceId));
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
-        {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate, sourceId===RAMAYANA_INR_ID || sourceId===RAMAYANA_OVERSEAS_ID ? '/box-office?language=Advance' : '/home')}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">{sourceId===RAMAYANA_OVERSEAS_ID?'Overseas Advance':movie && isRamayanaIndia(movie)?'Advance Bookings':'Indian Box Office'}</h1><p className="text-xs text-muted-foreground">{sourceId===RAMAYANA_OVERSEAS_ID?'Overseas markets':movie && isRamayanaIndia(movie)?'India advance · INR':'2026 · Film collections'}</p></div>{refreshButton}</header> : <>
+        {sourceId ? <header className="mb-3 flex items-center gap-2"><button className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-primary" aria-label="Go back" onClick={() => navigateBackOrHome(navigate, sourceId===RAMAYANA_OVERSEAS_ID || sourceId===RAMAYANA_INR_ID && movie && showsAdvanceSummary(movie) ? '/box-office?language=Advance' : sourceId===RAMAYANA_INR_ID ? '/box-office' : '/home')}><ArrowLeft size={22} /></button><div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-bold leading-tight">{sourceId===RAMAYANA_OVERSEAS_ID?'Overseas Advance':movie && isRamayanaIndia(movie) && showsAdvanceSummary(movie)?'Advance Bookings':'Indian Box Office'}</h1><p className="text-xs text-muted-foreground">{sourceId===RAMAYANA_OVERSEAS_ID?'Overseas markets':movie && isRamayanaIndia(movie) && showsAdvanceSummary(movie)?'India advance · INR':'2026 · Film collections'}</p></div>{refreshButton}</header> : <>
             <header className="bo-catalog-header"><div className="bo-catalog-heading"><h1>Indian Box Office</h1><button type="button" aria-label="Go back" onClick={() => navigateBackOrHome(navigate)}/></div><div className="bo-catalog-actions" hidden={tab!=='collections'}><span className="bo-catalog-year">2026</span>{refreshButton}</div></header>
             <div className="box-office-tabs" data-predict-active={tab==='predictions'} role="tablist" aria-label="Box office view">{['collections','predictions'].map((item,index)=><button key={item} type="button" id={`box-office-tab-${item}`} role="tab" aria-selected={tab===item} tabIndex={tab===item?0:-1} aria-controls={`box-office-panel-${item}`} onClick={()=>selectTab(item)} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'collections':event.key==='End'?'predictions':index===0?'predictions':'collections';selectTab(next);document.getElementById(`box-office-tab-${next}`)?.focus();}}}>{item==='collections'?'Collections':'Predictions'}</button>)}</div>
             <section hidden={tab!=='collections'} className="bo-catalog-controls" aria-label="Find box office films">

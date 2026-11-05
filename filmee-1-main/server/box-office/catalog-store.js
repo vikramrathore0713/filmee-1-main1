@@ -1,3 +1,4 @@
+import {withStoredRamayanaCollections} from './ramayana-collection-store.js';
 import {changedRecords} from '../collection/records.js';
 import {sourceTransport} from '../collection/provider.js';
 import {recordOutcome} from '../collection/runtime.js';
@@ -9,7 +10,7 @@ import {isRamayanaIndia,selectRamayanaAdvance} from '../../utils/ramayanaAdvance
 import {withOverseasSeed,attachOverseas,OVERSEAS_ID} from './boxoffy.js';
 import {latestOverseasAdvance} from '../../utils/overseasAdvance.js';
 import {pendingCollectionSlot,deferPendingCollections} from './pending-collections.js';
-import {awaitingCollections} from '../../utils/boxOfficeCatalogView.js';
+import {awaitingCollections,hasPublishedCollections,collectionRecord,collectionHeadline} from '../../utils/boxOfficeCatalogView.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
 import {mergeReleasedCollections,sameRelease} from './released-collections.js';
 import {upgradedSource,upgradeCatalogMatches} from './match-metadata.js';
@@ -33,10 +34,19 @@ export function compactCatalog(catalog){return {...catalog,movies:catalog.movies
 export function mergeCatalog(previous,incoming,now){
  const before=new Map((previous?.movies || []).map(m=>[m.source.id,m]));
  const movies=incoming.movies.map(candidate=>{const old=before.get(candidate.source.id);
+  // Archive placeholders and late pre-release observations cannot erase a
+  // verified release report while its dedicated collector is unavailable.
+  if(old && isRamayanaIndia(old) && !old.source.advanceOnly && hasPublishedCollections(old) && !hasPublishedCollections(candidate)
+     && old.source.canonicalUrl===candidate.source.canonicalUrl && (!candidate.source.releaseDate || old.source.releaseDate===candidate.source.releaseDate)){
+   const fields=['advanceOnly','sourceName','collectionSourceUrl','collectionsUpdatedAt','sourceUpdatedAt','lastSuccessfulFetch','lastDetailSuccessfulFetch'];
+   candidate={...candidate,source:{...candidate.source,...Object.fromEntries(fields.filter(key=>Object.hasOwn(old.source,key)).map(key=>[key,old.source[key]]))},
+    records:[...candidate.records.filter(row=>!collectionRecord(row)),...old.records.filter(collectionRecord)],stale:true};
+  }
   const selected=isRamayanaAdvance(candidate) && !candidate.advanceUnavailable ? selectRamayanaAdvance(old,[candidate]) : null;
   const m=selected===old && old ? {...old,source:{...old.source,...Object.fromEntries(['advanceCheckAt','advanceNextCheckAt','advanceCheckStatus'].filter(key=>candidate.source[key]!==undefined).map(key=>[key,candidate.source[key]]))},...(candidate.refreshDiagnostics?{refreshDiagnostics:candidate.refreshDiagnostics}:{})} : candidate;if(m.advanceUnavailable && old?.source.advanceOnly && m.source.advanceOnly)return {...old,advanceUnavailable:true,...(isRamayanaIndia(m)?{source:{...old.source,advanceCheckAt:m.source.advanceCheckAt,advanceNextCheckAt:m.source.advanceNextCheckAt,advanceCheckStatus:m.source.advanceCheckStatus}}:{}),...(m.refreshDiagnostics?{refreshDiagnostics:m.refreshDiagnostics}:{})};
   const olderBookings=old?.records.some(record=>record.metric==='advance_booking_gross') && m.records.some(record=>record.metric==='advance_booking_gross') && m.source.advanceBookingUrl===old.source.advanceBookingUrl && compareAdvanceObservations(m,old)<0;
-  const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const replaced=isRamayanaAdvance(m) && !!m.source.advanceBookingUrl && !m.advanceUnavailable;const base=replaced && old?{...old,records:old.records.filter(row=>row.metric!=='advance_booking_gross'),advanceHeadline:null}:old;const merged=applyImport(base,retained,now);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
+  const retained=(m.advanceUnavailable || olderBookings) && old ? {...m,records:m.records.filter(record=>record.metric!=='advance_booking_gross')} : m;const replaced=isRamayanaAdvance(m) && !!m.source.advanceBookingUrl && !m.advanceUnavailable;const base=replaced && old?{...old,records:old.records.filter(row=>row.metric!=='advance_booking_gross'),advanceHeadline:null}:old;const merged=applyImport(base,retained,now);if(isRamayanaIndia(m) && !m.source.advanceOnly)merged.records=mergeBoxOfficeRecords(merged.records,m.source.id);merged.history=merged.history.filter(change=>change.oldAmount!==null).slice(-5);merged.source={...old?.source,...m.source,availableLanguages:[...new Set([...(old?.source.availableLanguages||[]),...m.source.availableLanguages])],releaseDate:m.source.releaseDate||old?.source.releaseDate||null,filmeeMovieId:old?.source.filmeeMovieId||m.source.filmeeMovieId,tmdbId:old?.source.tmdbId||m.source.tmdbId,posterPath:old?.source.posterPath||m.source.posterPath,lastDetailSuccessfulFetch:m.source.lastDetailSuccessfulFetch||old?.source.lastDetailSuccessfulFetch||null,lastDetailAttemptAt:m.source.lastDetailAttemptAt||old?.source.lastDetailAttemptAt||null};
+  if(isRamayanaIndia(m) && !m.source.advanceOnly && collectionHeadline(m)?.sourceUrl)merged.source.collectionSourceUrl=collectionHeadline(m).sourceUrl;
   const overseas=latestOverseasAdvance(old?.overseasAdvance,m.overseasAdvance);if(overseas)merged.overseasAdvance=overseas;
   if(overseas && overseas===old?.overseasAdvance &&
      Date.parse(m.overseasRefresh?.attemptedAt || m.overseasAdvance?.fetchedAt || '')<Date.parse(overseas.fetchedAt)){
@@ -97,7 +107,7 @@ export async function readCatalog(db,language,{readOnly=false}={}){
  const complete=catalog=>{const withOverseas=withOverseasSeed(withRamayanaSeed(catalog,language),language);return {...withOverseas,movies:coalesceReleasedMovies(withOverseas.movies)};};
  const seed=snapshot.catalogs[language];if(!db)return {...complete(await joinReleasedCatalog(null,registered(withUpcomingSeed(seed,language)),language)),storage:'verified-snapshot'};
  const ref=refFor(db,language);let stored=(await ref.get()).data();
- if(language==='Hindi' && stored?.movies)stored=await withStoredOverseas(db,stored);
+ if(language==='Hindi' && stored?.movies)stored=await withStoredRamayanaCollections(db,await withStoredOverseas(db,stored));
  if(!stored?.movies)stored=readOnly ? seed : await db.runTransaction(async tx=>{const old=(await tx.get(ref)).data();if(old?.movies||old?.lease)return old;tx.set(ref,seed);return seed;});
  if(readOnly)return {...complete(await joinReleasedCatalog(db,registered(withUpcomingSeed(upgradeCatalogMatches(stored,seed),language),stored.movies),language)),storage:'firestore'};
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
@@ -131,7 +141,7 @@ export async function readMovie(db,id,language,{readOnly=false}={}){
  const advanceHeadline=replaced ? summary.advanceHeadline : newestReport(storedReports?.advanceHeadline,detail?.advanceHeadline,summary?.advanceHeadline,seed?.advanceHeadline);
  const bookingView=displaySource.advanceOnly || displaySource.releaseDate>boxOfficeToday();
  const unrelatedDetailFailure=bookingView && !summary?.advanceUnavailable && freshAdvanceBookings({source:displaySource,records:[...records.values()]});
- return {...data,...(summary?.overseasAdvance?{overseasAdvance:summary.overseasAdvance,overseasAdvanceUnavailable:!!summary.overseasAdvanceUnavailable}:{}),records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : replaced?{advanceHeadline:undefined}:{}),...(advanceReport ? {advanceReport,advanceDayReports,advanceReportStorage:reportStored?'firestore':'verified-snapshot',advanceDayReportsStorage:daysStored?'firestore':'verified-snapshot'} : replaced?{advanceReport:summary.advanceReport,advanceDayReports:[]}:{}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!!catalog.lastFailure||!!detail?.lastFailure && !unrelatedDetailFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
+ return {...data,...(summary?.overseasAdvance?{overseasAdvance:summary.overseasAdvance,overseasAdvanceUnavailable:!!summary.overseasAdvanceUnavailable}:{}),records:[...records.values()],...(advanceHeadline ? {advanceHeadline} : replaced?{advanceHeadline:undefined}:{}),...(advanceReport ? {advanceReport,advanceDayReports,advanceReportStorage:reportStored?'firestore':'verified-snapshot',advanceDayReportsStorage:daysStored?'firestore':'verified-snapshot'} : replaced?{advanceReport:summary.advanceReport,advanceDayReports:[]}:{}),advanceReportUnavailable:!!summary?.advanceReportUnavailable || !!(advanceReport && summary?.advanceReport && newestReport(advanceReport,summary.advanceReport)!==advanceReport),advanceDayReportsUnavailable:!!summary?.advanceDayReportsUnavailable,source:{...displaySource,lastSuccessfulFetch:summary?.source.lastSuccessfulFetch||data.source.lastSuccessfulFetch,lastDetailSuccessfulFetch:detail?.source.lastDetailSuccessfulFetch||summary?.source.lastDetailSuccessfulFetch||null,sourceUpdatedAt:bookingView && advanceHeadline && (Date.parse(advanceHeadline.dataAsOf)||0)>(Date.parse(advanceReport?.dataAsOf || advanceReport?.updatedAt || '')||0) ? advanceHeadline.dataAsOf : displaySource.sourceUpdatedAt},lastCheckedAt:catalog.lastCheckedAt,storage:catalog.storage,stale:!summary?.independentCollections && !!catalog.lastFailure||!!detail?.lastFailure && !unrelatedDetailFailure||!!summary?.advanceUnavailable,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'};
 }
 /** Cached public aggregate; reads prepared records and never starts a producer. */
 export async function readAllReleases(db,{movie}={}){
@@ -142,7 +152,7 @@ export async function readAllReleases(db,{movie}={}){
  const catalogs=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
  if(!catalogs.length)throw new Error('Prepared catalogues unavailable');
  const byId=new Map();
- const prepared=catalogs.flatMap(catalog=>catalog.movies.map(item=>({...item,storage:item.storage || catalog.storage,stale:!!item.stale || !!catalog.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'})));
+ const prepared=catalogs.flatMap(catalog=>catalog.movies.map(item=>({...item,storage:item.storage || catalog.storage,stale:!!item.stale || !item.independentCollections && !!catalog.lastFailure,refreshStatus:catalog.lastScheduledImportAt?'hourly':'pending'})));
  const overseas=prepared.find(movie=>movie.source.id===OVERSEAS_ID);
  for(const item of coalesceReleasedMovies(overseas?attachOverseas({movies:prepared},overseas).movies:prepared)){
   const old=byId.get(item.source.id);
@@ -206,7 +216,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
  const today=boxOfficeToday();
- const candidates=enriched.movies.filter(movie=>!awaitingCollections(movie) && !movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
+ const candidates=enriched.movies.filter(movie=>!movie.source.collectionSourceUrl && !awaitingCollections(movie) && !movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
   && (!retryFailedImport || movie.detailRefresh?.status==='failed' && Date.now()-Date.parse(movie.detailRefresh.attemptedAt)<10*60_000)).sort((a,b)=>{
   const rank=m=>previous?.movies?.some(old=>old.source.id===m.source.id && old.source.advanceOnly && !m.source.advanceOnly) ? -1 : !m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
   return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));

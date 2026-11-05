@@ -1,3 +1,4 @@
+import savedRelease from '../server/box-office/ramayana-collections-snapshot.json' with {type:'json'};
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
 const mocks=vi.hoisted(()=>({db:{},isolated:{},refresh:vi.fn(),validation:vi.fn()}));
@@ -8,8 +9,8 @@ vi.mock('../server/box-office/github-auth.js',()=>({verifyGitHubToken:async(toke
 import handler from '../api/box-office.js';
 const response=()=>({setHeader:vi.fn(),status:vi.fn().mockReturnThis(),json:vi.fn()});
 const request=(mode='import',token='workflow-fixture')=>({method:'POST',query:{language:'Hindi',target:'ramayana-inr',mode},headers:{authorization:`Bearer ${token}`}});
-beforeEach(()=>{vi.clearAllMocks();mocks.validation.mockReturnValue(mocks.isolated);mocks.refresh.mockResolvedValue({status:'not_due',movie:ramayanaIndia,nextCheckAt:'2026-10-20T01:30:00Z'});});
-afterEach(()=>vi.unstubAllEnvs());
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-10-19T00:00:00Z');vi.clearAllMocks();mocks.validation.mockReturnValue(mocks.isolated);mocks.refresh.mockResolvedValue({status:'not_due',movie:ramayanaIndia,nextCheckAt:'2026-10-20T01:30:00Z'});});
+afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
 it('requires the existing workflow authorization before any scheduled source work',async()=>{
  const res=response();await handler(request('import','not-authorized'),res);expect(res.status).toHaveBeenCalledWith(401);expect(mocks.refresh).not.toHaveBeenCalled();
 });
@@ -26,4 +27,13 @@ it('rejects arbitrary target, language and batch choices without source work',as
   const req=request(),res=response();await handler({...req,query:{...req.query,...query}},res);expect(res.status).toHaveBeenCalledWith(400);
  }
  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it('serves saved released figures without claiming a failed live workflow check succeeded',async()=>{
+ vi.setSystemTime(Date.parse(savedRelease.source.lastSuccessfulFetch)+1000);
+ mocks.refresh.mockResolvedValue({status:'failed',movie:ramayanaIndia,nextCheckAt:'2026-11-05T22:00:00Z',failure:{code:'collections_unavailable'}});
+ const res=response();await handler(request(),res);
+ expect(res.status).toHaveBeenCalledWith(503);const body=res.json.mock.calls[0][0];expect(body.status).toBe('failed');
+ expect(body.data.movies[0]).toMatchObject({source:{advanceOnly:false},storage:'verified-snapshot',stale:true});
+ expect(body.data.movies[0].records.find((row:any)=>row.scope==='cumulative')).toMatchObject({metric:'india_gross',amount:50.33});
 });
