@@ -95,7 +95,7 @@ export default async function handler(req,res) {
    if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(JSON.stringify(req.body))>300000))return res.status(400).json({error:'Invalid publisher report'});
    if(sourceReport && (identity.event_name==='manual' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@'+identity.ref)))return res.status(403).json({error:'Publisher report requires scheduled workflow identity'});
    try{
-    const result=await refreshRamayanaAdvance(validate?validationStore(database()):database(),...(sourceReport?[{sourceReport}]:[]));
+    const result=await refreshRamayanaAdvance(validate?validationStore(database()):database(),...(sourceReport?[{sourceReport,force:true}]:[]));
     readStored.clear();
     return res.status(result.status==='failed'?503:200).json({mode:validate?'validate':'import',preview:validate,status:result.status,nextCheckAt:result.nextCheckAt,data:publicBoxOfficeData(result.movie,{language,movie:result.movie.source.id})});
    }catch(error){return res.status(503).json({error:'Ramayana refresh unavailable; saved figures preserved.',...diagnostic(error,'database')});}
