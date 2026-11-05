@@ -12,6 +12,10 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
     const before=new Map(previous?.map(movie=>[movie.source.id,movie]));
     return incoming.map(movie=>{
         const old=before.get(movie.source.id);
+        if(old && isRamayanaIndia(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate){
+            if(!old.source.advanceOnly && movie.source.advanceOnly)return old;
+            if(!movie.source.advanceOnly)return movie;
+        }
         if(old && old.source.advanceOnly && movie.source.advanceOnly && isRamayanaIndia(movie) && hasRamayanaIndiaAdvance(old) && !hasRamayanaIndiaAdvance(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate){
             const newerCheck=Date.parse(movie.source.advanceCheckAt || '')>Date.parse(old.source.advanceCheckAt || '');
             const source=newerCheck?{...old.source,advanceCheckAt:movie.source.advanceCheckAt,advanceNextCheckAt:movie.source.advanceNextCheckAt,advanceCheckStatus:movie.source.advanceCheckStatus}:old.source;

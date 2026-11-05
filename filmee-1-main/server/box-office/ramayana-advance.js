@@ -1,3 +1,6 @@
+import {refreshRamayanaCollections} from './ramayana-collection-store.js';
+import {fetchRamayanaCollections} from './ramayana-collections.js';
+import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {RAMAYANA_START,RAMAYANA_INTERVAL,isRamayanaIndia,ramayanaNextCheck,selectRamayanaAdvance} from '../../utils/ramayanaAdvance.js';
 import {ramayanaIndia,prepareRamayanaIndia} from './ramayana-seed.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
@@ -7,6 +10,7 @@ import {readCatalog,ingestCatalog} from './catalog-store.js';
 import {diagnostic} from './source-request.js';
 
 export async function fetchRamayanaAdvance(previous=ramayanaIndia,{fetcher=fetch,clock=()=>new Date()}={}){
+ if(previous.source.releaseDate<=boxOfficeToday(clock()))return fetchRamayanaCollections(previous,{fetcher,clock});
  const at=clock().toISOString(),checked={advanceCheckAt:at,advanceNextCheckAt:ramayanaNextCheck(Date.parse(at))};
  const deadline=AbortSignal.timeout(35000);
  // Independent bounded reads: a failed provider must not prevent the other
@@ -31,6 +35,7 @@ export async function refreshRamayanaAdvance(db,{fetcher=fetch,clock=()=>new Dat
  if(now<RAMAYANA_START)return {status:'not_due',movie:previous,nextCheckAt:ramayanaNextCheck(now)};
  const cutoff=now-RAMAYANA_INTERVAL;
  if(!force && last>cutoff)return {status:'already_checked',movie:previous,nextCheckAt:ramayanaNextCheck(last)};
+ if(previous.source.releaseDate<=boxOfficeToday(clock()))return refreshRamayanaCollections(db,previous,{fetcher,clock,force});
  let checked;
  await ingestCatalog(db,'Hindi',false,async(_language,known)=>{
   const current=prepareRamayanaIndia(known.find(isRamayanaIndia) || previous);
