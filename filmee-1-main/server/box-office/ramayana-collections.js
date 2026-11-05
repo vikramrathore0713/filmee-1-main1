@@ -54,11 +54,22 @@ export function parseSacnilkRamayanaCollections(html,at,previous){
   && parsed.source.identityEvidence.director==='Nitesh Tiwari' && hasPublishedCollections(parsed),'Sacnilk release identity or collections unavailable');
  return {...previous,source:{...previous.source,sourceName:'Sacnilk',verifiedTitle:parsed.source.verifiedTitle,advanceOnly:false,collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:parsed.source.sourceUpdatedAt || at,sourceUpdatedAt:parsed.source.sourceUpdatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookingRows(previous),...parsed.records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
 }
+async function fetchTrackCollections(previous,fetcher,deadline,at){
+ // The released page is server-rendered. Prefer the public origin instead of
+ // spending the extraction service's shared quota on each collection check.
+ try{return parseTrackRamayanaCollections(await fetchPage(RAMAYANA_INDIA_ADVANCE_URL,fetcher,deadline),at,previous);}
+ catch(error){
+  // A publisher rate limit or changed financial scope must stay a failure.
+  // Only an origin transport/access failure can use the existing free extractor.
+  if(error.httpStatus===429 || error.stage==='validate')throw error;
+  return parseTrackRamayanaCollections(await extractRamayanaAdvancePage(fetcher,deadline),at,previous);
+ }
+}
 export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=>new Date()}={}){
  const at=clock().toISOString(),deadline=AbortSignal.timeout(35000);
  const results=await Promise.allSettled([
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
-  extractRamayanaAdvancePage(fetcher,deadline).then(html=>parseTrackRamayanaCollections(html,at,previous)),
+  fetchTrackCollections(previous,fetcher,deadline,at),
  ]);
  const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch')}]));
  // Prefer Sacnilk's verified collections when published. Never replace an

@@ -1,3 +1,4 @@
+import {sourceTransport} from '../server/collection/provider.js';
 import {markOverdue} from '../server/box-office/public-data.js';
 import {manualCollections} from '../server/box-office/manual-refresh.js';
 import {afterEach,describe,expect,it,vi} from 'vitest';
@@ -12,7 +13,7 @@ import {mergeCatalog,readMovie} from '../server/box-office/catalog-store.js';
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-11-05T11:10:00Z');
 const seed=()=>structuredClone(ramayanaIndia);
-const source=(body=html)=>vi.fn(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response('Not published',{status:200}):new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
+const source=(body=html)=>vi.fn(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response('Not published',{status:200}):String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(body):new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
 afterEach(()=>vi.useRealTimers());
 const store=()=>{
  const saved=new Map<string,any>([['box_office_catalog/hindi-2026',{movies:[seed()]}]]);
@@ -58,6 +59,28 @@ describe('Ramayana release-day collections',()=>{
   const movie=parseTrackRamayanaCollections(html,clock().toISOString(),previous);movie.source.advanceCheckAt=clock().toISOString();
   expect(markOverdue(movie).stale).toBe(false);
   expect(markOverdue({...movie,source:{...movie.source,advanceCheckStatus:'failed'}}).stale).toBe(true);
+ });
+ it('reads the released publisher page directly without using the extractor quota',async()=>{
+  const fetcher=source();const movie=await fetchRamayanaCollections(seed(),{clock,fetcher});
+  expect(movie.source.advanceCheckStatus).toBe('validated');
+  expect(fetcher.mock.calls.map((call:any)=>String(call[0]))).toContain(RAMAYANA_INDIA_ADVANCE_URL);
+  expect(fetcher.mock.calls.map((call:any)=>String(call[0]))).not.toContain('https://api.firecrawl.dev/v2/scrape');
+ });
+ it.each([403,429])('uses only permitted fallback behavior for publisher HTTP %s',async status=>{
+  const fallback=source();const fetcher=vi.fn(async(url:any)=>String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response('',{status}):fallback(url));
+  const movie=await fetchRamayanaCollections(seed(),{clock,fetcher});
+  const extraction=fetcher.mock.calls.some((call:any)=>String(call[0])==='https://api.firecrawl.dev/v2/scrape');
+  expect(extraction).toBe(status===403);expect(movie.source.advanceCheckStatus).toBe(status===403?'validated':'failed');
+ });
+ it('preserves the extractor cooldown and shares a separate circuit for publisher rate limits',async()=>{
+  const {db,saved}=store();const extractor={nextAllowedAt:'2026-11-06T00:00:00Z',failure:{code:'extractor_http_429'}};
+  saved.set('collection_source_health/extractor',extractor);
+  const fetcher=vi.fn(async()=>new Response('',{status:429,headers:{'retry-after':'60'}}));
+  const guarded=sourceTransport(db,fetcher,{clock:()=>+clock()});
+  expect((await guarded(RAMAYANA_INDIA_ADVANCE_URL,{})).status).toBe(429);
+  await expect(guarded(RAMAYANA_INDIA_ADVANCE_URL,{})).rejects.toThrow();expect(fetcher).toHaveBeenCalledOnce();
+  expect(saved.get('collection_source_health/extractor')).toEqual(extractor);
+  expect(saved.get('collection_source_health/tracktollywood').failure.category).toBe('rate_limited');
  });
  it('prefers explicitly verified Sacnilk totals when they become available, and retains that provider on a later failure',async()=>{
   const primary=`<link rel="canonical" href="${RAMAYANA_MOVIE_URL}"><script type="application/ld+json">${JSON.stringify({'@type':'Movie',name:'Ramayana',datePublished:'2026-11-05',director:{name:'Nitesh Tiwari'}})}</script><script id="ratingWidgetConfig">{"targets":{"movie":{"fields":{"movie_id":9986}}}}</script><section><div>Worldwide</div><span>₹100 Cr</span></section><section><div>India Gross</div><span>₹50 Cr</span></section>`;

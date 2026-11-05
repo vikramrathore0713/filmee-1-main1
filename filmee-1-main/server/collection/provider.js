@@ -1,5 +1,5 @@
 import {failureInfo,nextBackoff} from './runtime.js';
-const providers={'www.sacnilk.com':'sacnilk','in.bookmyshow.com':'bms','api.firecrawl.dev':'extractor','www.boxoffy.com':'boxoffy'};
+const providers={'www.sacnilk.com':'sacnilk','in.bookmyshow.com':'bms','api.firecrawl.dev':'extractor','www.boxoffy.com':'boxoffy','tracktollywood.com':'tracktollywood'};
 /** Provider-wide access and rate-limit circuit shared across cold starts. */
 export function sourceTransport(db,fetcher,{clock=Date.now}={}){
  if(!db)return fetcher;
