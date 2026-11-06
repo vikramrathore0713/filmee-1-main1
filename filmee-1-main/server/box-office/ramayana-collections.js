@@ -29,6 +29,29 @@ const currentGross=movie=>{
 };
 const coverage=movie=>Math.max(-1,...financialRows(movie).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').map(row=>row.releaseDay ?? -1));
 const revision=movie=>Date.parse(movie.source.collectionsUpdatedAt || movie.source.sourceUpdatedAt || movie.source.lastSuccessfulFetch || 0)||0;
+const completeDailyTotal=(records,metric)=>{
+ const daily=records.filter(row=>row.metric===metric&&row.scope==='daily'&&row.language==='all'&&row.collectionDate);
+ const days=new Set(daily.map(row=>row.releaseDay).filter(day=>Number.isInteger(day)&&day>=1)),last=Math.max(0,...days);
+ if(!last||!Array.from({length:last},(_,index)=>index+1).every(day=>days.has(day)))return null;
+ return {amount:Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)),row:daily.toSorted((a,b)=>(a.releaseDay||0)-(b.releaseDay||0)).at(-1)};
+};
+const coherentFinancialRows=(movie,rows,at)=>{
+ const normalized=[...rows];
+ for(const metric of ['india_net','india_gross']){
+  const daily=completeDailyTotal(normalized,metric),current=normalized.find(row=>row.metric===metric&&row.scope==='cumulative'&&row.language==='all');
+  if(!daily || current && current.amount>=daily.amount)continue;
+  if(current)normalized.splice(normalized.indexOf(current),1);
+  normalized.push({...daily.row,id:`filmee|${movie.source.id}|to-date|India|all|${metric}|cumulative`,collectionDate:null,reportingPeriod:'to-date',releaseDay:null,scope:'cumulative',amount:daily.amount,importedAt:at});
+ }
+ const gross=normalized.find(row=>row.metric==='india_gross'&&row.scope==='cumulative'&&row.language==='all');
+ const overseas=normalized.find(row=>row.metric==='overseas_gross'&&row.scope==='cumulative'&&row.language==='all');
+ const worldwide=normalized.find(row=>row.metric==='worldwide_gross'&&row.scope==='cumulative'&&row.language==='all');
+ if(gross&&overseas&&worldwide&&gross.sourceUrl===overseas.sourceUrl&&worldwide.sourceUrl===overseas.sourceUrl){
+  const combined=Number((gross.amount+overseas.amount).toFixed(8));
+  if(combined>worldwide.amount){normalized.splice(normalized.indexOf(worldwide),1,{...worldwide,amount:combined,importedAt:at});}
+ }
+ return normalized;
+};
 const mergeBookingRows=(...groups)=>{
  const rows=new Map();
  for(const row of groups.flat()){
@@ -47,7 +70,7 @@ export function reconcileRamayanaCollections(previous,candidates,at){
  const valid=candidates.filter(Boolean);
  if(!valid.length)return null;
  const selected=[...valid].sort((a,b)=>coverage(b)-coverage(a)||currentGross(b)-currentGross(a)||revision(b)-revision(a))[0];
- const records=financialRows(selected),keys=new Set(records.map(row=>[row.metric,row.scope,row.collectionDate,row.language].join('|')));
+ let records=financialRows(selected),keys=new Set(records.map(row=>[row.metric,row.scope,row.collectionDate,row.language].join('|')));
  for(const candidate of valid){
   if(candidate===selected)continue;
   for(const row of financialRows(candidate)){
@@ -56,6 +79,7 @@ export function reconcileRamayanaCollections(previous,candidates,at){
    if(!keys.has(key)){records.push(row);keys.add(key);}
   }
  }
+ records=coherentFinancialRows(selected,records,at);
  const sources=[selected,...valid.filter(movie=>movie!==selected)].map((movie,index)=>({name:movie.source.sourceName,url:movie.source.collectionSourceUrl,observedAt:movie.source.collectionsUpdatedAt || movie.source.lastSuccessfulFetch,role:index===0?'Primary gross':'Additional metrics'})).filter((source,index,list)=>source.url&&list.findIndex(item=>item.url===source.url)===index);
  const bookings=mergeBookingRows(bookingRows(previous),...valid.map(bookingRows));
  return {...selected,source:{...selected.source,collectionSources:sources,selectionRule:'current-day coverage, then higher total, then newer revision',lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookings,...records]};

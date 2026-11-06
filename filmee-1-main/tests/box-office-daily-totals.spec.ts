@@ -34,10 +34,33 @@ describe('released-film all-language daily collections',()=>{
   const movie=parseSourceMovie($.html(),url,at,expected);
   expect(daily(movie)).toHaveLength(0);expect(daily(movie,'english')).toHaveLength(82);
  });
+ it('imports explicit released-film language panels with separate net and gross rows',()=>{
+  const $=load(html);$('.dw-days').closest('section').remove();$('#daywiseNetChart').closest('section').remove();
+  $('body').append(`<nav><button data-ds-dlang="all">All</button><button data-ds-dlang="l1">Hindi</button><button data-ds-dlang="l2">Telugu</button></nav>
+   <div data-ds-dpanel="all"><table><thead><tr><th>Day</th><th>India net</th><th>India gross</th></tr></thead><tbody><tr><td><a href="/quicknews/day-1">Day 1</a></td><td>₹60.60 Cr</td><td>₹72.44 Cr</td></tr></tbody></table></div>
+   <div data-ds-dpanel="l1"><table><thead><tr><th>Day</th><th>Hindi net</th><th>Hindi gross</th></tr></thead><tbody><tr><td><a href="/quicknews/day-1">Day 1</a></td><td>₹47.50 Cr</td><td>₹57.00 Cr</td></tr></tbody></table></div>
+   <div data-ds-dpanel="l2"><table><thead><tr><th>Day</th><th>Telugu net</th><th>Telugu gross</th></tr></thead><tbody><tr><td><a href="/quicknews/day-1">Day 1</a></td><td>₹6.00 Cr</td><td>₹7.05 Cr</td></tr></tbody></table></div>`);
+  const movie=parseSourceMovie($.html(),url,at,expected);
+  expect([daily(movie)[0].amount,daily(movie,'all','india_gross')[0].amount]).toEqual([60.6,72.44]);
+  expect([daily(movie,'hindi')[0].amount,daily(movie,'hindi','india_gross')[0].amount]).toEqual([47.5,57]);
+  expect([daily(movie,'telugu')[0].amount,daily(movie,'telugu','india_gross')[0].amount]).toEqual([6,7.05]);
+ });
  it('uses verified all-language daily rows when a source omits the matching cumulative card',()=>{
   const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:64.85},{metric:'india_net',scope:'daily',language:'hindi',collectionDate:'2026-11-05',releaseDay:1,amount:47.5}]};
   expect(total(movie as any,'india_net')).toBe(64.85);
   movie.records.unshift({metric:'india_net',scope:'cumulative',language:'all',collectionDate:null,amount:70} as any);expect(total(movie as any,'india_net')).toBe(70);
+ });
+ it('replaces an older cumulative card with a higher complete daily total and keeps worldwide above its markets',()=>{
+  const movie={records:[
+   {metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:64.85},
+   {metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:48.05},
+   {metric:'india_gross',scope:'cumulative',language:'all',amount:107.46},
+   {metric:'india_gross',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:77.5},
+   {metric:'india_gross',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:57.3},
+   {metric:'overseas_gross',scope:'cumulative',language:'all',amount:50},
+   {metric:'worldwide_gross',scope:'cumulative',language:'all',amount:127.5},
+  ]} as any;
+  expect(total(movie,'india_net')).toBe(112.9);expect(total(movie,'india_gross')).toBe(134.8);expect(total(movie,'worldwide_gross')).toBe(184.8);
  });
 it('does not present a sparse daily subtotal as a cumulative total',()=>{
  const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:20}]} as any;
