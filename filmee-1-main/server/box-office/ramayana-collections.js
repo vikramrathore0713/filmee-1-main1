@@ -1,15 +1,19 @@
 import {nextRefresh} from '../../utils/refreshSchedule.js';
 import {load} from 'cheerio';
-import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_MOVIE_URL} from '../../utils/ramayanaAdvance.js';
+import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_MOVIE_URL} from '../../utils/ramayanaAdvance.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {hasPublishedCollections} from '../../utils/boxOfficeCatalogView.js';
 import {parseSourceMovie,fetchPage} from './sacnilk.js';
+import {advanceMetadata} from './advance.js';
+import {parseUpcomingMovie} from './upcoming-source.js';
 import {trackAdvanceGross} from './tracktollywood-ramayana.js';
 import {extractRamayanaAdvancePage} from './tracktollywood-extraction.js';
 import {diagnostic} from './source-request.js';
-import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,fetchTrackRamayanaCollectionApi} from './tracktollywood-collection-api.js';
+import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,fetchTrackRamayanaCollectionApi,fetchTrackRamayanaCollectionRss} from './tracktollywood-collection-api.js';
 const clean=value=>String(value || '').replace(/\s+/g,' ').trim();
 const requireValue=(ok,message)=>{if(!ok)throw Object.assign(new Error(`Ramayana collections ${message}`),{code:'parser_ramayana_collections',stage:'validate'});};
+const sourceCount=value=>{const text=clean(value);requireValue(/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text),'booking count changed');const number=Number(text.replaceAll(',',''));requireValue(Number.isSafeInteger(number)&&number>=0,'booking count invalid');return number;};
+const sourcePercent=value=>{const match=clean(value).match(/^(\d+(?:\.\d+)?)%$/);requireValue(match&&Number(match[1])<=100,'booking percentage invalid');return Number(match[1]);};
 const timestamp=(value,at)=>{
  const match=clean(value).replace(/^Updated:\s*/,'').match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) IST$/);
  requireValue(match,'source clock missing');const date=new Date(`${match[1]}T${match[2]}:00+05:30`);
@@ -17,6 +21,60 @@ const timestamp=(value,at)=>{
 };
 const bookingRows=movie=>(movie.records || []).filter(row=>row.metric==='advance_booking_gross');
 const reportMissing=error=>error?.code==='parser_ramayana_api_report_missing';
+const financialRows=movie=>(movie.records || []).filter(row=>row.metric!=='advance_booking_gross');
+const currentGross=movie=>{
+ const cumulative=financialRows(movie).find(row=>row.metric==='india_gross'&&row.scope==='cumulative'&&row.language==='all');
+ if(cumulative)return cumulative.amount;
+ return Number(financialRows(movie).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').reduce((sum,row)=>sum+row.amount,0).toFixed(8));
+};
+const coverage=movie=>Math.max(-1,...financialRows(movie).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').map(row=>row.releaseDay ?? -1));
+const revision=movie=>Date.parse(movie.source.collectionsUpdatedAt || movie.source.sourceUpdatedAt || movie.source.lastSuccessfulFetch || 0)||0;
+const mergeBookingRows=(...groups)=>{
+ const rows=new Map();
+ for(const row of groups.flat()){
+  if(row?.metric!=='advance_booking_gross'||!row.collectionDate)continue;
+  const old=rows.get(row.collectionDate),newer=(Date.parse(row.sourceUpdatedAt || row.importedAt)||0)>(Date.parse(old?.sourceUpdatedAt || old?.importedAt)||0);
+  if(!old||row.amount>old.amount||row.amount===old.amount&&newer)rows.set(row.collectionDate,row);
+ }
+ return [...rows.values()].sort((a,b)=>a.collectionDate.localeCompare(b.collectionDate));
+};
+
+/** Select one coherent India-gross bundle. A provider that reports the current
+ * release day wins; equal coverage uses the higher published total, then the
+ * newer revision. Metrics that provider does not publish can come from the
+ * other validated source without mixing competing gross totals. */
+export function reconcileRamayanaCollections(previous,candidates,at){
+ const valid=candidates.filter(Boolean);
+ if(!valid.length)return null;
+ const selected=[...valid].sort((a,b)=>coverage(b)-coverage(a)||currentGross(b)-currentGross(a)||revision(b)-revision(a))[0];
+ const records=financialRows(selected),keys=new Set(records.map(row=>[row.metric,row.scope,row.collectionDate,row.language].join('|')));
+ for(const candidate of valid){
+  if(candidate===selected)continue;
+  for(const row of financialRows(candidate)){
+   if(row.metric==='india_gross')continue;
+   const key=[row.metric,row.scope,row.collectionDate,row.language].join('|');
+   if(!keys.has(key)){records.push(row);keys.add(key);}
+  }
+ }
+ const sources=[selected,...valid.filter(movie=>movie!==selected)].map((movie,index)=>({name:movie.source.sourceName,url:movie.source.collectionSourceUrl,observedAt:movie.source.collectionsUpdatedAt || movie.source.lastSuccessfulFetch,role:index===0?'Primary gross':'Additional metrics'})).filter((source,index,list)=>source.url&&list.findIndex(item=>item.url===source.url)===index);
+ const bookings=mergeBookingRows(bookingRows(previous),...valid.map(bookingRows));
+ return {...selected,source:{...selected.source,collectionSources:sources,selectionRule:'current-day coverage, then higher total, then newer revision',lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookings,...records]};
+}
+
+export function attachRamayanaBookings(movie,bookings,at){
+ if(!bookings?.records?.length)return movie;
+ const records=mergeBookingRows(bookingRows(movie),bookings.records);
+ return {...movie,source:{...movie.source,advanceBookingUrl:RAMAYANA_INDIA_LIVE_URL,advanceFetchedAt:at,advanceUpdatedAt:bookings.source.advanceUpdatedAt || null,advanceAvailableLanguages:bookings.source.availableLanguages,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...financialRows(movie),...records],advanceUnavailable:false};
+}
+
+async function fetchSacnilkReleasedBookings(previous,fetcher,deadline,at){
+ const html=await fetchPage(RAMAYANA_INDIA_LIVE_URL,fetcher,deadline),film=advanceMetadata(html);
+ requireValue(['ramayana','ramayanapart1','ramayanariseofalegend'].includes(clean(film.name).toLowerCase().replace(/[^a-z0-9]/g,''))&&film.releaseDate===previous.source.releaseDate,'Sacnilk booking identity changed');
+ const live=parseUpcomingMovie(html,RAMAYANA_INDIA_LIVE_URL,at,{...previous.source,verifiedTitle:film.name});
+ const records=live.records.filter(row=>row.metric==='advance_booking_gross'&&row.territory==='India'&&row.currency==='INR'&&row.language==='all'&&row.collectionDate>=previous.source.releaseDate);
+ requireValue(records.length>0,'Sacnilk bookings unavailable');
+ return {...live,records};
+}
 
 /** Read only explicitly labelled theatrical gross. Advance panels, overlapping
  * breakdowns and net/worldwide estimates never become collection records. */
@@ -48,7 +106,17 @@ export function parseTrackRamayanaCollections(html,at,previous){
   records.push(record(trackAdvanceGross(gross.find('.tt-ac-daily-stat-value').text()),date,day,observed));
  });
  requireValue(seen.size>0 && records[0].amount>0,'published collections missing');
- return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceOnly:false,collectionSourceUrl:url,collectionsUpdatedAt:updatedAt,sourceUpdatedAt:updatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookingRows(previous),...records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
+ const bookingSeen=new Set(),bookings=[];let advanceUpdatedAt=null;
+ $('.tt-ac-section-group--advance .tt-ac-day-panel[data-show-date]').each((_,node)=>{
+  const panel=$(node),date=panel.attr('data-show-date');
+  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(date||'')&&date>=film.dateCreated&&!bookingSeen.has(date),'booking date changed');bookingSeen.add(date);
+  const day=1+Math.round((Date.parse(`${date}T12:00:00Z`)-Date.parse(`${film.dateCreated}T12:00:00Z`))/86400000);requireValue(day>=1&&day<=1500,'booking day invalid');
+  const stats=new Map();panel.find('.tt-ac-advance-stat').each((_,stat)=>{const label=clean($(stat).find('.tt-ac-advance-stat-label').text());requireValue(label&&!stats.has(label),'booking summary duplicated');stats.set(label,clean($(stat).find('.tt-ac-advance-stat-value').text()));});
+  const observed=timestamp(panel.find('.tt-ac-advance-stats-updated').text(),at);requireValue(Date.parse(observed)<=Date.parse(updatedAt),'booking revision ahead of collection');
+  if(!advanceUpdatedAt||observed>advanceUpdatedAt)advanceUpdatedAt=observed;
+  bookings.push({id:`tracktollywood|ramayana-part-1|${date}|India|all|advance_booking_gross`,movieId:previous.source.id,collectionDate:date,reportingPeriod:date,releaseDay:day,territory:'India',language:'all',currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:trackAdvanceGross(stats.get('Gross')),unit:'crore',status:null,sourceUrl:url,importedAt:at,sourceUpdatedAt:observed,tickets:sourceCount(stats.get('Tickets')),shows:sourceCount(stats.get('Shows')),occupancyPercent:sourcePercent(stats.get('Occupancy')),periodLabel:`Day ${day}`});
+ });
+ return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceOnly:false,collectionSourceUrl:url,collectionsUpdatedAt:updatedAt,sourceUpdatedAt:updatedAt,...(bookings.length?{advanceBookingUrl:url,advanceFetchedAt:at,advanceUpdatedAt}:{}),lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookings,...records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
 }
 export function parseSacnilkRamayanaCollections(html,at,previous){
  const parsed=parseSourceMovie(html,RAMAYANA_MOVIE_URL,at,{id:previous.source.id,sourceMovieId:'9986'});
@@ -72,6 +140,10 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
   // A publisher rate limit or changed financial scope must stay a failure.
   // Only an origin transport/access failure can use the existing free extractor.
   if(error.httpStatus===429 || error.stage==='validate')throw error;
+  try{return await fetchTrackRamayanaCollectionRss(previous,fetcher,deadline,at);}
+  catch(feedError){
+   if(feedError.httpStatus===429 || feedError.stage==='validate'&&!reportMissing(feedError))throw feedError;
+  }
   // Public machine-readable reports avoid the HTML access restriction and the
   // extractor's unrelated quota. Publisher API limits are still respected.
   try{return await fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,at);}
@@ -87,12 +159,11 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
  const results=await Promise.allSettled([
   fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
   sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
+  fetchSacnilkReleasedBookings(previous,fetcher,deadline,at),
  ]);
- const providers=Object.fromEntries(results.map((result,index)=>[index===0?'sacnilk':'tracktollywood',result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
- // Prefer Sacnilk's verified collections when published. Never replace an
- // existing Sacnilk financial report with a different provider on failure.
- const selected=results[0].status==='fulfilled'?results[0].value
-  : previous.source.collectionSourceUrl===RAMAYANA_MOVIE_URL && hasPublishedCollections(previous)?null
-  : results[1].status==='fulfilled'?results[1].value:null;
+ const names=['sacnilk','tracktollywood','sacnilkBookings'];
+ const providers=Object.fromEntries(results.map((result,index)=>[names[index],result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
+ const reconciled=reconcileRamayanaCollections(previous,results.slice(0,2).map(result=>result.status==='fulfilled'?result.value:null),at);
+ const selected=reconciled&&attachRamayanaBookings(reconciled,results[2].status==='fulfilled'?results[2].value:null,at);
  return {...(selected || previous),source:{...(selected || previous).source,advanceCheckAt:at,advanceNextCheckAt:nextRefresh(new Date(at)).toISOString(),advanceCheckStatus:selected?'validated':'failed'},advanceUnavailable:!selected,refreshDiagnostics:{ramayana:{status:selected?'validated':'failed',stage:'validate',code:selected?null:'collections_unavailable',httpStatus:null,providers}}};
 }

@@ -100,6 +100,10 @@ test('primary tabs and browser history restore their own positions after delayed
 });
 
 test('iPhone save-image then X preserves the fifteenth review after dialog cleanup', async ({ page }) => {
+    // WebKit image encoding can approach the 30s suite default on a busy CI
+    // runner. Keep the interaction assertions strict while allowing the real
+    // canvas and native-share path enough time to finish.
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'platform', { configurable: true, value: 'iPhone' });
         Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });

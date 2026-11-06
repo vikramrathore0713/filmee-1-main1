@@ -5,6 +5,7 @@ import {parseSourceMovie} from '../server/box-office/sacnilk.js';
 import {readMovie,compactCatalog} from '../server/box-office/catalog-store.js';
 import {manualCollections} from '../server/box-office/manual-refresh.js';
 import {readDailyTrend} from '../server/box-office/daily-collections.js';
+import {total} from '../services/boxOfficeService';
 const html=readFileSync(new URL('./fixtures/box-office/spiderman-daily-2026-10-26.html',import.meta.url),'utf8');
 const url='https://www.sacnilk.com/movie/Spider_Man_Brand_New_Day_2026';
 const at='2026-10-26T22:50:00Z';
@@ -33,6 +34,15 @@ describe('released-film all-language daily collections',()=>{
   const movie=parseSourceMovie($.html(),url,at,expected);
   expect(daily(movie)).toHaveLength(0);expect(daily(movie,'english')).toHaveLength(82);
  });
+ it('uses verified all-language daily rows when a source omits the matching cumulative card',()=>{
+  const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:64.85},{metric:'india_net',scope:'daily',language:'hindi',collectionDate:'2026-11-05',releaseDay:1,amount:47.5}]};
+  expect(total(movie as any,'india_net')).toBe(64.85);
+  movie.records.unshift({metric:'india_net',scope:'cumulative',language:'all',collectionDate:null,amount:70} as any);expect(total(movie as any,'india_net')).toBe(70);
+ });
+it('does not present a sparse daily subtotal as a cumulative total',()=>{
+ const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:20}]} as any;
+ expect(total(movie,'india_net')).toBeUndefined();
+});
  it('uses the same importer for another released title, identity and release date',()=>{
   const page=html.replaceAll('Spider-Man: Brand New Day','Another Released Film').replaceAll('Spider_Man_Brand_New_Day_2026','Another_2026');
   const movie=parseSourceMovie(page,'https://www.sacnilk.com/movie/Another_2026',at,{id:'another-release'});
