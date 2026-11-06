@@ -72,7 +72,7 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
   const languagePanels=new Map();
   $('[data-ds-dlang]').each((_,chip)=>{
     const key=$(chip).attr('data-ds-dlang'),raw=text($(chip).text()).toLowerCase(),label=/^all(?: languages?)?$/.test(raw)?'all':raw;
-    if(!key||languagePanels.has(key)||!['all','hindi','telugu','tamil','kannada','malayalam'].includes(label))throw new Error('Daily panel language label changed');
+    if(!key||languagePanels.has(key)||!['all','hindi','telugu','tamil','kannada','malayalam','english'].includes(label))throw new Error('Daily panel language label changed');
     languagePanels.set(key,label);
   });
   const panels=$('[data-ds-dpanel]');
