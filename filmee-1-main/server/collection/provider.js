@@ -11,9 +11,10 @@ export function sourceTransport(db,fetcher,{clock=Date.now}={}){
   // HTML bot-access failures do not describe API availability. Authentication
   // failures and rate limits remain shared across both transports.
   const publicApi=hostId==='tracktollywood'&&url.pathname==='/wp-json/wp/v2/tt_daily_update'&&(!options?.method||options.method==='GET');
-  const id=publicApi?'tracktollywood-api':hostId;
+  const publicFeed=hostId==='tracktollywood'&&url.pathname==='/feed/'&&url.searchParams.get('post_type')==='tt_daily_update'&&(!options?.method||options.method==='GET');
+  const publicMachine=publicApi||publicFeed,id=publicApi?'tracktollywood-api':publicFeed?'tracktollywood-feed':hostId;
   const hostRef=db.doc(`collection_source_health/${hostId}`);
-  if(publicApi){
+  if(publicMachine){
    const host=(await hostRef.get()).data();
    if(Date.parse(host?.nextAllowedAt)>clock()&&[401,429].includes(host.failure?.httpStatus))throw Object.assign(new Error(host.failure.code),host.failure,{reason:host.failure.code,stage:'fetch',retryAfterMs:Date.parse(host.nextAllowedAt)-clock()});
   }
@@ -29,7 +30,7 @@ export function sourceTransport(db,fetcher,{clock=Date.now}={}){
    const value={status:'failed',lastAttemptAt:new Date(clock()).toISOString(),failure,nextAllowedAt:new Date(clock()+nextBackoff(failure,1)).toISOString()};
    cache.set(id,{value,until:clock()+5000});
    if(ref.set)await ref.set(value,{merge:true});else await db.runTransaction(async tx=>{await tx.get(ref);tx.set(ref,value);});
-   if(publicApi&&[401,429].includes(response.status)){
+   if(publicMachine&&[401,429].includes(response.status)){
     cache.set(hostId,{value,until:clock()+5000});
     if(hostRef.set)await hostRef.set(value,{merge:true});else await db.runTransaction(async tx=>{await tx.get(hostRef);tx.set(hostRef,value);});
    }

@@ -5,17 +5,25 @@ import {markOverdue} from '../server/box-office/public-data.js';
 import {manualCollections} from '../server/box-office/manual-refresh.js';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {parseTrackRamayanaCollections,parseSacnilkRamayanaCollections,fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
+import {parseTrackRamayanaCollections,parseSacnilkRamayanaCollections,fetchRamayanaCollections,reconcileRamayanaCollections,attachRamayanaBookings} from '../server/box-office/ramayana-collections.js';
 import {fetchRamayanaAdvance,refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
 import {ramayanaIndia} from '../server/box-office/ramayana-seed.js';
-import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_MOVIE_URL,RAMAYANA_INR_ID} from '../utils/ramayanaAdvance.js';
+import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_MOVIE_URL,RAMAYANA_INR_ID} from '../utils/ramayanaAdvance.js';
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {keepNewerBoxOfficeFigures} from '../utils/advanceReportFreshness';
 import {mergeCatalog,readMovie} from '../server/box-office/catalog-store.js';
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-11-05T11:10:00Z');
 const seed=()=>structuredClone(ramayanaIndia);
-const source=(body=html)=>vi.fn(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response('Not published',{status:200}):String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(body):String(url).includes('/wp-json/')?new Response('',{status:503}):new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
+const source=(body=html)=>vi.fn(async(url:any)=>{
+ const value=String(url);
+ if(value===RAMAYANA_MOVIE_URL)return new Response('Not published',{status:200});
+ if(value===RAMAYANA_INDIA_LIVE_URL)return new Response('',{status:503});
+ if(value===RAMAYANA_INDIA_ADVANCE_URL)return new Response(body);
+ if(value.includes('/feed/'))return new Response('',{status:403});
+ if(value.includes('/wp-json/'))return new Response('',{status:503});
+ return new Response(JSON.stringify({success:true,data:{rawHtml:body,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}}));
+});
 afterEach(()=>vi.useRealTimers());
 const store=()=>{
  const saved=new Map<string,any>([['box_office_catalog/hindi-2026',{movies:[seed()]}]]);
@@ -84,15 +92,21 @@ describe('Ramayana release-day collections',()=>{
   expect(saved.get('collection_source_health/extractor')).toEqual(extractor);
   expect(saved.get('collection_source_health/tracktollywood').failure.category).toBe('rate_limited');
  });
- it('prefers explicitly verified Sacnilk totals when they become available, and retains that provider on a later failure',async()=>{
-  const primary=`<link rel="canonical" href="${RAMAYANA_MOVIE_URL}"><script type="application/ld+json">${JSON.stringify({'@type':'Movie',name:'Ramayana',datePublished:'2026-11-05',director:{name:'Nitesh Tiwari'}})}</script><script id="ratingWidgetConfig">{"targets":{"movie":{"fields":{"movie_id":9986}}}}</script><section><div>Worldwide</div><span>₹100 Cr</span></section><section><div>India Gross</div><span>₹50 Cr</span></section>`;
-  const fetcher=source();fetcher.mockImplementation(async(url:any)=>String(url)===RAMAYANA_MOVIE_URL?new Response(primary):source()(url));
-  const movie=await fetchRamayanaCollections(seed(),{clock,fetcher});
-  expect(movie.source.collectionSourceUrl).toBe(RAMAYANA_MOVIE_URL);
-  expect(movie.records.find((r:any)=>r.metric==='worldwide_gross')?.amount).toBe(100);
-  expect(movie.records.find((r:any)=>r.metric==='india_gross')?.amount).toBe(50);
-  const failed=await fetchRamayanaCollections(movie,{clock,fetcher:source()});
-  expect(failed.records).toEqual(movie.records);expect(failed.source.collectionSourceUrl).toBe(RAMAYANA_MOVIE_URL);
+ it('chooses current-day coverage, then the higher provider total, while keeping complementary metrics',()=>{
+  const track=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
+  const gross=track.records.filter((row:any)=>row.metric==='india_gross').map((row:any)=>({...row,id:'sacnilk-'+row.id,amount:row.scope==='cumulative'?50:row.releaseDay===1?49.9603:row.amount,sourceUrl:RAMAYANA_MOVIE_URL}));
+  const sac={...track,source:{...track.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:'2026-11-05T10:00:00Z'},records:[...gross,{...gross[0],id:'sacnilk-worldwide',metric:'worldwide_gross',territory:'worldwide',amount:100}]};
+  const higher=reconcileRamayanaCollections(seed(),[track,sac],clock().toISOString());
+  expect(higher.source.collectionSourceUrl).toBe(RAMAYANA_MOVIE_URL);expect(higher.records.find((row:any)=>row.metric==='india_gross'&&row.scope==='cumulative').amount).toBe(50);
+  const day2={...track,source:{...track.source,collectionsUpdatedAt:'2026-11-06T02:00:00Z'},records:[...track.records,{...track.records.at(-1),id:'track-day-2',collectionDate:'2026-11-06',reportingPeriod:'2026-11-06',releaseDay:2,amount:5}]};
+  const current=reconcileRamayanaCollections(seed(),[sac,day2],'2026-11-06T02:01:00Z');
+  expect(current.source.collectionSourceUrl).toBe(RAMAYANA_INDIA_ADVANCE_URL);expect(current.records.find((row:any)=>row.metric==='worldwide_gross').amount).toBe(100);
+ });
+ it('uses the higher advance value per show date and keeps future booking dates',()=>{
+  const movie=parseTrackRamayanaCollections(html,clock().toISOString(),seed()),base={...movie,records:[...movie.records,{id:'track-day-2',metric:'advance_booking_gross',collectionDate:'2026-11-06',amount:31.22,importedAt:'2026-11-06T02:00:00Z'}]};
+  const bookings={source:{availableLanguages:['Hindi'],advanceUpdatedAt:'2026-11-06T02:30:00Z'},records:[{id:'sac-day-2',metric:'advance_booking_gross',collectionDate:'2026-11-06',amount:30.63,importedAt:'2026-11-06T02:30:00Z'},{id:'sac-day-3',metric:'advance_booking_gross',collectionDate:'2026-11-07',amount:31.04,importedAt:'2026-11-06T02:30:00Z'}]};
+  const result=attachRamayanaBookings(base,bookings,'2026-11-06T02:31:00Z');
+  expect(result.records.filter((row:any)=>row.metric==='advance_booking_gross').map((row:any)=>[row.collectionDate,row.amount])).toEqual([['2026-11-06',31.22],['2026-11-07',31.04]]);
  });
  it('rejects regressed or future Sacnilk publication clocks instead of stamping stale money as fresh',()=>{
   const primary=(updated:string,amount:number)=>`<link rel="canonical" href="${RAMAYANA_MOVIE_URL}"><meta property="article:modified_time" content="${updated}"><script type="application/ld+json">${JSON.stringify({'@type':'Movie',name:'Ramayana',datePublished:'2026-11-05',director:{name:'Nitesh Tiwari'}})}</script><script id="ratingWidgetConfig">{"targets":{"movie":{"fields":{"movie_id":9986}}}}</script><section><div>India Gross</div><span>₹${amount} Cr</span></section>`;

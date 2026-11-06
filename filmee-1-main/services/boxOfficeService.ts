@@ -21,7 +21,7 @@ export interface AdvanceHeadline {
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};languageTotals:AdvanceRow[];
 }
 export interface BoxOfficeMovie {
- source:{id:string;aliasIds?:string[];sourceName:string;collectionSourceUrl?:string;collectionsUpdatedAt?:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;advanceCheckAt?:string;advanceNextCheckAt?:string;advanceCheckStatus?:'validated'|'not_published'|'failed';verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
+ source:{id:string;aliasIds?:string[];sourceName:string;collectionSourceUrl?:string;collectionsUpdatedAt?:string;collectionSources?:Array<{name:string;url:string;observedAt?:string;role?:string}>;selectionRule?:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;advanceCheckAt?:string;advanceNextCheckAt?:string;advanceCheckStatus?:'validated'|'not_published'|'failed';verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
  overseasAdvance?:OverseasAdvance;overseasAdvanceUnavailable?:boolean;
  advanceHeadline?:AdvanceHeadline;advanceReport?:AdvanceReport;advanceDayReports?:AdvanceReport[];advanceReportUnavailable?:boolean;advanceDayReportsUnavailable?:boolean;
  detailUnavailable?:boolean;records:BoxOfficeRecord[];lastCheckedAt:string;stale:boolean;storage:string;refreshStatus?:'hourly'|'pending';
@@ -33,7 +33,12 @@ export async function fetchBoxOffice(signal?:AbortSignal,language='All',movie?:s
  return sortBoxOfficeMovies((await res.json()).movies);
 }
 export function crore(amount:number|undefined) {return amount===undefined ? 'Unavailable' : `₹${new Intl.NumberFormat('en-IN',{maximumFractionDigits:20}).format(amount)} cr`;}
-export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {return movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all')?.amount;}
+export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {
+ const cumulative=movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all');
+ if(cumulative)return cumulative.amount;
+ const daily=movie.records.filter(r=>r.metric===metric&&r.scope==='daily'&&r.language==='all'&&r.collectionDate);
+ return daily.length ? Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)) : undefined;
+}
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=boxOfficeToday())=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);
 export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>isUpcomingBoxOfficeMovie(movie) || !!movie.source.advanceOnly && !movie.source.releaseDate;

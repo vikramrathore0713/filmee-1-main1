@@ -175,7 +175,8 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
             {sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}
             {filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}
             {!advance && <p>Fetched shows when Filmee retrieved the collection figures. It does not mean the source published new figures at that time.</p>}
-            {movie.source.collectionSourceUrl && <p>Source: <a href={movie.source.collectionSourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{movie.source.sourceName}</a></p>}
+            {movie.source.collectionSources?.length ? <p>Sources: {movie.source.collectionSources.map((source,index)=><React.Fragment key={source.url}>{index>0?' · ':''}<a href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.name}</a>{source.role?` (${source.role.toLowerCase()})`:''}</React.Fragment>)}</p> : movie.source.collectionSourceUrl && <p>Source: <a href={movie.source.collectionSourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{movie.source.sourceName}</a></p>}
+            {movie.source.selectionRule && <p>Source choice: {movie.source.selectionRule}.</p>}
             <p>Estimates may change as the source publishes updates. Cumulative collections and advance sales are separate figures.</p>
         </div></details>
     </footer>;

@@ -36,13 +36,17 @@ export function parseTrackRamayanaCollectionRss(report,at,previous){
  check(match&&Number(match[2].replaceAll(',',''))>0&&Number(match[3].replaceAll(',',''))>0&&Number(match[4])>=0&&Number(match[4])<=100,'scope');
  const current=trackAdvanceGross(match[1]),total=trackAdvanceGross(match[5]),dayWise=match[6];
  check(new RegExp(`(?:^|, )Day ${day} ${match[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:,|$)`).test(dayWise)&&total>=current,'daily_mismatch');
- const prior=(previous.records || []).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&Number.isInteger(row.releaseDay)&&row.releaseDay<day);
- const records=[record(previous,at,updatedAt,total),...prior];
- if(day===1){
-  const premiere=dayWise.match(/(?:^|, )Premiere (₹[\d,.]+ (?:Cr|L))(?:,|$)/);check(premiere,'premiere_missing');
-  records.push(record(previous,at,updatedAt,trackAdvanceGross(premiere[1]),new Date(Date.parse(`${previous.source.releaseDate}T12:00:00Z`)-86400000).toISOString().slice(0,10),0));
+ const records=[record(previous,at,updatedAt,total)],seen=new Set();
+ for(const match of dayWise.matchAll(/(?:^|, )(Premiere|Day (\d+)) (₹[\d,.]+ (?:Cr|L))(?=,|$)/g)){
+  const number=match[1]==='Premiere'?0:Number(match[2]);
+  check(number<=day&&!seen.has(number),'daily_duplicate');seen.add(number);
+  const date=new Date(Date.parse(`${previous.source.releaseDate}T12:00:00Z`)+(number-1)*86400000).toISOString().slice(0,10);
+  records.push(record(previous,at,updatedAt,trackAdvanceGross(match[3]),date,number));
  }
- records.push(record(previous,at,updatedAt,current,today,day));
+ check(seen.has(day)&&records.find(row=>row.releaseDay===day)?.amount===current,'daily_mismatch');
+ // Long-running feed summaries can omit older days. Retain only this same
+ // provider's verified rows for dates no longer repeated in the summary.
+ for(const row of previous.records || [])if(row.metric==='india_gross'&&row.scope==='daily'&&row.sourceUrl===RAMAYANA_INDIA_ADVANCE_URL&&Number.isInteger(row.releaseDay)&&row.releaseDay<day&&!seen.has(row.releaseDay)){records.push(row);seen.add(row.releaseDay);}
  check(new Set(records.map(row=>row.id)).size===records.length,'duplicate');
  return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceOnly:false,collectionSourceUrl:RAMAYANA_INDIA_ADVANCE_URL,collectionReportUrl:url,collectionsUpdatedAt:updatedAt,sourceUpdatedAt:updatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...(previous.records || []).filter(row=>row.metric==='advance_booking_gross'),...records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
 }
@@ -90,4 +94,9 @@ export async function fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,
  const raw=await requestSource(ramayanaCollectionApiUrl(previous,at),{fetcher,deadline,options:{headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'}}});
  let data;try{data=JSON.parse(raw);}catch{throw new SourceError('parser_ramayana_api_json','validate');}
  return parseTrackRamayanaCollectionApi(data,at,previous);
+}
+export async function fetchTrackRamayanaCollectionRss(previous,fetcher,deadline,at){
+ const url='https://tracktollywood.com/feed/?post_type=tt_daily_update';
+ const body=await requestSource(url,{fetcher,deadline,options:{headers:{Accept:'application/rss+xml, application/xml;q=0.9','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'}}});
+ return parseTrackRamayanaCollectionRss({format:'rss',body},at,previous);
 }
