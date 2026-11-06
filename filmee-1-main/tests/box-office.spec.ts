@@ -81,6 +81,9 @@ describe('free hourly scheduler authentication',()=>{
   const ramayana='refs/heads/preview/ramayana-dual-source-day2-nov6',ramayanaPreview={...claims,ref:ramayana,workflow_ref:`${claims.repository}/.github/workflows/box-office-refresh.yml@${ramayana}`};
   expect(validClaims({...ramayanaPreview,event_name:'workflow_dispatch'},now)).toBe(true);
   expect(validClaims({...ramayanaPreview,event_name:'push'},now)).toBe(false);
+  const totals='refs/heads/preview/ramayana-consistent-totals-nov6',totalsPreview={...claims,ref:totals,workflow_ref:`${claims.repository}/.github/workflows/box-office-refresh.yml@${totals}`};
+  expect(validClaims({...totalsPreview,event_name:'workflow_dispatch'},now)).toBe(true);
+  expect(validClaims({...totalsPreview,event_name:'push'},now)).toBe(false);
   expect(validClaims({...claims,event_name:'push'},now)).toBe(true);
   expect(validClaims({...preview,ref:'refs/heads/preview/unapproved',event_name:'push'},now)).toBe(false);
   expect(validClaims({...preview,workflow_ref:`${claims.repository}/.github/workflows/other.yml@${ref}`,event_name:'push'},now)).toBe(false);
