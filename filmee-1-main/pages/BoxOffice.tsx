@@ -55,7 +55,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
                 <div className="bo-catalog-figures">
                     {(overseas || isRamayanaIndia(movie)) && <span className={`bo-market-tag${overseas?' is-overseas':''}`}>{overseas?'Overseas · $':advance?'India advance · INR':'India · INR'}</span>}
                     <p className="bo-catalog-metric">{overseas?`${overseas.label} advance`:advance ? `Advance booking · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
-                    <p className="bo-catalog-gross">{pending?(advance?'Coming soon':'Collections coming soon'):overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline?.amount)}</p>
+                    <p className="bo-catalog-gross">{pending?(advance?'Coming soon':'Collections coming soon'):overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline ? total(movie,headline.metric) : undefined)}</p>
                     {overseas&&<p className="bo-catalog-net">Estimated ticket value · {count(overseas.tickets)} tickets</p>}
                     {!overseas && !advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}
                 </div>
@@ -75,7 +75,7 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
     return <BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
         status={advance ? 'Advance booking' : 'Box office collections'}
         label={advance ? 'Total advance gross' : label[headline?.metric as keyof typeof label] || 'Collections'}
-        amount={advance ? advanceGross(booking.amount) : awaitingCollections(movie) ? 'Collections coming soon' : crore(headline?.amount)}
+        amount={advance ? advanceGross(booking.amount) : awaitingCollections(movie) ? 'Collections coming soon' : crore(headline ? total(movie,headline.metric) : undefined)}
         metrics={advance ? [
             { label: 'Tickets sold', value: count(booking.tickets) ?? 'Unavailable' },
             { label: 'Shows', value: count(booking.shows) ?? 'Unavailable' },

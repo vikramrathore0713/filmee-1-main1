@@ -66,6 +66,37 @@ export function parseSourceMovie(html, sourceUrl, importedAt, expected = null) {
       add('india_net', 'India', language.toLowerCase(), 'daily', amountInCrore($(row).find('.dw-net').text()), expectedDate, day, url.href);
     });
   });
+  // Released-film pages can publish an all-language table plus one panel per
+  // dubbed version. These rows are the source's explicit net and gross values;
+  // retain them separately so the public detail can filter by language.
+  const languagePanels=new Map();
+  $('[data-ds-dlang]').each((_,chip)=>{
+    const key=$(chip).attr('data-ds-dlang'),raw=text($(chip).text()).toLowerCase(),label=/^all(?: languages?)?$/.test(raw)?'all':raw;
+    if(!key||languagePanels.has(key)||!['all','hindi','telugu','tamil','kannada','malayalam','english'].includes(label))throw new Error('Daily panel language label changed');
+    languagePanels.set(key,label);
+  });
+  const panels=$('[data-ds-dpanel]');
+  if(languagePanels.size||panels.length){
+    if(!languagePanels.size||panels.length!==languagePanels.size)throw new Error('Daily language panels incomplete');
+    panels.each((_,panel)=>{
+      const key=$(panel).attr('data-ds-dpanel'),language=languagePanels.get(key);
+      if(!language)throw new Error('Unknown daily language panel');
+      const headings=$(panel).find('thead th').toArray().map(node=>text($(node).text()).toLowerCase());
+      if(headings.length<3||!headings[1].includes('net')||!headings[2].includes('gross'))throw new Error('Daily language money columns changed');
+      let count=0;
+      $(panel).find('tbody tr').each((__,row)=>{
+        const cells=$(row).find('td'),match=text(cells.eq(0).find('a').first().text()).match(/^Day (\d+)$/);
+        if(!match)return;
+        const day=Number(match[1]);if(!Number.isInteger(day)||day<1||day>1500)throw new Error('Invalid daily language day');
+        const expectedDate=collectionDay(movie.datePublished,day),href=cells.eq(0).find('a[href]').attr('href');
+        const url=href?new URL(href,sourceUrl):new URL(sourceUrl);if(url.origin!=='https://www.sacnilk.com')throw new Error('Untrusted daily language URL');
+        add('india_net','India',language,'daily',amountInCrore(cells.eq(1).text()),expectedDate,day,url.href);
+        add('india_gross','India',language,'daily',amountInCrore(cells.eq(2).text()),expectedDate,day,url.href);
+        count++;
+      });
+      if(!count)throw new Error('Daily language panel has no days');
+    });
+  }
   const trend=readDailyTrend($,movie.datePublished,records);
   for(const row of trend){
     // A directly published all-language card takes precedence over its rounded

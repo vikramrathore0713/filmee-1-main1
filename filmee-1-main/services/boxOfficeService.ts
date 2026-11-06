@@ -33,14 +33,22 @@ export async function fetchBoxOffice(signal?:AbortSignal,language='All',movie?:s
  return sortBoxOfficeMovies((await res.json()).movies);
 }
 export function crore(amount:number|undefined) {return amount===undefined ? 'Unavailable' : `₹${new Intl.NumberFormat('en-IN',{maximumFractionDigits:20}).format(amount)} cr`;}
-export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {
+function baseTotal(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {
  const cumulative=movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all');
- if(cumulative)return cumulative.amount;
  const daily=movie.records.filter(r=>r.metric===metric&&r.scope==='daily'&&r.language==='all'&&r.collectionDate);
  const days=new Set(daily.map(row=>row.releaseDay).filter((day):day is number=>Number.isInteger(day)&&day>=1));
  const last=Math.max(0,...days);
- return last>0&&Array.from({length:last},(_,index)=>index+1).every(day=>days.has(day))
+ const dailyTotal=last>0&&Array.from({length:last},(_,index)=>index+1).every(day=>days.has(day))
   ? Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)) : undefined;
+ if(cumulative==null)return dailyTotal;
+ return dailyTotal!=null&&dailyTotal>cumulative.amount ? dailyTotal : cumulative.amount;
+}
+export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {
+ const amount=baseTotal(movie,metric);
+ if(metric!=='worldwide_gross')return amount;
+ const india=baseTotal(movie,'india_gross'),overseas=baseTotal(movie,'overseas_gross');
+ const combined=india!=null&&overseas!=null ? Number((india+overseas).toFixed(8)) : undefined;
+ return combined!=null&&(amount==null||combined>amount) ? combined : amount;
 }
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=boxOfficeToday())=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);

@@ -12,6 +12,7 @@ import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_MOVIE_URL,RA
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
 import {keepNewerBoxOfficeFigures} from '../utils/advanceReportFreshness';
 import {mergeCatalog,readMovie} from '../server/box-office/catalog-store.js';
+import {refreshRamayanaCollections} from '../server/box-office/ramayana-collection-store.js';
 const html=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
 const clock=()=>new Date('2026-11-05T11:10:00Z');
 const seed=()=>structuredClone(ramayanaIndia);
@@ -104,6 +105,19 @@ describe('Ramayana release-day collections',()=>{
   expect(keepNewerBoxOfficeFigures([sac],[current])[0]).toBe(current);
   expect(keepNewerBoxOfficeFigures([current],[sac])[0]).toBe(current);
  });
+ it('derives coherent cumulative cards from a newer complete daily provider bundle',()=>{
+  const base=parseTrackRamayanaCollections(html,clock().toISOString(),seed()),row=base.records.find((item:any)=>item.scope==='daily'&&item.releaseDay===1);
+  const make=(metric:string,day:number,amount:number)=>({...row,id:`sac-${metric}-${day}`,metric,scope:'daily',collectionDate:`2026-11-0${4+day}`,reportingPeriod:`2026-11-0${4+day}`,releaseDay:day,amount,sourceUrl:RAMAYANA_MOVIE_URL});
+  const primary={...base,source:{...base.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:'2026-11-06T11:00:00Z'},records:[
+   make('india_net',1,64.85),make('india_net',2,48.05),make('india_gross',1,77.5),make('india_gross',2,57.3),
+   {...row,id:'sac-overseas',metric:'overseas_gross',scope:'cumulative',collectionDate:null,reportingPeriod:'to-date',releaseDay:null,territory:'overseas',amount:50,sourceUrl:RAMAYANA_MOVIE_URL},
+   {...row,id:'sac-worldwide',metric:'worldwide_gross',scope:'cumulative',collectionDate:null,reportingPeriod:'to-date',releaseDay:null,territory:'worldwide',amount:127.5,sourceUrl:RAMAYANA_MOVIE_URL},
+  ]};
+  const result=reconcileRamayanaCollections(base,[primary],'2026-11-06T11:01:00Z');
+  expect(Object.fromEntries(result.records.filter((item:any)=>item.scope==='cumulative').map((item:any)=>[item.metric,item.amount]))).toEqual({
+   india_net:112.9,india_gross:134.8,overseas_gross:50,worldwide_gross:184.8,
+  });
+ });
  it('uses the higher advance value per show date and keeps future booking dates',()=>{
   const movie=parseTrackRamayanaCollections(html,clock().toISOString(),seed()),base={...movie,records:[...movie.records,{id:'track-day-2',metric:'advance_booking_gross',collectionDate:'2026-11-06',amount:31.22,importedAt:'2026-11-06T02:00:00Z'}]};
   const bookings={source:{availableLanguages:['Hindi'],advanceUpdatedAt:'2026-11-06T02:30:00Z'},records:[{id:'sac-day-2',metric:'advance_booking_gross',collectionDate:'2026-11-06',amount:30.63,importedAt:'2026-11-06T02:30:00Z'},{id:'sac-day-3',metric:'advance_booking_gross',collectionDate:'2026-11-07',amount:31.04,importedAt:'2026-11-06T02:30:00Z'}]};
@@ -187,6 +201,14 @@ describe('Ramayana release-day collections',()=>{
   const old={...current,records:[{...current.records[0],id:'sacnilk-old-gross',amount:40,importedAt:'2026-11-05T08:00:00Z'}]};
   const merged=mergeCatalog({movies:[old]},{movies:[current]},clock().toISOString());
   expect(merged.movies.find((m:any)=>m.source.id===RAMAYANA_INR_ID).records.filter((r:any)=>r.scope==='cumulative'&&r.metric==='india_gross')).toHaveLength(1);
+ });
+ it('removes financial rows omitted by the newly reconciled provider bundle',async()=>{
+  const {db,saved}=store(),current=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
+  current.records.push({...current.records[0],id:'stale-worldwide',metric:'worldwide_gross',territory:'worldwide',amount:127.5});
+  saved.set(`box_office_movies/${RAMAYANA_INR_ID}`,current);
+  const result=await refreshRamayanaCollections(db,current,{clock,fetcher:source(),force:true});
+  expect(result.status).toBe('refreshed');
+  expect(saved.get(`box_office_movies/${RAMAYANA_INR_ID}`).records.some((item:any)=>item.id==='stale-worldwide')).toBe(false);
  });
  it('does not let a zero-filled archive response erase verified released figures',()=>{
   const current=parseTrackRamayanaCollections(html,clock().toISOString(),seed());

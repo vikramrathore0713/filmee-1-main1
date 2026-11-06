@@ -23,7 +23,11 @@ export async function refreshRamayanaCollections(db,previous,{fetcher=fetch,cloc
   const checked=await fetchRamayanaCollections(current,{fetcher,clock,sourceReport});
   await db.runTransaction(async tx=>{
    const before=(await tx.get(ref)).data();if(before?.lease?.token!==token)throw new Error('Ramayana collection lease lost');
-   const detail=applyImport(before,checked,clock().toISOString());
+   // The reconciler returns one authoritative financial bundle. Generic
+   // imports retain missing rows, which would resurrect a cumulative total
+   // from the previously selected provider beside newer daily figures.
+   const retained={...before,records:(before.records || []).filter(row=>row.metric==='advance_booking_gross')};
+   const detail=applyImport(retained,checked,clock().toISOString());
    detail.records=mergeBoxOfficeRecords(detail.records,checked.source.id);
    if(Buffer.byteLength(JSON.stringify(detail))>900000)throw new Error('Ramayana collection detail exceeds safe document budget');
    tx.set(ref,detail);
