@@ -37,7 +37,10 @@ export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {
  const cumulative=movie.records.find(r=>r.metric===metric && r.scope==='cumulative' && r.language==='all');
  if(cumulative)return cumulative.amount;
  const daily=movie.records.filter(r=>r.metric===metric&&r.scope==='daily'&&r.language==='all'&&r.collectionDate);
- return daily.length ? Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)) : undefined;
+ const days=new Set(daily.map(row=>row.releaseDay).filter((day):day is number=>Number.isInteger(day)&&day>=1));
+ const last=Math.max(0,...days);
+ return last>0&&Array.from({length:last},(_,index)=>index+1).every(day=>days.has(day))
+  ? Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)) : undefined;
 }
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=boxOfficeToday())=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);

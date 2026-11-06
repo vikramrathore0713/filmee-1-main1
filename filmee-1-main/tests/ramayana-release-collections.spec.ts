@@ -101,6 +101,8 @@ describe('Ramayana release-day collections',()=>{
   const day2={...track,source:{...track.source,collectionsUpdatedAt:'2026-11-06T02:00:00Z'},records:[...track.records,{...track.records.at(-1),id:'track-day-2',collectionDate:'2026-11-06',reportingPeriod:'2026-11-06',releaseDay:2,amount:5}]};
   const current=reconcileRamayanaCollections(seed(),[sac,day2],'2026-11-06T02:01:00Z');
   expect(current.source.collectionSourceUrl).toBe(RAMAYANA_INDIA_ADVANCE_URL);expect(current.records.find((row:any)=>row.metric==='worldwide_gross').amount).toBe(100);
+  expect(keepNewerBoxOfficeFigures([sac],[current])[0]).toBe(current);
+  expect(keepNewerBoxOfficeFigures([current],[sac])[0]).toBe(current);
  });
  it('uses the higher advance value per show date and keeps future booking dates',()=>{
   const movie=parseTrackRamayanaCollections(html,clock().toISOString(),seed()),base={...movie,records:[...movie.records,{id:'track-day-2',metric:'advance_booking_gross',collectionDate:'2026-11-06',amount:31.22,importedAt:'2026-11-06T02:00:00Z'}]};
@@ -116,7 +118,7 @@ describe('Ramayana release-day collections',()=>{
  });
  it('keeps one authoritative provider bundle when an older cached provider response arrives late',()=>{
   const track=parseTrackRamayanaCollections(html,clock().toISOString(),seed());
-  const primary={...track,source:{...track.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:'2026-11-05T11:00:00Z'},records:[{...track.records[0],id:'sacnilk-new-gross',amount:50,importedAt:'2026-11-05T11:01:00Z',sourceUrl:RAMAYANA_MOVIE_URL}]};
+  const primary={...track,source:{...track.source,sourceName:'Sacnilk',collectionSourceUrl:RAMAYANA_MOVIE_URL,collectionsUpdatedAt:'2026-11-05T11:00:00Z'},records:track.records.map((row:any)=>({...row,id:'sacnilk-'+row.id,amount:row.scope==='cumulative'?50:row.amount,importedAt:'2026-11-05T11:01:00Z',sourceUrl:RAMAYANA_MOVIE_URL}))};
   const late={...track,records:track.records.map((row:any)=>({...row,importedAt:'2026-11-05T11:05:00Z'}))};
   const result=keepNewerBoxOfficeFigures([primary],[late])[0];
   expect(result.source.sourceName).toBe('Sacnilk');expect(result.records.filter((row:any)=>row.metric==='india_gross'&&row.scope==='cumulative').map((row:any)=>row.amount)).toEqual([50]);
