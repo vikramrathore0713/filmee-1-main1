@@ -12,7 +12,7 @@ test('refreshes current collections, keeps saved cards while busy, and respects 
  });
  await open(page);const cards=page.locator('.bo-catalog-card');await expect(cards.first()).toBeVisible();const before=await cards.count();
  await button(page).click();await expect(button(page)).toBeDisabled();await expect(button(page)).toHaveAttribute('aria-busy','true');await expect(cards).toHaveCount(before);finish();
- await expect(page.getByText('Collections refreshed from the source.')).toBeVisible();await expect(page.getByText('₹1,234 cr',{exact:true}).first()).toBeVisible();await expect(button(page)).toBeDisabled();expect(calls).toBe(1);
+ await expect(page.getByText('Collections updated.')).toBeVisible();await expect(page.getByText('₹1,234 cr',{exact:true}).first()).toBeVisible();await expect(button(page)).toBeDisabled();expect(calls).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:info.outputPath('manual-collections-320.png')});
 });
 test('film refresh targets its current source ID and language; source failures keep saved totals',async({page})=>{
@@ -22,7 +22,7 @@ test('film refresh targets its current source ID and language; source failures k
   const url=new URL(route.request().url());expect(url.searchParams.get('movie')).toBe('sacnilk-drishyam-conclusion-2026');expect(url.searchParams.get('language')).toBe('Hindi');
   await route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:await boxOfficeFixture('Hindi','sacnilk-drishyam-conclusion-2026')}});
  });
- await page.locator('[data-route-path="/box-office/movie-14121"]').getByRole('button',{name:'Refresh box office collections'}).click();await expect(page.getByText('Source refresh is delayed. Saved figures remain available; try again shortly.')).toBeVisible();await expect(page.getByText('₹366.5 cr',{exact:true}).filter({visible:true})).toBeVisible();await expect(page.getByRole('table')).toBeVisible();
+ await page.locator('[data-route-path="/box-office/movie-14121"]').getByRole('button',{name:'Refresh box office collections'}).click();await expect(page.getByText('Refresh is delayed. Saved figures remain available; try again shortly.')).toBeVisible();await expect(page.getByText('₹366.5 cr',{exact:true}).filter({visible:true})).toBeVisible();await expect(page.getByRole('table')).toBeVisible();
 });
 test('joins a running job with read-only status polling and preserves filters',async({page})=>{
  let posts=0,gets=0;
@@ -32,6 +32,6 @@ test('joins a running job with read-only status polling and preserves filters',a
  });
  await open(page);await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Tamil');await page.getByRole('searchbox',{name:'Search 2026 films'}).fill('Jailer');
  await page.clock.install();await button(page).click();await expect(page.getByText('A shared refresh is running. Figures will update when it finishes.')).toBeVisible();await page.clock.fastForward(5000);
- await expect(page.getByText('Current source figures checked. Preview changes are not published.')).toBeVisible();expect(posts).toBe(1);expect(gets).toBe(1);
+ await expect(page.getByText('Figures checked. Preview changes are not published.')).toBeVisible();expect(posts).toBe(1);expect(gets).toBe(1);
  await expect(page.getByRole('searchbox',{name:'Search 2026 films'})).toHaveValue('Jailer');await expect(page.getByRole('combobox',{name:'Box Office language'})).toHaveValue('Tamil');
 });

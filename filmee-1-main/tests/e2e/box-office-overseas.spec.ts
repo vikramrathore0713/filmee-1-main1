@@ -69,14 +69,14 @@ test('the top-right refresh updates overseas figures without a schedule, while f
   await route.fulfill({status:requests===1?200:503,json:{status:requests===1?'refreshed':'failed',scopeMatched:true,retryAfter:requests===1?1:30,data:{movies:[updated]}}});
  });
  await button.click();await expect(detail.getByRole('region',{name:'Overseas advance summary'})).toContainText('39,989');
- await page.clock.fastForward(2000);await button.click();await expect(detail).toContainText('Source refresh is delayed. Saved figures remain available');await expect(detail.getByRole('region',{name:'Overseas advance summary'})).toContainText('39,989');
+ await page.clock.fastForward(2000);await button.click();await expect(detail).toContainText('Refresh is delayed. Saved figures remain available');await expect(detail.getByRole('region',{name:'Overseas advance summary'})).toContainText('39,989');
  expect(requests).toBe(2);
 });
-test('released collections stay in INR with overseas bookings inside Daily collections',async({page})=>{
+test('released collections stay in INR with overseas bookings in expandable advance details',async({page})=>{
  const movie:any=structuredClone(capture);movie.source.advanceOnly=false;movie.source.releaseDate='2026-10-17';movie.records=[{id:'ww',metric:'worldwide_gross',scope:'cumulative',language:'all',amount:100,importedAt:'2026-10-18T01:00:00Z'}];
  await open(page,movie);const card=page.locator('[data-box-office-card]');await expect(card).toContainText('₹100 cr');await expect(card).not.toContainText('US$');await card.click();
  const detail=page.locator('main.box-office-detail');await expect(detail.getByRole('region',{name:'Collection summary',exact:true})).toContainText('₹100 cr');
- await expect(detail.getByRole('region',{name:'Daily collections',exact:true}).getByRole('region',{name:'Overseas advance summary'})).toContainText('$738k');
+ const bookings=detail.locator('.fc-fold').filter({has:page.locator('summary').filter({hasText:'Advance bookings'})});await expect(bookings).not.toHaveAttribute('open','');await bookings.locator('summary').first().click();await expect(bookings.getByRole('region',{name:'Overseas advance summary'})).toContainText('$738k');
 });
 
 test('new counted markets appear in worldwide totals and filters without missing coverage numbers',async({page})=>{
