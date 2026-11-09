@@ -92,7 +92,7 @@ export default async function handler(req,res) {
   if(query.target!=null){
    if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
    const sourceReport=req.body?.sourceReport;
-   if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(sourceReport.body)>300000 || sourceReport.detailHtml!=null && (typeof sourceReport.detailHtml!=='string' || Buffer.byteLength(sourceReport.detailHtml)>2000000) || Buffer.byteLength(JSON.stringify(req.body))>3000000))return res.status(400).json({error:'Invalid publisher report'});
+   if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(sourceReport.body)>300000 || sourceReport.detailHtml!=null && (typeof sourceReport.detailHtml!=='string' || Buffer.byteLength(sourceReport.detailHtml)>2000000) || sourceReport.dailyReports!=null && (!Array.isArray(sourceReport.dailyReports) || sourceReport.dailyReports.length>7) || Buffer.byteLength(JSON.stringify(req.body))>3000000))return res.status(400).json({error:'Invalid publisher report'});
    if(sourceReport && (identity.event_name==='manual' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@'+identity.ref)))return res.status(403).json({error:'Publisher report requires scheduled workflow identity'});
    try{
     const result=await refreshRamayanaAdvance(validate?validationStore(database()):database(),...(sourceReport?[{sourceReport,force:true}]:[]));

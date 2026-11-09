@@ -136,4 +136,15 @@ describe('published Ramayana collection API',()=>{
   expect(result.refreshDiagnostics.ramayana.providers.tracktollywood.audienceStatus).toBe('failed');
  });
 
+ it('recovers Nov 9 audience and city data from structured reports when full-page access is denied',async()=>{
+  const data=JSON.parse(readFileSync(new URL('./fixtures/box-office/track-ramayana-day5-audience.json',import.meta.url),'utf8'));
+  const result=await fetchRamayanaCollections(seed(),{clock:()=>new Date('2026-11-10T02:00:00Z'),sourceReport:{format:'rss',body:'missing current item',dailyReports:[{day:5,data}]},fetcher:async()=>new Response('',{status:403})});
+  const insight=result.collectionInsights.find((i:any)=>i.date==='2026-11-09');
+  expect(insight).toMatchObject({tickets:3525693,shows:25516,occupancyPercent:62.6,averageTicketPrice:360});
+  expect(insight.breakdowns).toHaveLength(10);expect(insight.breakdowns[0].kind).toBe('cities');
+  expect(result.source.advanceCheckStatus).toBe('validated');
+  const invalid=structuredClone(data);invalid[0].title.rendered='Other Film';
+  expect(()=>parseTrackRamayanaCollectionApi(invalid,'2026-11-10T02:00:00Z',seed(),5)).toThrow();
+ });
+
 });

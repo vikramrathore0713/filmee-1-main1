@@ -148,6 +148,11 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
    if(sourceReport.detailHtml){
     try{detail=parseTrackCollections(sourceReport.detailHtml,RAMAYANA_INDIA_ADVANCE_URL,{...previous,source:{...previous.source,verifiedTitle:'Ramayana: Part 1',identityEvidence:{director:'Nitesh Tiwari'}}},at);}catch(error){console.warn('Audience detail validation:',error.message);}
    }
+   if(sourceReport.dailyReports?.length){
+    const reports=[];
+    for(const entry of sourceReport.dailyReports){try{reports.push(parseTrackRamayanaCollectionApi(entry.data,at,previous,entry.day));}catch{/* Reject changed report scopes independently. */}}
+    if(reports.length)detail=reconcileCollections(previous,[...(detail?[detail]:[]),...reports],at);
+   }
    let report;
    try{report=sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous);}
    catch(error){if(!detail)throw error;return {...detail,audienceStatus:'validated'};}
