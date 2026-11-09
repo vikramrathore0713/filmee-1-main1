@@ -25,7 +25,7 @@ import {activeAdvance,advanceFetchTime,compareAdvanceObservations,freshAdvanceBo
 const isRamayanaAdvance=movie=>isRamayanaIndia(movie) && movie.source.advanceOnly;
 const refFor=(db,language)=>db.doc(`box_office_catalog/${language.toLowerCase()}-2026`);
 export function compactCatalog(catalog){return {...catalog,movies:catalog.movies.map(movie=>{
- const {advanceDayReports,...rest}=movie;
+ const {advanceDayReports,collectionInsights,...rest}=movie;
  // Full collection histories live in box_office_movies. Copying every daily
  // row into each language catalogue would grow its single document unbounded.
  const summary={...rest,records:movie.records.filter(row=>row.scope!=='daily'||row.metric==='advance_booking_gross')};
@@ -216,7 +216,7 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
  // films. Detail freshness is explicitly separate from hourly headline totals.
  const enriched=mergeCatalog(previous,incoming,new Date().toISOString());
  const today=boxOfficeToday();
- const candidates=enriched.movies.filter(movie=>!movie.source.collectionSourceUrl && !awaitingCollections(movie) && !movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
+ const candidates=enriched.movies.filter(movie=>!isRamayanaIndia(movie) && !awaitingCollections(movie) && !movie.source.advanceOnly && !(movie.source.advanceBookingUrl && movie.source.releaseDate>today)
   && (!retryFailedImport || movie.detailRefresh?.status==='failed' && Date.now()-Date.parse(movie.detailRefresh.attemptedAt)<10*60_000)).sort((a,b)=>{
   const rank=m=>previous?.movies?.some(old=>old.source.id===m.source.id && old.source.advanceOnly && !m.source.advanceOnly) ? -1 : !m.source.lastDetailAttemptAt && !m.source.lastDetailSuccessfulFetch ? 0 : m.source.releaseDate>=new Date(Date.now()-30*86400000).toISOString().slice(0,10) ? 1 : 2;
   return rank(a)-rank(b)||String(a.source.lastDetailAttemptAt||a.source.lastDetailSuccessfulFetch||'').localeCompare(String(b.source.lastDetailAttemptAt||b.source.lastDetailSuccessfulFetch||''));
@@ -226,6 +226,10 @@ export async function ingestCatalog(db,language,scheduled=false,fetchCatalog=fet
   const source=detail.source || detail;const m=incoming.movies.find(movie=>movie.source.id===source.id);if(!m)continue;
   const current=m.source;const bookings=(detail.records || []).filter(row=>row.metric==='advance_booking_gross');
   if(detail.detailRefresh)m.detailRefresh=detail.detailRefresh;
+  if(detail.detailRefresh?.status==='validated'&&detail.records?.some(r=>r.metric!=='advance_booking_gross')){
+   m.records=[...detail.records.filter(r=>r.metric!=='advance_booking_gross'),...m.records.filter(r=>r.metric==='advance_booking_gross')];
+   if(detail.collectionInsights)m.collectionInsights=detail.collectionInsights;
+  }
   const freshBookings=bookings.length>0 && compareAdvanceObservations(detail,m)>=0;
   m.source={...source,lastSuccessfulFetch:current.lastSuccessfulFetch,...(current.advanceFetchedAt && !freshBookings ? {advanceFetchedAt:current.advanceFetchedAt,advanceUpdatedAt:current.advanceUpdatedAt} : {})};
   // Newly discovered trackers must publish their verified rows with their

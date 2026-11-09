@@ -74,7 +74,7 @@ describe('published Ramayana collection API',()=>{
   saved.set('collection_source_health/extractor',extractor);
   const fetcher=vi.fn(async(url:any)=>String(url).includes('/feed/')?new Response('',{status:403}):String(url).includes('/wp-json/')?new Response(JSON.stringify(fixture())):new Response('Not published'));
   const movie=await fetchRamayanaCollections(seed(),{clock:()=>new Date(at),fetcher:sourceTransport(db,fetcher,{clock:()=>Date.parse(at)})});
-  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(63.57);
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records.find((r:any)=>r.scope==='cumulative').amount).toBeCloseTo(63.57,3);
   expect(fetcher.mock.calls.map(c=>String(c[0]))).not.toContain('https://api.firecrawl.dev/v2/scrape');
   expect(saved.get('collection_source_health/tracktollywood')).toEqual(host);
   expect(saved.get('collection_source_health/extractor')).toEqual(extractor);
@@ -83,14 +83,14 @@ describe('published Ramayana collection API',()=>{
   const page=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8');
   const fetcher=vi.fn(async(url:any)=>String(url)===RAMAYANA_INDIA_ADVANCE_URL||String(url).includes('/feed/')?new Response('',{status:403}):String(url).includes('/wp-json/')?new Response('[]'):new Response(JSON.stringify({success:true,data:{rawHtml:page,metadata:{statusCode:200,sourceURL:RAMAYANA_INDIA_ADVANCE_URL,url:RAMAYANA_INDIA_ADVANCE_URL,proxyUsed:'basic'}}})));
   const movie=await fetchRamayanaCollections(seed(),{clock:()=>new Date(at),fetcher});
-  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(45.89);
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records.find((r:any)=>r.scope==='cumulative').amount).toBeCloseTo(45.89,3);
   expect(fetcher.mock.calls.map(call=>String(call[0]))).toContain('https://api.firecrawl.dev/v2/scrape');
  });
  it('falls back from a supplied RSS feed only when its current daily item is absent',async()=>{
   const page=readFileSync(new URL('./fixtures/box-office/tracktollywood-ramayana-2026-11-05.html',import.meta.url),'utf8'),missing=rss();
   missing.body=missing.body.replaceAll('Ramayana: Part 1: Box Office Collections Day 1 (India)','Jailer 2: Box Office Collections Day 1 (India)');
   const movie=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:missing,fetcher:async(url:any)=>String(url)===RAMAYANA_INDIA_ADVANCE_URL?new Response(page):new Response('')});
-  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records[0].amount).toBe(45.89);
+  expect(movie.source.advanceCheckStatus).toBe('validated');expect(movie.records.find((r:any)=>r.scope==='cumulative').amount).toBeCloseTo(45.89,3);
   const malformed=rss().body.replace('India)</title>','India)</title><broken>');
   const failed=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:{format:'rss',body:malformed},fetcher:vi.fn()});
   expect(failed.source.advanceCheckStatus).toBe('failed');

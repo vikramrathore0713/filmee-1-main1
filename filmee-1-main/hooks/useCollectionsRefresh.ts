@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {refreshBoxOffice} from '../services/boxOfficeService';
-import {cacheBoxOffice} from '../utils/boxOfficeCache';
+import {cacheBoxOffice,getCachedBoxOffice} from '../utils/boxOfficeCache';
 
 function pause(signal:AbortSignal){
  return new Promise<void>((resolve,reject)=>{
@@ -19,10 +19,12 @@ export function useCollectionsRefresh(language:string,movie?:string){
  useEffect(()=>{if(!cooldown)return;const timer=setTimeout(()=>setCooldown(0),Math.max(0,cooldown-Date.now()));return()=>clearTimeout(timer);},[cooldown]);
  const refresh=async()=>{
   if(locked.current || cooldown>Date.now())return;
-  locked.current=true;setRefreshing(true);setMessage('Checking the source for current figures…');
+  locked.current=true;setRefreshing(true);setMessage('Checking for updated figures…');
   const request=new AbortController();controller.current=request;
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(65000)]);
   try{
+   const fingerprint=(movies:ReturnType<typeof getCachedBoxOffice>)=>JSON.stringify(movies?.flatMap(m=>m.records.map(r=>[r.metric,r.scope,r.language,r.collectionDate,r.amount,r.tickets,r.shows])).sort());
+   const before=fingerprint(getCachedBoxOffice(language,movie));
    let result=await refreshBoxOffice(signal,language,movie);
    for(let attempt=0;result.status==='running' && attempt<12;attempt++){
     setMessage('A shared refresh is running. Figures will update when it finishes.');
@@ -32,11 +34,11 @@ export function useCollectionsRefresh(language:string,movie?:string){
    if(result.data)cacheBoxOffice(result.data.movies,language,movie);
    setCooldown(Date.now()+result.retryAfter*1000);
    setMessage(result.status==='refreshed' && result.scopeMatched
-    ? result.preview?'Current source figures checked. Preview changes are not published.':'Collections refreshed from the source.'
-    :result.status==='partial'?'Available collections updated. Some source figures are delayed.'
-    :result.status==='cooldown' || result.status==='refreshed' && !result.scopeMatched?'Saved shared figures loaded. Another source refresh is available shortly.'
-    :'Source refresh is delayed. Saved figures remain available; try again shortly.');
-  }catch{if(!request.signal.aborted){setCooldown(Date.now()+30000);setMessage('Source refresh could not finish. Saved figures remain available.');}}
+    ? result.preview?'Figures checked. Preview changes are not published.':before===fingerprint(result.data?.movies||null)?'Checked just now · Figures are unchanged.':'Collections updated.'
+    :result.status==='partial'?'Available collections updated. Some figures are delayed.'
+    :result.status==='cooldown' || result.status==='refreshed' && !result.scopeMatched?'Saved shared figures loaded. Another refresh is available shortly.'
+    :'Refresh is delayed. Saved figures remain available; try again shortly.');
+  }catch{if(!request.signal.aborted){setCooldown(Date.now()+30000);setMessage('Refresh could not finish. Saved figures remain available.');}}
   finally{if(controller.current===request){locked.current=false;setRefreshing(false);}}
  };
  return {refresh,refreshing,message,disabled:refreshing || cooldown>Date.now()};

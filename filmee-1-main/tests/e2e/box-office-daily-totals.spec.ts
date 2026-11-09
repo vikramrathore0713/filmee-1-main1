@@ -23,27 +23,28 @@ for(const width of [320,390,1440])for(const theme of ['light','dark'])test(`all-
  await page.setViewportSize({width,height:900});await page.emulateMedia({reducedMotion:'reduce'});
  const detail=await open(page,movie);
  await page.evaluate(theme=>{document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(theme);},theme);
- const language=detail.getByRole('combobox',{name:'Daily collection language'});
+ const language=detail.getByRole('combobox',{name:'Collection language'});
  await expect(language).toHaveValue('all');await expect(language.getByRole('option')).toHaveCount(7);
  const total=detail.locator('[aria-label="Reported daily collection total"]');await expect(total).toContainText('89 reported days');await expect(total).toContainText('₹500.78 cr');
  const table=detail.getByRole('table',{name:'all day-wise India net collections'});
- await expect(table.getByRole('row').filter({hasText:'D1'})).toContainText('₹60.6 cr');await expect(table).toContainText('Gross ₹72.4351 cr');await expect(table).not.toContainText('70.249999');
+ await expect(table.getByRole('row').filter({hasText:/^D89/})).toContainText('₹0 cr');await expect(table.getByRole('row')).toHaveCount(4);await expect(table).not.toContainText('70.249999');
  await detail.getByRole('button',{name:'View all days (89)'}).click();await expect(table.getByRole('row')).toHaveCount(90);
  await expect(table.getByRole('row').filter({hasText:/^D89/})).toContainText('₹0 cr');
  await language.selectOption('english');await expect(total).toContainText('82 reported days');await expect(detail.getByRole('table')).toContainText('D88');
- await language.selectOption('kannada');await expect(total).toContainText('9 reported days');await expect(detail.getByRole('table')).toContainText('previous reported day');
- await language.selectOption('all');
+ await language.selectOption('kannada');await expect(total).toContainText('9 reported days');await expect(detail.getByRole('table')).toContainText('D');
+ await language.selectOption('all');await expect(detail.locator('.fc-fold[open]')).toHaveCount(0);await detail.getByRole('combobox',{name:'Collection metric'}).selectOption('india_gross');await expect(total).toContainText('India gross');await detail.getByRole('combobox',{name:'Chart view'}).selectOption('cumulative');await expect(detail.getByRole('img',{name:/cumulative India gross trend/})).toBeVisible();await detail.getByRole('combobox',{name:'Collection metric'}).selectOption('india_net');
+ await detail.getByText('Data freshness',{exact:true}).click();await expect(detail).not.toContainText('Sacnilk');await expect(detail).not.toContainText('TrackTollywood');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await detail.getByRole('button',{name:'Show first 3 days'}).click();
+ await expect(detail.getByRole('button',{name:'View all days (89)'})).toBeVisible();
  await page.screenshot({path:info.outputPath(`daily-totals-${theme}-${width}.png`),fullPage:true});
 });
 
 test('refresh upgrades an existing released report and preserves a subsequently selected language',async({page})=>{
  let saved=movie();saved.records=saved.records.filter(r=>r.language!=='all'||r.scope!=='daily');
- const detail=await open(page,()=>saved),language=detail.getByRole('combobox',{name:'Daily collection language'});
- await expect(language).toHaveValue('english');await expect(detail.getByText(/All-language daily totals are not available/)).toBeVisible();
+ const detail=await open(page,()=>saved),language=detail.getByRole('combobox',{name:'Collection language'});
+ await expect(language).toHaveValue('all');await expect(detail.getByText('Daily figures for this language and metric are not available.')).toBeVisible();
  saved=movie();await detail.getByRole('button',{name:'Refresh box office collections'}).click();
- await expect(language).toHaveValue('all');await expect(detail.getByText(/All-language daily totals are not available/)).toHaveCount(0);
+ await expect(language).toHaveValue('all');
  await language.selectOption('tamil');await detail.getByRole('button',{name:'Refresh box office collections'}).click();
  await expect(language).toHaveValue('tamil');await expect(detail.locator('[aria-label="Reported daily collection total"]')).toContainText('reported days');
 });

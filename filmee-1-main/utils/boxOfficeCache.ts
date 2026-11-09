@@ -51,7 +51,7 @@ export function subscribeBoxOfficeCache(language: string, movie: string | undefi
 }
 function notify(key:string) { listeners.get(key)?.forEach(listener=>listener()); }
 function summaryOf(movie:BoxOfficeMovie):BoxOfficeMovie {
-    const {advanceDayReports:_days,advanceReport,...summary}=movie;
+    const {advanceDayReports:_days,collectionInsights:_insights,advanceReport,...summary}=movie;
     if(!advanceReport)return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross')};
     const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals}=advanceReport;
     return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross'),
