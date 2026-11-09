@@ -18,6 +18,7 @@ test('refreshes current collections, keeps saved cards while busy, and respects 
 test('film refresh targets its current source ID and language; source failures keep saved totals',async({page})=>{
  await open(page);await page.getByRole('combobox',{name:'Box Office language'}).selectOption('Hindi');
  await page.getByRole('link').filter({has:page.getByRole('heading',{name:'Drishyam: The Conclusion',exact:true})}).click();await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-active-route','/box-office/movie-14121');await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition','settled');
+ await page.getByRole('combobox',{name:'Collection language'}).selectOption('hindi');await expect(page.getByRole('table')).toBeVisible();
  await page.route('**/api/box-office?**refresh=1',async route=>{
   const url=new URL(route.request().url());expect(url.searchParams.get('movie')).toBe('sacnilk-drishyam-conclusion-2026');expect(url.searchParams.get('language')).toBe('Hindi');
   await route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:await boxOfficeFixture('Hindi','sacnilk-drishyam-conclusion-2026')}});
