@@ -78,7 +78,7 @@ export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date())
  // through the existing authenticated bridge when Vercel cannot reach it.
  let detailHtml;
  try{
-  const detail=await fetcher('https://tracktollywood.com/box-office-collection/ramayana-part-1/',{signal:AbortSignal.timeout(20000)});
+  const detail=await fetcher('https://tracktollywood.com/box-office-collection/ramayana-part-1/',{headers:{Accept:'text/html','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(20000)});
   if(detail.ok){const html=await detail.text();console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status,bytes:Buffer.byteLength(html)}));if(Buffer.byteLength(html)<=2000000)detailHtml=html;}else console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status}));
  }catch(error){console.log(JSON.stringify({event:'audience_detail_fetch',error:error.message}));}
  const dailyReports=[];
@@ -86,7 +86,8 @@ export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date())
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now),day=1+Math.round((Date.parse(today)-Date.parse('2026-11-05'))/86400000);
   for(let reportDay=Math.max(1,day-6);reportDay<=day;reportDay++){
    try{
-    const response=await fetcher(`https://tracktollywood.com/wp-json/wp/v2/tt_daily_update?slug=ramayana-part-1-box-office-collections-day-${reportDay}-india&context=view`,{signal:AbortSignal.timeout(15000)});
+    const response=await fetcher(`https://tracktollywood.com/wp-json/wp/v2/tt_daily_update?slug=ramayana-part-1-box-office-collections-day-${reportDay}-india&context=view`,{headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(15000)});
+    console.log(JSON.stringify({event:'audience_report_fetch',day:reportDay,httpStatus:response.status}));
     if(response.ok){const text=await response.text();if(Buffer.byteLength(text)<=250000)dailyReports.push({day:reportDay,data:JSON.parse(text)});}
    }catch{/* Preserve successful reports from other dates. */}
   }
