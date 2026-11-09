@@ -1,3 +1,5 @@
+import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
+import audienceSnapshot from '../server/box-office/ramayana-audience-snapshot.json' with {type:'json'};
 import {describe,it,expect} from 'vitest';
 import {collectionView,selectObservations,annotateCollections} from '../utils/collectionModel.js';
 import {reconcileCollections,parseTrackCollections,discoverCollectionMapping,fetchMappedCollections} from '../server/box-office/collection-providers.js';
@@ -39,4 +41,15 @@ it('retains verified audience insights during financial-only refreshes and accep
  expect(next.collectionInsights).toEqual([insight]);
  const revised={...movie([row(1,12)]),collectionInsights:[{...insight,tickets:100,financialUpdatedAt:'2026-11-02T11:00:00Z'}]};
  expect(reconcileCollections(old,[revised],'2026-11-02T12:00:00Z').collectionInsights[0].tickets).toBe(100);
+});
+
+it('projects verified saved audience reports without claiming a live refresh or replacing newer data',()=>{
+ const base:any={source:{id:'sacnilk-9986',canonicalUrl:audienceSnapshot.canonicalUrl,releaseDate:audienceSnapshot.releaseDate},records:[],lastCheckedAt:'2026-11-09T10:00:00Z',stale:true};
+ const next=withVerifiedRamayanaAudience(base,Date.parse('2026-11-10T02:00:00Z'));
+ expect(next.collectionInsights.find((i:any)=>i.date==='2026-11-09')).toMatchObject({tickets:3525693,shows:25516,averageTicketPrice:360,savedReport:true});
+ expect(next.lastCheckedAt).toBe(base.lastCheckedAt);expect(next.stale).toBe(true);expect(next.records).toBe(base.records);
+ const live={...next.collectionInsights.at(-1),tickets:1,financialUpdatedAt:'2026-11-10T01:00:00Z',savedReport:false};
+ expect(withVerifiedRamayanaAudience({...base,collectionInsights:[live]},Date.parse('2026-11-10T02:00:00Z')).collectionInsights.find((i:any)=>i.date===live.date).tickets).toBe(1);
+ expect(withVerifiedRamayanaAudience(base,Date.parse('2026-11-01T00:00:00Z'))).toBe(base);
+ expect(withVerifiedRamayanaAudience({...base,source:{...base.source,releaseDate:'2027-11-05'}},Date.parse('2026-11-10T02:00:00Z')).collectionInsights).toBeUndefined();
 });
