@@ -143,11 +143,25 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
    const movie=parseSacnilkRamayanaCollections(html,at,previous);
    try{const hubUrl='https://www.sacnilk.com/big-release/ramayana_part_1_2026';const hub=parseCollectionHub(await fetchPage(hubUrl,fetcher,deadline),hubUrl,movie,at);return reconcileCollections(movie,[movie,hub],at);}catch{return movie;}
   }),
-  sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
+  sourceReport ? Promise.resolve().then(()=>{
+   let detail;
+   if(sourceReport.detailHtml){
+    try{detail=parseTrackCollections(sourceReport.detailHtml,RAMAYANA_INDIA_ADVANCE_URL,{...previous,source:{...previous.source,verifiedTitle:'Ramayana: Part 1',identityEvidence:{director:'Nitesh Tiwari'}}},at);}catch(error){console.warn('Audience detail validation:',error.message);}
+   }
+   if(sourceReport.dailyReports?.length){
+    const reports=[];
+    for(const entry of sourceReport.dailyReports){try{reports.push(parseTrackRamayanaCollectionApi(entry.data,at,previous,entry.day));}catch{/* Reject changed report scopes independently. */}}
+    if(reports.length)detail=reconcileCollections(previous,[...(detail?[detail]:[]),...reports],at);
+   }
+   let report;
+   try{report=sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous);}
+   catch(error){if(!detail)throw error;return {...detail,audienceStatus:'validated'};}
+   return {...(detail?reconcileCollections(previous,[report,detail],at):report),audienceStatus:detail?'validated':sourceReport.detailHtml?'failed':'unavailable'};
+  }).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
   fetchSacnilkReleasedBookings(previous,fetcher,deadline,at),
  ]);
  const names=['sacnilk','tracktollywood','sacnilkBookings'];
- const providers=Object.fromEntries(results.map((result,index)=>[names[index],result.status==='fulfilled'?{status:'validated'}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
+ const providers=Object.fromEntries(results.map((result,index)=>[names[index],result.status==='fulfilled'?{status:'validated',...(index===1?{audienceStatus:result.value.audienceStatus || (result.value.collectionInsights?.length?'validated':'unavailable')}: {})}:{status:'failed',...diagnostic(result.reason,'fetch'),...(result.reason.originFailure?{originFailure:result.reason.originFailure}:{})}]));
  const reconciled=reconcileRamayanaCollections(previous,results.slice(0,2).map(result=>result.status==='fulfilled'?result.value:null),at);
  const selected=reconciled&&attachRamayanaBookings(reconciled,results[2].status==='fulfilled'?results[2].value:null,at);
  return {...(selected || previous),source:{...(selected || previous).source,advanceCheckAt:at,advanceNextCheckAt:nextRefresh(new Date(at)).toISOString(),advanceCheckStatus:selected?'validated':'failed'},advanceUnavailable:!selected,refreshDiagnostics:{ramayana:{status:selected?'validated':'failed',stage:'validate',code:selected?null:'collections_unavailable',httpStatus:null,providers}}};

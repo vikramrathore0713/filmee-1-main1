@@ -1,3 +1,4 @@
+import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
 import {withVerifiedRamayanaCollections} from '../server/box-office/ramayana-collection-fallback.js';
 import {collectOverseas,overseasJobId} from '../server/box-office/overseas-pipeline.js';
 import {jobState} from '../server/collection/runtime.js';
@@ -92,7 +93,7 @@ export default async function handler(req,res) {
   if(query.target!=null){
    if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
    const sourceReport=req.body?.sourceReport;
-   if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(JSON.stringify(req.body))>300000))return res.status(400).json({error:'Invalid publisher report'});
+   if(req.body && (Object.keys(req.body).length!==1 || sourceReport?.format!=='rss' || typeof sourceReport.body!=='string' || Buffer.byteLength(sourceReport.body)>300000 || sourceReport.detailHtml!=null && (typeof sourceReport.detailHtml!=='string' || Buffer.byteLength(sourceReport.detailHtml)>2000000) || sourceReport.dailyReports!=null && (!Array.isArray(sourceReport.dailyReports) || sourceReport.dailyReports.length>7) || Buffer.byteLength(JSON.stringify(req.body))>3000000))return res.status(400).json({error:'Invalid publisher report'});
    if(sourceReport && (identity.event_name==='manual' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@'+identity.ref)))return res.status(403).json({error:'Publisher report requires scheduled workflow identity'});
    try{
     const result=await refreshRamayanaAdvance(validate?validationStore(database()):database(),...(sourceReport?[{sourceReport,force:true}]:[]));
@@ -125,7 +126,7 @@ export default async function handler(req,res) {
   }
   if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL&&process.env.FIREBASE_SERVICE_ACCOUNT_JSON){recoverOverseas(language,data);recoverRamayana(language,data);}
   // Other prepared collectors retain their scheduled/manual-only behavior.
-  const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue).map(movie=>withVerifiedRamayanaCollections(movie));
+  const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue).map(movie=>withVerifiedRamayanaCollections(movie)).map(movie=>withVerifiedRamayanaAudience(movie));
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.
   return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(m=>({source:m.source,records:m.records,...(m.collectionInsights?{collectionInsights:m.collectionInsights}:{}),...(m.overseasAdvance?{overseasAdvance:m.overseasAdvance,overseasAdvanceUnavailable:!!m.overseasAdvanceUnavailable}:{}),...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});

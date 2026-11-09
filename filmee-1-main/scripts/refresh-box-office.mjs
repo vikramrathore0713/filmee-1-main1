@@ -60,7 +60,7 @@ export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fe
   const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,...(sourceReport?{'Content-Type':'application/json'}:{})},...(sourceReport?{body:JSON.stringify({sourceReport})}:{}),signal:AbortSignal.timeout(65000)});
   const result=await response.json();
   const valid=response.ok && result.mode===mode && ['not_due','already_checked','coming_soon','refreshed'].includes(result.status) && result.data?.movies?.length===1 && result.data.movies[0].source.id==='sacnilk-9986';
-  log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt}));
+  log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',httpStatus:response.status,error:result.error,code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt,audienceReports:result.data?.movies?.[0]?.collectionInsights?.map(i=>({date:i.date,tickets:i.tickets,shows:i.shows,occupancyPercent:i.occupancyPercent,averageTicketPrice:i.averageTicketPrice,breakdowns:i.breakdowns?.length})) || []}));
   if(valid)return result;
   // A normal hourly catalogue import can briefly own the same existing lease.
   if(!['import_overlap','import_cooldown'].includes(result.code) || attempt===3)throw new Error('Ramayana INR source check failed; saved figures preserved');
@@ -74,7 +74,25 @@ export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date())
  if(!response.ok)throw new Error(`Publisher RSS report HTTP ${response.status}`);
  const raw=await response.text();if(raw.length>300000)throw new Error('Publisher report too large');
  if(!raw.startsWith('<?xml')||!raw.includes('<rss version="2.0"'))throw new Error('Published Ramayana RSS report unavailable');
- return {format:'rss',body:raw};
+ // The feed has collections only. Carry the publisher's full detail page
+ // through the existing authenticated bridge when Vercel cannot reach it.
+ let detailHtml;
+ try{
+  const detail=await fetcher('https://tracktollywood.com/box-office-collection/ramayana-part-1/',{headers:{Accept:'text/html','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(20000)});
+  if(detail.ok){const html=await detail.text();console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status,bytes:Buffer.byteLength(html)}));if(Buffer.byteLength(html)<=2000000)detailHtml=html;}else console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status}));
+ }catch(error){console.log(JSON.stringify({event:'audience_detail_fetch',error:error.message}));}
+ const dailyReports=[];
+ if(!detailHtml){
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now),day=1+Math.round((Date.parse(today)-Date.parse('2026-11-05'))/86400000);
+  for(let reportDay=Math.max(1,day-6);reportDay<=day;reportDay++){
+   try{
+    const response=await fetcher(`https://tracktollywood.com/wp-json/wp/v2/tt_daily_update?slug=ramayana-part-1-box-office-collections-day-${reportDay}-india&context=view`,{headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'},signal:AbortSignal.timeout(15000)});
+    console.log(JSON.stringify({event:'audience_report_fetch',day:reportDay,httpStatus:response.status}));
+    if(response.ok){const text=await response.text();if(Buffer.byteLength(text)<=250000)dailyReports.push({day:reportDay,data:JSON.parse(text)});}
+   }catch{/* Preserve successful reports from other dates. */}
+  }
+ }
+ return {format:'rss',body:raw,...(detailHtml?{detailHtml}:{}),...(dailyReports.length?{dailyReports}:{})};
 }
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');

@@ -53,9 +53,9 @@ export function parseTrackRamayanaCollectionRss(report,at,previous){
 
 /** The publisher's public WordPress report contains labelled India tables, unlike
  * its search/SEO snippets. Import only those tables, never advance or PIC totals. */
-export function parseTrackRamayanaCollectionApi(data,at,previous){
- const day=releaseDay(previous,at),reportSlug=slug(day),url=reportUrl(day);
- check(day>=1&&day<=1500&&Array.isArray(data)&&data.length===1,'report_missing');
+export function parseTrackRamayanaCollectionApi(data,at,previous,reportDay=releaseDay(previous,at)){
+ const day=reportDay,reportSlug=slug(day),url=reportUrl(day);
+ check(Number.isInteger(day)&&day>=1&&day<=releaseDay(previous,at)&&day<=1500&&Array.isArray(data)&&data.length===1,'report_missing');
  const post=data[0];
  check(post.status==='publish'&&post.type==='tt_daily_update'&&post.slug===reportSlug&&post.link===url
   &&post.title?.rendered===`Ramayana: Part 1: Box Office Collections Day ${day} (India)`,'identity');
@@ -67,7 +67,7 @@ export function parseTrackRamayanaCollectionApi(data,at,previous){
  check($(`a[href="${RAMAYANA_INDIA_ADVANCE_URL}"]`).length>0,'canonical');
  const summary=$('table.tt-ac-table--snapshot'),daily=$('table.tt-ac-table--daywise');
  check(summary.length===1&&daily.length===1,'tables');
- const today=boxOfficeToday(new Date(at)),weekday=new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'});
+ const today=new Date(Date.parse(previous.source.releaseDate+'T12:00:00Z')+(day-1)*86400000).toISOString().slice(0,10),weekday=new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'});
  check(clean(summary.find('caption').text())===`Ramayana: Part 1 box office collection — Day ${day} (${weekday}, ${dateLabel(today)}), India tracked gross`
   && /^Ramayana: Part 1 day-wise box office collection, .+ — India tracked gross$/.test(clean(daily.find('caption').text())),'scope');
  const read=label=>{
@@ -77,7 +77,7 @@ export function parseTrackRamayanaCollectionApi(data,at,previous){
  const total=read('Total gross'),current=read(`India gross · Day ${day}`);
  const headers=daily.find('thead th').toArray().map(node=>clean($(node).text()));
  check(headers[0]==='Day'&&headers[1]==='Date'&&headers[3]==='Gross (₹)'&&headers[8]==='Total (₹)','columns');
- const record=(amount,date=null,number=null)=>({id:`tracktollywood|ramayana-part-1|${date || 'to-date'}|India|all|india_gross|${date?'daily':'cumulative'}`,movieId:previous.source.id,collectionDate:date,reportingPeriod:date || 'to-date',releaseDay:number,territory:'India',language:'all',currency:'INR',metric:'india_gross',scope:date?'daily':'cumulative',amount,unit:'crore',status:'live_estimate',sourceUrl:RAMAYANA_INDIA_ADVANCE_URL,importedAt:at,sourceUpdatedAt:updatedAt});
+ const record=(amount,date=null,number=null)=>({id:`tracktollywood|ramayana-part-1|${date || today+'-to-date'}|India|all|india_gross|${date?'daily':'cumulative'}`,movieId:previous.source.id,reportingCutoff:date || today,collectionDate:date,reportingPeriod:date || 'to-date',releaseDay:number,territory:'India',language:'all',currency:'INR',metric:'india_gross',scope:date?'daily':'cumulative',amount,unit:'crore',status:'live_estimate',sourceUrl:RAMAYANA_INDIA_ADVANCE_URL,importedAt:at,sourceUpdatedAt:updatedAt});
  const records=[record(total)],seen=new Set();let currentTotal;
  daily.find('tbody tr').each((_,node)=>{
   const cells=$(node).children('th,td'),label=clean(cells.eq(0).text());
@@ -88,7 +88,18 @@ export function parseTrackRamayanaCollectionApi(data,at,previous){
   if(number===day){check(amount===current,'daily_mismatch');currentTotal=trackAdvanceGross(cells.eq(8).text());}
  });
  check(total>0&&current>0&&currentTotal===total&&seen.has(day)&&Array.from({length:day},(_,i)=>i+1).every(n=>seen.has(n)),'incomplete');
- return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceOnly:false,collectionSourceUrl:RAMAYANA_INDIA_ADVANCE_URL,collectionReportUrl:url,collectionsUpdatedAt:updatedAt,sourceUpdatedAt:updatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...(previous.records || []).filter(row=>row.metric==='advance_booking_gross'),...records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
+ const number=(text,percent=false)=>{const raw=clean(text).replace(/[₹,%\s]/g,'');check(/^\d+(?:\.\d+)?$/.test(raw),'audience_number');const n=Number(raw);check(!percent||n<=100,'audience_percent');return n;};
+ const summaryValue=label=>{const cell=summary.find('tbody tr').filter((_,n)=>clean($(n).find('th').text())===label).find('td');return cell.length===1?clean(cell.text()):null;};
+ const get=(label,percent=false)=>{const value=summaryValue(label);return value==null?null:number(value,percent);};
+ const breakdowns=[];
+ const cities=$('table.tt-ac-table--cities');
+ if(cities.length){
+  check(cities.length===1&&clean(cities.find('caption').text())===`Ramayana: Part 1 top 10 cities by box office collection — Day ${day}, India tracked gross`,'city_scope');
+  check(cities.find('thead th').toArray().map(n=>clean($(n).text())).join('|')==='City|Gross (₹)|Share|Tickets|ATP|Shows|Occupancy','city_columns');
+  cities.find('tbody tr').each((_,node)=>{const cells=$(node).children('th,td');check(cells.length===7,'city_cells');breakdowns.push({kind:'cities',label:clean(cells.eq(0).text()),amount:trackAdvanceGross(cells.eq(1).text()),tickets:number(cells.eq(3).text()),shows:number(cells.eq(5).text()),occupancyPercent:number(cells.eq(6).text(),true)});});
+ }
+ const collectionInsights=[{date:today,language:'all',tickets:get('Tickets sold'),shows:get('Shows'),occupancyPercent:get('Occupancy',true),averageTicketPrice:get(`ATP · Day ${day}`),breakdowns,financialUpdatedAt:updatedAt,coverage:today===boxOfficeToday(new Date(at))?'partial':'reported',sourceUrl:url}];
+ return {...previous,source:{...previous.source,sourceName:'TrackTollywood',advanceOnly:false,collectionSourceUrl:RAMAYANA_INDIA_ADVANCE_URL,collectionReportUrl:url,collectionsUpdatedAt:updatedAt,sourceUpdatedAt:updatedAt,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},collectionInsights,records:[...(previous.records || []).filter(row=>row.metric==='advance_booking_gross'),...records],lastCheckedAt:at,stale:false,advanceUnavailable:false,detailUnavailable:false};
 }
 export async function fetchTrackRamayanaCollectionApi(previous,fetcher,deadline,at){
  const raw=await requestSource(ramayanaCollectionApiUrl(previous,at),{fetcher,deadline,options:{headers:{Accept:'application/json','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)'}}});

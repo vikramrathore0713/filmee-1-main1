@@ -1,0 +1,3076 @@
+{
+  "canonicalUrl": "https://www.sacnilk.com/movie/ramayana_part_1_2026",
+  "releaseDate": "2026-11-05",
+  "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+  "capturedAt": "2026-11-09T21:44:13.735Z",
+  "insights": [
+    {
+      "date": "2026-11-04",
+      "language": "all",
+      "tickets": 741,
+      "shows": 4,
+      "occupancyPercent": 96,
+      "averageTicketPrice": 536,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 0.033327,
+          "tickets": 709,
+          "shows": 3,
+          "occupancyPercent": 96.1
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 0.0064,
+          "tickets": 32,
+          "shows": 1,
+          "occupancyPercent": 94.1
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 0.030955,
+          "tickets": 635,
+          "shows": 2,
+          "occupancyPercent": 95.6
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 0.0064,
+          "tickets": 32,
+          "shows": 1,
+          "occupancyPercent": 94.1
+        },
+        {
+          "kind": "cities",
+          "label": "Patna",
+          "amount": 0.002372,
+          "tickets": 74,
+          "shows": 1,
+          "occupancyPercent": 100
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 0.030955,
+          "tickets": 635,
+          "shows": 2,
+          "occupancyPercent": 95.6
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 0.0064,
+          "tickets": 32,
+          "shows": 1,
+          "occupancyPercent": 94.1
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 0.002372,
+          "tickets": 74,
+          "shows": 1,
+          "occupancyPercent": 100
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 0.030955,
+          "tickets": 635,
+          "shows": 2,
+          "occupancyPercent": 95.6
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 0.008772,
+          "tickets": 106,
+          "shows": 2,
+          "occupancyPercent": 98.2
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 0.037355,
+          "tickets": 667,
+          "shows": 3,
+          "occupancyPercent": 95.6
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 0.002372,
+          "tickets": 74,
+          "shows": 1,
+          "occupancyPercent": 100
+        }
+      ],
+      "financialUpdatedAt": "2026-11-04T18:28:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    },
+    {
+      "date": "2026-11-05",
+      "language": "all",
+      "tickets": 2226994,
+      "shows": 26634,
+      "occupancyPercent": 37,
+      "averageTicketPrice": 341,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Early Morning12:00 AM – 7:59 AM",
+          "amount": 2.602440342,
+          "tickets": 62298,
+          "shows": 777,
+          "occupancyPercent": 32.6
+        },
+        {
+          "kind": "slots",
+          "label": "Morning8:00 AM – 11:59 AM",
+          "amount": 11.684921694,
+          "tickets": 377298,
+          "shows": 6307,
+          "occupancyPercent": 26.5
+        },
+        {
+          "kind": "slots",
+          "label": "Afternoon12:00 PM – 3:59 PM",
+          "amount": 15.041847521000001,
+          "tickets": 448800,
+          "shows": 6553,
+          "occupancyPercent": 30.5
+        },
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 21.399106462,
+          "tickets": 610152,
+          "shows": 6476,
+          "occupancyPercent": 41.8
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 20.699580206,
+          "tickets": 632537,
+          "shows": 5292,
+          "occupancyPercent": 52.4
+        },
+        {
+          "kind": "slots",
+          "label": "Late Night11:00 PM – 11:59 PM",
+          "amount": 4.560929152,
+          "tickets": 95909,
+          "shows": 1229,
+          "occupancyPercent": 37.3
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 9.80627,
+          "tickets": 189094,
+          "shows": 1260,
+          "occupancyPercent": 55.3
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 4.7631622,
+          "tickets": 73391,
+          "shows": 1099,
+          "occupancyPercent": 29.2
+        },
+        {
+          "kind": "cities",
+          "label": "Hyderabad",
+          "amount": 4.7598059,
+          "tickets": 183570,
+          "shows": 1043,
+          "occupancyPercent": 55.2
+        },
+        {
+          "kind": "cities",
+          "label": "Delhi",
+          "amount": 3.560538,
+          "tickets": 55120,
+          "shows": 808,
+          "occupancyPercent": 32.9
+        },
+        {
+          "kind": "cities",
+          "label": "Pune",
+          "amount": 2.668775,
+          "tickets": 49594,
+          "shows": 812,
+          "occupancyPercent": 29.6
+        },
+        {
+          "kind": "cities",
+          "label": "Kolkata",
+          "amount": 1.8611655,
+          "tickets": 41688,
+          "shows": 490,
+          "occupancyPercent": 32.2
+        },
+        {
+          "kind": "cities",
+          "label": "Chennai",
+          "amount": 1.7613713850000001,
+          "tickets": 88847,
+          "shows": 561,
+          "occupancyPercent": 47.8
+        },
+        {
+          "kind": "cities",
+          "label": "Ahmedabad",
+          "amount": 1.565242,
+          "tickets": 30539,
+          "shows": 1076,
+          "occupancyPercent": 21.6
+        },
+        {
+          "kind": "cities",
+          "label": "Gurgaon",
+          "amount": 1.3366687,
+          "tickets": 21585,
+          "shows": 613,
+          "occupancyPercent": 21.7
+        },
+        {
+          "kind": "cities",
+          "label": "Jaipur",
+          "amount": 1.078982,
+          "tickets": 25047,
+          "shows": 285,
+          "occupancyPercent": 34.1
+        },
+        {
+          "kind": "cities",
+          "label": "Surat",
+          "amount": 1.025046,
+          "tickets": 23708,
+          "shows": 670,
+          "occupancyPercent": 18.9
+        },
+        {
+          "kind": "cities",
+          "label": "Noida",
+          "amount": 1.0249286,
+          "tickets": 13850,
+          "shows": 219,
+          "occupancyPercent": 37.1
+        },
+        {
+          "kind": "cities",
+          "label": "Lucknow",
+          "amount": 0.869821,
+          "tickets": 18601,
+          "shows": 326,
+          "occupancyPercent": 25
+        },
+        {
+          "kind": "cities",
+          "label": "Bhubaneswar",
+          "amount": 0.8408984,
+          "tickets": 17833,
+          "shows": 115,
+          "occupancyPercent": 63.3
+        },
+        {
+          "kind": "cities",
+          "label": "Mysore",
+          "amount": 0.728492,
+          "tickets": 21256,
+          "shows": 103,
+          "occupancyPercent": 73.4
+        },
+        {
+          "kind": "cities",
+          "label": "Navi Mumbai",
+          "amount": 0.696723,
+          "tickets": 11201,
+          "shows": 147,
+          "occupancyPercent": 36.4
+        },
+        {
+          "kind": "cities",
+          "label": "Kochi",
+          "amount": 0.6748795,
+          "tickets": 18462,
+          "shows": 142,
+          "occupancyPercent": 60.2
+        },
+        {
+          "kind": "cities",
+          "label": "Indore",
+          "amount": 0.6653694,
+          "tickets": 13627,
+          "shows": 305,
+          "occupancyPercent": 23
+        },
+        {
+          "kind": "cities",
+          "label": "Thane",
+          "amount": 0.637431,
+          "tickets": 9240,
+          "shows": 201,
+          "occupancyPercent": 21.2
+        },
+        {
+          "kind": "cities",
+          "label": "Vizag",
+          "amount": 0.5650926,
+          "tickets": 33451,
+          "shows": 183,
+          "occupancyPercent": 64
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 13.5275315,
+          "tickets": 321286,
+          "shows": 2061,
+          "occupancyPercent": 56.9
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 12.0325087,
+          "tickets": 242961,
+          "shows": 4017,
+          "occupancyPercent": 28.4
+        },
+        {
+          "kind": "states",
+          "label": "Telangana",
+          "amount": 5.9051479,
+          "tickets": 253943,
+          "shows": 1489,
+          "occupancyPercent": 49.5
+        },
+        {
+          "kind": "states",
+          "label": "Uttar Pradesh",
+          "amount": 5.543722,
+          "tickets": 134564,
+          "shows": 2221,
+          "occupancyPercent": 29
+        },
+        {
+          "kind": "states",
+          "label": "Gujarat",
+          "amount": 5.253964626,
+          "tickets": 130472,
+          "shows": 3678,
+          "occupancyPercent": 20.8
+        },
+        {
+          "kind": "states",
+          "label": "Andhra Pradesh",
+          "amount": 3.9378533,
+          "tickets": 255770,
+          "shows": 1331,
+          "occupancyPercent": 56.9
+        },
+        {
+          "kind": "states",
+          "label": "Tamil Nadu",
+          "amount": 3.750018754,
+          "tickets": 187678,
+          "shows": 1413,
+          "occupancyPercent": 40.2
+        },
+        {
+          "kind": "states",
+          "label": "Delhi",
+          "amount": 3.560538,
+          "tickets": 55120,
+          "shows": 808,
+          "occupancyPercent": 32.9
+        },
+        {
+          "kind": "states",
+          "label": "West Bengal",
+          "amount": 3.0373589,
+          "tickets": 82899,
+          "shows": 1060,
+          "occupancyPercent": 34
+        },
+        {
+          "kind": "states",
+          "label": "Kerala",
+          "amount": 2.664730499,
+          "tickets": 111935,
+          "shows": 863,
+          "occupancyPercent": 53.8
+        },
+        {
+          "kind": "states",
+          "label": "Rajasthan",
+          "amount": 2.4975949670000004,
+          "tickets": 64446,
+          "shows": 878,
+          "occupancyPercent": 33.1
+        },
+        {
+          "kind": "states",
+          "label": "Haryana",
+          "amount": 2.3275907,
+          "tickets": 47954,
+          "shows": 1188,
+          "occupancyPercent": 23
+        },
+        {
+          "kind": "states",
+          "label": "Odisha",
+          "amount": 2.1417997,
+          "tickets": 64459,
+          "shows": 642,
+          "occupancyPercent": 52.6
+        },
+        {
+          "kind": "states",
+          "label": "Madhya Pradesh",
+          "amount": 2.0241513,
+          "tickets": 56579,
+          "shows": 1148,
+          "occupancyPercent": 25.6
+        },
+        {
+          "kind": "states",
+          "label": "Punjab",
+          "amount": 1.307855002,
+          "tickets": 32498,
+          "shows": 1012,
+          "occupancyPercent": 16.9
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 1.279029,
+          "tickets": 34133,
+          "shows": 652,
+          "occupancyPercent": 38.4
+        },
+        {
+          "kind": "states",
+          "label": "Chhattisgarh",
+          "amount": 1.130338166,
+          "tickets": 35811,
+          "shows": 545,
+          "occupancyPercent": 30.7
+        },
+        {
+          "kind": "states",
+          "label": "Assam",
+          "amount": 1.1059988630000002,
+          "tickets": 31443,
+          "shows": 366,
+          "occupancyPercent": 45.9
+        },
+        {
+          "kind": "states",
+          "label": "Jharkhand",
+          "amount": 0.7900125,
+          "tickets": 21800,
+          "shows": 311,
+          "occupancyPercent": 34.9
+        },
+        {
+          "kind": "states",
+          "label": "Uttarakhand",
+          "amount": 0.691089,
+          "tickets": 18311,
+          "shows": 317,
+          "occupancyPercent": 32.7
+        },
+        {
+          "kind": "states",
+          "label": "Goa",
+          "amount": 0.389874,
+          "tickets": 8926,
+          "shows": 123,
+          "occupancyPercent": 39.6
+        },
+        {
+          "kind": "states",
+          "label": "Chandigarh",
+          "amount": 0.2909,
+          "tickets": 7848,
+          "shows": 116,
+          "occupancyPercent": 28
+        },
+        {
+          "kind": "states",
+          "label": "Jammu And Kashmir",
+          "amount": 0.197106,
+          "tickets": 4876,
+          "shows": 79,
+          "occupancyPercent": 34.8
+        },
+        {
+          "kind": "states",
+          "label": "Arunachal Pradesh",
+          "amount": 0.14424,
+          "tickets": 3069,
+          "shows": 60,
+          "occupancyPercent": 35.4
+        },
+        {
+          "kind": "states",
+          "label": "Himachal Pradesh",
+          "amount": 0.125139,
+          "tickets": 4334,
+          "shows": 131,
+          "occupancyPercent": 23
+        },
+        {
+          "kind": "states",
+          "label": "Puducherry",
+          "amount": 0.1108,
+          "tickets": 6369,
+          "shows": 27,
+          "occupancyPercent": 76.5
+        },
+        {
+          "kind": "states",
+          "label": "Tripura",
+          "amount": 0.097016,
+          "tickets": 3438,
+          "shows": 28,
+          "occupancyPercent": 59.6
+        },
+        {
+          "kind": "states",
+          "label": "Dadra And Nagar Haveli And Daman And Diu",
+          "amount": 0.036053,
+          "tickets": 1084,
+          "shows": 19,
+          "occupancyPercent": 26.1
+        },
+        {
+          "kind": "states",
+          "label": "Andaman And Nicobar Islands",
+          "amount": 0.029352,
+          "tickets": 1398,
+          "shows": 14,
+          "occupancyPercent": 63.4
+        },
+        {
+          "kind": "states",
+          "label": "Sikkim",
+          "amount": 0.024365,
+          "tickets": 647,
+          "shows": 14,
+          "occupancyPercent": 34.1
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 54.703071346,
+          "tickets": 1293376,
+          "shows": 21279,
+          "occupancyPercent": 30.6
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 8.4516948,
+          "tickets": 237853,
+          "shows": 1287,
+          "occupancyPercent": 58.9
+        },
+        {
+          "kind": "languages",
+          "label": "Telugu",
+          "amount": 8.193131665000001,
+          "tickets": 454609,
+          "shows": 2326,
+          "occupancyPercent": 54.4
+        },
+        {
+          "kind": "languages",
+          "label": "Tamil",
+          "amount": 3.0468195170000003,
+          "tickets": 161210,
+          "shows": 1159,
+          "occupancyPercent": 40.2
+        },
+        {
+          "kind": "languages",
+          "label": "Malayalam",
+          "amount": 1.594108049,
+          "tickets": 79946,
+          "shows": 583,
+          "occupancyPercent": 55.8
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 44.40854895,
+          "tickets": 1280291,
+          "shows": 12061,
+          "occupancyPercent": 42.4
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 24.659546134,
+          "tickets": 876083,
+          "shows": 14169,
+          "occupancyPercent": 30.2
+        },
+        {
+          "kind": "formats",
+          "label": "IMAX 3D",
+          "amount": 4.832795793,
+          "tickets": 40618,
+          "shows": 163,
+          "occupancyPercent": 81
+        },
+        {
+          "kind": "formats",
+          "label": "4DX 3D",
+          "amount": 1.1037325,
+          "tickets": 11856,
+          "shows": 152,
+          "occupancyPercent": 77.7
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 2D",
+          "amount": 0.22898,
+          "tickets": 3791,
+          "shows": 9,
+          "occupancyPercent": 80.6
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 3D",
+          "amount": 0.223651,
+          "tickets": 5255,
+          "shows": 13,
+          "occupancyPercent": 83.5
+        },
+        {
+          "kind": "formats",
+          "label": "3D SCREEN X",
+          "amount": 0.204272,
+          "tickets": 2547,
+          "shows": 19,
+          "occupancyPercent": 57.4
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ 3D",
+          "amount": 0.138786,
+          "tickets": 3531,
+          "shows": 19,
+          "occupancyPercent": 73.2
+        },
+        {
+          "kind": "formats",
+          "label": "ICE 3D",
+          "amount": 0.126324,
+          "tickets": 1687,
+          "shows": 18,
+          "occupancyPercent": 49.2
+        },
+        {
+          "kind": "formats",
+          "label": "4DX",
+          "amount": 0.030909,
+          "tickets": 317,
+          "shows": 5,
+          "occupancyPercent": 91.1
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ",
+          "amount": 0.01945,
+          "tickets": 846,
+          "shows": 5,
+          "occupancyPercent": 55
+        },
+        {
+          "kind": "formats",
+          "label": "2D SCREEN X",
+          "amount": 0.01183,
+          "tickets": 172,
+          "shows": 1,
+          "occupancyPercent": 58.5
+        }
+      ],
+      "financialUpdatedAt": "2026-11-05T18:23:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    },
+    {
+      "date": "2026-11-06",
+      "language": "all",
+      "tickets": 1584899,
+      "shows": 24550,
+      "occupancyPercent": 29.5,
+      "averageTicketPrice": 353,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Early Morning12:00 AM – 7:59 AM",
+          "amount": 0.945175535,
+          "tickets": 19183,
+          "shows": 619,
+          "occupancyPercent": 14.3
+        },
+        {
+          "kind": "slots",
+          "label": "Morning8:00 AM – 11:59 AM",
+          "amount": 7.088866866,
+          "tickets": 223138,
+          "shows": 5768,
+          "occupancyPercent": 17.7
+        },
+        {
+          "kind": "slots",
+          "label": "Afternoon12:00 PM – 3:59 PM",
+          "amount": 11.874250746,
+          "tickets": 350255,
+          "shows": 6118,
+          "occupancyPercent": 26
+        },
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 15.416707788999998,
+          "tickets": 431214,
+          "shows": 6059,
+          "occupancyPercent": 32.5
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 16.516730837,
+          "tickets": 478218,
+          "shows": 4830,
+          "occupancyPercent": 44.8
+        },
+        {
+          "kind": "slots",
+          "label": "Late Night11:00 PM – 11:59 PM",
+          "amount": 4.0780106840000006,
+          "tickets": 82891,
+          "shows": 1156,
+          "occupancyPercent": 35.3
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 6.754721,
+          "tickets": 128025,
+          "shows": 882,
+          "occupancyPercent": 51
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 4.1682975,
+          "tickets": 63227,
+          "shows": 1053,
+          "occupancyPercent": 26.1
+        },
+        {
+          "kind": "cities",
+          "label": "Hyderabad",
+          "amount": 3.3295056,
+          "tickets": 126183,
+          "shows": 760,
+          "occupancyPercent": 49.4
+        },
+        {
+          "kind": "cities",
+          "label": "Delhi",
+          "amount": 2.7885257,
+          "tickets": 41687,
+          "shows": 780,
+          "occupancyPercent": 25.5
+        },
+        {
+          "kind": "cities",
+          "label": "Pune",
+          "amount": 2.2214025,
+          "tickets": 40725,
+          "shows": 782,
+          "occupancyPercent": 24.9
+        },
+        {
+          "kind": "cities",
+          "label": "Kolkata",
+          "amount": 1.390781,
+          "tickets": 31304,
+          "shows": 488,
+          "occupancyPercent": 24.2
+        },
+        {
+          "kind": "cities",
+          "label": "Ahmedabad",
+          "amount": 1.230005,
+          "tickets": 23667,
+          "shows": 1059,
+          "occupancyPercent": 17
+        },
+        {
+          "kind": "cities",
+          "label": "Gurgaon",
+          "amount": 1.172055,
+          "tickets": 18885,
+          "shows": 588,
+          "occupancyPercent": 19.6
+        },
+        {
+          "kind": "cities",
+          "label": "Chennai",
+          "amount": 1.004109598,
+          "tickets": 44456,
+          "shows": 289,
+          "occupancyPercent": 64.3
+        },
+        {
+          "kind": "cities",
+          "label": "Jaipur",
+          "amount": 0.975187,
+          "tickets": 19973,
+          "shows": 293,
+          "occupancyPercent": 26.4
+        },
+        {
+          "kind": "cities",
+          "label": "Noida",
+          "amount": 0.9124802,
+          "tickets": 12163,
+          "shows": 235,
+          "occupancyPercent": 29.5
+        },
+        {
+          "kind": "cities",
+          "label": "Surat",
+          "amount": 0.821892,
+          "tickets": 19032,
+          "shows": 651,
+          "occupancyPercent": 15.6
+        },
+        {
+          "kind": "cities",
+          "label": "Bhubaneswar",
+          "amount": 0.6870757,
+          "tickets": 14476,
+          "shows": 115,
+          "occupancyPercent": 49
+        },
+        {
+          "kind": "cities",
+          "label": "Navi Mumbai",
+          "amount": 0.628827,
+          "tickets": 9996,
+          "shows": 145,
+          "occupancyPercent": 33
+        },
+        {
+          "kind": "cities",
+          "label": "Thane",
+          "amount": 0.605513,
+          "tickets": 8941,
+          "shows": 198,
+          "occupancyPercent": 21
+        },
+        {
+          "kind": "cities",
+          "label": "Lucknow",
+          "amount": 0.5760385,
+          "tickets": 12127,
+          "shows": 329,
+          "occupancyPercent": 16.2
+        },
+        {
+          "kind": "cities",
+          "label": "Kochi",
+          "amount": 0.462843,
+          "tickets": 12449,
+          "shows": 101,
+          "occupancyPercent": 61.7
+        },
+        {
+          "kind": "cities",
+          "label": "Mysore",
+          "amount": 0.462369,
+          "tickets": 13137,
+          "shows": 74,
+          "occupancyPercent": 58.4
+        },
+        {
+          "kind": "cities",
+          "label": "Ghaziabad",
+          "amount": 0.435996,
+          "tickets": 10897,
+          "shows": 283,
+          "occupancyPercent": 15.4
+        },
+        {
+          "kind": "cities",
+          "label": "Vizag",
+          "amount": 0.4249948,
+          "tickets": 25521,
+          "shows": 139,
+          "occupancyPercent": 57.9
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 10.1680002,
+          "tickets": 199507,
+          "shows": 3936,
+          "occupancyPercent": 23.6
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 9.4481409,
+          "tickets": 223659,
+          "shows": 1566,
+          "occupancyPercent": 50.3
+        },
+        {
+          "kind": "states",
+          "label": "Telangana",
+          "amount": 4.1516876,
+          "tickets": 178737,
+          "shows": 1169,
+          "occupancyPercent": 42.3
+        },
+        {
+          "kind": "states",
+          "label": "Gujarat",
+          "amount": 4.1136828,
+          "tickets": 101775,
+          "shows": 3622,
+          "occupancyPercent": 16.4
+        },
+        {
+          "kind": "states",
+          "label": "Uttar Pradesh",
+          "amount": 3.9571405,
+          "tickets": 93426,
+          "shows": 2257,
+          "occupancyPercent": 19.8
+        },
+        {
+          "kind": "states",
+          "label": "Delhi",
+          "amount": 2.7885257,
+          "tickets": 41687,
+          "shows": 780,
+          "occupancyPercent": 25.5
+        },
+        {
+          "kind": "states",
+          "label": "Andhra Pradesh",
+          "amount": 2.7494581,
+          "tickets": 180759,
+          "shows": 1156,
+          "occupancyPercent": 44.9
+        },
+        {
+          "kind": "states",
+          "label": "West Bengal",
+          "amount": 2.3306295,
+          "tickets": 64145,
+          "shows": 1054,
+          "occupancyPercent": 26.4
+        },
+        {
+          "kind": "states",
+          "label": "Tamil Nadu",
+          "amount": 2.222619414,
+          "tickets": 103794,
+          "shows": 757,
+          "occupancyPercent": 56.4
+        },
+        {
+          "kind": "states",
+          "label": "Kerala",
+          "amount": 1.971095979,
+          "tickets": 82109,
+          "shows": 640,
+          "occupancyPercent": 61.8
+        },
+        {
+          "kind": "states",
+          "label": "Haryana",
+          "amount": 1.960181,
+          "tickets": 40316,
+          "shows": 1169,
+          "occupancyPercent": 19.5
+        },
+        {
+          "kind": "states",
+          "label": "Rajasthan",
+          "amount": 1.916727972,
+          "tickets": 46061,
+          "shows": 890,
+          "occupancyPercent": 22.6
+        },
+        {
+          "kind": "states",
+          "label": "Odisha",
+          "amount": 1.6058329,
+          "tickets": 46958,
+          "shows": 632,
+          "occupancyPercent": 38.8
+        },
+        {
+          "kind": "states",
+          "label": "Madhya Pradesh",
+          "amount": 1.2068865,
+          "tickets": 33546,
+          "shows": 1115,
+          "occupancyPercent": 15.7
+        },
+        {
+          "kind": "states",
+          "label": "Punjab",
+          "amount": 0.9777735,
+          "tickets": 24783,
+          "shows": 997,
+          "occupancyPercent": 13.1
+        },
+        {
+          "kind": "states",
+          "label": "Assam",
+          "amount": 0.833538328,
+          "tickets": 24384,
+          "shows": 379,
+          "occupancyPercent": 34.2
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 0.7029935,
+          "tickets": 19188,
+          "shows": 656,
+          "occupancyPercent": 21.2
+        },
+        {
+          "kind": "states",
+          "label": "Chhattisgarh",
+          "amount": 0.668712364,
+          "tickets": 21382,
+          "shows": 541,
+          "occupancyPercent": 18.6
+        },
+        {
+          "kind": "states",
+          "label": "Uttarakhand",
+          "amount": 0.5361817,
+          "tickets": 14026,
+          "shows": 310,
+          "occupancyPercent": 25.4
+        },
+        {
+          "kind": "states",
+          "label": "Jharkhand",
+          "amount": 0.4948215,
+          "tickets": 13925,
+          "shows": 301,
+          "occupancyPercent": 23.1
+        },
+        {
+          "kind": "states",
+          "label": "Goa",
+          "amount": 0.296113,
+          "tickets": 6806,
+          "shows": 120,
+          "occupancyPercent": 31.1
+        },
+        {
+          "kind": "states",
+          "label": "Chandigarh",
+          "amount": 0.228087,
+          "tickets": 5829,
+          "shows": 114,
+          "occupancyPercent": 21.2
+        },
+        {
+          "kind": "states",
+          "label": "Jammu And Kashmir",
+          "amount": 0.159644,
+          "tickets": 3953,
+          "shows": 78,
+          "occupancyPercent": 28.6
+        },
+        {
+          "kind": "states",
+          "label": "Arunachal Pradesh",
+          "amount": 0.109097,
+          "tickets": 2227,
+          "shows": 61,
+          "occupancyPercent": 25.4
+        },
+        {
+          "kind": "states",
+          "label": "Himachal Pradesh",
+          "amount": 0.098012,
+          "tickets": 3358,
+          "shows": 131,
+          "occupancyPercent": 17.9
+        },
+        {
+          "kind": "states",
+          "label": "Tripura",
+          "amount": 0.076941,
+          "tickets": 2614,
+          "shows": 28,
+          "occupancyPercent": 45.3
+        },
+        {
+          "kind": "states",
+          "label": "Puducherry",
+          "amount": 0.0393135,
+          "tickets": 2310,
+          "shows": 11,
+          "occupancyPercent": 94.9
+        },
+        {
+          "kind": "states",
+          "label": "Dadra And Nagar Haveli And Daman And Diu",
+          "amount": 0.02976,
+          "tickets": 984,
+          "shows": 28,
+          "occupancyPercent": 14.3
+        },
+        {
+          "kind": "states",
+          "label": "Andaman And Nicobar Islands",
+          "amount": 0.027145,
+          "tickets": 1288,
+          "shows": 14,
+          "occupancyPercent": 58.4
+        },
+        {
+          "kind": "states",
+          "label": "Sikkim",
+          "amount": 0.022458,
+          "tickets": 591,
+          "shows": 14,
+          "occupancyPercent": 31.2
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 41.588460276,
+          "tickets": 953281,
+          "shows": 20447,
+          "occupancyPercent": 23.5
+        },
+        {
+          "kind": "languages",
+          "label": "Telugu",
+          "amount": 5.858999399,
+          "tickets": 325578,
+          "shows": 1992,
+          "occupancyPercent": 44.2
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 5.458502836,
+          "tickets": 156134,
+          "shows": 990,
+          "occupancyPercent": 49.5
+        },
+        {
+          "kind": "languages",
+          "label": "Tamil",
+          "amount": 1.787209697,
+          "tickets": 88205,
+          "shows": 650,
+          "occupancyPercent": 55.9
+        },
+        {
+          "kind": "languages",
+          "label": "Malayalam",
+          "amount": 1.2265702490000001,
+          "tickets": 61701,
+          "shows": 471,
+          "occupancyPercent": 62.8
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 32.458608241,
+          "tickets": 910268,
+          "shows": 10850,
+          "occupancyPercent": 35.5
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 17.175308326,
+          "tickets": 611132,
+          "shows": 13303,
+          "occupancyPercent": 22.5
+        },
+        {
+          "kind": "formats",
+          "label": "IMAX 3D",
+          "amount": 4.56424689,
+          "tickets": 39345,
+          "shows": 172,
+          "occupancyPercent": 74
+        },
+        {
+          "kind": "formats",
+          "label": "4DX 3D",
+          "amount": 0.954859,
+          "tickets": 10481,
+          "shows": 148,
+          "occupancyPercent": 69.5
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 3D",
+          "amount": 0.2146225,
+          "tickets": 5185,
+          "shows": 13,
+          "occupancyPercent": 82.4
+        },
+        {
+          "kind": "formats",
+          "label": "3D SCREEN X",
+          "amount": 0.169045,
+          "tickets": 2030,
+          "shows": 20,
+          "occupancyPercent": 42.9
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 2D",
+          "amount": 0.14199,
+          "tickets": 2213,
+          "shows": 6,
+          "occupancyPercent": 68.5
+        },
+        {
+          "kind": "formats",
+          "label": "ICE 3D",
+          "amount": 0.1087755,
+          "tickets": 1446,
+          "shows": 17,
+          "occupancyPercent": 45.4
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ 3D",
+          "amount": 0.09753,
+          "tickets": 2278,
+          "shows": 14,
+          "occupancyPercent": 64.4
+        },
+        {
+          "kind": "formats",
+          "label": "4DX",
+          "amount": 0.029379,
+          "tickets": 301,
+          "shows": 5,
+          "occupancyPercent": 83.6
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ",
+          "amount": 0.005378,
+          "tickets": 220,
+          "shows": 2,
+          "occupancyPercent": 35.7
+        }
+      ],
+      "financialUpdatedAt": "2026-11-06T18:24:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    },
+    {
+      "date": "2026-11-07",
+      "language": "all",
+      "tickets": 2320145,
+      "shows": 25122,
+      "occupancyPercent": 42,
+      "averageTicketPrice": 355,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Early Morning12:00 AM – 7:59 AM",
+          "amount": 1.44927757,
+          "tickets": 30794,
+          "shows": 620,
+          "occupancyPercent": 22.4
+        },
+        {
+          "kind": "slots",
+          "label": "Morning8:00 AM – 11:59 AM",
+          "amount": 12.784829607999999,
+          "tickets": 378111,
+          "shows": 5883,
+          "occupancyPercent": 29.2
+        },
+        {
+          "kind": "slots",
+          "label": "Afternoon12:00 PM – 3:59 PM",
+          "amount": 22.132127324000002,
+          "tickets": 615892,
+          "shows": 6249,
+          "occupancyPercent": 44.7
+        },
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 22.30276358,
+          "tickets": 621160,
+          "shows": 6199,
+          "occupancyPercent": 45.4
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 19.258978291,
+          "tickets": 575624,
+          "shows": 4974,
+          "occupancyPercent": 52.1
+        },
+        {
+          "kind": "slots",
+          "label": "Late Night11:00 PM – 11:59 PM",
+          "amount": 4.537521868,
+          "tickets": 98564,
+          "shows": 1197,
+          "occupancyPercent": 40.2
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 9.626219,
+          "tickets": 181615,
+          "shows": 913,
+          "occupancyPercent": 70.4
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 6.9474981,
+          "tickets": 112611,
+          "shows": 1065,
+          "occupancyPercent": 45.8
+        },
+        {
+          "kind": "cities",
+          "label": "Hyderabad",
+          "amount": 4.9611942,
+          "tickets": 187688,
+          "shows": 796,
+          "occupancyPercent": 69.1
+        },
+        {
+          "kind": "cities",
+          "label": "Delhi",
+          "amount": 3.9349177,
+          "tickets": 61437,
+          "shows": 774,
+          "occupancyPercent": 38
+        },
+        {
+          "kind": "cities",
+          "label": "Pune",
+          "amount": 3.8274855,
+          "tickets": 72723,
+          "shows": 790,
+          "occupancyPercent": 44.2
+        },
+        {
+          "kind": "cities",
+          "label": "Kolkata",
+          "amount": 2.350214,
+          "tickets": 52887,
+          "shows": 490,
+          "occupancyPercent": 40.9
+        },
+        {
+          "kind": "cities",
+          "label": "Ahmedabad",
+          "amount": 1.951042,
+          "tickets": 39956,
+          "shows": 1062,
+          "occupancyPercent": 28.8
+        },
+        {
+          "kind": "cities",
+          "label": "Gurgaon",
+          "amount": 1.7511823,
+          "tickets": 30121,
+          "shows": 585,
+          "occupancyPercent": 31.7
+        },
+        {
+          "kind": "cities",
+          "label": "Chennai",
+          "amount": 1.572001114,
+          "tickets": 73372,
+          "shows": 341,
+          "occupancyPercent": 89.6
+        },
+        {
+          "kind": "cities",
+          "label": "Noida",
+          "amount": 1.2482038,
+          "tickets": 17190,
+          "shows": 235,
+          "occupancyPercent": 41.7
+        },
+        {
+          "kind": "cities",
+          "label": "Surat",
+          "amount": 1.222681,
+          "tickets": 29292,
+          "shows": 649,
+          "occupancyPercent": 24
+        },
+        {
+          "kind": "cities",
+          "label": "Thane",
+          "amount": 1.195812,
+          "tickets": 17699,
+          "shows": 201,
+          "occupancyPercent": 40.8
+        },
+        {
+          "kind": "cities",
+          "label": "Jaipur",
+          "amount": 1.159358,
+          "tickets": 23819,
+          "shows": 294,
+          "occupancyPercent": 31.5
+        },
+        {
+          "kind": "cities",
+          "label": "Navi Mumbai",
+          "amount": 1.075279,
+          "tickets": 17975,
+          "shows": 146,
+          "occupancyPercent": 58.8
+        },
+        {
+          "kind": "cities",
+          "label": "Bhubaneswar",
+          "amount": 0.9691564,
+          "tickets": 20120,
+          "shows": 116,
+          "occupancyPercent": 68.7
+        },
+        {
+          "kind": "cities",
+          "label": "Lucknow",
+          "amount": 0.797306,
+          "tickets": 17048,
+          "shows": 329,
+          "occupancyPercent": 22.9
+        },
+        {
+          "kind": "cities",
+          "label": "Kochi",
+          "amount": 0.7361795,
+          "tickets": 20879,
+          "shows": 116,
+          "occupancyPercent": 83.8
+        },
+        {
+          "kind": "cities",
+          "label": "Vadodara",
+          "amount": 0.6945,
+          "tickets": 19147,
+          "shows": 373,
+          "occupancyPercent": 26.8
+        },
+        {
+          "kind": "cities",
+          "label": "Ghaziabad",
+          "amount": 0.6529915,
+          "tickets": 16436,
+          "shows": 284,
+          "occupancyPercent": 23.1
+        },
+        {
+          "kind": "cities",
+          "label": "Indore",
+          "amount": 0.6164718,
+          "tickets": 12747,
+          "shows": 296,
+          "occupancyPercent": 22
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 16.9547709,
+          "tickets": 338079,
+          "shows": 3990,
+          "occupancyPercent": 39.5
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 12.9796003,
+          "tickets": 299368,
+          "shows": 1620,
+          "occupancyPercent": 65.8
+        },
+        {
+          "kind": "states",
+          "label": "Gujarat",
+          "amount": 6.5074399,
+          "tickets": 162513,
+          "shows": 3664,
+          "occupancyPercent": 26
+        },
+        {
+          "kind": "states",
+          "label": "Telangana",
+          "amount": 6.0712855,
+          "tickets": 255466,
+          "shows": 1233,
+          "occupancyPercent": 56.9
+        },
+        {
+          "kind": "states",
+          "label": "Uttar Pradesh",
+          "amount": 5.5577824,
+          "tickets": 130285,
+          "shows": 2267,
+          "occupancyPercent": 27.6
+        },
+        {
+          "kind": "states",
+          "label": "Delhi",
+          "amount": 3.9349177,
+          "tickets": 61437,
+          "shows": 774,
+          "occupancyPercent": 38
+        },
+        {
+          "kind": "states",
+          "label": "West Bengal",
+          "amount": 3.6178919,
+          "tickets": 96933,
+          "shows": 1055,
+          "occupancyPercent": 40
+        },
+        {
+          "kind": "states",
+          "label": "Tamil Nadu",
+          "amount": 3.5800860759999997,
+          "tickets": 176172,
+          "shows": 880,
+          "occupancyPercent": 78.7
+        },
+        {
+          "kind": "states",
+          "label": "Andhra Pradesh",
+          "amount": 3.3467011,
+          "tickets": 218281,
+          "shows": 1215,
+          "occupancyPercent": 52
+        },
+        {
+          "kind": "states",
+          "label": "Kerala",
+          "amount": 3.340470698,
+          "tickets": 147621,
+          "shows": 814,
+          "occupancyPercent": 81
+        },
+        {
+          "kind": "states",
+          "label": "Haryana",
+          "amount": 2.9485823,
+          "tickets": 62494,
+          "shows": 1161,
+          "occupancyPercent": 30.5
+        },
+        {
+          "kind": "states",
+          "label": "Rajasthan",
+          "amount": 2.443875962,
+          "tickets": 59374,
+          "shows": 888,
+          "occupancyPercent": 29.8
+        },
+        {
+          "kind": "states",
+          "label": "Odisha",
+          "amount": 2.1612631,
+          "tickets": 61259,
+          "shows": 636,
+          "occupancyPercent": 50.3
+        },
+        {
+          "kind": "states",
+          "label": "Madhya Pradesh",
+          "amount": 1.8258319,
+          "tickets": 50067,
+          "shows": 1120,
+          "occupancyPercent": 23.2
+        },
+        {
+          "kind": "states",
+          "label": "Punjab",
+          "amount": 1.2689325,
+          "tickets": 32260,
+          "shows": 994,
+          "occupancyPercent": 16.9
+        },
+        {
+          "kind": "states",
+          "label": "Assam",
+          "amount": 1.204038567,
+          "tickets": 35400,
+          "shows": 380,
+          "occupancyPercent": 49.6
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 0.952283,
+          "tickets": 25636,
+          "shows": 656,
+          "occupancyPercent": 28.2
+        },
+        {
+          "kind": "states",
+          "label": "Chhattisgarh",
+          "amount": 0.9173573380000001,
+          "tickets": 29057,
+          "shows": 537,
+          "occupancyPercent": 25.9
+        },
+        {
+          "kind": "states",
+          "label": "Jharkhand",
+          "amount": 0.7408515,
+          "tickets": 20569,
+          "shows": 300,
+          "occupancyPercent": 34.2
+        },
+        {
+          "kind": "states",
+          "label": "Uttarakhand",
+          "amount": 0.7295976,
+          "tickets": 19096,
+          "shows": 318,
+          "occupancyPercent": 33.9
+        },
+        {
+          "kind": "states",
+          "label": "Goa",
+          "amount": 0.293566,
+          "tickets": 6872,
+          "shows": 120,
+          "occupancyPercent": 31.4
+        },
+        {
+          "kind": "states",
+          "label": "Chandigarh",
+          "amount": 0.289888,
+          "tickets": 7747,
+          "shows": 111,
+          "occupancyPercent": 29
+        },
+        {
+          "kind": "states",
+          "label": "Jammu And Kashmir",
+          "amount": 0.229913,
+          "tickets": 5768,
+          "shows": 80,
+          "occupancyPercent": 40.7
+        },
+        {
+          "kind": "states",
+          "label": "Himachal Pradesh",
+          "amount": 0.137798,
+          "tickets": 4721,
+          "shows": 130,
+          "occupancyPercent": 25.2
+        },
+        {
+          "kind": "states",
+          "label": "Arunachal Pradesh",
+          "amount": 0.136951,
+          "tickets": 2897,
+          "shows": 66,
+          "occupancyPercent": 30.1
+        },
+        {
+          "kind": "states",
+          "label": "Tripura",
+          "amount": 0.108407,
+          "tickets": 3702,
+          "shows": 28,
+          "occupancyPercent": 64.3
+        },
+        {
+          "kind": "states",
+          "label": "Dadra And Nagar Haveli And Daman And Diu",
+          "amount": 0.050893,
+          "tickets": 1641,
+          "shows": 28,
+          "occupancyPercent": 23.8
+        },
+        {
+          "kind": "states",
+          "label": "Puducherry",
+          "amount": 0.037816,
+          "tickets": 2278,
+          "shows": 11,
+          "occupancyPercent": 99.5
+        },
+        {
+          "kind": "states",
+          "label": "Sikkim",
+          "amount": 0.035133,
+          "tickets": 934,
+          "shows": 14,
+          "occupancyPercent": 49.8
+        },
+        {
+          "kind": "states",
+          "label": "Andaman And Nicobar Islands",
+          "amount": 0.033483,
+          "tickets": 1626,
+          "shows": 14,
+          "occupancyPercent": 73.7
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 62.376041926,
+          "tickets": 1431727,
+          "shows": 20584,
+          "occupancyPercent": 35.1
+        },
+        {
+          "kind": "languages",
+          "label": "Telugu",
+          "amount": 7.775969328,
+          "tickets": 419192,
+          "shows": 2128,
+          "occupancyPercent": 53.2
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 7.0459411,
+          "tickets": 198820,
+          "shows": 1005,
+          "occupancyPercent": 62.6
+        },
+        {
+          "kind": "languages",
+          "label": "Tamil",
+          "amount": 2.968448609,
+          "tickets": 153073,
+          "shows": 767,
+          "occupancyPercent": 77.3
+        },
+        {
+          "kind": "languages",
+          "label": "Malayalam",
+          "amount": 2.299097278,
+          "tickets": 117333,
+          "shows": 638,
+          "occupancyPercent": 81.4
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 48.921293023000004,
+          "tickets": 1359346,
+          "shows": 11198,
+          "occupancyPercent": 50.9
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 26.051056658,
+          "tickets": 886042,
+          "shows": 13526,
+          "occupancyPercent": 32
+        },
+        {
+          "kind": "formats",
+          "label": "IMAX 3D",
+          "amount": 5.35976006,
+          "tickets": 45059,
+          "shows": 172,
+          "occupancyPercent": 84.9
+        },
+        {
+          "kind": "formats",
+          "label": "4DX 3D",
+          "amount": 1.1610745,
+          "tickets": 12226,
+          "shows": 147,
+          "occupancyPercent": 82.5
+        },
+        {
+          "kind": "formats",
+          "label": "3D SCREEN X",
+          "amount": 0.233534,
+          "tickets": 2955,
+          "shows": 20,
+          "occupancyPercent": 62.5
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 3D",
+          "amount": 0.2325755,
+          "tickets": 5433,
+          "shows": 13,
+          "occupancyPercent": 86.3
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 2D",
+          "amount": 0.1907,
+          "tickets": 3390,
+          "shows": 7,
+          "occupancyPercent": 92.3
+        },
+        {
+          "kind": "formats",
+          "label": "ICE 3D",
+          "amount": 0.1411145,
+          "tickets": 1877,
+          "shows": 17,
+          "occupancyPercent": 58.8
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ 3D",
+          "amount": 0.13904,
+          "tickets": 3362,
+          "shows": 16,
+          "occupancyPercent": 83.6
+        },
+        {
+          "kind": "formats",
+          "label": "4DX",
+          "amount": 0.027695,
+          "tickets": 282,
+          "shows": 5,
+          "occupancyPercent": 78.3
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ",
+          "amount": 0.007655,
+          "tickets": 173,
+          "shows": 1,
+          "occupancyPercent": 55.8
+        }
+      ],
+      "financialUpdatedAt": "2026-11-07T18:24:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    },
+    {
+      "date": "2026-11-08",
+      "language": "all",
+      "tickets": 2096394,
+      "shows": 22951,
+      "occupancyPercent": 40.6,
+      "averageTicketPrice": 315,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Early Morning12:00 AM – 7:59 AM",
+          "amount": 1.6350881320000001,
+          "tickets": 38805,
+          "shows": 636,
+          "occupancyPercent": 27
+        },
+        {
+          "kind": "slots",
+          "label": "Morning8:00 AM – 11:59 AM",
+          "amount": 14.736888578,
+          "tickets": 477711,
+          "shows": 5906,
+          "occupancyPercent": 36.6
+        },
+        {
+          "kind": "slots",
+          "label": "Afternoon12:00 PM – 3:59 PM",
+          "amount": 20.425079002,
+          "tickets": 646112,
+          "shows": 6052,
+          "occupancyPercent": 47.6
+        },
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 14.031702937999999,
+          "tickets": 456215,
+          "shows": 5297,
+          "occupancyPercent": 37.7
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 12.269981873999999,
+          "tickets": 404090,
+          "shows": 4104,
+          "occupancyPercent": 42.6
+        },
+        {
+          "kind": "slots",
+          "label": "Late Night11:00 PM – 11:59 PM",
+          "amount": 3.030605783,
+          "tickets": 73461,
+          "shows": 956,
+          "occupancyPercent": 36.5
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 10.488293,
+          "tickets": 208401,
+          "shows": 942,
+          "occupancyPercent": 77.5
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 5.4059846,
+          "tickets": 92949,
+          "shows": 1071,
+          "occupancyPercent": 37.5
+        },
+        {
+          "kind": "cities",
+          "label": "Hyderabad",
+          "amount": 4.6997515,
+          "tickets": 182207,
+          "shows": 802,
+          "occupancyPercent": 66.6
+        },
+        {
+          "kind": "cities",
+          "label": "Delhi",
+          "amount": 2.0165641,
+          "tickets": 34712,
+          "shows": 621,
+          "occupancyPercent": 25.2
+        },
+        {
+          "kind": "cities",
+          "label": "Ahmedabad",
+          "amount": 1.994089,
+          "tickets": 43857,
+          "shows": 1055,
+          "occupancyPercent": 31.5
+        },
+        {
+          "kind": "cities",
+          "label": "Kolkata",
+          "amount": 1.8829855,
+          "tickets": 46128,
+          "shows": 489,
+          "occupancyPercent": 35.7
+        },
+        {
+          "kind": "cities",
+          "label": "Pune",
+          "amount": 1.874951,
+          "tickets": 38539,
+          "shows": 761,
+          "occupancyPercent": 24.3
+        },
+        {
+          "kind": "cities",
+          "label": "Chennai",
+          "amount": 1.6997475030000002,
+          "tickets": 80812,
+          "shows": 361,
+          "occupancyPercent": 91.8
+        },
+        {
+          "kind": "cities",
+          "label": "Surat",
+          "amount": 1.11671,
+          "tickets": 28450,
+          "shows": 646,
+          "occupancyPercent": 23.4
+        },
+        {
+          "kind": "cities",
+          "label": "Bhubaneswar",
+          "amount": 0.8398395,
+          "tickets": 18329,
+          "shows": 117,
+          "occupancyPercent": 61.3
+        },
+        {
+          "kind": "cities",
+          "label": "Kochi",
+          "amount": 0.812557,
+          "tickets": 23829,
+          "shows": 121,
+          "occupancyPercent": 94.2
+        },
+        {
+          "kind": "cities",
+          "label": "Thane",
+          "amount": 0.753899,
+          "tickets": 12464,
+          "shows": 201,
+          "occupancyPercent": 28.8
+        },
+        {
+          "kind": "cities",
+          "label": "Navi Mumbai",
+          "amount": 0.744668,
+          "tickets": 13067,
+          "shows": 144,
+          "occupancyPercent": 43.5
+        },
+        {
+          "kind": "cities",
+          "label": "Vadodara",
+          "amount": 0.686453,
+          "tickets": 20688,
+          "shows": 374,
+          "occupancyPercent": 28.7
+        },
+        {
+          "kind": "cities",
+          "label": "Trivandrum",
+          "amount": 0.6828475,
+          "tickets": 26089,
+          "shows": 113,
+          "occupancyPercent": 92
+        },
+        {
+          "kind": "cities",
+          "label": "Mysore",
+          "amount": 0.64565,
+          "tickets": 19839,
+          "shows": 76,
+          "occupancyPercent": 88.6
+        },
+        {
+          "kind": "cities",
+          "label": "Gurgaon",
+          "amount": 0.5982346,
+          "tickets": 11409,
+          "shows": 408,
+          "occupancyPercent": 16.8
+        },
+        {
+          "kind": "cities",
+          "label": "Vizag",
+          "amount": 0.5582776,
+          "tickets": 33476,
+          "shows": 148,
+          "occupancyPercent": 72.2
+        },
+        {
+          "kind": "cities",
+          "label": "Guwahati",
+          "amount": 0.514191,
+          "tickets": 12265,
+          "shows": 142,
+          "occupancyPercent": 46.7
+        },
+        {
+          "kind": "cities",
+          "label": "Noida",
+          "amount": 0.4783214,
+          "tickets": 7402,
+          "shows": 129,
+          "occupancyPercent": 27.4
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 14.314724,
+          "tickets": 345418,
+          "shows": 1671,
+          "occupancyPercent": 73.4
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 10.9592983,
+          "tickets": 225280,
+          "shows": 3935,
+          "occupancyPercent": 26.6
+        },
+        {
+          "kind": "states",
+          "label": "Gujarat",
+          "amount": 6.771284,
+          "tickets": 179735,
+          "shows": 3676,
+          "occupancyPercent": 28.4
+        },
+        {
+          "kind": "states",
+          "label": "Telangana",
+          "amount": 5.8472507,
+          "tickets": 253422,
+          "shows": 1256,
+          "occupancyPercent": 55.5
+        },
+        {
+          "kind": "states",
+          "label": "Kerala",
+          "amount": 4.332783653,
+          "tickets": 200304,
+          "shows": 950,
+          "occupancyPercent": 92.3
+        },
+        {
+          "kind": "states",
+          "label": "Tamil Nadu",
+          "amount": 4.232405549,
+          "tickets": 215949,
+          "shows": 936,
+          "occupancyPercent": 89.6
+        },
+        {
+          "kind": "states",
+          "label": "Andhra Pradesh",
+          "amount": 3.892204,
+          "tickets": 254606,
+          "shows": 1266,
+          "occupancyPercent": 58.5
+        },
+        {
+          "kind": "states",
+          "label": "West Bengal",
+          "amount": 3.0481683,
+          "tickets": 86894,
+          "shows": 1051,
+          "occupancyPercent": 35.9
+        },
+        {
+          "kind": "states",
+          "label": "Uttar Pradesh",
+          "amount": 2.0855646,
+          "tickets": 54830,
+          "shows": 1588,
+          "occupancyPercent": 16.1
+        },
+        {
+          "kind": "states",
+          "label": "Delhi",
+          "amount": 2.0165641,
+          "tickets": 34712,
+          "shows": 621,
+          "occupancyPercent": 25.2
+        },
+        {
+          "kind": "states",
+          "label": "Odisha",
+          "amount": 1.8662201,
+          "tickets": 54911,
+          "shows": 572,
+          "occupancyPercent": 49.6
+        },
+        {
+          "kind": "states",
+          "label": "Assam",
+          "amount": 1.133673207,
+          "tickets": 33792,
+          "shows": 377,
+          "occupancyPercent": 47.8
+        },
+        {
+          "kind": "states",
+          "label": "Rajasthan",
+          "amount": 1.044429996,
+          "tickets": 27697,
+          "shows": 780,
+          "occupancyPercent": 16.1
+        },
+        {
+          "kind": "states",
+          "label": "Haryana",
+          "amount": 1.0292106,
+          "tickets": 24182,
+          "shows": 758,
+          "occupancyPercent": 18
+        },
+        {
+          "kind": "states",
+          "label": "Punjab",
+          "amount": 0.615695,
+          "tickets": 16611,
+          "shows": 741,
+          "occupancyPercent": 11.9
+        },
+        {
+          "kind": "states",
+          "label": "Madhya Pradesh",
+          "amount": 0.5144073,
+          "tickets": 16601,
+          "shows": 828,
+          "occupancyPercent": 10.3
+        },
+        {
+          "kind": "states",
+          "label": "Goa",
+          "amount": 0.373066,
+          "tickets": 8947,
+          "shows": 119,
+          "occupancyPercent": 41.4
+        },
+        {
+          "kind": "states",
+          "label": "Jharkhand",
+          "amount": 0.3702135,
+          "tickets": 11214,
+          "shows": 286,
+          "occupancyPercent": 19.4
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 0.351373,
+          "tickets": 10274,
+          "shows": 542,
+          "occupancyPercent": 12.6
+        },
+        {
+          "kind": "states",
+          "label": "Chhattisgarh",
+          "amount": 0.296943502,
+          "tickets": 9667,
+          "shows": 369,
+          "occupancyPercent": 11.9
+        },
+        {
+          "kind": "states",
+          "label": "Uttarakhand",
+          "amount": 0.2350859,
+          "tickets": 7224,
+          "shows": 169,
+          "occupancyPercent": 24.5
+        },
+        {
+          "kind": "states",
+          "label": "Chandigarh",
+          "amount": 0.149796,
+          "tickets": 3753,
+          "shows": 86,
+          "occupancyPercent": 18.4
+        },
+        {
+          "kind": "states",
+          "label": "Jammu And Kashmir",
+          "amount": 0.139603,
+          "tickets": 3701,
+          "shows": 78,
+          "occupancyPercent": 26.6
+        },
+        {
+          "kind": "states",
+          "label": "Arunachal Pradesh",
+          "amount": 0.132917,
+          "tickets": 2748,
+          "shows": 75,
+          "occupancyPercent": 26
+        },
+        {
+          "kind": "states",
+          "label": "Tripura",
+          "amount": 0.100193,
+          "tickets": 3318,
+          "shows": 28,
+          "occupancyPercent": 57.5
+        },
+        {
+          "kind": "states",
+          "label": "Himachal Pradesh",
+          "amount": 0.062052,
+          "tickets": 2211,
+          "shows": 102,
+          "occupancyPercent": 14.8
+        },
+        {
+          "kind": "states",
+          "label": "Puducherry",
+          "amount": 0.043072,
+          "tickets": 2556,
+          "shows": 12,
+          "occupancyPercent": 99.5
+        },
+        {
+          "kind": "states",
+          "label": "Dadra And Nagar Haveli And Daman And Diu",
+          "amount": 0.042382,
+          "tickets": 1504,
+          "shows": 27,
+          "occupancyPercent": 22.9
+        },
+        {
+          "kind": "states",
+          "label": "Andaman And Nicobar Islands",
+          "amount": 0.036771,
+          "tickets": 1832,
+          "shows": 14,
+          "occupancyPercent": 83.1
+        },
+        {
+          "kind": "states",
+          "label": "Meghalaya",
+          "amount": 0.030478,
+          "tickets": 1035,
+          "shows": 10,
+          "occupancyPercent": 25.9
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 42.74131202,
+          "tickets": 1033224,
+          "shows": 18130,
+          "occupancyPercent": 28.4
+        },
+        {
+          "kind": "languages",
+          "label": "Telugu",
+          "amount": 8.440331109,
+          "tickets": 465361,
+          "shows": 2206,
+          "occupancyPercent": 57.2
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 8.093122968000001,
+          "tickets": 236493,
+          "shows": 1010,
+          "occupancyPercent": 74.3
+        },
+        {
+          "kind": "languages",
+          "label": "Tamil",
+          "amount": 3.680690867,
+          "tickets": 196019,
+          "shows": 835,
+          "occupancyPercent": 88.8
+        },
+        {
+          "kind": "languages",
+          "label": "Malayalam",
+          "amount": 3.173889343,
+          "tickets": 165297,
+          "shows": 770,
+          "occupancyPercent": 92.4
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 39.908449017,
+          "tickets": 1258597,
+          "shows": 10468,
+          "occupancyPercent": 49.6
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 20.023021002,
+          "tickets": 773459,
+          "shows": 12108,
+          "occupancyPercent": 30.5
+        },
+        {
+          "kind": "formats",
+          "label": "IMAX 3D",
+          "amount": 4.431848288,
+          "tickets": 38146,
+          "shows": 164,
+          "occupancyPercent": 75.6
+        },
+        {
+          "kind": "formats",
+          "label": "4DX 3D",
+          "amount": 0.941001,
+          "tickets": 10265,
+          "shows": 135,
+          "occupancyPercent": 75.2
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 3D",
+          "amount": 0.20526,
+          "tickets": 5220,
+          "shows": 13,
+          "occupancyPercent": 82.9
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 2D",
+          "amount": 0.19305,
+          "tickets": 3478,
+          "shows": 7,
+          "occupancyPercent": 94.7
+        },
+        {
+          "kind": "formats",
+          "label": "3D SCREEN X",
+          "amount": 0.190589,
+          "tickets": 2399,
+          "shows": 20,
+          "occupancyPercent": 50.7
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ 3D",
+          "amount": 0.116164,
+          "tickets": 2943,
+          "shows": 16,
+          "occupancyPercent": 73.1
+        },
+        {
+          "kind": "formats",
+          "label": "ICE 3D",
+          "amount": 0.086436,
+          "tickets": 1236,
+          "shows": 13,
+          "occupancyPercent": 49.9
+        },
+        {
+          "kind": "formats",
+          "label": "4DX",
+          "amount": 0.0224,
+          "tickets": 231,
+          "shows": 5,
+          "occupancyPercent": 64.2
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ",
+          "amount": 0.011128,
+          "tickets": 420,
+          "shows": 2,
+          "occupancyPercent": 68.1
+        }
+      ],
+      "financialUpdatedAt": "2026-11-08T18:24:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    },
+    {
+      "date": "2026-11-09",
+      "language": "all",
+      "tickets": 3525693,
+      "shows": 25516,
+      "occupancyPercent": 62.6,
+      "averageTicketPrice": 360,
+      "breakdowns": [
+        {
+          "kind": "slots",
+          "label": "Early Morning12:00 AM – 7:59 AM",
+          "amount": 1.3808631869999999,
+          "tickets": 34823,
+          "shows": 560,
+          "occupancyPercent": 27.7
+        },
+        {
+          "kind": "slots",
+          "label": "Morning8:00 AM – 11:59 AM",
+          "amount": 17.862866645,
+          "tickets": 535215,
+          "shows": 5949,
+          "occupancyPercent": 40.7
+        },
+        {
+          "kind": "slots",
+          "label": "Afternoon12:00 PM – 3:59 PM",
+          "amount": 36.879479552999996,
+          "tickets": 1031114,
+          "shows": 6389,
+          "occupancyPercent": 73.1
+        },
+        {
+          "kind": "slots",
+          "label": "Evening4:00 PM – 7:59 PM",
+          "amount": 38.710171519999996,
+          "tickets": 1056022,
+          "shows": 6344,
+          "occupancyPercent": 75.3
+        },
+        {
+          "kind": "slots",
+          "label": "Night8:00 PM – 10:59 PM",
+          "amount": 26.212771064,
+          "tickets": 750996,
+          "shows": 5115,
+          "occupancyPercent": 65.8
+        },
+        {
+          "kind": "slots",
+          "label": "Late Night11:00 PM – 11:59 PM",
+          "amount": 5.740647457,
+          "tickets": 117523,
+          "shows": 1159,
+          "occupancyPercent": 49.1
+        },
+        {
+          "kind": "cities",
+          "label": "Bengaluru",
+          "amount": 11.188325,
+          "tickets": 223485,
+          "shows": 942,
+          "occupancyPercent": 83.1
+        },
+        {
+          "kind": "cities",
+          "label": "Mumbai",
+          "amount": 9.2934107,
+          "tickets": 158854,
+          "shows": 1059,
+          "occupancyPercent": 65
+        },
+        {
+          "kind": "cities",
+          "label": "Delhi",
+          "amount": 7.2716015,
+          "tickets": 118041,
+          "shows": 770,
+          "occupancyPercent": 73.4
+        },
+        {
+          "kind": "cities",
+          "label": "Pune",
+          "amount": 5.3785225,
+          "tickets": 108027,
+          "shows": 778,
+          "occupancyPercent": 67
+        },
+        {
+          "kind": "cities",
+          "label": "Hyderabad",
+          "amount": 4.8875024,
+          "tickets": 185083,
+          "shows": 810,
+          "occupancyPercent": 68.5
+        },
+        {
+          "kind": "cities",
+          "label": "Ahmedabad",
+          "amount": 3.521488,
+          "tickets": 78749,
+          "shows": 1040,
+          "occupancyPercent": 57.1
+        },
+        {
+          "kind": "cities",
+          "label": "Gurgaon",
+          "amount": 3.1176517,
+          "tickets": 54992,
+          "shows": 586,
+          "occupancyPercent": 58.1
+        },
+        {
+          "kind": "cities",
+          "label": "Kolkata",
+          "amount": 2.7642635,
+          "tickets": 63726,
+          "shows": 488,
+          "occupancyPercent": 49.6
+        },
+        {
+          "kind": "cities",
+          "label": "Jaipur",
+          "amount": 2.68336,
+          "tickets": 56336,
+          "shows": 297,
+          "occupancyPercent": 74.5
+        },
+        {
+          "kind": "cities",
+          "label": "Surat",
+          "amount": 2.254353,
+          "tickets": 57545,
+          "shows": 646,
+          "occupancyPercent": 47.9
+        },
+        {
+          "kind": "cities",
+          "label": "Lucknow",
+          "amount": 2.161995,
+          "tickets": 50804,
+          "shows": 330,
+          "occupancyPercent": 68.2
+        },
+        {
+          "kind": "cities",
+          "label": "Noida",
+          "amount": 2.0212033,
+          "tickets": 28861,
+          "shows": 238,
+          "occupancyPercent": 69.5
+        },
+        {
+          "kind": "cities",
+          "label": "Chennai",
+          "amount": 2.008161183,
+          "tickets": 97531,
+          "shows": 401,
+          "occupancyPercent": 96
+        },
+        {
+          "kind": "cities",
+          "label": "Ghaziabad",
+          "amount": 1.781579,
+          "tickets": 45869,
+          "shows": 285,
+          "occupancyPercent": 64.2
+        },
+        {
+          "kind": "cities",
+          "label": "Thane",
+          "amount": 1.720165,
+          "tickets": 26560,
+          "shows": 198,
+          "occupancyPercent": 62.7
+        },
+        {
+          "kind": "cities",
+          "label": "Indore",
+          "amount": 1.5420367,
+          "tickets": 32142,
+          "shows": 300,
+          "occupancyPercent": 54.8
+        },
+        {
+          "kind": "cities",
+          "label": "Navi Mumbai",
+          "amount": 1.333172,
+          "tickets": 23316,
+          "shows": 145,
+          "occupancyPercent": 77
+        },
+        {
+          "kind": "cities",
+          "label": "Vadodara",
+          "amount": 1.274031,
+          "tickets": 36790,
+          "shows": 378,
+          "occupancyPercent": 51
+        },
+        {
+          "kind": "cities",
+          "label": "Greater Noida",
+          "amount": 1.034949,
+          "tickets": 24948,
+          "shows": 199,
+          "occupancyPercent": 67
+        },
+        {
+          "kind": "cities",
+          "label": "Kanpur",
+          "amount": 0.9628255,
+          "tickets": 25388,
+          "shows": 126,
+          "occupancyPercent": 79.1
+        },
+        {
+          "kind": "states",
+          "label": "Maharashtra",
+          "amount": 24.9045155,
+          "tickets": 540341,
+          "shows": 3972,
+          "occupancyPercent": 63.5
+        },
+        {
+          "kind": "states",
+          "label": "Karnataka",
+          "amount": 15.3220874,
+          "tickets": 371107,
+          "shows": 1685,
+          "occupancyPercent": 78.4
+        },
+        {
+          "kind": "states",
+          "label": "Uttar Pradesh",
+          "amount": 13.0386558,
+          "tickets": 329486,
+          "shows": 2284,
+          "occupancyPercent": 69.3
+        },
+        {
+          "kind": "states",
+          "label": "Gujarat",
+          "amount": 12.6447684,
+          "tickets": 332995,
+          "shows": 3680,
+          "occupancyPercent": 52.8
+        },
+        {
+          "kind": "states",
+          "label": "Delhi",
+          "amount": 7.2716015,
+          "tickets": 118041,
+          "shows": 770,
+          "occupancyPercent": 73.4
+        },
+        {
+          "kind": "states",
+          "label": "Telangana",
+          "amount": 6.0794274,
+          "tickets": 256090,
+          "shows": 1264,
+          "occupancyPercent": 56.6
+        },
+        {
+          "kind": "states",
+          "label": "Haryana",
+          "amount": 5.8133857,
+          "tickets": 130271,
+          "shows": 1172,
+          "occupancyPercent": 63.3
+        },
+        {
+          "kind": "states",
+          "label": "Rajasthan",
+          "amount": 5.603235913000001,
+          "tickets": 136056,
+          "shows": 894,
+          "occupancyPercent": 68.2
+        },
+        {
+          "kind": "states",
+          "label": "Madhya Pradesh",
+          "amount": 4.9490002,
+          "tickets": 142179,
+          "shows": 1138,
+          "occupancyPercent": 64.8
+        },
+        {
+          "kind": "states",
+          "label": "Tamil Nadu",
+          "amount": 4.907110817,
+          "tickets": 255806,
+          "shows": 1014,
+          "occupancyPercent": 96
+        },
+        {
+          "kind": "states",
+          "label": "West Bengal",
+          "amount": 4.3396501,
+          "tickets": 118457,
+          "shows": 1030,
+          "occupancyPercent": 50
+        },
+        {
+          "kind": "states",
+          "label": "Punjab",
+          "amount": 3.650321014,
+          "tickets": 96960,
+          "shows": 990,
+          "occupancyPercent": 51.5
+        },
+        {
+          "kind": "states",
+          "label": "Kerala",
+          "amount": 3.5884405409999998,
+          "tickets": 168438,
+          "shows": 979,
+          "occupancyPercent": 73.3
+        },
+        {
+          "kind": "states",
+          "label": "Andhra Pradesh",
+          "amount": 2.6444664,
+          "tickets": 172183,
+          "shows": 1198,
+          "occupancyPercent": 41.7
+        },
+        {
+          "kind": "states",
+          "label": "Chhattisgarh",
+          "amount": 2.23955463,
+          "tickets": 75400,
+          "shows": 550,
+          "occupancyPercent": 64.4
+        },
+        {
+          "kind": "states",
+          "label": "Odisha",
+          "amount": 1.9049477,
+          "tickets": 56409,
+          "shows": 627,
+          "occupancyPercent": 47.2
+        },
+        {
+          "kind": "states",
+          "label": "Bihar",
+          "amount": 1.6810695,
+          "tickets": 46773,
+          "shows": 644,
+          "occupancyPercent": 51.9
+        },
+        {
+          "kind": "states",
+          "label": "Assam",
+          "amount": 1.468253511,
+          "tickets": 43155,
+          "shows": 373,
+          "occupancyPercent": 61.4
+        },
+        {
+          "kind": "states",
+          "label": "Uttarakhand",
+          "amount": 1.2663258,
+          "tickets": 35150,
+          "shows": 319,
+          "occupancyPercent": 62.4
+        },
+        {
+          "kind": "states",
+          "label": "Jharkhand",
+          "amount": 1.169821,
+          "tickets": 32956,
+          "shows": 300,
+          "occupancyPercent": 54.9
+        },
+        {
+          "kind": "states",
+          "label": "Chandigarh",
+          "amount": 0.650959,
+          "tickets": 19685,
+          "shows": 112,
+          "occupancyPercent": 73.2
+        },
+        {
+          "kind": "states",
+          "label": "Goa",
+          "amount": 0.565858,
+          "tickets": 14190,
+          "shows": 122,
+          "occupancyPercent": 63.6
+        },
+        {
+          "kind": "states",
+          "label": "Jammu And Kashmir",
+          "amount": 0.309726,
+          "tickets": 7927,
+          "shows": 78,
+          "occupancyPercent": 56.3
+        },
+        {
+          "kind": "states",
+          "label": "Himachal Pradesh",
+          "amount": 0.284283,
+          "tickets": 9901,
+          "shows": 129,
+          "occupancyPercent": 53.6
+        },
+        {
+          "kind": "states",
+          "label": "Arunachal Pradesh",
+          "amount": 0.11472,
+          "tickets": 2325,
+          "shows": 74,
+          "occupancyPercent": 22.3
+        },
+        {
+          "kind": "states",
+          "label": "Tripura",
+          "amount": 0.109203,
+          "tickets": 3606,
+          "shows": 25,
+          "occupancyPercent": 66.2
+        },
+        {
+          "kind": "states",
+          "label": "Dadra And Nagar Haveli And Daman And Diu",
+          "amount": 0.106547,
+          "tickets": 3421,
+          "shows": 28,
+          "occupancyPercent": 49.6
+        },
+        {
+          "kind": "states",
+          "label": "Sikkim",
+          "amount": 0.043013,
+          "tickets": 1106,
+          "shows": 15,
+          "occupancyPercent": 54
+        },
+        {
+          "kind": "states",
+          "label": "Puducherry",
+          "amount": 0.039646,
+          "tickets": 2373,
+          "shows": 12,
+          "occupancyPercent": 97.9
+        },
+        {
+          "kind": "states",
+          "label": "Andaman And Nicobar Islands",
+          "amount": 0.034461,
+          "tickets": 1699,
+          "shows": 13,
+          "occupancyPercent": 81
+        },
+        {
+          "kind": "languages",
+          "label": "Hindi",
+          "amount": 104.126867527,
+          "tickets": 2528345,
+          "shows": 20624,
+          "occupancyPercent": 61.9
+        },
+        {
+          "kind": "languages",
+          "label": "Kannada",
+          "amount": 8.395817512999999,
+          "tickets": 245693,
+          "shows": 1003,
+          "occupancyPercent": 77.8
+        },
+        {
+          "kind": "languages",
+          "label": "Telugu",
+          "amount": 7.103559937000001,
+          "tickets": 373007,
+          "shows": 2154,
+          "occupancyPercent": 47.1
+        },
+        {
+          "kind": "languages",
+          "label": "Tamil",
+          "amount": 4.344875128,
+          "tickets": 235370,
+          "shows": 916,
+          "occupancyPercent": 94.8
+        },
+        {
+          "kind": "languages",
+          "label": "Malayalam",
+          "amount": 2.815679321,
+          "tickets": 143278,
+          "shows": 819,
+          "occupancyPercent": 73.6
+        },
+        {
+          "kind": "formats",
+          "label": "3D",
+          "amount": 71.59475846000001,
+          "tickets": 1910180,
+          "shows": 11406,
+          "occupancyPercent": 69.7
+        },
+        {
+          "kind": "formats",
+          "label": "2D",
+          "amount": 47.437154022,
+          "tickets": 1539696,
+          "shows": 13719,
+          "occupancyPercent": 54.9
+        },
+        {
+          "kind": "formats",
+          "label": "IMAX 3D",
+          "amount": 5.495030744,
+          "tickets": 45714,
+          "shows": 171,
+          "occupancyPercent": 86.6
+        },
+        {
+          "kind": "formats",
+          "label": "4DX 3D",
+          "amount": 1.2715042,
+          "tickets": 13114,
+          "shows": 147,
+          "occupancyPercent": 88.3
+        },
+        {
+          "kind": "formats",
+          "label": "3D SCREEN X",
+          "amount": 0.267663,
+          "tickets": 3401,
+          "shows": 20,
+          "occupancyPercent": 71.9
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 3D",
+          "amount": 0.2209935,
+          "tickets": 5041,
+          "shows": 12,
+          "occupancyPercent": 89.3
+        },
+        {
+          "kind": "formats",
+          "label": "DOLBY CINEMA 2D",
+          "amount": 0.18708,
+          "tickets": 3244,
+          "shows": 7,
+          "occupancyPercent": 88.3
+        },
+        {
+          "kind": "formats",
+          "label": "ICE 3D",
+          "amount": 0.1782665,
+          "tickets": 2309,
+          "shows": 17,
+          "occupancyPercent": 72.6
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ 3D",
+          "amount": 0.090944,
+          "tickets": 2211,
+          "shows": 10,
+          "occupancyPercent": 84.3
+        },
+        {
+          "kind": "formats",
+          "label": "4DX",
+          "amount": 0.029335,
+          "tickets": 298,
+          "shows": 5,
+          "occupancyPercent": 85.6
+        },
+        {
+          "kind": "formats",
+          "label": "EPIQ",
+          "amount": 0.01407,
+          "tickets": 485,
+          "shows": 2,
+          "occupancyPercent": 78.6
+        }
+      ],
+      "financialUpdatedAt": "2026-11-09T18:24:00.000Z",
+      "coverage": "reported",
+      "sourceUrl": "https://tracktollywood.com/box-office-collection/ramayana-part-1/",
+      "savedReport": true
+    }
+  ]
+}
