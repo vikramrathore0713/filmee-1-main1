@@ -60,7 +60,7 @@ export async function refreshRamayanaTarget({endpoint,mode='validate',fetcher=fe
   const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,...(sourceReport?{'Content-Type':'application/json'}:{})},...(sourceReport?{body:JSON.stringify({sourceReport})}:{}),signal:AbortSignal.timeout(65000)});
   const result=await response.json();
   const valid=response.ok && result.mode===mode && ['not_due','already_checked','coming_soon','refreshed'].includes(result.status) && result.data?.movies?.length===1 && result.data.movies[0].source.id==='sacnilk-9986';
-  log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt,audienceReports:result.data?.movies?.[0]?.collectionInsights?.map(i=>({date:i.date,tickets:i.tickets,shows:i.shows,occupancyPercent:i.occupancyPercent,averageTicketPrice:i.averageTicketPrice,breakdowns:i.breakdowns?.length})) || []}));
+  log(JSON.stringify({target:'ramayana-inr',attempt,status:result.status || 'failed',httpStatus:response.status,error:result.error,code:result.code,nextCheckAt:result.nextCheckAt,checkedAt:result.data?.movies?.[0]?.source.advanceCheckAt,audienceReports:result.data?.movies?.[0]?.collectionInsights?.map(i=>({date:i.date,tickets:i.tickets,shows:i.shows,occupancyPercent:i.occupancyPercent,averageTicketPrice:i.averageTicketPrice,breakdowns:i.breakdowns?.length})) || []}));
   if(valid)return result;
   // A normal hourly catalogue import can briefly own the same existing lease.
   if(!['import_overlap','import_cooldown'].includes(result.code) || attempt===3)throw new Error('Ramayana INR source check failed; saved figures preserved');
