@@ -1,5 +1,6 @@
 import {describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
+import {load} from 'cheerio';
 import {parseTrackRamayanaCollectionApi,parseTrackRamayanaCollectionRss,ramayanaCollectionApiUrl} from '../server/box-office/tracktollywood-collection-api.js';
 import {fetchRamayanaCollections} from '../server/box-office/ramayana-collections.js';
 import {sourceTransport} from '../server/collection/provider.js';
@@ -112,8 +113,27 @@ describe('published Ramayana collection API',()=>{
   const fetcher=vi.fn(async(url:any,options:any)=>String(url).includes('tracktollywood.com')?new Response(rss().body):new Response(JSON.stringify({mode:'validate',status:'refreshed',data:{movies:[{source:{id:'sacnilk-9986'}}]}})));
   const sourceReport=await fetchPublishedRamayanaReport(fetcher,new Date(rssAt));
   await refreshRamayanaTarget({endpoint:'https://filmee-1-main1.vercel.app/api/box-office',mode:'validate',identity:async()=>'fixture',fetcher,sourceReport,log:()=>{}});
-  const body=JSON.parse(fetcher.mock.calls[1][1].body);
+  const body=JSON.parse(fetcher.mock.calls[2][1].body);
   expect(body.sourceReport).toEqual(sourceReport);
-  expect(fetcher.mock.calls[1][1].headers.Authorization).toBe('Bearer fixture');
+  expect(fetcher.mock.calls[2][1].headers.Authorization).toBe('Bearer fixture');
  });
+ it('carries verified audience details through the RSS bridge when every Vercel source fails',async()=>{
+  // Use a Day 1 view of the captured detail fixture with a matching clock.
+  const $=load(readFileSync(new URL('./fixtures/box-office/track-collections-detail.html',import.meta.url),'utf8'));
+  $('.tt-ac-day-panel').each((_,el)=>{if(Number($(el).attr('data-day'))>1)$(el).remove();});
+  const html=$.html().replaceAll(/2026-11-\d{2} \d{2}:\d{2} IST/g,'2026-11-05 21:00 IST');
+  const result=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:{...rss(),detailHtml:html},fetcher:async()=>new Response('',{status:403})});
+  expect(result.source.advanceCheckStatus).toBe('validated');
+  expect(result.collectionInsights.find((i:any)=>i.date==='2026-11-05').tickets).toBeGreaterThan(0);
+  expect(result.collectionInsights.find((i:any)=>i.date==='2026-11-05').breakdowns.some((b:any)=>b.kind==='cities')).toBe(true);
+  expect(result.refreshDiagnostics.ramayana.providers.tracktollywood.audienceStatus).toBe('validated');
+ });
+ it('rejects mismatched detail identity without losing the valid financial report',async()=>{
+  const html=readFileSync(new URL('./fixtures/box-office/track-collections-detail.html',import.meta.url),'utf8').replaceAll('Nitesh Tiwari','Other Director');
+  const result=await fetchRamayanaCollections(seed(),{clock:()=>new Date(rssAt),sourceReport:{...rss(),detailHtml:html},fetcher:async()=>new Response('',{status:403})});
+  expect(result.source.advanceCheckStatus).toBe('validated');
+  expect(result.collectionInsights).toBeUndefined();
+  expect(result.refreshDiagnostics.ramayana.providers.tracktollywood.audienceStatus).toBe('failed');
+ });
+
 });

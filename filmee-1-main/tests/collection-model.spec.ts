@@ -31,3 +31,12 @@ it('never adds foreign currencies or regional figures into the India INR total',
 it('keeps a same-day report partial on the India calendar unless explicitly final',()=>{const live=annotateCollections(movie([row(1,10)]),'2026-11-01T10:00:00Z');expect(live.records[0].coverage).toBe('partial');expect(collectionView(live).completed).toHaveLength(0);const final=annotateCollections(movie([row(1,10,{status:'final'})]),'2026-11-01T10:00:00Z');expect(final.records[0].coverage).toBe('reported');});
 
 it('can refresh a previously verified second provider when the primary is unavailable',async()=>{const body=readFileSync(new URL('./fixtures/box-office/track-collections-detail.html',import.meta.url),'utf8');const url='https://tracktollywood.com/box-office-collection/ramayana-part-1/';const old={source:{id:'ramayana',verifiedTitle:'Ramayana: Part 1',releaseDate:'2026-11-05',identityEvidence:{director:'Nitesh Tiwari'},trackCollectionUrl:url},records:[]};const next=await fetchMappedCollections(old,{fetcher:async()=>new Response(body),at:'2026-11-10T02:00:00Z'});expect(next.collectionInsights).toHaveLength(7);expect(collectionView(next,'all','india_gross').amount).toBeGreaterThan(400);});
+
+it('retains verified audience insights during financial-only refreshes and accepts newer revisions',()=>{
+ const insight={date:'2026-11-01',language:'all',tickets:123,financialUpdatedAt:'2026-11-02T10:00:00Z'};
+ const old={...movie([row(1,10)]),collectionInsights:[insight]};
+ const next=reconcileCollections(old,[movie([row(1,12)])],'2026-11-02T12:00:00Z');
+ expect(next.collectionInsights).toEqual([insight]);
+ const revised={...movie([row(1,12)]),collectionInsights:[{...insight,tickets:100,financialUpdatedAt:'2026-11-02T11:00:00Z'}]};
+ expect(reconcileCollections(old,[revised],'2026-11-02T12:00:00Z').collectionInsights[0].tickets).toBe(100);
+});

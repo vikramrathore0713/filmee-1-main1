@@ -74,7 +74,14 @@ export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date())
  if(!response.ok)throw new Error(`Publisher RSS report HTTP ${response.status}`);
  const raw=await response.text();if(raw.length>300000)throw new Error('Publisher report too large');
  if(!raw.startsWith('<?xml')||!raw.includes('<rss version="2.0"'))throw new Error('Published Ramayana RSS report unavailable');
- return {format:'rss',body:raw};
+ // The feed has collections only. Carry the publisher's full detail page
+ // through the existing authenticated bridge when Vercel cannot reach it.
+ let detailHtml;
+ try{
+  const detail=await fetcher('https://tracktollywood.com/box-office-collection/ramayana-part-1/',{signal:AbortSignal.timeout(20000)});
+  if(detail.ok){const html=await detail.text();if(Buffer.byteLength(html)<=2000000)detailHtml=html;}
+ }catch{/* A detail outage must not discard valid financial reports. */}
+ return {format:'rss',body:raw,...(detailHtml?{detailHtml}:{})};
 }
 async function main(){
  const mode=process.env.REFRESH_MODE || 'validate';if(!['import','validate'].includes(mode))throw new Error('Invalid refresh mode');

@@ -66,7 +66,13 @@ export function reconcileCollections(previous,candidates,at){
   }
  }
  const mapping=valid.find(m=>m.source.trackCollectionUrl)?.source.trackCollectionUrl;
- const insights=valid.flatMap(m=>m.collectionInsights||[]);
+ // A financial-only refresh must not erase previously verified tracking.
+ const selectedInsights=new Map();
+ for(const insight of [...(previous.collectionInsights||[]),...valid.flatMap(m=>m.collectionInsights||[])]){
+  const key=JSON.stringify([insight.date,insight.language]),old=selectedInsights.get(key);
+  if(!old || Date.parse(insight.financialUpdatedAt)>=Date.parse(old.financialUpdatedAt))selectedInsights.set(key,insight);
+ }
+ const insights=[...selectedInsights.values()];
  return {...valid[0],source:{...previous.source,...valid[0].source,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at,...(mapping?{trackCollectionUrl:mapping}:{}),selectionRule:'matching period and scope, latest financial revision, then higher comparable figure',collectionSources:valid.map(m=>({name:m.source.sourceName,url:m.source.collectionSourceUrl||m.source.canonicalUrl,role:'Validated observations'}))},records:[...(previous.records||[]).filter(r=>r.metric==='advance_booking_gross'),...records],...(insights.length?{collectionInsights:insights}:{})};
 }
 export async function supplementCollections(movie,{fetcher=fetch,deadline=AbortSignal.timeout(12000),at=new Date().toISOString()}={}){
