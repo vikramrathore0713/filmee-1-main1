@@ -69,3 +69,16 @@ test('audience and regional filters show only the selected report date',async({p
  await regions.getByRole('combobox',{name:'Breakdown'}).selectOption('states');await expect(regions).toContainText('Karnataka');
  await regions.getByRole('combobox',{name:'Audience report date'}).selectOption('2026-10-26');await expect(regions).toContainText('Maharashtra');await expect(regions).not.toContainText('Karnataka');
 });
+
+test('verified Ramayana saved reports display actual Nov 9 audience and regional values',async({page})=>{
+ const snapshot=JSON.parse(readFileSync(new URL('../../server/box-office/ramayana-audience-snapshot.json',import.meta.url),'utf8'));
+ const saved:any=movie();saved.collectionInsights=snapshot.insights;
+ await page.setViewportSize({width:390,height:844});
+ const detail=await open(page,()=>saved);
+ const audience=detail.locator('.fc-fold').filter({has:page.locator('summary').filter({hasText:'Audience & shows'})});
+ await audience.locator('summary').first().click();
+ await expect(audience).toContainText('Saved report');await expect(audience).toContainText('35,25,693');await expect(audience).toContainText('25,516');await expect(audience).toContainText('62.6%');await expect(audience).toContainText('₹360');
+ const regions=detail.locator('.fc-fold').filter({has:page.locator('summary').filter({hasText:'Regions & formats'})});
+ await regions.locator('summary').first().click();await expect(regions).toContainText('Saved report');await expect(regions).toContainText('Bengaluru');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

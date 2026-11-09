@@ -77,7 +77,7 @@ export function parseTrackRamayanaCollectionApi(data,at,previous,reportDay=relea
  const total=read('Total gross'),current=read(`India gross · Day ${day}`);
  const headers=daily.find('thead th').toArray().map(node=>clean($(node).text()));
  check(headers[0]==='Day'&&headers[1]==='Date'&&headers[3]==='Gross (₹)'&&headers[8]==='Total (₹)','columns');
- const record=(amount,date=null,number=null)=>({id:`tracktollywood|ramayana-part-1|${date || 'to-date'}|India|all|india_gross|${date?'daily':'cumulative'}`,movieId:previous.source.id,collectionDate:date,reportingPeriod:date || 'to-date',releaseDay:number,territory:'India',language:'all',currency:'INR',metric:'india_gross',scope:date?'daily':'cumulative',amount,unit:'crore',status:'live_estimate',sourceUrl:RAMAYANA_INDIA_ADVANCE_URL,importedAt:at,sourceUpdatedAt:updatedAt});
+ const record=(amount,date=null,number=null)=>({id:`tracktollywood|ramayana-part-1|${date || today+'-to-date'}|India|all|india_gross|${date?'daily':'cumulative'}`,movieId:previous.source.id,reportingCutoff:date || today,collectionDate:date,reportingPeriod:date || 'to-date',releaseDay:number,territory:'India',language:'all',currency:'INR',metric:'india_gross',scope:date?'daily':'cumulative',amount,unit:'crore',status:'live_estimate',sourceUrl:RAMAYANA_INDIA_ADVANCE_URL,importedAt:at,sourceUpdatedAt:updatedAt});
  const records=[record(total)],seen=new Set();let currentTotal;
  daily.find('tbody tr').each((_,node)=>{
   const cells=$(node).children('th,td'),label=clean(cells.eq(0).text());
