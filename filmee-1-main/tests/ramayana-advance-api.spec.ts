@@ -44,3 +44,10 @@ it('serves saved released figures without claiming a failed live workflow check 
  expect(body.data.movies[0]).toMatchObject({source:{advanceOnly:false},storage:'verified-snapshot',stale:true});
  expect(body.data.movies[0].records.find((row:any)=>row.scope==='cumulative')).toMatchObject({metric:'india_gross',amount:50.33});
 });
+
+it('includes verified saved audience reports in ordinary deployed GET responses',async()=>{
+ vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON','');vi.setSystemTime('2026-11-10T02:00:00Z');
+ const res=response();await handler({method:'GET',query:{language:'Hindi',movie:'sacnilk-9986',verify:'audience'},headers:{}},res);
+ expect(res.status).toHaveBeenCalledWith(200);
+ expect(res.json.mock.calls[0][0].movies[0].collectionInsights.find((i:any)=>i.date==='2026-11-09')).toMatchObject({tickets:3525693,shows:25516,savedReport:true});
+});

@@ -1,3 +1,4 @@
+import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
 import {withVerifiedRamayanaCollections} from '../server/box-office/ramayana-collection-fallback.js';
 import {collectOverseas,overseasJobId} from '../server/box-office/overseas-pipeline.js';
 import {jobState} from '../server/collection/runtime.js';
@@ -125,7 +126,7 @@ export default async function handler(req,res) {
   }
   if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL&&process.env.FIREBASE_SERVICE_ACCOUNT_JSON){recoverOverseas(language,data);recoverRamayana(language,data);}
   // Other prepared collectors retain their scheduled/manual-only behavior.
-  const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue).map(movie=>withVerifiedRamayanaCollections(movie));
+  const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue).map(movie=>withVerifiedRamayanaCollections(movie)).map(movie=>withVerifiedRamayanaAudience(movie));
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.
   return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(m=>({source:m.source,records:m.records,...(m.collectionInsights?{collectionInsights:m.collectionInsights}:{}),...(m.overseasAdvance?{overseasAdvance:m.overseasAdvance,overseasAdvanceUnavailable:!!m.overseasAdvanceUnavailable}:{}),...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});
