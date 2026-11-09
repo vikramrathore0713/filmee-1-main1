@@ -146,7 +146,7 @@ export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=
   sourceReport ? Promise.resolve().then(()=>{
    let detail;
    if(sourceReport.detailHtml){
-    try{detail=parseTrackCollections(sourceReport.detailHtml,RAMAYANA_INDIA_ADVANCE_URL,{...previous,source:{...previous.source,verifiedTitle:'Ramayana: Part 1',identityEvidence:{director:'Nitesh Tiwari'}}},at);}catch{/* Keep financial validation independent of optional audience details. */}
+    try{detail=parseTrackCollections(sourceReport.detailHtml,RAMAYANA_INDIA_ADVANCE_URL,{...previous,source:{...previous.source,verifiedTitle:'Ramayana: Part 1',identityEvidence:{director:'Nitesh Tiwari'}}},at);}catch(error){console.warn('Audience detail validation:',error.message);}
    }
    let report;
    try{report=sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous);}

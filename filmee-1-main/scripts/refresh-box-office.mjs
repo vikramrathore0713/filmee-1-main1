@@ -79,8 +79,8 @@ export async function fetchPublishedRamayanaReport(fetcher=fetch,now=new Date())
  let detailHtml;
  try{
   const detail=await fetcher('https://tracktollywood.com/box-office-collection/ramayana-part-1/',{signal:AbortSignal.timeout(20000)});
-  if(detail.ok){const html=await detail.text();if(Buffer.byteLength(html)<=2000000)detailHtml=html;}
- }catch{/* A detail outage must not discard valid financial reports. */}
+  if(detail.ok){const html=await detail.text();console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status,bytes:Buffer.byteLength(html)}));if(Buffer.byteLength(html)<=2000000)detailHtml=html;}else console.log(JSON.stringify({event:'audience_detail_fetch',httpStatus:detail.status}));
+ }catch(error){console.log(JSON.stringify({event:'audience_detail_fetch',error:error.message}));}
  return {format:'rss',body:raw,...(detailHtml?{detailHtml}:{})};
 }
 async function main(){
