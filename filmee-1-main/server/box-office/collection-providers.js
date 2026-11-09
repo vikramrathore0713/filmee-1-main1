@@ -73,3 +73,11 @@ export async function supplementCollections(movie,{fetcher=fetch,deadline=AbortS
  if(movie.source.releaseDate&&Date.parse(at)-Date.parse(movie.source.releaseDate)>60*86400000)return annotateCollections(movie,at);
  try{const url=movie.source.trackCollectionUrl||await discoverCollectionMapping(movie.source,fetcher,deadline);if(!url)return annotateCollections(movie,at);const track=parseTrackCollections(await fetchPage(url,fetcher,deadline),url,movie,at);return reconcileCollections(movie,[movie,track],at);}catch{return annotateCollections(movie,at);}
 }
+
+/** A verified second-provider mapping remains usable when the primary fails. */
+export async function fetchMappedCollections(previous,{fetcher=fetch,at=new Date().toISOString(),deadline=AbortSignal.timeout(12000)}={}){
+ const url=previous.source.trackCollectionUrl;
+ if(!url)return null;
+ const checked=parseTrackCollections(await fetchPage(url,fetcher,deadline),url,previous,at);
+ return reconcileCollections(previous,[previous,checked],at);
+}

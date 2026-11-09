@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {collectionView,selectObservations,annotateCollections} from '../utils/collectionModel.js';
-import {reconcileCollections,parseTrackCollections,discoverCollectionMapping} from '../server/box-office/collection-providers.js';
+import {reconcileCollections,parseTrackCollections,discoverCollectionMapping,fetchMappedCollections} from '../server/box-office/collection-providers.js';
 import {parseCollectionHub} from '../server/box-office/collection-hub.js';
 import {readFileSync} from 'node:fs';
 const row=(day:number,amount:number,extra:any={})=>({id:`${day}`,movieId:'test',metric:'india_net',scope:'daily',territory:'India',currency:'INR',language:'all',collectionDate:`2026-11-0${day}`,reportingPeriod:`2026-11-0${day}`,releaseDay:day,amount,...extra});
@@ -29,3 +29,5 @@ describe('reusable verified provider adapters',()=>{
 
 it('never adds foreign currencies or regional figures into the India INR total',()=>{expect(collectionView(movie([row(1,10),row(1,500,{currency:'USD'}),row(1,100,{territory:'Karnataka'})])).amount).toBe(10);});
 it('keeps a same-day report partial on the India calendar unless explicitly final',()=>{const live=annotateCollections(movie([row(1,10)]),'2026-11-01T10:00:00Z');expect(live.records[0].coverage).toBe('partial');expect(collectionView(live).completed).toHaveLength(0);const final=annotateCollections(movie([row(1,10,{status:'final'})]),'2026-11-01T10:00:00Z');expect(final.records[0].coverage).toBe('reported');});
+
+it('can refresh a previously verified second provider when the primary is unavailable',async()=>{const body=readFileSync(new URL('./fixtures/box-office/track-collections-detail.html',import.meta.url),'utf8');const url='https://tracktollywood.com/box-office-collection/ramayana-part-1/';const old={source:{id:'ramayana',verifiedTitle:'Ramayana: Part 1',releaseDate:'2026-11-05',identityEvidence:{director:'Nitesh Tiwari'},trackCollectionUrl:url},records:[]};const next=await fetchMappedCollections(old,{fetcher:async()=>new Response(body),at:'2026-11-10T02:00:00Z'});expect(next.collectionInsights).toHaveLength(7);expect(collectionView(next,'all','india_gross').amount).toBeGreaterThan(400);});

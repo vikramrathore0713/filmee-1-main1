@@ -1,5 +1,5 @@
 import {load} from 'cheerio';
-import {supplementCollections} from './collection-providers.js';
+import {supplementCollections,fetchMappedCollections} from './collection-providers.js';
 import snapshot from './catalog-snapshot.json' with {type:'json'};
 import {fetchPage,parseSourceMovie} from './sacnilk.js';
 import {parseAdvance} from './advance.js';
@@ -24,5 +24,13 @@ export async function refreshDetail(db,movie,{fetcher=fetch}={}){
  stage='database';
  await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;if(incoming.source.tmdbId && incoming.source.tmdbId!==movie.source.tmdbId)tx.set(db.doc(`box_office_movie_matches/${incoming.source.tmdbId}`),{sourceId:incoming.source.id});const next={...applyImport({...current,records:(current.records||[]).filter(r=>r.metric==='advance_booking_gross')},incoming,new Date().toISOString()),detailUnavailable:false,detailRefresh:{attemptedAt,status:'validated'},source:{...incoming.source,lastDetailAttemptAt:new Date().toISOString()}};if(Buffer.byteLength(JSON.stringify(next))>900000)throw new Error('Detail exceeds safe document budget');tx.set(ref,next);});
  return {...incoming,source:{...incoming.source,lastDetailAttemptAt:new Date().toISOString()},detailRefresh:{attemptedAt,status:'validated'}};
- }catch(e){const failure=diagnostic(e,stage);await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;tx.set(ref,{...failureState(current,new Date().toISOString(),String(e.message).slice(0,200)),detailRefresh:{attemptedAt,status:'failed',...failure}});});return {source:{...movie.source,lastDetailAttemptAt:new Date().toISOString()},records:[],detailRefresh:{attemptedAt,status:'failed',...failure}};}
+ }catch(e){
+  if(old.source.trackCollectionUrl){try{
+   const fallback=await fetchMappedCollections(old,{fetcher,at:attemptedAt});
+   if(fallback){const checked={...fallback,detailUnavailable:false,detailRefresh:{attemptedAt,status:'validated',providerFallback:true}};
+    await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;const saved=applyImport({...current,records:(current.records||[]).filter(r=>r.metric==='advance_booking_gross')},checked,attemptedAt);if(Buffer.byteLength(JSON.stringify(saved))>900000)throw new Error('Detail exceeds safe document budget');tx.set(ref,saved);});
+    return checked;
+   }
+  }catch{/* Both providers failed: preserve saved observations below. */}}
+  const failure=diagnostic(e,stage);await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data()||old;tx.set(ref,{...failureState(current,new Date().toISOString(),String(e.message).slice(0,200)),detailRefresh:{attemptedAt,status:'failed',...failure}});});return {source:{...movie.source,lastDetailAttemptAt:new Date().toISOString()},records:[],detailRefresh:{attemptedAt,status:'failed',...failure}};}
 }
