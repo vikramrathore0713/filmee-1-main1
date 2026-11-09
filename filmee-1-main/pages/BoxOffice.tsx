@@ -1,3 +1,5 @@
+import {FilmCollections} from '../components/FilmCollections';
+import {collectionView} from '../utils/collectionModel.js';
 import {OverseasAdvanceReport} from '../components/OverseasAdvanceReport';
 import {RamayanaIndiaAdvance} from '../components/RamayanaIndiaAdvance';
 import {advanceFreshnessMs,isRamayanaIndia,hasRamayanaIndiaAdvance,RAMAYANA_INR_ID,RAMAYANA_OVERSEAS_ID} from '../utils/ramayanaAdvance.js';
@@ -164,21 +166,16 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
     if(showsAdvanceSummary(movie) && isRamayanaIndia(movie) && !hasRamayanaIndiaAdvance(movie))return null;
     if(movie.overseasAdvance && showsAdvanceSummary(movie) && !hasIndiaAdvance(movie))return null;
     const advance = showsAdvanceSummary(movie);
-    const sourceUpdate = boxOfficeTimestamp(movie.source.sourceUpdatedAt);
-    const filmeeUpdate = boxOfficeTimestamp(advance ? movie.advanceHeadline?.importedAt || movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch : collectionFetchedAt(movie));
-    const sourceLabel = advance ? 'Source updated' : 'Source timestamp';
-    const fetchedLabel = advance ? 'Filmee refreshed' : 'Filmee fetched';
-    if (!detailed) return <footer className="mt-4 space-y-1 px-1 text-[11px] leading-relaxed text-muted-foreground">{sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}{filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}{movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}</footer>;
-    return <footer className="mt-3 px-1 text-[11px] leading-relaxed text-muted-foreground">
-        {movie.stale && <p>Refresh delayed · Showing the last verified figures</p>}
-        <details className="bo-info"><summary>Data freshness<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary><div>
-            {sourceUpdate && <p>{sourceLabel} {sourceUpdate}</p>}
-            {filmeeUpdate && <p>{fetchedLabel} {filmeeUpdate}{movie.refreshStatus === 'hourly' ? ' · Periodic refresh' : ''}</p>}
-            {!advance && <p>Fetched shows when Filmee retrieved the collection figures. It does not mean the source published new figures at that time.</p>}
-            {movie.source.collectionSources?.length ? <p>Sources: {movie.source.collectionSources.map((source,index)=><React.Fragment key={source.url}>{index>0?' · ':''}<a href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.name}</a>{source.role?` (${source.role.toLowerCase()})`:''}</React.Fragment>)}</p> : movie.source.collectionSourceUrl && <p>Source: <a href={movie.source.collectionSourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{movie.source.sourceName}</a></p>}
-            {movie.source.selectionRule && <p>Source choice: {movie.source.selectionRule}.</p>}
-            <p>Estimates may change as the source publishes updates. Cumulative collections and advance sales are separate figures.</p>
-        </div></details>
+    const model=collectionView(movie,'all','india_net');
+    const checked=boxOfficeTimestamp(collectionFetchedAt(movie));
+    const cutoff=model.cutoff;
+    return <footer className="mt-4 px-1 text-xs leading-relaxed text-muted-foreground">
+        {detailed?<details className="bo-info"><summary>Data freshness<ChevronDown size={15}/></summary><div>
+            <p>Figures through {cutoff?dateLabel(cutoff):'the latest available report'}</p>
+            <p>Last checked {checked||'Not available'}</p>
+            {movie.stale&&<p>Refresh delayed · Showing the last verified figures</p>}
+            <p>A check does not necessarily mean the figures changed. Estimates may be revised. Advance sales are separate from earned collections.</p>
+        </div></details>:<p>Last checked {checked||'Not available'}{movie.stale?' · Refresh delayed':''}</p>}
     </footer>;
 }
 
@@ -223,7 +220,7 @@ export default function BoxOffice() {
     const [limit, setLimit] = useState(30); const [search, setSearch] = useState('');
     const { movies, error, retry, refreshing } = useBoxOffice(language, sourceId, seenCollections.current);
     const manual = useCollectionsRefresh(language, sourceId);
-    const refreshButton = <button type="button" className="bo-refresh-button" aria-label="Refresh box office collections" title={manual.disabled ? 'A source refresh is already running or available again shortly' : 'Fetch current figures from the source'} disabled={manual.disabled} aria-busy={manual.refreshing} onClick={() => void manual.refresh()}><RefreshCw size={20} aria-hidden="true" className={manual.refreshing ? 'animate-spin motion-reduce:animate-none' : ''}/></button>;
+    const refreshButton = <button type="button" className="bo-refresh-button" aria-label="Refresh box office collections" title={manual.disabled ? 'A refresh is running or available again shortly' : 'Check for updated figures'} disabled={manual.disabled} aria-busy={manual.refreshing} onClick={() => void manual.refresh()}><RefreshCw size={20} aria-hidden="true" className={manual.refreshing ? 'animate-spin motion-reduce:animate-none' : ''}/></button>;
     useEffect(() => { setLimit(30); }, [language, sourceId]);
     const filtered = movies && boxOfficeCatalogView(movies,language).filter(movie => [movie.source.verifiedTitle, boxOfficeTitle(movie)].some(title => title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))); const movie = movies?.find(item => item.source.id === sourceId || item.source.aliasIds?.includes(sourceId));
     return <main className={`${sourceId ? 'box-office-detail' : 'box-office-catalog'} mx-auto min-h-dvh max-w-2xl px-4 pb-[max(8rem,var(--app-content-bottom))] pt-[calc(var(--safe-area-top)+1rem)] text-foreground sm:px-6`}>
@@ -249,9 +246,7 @@ export default function BoxOffice() {
                 <AdvanceBookingReport key={`advance:${movie.source.id}`} movie={movie} initialLanguage={language==='Advance'?'All':language}/>
                 <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
             </> : <>
-                <CollectionSummary movie={movie} language={language}/>
-                <DailyCollections key={`daily:${movie.source.id}`} movie={movie}/>
-                {showsAdvanceSummary(movie) && <AdvanceBookings movie={movie}/>}
+                {showsAdvanceSummary(movie)?<><CollectionSummary movie={movie} language={language}/><AdvanceBookings movie={movie}/></>:<FilmCollections key={movie.source.id} movie={movie}/>}
             </>}
             {showsAdvanceSummary(movie) && movie.overseasAdvance && hasIndiaAdvance(movie) && <OverseasAdvanceReport movie={movie} embedded/>}
             {movie.detailUnavailable && <p className="mt-4 text-sm text-muted-foreground">Day-wise figures are unavailable.</p>}

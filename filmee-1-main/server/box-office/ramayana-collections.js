@@ -1,3 +1,5 @@
+import {reconcileCollections,parseTrackCollections} from './collection-providers.js';
+import {parseCollectionHub} from './collection-hub.js';
 import {nextRefresh} from '../../utils/refreshSchedule.js';
 import {load} from 'cheerio';
 import {RAMAYANA_INDIA_ADVANCE_URL,RAMAYANA_INDIA_LIVE_URL,RAMAYANA_MOVIE_URL} from '../../utils/ramayanaAdvance.js';
@@ -22,36 +24,6 @@ const timestamp=(value,at)=>{
 const bookingRows=movie=>(movie.records || []).filter(row=>row.metric==='advance_booking_gross');
 const reportMissing=error=>error?.code==='parser_ramayana_api_report_missing';
 const financialRows=movie=>(movie.records || []).filter(row=>row.metric!=='advance_booking_gross');
-const currentGross=movie=>{
- const cumulative=financialRows(movie).find(row=>row.metric==='india_gross'&&row.scope==='cumulative'&&row.language==='all');
- if(cumulative)return cumulative.amount;
- return Number(financialRows(movie).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').reduce((sum,row)=>sum+row.amount,0).toFixed(8));
-};
-const coverage=movie=>Math.max(-1,...financialRows(movie).filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').map(row=>row.releaseDay ?? -1));
-const revision=movie=>Date.parse(movie.source.collectionsUpdatedAt || movie.source.sourceUpdatedAt || movie.source.lastSuccessfulFetch || 0)||0;
-const completeDailyTotal=(records,metric)=>{
- const daily=records.filter(row=>row.metric===metric&&row.scope==='daily'&&row.language==='all'&&row.collectionDate);
- const days=new Set(daily.map(row=>row.releaseDay).filter(day=>Number.isInteger(day)&&day>=1)),last=Math.max(0,...days);
- if(!last||!Array.from({length:last},(_,index)=>index+1).every(day=>days.has(day)))return null;
- return {amount:Number(daily.reduce((sum,row)=>sum+row.amount,0).toFixed(8)),row:daily.toSorted((a,b)=>(a.releaseDay||0)-(b.releaseDay||0)).at(-1)};
-};
-const coherentFinancialRows=(movie,rows,at)=>{
- const normalized=[...rows];
- for(const metric of ['india_net','india_gross']){
-  const daily=completeDailyTotal(normalized,metric),current=normalized.find(row=>row.metric===metric&&row.scope==='cumulative'&&row.language==='all');
-  if(!daily || current && current.amount>=daily.amount)continue;
-  if(current)normalized.splice(normalized.indexOf(current),1);
-  normalized.push({...daily.row,id:`filmee|${movie.source.id}|to-date|India|all|${metric}|cumulative`,collectionDate:null,reportingPeriod:'to-date',releaseDay:null,scope:'cumulative',amount:daily.amount,importedAt:at});
- }
- const gross=normalized.find(row=>row.metric==='india_gross'&&row.scope==='cumulative'&&row.language==='all');
- const overseas=normalized.find(row=>row.metric==='overseas_gross'&&row.scope==='cumulative'&&row.language==='all');
- const worldwide=normalized.find(row=>row.metric==='worldwide_gross'&&row.scope==='cumulative'&&row.language==='all');
- if(gross&&overseas&&worldwide&&gross.sourceUrl===overseas.sourceUrl&&worldwide.sourceUrl===overseas.sourceUrl){
-  const combined=Number((gross.amount+overseas.amount).toFixed(8));
-  if(combined>worldwide.amount){normalized.splice(normalized.indexOf(worldwide),1,{...worldwide,amount:combined,importedAt:at});}
- }
- return normalized;
-};
 const mergeBookingRows=(...groups)=>{
  const rows=new Map();
  for(const row of groups.flat()){
@@ -62,27 +34,11 @@ const mergeBookingRows=(...groups)=>{
  return [...rows.values()].sort((a,b)=>a.collectionDate.localeCompare(b.collectionDate));
 };
 
-/** Select one coherent India-gross bundle. A provider that reports the current
- * release day wins; equal coverage uses the higher published total, then the
- * newer revision. Metrics that provider does not publish can come from the
- * other validated source without mixing competing gross totals. */
+/** Reuse the same metric/date/revision selection as other verified films. */
 export function reconcileRamayanaCollections(previous,candidates,at){
- const valid=candidates.filter(Boolean);
- if(!valid.length)return null;
- const selected=[...valid].sort((a,b)=>coverage(b)-coverage(a)||currentGross(b)-currentGross(a)||revision(b)-revision(a))[0];
- let records=financialRows(selected),keys=new Set(records.map(row=>[row.metric,row.scope,row.collectionDate,row.language].join('|')));
- for(const candidate of valid){
-  if(candidate===selected)continue;
-  for(const row of financialRows(candidate)){
-   if(row.metric==='india_gross')continue;
-   const key=[row.metric,row.scope,row.collectionDate,row.language].join('|');
-   if(!keys.has(key)){records.push(row);keys.add(key);}
-  }
- }
- records=coherentFinancialRows(selected,records,at);
- const sources=[selected,...valid.filter(movie=>movie!==selected)].map((movie,index)=>({name:movie.source.sourceName,url:movie.source.collectionSourceUrl,observedAt:movie.source.collectionsUpdatedAt || movie.source.lastSuccessfulFetch,role:index===0?'Primary gross':'Additional metrics'})).filter((source,index,list)=>source.url&&list.findIndex(item=>item.url===source.url)===index);
- const bookings=mergeBookingRows(bookingRows(previous),...valid.map(bookingRows));
- return {...selected,source:{...selected.source,collectionSources:sources,selectionRule:'current-day coverage, then higher total, then newer revision',lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...bookings,...records]};
+ const result=reconcileCollections(previous,candidates,at);
+ if(result===previous)return null;
+ return {...result,records:[...mergeBookingRows(bookingRows(previous),...candidates.filter(Boolean).map(bookingRows)),...result.records.filter(r=>r.metric!=='advance_booking_gross')]};
 }
 
 export function attachRamayanaBookings(movie,bookings,at){
@@ -159,7 +115,9 @@ export function parseSacnilkRamayanaCollections(html,at,previous){
 async function fetchTrackCollections(previous,fetcher,deadline,at){
  // The released page is server-rendered. Prefer the public origin instead of
  // spending the extraction service's shared quota on each collection check.
- try{return parseTrackRamayanaCollections(await fetchPage(RAMAYANA_INDIA_ADVANCE_URL,fetcher,deadline),at,previous);}
+ try{const html=await fetchPage(RAMAYANA_INDIA_ADVANCE_URL,fetcher,deadline);const movie=parseTrackRamayanaCollections(html,at,previous);
+  try{const extra=parseTrackCollections(html,RAMAYANA_INDIA_ADVANCE_URL,{...previous,source:{...previous.source,verifiedTitle:'Ramayana: Part 1',identityEvidence:{director:'Nitesh Tiwari'}}},at);return {...movie,records:extra.records.concat(bookingRows(movie)),collectionInsights:extra.collectionInsights};}catch{return movie;}
+ }
  catch(error){
   // A publisher rate limit or changed financial scope must stay a failure.
   // Only an origin transport/access failure can use the existing free extractor.
@@ -181,7 +139,10 @@ async function fetchTrackCollections(previous,fetcher,deadline,at){
 export async function fetchRamayanaCollections(previous,{fetcher=fetch,clock=()=>new Date(),sourceReport=null}={}){
  const at=clock().toISOString(),deadline=AbortSignal.timeout(35000);
  const results=await Promise.allSettled([
-  fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(html=>parseSacnilkRamayanaCollections(html,at,previous)),
+  fetchPage(RAMAYANA_MOVIE_URL,fetcher,deadline).then(async html=>{
+   const movie=parseSacnilkRamayanaCollections(html,at,previous);
+   try{const hubUrl='https://www.sacnilk.com/big-release/ramayana_part_1_2026';const hub=parseCollectionHub(await fetchPage(hubUrl,fetcher,deadline),hubUrl,movie,at);return reconcileCollections(movie,[movie,hub],at);}catch{return movie;}
+  }),
   sourceReport ? Promise.resolve().then(()=>sourceReport?.format==='rss'?parseTrackRamayanaCollectionRss(sourceReport,at,previous):parseTrackRamayanaCollectionApi(sourceReport,at,previous)).catch(error=>reportMissing(error)?fetchTrackCollections(previous,fetcher,deadline,at):Promise.reject(error)) : fetchTrackCollections(previous,fetcher,deadline,at),
   fetchSacnilkReleasedBookings(previous,fetcher,deadline,at),
  ]);

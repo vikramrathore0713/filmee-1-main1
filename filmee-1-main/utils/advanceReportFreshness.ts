@@ -7,14 +7,15 @@ const observed=(report?:AdvanceReport|AdvanceHeadline)=>{
     const timestamp=report?.dataAsOf || (report && 'updatedAt' in report ? report.updatedAt : null) || report?.importedAt;
     return timestamp && Number.isFinite(Date.parse(timestamp)) ? Date.parse(timestamp) : 0;
 };
-const collectionCoverage=(movie:BoxOfficeMovie)=>Math.max(-1,...movie.records.filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').map(row=>row.releaseDay ?? -1));
-const collectionGross=(movie:BoxOfficeMovie)=>movie.records.find(row=>row.metric==='india_gross'&&row.scope==='cumulative'&&row.language==='all')?.amount
-    ?? movie.records.filter(row=>row.metric==='india_gross'&&row.scope==='daily'&&row.language==='all').reduce((sum,row)=>sum+row.amount,0);
 const collectionRevision=(movie:BoxOfficeMovie)=>Date.parse(movie.source.collectionsUpdatedAt || movie.source.sourceUpdatedAt || movie.source.lastSuccessfulFetch) || 0;
 const preferReleasedCollection=(old:BoxOfficeMovie,movie:BoxOfficeMovie)=>{
-    const coverage=collectionCoverage(movie)-collectionCoverage(old);if(coverage)return coverage>0?movie:old;
-    const gross=collectionGross(movie)-collectionGross(old);if(gross)return gross>0?movie:old;
-    return collectionRevision(old)>collectionRevision(movie)?old:movie;
+    // A later validated refresh may legitimately revise a figure downwards.
+    // Prevent late cached responses from reversing a newer saved observation.
+    const oldCheck=Date.parse(old.source.lastDetailSuccessfulFetch || old.source.lastSuccessfulFetch)||0;
+    const newCheck=Date.parse(movie.source.lastDetailSuccessfulFetch || movie.source.lastSuccessfulFetch)||0;
+    if(oldCheck!==newCheck)return newCheck>oldCheck?movie:old;
+    const revision=collectionRevision(movie)-collectionRevision(old);if(revision)return revision>0?movie:old;
+    return movie;
 };
 
 /** A successful HTTP fallback can still contain an older verified observation. */

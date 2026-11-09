@@ -127,7 +127,7 @@ test('published INR data opens directly in the detailed report and survives a fa
  await report.getByRole('combobox',{name:'Advance report language'}).selectOption('hindi');
  const savedGross=await summary.locator('[data-box-office-headline]').innerText();
  await page.route('**/api/box-office?**refresh=1',route=>route.fulfill({status:503,json:{status:'failed',scopeMatched:true,retryAfter:30,data:{movies:[movie]}}}));
- await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Source refresh is delayed');await expect(summary.locator('[data-box-office-headline]')).toHaveText(savedGross);
+ await report.getByRole('button',{name:'Refresh box office collections'}).click();await expect(report).toContainText('Refresh is delayed');await expect(summary.locator('[data-box-office-headline]')).toHaveText(savedGross);
  await expect(report.getByRole('region',{name:'Overseas advance summary'})).toHaveCount(0);await expect(report).not.toContainText(/sacnilk|boxoffy/i);
 });
 

@@ -48,9 +48,9 @@ describe('released-film all-language daily collections',()=>{
  it('uses verified all-language daily rows when a source omits the matching cumulative card',()=>{
   const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:64.85},{metric:'india_net',scope:'daily',language:'hindi',collectionDate:'2026-11-05',releaseDay:1,amount:47.5}]};
   expect(total(movie as any,'india_net')).toBe(64.85);
-  movie.records.unshift({metric:'india_net',scope:'cumulative',language:'all',collectionDate:null,amount:70} as any);expect(total(movie as any,'india_net')).toBe(70);
+  movie.records.unshift({metric:'india_net',scope:'cumulative',language:'all',collectionDate:null,amount:70} as any);expect(total(movie as any,'india_net')).toBe(64.85);
  });
- it('replaces an older cumulative card with a higher complete daily total and keeps worldwide above its markets',()=>{
+ it('uses complete daily figures without manufacturing an unrelated worldwide total',()=>{
   const movie={records:[
    {metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-05',releaseDay:1,amount:64.85},
    {metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:48.05},
@@ -60,7 +60,7 @@ describe('released-film all-language daily collections',()=>{
    {metric:'overseas_gross',scope:'cumulative',language:'all',amount:50},
    {metric:'worldwide_gross',scope:'cumulative',language:'all',amount:127.5},
   ]} as any;
-  expect(total(movie,'india_net')).toBe(112.9);expect(total(movie,'india_gross')).toBe(134.8);expect(total(movie,'worldwide_gross')).toBe(184.8);
+  expect(total(movie,'india_net')).toBe(112.9);expect(total(movie,'india_gross')).toBe(134.8);expect(total(movie,'worldwide_gross')).toBe(127.5);
  });
 it('does not present a sparse daily subtotal as a cumulative total',()=>{
  const movie={records:[{metric:'india_net',scope:'daily',language:'all',collectionDate:'2026-11-06',releaseDay:2,amount:20}]} as any;
