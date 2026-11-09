@@ -48,3 +48,24 @@ test('refresh upgrades an existing released report and preserves a subsequently 
  await language.selectOption('tamil');await detail.getByRole('button',{name:'Refresh box office collections'}).click();
  await expect(language).toHaveValue('tamil');await expect(detail.locator('[aria-label="Reported daily collection total"]')).toContainText('reported days');
 });
+
+test('long film titles and large amounts remain readable at 320px',async({page},info)=>{
+ await page.setViewportSize({width:320,height:852});
+ const saved=movie();saved.source.filmeeTitle='Ramayana: Rise of a Legend — A Very Long Film Title Across Multiple Languages';
+ saved.records=saved.records.map(r=>r.metric==='worldwide_gross'?{...r,amount:12345678.1234}:r);
+ const detail=await open(page,()=>saved),hero=detail.getByRole('region',{name:'Collection summary'});
+ await expect(hero).toContainText(saved.source.filmeeTitle);
+ for(const node of await hero.locator('.bo-movie-title,.bo-headline,dd').all())expect(await node.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:info.outputPath('large-collections-320.png'),fullPage:true});
+});
+
+test('audience and regional filters show only the selected report date',async({page})=>{
+ const saved:any=movie();saved.collectionInsights=['2026-10-25','2026-10-26'].map((date,i)=>({date,language:'all',tickets:100+i,shows:10+i,occupancyPercent:40+i,averageTicketPrice:200,breakdowns:[{kind:'cities',label:i?'Mumbai':'Bengaluru',amount:1+i,tickets:50,shows:4,occupancyPercent:60},{kind:'states',label:i?'Maharashtra':'Karnataka',amount:1+i,tickets:50,shows:4,occupancyPercent:60}]}));
+ const detail=await open(page,()=>saved),audience=detail.locator('.fc-fold').filter({has:page.locator('summary').filter({hasText:'Audience & shows'})}),regions=detail.locator('.fc-fold').filter({has:page.locator('summary').filter({hasText:'Regions & formats'})});
+ await audience.locator('summary').first().click();await expect(audience).toContainText('101');
+ await audience.getByRole('combobox',{name:'Audience report date'}).selectOption('2026-10-25');await expect(audience).toContainText('100');
+ await regions.locator('summary').first().click();await expect(regions).toContainText('Bengaluru');await expect(regions).not.toContainText('Mumbai');
+ await regions.getByRole('combobox',{name:'Breakdown'}).selectOption('states');await expect(regions).toContainText('Karnataka');
+ await regions.getByRole('combobox',{name:'Audience report date'}).selectOption('2026-10-26');await expect(regions).toContainText('Maharashtra');await expect(regions).not.toContainText('Karnataka');
+});

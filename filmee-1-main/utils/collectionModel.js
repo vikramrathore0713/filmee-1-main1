@@ -12,7 +12,8 @@ export function selectObservations(records){
  return [...selected.values()];
 }
 export function collectionView(movie,language='all',metric='india_net'){
- const selected=selectObservations(movie.records),lang=language.toLowerCase();
+ const territory=metric.startsWith('india_')?'India':metric==='worldwide_gross'?'worldwide':'overseas';
+ const selected=selectObservations(movie.records).filter(r=>(r.currency==null||r.currency==='INR')&&(r.territory==null||r.territory===territory)),lang=language.toLowerCase();
  const rows=selected.filter(r=>r.language===lang&&r.metric===metric&&r.scope==='daily'&&r.collectionDate).sort((a,b)=>a.collectionDate.localeCompare(b.collectionDate));
  const completed=rows.filter(r=>r.coverage!=='partial'&&r.status!=='live_estimate'&&r.status!=='early_estimate');
  const live=rows.filter(r=>!completed.includes(r));
@@ -29,9 +30,9 @@ export function collectionView(movie,language='all',metric='india_net'){
 export function collectionLanguages(movie){return [...new Set(movie.records.filter(r=>collectionMetrics.includes(r.metric)).map(r=>r.language))].sort((a,b)=>a==='all'?-1:b==='all'?1:a.localeCompare(b));}
 export function annotateCollections(movie,at){
  const financial=movie.records.filter(r=>collectionMetrics.includes(r.metric));
- const cutoff=financial.filter(r=>r.scope==='daily').map(r=>r.collectionDate).filter(Boolean).sort().at(-1)||null;
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(at));
  // A page's creation/release date is not a financial update timestamp.
  const published=movie.source.collectionsUpdatedAt||movie.source.sourceUpdatedAt;
  const reliable=published&&published.slice(0,10)!==movie.source.releaseDate?published:null;
- return {...movie,records:movie.records.map(row=>collectionMetrics.includes(row.metric)?{...row,reportingCutoff:row.reportingCutoff||row.collectionDate||financial.filter(r=>r.scope==='daily'&&r.metric===row.metric&&r.language===row.language).map(r=>r.collectionDate).filter(Boolean).sort().at(-1)||null,financialUpdatedAt:row.financialUpdatedAt||row.sourceUpdatedAt||reliable,coverage:row.coverage||(row.status==='live_estimate'||row.status==='early_estimate'?'partial':'reported')}:row)};
+ return {...movie,records:movie.records.map(row=>collectionMetrics.includes(row.metric)?{...row,reportingCutoff:row.reportingCutoff||row.collectionDate||financial.filter(r=>r.scope==='daily'&&r.metric===row.metric&&r.language===row.language).map(r=>r.collectionDate).filter(Boolean).sort().at(-1)||null,financialUpdatedAt:row.financialUpdatedAt||row.sourceUpdatedAt||reliable,coverage:row.coverage||(row.status!=='final'&&(row.status==='live_estimate'||row.status==='early_estimate'||row.collectionDate>=today)?'partial':'reported')}:row)};
 }
