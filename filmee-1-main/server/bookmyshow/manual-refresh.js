@@ -1,8 +1,9 @@
+import {loadTrackerReference} from './tracker-source.js';
 import {validationStore} from '../box-office/manual-refresh.js';
 import {collectTrackedInterest} from './pipeline.js';
 import {randomUUID} from 'node:crypto';
 import {createInterestService} from './service.js';
-import {trackerInventory,publishTracker,readTracker,clearTrackerRead} from './tracker.js';
+import {trackerInventory,TRACKER_IDENTITIES,publishTracker,readTracker,clearTrackerRead} from './tracker.js';
 
 const jobPath=()=>process.env.VERCEL_ENV==='preview'?'bookmyshow_tracker/preview-manual-refresh':'bookmyshow_tracker/manual-refresh';
 export const MANUAL_REFRESH_COOLDOWN_MS=120000;
@@ -11,7 +12,7 @@ const LEASE_MS=90000;
 async function figures(db,now){
  clearTrackerRead();const data=await readTracker(db,now);if(!data)return null;
  const days=Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120);
- return {schemaVersion:1,status:data.status,movies:data.movies,preparedAt:data.preparedAt,sourceUpdatedAt:data.sourceUpdatedAt,lastFailure:!!data.lastFailure,windowDays:Number.isInteger(days)&&days>=1&&days<=365?days:120};
+ return {schemaVersion:1,status:data.status,movies:data.movies,preparedAt:data.preparedAt,sourceUpdatedAt:data.sourceUpdatedAt,referenceUpdatedAt:data.referenceUpdatedAt || null,lastFailure:!!data.lastFailure,windowDays:Number.isInteger(days)&&days>=1&&days<=365?days:120};
 }
 function state(record,now){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
@@ -44,13 +45,14 @@ export async function manualRefresh(db,{clock=()=>new Date(),fetcher=fetch,servi
    const boundedFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([signal,options.signal]):signal});
    const service=serviceFactory===createInterestService?{refreshTrackedMovie:(movie,event,url,options)=>collectTrackedInterest(store,movie,event,url,{...options,fetcher:boundedFetch,clock})}:serviceFactory({db:store,fetcher:boundedFetch,clock});
    const inventory=await trackerInventory(store,clock());
+   const referenceWork=publish===publishTracker?loadTrackerReference(boundedFetch,clock(),[...Object.keys(TRACKER_IDENTITIES),...inventory.map(row=>row.eventId)]):Promise.resolve(null);
    let delayed=0,cursor=0;const failures=[];
    const worker=async()=>{while(cursor<inventory.length){const row=inventory[cursor++];
     try{const result=await service.refreshTrackedMovie(row.movieId,row.eventId,row.sourceUrl,{force:true});if(result.status!=='available'){delayed++;failures.push({movie:row.movieId,reason:result.reason||'source_refresh_delayed',retryAfter:result.retryAfter||0});}}
     catch{delayed++;}
    }};
    await Promise.all([worker(),worker()]);
-   const result=await publish(store,{clock,fetcher:boundedFetch});
+   const result=await publish(store,{clock,fetcher:boundedFetch,reference:await referenceWork});
    status=!inventory.length||delayed===inventory.length?'failed':delayed||result.referenceRefreshed===false?'partial':'refreshed';
    if(failures.length)await ref.set({failures},{merge:true});
   }catch{/* Keep previously verified figures; never replace them with zeros. */}

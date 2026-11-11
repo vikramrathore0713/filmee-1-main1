@@ -150,3 +150,10 @@ describe('reference display contract and independent BMS counts',()=>{
   for(const [movieId,,publishedCount,dailyGain,weeklyGain] of rows)expect(read.movies.find((m:any)=>m.movieId===movieId)).toMatchObject({publishedCount,totalInterested:publishedInterestCount(publishedCount),dailyGain,weeklyGain});
  });
 });
+
+it('imports the captured Nov 11 King gains from the reference independently of BMS totals',async()=>{
+ const {db,saved}=store(),at=new Date('2026-11-11T14:00:00Z');
+ saved.set('bookmyshow_interest_cache/movie-1145110',{movie:{id:'1145110',title:'King',releaseDate:'2026-12-24',posterPath:null,updatedAt:at.toISOString()},listings:[{eventId:'ET00455480',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/king/ET00455480',publishedCount:'120K+',checkedAt:at.toISOString()}]});
+ await publishTracker(db,{clock:()=>at,fetcher:async(input:any)=>new Response(fixture(String(input).includes('?film=')?'2026-11-11-ET00455480':'2026-11-11-list'),{headers:{'content-type':'text/html'}})});
+ expect((await readTracker(db,at)).movies.find((m:any)=>m.movieId==='1145110')).toMatchObject({totalInterested:120000,dailyGain:2000,weeklyGain:16000});
+});

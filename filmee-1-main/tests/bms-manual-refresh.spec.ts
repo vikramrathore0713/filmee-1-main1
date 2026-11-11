@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {manualRefresh,readManualRefresh} from '../server/bookmyshow/manual-refresh.js';
 import {clearTrackerRead} from '../server/bookmyshow/tracker.js';
@@ -43,4 +44,18 @@ it('returns preview gains from its isolated store without publishing financial o
   const ref=isolated.doc('bookmyshow_tracker/current'),data=(await ref.get()).data();data.movies[0].dailyGain=4000;await ref.set(data);return{referenceRefreshed:true};
  }});
  expect(result.status).toBe('refreshed');expect(result.preview).toBe(true);expect(result.data.movies[0].dailyGain).toBe(4000);expect(saved.get('bookmyshow_tracker/current')).toEqual(original);expect(saved.has('bookmyshow_interest_cache/probe')).toBe(false);
+});
+
+it('captures verified reference gains while BMS reads are busy and publishes them after the source budget is exhausted',async()=>{
+ const {db,saved}=store(),at=new Date('2026-11-11T14:00:00Z');
+ (db as any).collection=()=>({get:async()=>({docs:[...saved].filter(([p])=>p.startsWith('bookmyshow_interest_cache/')).map(([p,v])=>({id:p.split('/')[1],data:()=>v}))})});
+ saved.set('bookmyshow_interest_cache/movie-1145110',{movie:{id:'1145110',title:'King',releaseDate:'2026-12-24',posterPath:null,updatedAt:at.toISOString()},listings:[{eventId:'ET00455480',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/king/ET00455480',publishedCount:'120K+',checkedAt:at.toISOString()}]});
+ saved.delete('bookmyshow_tracker/current');
+ let release!:()=>void;const blocked=new Promise<void>(r=>release=r);let exhausted=false;
+ const fetcher=vi.fn(async(input:any)=>{if(exhausted)throw Error('BMS consumed the source budget');return new Response(readFileSync(new URL(`./fixtures/bms-tracker/2026-11-11-${String(input).includes('?film=')?'ET00455480':'list'}.html`,import.meta.url),'utf8'),{headers:{'content-type':'text/html'}});});
+ const work=manualRefresh(db,{clock:()=>at,fetcher,serviceFactory:()=>({refreshTrackedMovie:async()=>{await blocked;return{status:'available'};}})});
+ try{await vi.waitFor(()=>expect(fetcher.mock.calls.some(([url])=>String(url).endsWith('?film=ET00455480'))).toBe(true));}finally{exhausted=true;release();}
+ const result=await work;
+ expect(result.status).toBe('refreshed');expect(result.data.referenceUpdatedAt).toBe('2026-11-11T05:19:32.000Z');
+ expect(result.data.movies.find((m:any)=>m.movieId==='1145110')).toMatchObject({totalInterested:120000,dailyGain:2000,weeklyGain:16000});
 });

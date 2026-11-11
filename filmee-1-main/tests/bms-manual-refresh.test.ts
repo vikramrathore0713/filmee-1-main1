@@ -39,3 +39,13 @@ describe('movie-detail consistency after an explicit tracker refresh',()=>{
   expect(saveBmsTracker({...current,preparedAt:old,sourceUpdatedAt:old,movies:[{...movie,totalInterested:169000,observedAt:old}]}).movies[0].totalInterested).toBe(172000);
  });
 });
+
+it('updates reference gains even when a newer independent BMS count was already cached',()=>{
+ const movie={movieId:'1145110',eventId:'ET00455480',title:'King',posterPath:null,releaseDate:'2026-12-24',upcoming:true,totalInterested:120000,publishedCount:'120K+',dailyGain:7000,weeklyGain:15000,observedAt:now.toISOString()};
+ const data={schemaVersion:1,preparedAt:now.toISOString(),sourceUpdatedAt:now.toISOString(),referenceUpdatedAt:'2026-10-15T05:00:00Z',movies:[movie],windowDays:120};
+ saveBmsTracker(data);
+ const refreshed=saveBmsTracker({...data,sourceUpdatedAt:'2026-10-16T11:00:00Z',referenceUpdatedAt:'2026-10-16T05:00:00Z',movies:[{...movie,totalInterested:119000,publishedCount:'119K+',observedAt:'2026-10-16T11:00:00Z',dailyGain:2000,weeklyGain:16000}]});
+ expect(refreshed.movies[0]).toMatchObject({totalInterested:120000,publishedCount:'120K+',dailyGain:2000,weeklyGain:16000});
+ const late=saveBmsTracker({...data,preparedAt:'2026-10-16T12:01:00Z',sourceUpdatedAt:'2026-10-16T12:01:00Z',movies:[{...movie,observedAt:'2026-10-16T12:01:00Z'}]});
+ expect(late.movies[0]).toMatchObject({dailyGain:2000,weeklyGain:16000});expect(late.referenceUpdatedAt).toBe('2026-10-16T05:00:00Z');
+});

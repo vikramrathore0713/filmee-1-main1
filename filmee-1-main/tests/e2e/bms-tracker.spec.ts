@@ -11,7 +11,7 @@ async function prepare(page:any){
 for(const width of [320,360,393,430,1440])test(`${width}px guest cards fit and preserve 60px 2:3 posters`,async({page},info)=>{
  await page.setViewportSize({width,height:900});await prepare(page);await page.goto('/tests/e2e/fixtures/bms-tracker.html');
  await expect(page.getByRole('heading',{name:'BMS Interest',exact:true})).toBeVisible();const cards=page.locator('[data-bms-movie]');await expect(cards).toHaveCount(5);
- await expect(cards.first()).toContainText('Ramayana');await expect(cards.first()).toContainText('1,61,000');await expect(cards.first()).toContainText('+3,000 today');await expect(cards.first()).toContainText('+11,000 7D');
+ await expect(cards.first()).toContainText('Ramayana');await expect(cards.first()).toContainText('1,61,000');await expect(cards.first()).toContainText('+3,000 since previous day');await expect(cards.first()).toContainText('+11,000 7D');
  const rect=await cards.first().locator('[data-film-poster]').boundingBox();expect(rect!.width).toBe(60);expect(rect!.height).toBe(90);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth)).toBe(false);
  expect(await cards.first().evaluate(el=>getComputedStyle(el).backgroundImage)).toBe('none');
@@ -39,7 +39,7 @@ test('missing history is neutral, true zero is zero, and cached figures survive 
  await prepare(page);const data={...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,dailyGain:null,weeklyGain:null}:m)};
  await page.addInitScript(value=>localStorage.setItem('filmee:bms-tracker:v1',JSON.stringify(value)),data);
  await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({status:503,json:{status:'unavailable'}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');
- await page.getByRole('tab',{name:'Total',exact:true}).click();const ramayana=page.locator('[data-bms-movie="656908"]');await expect(ramayana).toContainText('— today');await expect(ramayana).toContainText('— 7D');await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
+ await page.getByRole('tab',{name:'Total',exact:true}).click();const ramayana=page.locator('[data-bms-movie="656908"]');await expect(ramayana).toContainText('— since previous day');await expect(ramayana).toContainText('— 7D');await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 since previous day');
  await page.clock.runFor(6000);await expect(page.getByText(/Showing last saved update/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Try again'})).toHaveCount(0);
  await expect(page.locator('.bms-tracker-footer')).toContainText('— means a verified gain isn’t available for that period.');
 });
@@ -74,7 +74,7 @@ test('guests can refresh live counts and gains from the top-right icon without d
  await prepare(page);let calls=0;let finish!:()=>void;const blocked=new Promise<void>(r=>finish=r);
  await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',async route=>{calls++;expect(route.request().method()).toBe('POST');expect(route.request().headers().authorization).toBeUndefined();await blocked;await route.fulfill({json:{status:'refreshed',retryAfter:120,completedAt:now.toISOString(),data:{...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,totalInterested:172000,dailyGain:4000,weeklyGain:15000}:m)}}});});
  await page.goto('/tests/e2e/fixtures/bms-tracker.html');const button=page.getByRole('button',{name:'Refresh BMS tracker',exact:true});await expect(button).toBeVisible();const header=await button.boundingBox();const search=await page.getByRole('button',{name:'Search movies',exact:true}).boundingBox();expect(header!.x).toBeGreaterThan(search!.x);
- await button.click();await expect(button).toBeDisabled();await expect(page.locator('[data-bms-movie="656908"]')).toContainText('1,61,000');finish();await expect(page.locator('[data-bms-movie="656908"]')).toContainText('1,72,000');await expect(page.locator('[data-bms-movie="656908"]')).toContainText('+4,000 today');await expect(page.getByText('BMS counts and interest gains refreshed.')).toBeVisible();expect(calls).toBe(1);expect(await page.evaluate(()=>localStorage.getItem('filmee:bms-manual-refresh'))).toBe(now.toISOString());
+ await button.click();await expect(button).toBeDisabled();await expect(page.locator('[data-bms-movie="656908"]')).toContainText('1,61,000');finish();await expect(page.locator('[data-bms-movie="656908"]')).toContainText('1,72,000');await expect(page.locator('[data-bms-movie="656908"]')).toContainText('+4,000 since previous day');await expect(page.getByText('BMS counts and interest gains refreshed.')).toBeVisible();expect(calls).toBe(1);expect(await page.evaluate(()=>localStorage.getItem('filmee:bms-manual-refresh'))).toBe(now.toISOString());
 });
 test('a shared running refresh is polled without additional scrape requests',async({page})=>{
  await prepare(page);let posts=0,reads=0;await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>{if(route.request().method()==='POST'){posts++;return route.fulfill({status:202,json:{status:'running',retryAfter:60}});}reads++;return route.fulfill({json:{status:'refreshed',retryAfter:100,completedAt:now.toISOString(),data:{...payload,movies:movies.map(m=>m.movieId==='656908'?{...m,totalInterested:172000}:m)}}});});
@@ -88,10 +88,24 @@ test('refresh displays reference gains alongside a newer independent BMS total i
  const card=page.locator('[data-bms-movie="656908"]');
  for(const tab of ['Today','7 days','Total']){
   await page.getByRole('tab',{name:tab,exact:true}).click();
-  await expect(card).toContainText('333K+');await expect(card).toContainText('+61,000 today');await expect(card).toContainText('+1,47,000 7D');
+  await expect(card).toContainText('333K+');await expect(card).toContainText('+61,000 since previous day');await expect(card).toContainText('+1,47,000 7D');
  }
- await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 today');
+ await expect(page.locator('[data-bms-movie="1235057"]')).toContainText('+0 since previous day');
 });
 test('a failed manual refresh preserves saved cards, filters and sharing',async({page})=>{
  await prepare(page);await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>route.fulfill({status:503,json:{status:'failed',retryAfter:30,data:payload}}));await page.goto('/tests/e2e/fixtures/bms-tracker.html');await page.getByRole('button',{name:'Refresh BMS tracker'}).click();await expect(page.getByText(/Refresh is delayed/)).toBeVisible();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);await expect(page.getByRole('button',{name:'Share tracker'})).toBeEnabled();await page.getByRole('tab',{name:'Total',exact:true}).click();await expect(page.locator('[data-bms-movie]')).toHaveCount(5);
+});
+
+test('refresh replaces King gains from FilmsDiscourse without rolling back a newer BMS total',async({page})=>{
+ const at=new Date('2026-11-11T14:00:00Z');await page.clock.install({time:at});await page.setViewportSize({width:393,height:852});await page.route('https://**/*',route=>route.abort());
+ await page.route('**/components/AuthProvider.tsx*',route=>route.fulfill({contentType:'application/javascript',body:'export const useAuth=()=>({user:null,loading:false});'}));
+ const king={...base,movieId:'1145110',eventId:'ET00455480',title:'King',releaseDate:'2026-12-24',totalInterested:120000,publishedCount:'120K+',dailyGain:7000,weeklyGain:15000,observedAt:at.toISOString()};
+ const previous={...payload,preparedAt:at.toISOString(),sourceUpdatedAt:at.toISOString(),referenceUpdatedAt:'2026-11-10T05:00:00Z',movies:[king]};
+ await page.route('**/api/bookmyshow-interests?tracker=1',route=>route.fulfill({json:previous}));
+ await page.route('**/api/bookmyshow-interests?tracker=1&refresh=1',route=>route.fulfill({json:{status:'refreshed',retryAfter:120,completedAt:at.toISOString(),data:{...previous,referenceUpdatedAt:'2026-11-11T05:19:32Z',sourceUpdatedAt:'2026-11-11T13:00:00Z',movies:[{...king,publishedCount:'119K+',totalInterested:119000,observedAt:'2026-11-11T13:00:00Z',dailyGain:2000,weeklyGain:16000}]}}}));
+ await page.goto('/tests/e2e/fixtures/bms-tracker.html');const card=page.locator('[data-bms-movie="1145110"]');await expect(card).toContainText('+7,000 since previous day');
+ await page.getByRole('button',{name:'Refresh BMS tracker',exact:true}).click();
+ await expect(card).toContainText('120K+');await expect(card).toContainText('+2,000 since previous day');await expect(card).toContainText('+16,000 7D');await expect(card).not.toContainText('+7,000');
+ await expect(page.locator('.bms-tracker-footer')).toContainText(/Gains updated.*10:49 am IST/i);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -68,10 +68,11 @@ function validateReferenceTracker(payload,now){
   return {...base,...referenceGains(movie,data,now)};
  })};
 }
-export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={}){
+export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch,reference=null}={}){
  const now=clock(),previous=(await db.doc('bookmyshow_tracker/current').get()).data();let source;
  try {
-  source=parseTrackerSource(await fetchTrackerHtml(TRACKER_SOURCE,fetcher),now);
+  source=reference?reference.source:parseTrackerSource(await fetchTrackerHtml(TRACKER_SOURCE,fetcher),now);
+  if(!source)throw new LookupError('tracker_reference_unavailable');
   if(recentReference(previous,now) && Date.parse(source.updatedAt)<Date.parse(previous.referenceUpdatedAt))throw new LookupError('tracker_reference_older_revision');
  }
  catch {
@@ -94,7 +95,7 @@ export async function publishTracker(db,{clock=()=>new Date(),fetcher=fetch}={})
    const count=publishedInterestCount(listing.publishedCount);
    await saveBmsObservation(db,id,listing,count,clock);
    let history=[];
-   if(source.updatedAt){try{history=parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId);}catch{referenceFailed=true;}}
+   if(source.updatedAt){try{history=reference?reference.histories.get(row.eventId) || []:parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId);}catch{referenceFailed=true;}}
    // Validate the reference revision against its own dated count. A newer
    // BMS count is deliberately not used to calculate or verify these deltas.
    if(history.find(h=>h.period===source.period)?.count!==row.totalInterested)history=[];
