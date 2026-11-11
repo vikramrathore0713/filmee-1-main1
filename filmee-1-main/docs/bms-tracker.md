@@ -142,3 +142,20 @@ Tracker and movie details continue using the same backend BMS records.
 
 See `bms-tracker-sharing.md` for the reused review-sharing utilities, current
 ranking export, 1080px image, tap-time IST timestamp and platform limitations.
+
+## November 11 gain refresh correction
+
+Explicit refresh starts the FilmsDiscourse leaderboard and dated history reads
+concurrently with the independent BMS collector. The reference capture finishes
+before slower BMS reads can consume the shared request budget, and publication
+uses that verified capture without another scrape. The existing lease, cooldown,
+source clock checks and history verification still apply. Preview checks remain
+isolated from production figures.
+
+Public responses expose the reference update time separately from count checks.
+The browser merges counts by their observation time and reference gains by their
+own update time: a later BMS total cannot block a corrected reference gain, and a
+late response cannot restore older gains. The UI says “since previous day” and
+shows “Gains updated” separately. The captured Nov 11 King report validates
+120,000 reference interest, +2,000 daily and +16,000 over seven days; these are
+regression fixtures, not a production-data fallback.

@@ -34,3 +34,17 @@ export async function fetchTrackerHtml(url,fetcher=fetch){
  if(!response.ok)throw new LookupError(`tracker_source_http_${response.status}`);
  const html=await response.text();if(html.length>2000000 || !/text\/html/i.test(response.headers.get('content-type') || ''))throw new LookupError('tracker_source_content_invalid');return html;
 }
+
+/** Capture reference gains/history before slower independent BMS reads use up
+ * the manual refresh budget. Only the server-owned inventory is requested. */
+export async function loadTrackerReference(fetcher=fetch,now=new Date(),eventIds=[]){
+ try{
+  const source=parseTrackerSource(await fetchTrackerHtml(TRACKER_SOURCE,fetcher),now),histories=new Map();
+  const allowed=new Set(eventIds),rows=source.movies.filter(row=>allowed.has(row.eventId));let cursor=0;
+  const worker=async()=>{while(cursor<rows.length){const row=rows[cursor++];
+   try{histories.set(row.eventId,parseTrackerHistory(await fetchTrackerHtml(`${TRACKER_SOURCE}?film=${row.eventId}`,fetcher),row.eventId));}
+   catch{histories.set(row.eventId,[]);}
+  }};
+  await Promise.all([worker(),worker(),worker()]);return {source,histories};
+ }catch{return {source:null,histories:new Map()};}
+}

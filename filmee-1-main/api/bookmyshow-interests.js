@@ -30,7 +30,7 @@ export default async function handler(req, res) {
         res.setHeader('Cache-Control',data?'public, max-age=0, s-maxage=60, stale-while-revalidate=60':'no-store');
         if(!data)return res.status(503).json({status:'unavailable',movies:[]});
         const days=Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120);
-        return res.status(200).json({schemaVersion:1,status:data.status,movies:data.movies,preparedAt:data.preparedAt,sourceUpdatedAt:data.sourceUpdatedAt,lastFailure:!!data.lastFailure,windowDays:Number.isInteger(days)&&days>=1&&days<=365?days:120});
+        return res.status(200).json({schemaVersion:1,status:data.status,movies:data.movies,preparedAt:data.preparedAt,sourceUpdatedAt:data.sourceUpdatedAt,referenceUpdatedAt:data.referenceUpdatedAt || null,lastFailure:!!data.lastFailure,windowDays:Number.isInteger(days)&&days>=1&&days<=365?days:120});
     }
     const movieId = String(query.movie || '');
     if (!/^[1-9]\d{0,8}$/.test(movieId)) return res.status(400).json({ error: 'Invalid movie ID' });
