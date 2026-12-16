@@ -64,3 +64,21 @@ describe('public TMDB request reuse', () => {
         expect(fetchMock).toHaveBeenCalledTimes(4);
     });
 });
+
+it('requests original-language videos and recent artwork in one shared detail request, rolling forward after expiry', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-16T23:59:00Z'));
+    const fetchMock = vi.fn().mockResolvedValue(response({ id: 1145110 }));
+    vi.stubGlobal('fetch', fetchMock);
+    tmdb.prefetchMovieDetails('1145110');
+    await tmdb.fetchTMDB('/movie/1145110', tmdb.MOVIE_DETAILS_PARAMS);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const params = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(params.get('include_video_language')?.split(',')).toEqual(expect.arrayContaining(['hi','en']));
+    expect(params.get('append_to_response')?.split(',')).toEqual(expect.arrayContaining(['videos','images','changes']));
+    expect(params.get('start_date')).toBe('2026-12-03');
+    expect(params.get('end_date')).toBe('2026-12-16');
+    vi.advanceTimersByTime(301000);
+    await tmdb.fetchTMDB('/movie/1145110', tmdb.MOVIE_DETAILS_PARAMS);
+    expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('end_date')).toBe('2026-12-17');
+});

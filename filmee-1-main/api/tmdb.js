@@ -63,7 +63,11 @@ export default async function handler(req, res) {
       return res.status(response.status).send(body);
     }
 
-    res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+    const media = /^\/(movie|tv)\/\d+(?:\/(videos|images))?$/.test(endpoint)
+      && (/\/(videos|images)$/.test(endpoint) || url.searchParams.get('append_to_response')?.split(',').some(part => part === 'images' || part === 'videos'));
+    res.setHeader("Cache-Control", media
+      ? "public, max-age=0, s-maxage=300, must-revalidate"
+      : "public, s-maxage=3600, stale-while-revalidate=86400");
     return res.status(200).send(body);
   } catch (error) {
     console.error("TMDB proxy request failed", error);

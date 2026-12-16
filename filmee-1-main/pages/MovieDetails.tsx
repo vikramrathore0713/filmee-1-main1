@@ -42,6 +42,7 @@ import { fetchTMDB, readTMDBCache, MOVIE_DETAILS_PARAMS } from '../services/tmdb
 import { getWeeklyExperienceMovie } from '../services/experienceService';
 import type { Movie, Review } from '../types';
 import { isFutureCalendarDate } from '../utils/dateUtils';
+import { prepareTitleMedia } from '../utils/movieMedia';
 import { resolveMovieRelease } from '../utils/movieRelease';
 import { haptic } from '../utils/haptics';
 
@@ -135,10 +136,11 @@ function formatMoney(value?: number) {
     }).format(value);
 }
 
-function normalizeMovieDetails(data: any, isTv: boolean): FullMovieDetails {
+function normalizeMovieDetails(raw: any, isTv: boolean): FullMovieDetails {
+    const data = prepareTitleMedia(raw, isTv);
     const normalizedRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : 0;
     const normalizedTitle = isTv ? data.name : data.title;
-    const release = isTv ? null : resolveMovieRelease(data);
+    const release = isTv ? null : resolveMovieRelease(raw);
     const releaseDate = isTv ? data.first_air_date : release?.releaseDate;
     return {
         ...data,
@@ -339,6 +341,32 @@ export default function MovieDetails() {
         };
     }, [id, isTv, navigate, retryCount]);
 
+    // A retained page may outlive the TMDB cache. Recheck only the public
+    // title on return, leaving the current page and account actions intact.
+    const wasVisible = useRef(routeVisible);
+    useEffect(() => {
+        const returning = !wasVisible.current;
+        wasVisible.current = routeVisible;
+        if (!routeVisible || !id) return;
+        const controller = new AbortController();
+        const endpoint = `/${isTv ? 'tv' : 'movie'}/${id}`;
+        const resume = () => {
+            if (document.hidden || detailsRef.current?.id !== id) return;
+            fetchTMDB(endpoint, MOVIE_DETAILS_PARAMS, controller.signal).then(data => {
+                if (controller.signal.aborted || String(data.id) !== id) return;
+                setDetails(normalizeMovieDetails(data, isTv));
+                setSeededOnly(false);
+                setError(false);
+            }).catch(() => { /* Keep the last loaded details while offline. */ });
+        };
+        if (returning) resume();
+        document.addEventListener('visibilitychange', resume);
+        return () => {
+            controller.abort();
+            document.removeEventListener('visibilitychange', resume);
+        };
+    }, [id, isTv, routeVisible]);
+
     const promptForSignIn = async (action: string) => {
         const accepted = await showAppConfirm({
             title: `Sign in to ${action}`,
@@ -497,8 +525,8 @@ export default function MovieDetails() {
         .filter((member, index, collection) => collection.findIndex(item => item.id === member.id) === index)
         .slice(0, 2);
     const creators = details.created_by?.slice(0, 2);
-    const trailer = details.videos?.results?.find(video => video.type === 'Trailer' && video.site === 'YouTube')
-        || details.videos?.results?.find(video => video.site === 'YouTube');
+    const mediaVideos = details.videos?.results || [];
+    const trailer = mediaVideos[0];
     const keywords = details.keywords?.keywords || details.keywords?.results || [];
     const cast = (details.credits?.cast || []).map(member => ({
         id: member.id,
@@ -506,7 +534,6 @@ export default function MovieDetails() {
         character: member.character,
         imageUrl: member.profile_path ? `${TMDB_IMAGE_BASE}${member.profile_path}` : null,
     }));
-    const mediaVideos = (details.videos?.results || []).filter(video => video.site === 'YouTube');
     const mediaPhotos: MovieMediaPhoto[] = [
         ...(details.images?.backdrops || []).map((image, index) => ({
             id: `backdrop-${index}-${image.file_path}`,
@@ -585,7 +612,7 @@ export default function MovieDetails() {
                             type="button"
                             onClick={() => setPlayingVideo(trailer.key)}
                             aria-label={`Play ${details.title} trailer`}
-                            className="pressable absolute left-1/2 top-[42%] flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white shadow-2xl backdrop-blur-xl outline-none hover:scale-105 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-white sm:h-16 sm:w-16"
+                            className="pressable absolute z-10 left-1/2 top-[42%] flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white shadow-2xl backdrop-blur-xl outline-none hover:scale-105 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-white sm:h-16 sm:w-16"
                         >
                             <Play className="ml-1 h-6 w-6 fill-current sm:h-7 sm:w-7" aria-hidden="true" />
                         </button>
@@ -805,6 +832,7 @@ export default function MovieDetails() {
                     {hasMedia ? (
                         <div id="media" className="scroll-mt-24">
                             <MovieMediaSection
+                                key={details.id}
                                 videos={mediaVideos}
                                 photos={mediaPhotos}
                                 onSelectVideo={video => setPlayingVideo(video.key)}

@@ -93,3 +93,14 @@ describe('movie details sections', () => {
         expect(screen.getAllByRole('img')).toHaveLength(10);
     });
 });
+
+it('makes a large gallery accessible beyond the first batch of lazy images', async () => {
+    const user = userEvent.setup();
+    const photos = Array.from({ length: 70 }, (_, i) => ({ imageUrl: '/' + i + '.jpg', alt: 'Still ' + i }));
+    render(<MovieMediaSection photos={photos} />);
+    expect(screen.getByRole('img', { name: 'Still 45' })).toHaveAttribute('loading', 'lazy');
+    expect(screen.queryByRole('img', { name: 'Still 69' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show more photos' }));
+    expect(screen.getByRole('img', { name: 'Still 69' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show more photos' })).toBeNull();
+});

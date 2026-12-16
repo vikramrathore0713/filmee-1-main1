@@ -81,3 +81,32 @@ test('undated production titles show upcoming actions without inventing a date',
     await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Your prediction' })).toBeEditable();
     await expect(page.getByRole('dialog')).not.toContainText(/Invalid Date|1970|2026/);
 });
+
+test('King refreshes the official Hindi trailer and new backdrops on return', async ({page}) => {
+    const teaser = {key:'Uu2QK9Z9X5E',type:'Teaser',site:'YouTube',name:'Title Reveal',iso_639_1:'en',official:true};
+    const movie = {
+        id:1145110, title:'King', original_language:'hi', status:'Post Production', release_date:'2026-12-24',
+        backdrop_path:'/default.jpg', videos:{results:[teaser]},
+    };
+    await prepare(page, movie);
+    await page.goto('/tests/e2e/fixtures/movie-interest.html?id=1145110');
+    await expect(page.getByRole('button',{name:'Play Title Reveal'})).toBeAttached();
+    const path = '/2dPgiPSP2UgpCQpTp7jpgMvEndI.jpg';
+    const backdrops = Array.from({length:46},(_,i)=>({
+        file_path:i===45?path:'/still-'+i+'.jpg',width:1434,aspect_ratio:1.777,iso_639_1:null,
+    }));
+    await page.route('**/api/tmdb?**', route => route.fulfill({json:{
+        ...movie, genres:[], credits:{cast:[],crew:[]}, images:{backdrops,posters:[]},
+        changes:{changes:[{key:'images',items:[{action:'added',time:'2026-12-15 22:48:38 UTC',value:{backdrop:{file_path:path}}}]}]},
+        videos:{results:[teaser,{...teaser,type:'Trailer',name:'Official Trailer',key:'ICA0FzFn1eE',iso_639_1:'hi'}]},
+    }}));
+    await page.clock.setFixedTime(new Date('2026-12-16T03:00:00Z'));
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('img[fetchpriority="high"]')).toHaveAttribute('src',new RegExp(path+'$'));
+    await page.getByRole('button',{name:'Play King trailer'}).click();
+    await expect(page.locator('iframe[title="King trailer"]')).toHaveAttribute('src',/embed\/ICA0FzFn1eE\?/);
+    await page.getByRole('button',{name:'Close trailer'}).click();
+    await page.getByRole('tab',{name:/Photos/}).click();
+    await expect(page.getByRole('button',{name:/Open King backdrop/})).toHaveCount(46);
+    await expect(page.getByRole('img',{name:'King backdrop 1',exact:true})).toHaveAttribute('src',new RegExp(path+'$'));
+});

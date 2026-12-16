@@ -35,7 +35,7 @@ export function MovieMediaSection({
     onSelectVideo,
     onSelectPhoto,
     maxVideos = 6,
-    maxPhotos = 10,
+    maxPhotos = photos.length,
     title = 'Media',
 }: MovieMediaSectionProps) {
     const [requestedTab, setRequestedTab] = useState<MediaTab>('videos');
@@ -54,7 +54,8 @@ export function MovieMediaSection({
         : activePhotoFilter === 'posters'
             ? posters
             : photos;
-    const visiblePhotos = filteredPhotos.slice(0, Math.max(0, maxPhotos));
+    const [photoLimit, setPhotoLimit] = useState(64);
+    const visiblePhotos = filteredPhotos.slice(0, Math.min(photoLimit, Math.max(0, maxPhotos)));
     const hasVideos = visibleVideos.length > 0;
     const hasPhotos = photos.length > 0;
     const hasPhotoFilters = backdrops.length > 0 && posters.length > 0;
@@ -131,7 +132,7 @@ export function MovieMediaSection({
                     className="flex items-center rounded-full bg-muted/60 p-0.5"
                 >
                     {hasVideos ? renderTab('videos', 'Videos', visibleVideos.length) : null}
-                    {hasPhotos ? renderTab('photos', 'Photos', visiblePhotos.length) : null}
+                    {hasPhotos ? renderTab('photos', 'Photos', Math.min(filteredPhotos.length, Math.max(0, maxPhotos))) : null}
                 </div>
             </div>
 
@@ -253,6 +254,15 @@ export function MovieMediaSection({
                                 <figure key={photo.id ?? `${photo.imageUrl}-${index}`} className={className}>{photoContent}</figure>
                             );
                         })}
+                        {photoLimit < Math.min(filteredPhotos.length, maxPhotos) && (
+                            <button
+                                type="button"
+                                className="pressable shrink-0 snap-start rounded-xl bg-muted px-5 text-sm font-semibold"
+                                onClick={() => setPhotoLimit(limit => limit + 64)}
+                            >
+                                Show more photos
+                            </button>
+                        )}
                     </div>
                 </div>
             )}

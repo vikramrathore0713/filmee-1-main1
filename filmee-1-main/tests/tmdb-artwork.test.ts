@@ -57,3 +57,13 @@ describe('artwork source normalization',()=>{
   for(const value of ['https://image.tmdb.org.evil.example/t/p/w780/a.jpg','https://user@image.tmdb.org/t/p/w780/a.jpg','https://image.tmdb.org:444/t/p/w780/a.jpg','/folder/a.jpg','data:image/jpeg;base64,YQ=='])expect(tmdbArtworkRequest(value)).toBeNull();
  });
 });
+
+it('bounds media cache age without changing search caching', async () => {
+ vi.stubEnv('TMDB_KEY','test');
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}')));
+ for(const [endpoint, expected] of [['/movie/1145110','s-maxage=300, must-revalidate'],['/movie/1145110/videos','s-maxage=300, must-revalidate'],['/search/movie','s-maxage=3600']]){
+  const res=response();
+  await handler({method:'GET',query:{endpoint,append_to_response:'credits,videos,images,changes'}},res);
+  expect(res.setHeader).toHaveBeenCalledWith('Cache-Control',expect.stringContaining(expected));
+ }
+});
