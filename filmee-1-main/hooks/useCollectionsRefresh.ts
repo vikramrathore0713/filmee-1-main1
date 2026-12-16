@@ -23,7 +23,10 @@ export function useCollectionsRefresh(language:string,movie?:string){
   const request=new AbortController();controller.current=request;
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(65000)]);
   try{
-   const fingerprint=(movies:ReturnType<typeof getCachedBoxOffice>)=>JSON.stringify(movies?.flatMap(m=>m.records.map(r=>[r.metric,r.scope,r.language,r.collectionDate,r.amount,r.tickets,r.shows])).sort());
+   const fingerprint=(movies:ReturnType<typeof getCachedBoxOffice>)=>JSON.stringify(movies?.flatMap(m=>[
+    ...m.records.map(r=>[r.metric,r.scope,r.language,r.collectionDate,r.amount,r.tickets,r.shows]),
+    ...(m.overseasAdvance?.regions.map(r=>[m.source.id,r.id,r.tickets,r.estimatedGross,r.shows,r.cinemas]) || [])
+   ]).sort());
    const before=fingerprint(getCachedBoxOffice(language,movie));
    let result=await refreshBoxOffice(signal,language,movie);
    for(let attempt=0;result.status==='running' && attempt<12;attempt++){
