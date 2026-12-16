@@ -1,3 +1,5 @@
+import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
+import {KING_ID} from '../../utils/overseasAdvance.js';
 import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvance.js';
 import {BOXOFFY_URL} from './boxoffy.js';
 import {ramayanaCheckDue} from '../../utils/ramayanaAdvance.js';
@@ -8,7 +10,7 @@ export const createRamayanaRecovery=(refresh,retain,options={})=>createOverseasR
 
 /** Reuse the explicit refresh job/lease in the background. Prepared reads never
  * wait for the source. Only a stored, overdue standalone report is eligible. */
-export function createOverseasRecovery(refresh,retain,{clock=Date.now,onError=console.warn,eligible=(movie,now)=>standaloneOverseas(movie)&&movie.source.overseasBookingUrl===BOXOFFY_URL&&!freshOverseasAdvance(movie,now)}={}){
+export function createOverseasRecovery(refresh,retain,{clock=Date.now,onError=console.warn,eligible=(movie,now)=>standaloneOverseas(movie)&&(movie.source.overseasBookingUrl===BOXOFFY_URL||movie.source.id===KING_ID&&movie.source.releaseDate>boxOfficeToday(new Date(now)))&&!freshOverseasAdvance(movie,now)}={}){
  const running=new Set(),retryAt=new Map();
  return (language,data)=>{
   const movies=data?.source?[data]:data?.movies || [];

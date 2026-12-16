@@ -1,3 +1,5 @@
+import {KING_ID} from '../../utils/overseasAdvance.js';
+import {withKing} from './king-overseas.js';
 import {withStoredRamayanaCollections} from './ramayana-collection-store.js';
 import {changedRecords} from '../collection/records.js';
 import {sourceTransport} from '../collection/provider.js';
@@ -98,7 +100,11 @@ async function joinReleasedCatalog(db,catalog,language){
   return unified.length===1 ? unified[0] : movie;
  }))};
 }
-export async function readCatalog(db,language,{readOnly=false}={}){
+export async function readCatalog(db,language,options={}){
+ const catalog=await baseCatalog(db,language,options);
+ return language==='Hindi'?withKing(db,catalog):catalog;
+}
+async function baseCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
  const registered=(catalog,persisted=[])=>({...catalog,movies:catalog.movies.map(movie=>{
   const prepared=registerAdvanceMovie(movie,snapshot.details[movie.source.id]);const stored=persisted.find(item=>item.source.id===prepared.source.id);
@@ -175,7 +181,7 @@ export async function readAllReleases(db,{movie}={}){
  const latest=field=>catalogs.map(catalog=>catalog[field]).filter(value=>Number.isFinite(Date.parse(value))).sort().at(-1) || null;
  return {language:'All',year:2026,movies,storage:'prepared-catalogues',lastSuccessfulFetch:latest('lastSuccessfulFetch'),lastScheduledImportAt:catalogs.every(catalog=>catalog.lastScheduledImportAt)?latest('lastScheduledImportAt'):null,lastFailure:catalogs.length!==LANGUAGES.length || catalogs.some(catalog=>catalog.lastFailure)};
 }
-export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;if(String(tmdb)==='656908'){const catalog=await readCatalog(db,'Hindi',{readOnly:true});return catalog.movies.find(movie=>movie.source.id===OVERSEAS_ID)?.source.id || OVERSEAS_ID;}const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
+export async function matchedSource(tmdb,db){if(!/^\d+$/.test(String(tmdb)))return null;if(String(tmdb)==='1145110'&&boxOfficeToday()<'2026-12-24')return KING_ID;if(String(tmdb)==='656908'){const catalog=await readCatalog(db,'Hindi',{readOnly:true});return catalog.movies.find(movie=>movie.source.id===OVERSEAS_ID)?.source.id || OVERSEAS_ID;}const seed=[...Object.values(snapshot.details),...upcomingMovies].find(m=>String(m.source.tmdbId)===String(tmdb))?.source.id;if(seed)return seed;return db ? (await db.doc(`box_office_movie_matches/${tmdb}`).get()).data()?.sourceId || null : null;}
 export async function hydrateAdvanceReports(db,movies){
  return Promise.all(movies.map(async movie=>{
   if(!activeAdvance(movie) || movie.advanceReport?.dates && movie.advanceDayReports)return movie;

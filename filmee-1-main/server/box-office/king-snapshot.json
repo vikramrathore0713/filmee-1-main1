@@ -1,0 +1,837 @@
+{
+  "source": {
+    "id": "overseas-king-1145110",
+    "sourceName": "Boxoffy",
+    "sourceMovieId": null,
+    "canonicalUrl": "https://www.boxoffy.com/king",
+    "overseasBookingUrl": "https://www.boxoffy.com/king",
+    "advanceOnly": true,
+    "verifiedTitle": "King",
+    "filmeeTitle": "King",
+    "releaseYear": 2026,
+    "releaseDate": "2026-12-24",
+    "tmdbId": 1145110,
+    "filmeeMovieId": "1145110",
+    "posterPath": null,
+    "availableLanguages": [
+      "Hindi"
+    ],
+    "lastSuccessfulFetch": "2026-12-16T03:13:33.551Z",
+    "lastDetailSuccessfulFetch": "2026-12-16T03:13:33.551Z",
+    "sourceUpdatedAt": "2026-12-15T22:30:00Z"
+  },
+  "records": [],
+  "overseasAdvance": {
+    "schemaVersion": 1,
+    "sourceUrl": "https://www.boxoffy.com/king",
+    "fetchedAt": "2026-12-16T03:13:33.551Z",
+    "usScanAt": "2026-12-15T22:30:00Z",
+    "regions": [
+      {
+        "id": "worldwide",
+        "label": "Overseas",
+        "currency": "USD",
+        "tickets": 63597,
+        "estimatedGross": 918473,
+        "countryCount": 18,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Tickets sold excluding blocked seats. Estimated values exclude India."
+      },
+      {
+        "id": "north-america",
+        "label": "North America",
+        "currency": "USD",
+        "tickets": 28320,
+        "estimatedGross": 417912,
+        "countryCount": 2,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Tickets sold excluding blocked seats. Estimated values exclude India."
+      },
+      {
+        "id": "us",
+        "label": "United States",
+        "currency": "USD",
+        "tickets": 21081,
+        "shows": 4378,
+        "cinemas": 549,
+        "cities": [
+          {
+            "label": "Somerset, NJ",
+            "tickets": 2540,
+            "shows": 289,
+            "seats": null
+          },
+          {
+            "label": "Plano, TX",
+            "tickets": 1997,
+            "shows": 266,
+            "seats": null
+          },
+          {
+            "label": "Fremont, CA",
+            "tickets": 1484,
+            "shows": 179,
+            "seats": null
+          },
+          {
+            "label": "Katy, TX",
+            "tickets": 966,
+            "shows": 232,
+            "seats": null
+          },
+          {
+            "label": "Morrisville, NC",
+            "tickets": 899,
+            "shows": 44,
+            "seats": null
+          },
+          {
+            "label": "Naperville, IL",
+            "tickets": 766,
+            "shows": 137,
+            "seats": null
+          },
+          {
+            "label": "Charlotte, NC",
+            "tickets": 698,
+            "shows": 44,
+            "seats": null
+          },
+          {
+            "label": "Austin, TX",
+            "tickets": 652,
+            "shows": 190,
+            "seats": null
+          },
+          {
+            "label": "Milpitas, CA",
+            "tickets": 594,
+            "shows": 147,
+            "seats": null
+          },
+          {
+            "label": "Irving, TX",
+            "tickets": 554,
+            "shows": 107,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 338351,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "591 blocked seats excluded from tickets sold."
+      },
+      {
+        "id": "ca",
+        "label": "Canada",
+        "currency": "USD",
+        "tickets": 7239,
+        "shows": 862,
+        "cinemas": 33,
+        "cities": [
+          {
+            "label": "Mississauga, ON",
+            "tickets": 986,
+            "shows": 75,
+            "seats": null
+          },
+          {
+            "label": "Toronto, ON",
+            "tickets": 823,
+            "shows": 50,
+            "seats": null
+          },
+          {
+            "label": "Surrey, BC",
+            "tickets": 784,
+            "shows": 34,
+            "seats": null
+          },
+          {
+            "label": "Oakville, ON",
+            "tickets": 574,
+            "shows": 25,
+            "seats": null
+          },
+          {
+            "label": "Calgary, AB",
+            "tickets": 536,
+            "shows": 59,
+            "seats": null
+          },
+          {
+            "label": "Edmonton, AB",
+            "tickets": 400,
+            "shows": 59,
+            "seats": null
+          },
+          {
+            "label": "Brampton, ON",
+            "tickets": 376,
+            "shows": 50,
+            "seats": null
+          },
+          {
+            "label": "Whitby, ON",
+            "tickets": 368,
+            "shows": 18,
+            "seats": null
+          },
+          {
+            "label": "Vaughan, ON",
+            "tickets": 340,
+            "shows": 25,
+            "seats": null
+          },
+          {
+            "label": "Montréal, QC",
+            "tickets": 267,
+            "shows": 25,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 79561,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "uk",
+        "label": "UK",
+        "currency": "GBP",
+        "tickets": 20791,
+        "shows": 1435,
+        "cinemas": 142,
+        "cities": [
+          {
+            "label": "London",
+            "tickets": 5887,
+            "shows": 423,
+            "seats": null
+          },
+          {
+            "label": "Birmingham",
+            "tickets": 1151,
+            "shows": 53,
+            "seats": null
+          },
+          {
+            "label": "Luton",
+            "tickets": 990,
+            "shows": 35,
+            "seats": null
+          },
+          {
+            "label": "Huntingdon",
+            "tickets": 745,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Rugby",
+            "tickets": 418,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Leeds",
+            "tickets": 354,
+            "shows": 31,
+            "seats": null
+          },
+          {
+            "label": "Newcastle",
+            "tickets": 350,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Wolverhampton",
+            "tickets": 330,
+            "shows": 23,
+            "seats": null
+          },
+          {
+            "label": "Yeovil",
+            "tickets": 317,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Reading",
+            "tickets": 273,
+            "shows": 27,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 228701,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas.",
+        "usdEquivalent": 293569
+      },
+      {
+        "id": "market-ae",
+        "label": "UAE",
+        "currency": "USD",
+        "tickets": 3885,
+        "shows": 715,
+        "cinemas": 22,
+        "cities": [
+          {
+            "label": "Dubai",
+            "tickets": 3161,
+            "shows": null,
+            "seats": null
+          },
+          {
+            "label": "Abu Dhabi",
+            "tickets": 269,
+            "shows": null,
+            "seats": null
+          },
+          {
+            "label": "Sharjah",
+            "tickets": 214,
+            "shows": null,
+            "seats": null
+          },
+          {
+            "label": "Ajman",
+            "tickets": 47,
+            "shows": null,
+            "seats": null
+          },
+          {
+            "label": "Fujairah",
+            "tickets": 13,
+            "shows": null,
+            "seats": null
+          },
+          {
+            "label": "Ras Al Khaimah",
+            "tickets": 9,
+            "shows": null,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 47552,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-sa",
+        "label": "Saudi Arabia",
+        "currency": "USD",
+        "tickets": 1144,
+        "shows": 171,
+        "cinemas": 9,
+        "cities": [
+          {
+            "label": "Riyadh & Jeddah",
+            "tickets": 1050,
+            "shows": null,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 12781,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-qa",
+        "label": "Qatar",
+        "currency": "USD",
+        "tickets": 697,
+        "shows": 157,
+        "cinemas": 9,
+        "cities": [
+          {
+            "label": "Doha",
+            "tickets": 0,
+            "shows": 12,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 6701,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-om",
+        "label": "Oman",
+        "currency": "USD",
+        "tickets": 407,
+        "shows": 101,
+        "cinemas": 6,
+        "cities": [
+          {
+            "label": "Muscat",
+            "tickets": 393,
+            "shows": 64,
+            "seats": null
+          },
+          {
+            "label": "Nizwa",
+            "tickets": 43,
+            "shows": 13,
+            "seats": null
+          },
+          {
+            "label": "Sohar",
+            "tickets": 2,
+            "shows": 24,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 4607,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "31 blocked seats excluded from tickets sold."
+      },
+      {
+        "id": "market-bh",
+        "label": "Bahrain",
+        "currency": "USD",
+        "tickets": 72,
+        "shows": 54,
+        "cinemas": 2,
+        "cities": [
+          {
+            "label": "Manama",
+            "tickets": 72,
+            "shows": null,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 555,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "au",
+        "label": "Australia",
+        "currency": "AUD",
+        "tickets": 6358,
+        "shows": 438,
+        "cinemas": 70,
+        "cities": [
+          {
+            "label": "Blacktown (Sydney)",
+            "tickets": 655,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Chadstone (Melbourne)",
+            "tickets": 400,
+            "shows": 16,
+            "seats": null
+          },
+          {
+            "label": "Docklands (Melbourne)",
+            "tickets": 220,
+            "shows": 6,
+            "seats": null
+          },
+          {
+            "label": "Cannington (Perth)",
+            "tickets": 189,
+            "shows": 19,
+            "seats": null
+          },
+          {
+            "label": "Sunshine",
+            "tickets": 148,
+            "shows": 10,
+            "seats": null
+          },
+          {
+            "label": "Belconnen (Canberra)",
+            "tickets": 142,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Wetherill Park (Sydney)",
+            "tickets": 125,
+            "shows": 7,
+            "seats": null
+          },
+          {
+            "label": "Sunnybank (Brisbane)",
+            "tickets": 107,
+            "shows": 6,
+            "seats": null
+          },
+          {
+            "label": "Wantirna South",
+            "tickets": 103,
+            "shows": 4,
+            "seats": null
+          },
+          {
+            "label": "Maribyrnong (Melbourne)",
+            "tickets": 96,
+            "shows": 10,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 158950,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas.",
+        "usdEquivalent": 103318
+      },
+      {
+        "id": "market-nz",
+        "label": "New Zealand",
+        "currency": "USD",
+        "tickets": 402,
+        "shows": 92,
+        "cinemas": 18,
+        "cities": [
+          {
+            "label": "Auckland",
+            "tickets": 155,
+            "shows": 40,
+            "seats": null
+          },
+          {
+            "label": "Christchurch",
+            "tickets": 96,
+            "shows": 20,
+            "seats": null
+          },
+          {
+            "label": "Hamilton",
+            "tickets": 49,
+            "shows": 21,
+            "seats": null
+          },
+          {
+            "label": "Auckland (North Shore)",
+            "tickets": 13,
+            "shows": 6,
+            "seats": null
+          },
+          {
+            "label": "New Plymouth",
+            "tickets": 1,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Tauranga",
+            "tickets": 1,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Palmerston North",
+            "tickets": 0,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 6251,
+        "partial": true,
+        "scope": "Source estimate",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-jp",
+        "label": "Japan",
+        "currency": "USD",
+        "tickets": 265,
+        "shows": 9,
+        "cinemas": 3,
+        "cities": [
+          {
+            "label": "Kawaguchi (Tokyo area)",
+            "tickets": 172,
+            "shows": 5,
+            "seats": null
+          },
+          {
+            "label": "Ichikawa (Chiba)",
+            "tickets": 63,
+            "shows": 3,
+            "seats": null
+          },
+          {
+            "label": "Nagoya",
+            "tickets": 30,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 6596,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-za",
+        "label": "South Africa",
+        "currency": "USD",
+        "tickets": 26,
+        "shows": 111,
+        "cinemas": 5,
+        "cities": [
+          {
+            "label": "Durban",
+            "tickets": 22,
+            "shows": 22,
+            "seats": null
+          },
+          {
+            "label": "Cape Town",
+            "tickets": 4,
+            "shows": 22,
+            "seats": null
+          },
+          {
+            "label": "Johannesburg",
+            "tickets": 0,
+            "shows": 44,
+            "seats": null
+          },
+          {
+            "label": "Pietermaritzburg",
+            "tickets": 0,
+            "shows": 22,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 186,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-de",
+        "label": "Germany",
+        "currency": "USD",
+        "tickets": 761,
+        "shows": 35,
+        "cinemas": 31,
+        "cities": [
+          {
+            "label": "München",
+            "tickets": 182,
+            "shows": 3,
+            "seats": null
+          },
+          {
+            "label": "Sulzbach",
+            "tickets": 106,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Berlin",
+            "tickets": 102,
+            "shows": 2,
+            "seats": null
+          },
+          {
+            "label": "Hamburg",
+            "tickets": 100,
+            "shows": 2,
+            "seats": null
+          },
+          {
+            "label": "Offenbach",
+            "tickets": 74,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Essen",
+            "tickets": 47,
+            "shows": 2,
+            "seats": null
+          },
+          {
+            "label": "Augsburg",
+            "tickets": 34,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Stuttgart",
+            "tickets": 19,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Freiburg",
+            "tickets": 17,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Hannover",
+            "tickets": 16,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 12328,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-nl",
+        "label": "Netherlands",
+        "currency": "USD",
+        "tickets": 79,
+        "shows": 4,
+        "cinemas": 3,
+        "cities": [
+          {
+            "label": "Eindhoven",
+            "tickets": 52,
+            "shows": 2,
+            "seats": null
+          },
+          {
+            "label": "Amsterdam",
+            "tickets": 27,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Hilversum",
+            "tickets": 0,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 853,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-ie",
+        "label": "Ireland",
+        "currency": "USD",
+        "tickets": 112,
+        "shows": 14,
+        "cinemas": 2,
+        "cities": [],
+        "estimatedGross": 1591,
+        "partial": true,
+        "scope": "Source estimate",
+        "note": "78 blocked seats excluded from tickets sold."
+      },
+      {
+        "id": "market-se",
+        "label": "Sweden",
+        "currency": "USD",
+        "tickets": 227,
+        "shows": 13,
+        "cinemas": 7,
+        "cities": [
+          {
+            "label": "Stockholm",
+            "tickets": 92,
+            "shows": 5,
+            "seats": null
+          },
+          {
+            "label": "Göteborg",
+            "tickets": 72,
+            "shows": 4,
+            "seats": null
+          },
+          {
+            "label": "Malmö",
+            "tickets": 55,
+            "shows": 3,
+            "seats": null
+          },
+          {
+            "label": "Uppsala",
+            "tickets": 8,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 2809,
+        "partial": false,
+        "scope": "Tracked presales",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-no",
+        "label": "Norway",
+        "currency": "USD",
+        "tickets": 31,
+        "shows": 3,
+        "cinemas": 2,
+        "cities": [
+          {
+            "label": "Drammen",
+            "tickets": 19,
+            "shows": 2,
+            "seats": null
+          },
+          {
+            "label": "Oslo",
+            "tickets": 12,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 470,
+        "partial": true,
+        "scope": "Source estimate",
+        "note": "Boxoffy presales across tracked cinemas."
+      },
+      {
+        "id": "market-dk",
+        "label": "Denmark",
+        "currency": "USD",
+        "tickets": 20,
+        "shows": 2,
+        "cinemas": 2,
+        "cities": [
+          {
+            "label": "Aarhus",
+            "tickets": 20,
+            "shows": 1,
+            "seats": null
+          },
+          {
+            "label": "Odense",
+            "tickets": 0,
+            "shows": 1,
+            "seats": null
+          }
+        ],
+        "estimatedGross": 394,
+        "partial": true,
+        "scope": "Source estimate",
+        "note": "Boxoffy presales across tracked cinemas."
+      }
+    ],
+    "dates": [],
+    "formats": [],
+    "languages": [],
+    "cities": [],
+    "detailScope": ""
+  },
+  "overseasAdvanceUnavailable": false,
+  "lastCheckedAt": "2026-12-16T03:13:33.551Z",
+  "stale": false
+}
