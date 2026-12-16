@@ -1,3 +1,5 @@
+import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
+import {collectKing} from '../server/box-office/king-overseas.js';
 import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
 import {withVerifiedRamayanaCollections} from '../server/box-office/ramayana-collection-fallback.js';
 import {collectOverseas,overseasJobId} from '../server/box-office/overseas-pipeline.js';
@@ -80,8 +82,9 @@ export default async function handler(req,res) {
   }
   if(query.target==='overseas'){
    const preview=identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview' || query.mode==='validate';
-   try{const result=await collectOverseas(database(),{preview:!!preview});readStored.clear();const {snapshot,...status}=result;
-    return res.status(200).json({...status,preview:!!preview});
+   try{const [result,king]=await Promise.all([collectOverseas(database(),{preview:!!preview}),
+    boxOfficeToday()<'2026-12-24'?collectKing(database(),{preview:!!preview}):null]);readStored.clear();const {snapshot,...status}=result;
+    return res.status(200).json({...status,...(king?{kingStatus:king.status}:{}),preview:!!preview});
    }catch(error){return res.status(503).json({status:'failed',...diagnostic(error,'database')});}
   }
   if(query.batch!=null && !['0','1','2'].includes(String(query.batch)))return res.status(400).json({error:'Unsupported refresh batch'});

@@ -1,3 +1,7 @@
+import {parseKing} from '../server/box-office/king-overseas.js';
+import king from '../server/box-office/king-snapshot.json' with {type:'json'};
+import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
+
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {manualCollections,readManualCollections} from '../server/box-office/manual-refresh.js';
@@ -308,5 +312,40 @@ it.each([false,true])('Advance-list Refresh includes the dedicated Ramayana Indi
   const count=fetcher.mock.calls.length;
   expect((await manualCollections(db,request,{preview,fetcher})).status).toBe('cooldown');
   expect(fetcher).toHaveBeenCalledTimes(count);
+ }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+});
+
+function kingFeed(){
+ const countries=king.overseasAdvance.regions.slice(2).map(r=>({
+  iso:r.id==='uk'?'GB':r.id.replace('market-','').toUpperCase(),name:r.label,
+  tickets:10,blocked:2,usd:100,gross:80,shows:4,cinemas:2,src:'counted',cities:[]
+ }));
+ countries.push({...countries[0],iso:'IN',tickets:900});
+ return {film:'King',release:'2026-12-24',asOf:'2026-12-17T01:00:00Z',demo:false,countries};
+}
+it('reconciles overseas sales without India, house seats or duplicate North America',()=>{
+ const feed=kingFeed(),now=new Date('2026-12-17T02:00:00Z');
+ const movie=parseKing(feed,now);
+ expect(movie.overseasAdvance.regions[0]).toMatchObject({countryCount:18,tickets:144,estimatedGross:1440});
+ expect(boxOfficeCatalogView([movie],'Advance','2026-12-17')).toEqual([movie]);
+ expect(()=>parseKing({...feed,demo:true},now)).toThrow();
+ expect(()=>parseKing({...feed,film:'King 2'},now)).toThrow();
+ expect(()=>parseKing({...feed,countries:feed.countries.slice(1)},now)).toThrow();
+});
+it.each([true,false])('refreshes King independently and retains verified totals after a bad response (preview=%s)',async preview=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-17T02:00:00Z');
+ vi.stubEnv('VERCEL_ENV',preview?'preview':'production');
+ try{
+  const {db,saved}=store(),scope={language:'Advance',movie:king.source.id};
+  const fetcher=vi.fn(async()=>Response.json(kingFeed()));
+  const result=await manualCollections(db,scope,{preview,fetcher});
+  expect(result.status).toBe('refreshed');
+  expect(fetcher).toHaveBeenCalledWith('https://www.boxoffy.com/king-live.json',expect.anything());
+  expect(result.data.movies[0].overseasAdvance.regions[0].tickets).toBe(144);
+  vi.setSystemTime('2026-12-17T03:00:00Z');
+  const failed=await manualCollections(db,scope,{preview,fetcher:async()=>Response.json({...kingFeed(),demo:true})});
+  expect(failed.status).toBe('failed');
+  expect(failed.data.movies[0].overseasAdvance.regions[0].tickets).toBe(144);
+  expect(saved.has('collection_pipeline/king-overseas')).toBe(!preview);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });

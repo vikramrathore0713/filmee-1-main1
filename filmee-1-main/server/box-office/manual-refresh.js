@@ -1,3 +1,5 @@
+import {KING_ID} from '../../utils/overseasAdvance.js';
+import {collectKing} from './king-overseas.js';
 import {sourceTransport} from '../collection/provider.js';
 import {isRamayanaIndia,RAMAYANA_INR_ID} from '../../utils/ramayanaAdvance.js';
 import {refreshRamayanaAdvance,fetchRamayanaAdvance} from './ramayana-advance.js';
@@ -15,7 +17,7 @@ import {publicBoxOfficeData} from './public-data.js';
 import {collectOverseas,OVERSEAS_ADAPTER_REVISION} from './overseas-pipeline.js';
 
 const COOLDOWN=120000,LEASE=90000;
-const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
+const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie===KING_ID?'-king':scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
 const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
 function state(record,now,scope){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
@@ -37,15 +39,15 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
  const result=state((await db.doc(jobPath(preview,scope)).get()).data(),clock(),scope);
  return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
 }
-async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refreshDetail}={}){
+async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,detail=refreshDetail}={}){
  if(scope.movie){
   const target=await prepared(db,scope);
   if(isRamayanaIndia(target)){
    const result=await refreshRamayanaAdvance(db,{fetcher,force:true});
    return result.status==='failed'?{status:'failed',failure:result.failure}:'refreshed';
   }
-  if(target?.source.overseasBookingUrl===BOXOFFY_URL && target.source.advanceOnly && !target.source.advanceBookingUrl){
-   const result=await collectOverseas(db,{fetcher});
+  if((target?.source.id===KING_ID||target?.source.overseasBookingUrl===BOXOFFY_URL) && target.source.advanceOnly && !target.source.advanceBookingUrl){
+   const result=target.source.id===KING_ID?await collectKing(kingStore,{fetcher}):await collectOverseas(db,{fetcher});
    if(result.status!=='refreshed')return {status:result.status==='running'?'partial':'failed',failure:{...(result.failure || {code:'source_cooldown'}),retryAfterMs:Math.max(result.failure?.retryAfterMs || 0,(result.retryAfter || 0)*1000)}};
    return 'refreshed';
   }
@@ -58,7 +60,11 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
   if(!owner)return 'failed';
   languages=[owner.language];
  }
- const results=await Promise.allSettled(languages.map(async language=>{
+ const jobs=[];
+ if(!scope.movie&&scope.language==='Advance'&&boxOfficeToday()<'2026-12-24'){
+  jobs.push(collectKing(kingStore,{fetcher}).then(result=>result.status==='refreshed'?true:'partial'));
+ }
+ const results=await Promise.allSettled([...jobs,...languages.map(async language=>{
   let target;
   if(scope.movie){target=await readMovie(db,scope.movie,language,{readOnly:true});
    const catalog=await readCatalog(db,language,{readOnly:true});
@@ -67,7 +73,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
   const producer=async(_language,known)=>{
    if(!target && scope.language==='Advance'){
     const visible=await readCatalog(db,language,{readOnly:true});
-    const upcoming=visible.movies.filter(movie=>upcomingWithBookings(movie));
+    const upcoming=visible.movies.filter(movie=>movie.source.id!==KING_ID&&upcomingWithBookings(movie));
     if(!upcoming.length)return {language,year:2026,movies:[]};
     // The general collector deliberately excludes Ramayana India. Include its
     // dedicated producer in this explicit catalogue refresh under the existing
@@ -101,7 +107,7 @@ async function refreshScope(db,scope,{fetcher,ingest=ingestCatalog,detail=refres
   };
   const imported=await ingest(db,language,false,producer,async()=>null);
   return !imported?.movies.length?false:refreshResult(imported).status==='partial' || imported.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
- }));
+ })]);
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
  return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
 }
@@ -127,7 +133,10 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
    const deadline=AbortSignal.timeout(42000);
    const guarded=sourceTransport(store,fetcher);
    const boundedFetch=(url,options={})=>guarded(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
-   const result=await run(store,scope,{fetcher:boundedFetch});
+   // The King collector writes only its preview job on preview deployments.
+   // Keep provider health and all other import writes in the validation store.
+   const kingStore=preview&&process.env.VERCEL_ENV==='preview'?db:store;
+   const result=await run(store,scope,{fetcher:boundedFetch,kingStore});
    status=typeof result==='string'?result:result.status;failure=result?.failure || null;
   }catch(error){failure=diagnostic(error,'database');console.error(JSON.stringify({event:'box_office_manual_refresh',...diagnostic(error,'database')}));}
   const completed=clock();

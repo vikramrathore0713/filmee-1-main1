@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {readFileSync,readdirSync} from 'node:fs';
 import {parse} from 'yaml';
 import {browserScope} from '../scripts/ci-scope.mjs';
@@ -88,7 +88,11 @@ describe('live captured language scope regression',()=>{
   expect(()=>parseUpcomingMovie(read('street-live'),url,at,{...expected,releaseDate:'2026-10-17'})).toThrow('identity');
   expect(()=>parseAdvanceReport(read('street-overall'),url.replace('/livetracker/','/quicknews/').replace('_Advance-Booking-Live','_Overall_Advance_Booking_Report'),at,movie.source)).toThrow('language scope');
  });
- it('collects a verified day independently when the overall report is rejected, preserving its failure',async()=>{
+ it('collects a verified day independently when the overall report is rejected, preserving its failure',async({onTestFinished})=>{
+  // Stay inside the 30-day tracker window while letting the saved day expire.
+  vi.useFakeTimers({toFake:['Date']});
+  onTestFinished(()=>{vi.useRealTimers();});
+  vi.setSystemTime(new Date(Date.parse(at)+25*60*60*1000));
   const movie=parseUpcomingMovie(read('street-live'),url,at,expected);
   const reportUrl=url.replace('/livetracker/','/quicknews/').replace('_Advance-Booking-Live','_Fourth_Day_Advance_Booking_Report');
   const previous={...movie,source:expected,advanceDayReports:[parseAdvanceReport(read('street-fourth'),reportUrl,at,movie.source)]};

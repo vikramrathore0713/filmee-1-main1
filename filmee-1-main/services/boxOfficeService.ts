@@ -1,6 +1,6 @@
 import {collectionView} from '../utils/collectionModel.js';
 export interface OverseasRow {label:string;tickets:number;seats:number|null;shows:number|null;estimatedGross?:number}
-export interface OverseasRegion {id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;countryCount?:number;usdEquivalent?:number;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[];countLabel?:string;datesScope?:string}
+export interface OverseasRegion {cities?:OverseasRow[];id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;countryCount?:number;usdEquivalent?:number;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[];countLabel?:string;datesScope?:string}
 export interface OverseasAdvance {schemaVersion:1;sourceUrl:string;fetchedAt:string;usScanAt:string;regions:OverseasRegion[];dates:OverseasRow[];formats:OverseasRow[];languages:OverseasRow[];cities:OverseasRow[];detailScope:string;formatScope?:string;languageScope?:string}
 import {boxOfficeToday,coalesceReleasedMovies} from '../utils/boxOfficeRelease.js';
 export interface BoxOfficeRecord {

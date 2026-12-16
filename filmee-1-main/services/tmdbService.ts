@@ -1,3 +1,5 @@
+import { TITLE_MEDIA_PARAMS } from '../utils/movieMedia';
+
 const REQUEST_TIMEOUT_MS = 5_000;
 const CACHE_MAX_ENTRIES = 100;
 const responses = new Map<string, { value: any; expiresAt: number }>();
@@ -9,7 +11,8 @@ const requests = new Map<string, {
 }>();
 
 export const MOVIE_DETAILS_PARAMS = {
-    append_to_response: 'credits,videos,images,release_dates,content_ratings,external_ids,keywords,recommendations',
+    ...TITLE_MEDIA_PARAMS,
+    append_to_response: TITLE_MEDIA_PARAMS.append_to_response + ',release_dates,content_ratings,external_ids,keywords,recommendations',
 };
 
 function requestKey(endpoint: string, params: Record<string, string>) {
@@ -47,6 +50,13 @@ export function fetchTMDB(endpoint: string, params: Record<string, string> = {},
         const url = new URL('/api/tmdb', window.location.origin);
         url.searchParams.set('endpoint', endpoint.startsWith('/') ? endpoint : `/${endpoint}`);
         Object.entries(params).forEach(([name, value]) => url.searchParams.set(name, value));
+        // Include the last 14 UTC calendar days in the existing detail request.
+        // Compute on a cache miss so long-running PWA sessions roll forward too.
+        if (params.append_to_response?.split(',').includes('changes') && !params.start_date && !params.end_date) {
+            const now = Date.now();
+            url.searchParams.set('start_date', new Date(now - 13 * 86400000).toISOString().slice(0, 10));
+            url.searchParams.set('end_date', new Date(now).toISOString().slice(0, 10));
+        }
         const entry = { controller, consumers: 0, settled: false, promise: Promise.resolve() as Promise<any> };
         entry.promise = (async () => {
             try {

@@ -5,6 +5,7 @@ import { Modal, ModalContent, Badge, Button } from './ui';
 import { Movie } from '../types';
 import { TMDB_IMAGE_BASE, mockDb } from '../mockDb';
 import { useMovieLibraryStatus } from '../utils/useMovieLibraryStatus';
+import { prepareTitleMedia, TITLE_MEDIA_PARAMS } from '../utils/movieMedia';
 import { fetchTMDB } from '../services/tmdbService';
 
 interface MovieDetailsModalProps {
@@ -46,9 +47,10 @@ export function MovieDetailsModal({
       const isTv = movie.media_type === 'tv';
       const endpoint = isTv ? `/tv/${movie.id}` : `/movie/${movie.id}`;
 
-      fetchTMDB(endpoint, { append_to_response: "credits,videos" })
-        .then(data => {
+      fetchTMDB(endpoint, TITLE_MEDIA_PARAMS)
+        .then(raw => {
           if (!active) return;
+          const data = prepareTitleMedia(raw, isTv);
           setDetails({
             ...movie,
             ...data,
