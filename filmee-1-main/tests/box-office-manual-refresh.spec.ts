@@ -363,6 +363,7 @@ it('keeps King India and overseas independent on preview, including when an Indi
   const result=await manualCollections(db,india,{...options,fetcher});
   expect(fetcher.mock.calls.length).toBeGreaterThan(0);
   expect(fetcher.mock.calls.every(([url])=>url.includes('King_2026_'))).toBe(true);
+  expect(result.failure).toMatchObject({stage:'fetch',httpStatus:503});
   expect(saved.has('box_office_public_refresh/preview-king-india')).toBe(true);
   expect(await readManualCollections(db,abroad,options)).toEqual(overseas);
   const movie=result.data!.movies[0];

@@ -97,6 +97,11 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
    const trusted=scope.movie===KING_INDIA_ID ? target : known.find(item=>item.source.id===target.source.id) || target;
    if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
     const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher,{force:true});
+    if(scope.movie===KING_INDIA_ID && result.movies[0]?.advanceUnavailable){
+     const {tracker,report}=result.movies[0].refreshDiagnostics || {};
+     const failure=[tracker,report].find(item=>item?.status==='failed');
+     if(failure)throw Object.assign(new Error('India booking validation delayed'),failure);
+    }
     if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
@@ -110,6 +115,12 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
   const imported=await ingest(db,language,false,producer,async()=>null,options);
   return !imported?.movies.length?false:refreshResult(imported).status==='partial' || imported.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
  })]);
+ // Surface a bounded failure code for the single India import. A failed
+ // check must not advance a financial clock or expose an upstream URL.
+ if(scope.movie===KING_INDIA_ID && results[0]?.status==='rejected'){
+  const {code,stage,httpStatus,retryAfterMs}=diagnostic(results[0].reason,'database');
+  return {status:'failed',failure:{code,stage,httpStatus,retryAfterMs}};
+ }
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
  return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
 }
