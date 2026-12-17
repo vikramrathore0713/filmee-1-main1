@@ -20,12 +20,6 @@ export async function readKingIndia(db,preview){
   lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
 }
 
-export async function withKingIndia(db,catalog){
- if(!trackingKingIndia())return catalog;
- const movie=await readKingIndia(db);
- return {...catalog,movies:[...catalog.movies.filter(m=>!isKingIndia(m)&&m.source.advanceBookingUrl!==seed.source.advanceBookingUrl),movie]};
-}
-
 // The catalogue lease and document size must not gate a single-film refresh.
 // The same leased collector serves the schedule, recovery and the refresh button.
 export function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){

@@ -1,7 +1,7 @@
-import {isKingIndia} from '../../utils/kingAdvance.js';
-import {withKingIndia,trackingKingIndia} from './king-india.js';
+import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
+import {readKingIndia,trackingKingIndia} from './king-india.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
-import {withKing} from './king-overseas.js';
+import {readKingOverseas} from './king-overseas.js';
 import {withStoredRamayanaCollections} from './ramayana-collection-store.js';
 import {changedRecords} from '../collection/records.js';
 import {sourceTransport} from '../collection/provider.js';
@@ -103,8 +103,13 @@ async function joinReleasedCatalog(db,catalog,language){
  }))};
 }
 export async function readCatalog(db,language,options={}){
- const catalog=await baseCatalog(db,language,options);
- return language==='Hindi'?withKingIndia(db,await withKing(db,catalog)):catalog;
+ if(language!=='Hindi')return baseCatalog(db,language,options);
+ const [catalog,overseas,india]=await Promise.all([
+  baseCatalog(db,language,options),readKingOverseas(db),trackingKingIndia()?readKingIndia(db):null
+ ]);
+ const movies=catalog.movies.filter(m=>m.source.id!==KING_ID && (!india ||
+  m.source.id!==KING_INDIA_ID && m.source.advanceBookingUrl!==india.source.advanceBookingUrl));
+ return {...catalog,movies:[...movies,overseas,...(india?[india]:[])]};
 }
 async function baseCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
@@ -121,10 +126,18 @@ async function baseCatalog(db,language,{readOnly=false}={}){
  if(stored?.movies && !stored.lease && upgradeCatalogMatches(stored,seed)!==stored)stored=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();if(!current?.movies || current.lease)return current;const next=upgradeCatalogMatches(current,seed);if(next!==current)tx.set(ref,next);return next;});
  return {...complete(registered(withUpcomingSeed(stored,language),stored.movies)),storage:'firestore'};
 }
+// A single-film read must not wait for unrelated language catalogues.
+function standaloneReport(db,id){
+ if(id===KING_ID)return readKingOverseas(db);
+ if(id===KING_INDIA_ID && trackingKingIndia())return readKingIndia(db);
+}
 export async function readMovie(db,id,language,{readOnly=false}={}){
+ if(language==='Hindi'){
+  const report=standaloneReport(db,id);
+  if(report)return report;
+ }
  const catalog=await readCatalog(db,language,{readOnly});
  const summary=catalog.movies?.find(m=>m.source.id===id || m.source.aliasIds?.includes(id)) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
- if(isKingIndia(summary) && trackingKingIndia())return summary;
  const resolvedId=summary?.source.id || id;
  const seed=snapshot.details[resolvedId] || upcomingMovies.find(movie=>movie.source.id===resolvedId);
  const [storedReports,storedDetail]=await Promise.all([
@@ -154,6 +167,8 @@ export async function readMovie(db,id,language,{readOnly=false}={}){
 }
 /** Cached public aggregate; reads prepared records and never starts a producer. */
 export async function readAllReleases(db,{movie}={}){
+ const single=standaloneReport(db,movie);
+ if(single)return single;
  const reads=new Map();
  // Cross-language reconciliation shares document reads within this request.
  const reader=db ? {doc:path=>({get:()=>{if(!reads.has(path))reads.set(path,db.doc(path).get());return reads.get(path);}})} : null;

@@ -64,10 +64,10 @@ export function collectKing(db,{fetcher=fetch,clock=Date.now,preview}={}){
   }});
 }
 
-export async function withKing(db,catalog){
+export async function readKingOverseas(db){
  let record;
  try{if(db)record=(await db.doc('collection_pipeline/'+job()).get()).data();}catch{/* verified seed */}
  const saved=record?.snapshot;
  const movie=saved?.source?.id===KING_ID&&saved.overseasAdvance?.sourceUrl===KING_URL&&latestOverseasAdvance(seed.overseasAdvance,saved.overseasAdvance)===saved.overseasAdvance?saved:seed;
- return {...catalog,movies:[...catalog.movies.filter(m=>m.source.id!==KING_ID),{...movie,overseasAdvanceUnavailable:!!record?.failure}]};
+ return {...movie,storage:db?'firestore':'verified-snapshot',overseasAdvanceUnavailable:!!record?.failure};
 }
