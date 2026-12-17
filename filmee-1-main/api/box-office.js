@@ -1,3 +1,4 @@
+import {collectKingIndia,trackingKingIndia} from '../server/box-office/king-india.js';
 import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
 import {collectKing} from '../server/box-office/king-overseas.js';
 import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
@@ -112,6 +113,9 @@ export default async function handler(req,res) {
   // Only the authenticated workflow's bounded second/third attempts may retry
   // a failed import during its cooldown. An active lease is always respected.
   const retryFailedImport=identity.event_name!=='manual' && ['2','3'].includes(String(query.attempt || ''));
+  if(language==='Hindi' && !batch?.index && !retryFailedImport && trackingKingIndia() && process.env.VERCEL_ENV==='production'){
+   waitUntil(collectKingIndia(database()).then(()=>readStored.clear()));
+  }
   try {const result=await ingestCatalog(database(),language,true,undefined,undefined,{retryFailedImport,batch,retryCount:retryFailedImport?Number(query.attempt)-1:0});readStored.clear();const tracked=result.movies.filter(movie=>movie.source.advanceBookingUrl);return res.status(200).json({...refreshResult(result),language,advanceBookings:{...bookingRefreshStatus(result.movies),delayedMovies:result.movies.filter(movie=>activeAdvance(movie) && !freshAdvanceBookings(movie)).map(movie=>({id:movie.source.id,title:movie.source.verifiedTitle})).slice(0,60)},advanceReports:{refreshed:tracked.filter(movie=>movie.advanceReport?.dates && !movie.advanceUnavailable && !movie.advanceReportUnavailable && !movie.advanceDayReportsUnavailable).length,delayed:tracked.filter(movie=>movie.advanceUnavailable || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable).length}});}
   catch(e) {const failure=diagnostic(e,'database');console.error(JSON.stringify({event:'box_office_import',language,...failure}));return res.status(failure.code==='import_overlap'?409:503).json({error:'Import unavailable; stored collections preserved.',...failure});}
  }

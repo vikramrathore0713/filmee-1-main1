@@ -1,3 +1,4 @@
+import {collectKingIndia,readKingIndia,trackingKingIndia} from './king-india.js';
 import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
 import {collectKing} from './king-overseas.js';
@@ -25,6 +26,7 @@ function state(record,now,scope){
  return {status:active?'running':record?.status==='running'?'failed':record?.status || 'idle',retryAfter:Math.max(0,Math.ceil((Date.parse(active?record.leaseUntil:record?.nextAllowedAt)-+now)/1000)) || 0,completedAt:record?.completedAt || null,scopeMatched:sameScope(record?.scope,scope),...(sameScope(record?.scope,scope)&&record?.failure?{failure:record.failure}:{})};
 }
 async function prepared(db,{language,movie}){
+ if(movie===KING_INDIA_ID && trackingKingIndia())return readKingIndia(db);
  return ['All','Advance'].includes(language) ? readAllReleases(db,{movie}) : movie ? readMovie(db,movie,language,{readOnly:true}) : readCatalog(db,language,{readOnly:true});
 }
 /** Preview imports exercise the real producer against an in-memory, read-through
@@ -41,6 +43,11 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
  return {...result,preview,...(result.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
 }
 async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,detail=refreshDetail}={}){
+ if(scope.movie===KING_INDIA_ID && trackingKingIndia()){
+  const result=await collectKingIndia(kingStore,{fetcher});
+  if(result.status==='refreshed')return result.snapshot.advanceReportUnavailable || result.snapshot.advanceDayReportsUnavailable?'partial':'refreshed';
+  return {status:result.status==='running'?'partial':'failed',failure:{...(result.failure || {code:'source_cooldown'}),retryAfterMs:Math.max(result.failure?.retryAfterMs || 0,(result.retryAfter || 0)*1000)}};
+ }
  if(scope.movie){
   const target=await prepared(db,scope);
   if(isRamayanaIndia(target)){
@@ -62,7 +69,8 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
   languages=[owner.language];
  }
  const jobs=[];
- if(!scope.movie&&scope.language==='Advance'&&boxOfficeToday()<'2026-12-24'){
+ if(!scope.movie&&scope.language==='Advance'&&trackingKingIndia()){
+  jobs.push(collectKingIndia(kingStore,{fetcher}).then(result=>result.status==='refreshed'?true:'partial'));
   jobs.push(collectKing(kingStore,{fetcher}).then(result=>result.status==='refreshed'?true:'partial'));
  }
  const results=await Promise.allSettled([...jobs,...languages.map(async language=>{
@@ -74,7 +82,7 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
   const producer=async(_language,known)=>{
    if(!target && scope.language==='Advance'){
     const visible=await readCatalog(db,language,{readOnly:true});
-    const upcoming=visible.movies.filter(movie=>movie.source.id!==KING_ID&&upcomingWithBookings(movie));
+    const upcoming=visible.movies.filter(movie=>movie.source.id!==KING_ID&&movie.source.id!==KING_INDIA_ID&&upcomingWithBookings(movie));
     if(!upcoming.length)return {language,year:2026,movies:[]};
     // The general collector deliberately excludes Ramayana India. Include its
     // dedicated producer in this explicit catalogue refresh under the existing
@@ -94,14 +102,9 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
    if(!target)return fetchLanguageCatalog(language,fetcher);
    // Prepared reads may have resolved a retired tracker through another
    // language's verified collection. Its canonical source is still server-owned.
-   const trusted=scope.movie===KING_INDIA_ID ? target : known.find(item=>item.source.id===target.source.id) || target;
+   const trusted=known.find(item=>item.source.id===target.source.id) || target;
    if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
     const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher,{force:true});
-    if(scope.movie===KING_INDIA_ID && result.movies[0]?.advanceUnavailable){
-     const {tracker,report}=result.movies[0].refreshDiagnostics || {};
-     const failure=[tracker,report].find(item=>item?.status==='failed');
-     if(failure)throw Object.assign(new Error('India booking validation delayed'),failure);
-    }
     if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
     return result;
    }
@@ -111,16 +114,9 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
    const catalog={language,year:2026,movies:[movie],lastSuccessfulFetch:movie.source.lastSuccessfulFetch};
    return overseas?attachOverseas(catalog,overseas):catalog;
   };
-  const options=scope.movie===KING_INDIA_ID ? {retryFailedImport:true,preserveCatalogStatus:true} : {};
-  const imported=await ingest(db,language,false,producer,async()=>null,options);
+  const imported=await ingest(db,language,false,producer,async()=>null);
   return !imported?.movies.length?false:refreshResult(imported).status==='partial' || imported.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
  })]);
- // Surface a bounded failure code for the single India import. A failed
- // check must not advance a financial clock or expose an upstream URL.
- if(scope.movie===KING_INDIA_ID && results[0]?.status==='rejected'){
-  const {code,stage,httpStatus,retryAfterMs}=diagnostic(results[0].reason,'database');
-  return {status:'failed',failure:{code,stage,httpStatus,retryAfterMs}};
- }
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;
  return checked===0?'failed':results.some(result=>result.status==='rejected' || result.status==='fulfilled' && result.value==='partial')?'partial':'refreshed';
 }
@@ -146,7 +142,7 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
    const deadline=AbortSignal.timeout(42000);
    const guarded=sourceTransport(store,fetcher);
    const boundedFetch=(url,options={})=>guarded(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
-   // The King collector writes only its preview job on preview deployments.
+   // Both King collectors write only their preview jobs on preview deployments.
    // Keep provider health and all other import writes in the validation store.
    const kingStore=preview&&process.env.VERCEL_ENV==='preview'?db:store;
    const result=await run(store,scope,{fetcher:boundedFetch,kingStore});

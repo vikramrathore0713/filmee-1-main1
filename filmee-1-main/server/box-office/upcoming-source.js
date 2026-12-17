@@ -18,9 +18,7 @@ import {advanceBatchIndex} from './advance-batch.js';
 import {refreshRotationStart} from '../../utils/refreshSchedule.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
-// Keep King's verified tracker in the scheduled rotation even when the
-// discovery list rotates past it. Full reports also serve as the offline seed.
-export const upcomingMovies=[...seed.movies,kingIndia];
+export const upcomingMovies=seed.movies;
 const nativeFetch=globalThis.fetch,sharedReports=createReportCache();
 export function requiredDayReport(report,url,today=new Date().toISOString().slice(0,10),verifiedDay=null){
  const overview=report?.dates?.find(row=>row.reportUrl===url);
@@ -103,6 +101,8 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  const deadline=AbortSignal.any([importDeadline,AbortSignal.timeout(25000)]);
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
+ // Before release the standalone India collector owns King's tracker.
+ if(today<kingIndia.source.releaseDate && !registeredUrls.includes(kingIndia.source.advanceBookingUrl))urls.delete(kingIndia.source.advanceBookingUrl);
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=refreshRotationStart(newUrls.length,12);
  const selected=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)].filter(url=>(includeRamayana || !isRamayanaTracker(url)) && (!batch || advanceBatchIndex(url)===batch.index));
  const movies=await Promise.all(selected.map(async url=>{
