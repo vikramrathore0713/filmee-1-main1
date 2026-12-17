@@ -1,3 +1,5 @@
+import {KING_INDIA_ID} from '../utils/kingAdvance.js';
+import {KING_ID} from '../utils/overseasAdvance.js';
 import {collectKingIndia,trackingKingIndia} from '../server/box-office/king-india.js';
 import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
 import {collectKing} from '../server/box-office/king-overseas.js';
@@ -123,7 +125,16 @@ export default async function handler(req,res) {
  res.setHeader('Cache-Control','public, max-age=0, s-maxage=60, stale-while-revalidate=60');
  if(query.tmdb){try{return res.status(200).json({sourceId:await matchedSource(query.tmdb,process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? database() : null)});}catch{return res.status(200).json({sourceId:null});}}
  try{
-  const data=await readStored(JSON.stringify({language,...(query.movie ? {movie:String(query.movie)} : {})}),{fresh:!!query.verify});
+  const prepared=movie=>readStored(JSON.stringify({language,...(movie?{movie}:{})}),{fresh:!!query.verify});
+  let data=await prepared(query.movie?String(query.movie):null);
+  // A slow aggregate falls back to bundled figures. Recover the standalone
+  // reports through their individually bounded, cached reads before display.
+  if(!query.movie && language==='Advance' && process.env.FIREBASE_SERVICE_ACCOUNT_JSON && data?.movies){
+   data={...data,movies:await Promise.all(data.movies.map(async movie=>{
+    if(movie.storage!=='verified-snapshot' || ![KING_INDIA_ID,KING_ID].includes(movie.source.id))return movie;
+    return await prepared(movie.source.id) || movie;
+   }))};
+  }
   if(query.artwork && query.movie){
    // Metadata is fetched separately so TMDB cannot delay prepared financial reads.
    return res.status(200).json(data ? await readArtwork(data.source) : {posterPath:null});

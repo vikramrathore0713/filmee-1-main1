@@ -161,3 +161,21 @@ it('does not start India financial recovery on artwork requests',async()=>{
  await handler({method:'GET',query:{language:'Hindi',movie:'sacnilk-9986',artwork:'1',verify:'india-art'}},response());
  expect(mocks.manual).not.toHaveBeenCalled();expect(mocks.retain).not.toHaveBeenCalled();
 });
+
+it('recovers both saved King cards independently after a slow aggregate read',async()=>{
+ vi.setSystemTime('2026-12-18T04:00:00Z');
+ vi.stubEnv('VERCEL_ENV','preview');
+ const {default:india}=await import('../server/box-office/king-india-snapshot.json');
+ const {default:abroad}=await import('../server/box-office/king-snapshot.json');
+ const pair=[india,abroad];
+ mocks.all.mockImplementation(async(_db,{movie})=>movie
+  ?{...pair.find(row=>row.source.id===movie),storage:'firestore'}
+  :{movies:pair.map(row=>({...row,storage:'verified-snapshot',stale:true}))});
+ const handler=(await import('../api/box-office.js')).default,res=response();
+ await handler({method:'GET',query:{language:'Advance'}},res);
+ expect(mocks.all).toHaveBeenCalledTimes(3);
+ const {movies}=res.json.mock.calls[0][0];
+ expect(movies.map(row=>row.storage)).toEqual(['firestore','firestore']);
+ expect(JSON.stringify(movies)).not.toMatch(/sacnilk|boxoffy/i);
+ expect(mocks.manual).not.toHaveBeenCalled();
+});
