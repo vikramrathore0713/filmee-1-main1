@@ -122,6 +122,9 @@ export function parseAdvanceReport(html,url,importedAt,source) {
      formats.push({label:language+' '+format,language,format,...measured.value,occupancy:{value:null,withoutBlocked:null},soldOut:null,averageTicketPrice:null});
     }
     if(Math.abs(formats.reduce((n,row)=>n+row.tickets.value,0)-total.tickets.value)>totalCell.tolerance+formatTolerance||formats.reduce((n,row)=>n+row.shows,0)!==total.shows)throw new Error('Advance matrix counts disagree');
+    // The subtotal price applies to a format only when it is the sole format.
+    const price=text($,cells.eq(1).find('.sn-gatp')).match(/^ATP\s*(₹[\d,.]+)$/i);
+    if(price && formats.length===1)formats[0].averageTicketPrice=money(price[1]).value;
     report.formats.push(...formats);report.languageTotals.push({label:language,language,...total,occupancy:{value:null,withoutBlocked:null},soldOut:null});
    }
    if(allIndia&&(Math.abs(totals.reduce((n,row)=>n+row.value.tickets.value,0)-allIndia.value.tickets.value)>allIndia.tolerance+totals.reduce((n,row)=>n+row.tolerance,0)||totals.reduce((n,row)=>n+row.value.shows,0)!==allIndia.value.shows))throw new Error('Advance matrix national counts disagree');

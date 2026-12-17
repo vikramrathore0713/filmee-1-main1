@@ -349,3 +349,30 @@ it.each([true,false])('refreshes King independently and retains verified totals 
   expect(saved.has('collection_pipeline/king-overseas')).toBe(!preview);
  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
 });
+
+it('keeps King India and overseas independent on preview, including when an India refresh fails',async()=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T12:00:00Z');
+ try {
+  const {db,saved}=store();
+  const options={preview:true},india={language:'Advance',movie:'india-king-1145110'},abroad={...india,movie:'overseas-king-1145110'};
+  const list=await readManualCollections(db,{language:'Advance'},options);
+  const cards=list.data!.movies.filter(movie=>movie.source.tmdbId===1145110 || movie.source.id===abroad.movie);
+  expect(cards.map(movie=>movie.source.id).sort()).toEqual([india.movie,abroad.movie]);
+  const overseas=await readManualCollections(db,abroad,options);
+  const fetcher=vi.fn(async (url:string)=>new Response('unavailable',{status:503}));
+  const result=await manualCollections(db,india,{...options,fetcher});
+  expect(fetcher.mock.calls.length).toBeGreaterThan(0);
+  expect(fetcher.mock.calls.every(([url])=>url.includes('King_2026_'))).toBe(true);
+  expect(result.failure).toMatchObject({code:'source_unavailable',httpStatus:503});
+  expect(saved.has('box_office_public_refresh/preview-king-india')).toBe(true);
+  expect(await readManualCollections(db,abroad,options)).toEqual(overseas);
+  const movie=result.data!.movies[0];
+  expect(movie.overseasAdvance).toBeUndefined();
+  expect(movie.advanceReport.summary).toMatchObject({cities:104,cinemas:353,tickets:{value:35923,withoutBlocked:19004}});
+  expect(movie.advanceReport.formats[0]).toMatchObject({averageTicketPrice:412,language:'hindi',format:'2D'});
+  expect(movie.advanceReport.cities.filter(row=>row.language==='all')).toHaveLength(11);
+  expect(movie.advanceReport.states).toHaveLength(11);
+  expect(movie.advanceDayReports[0].showDate).toBe('2026-12-24');
+  expect(JSON.stringify([cards,movie,overseas.data])).not.toMatch(/sacnilk|boxoffy/i);
+ }finally{vi.useRealTimers();}
+});

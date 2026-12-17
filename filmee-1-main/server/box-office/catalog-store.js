@@ -1,3 +1,5 @@
+import {isKingIndia} from '../../utils/kingAdvance.js';
+import {withKingIndia,trackingKingIndia} from './king-india.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
 import {withKing} from './king-overseas.js';
 import {withStoredRamayanaCollections} from './ramayana-collection-store.js';
@@ -102,7 +104,7 @@ async function joinReleasedCatalog(db,catalog,language){
 }
 export async function readCatalog(db,language,options={}){
  const catalog=await baseCatalog(db,language,options);
- return language==='Hindi'?withKing(db,catalog):catalog;
+ return language==='Hindi'?withKingIndia(db,await withKing(db,catalog)):catalog;
 }
 async function baseCatalog(db,language,{readOnly=false}={}){
  if(!LANGUAGES.includes(language))throw new Error('Unsupported language');
@@ -122,6 +124,7 @@ async function baseCatalog(db,language,{readOnly=false}={}){
 export async function readMovie(db,id,language,{readOnly=false}={}){
  const catalog=await readCatalog(db,language,{readOnly});
  const summary=catalog.movies?.find(m=>m.source.id===id || m.source.aliasIds?.includes(id)) || Object.values(snapshot.catalogs).flatMap(c=>c.movies).find(m=>m.source.id===id);
+ if(isKingIndia(summary) && trackingKingIndia())return summary;
  const resolvedId=summary?.source.id || id;
  const seed=snapshot.details[resolvedId] || upcomingMovies.find(movie=>movie.source.id===resolvedId);
  const [storedReports,storedDetail]=await Promise.all([

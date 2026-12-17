@@ -1,0 +1,1 @@
+export const advanceGross = (value: number | null | undefined) => value == null ? 'Unavailable' : value === 0 ? '₹0' : `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 }).format(value >= 1 ? value : value >= .01 ? value * 100 : value * 10000)} ${value >= 1 ? 'cr' : value >= .01 ? 'lakh' : 'K'}`;

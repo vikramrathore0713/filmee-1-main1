@@ -1,3 +1,4 @@
+import kingIndia from './king-india-snapshot.json' with {type:'json'};
 import {isRamayanaIndia,isRamayanaTracker} from '../../utils/ramayanaAdvance.js';
 import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
@@ -100,6 +101,8 @@ export async function fetchUpcomingMovies(language,known=[],fetcher=fetch,{inclu
  const deadline=AbortSignal.any([importDeadline,AbortSignal.timeout(25000)]);
  // Refresh every registered tracker each time; rotate discovery only. Otherwise
  // a film can miss several hourly imports simply because its slot was skipped.
+ // Before release the standalone India collector owns King's tracker.
+ if(today<kingIndia.source.releaseDate && !registeredUrls.includes(kingIndia.source.advanceBookingUrl))urls.delete(kingIndia.source.advanceBookingUrl);
  const newUrls=[...urls].filter(url=>!registeredUrls.includes(url)).sort();const start=refreshRotationStart(newUrls.length,12);
  const selected=[...registeredUrls,...newUrls.slice(start).concat(newUrls.slice(0,start)).slice(0,12)].filter(url=>(includeRamayana || !isRamayanaTracker(url)) && (!batch || advanceBatchIndex(url)===batch.index));
  const movies=await Promise.all(selected.map(async url=>{

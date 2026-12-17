@@ -1,8 +1,15 @@
+import {isKingIndia} from '../../utils/kingAdvance.js';
+import {freshAdvanceBookings} from './advance-observation.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
 import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvance.js';
 import {BOXOFFY_URL} from './boxoffy.js';
 import {ramayanaCheckDue} from '../../utils/ramayanaAdvance.js';
+
+export const createKingIndiaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{
+ ...options,eligible:(movie,now)=>isKingIndia(movie) && movie.source.advanceOnly
+  && movie.source.releaseDate>boxOfficeToday(new Date(now)) && !freshAdvanceBookings(movie,now)
+});
 
 export const createRamayanaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{
  ...options,eligible:ramayanaCheckDue
