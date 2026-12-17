@@ -5,10 +5,9 @@ import {withVerifiedRamayanaCollections} from '../server/box-office/ramayana-col
 import {collectOverseas,overseasJobId} from '../server/box-office/overseas-pipeline.js';
 import {jobState} from '../server/collection/runtime.js';
 import {boxOfficeCatalogView} from '../utils/boxOfficeCatalogView.js';
-import {markOverdue} from '../server/box-office/public-data.js';
+import {markOverdue,publicBoxOfficeData,publicKingReport} from '../server/box-office/public-data.js';
 import {manualCollections,readManualCollections,validationStore} from '../server/box-office/manual-refresh.js';
 import {refreshRamayanaAdvance} from '../server/box-office/ramayana-advance.js';
-import {publicBoxOfficeData} from '../server/box-office/public-data.js';
 import {readArtwork} from '../server/box-office/artwork.js';
 import {readCatalog,readMovie,readAllReleases,matchedSource,ingestCatalog,hydrateAdvanceReports} from '../server/box-office/catalog-store.js';
 import {LANGUAGES} from '../server/box-office/catalog-source.js';
@@ -23,7 +22,7 @@ import {fetchTrackedCatalog} from '../server/box-office/upcoming-source.js';
 import {refreshResult} from '../server/box-office/refresh-result.js';
 import {diagnostic} from '../server/box-office/source-request.js';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
-import {createOverseasRecovery,createRamayanaRecovery} from '../server/box-office/overseas-recovery.js';
+import {createKingIndiaRecovery,createOverseasRecovery,createRamayanaRecovery} from '../server/box-office/overseas-recovery.js';
 export const config={maxDuration:60};
 const readStored=createStoredReader(async key=>{
  const {language,movie}=JSON.parse(key);
@@ -37,16 +36,14 @@ const readStored=createStoredReader(async key=>{
 });
 // Return the saved report immediately; the existing transaction-backed producer
 // coalesces refreshes and enforces its lease, cooldown and source backoff.
-const recoverOverseas=createOverseasRecovery(async scope=>{
+async function refreshPreparedReport(scope){
  const result=await manualCollections(database(),scope);
  readStored.clear();
  return result;
-},work=>waitUntil(work));
-const recoverRamayana=createRamayanaRecovery(async scope=>{
- const result=await manualCollections(database(),scope);
- readStored.clear();
- return result;
-},work=>waitUntil(work));
+}
+const recoverOverseas=createOverseasRecovery(refreshPreparedReport,work=>waitUntil(work));
+const recoverKingIndia=createKingIndiaRecovery(refreshPreparedReport,work=>waitUntil(work));
+const recoverRamayana=createRamayanaRecovery(refreshPreparedReport,work=>waitUntil(work));
 async function authorized(req) {
  const expected=process.env.BOX_OFFICE_INGEST_SECRET || '';
  const actual=(req.headers?.authorization || '').replace(/^Bearer /,'');
@@ -127,11 +124,11 @@ export default async function handler(req,res) {
    // Metadata is fetched separately so TMDB cannot delay prepared financial reads.
    return res.status(200).json(data ? await readArtwork(data.source) : {posterPath:null});
   }
-  if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL&&process.env.FIREBASE_SERVICE_ACCOUNT_JSON){recoverOverseas(language,data);recoverRamayana(language,data);}
+  if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL&&process.env.FIREBASE_SERVICE_ACCOUNT_JSON){recoverOverseas(language,data);recoverRamayana(language,data);recoverKingIndia(language,data);}
   // Other prepared collectors retain their scheduled/manual-only behavior.
   const preparedMovies=(query.movie ? (data?[data]:[]) : (data?.movies||[]).map(m=>({...m,lastCheckedAt:m.lastCheckedAt||data.lastCheckedAt,stale:m.stale ?? (!!data.lastFailure||!!m.advanceUnavailable),storage:m.storage||data.storage,refreshStatus:data.lastScheduledImportAt?'hourly':'pending'}))).map(markOverdue).map(movie=>withVerifiedRamayanaCollections(movie)).map(movie=>withVerifiedRamayanaAudience(movie));
   const movies=query.movie || language!=='Advance'?preparedMovies:boxOfficeCatalogView(preparedMovies,language);
   // Send only public source records; keep leases, failures and change history private.
-  return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(m=>({source:m.source,records:m.records,...(m.collectionInsights?{collectionInsights:m.collectionInsights}:{}),...(m.overseasAdvance?{overseasAdvance:m.overseasAdvance,overseasAdvanceUnavailable:!!m.overseasAdvanceUnavailable}:{}),...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});
+  return res.status(200).json({language,year:2026,lastSuccessfulFetch:query.movie?data?.source.lastSuccessfulFetch:data?.lastSuccessfulFetch,movies:movies.map(publicKingReport).map(m=>({source:m.source,records:m.records,...(m.collectionInsights?{collectionInsights:m.collectionInsights}:{}),...(m.overseasAdvance?{overseasAdvance:m.overseasAdvance,overseasAdvanceUnavailable:!!m.overseasAdvanceUnavailable}:{}),...(m.advanceHeadline ? {advanceHeadline:m.advanceHeadline} : {}),...(m.advanceReport ? {advanceReport:query.movie ? m.advanceReport : compactReport(m.advanceReport)} : {}),...(query.movie && m.advanceDayReports ? {advanceDayReports:m.advanceDayReports,advanceReportStorage:m.advanceReportStorage,advanceDayReportsStorage:m.advanceDayReportsStorage} : {}),advanceReportUnavailable:!!m.advanceReportUnavailable,advanceDayReportsUnavailable:!!m.advanceDayReportsUnavailable,lastCheckedAt:m.lastCheckedAt,stale:!!m.stale,storage:m.storage,refreshStatus:m.refreshStatus,detailUnavailable:!!m.detailUnavailable})),refreshConfigured:query.movie ? data?.refreshStatus==='hourly' : !!data?.lastScheduledImportAt});
  }catch(e){console.error('Box office read failed:',e.message);return res.status(503).json({error:'Collections unavailable'});}
 }

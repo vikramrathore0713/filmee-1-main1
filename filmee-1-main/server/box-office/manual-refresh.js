@@ -1,3 +1,4 @@
+import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
 import {collectKing} from './king-overseas.js';
 import {sourceTransport} from '../collection/provider.js';
@@ -17,7 +18,7 @@ import {publicBoxOfficeData} from './public-data.js';
 import {collectOverseas,OVERSEAS_ADAPTER_REVISION} from './overseas-pipeline.js';
 
 const COOLDOWN=120000,LEASE=90000;
-const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie===KING_ID?'-king':scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
+const jobPath=(preview,scope)=>`box_office_public_refresh/${preview?'preview':'current'}${scope?.movie===KING_INDIA_ID?'-king-india':scope?.movie===KING_ID?'-king':scope?.movie?.startsWith('overseas-')?'-overseas':scope?.movie===RAMAYANA_INR_ID?'-ramayana':''}`;
 const sameScope=(a,b)=>a?.language===b.language && (a?.movie || null)===(b.movie || null);
 function state(record,now,scope){
  const active=record?.status==='running' && Date.parse(record.leaseUntil)>+now;
@@ -93,7 +94,7 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
    if(!target)return fetchLanguageCatalog(language,fetcher);
    // Prepared reads may have resolved a retired tracker through another
    // language's verified collection. Its canonical source is still server-owned.
-   const trusted=known.find(item=>item.source.id===target.source.id) || target;
+   const trusted=scope.movie===KING_INDIA_ID ? target : known.find(item=>item.source.id===target.source.id) || target;
    if(trusted.source.advanceOnly || trusted.source.releaseDate>boxOfficeToday()){
     const result=await fetchBookingRecoveryCatalog(language,[trusted],trusted.source.id,fetcher,{force:true});
     if(!result.movies.length || result.movies.some(item=>item.advanceUnavailable || item.overseasAdvanceUnavailable))throw new Error('Booking refresh delayed');
@@ -105,7 +106,8 @@ async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,
    const catalog={language,year:2026,movies:[movie],lastSuccessfulFetch:movie.source.lastSuccessfulFetch};
    return overseas?attachOverseas(catalog,overseas):catalog;
   };
-  const imported=await ingest(db,language,false,producer,async()=>null);
+  const options=scope.movie===KING_INDIA_ID ? {retryFailedImport:true,preserveCatalogStatus:true} : {};
+  const imported=await ingest(db,language,false,producer,async()=>null,options);
   return !imported?.movies.length?false:refreshResult(imported).status==='partial' || imported.movies.some(movie=>movie.advanceUnavailable || movie.overseasAdvanceUnavailable || movie.detailRefresh?.status==='failed')?'partial':true;
  })]);
  const checked=results.filter(result=>result.status==='fulfilled' && result.value).length;

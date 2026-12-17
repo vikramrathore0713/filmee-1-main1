@@ -28,7 +28,7 @@ describe('lightweight catalogue observations and independent detail breakdowns',
  it('refreshes list figures without fetching date reports that only the detail page needs',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(at);
   const fetcher=vi.fn(async(url:string)=>new Response(url===seed.source.advanceBookingUrl ? tracker : url===overallReportUrl(seed.source.advanceBookingUrl) ? overall : ''));
-  const data=await fetchUpcomingMovies('Hindi',[seed],fetcher,{includeDayReports:false,discover:false,matchArtwork:false});
+  const data=await fetchUpcomingMovies('Hindi',[seed],fetcher,{includeSeed:false,includeDayReports:false,discover:false,matchArtwork:false});
   expect(data.movies[0].advanceReport.formats.length).toBeGreaterThan(0);
   expect(data.movies[0].advanceReport.dates.length).toBeGreaterThan(0);
   expect(data.movies[0].advanceDayReports).toBeUndefined();

@@ -1,3 +1,4 @@
+import kingIndia from './king-india-snapshot.json' with {type:'json'};
 import {isRamayanaIndia,isRamayanaTracker} from '../../utils/ramayanaAdvance.js';
 import {fetchOverseas,attachOverseas} from './boxoffy.js';
 import {boxOfficeToday,coalesceReleasedMovies,mergeBoxOfficeRecords} from '../../utils/boxOfficeRelease.js';
@@ -17,7 +18,9 @@ import {advanceBatchIndex} from './advance-batch.js';
 import {refreshRotationStart} from '../../utils/refreshSchedule.js';
 
 export const ADVANCE_LISTING_URL='https://www.sacnilk.com/advance-booking-live';
-export const upcomingMovies=seed.movies;
+// Keep King's verified tracker in the scheduled rotation even when the
+// discovery list rotates past it. Full reports also serve as the offline seed.
+export const upcomingMovies=[...seed.movies,kingIndia];
 const nativeFetch=globalThis.fetch,sharedReports=createReportCache();
 export function requiredDayReport(report,url,today=new Date().toISOString().slice(0,10),verifiedDay=null){
  const overview=report?.dates?.find(row=>row.reportUrl===url);

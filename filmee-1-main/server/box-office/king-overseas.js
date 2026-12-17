@@ -27,7 +27,7 @@ export function parseKing(feed,now=new Date()){
    label:c.name,currency,tickets,usd,shows:c.shows,cinemas:c.cinemas,cities,
    estimatedGross:currency==='USD'?Math.floor(usd):Math.round(c.gross*tickets/c.tickets),
    partial:c.src==='listed',scope:c.src==='listed'?'Source estimate':'Tracked presales',
-   note:blocked?blocked+' blocked seats excluded from tickets sold.':'Boxoffy presales across tracked cinemas.'});
+   note:blocked?blocked+' blocked seats excluded from tickets sold.':'Presales across tracked cinemas.'});
  }
  // Boxoffy rounds after summing sold-only USD. Allocate remaining dollars
  // by fractional remainder so displayed countries reconcile to the headline.

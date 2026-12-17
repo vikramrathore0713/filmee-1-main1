@@ -6,7 +6,8 @@ import {fetchBookingRecoveryCatalog,fetchUpcomingMovies,parseUpcomingMovie,upcom
 import {overallReportUrl,parseAdvanceReport} from '../server/box-office/advance-report.js';
 import {advanceBookingSummary} from '../services/boxOfficeService';
 import {createSourceQueue} from '../server/box-office/source-queue.js';
-import {createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
+import kingIndia from '../server/box-office/king-india-snapshot.json';
+import {createKingIndiaRecovery,createOverseasRecovery} from '../server/box-office/overseas-recovery.js';
 import {markOverdue} from '../server/box-office/public-data.js';
 import {checkBookingFreshness} from '../scripts/check-booking-freshness.mjs';
 import overseasCapture from '../server/box-office/boxoffy-snapshot.json';
@@ -296,4 +297,17 @@ describe('Ramayana India missed-schedule recovery',()=>{
   time=Date.parse('2026-10-27T23:00:00Z');expect(recover('Hindi',{...saved,source:{...saved.source,advanceCheckStatus:'failed'}})).toBe(true);
   await retain.mock.calls[0][0];expect(refresh).toHaveBeenCalledOnce();
  });
+});
+
+it('refreshes only King India after 30 minutes and stops on release day in India',async()=>{
+ let time=Date.parse(kingIndia.source.advanceFetchedAt)+30*60_000-1;
+ const saved={...kingIndia,storage:'firestore'},retain=vi.fn(),refresh=vi.fn();
+ const recover=createKingIndiaRecovery(refresh,retain,{clock:()=>time});
+ expect(recover('Advance',saved)).toBe(false);
+ time++;
+ expect(recover('Advance',{movies:[saved,overseasCapture],storage:'firestore'})).toBe(true);
+ await retain.mock.calls[0][0];
+ expect(refresh).toHaveBeenCalledExactlyOnceWith({language:'Advance',movie:saved.source.id});
+ time=Date.parse('2026-12-24T00:00:00+05:30');
+ expect(recover('Advance',saved)).toBe(false);
 });
