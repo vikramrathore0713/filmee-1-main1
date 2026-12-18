@@ -221,7 +221,7 @@ function KingPic({report}: {report: AdvanceReport}) {
         </header>
         {seats && chains && <div role="group" aria-label="PIC figures" className="bo-pic-switch">
             <button type="button" aria-pressed={!showIndia} onClick={() => setShowIndia(false)}>Without blocked seats</button>
-            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>India · Day 1</button>
+            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>With Blocked Seats</button>
         </div>}
         {sold && periods.length>1 && <div role="group" aria-label="Booking dates without blocked seats" className="bo-pic-days">
             {periods.map(period => <button key={period.day ?? 1} type="button" aria-pressed={period === sold}
