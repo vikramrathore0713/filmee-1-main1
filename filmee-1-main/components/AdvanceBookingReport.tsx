@@ -188,7 +188,6 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 {label:'Theatres', value:number(summary.cinemas)},
             ]} scope={scope} observedAt={report.dataAsOf} delayed={movie.stale}/>
         <KingPic report={report}/>
-        {report.excludingBlocked && <OpeningDayExcludingBlocked report={report.excludingBlocked}/>}
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>
             <p className="bo-section-scope mb-2">{scope} · All languages</p>
@@ -208,7 +207,10 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
 }
 
 function KingPic({report}: {report: AdvanceReport}) {
-    const {chains, excludingBlocked: seats} = report;
+    const {chains, excludingBlocked: opening} = report;
+    const [day, setDay] = useState(0);
+    const periods = [...(report.seatPeriods || []), ...(opening ? [opening] : [])].sort((a,b) => (a.day ?? 1) - (b.day ?? 1));
+    const seats = periods.find(period => period.day === day) || opening;
     const [showIndia, setShowIndia] = useState(false);
     if (!chains && !seats) return null;
     const sold = chains && showIndia ? undefined : seats;
@@ -219,7 +221,11 @@ function KingPic({report}: {report: AdvanceReport}) {
         </header>
         {seats && chains && <div role="group" aria-label="PIC figures" className="bo-pic-switch">
             <button type="button" aria-pressed={!showIndia} onClick={() => setShowIndia(false)}>Without blocked seats</button>
-            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>India report</button>
+            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>India · Day 1</button>
+        </div>}
+        {sold && periods.length>1 && <div role="group" aria-label="Booking dates without blocked seats" className="bo-pic-days">
+            {periods.map(period => <button key={period.day ?? 1} type="button" aria-pressed={period === sold}
+                onClick={() => setDay(period.day ?? 1)}>{period.day===0?'All days':'Day '+(period.day ?? 1)}</button>)}
         </div>}
         <div aria-live="polite" aria-atomic="true">
             {sold ? <>
@@ -231,7 +237,7 @@ function KingPic({report}: {report: AdvanceReport}) {
                 </dl>
                 <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(sold.chains.ticketShare)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
                 <progress className="bo-occupancy" max={100} value={sold.chains.ticketShare} aria-label="PIC share of tickets without blocked seats"/>
-                <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
+                <p className="bo-section-scope">{seatScope(sold)} · Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
             </> : chains && <>
                 <dl className="bo-headline-metrics">
                     <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
@@ -246,24 +252,31 @@ function KingPic({report}: {report: AdvanceReport}) {
                 <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
             </>}
         </div>
+        {sold && <AllCinemas report={sold}/>}
     </section>;
 }
 
-function OpeningDayExcludingBlocked({report}: {report: OpeningDaySeats}) {
-    return <section className="bo-card bo-section bo-india-details" aria-label="Excluding blocked seats">
-        <h2 className="bo-section-title">Excluding blocked seats</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Separate opening-day count across {number(report.shows)} shows in {number(report.cities)} cities. Coverage differs from the India total above.</p>
-        <dl className="bo-headline-metrics">
-            <div><dt>Advance gross</dt><dd>{advanceGross(report.gross)}</dd></div>
-            <div><dt>Tickets sold</dt><dd>{number(report.tickets)}</dd></div>
-        </dl>
-        <div className="mt-3">
+function seatScope(report: OpeningDaySeats) {
+    if(report.day===0) return 'Days 1–'+report.days.length;
+    const date=new Date(report.showDate+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+    return 'Day '+(report.day ?? 1)+' · '+date;
+}
+
+function AllCinemas({report}: {report: OpeningDaySeats}) {
+    return <details className="bo-info">
+        <summary>All cinemas · {seatScope(report)}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
+        <section aria-label="All cinemas breakdown" className="pb-3">
+            <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC</p>
+            <dl className="bo-headline-metrics">
+                <div><dt>Gross without blocked seats</dt><dd>{advanceGross(report.gross)}</dd></div>
+                <div><dt>Gross with blocked seats</dt><dd>{advanceGross(report.withBlockedGross)}</dd></div>
+            </dl>
+            <p className="mt-3 mb-1 text-xs font-semibold">Without blocked seats</p>
             <Metrics items={[
-                ['Net',advanceGross(report.net)], ['Average ticket price','₹'+number(report.averageTicketPrice)],
-                ['Seats tracked',number(report.seats)], ['Occupancy',number(report.occupancy)+'%'],
+                ['Tickets sold',number(report.tickets)], ['Net',advanceGross(report.net)],
+                ['Average ticket price','₹'+number(report.averageTicketPrice)], ['Occupancy',number(report.occupancy)+'%'],
+                ['Seats tracked',number(report.seats)],
             ]}/>
-        </div>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Including blocked seats, gross for these same shows was {advanceGross(report.withBlockedGross)}.</p>
-        <p className="bo-section-scope mt-2">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
-    </section>;
+        </section>
+    </details>;
 }

@@ -49,7 +49,13 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
             const primary=observed(old.advanceReport)>observed(movie.advanceReport)?old:movie;
             const left=old.advanceReport.excludingBlocked, right=movie.advanceReport.excludingBlocked;
             const excludingBlocked=left && (!right || Date.parse(left.dataAsOf)>Date.parse(right.dataAsOf))?left:right;
-            return {...primary,advanceReport:{...primary.advanceReport!,excludingBlocked}};
+            const periods=new Map<number,NonNullable<AdvanceReport['excludingBlocked']>>();
+            for(const period of [...old.advanceReport.seatPeriods||[],...movie.advanceReport.seatPeriods||[]]){
+                const prior=periods.get(period.day);
+                if(!prior || Date.parse(period.dataAsOf)>=Date.parse(prior.dataAsOf))periods.set(period.day,period);
+            }
+            const seatPeriods=[...periods.values()].sort((a,b)=>a.day-b.day);
+            return {...primary,advanceReport:{...primary.advanceReport!,excludingBlocked,seatPeriods}};
         }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;
