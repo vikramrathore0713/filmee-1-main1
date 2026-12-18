@@ -8,7 +8,7 @@ import {ramayanaCheckDue} from '../../utils/ramayanaAdvance.js';
 
 // A new headline or combined report does not imply that every date was checked.
 function kingPeriodDue(report,now){
- const periods=[report?.excludingBlocked,...(report?.seatPeriods||[])].filter(Boolean);
+ const periods=[report?.indiaWithoutBlocked,report?.excludingBlocked,...(report?.seatPeriods||[])].filter(Boolean);
  return periods.some(period=>!Number.isFinite(Date.parse(period.importedAt)) || now-Date.parse(period.importedAt)>=10*60_000);
 }
 

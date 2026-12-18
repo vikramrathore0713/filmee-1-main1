@@ -171,22 +171,39 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
 // No language-by-city or blocked-seat figures can be inferred from them.
 function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; initialLanguage: string}) {
     const report = movie.advanceReport!;
-    const {summary, cities, states, areas, areaTotal, languageTotals, formats} = report;
+    const {summary, indiaWithoutBlocked: sold, cities, states, areas, areaTotal, languageTotals, formats} = report;
     const scope = 'Opening day · ' + new Date(movie.source.releaseDate+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
     const metrics: [string, string][] = [];
     if (summary.averageTicketPrice != null) metrics.push(['Average ticket price', '₹'+number(summary.averageTicketPrice)]);
     if (summary.occupancy.value != null) metrics.push(['Occupancy', number(summary.occupancy.value)+'%']);
     if (summary.cities != null) metrics.push(['Cities', number(summary.cities)]);
+    if (sold && summary.cinemas != null) metrics.push(['Theatres', number(summary.cinemas)]);
     if (summary.fastFilling != null) metrics.push(['Fast-filling shows', number(summary.fastFilling)]);
     if (summary.housefull != null) metrics.push(['Housefull shows', number(summary.housefull)]);
     return <section aria-label="Detailed advance bookings">
         <BoxOfficeHero movie={movie} language="All languages" artworkLanguage={initialLanguage}
             status="Advance booking" label={<>All India advance gross <span className="inline-block normal-case">(OPENING DAY 24th Dec)</span></>} amount={advanceGross(summary.gross.value)}
-            metrics={[
+            comparison={sold && <dl className="bo-india-gross" aria-label="All India opening-day gross">
+                <div>
+                    <dt>With blocked seats</dt>
+                    <dd className="bo-headline" data-box-office-headline>{advanceGross(summary.gross.value)}</dd>
+                    <dd>{number(summary.tickets.value)} tickets</dd>
+                    <dd>{number(summary.shows)} shows</dd>
+                    <dd className="bo-section-scope">{boxOfficeTimestamp(report.dataAsOf)}</dd>
+                </div>
+                <div>
+                    <dt>Without blocked seats</dt>
+                    <dd className="bo-headline">{advanceGross(Number(sold.gross.toFixed(2)))}</dd>
+                    <dd>{number(sold.tickets)} tickets</dd>
+                    <dd>{number(sold.shows)} shows</dd>
+                    <dd className="bo-section-scope">{boxOfficeTimestamp(sold.dataAsOf)}</dd>
+                </div>
+            </dl>}
+            metrics={sold ? [] : [
                 {label:'Tickets booked', value:number(summary.tickets.value)},
                 {label:'Shows', value:number(summary.shows)},
                 {label:'Theatres', value:number(summary.cinemas)},
-            ]} scope={scope} observedAt={report.dataAsOf} delayed={movie.stale}/>
+             ]} scope={sold ? 'Show coverage and update times differ between reports.' : scope} observedAt={sold ? null : report.dataAsOf} delayed={movie.stale}/>
         <KingPic report={report}/>
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>

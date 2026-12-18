@@ -162,3 +162,22 @@ export function parseAdvance(html,sourceUrl,importedAt,source) {
  if(new Set(records.map(record=>record.id)).size!==records.length)throw new Error('Duplicate advance show dates');
  return records;
 }
+
+// DATES_TOT and the page headline can include later shows. Only the matching
+// release-day row is eligible for the opening-day all-India comparison.
+export function parseKingOpeningGross(html,importedAt){
+ const film=advanceMetadata(html);
+ const live=trackerTimestamp(html);
+ const rows=embeddedJson(html,'DATES');
+ const opening=Array.isArray(rows)?rows.filter(row=>row.sd==='2026-12-24'):[];
+ const row=opening[0];
+ if(film.name!=='King'||film.releaseDate!=='2026-12-24'||film.language!=='all'||
+   !live||!Number.isFinite(Date.parse(importedAt))||Date.parse(live.dataAsOf)>Date.parse(importedAt)+60000||
+   opening.length!==1||row.label!=='Day 1'||row.at!==live.day.figAt||
+   !Number.isFinite(row.wob)||!Number.isFinite(row.gross)||row.wob<0||row.wob>row.gross||
+   !Number.isSafeInteger(row.ticketsWob)||!Number.isSafeInteger(row.tickets)||row.ticketsWob<0||row.ticketsWob>row.tickets||
+   !Number.isSafeInteger(row.shows)||row.shows<=0){
+  throw Object.assign(new Error('Invalid King opening gross'),{code:'parser_king_opening_gross'});
+ }
+ return {showDate:row.sd,gross:row.wob,tickets:row.ticketsWob,shows:row.shows,dataAsOf:live.dataAsOf,importedAt};
+}

@@ -19,6 +19,7 @@ export interface OpeningDaySeats {
  chains:{tickets:number;gross:number;net:number;ticketShare:number};
 }
 export interface AdvanceReport {
+ indiaWithoutBlocked?:{showDate:string;gross:number;tickets:number;shows:number;dataAsOf:string;importedAt:string};
  excludingBlocked?:OpeningDaySeats;
  seatPeriods?:OpeningDaySeats[];
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;

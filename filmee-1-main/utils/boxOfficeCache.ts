@@ -21,6 +21,9 @@ function validReport(value: any): boolean {
  const validSeats=(seats:any)=>Number.isFinite(Date.parse(seats.dataAsOf)) &&
   [seats.gross,seats.net,seats.withBlockedGross,seats.shows,seats.tickets,seats.cities,seats.averageTicketPrice,seats.seats,seats.occupancy,
     seats.chains?.gross,seats.chains?.net,seats.chains?.ticketShare,seats.chains?.tickets].every(n=>n!=null&&number(n));
+ const gross=value?.indiaWithoutBlocked;
+ if(gross && (gross.showDate!==value.showDate || !Number.isFinite(Date.parse(gross.dataAsOf)) ||
+  ![gross.gross,gross.tickets,gross.shows].every(n=>n!=null&&number(n))))return false;
  const seats=value?.excludingBlocked;
  if(seats && (seats.showDate!==value.showDate || !validSeats(seats)))return false;
  if(value?.seatPeriods && (!Array.isArray(value.seatPeriods)||value.seatPeriods.length>14 ||

@@ -31,8 +31,8 @@ export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, statu
         : <div className="bo-movie-identity">{body}</div>;
 }
 
-export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false, ariaLabel }: {
-    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: React.ReactNode; amount: string;
+export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, comparison, metrics, scope, observedAt, delayed = false, ariaLabel }: {
+    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: React.ReactNode; amount: string; comparison?: React.ReactNode;
     metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean; ariaLabel?:string;
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);
@@ -43,7 +43,7 @@ export function BoxOfficeHero({ movie, language, artworkLanguage, status, label,
         <BoxOfficeMovieIdentity movie={movie} language={language} artworkLanguage={artworkLanguage} status={status}/>
         <div className="bo-hero-total">
             <p className="bo-eyebrow">{label}</p>
-            <p className="bo-headline" data-box-office-headline>{amount}</p>
+            {comparison ?? <p className="bo-headline" data-box-office-headline>{amount}</p>}
         </div>
         {metrics.length > 0 && <dl className="bo-headline-metrics">{metrics.map(metric => <div key={metric.label} title={metric.note}>
             <dt>{metric.label}</dt><dd>{metric.displayValue && metric.displayValue !== metric.value ? <><abbr title={metric.value} aria-hidden="true">{metric.displayValue}</abbr><span className="sr-only">{metric.value}</span></> : metric.value}</dd>
