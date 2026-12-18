@@ -11,9 +11,9 @@ on:
         options: [validate, import]
         default: validate
       target:
-        description: Existing catalogues or Ramayana INR only
+        description: Catalogue or individual film
         type: choice
-        options: [catalogues, ramayana]
+        options: [catalogues, ramayana, king]
         default: catalogues
 permissions:
   contents: read
@@ -25,7 +25,26 @@ concurrency:
   group: filmee-box-office-2026-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  king:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.target == 'king' && inputs.mode == 'import'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node filmee-1-main/scripts/refresh-box-office.mjs
+        env:
+          REFRESH_TARGET: king
+          REFRESH_MODE: import
   import:
+    if: inputs.target != 'king'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

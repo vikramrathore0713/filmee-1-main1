@@ -443,3 +443,18 @@ describe('King opening day India report',()=>{
   }
  });
 });
+
+it('accepts only verified workflow pages for the selected King date and protects newer observations',async()=>{
+ const {publishKingPage}=await import('../server/box-office/king-india.js');
+ const {db,saved}=store();
+ const page=readFileSync(new URL('./fixtures/box-office/king-excluding-blocked-2.html',import.meta.url),'utf8');
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T14:00:00Z');
+ try{
+  await expect(publishKingPage(db,1,page)).rejects.toThrow();
+  expect(await publishKingPage(db,2,page)).toBe('refreshed');
+  const record=saved.get('collection_pipeline/king-india-seats-2');
+  expect(record.snapshot.chains.tickets).toBe(24544);
+  record.sourceTimestamp='2026-12-18T13:59:59Z';
+  expect(await publishKingPage(db,2,page)).toBe('older');
+ }finally{vi.useRealTimers();}
+});

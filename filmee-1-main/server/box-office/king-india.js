@@ -4,7 +4,7 @@ import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {isKingIndia} from '../../utils/kingAdvance.js';
 import {parseTrackKing} from './tracktollywood-ramayana.js';
 import {extractKingAdvancePage} from './tracktollywood-extraction.js';
-import {fetchKingSeats} from './king-excluding-blocked.js';
+import {fetchKingSeats,parseKingSeats} from './king-excluding-blocked.js';
 import seed from './king-india-snapshot.json' with {type:'json'};
 import seatsSeed from './king-seats-snapshot.json' with {type:'json'};
 
@@ -60,4 +60,21 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
  if(refreshed===results.length)return results[0];
  if(refreshed)return {status:'partial',failure:results.find(r=>r.status!=='refreshed').failure};
  return results.find(r=>r.status==='failed') || results[0];
+}
+
+// The authenticated workflow can supply the published page when the app
+// host cannot retrieve it. Never replace a newer observation or a live lease.
+export async function publishKingPage(db,day,html){
+ const now=new Date().toISOString();
+ const snapshot=parseKingSeats(html,now,day);
+ const ref=db.doc('collection_pipeline/'+job(seatJob(day),false));
+ return db.runTransaction(async tx=>{
+  const prior=(await tx.get(ref)).data()||{};
+  if(prior.status==='running' && Date.parse(prior.leaseUntil)>Date.now())return 'running';
+  if([prior.sourceTimestamp,seatsSeed[day]?.dataAsOf].some(t=>Date.parse(t)>Date.parse(snapshot.dataAsOf)))return 'older';
+  tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp:snapshot.dataAsOf,
+   lastAttemptAt:now,lastSuccessAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
+   recordsProcessed:1,recordsRetrieved:1,recordsUpdated:1,recordsRejected:0,sourceResponseStatus:200});
+  return 'refreshed';
+ });
 }

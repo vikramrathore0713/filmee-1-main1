@@ -104,6 +104,28 @@ async function main(){
   if(!response.ok)throw new Error('OIDC request failed');const data=await response.json();if(typeof data.value!=='string' || data.value.split('.').length!==3)throw new Error('OIDC response invalid');
   console.log(`::add-mask::${data.value}`);return data.value;
  };
+ if(process.env.REFRESH_TARGET==='king'){
+  if(mode!=='import'||process.env.GITHUB_REF!=='refs/heads/main'||Date.now()>=Date.parse('2026-12-24T00:00:00+05:30'))return;
+  const {execFileSync}=await import('node:child_process');
+  const url='https://filmee-1-main1.vercel.app/api/box-office?target=king-seats&mode=import';
+  const token=await identity();
+  const days=new Set([0,1,2]);
+  for(const day of days){
+   try{
+    const page='https://filmsdiscourse.com/advance-booking/'+(day?'king-day-'+day+'/':'?f=king');
+    const html=execFileSync('curl',['--fail','--silent','--max-time','14',page],{encoding:'utf8',maxBuffer:600000});
+    const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({day,html})});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    console.log({day,status:result.status});
+    if(day===0)for(const match of html.matchAll(/href="\/advance-booking\/king-day-(\d+)\/"/g)){
+     if(+match[1]>=3 && +match[1]<=14)days.add(+match[1]);
+    }
+   }catch{console.error('Could not verify King period '+day);process.exitCode=1;}
+  }
+  return;
+ }
  if(process.env.REFRESH_TARGET==='ramayana'){
   const sourceReport=await fetchPublishedRamayanaReport();
   const result=await refreshRamayanaTarget({endpoint:process.env.IMPORT_URL,mode,identity,sourceReport});

@@ -214,8 +214,7 @@ function KingPic({report}: {report: AdvanceReport}) {
     const [showIndia, setShowIndia] = useState(false);
     if (!chains && !seats) return null;
     const sold = chains && showIndia ? undefined : seats;
-    return <>
-    <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
+    return <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
         <header className="flex flex-wrap items-center gap-2">
             <h2 className="bo-market-tag">PIC</h2>
             <span className="text-sm font-semibold">PVR · INOX · Cinepolis</span>
@@ -253,9 +252,8 @@ function KingPic({report}: {report: AdvanceReport}) {
                 <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
             </>}
         </div>
-    </section>
-    {(sold || opening) && <ExcludingBlocked report={(sold || opening)!}/>}
-    </>;
+        {sold && <AllCinemas report={sold}/>}
+    </section>;
 }
 
 function seatScope(report: OpeningDaySeats) {
@@ -264,21 +262,21 @@ function seatScope(report: OpeningDaySeats) {
     return 'Day '+(report.day ?? 1)+' · '+date;
 }
 
-function ExcludingBlocked({report}: {report: OpeningDaySeats}) {
-    return <section className="bo-card bo-section bo-india-details" aria-label="Excluding blocked seats">
-        <h2 className="bo-section-title">Excluding blocked seats</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{seatScope(report)} · {number(report.shows)} shows in {number(report.cities)} cities. Coverage differs from the opening-day India report.</p>
-        <dl className="bo-headline-metrics">
-            <div><dt>Advance gross</dt><dd>{advanceGross(report.gross)}</dd></div>
-            <div><dt>Tickets sold</dt><dd>{number(report.tickets)}</dd></div>
-        </dl>
-        <div className="mt-3">
+function AllCinemas({report}: {report: OpeningDaySeats}) {
+    return <details className="bo-info">
+        <summary>All cinemas · {seatScope(report)}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
+        <section aria-label="All cinemas breakdown" className="pb-3">
+            <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC</p>
+            <dl className="bo-headline-metrics">
+                <div><dt>Gross without blocked seats</dt><dd>{advanceGross(report.gross)}</dd></div>
+                <div><dt>Gross with blocked seats</dt><dd>{advanceGross(report.withBlockedGross)}</dd></div>
+            </dl>
+            <p className="mt-3 mb-1 text-xs font-semibold">Without blocked seats</p>
             <Metrics items={[
-                ['Net',advanceGross(report.net)], ['Average ticket price','₹'+number(report.averageTicketPrice)],
-                ['Seats tracked',number(report.seats)], ['Occupancy',number(report.occupancy)+'%'],
+                ['Tickets sold',number(report.tickets)], ['Net',advanceGross(report.net)],
+                ['Average ticket price','₹'+number(report.averageTicketPrice)], ['Occupancy',number(report.occupancy)+'%'],
+                ['Seats tracked',number(report.seats)],
             ]}/>
-        </div>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Including blocked seats, gross for these same shows was {advanceGross(report.withBlockedGross)}.</p>
-        <p className="bo-section-scope mt-2">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
-    </section>;
+        </section>
+    </details>;
 }

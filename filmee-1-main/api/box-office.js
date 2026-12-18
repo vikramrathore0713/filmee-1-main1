@@ -1,6 +1,6 @@
 import {KING_INDIA_ID} from '../utils/kingAdvance.js';
 import {KING_ID} from '../utils/overseasAdvance.js';
-import {collectKingIndia,trackingKingIndia} from '../server/box-office/king-india.js';
+import {collectKingIndia,trackingKingIndia,publishKingPage} from '../server/box-office/king-india.js';
 import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
 import {collectKing} from '../server/box-office/king-overseas.js';
 import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
@@ -93,6 +93,17 @@ export default async function handler(req,res) {
   // This preview identity can exercise source validation but can never publish
   // into the shared production database, even with a forged query mode.
   if((identity.ref?.startsWith('refs/heads/preview/') || process.env.VERCEL_ENV==='preview') && !validate)return res.status(403).json({error:'Preview identity is validation-only'});
+  if(query.target==='king-seats'){
+   if(identity.ref!=='refs/heads/main' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@refs/heads/main') ||
+      process.env.VERCEL_ENV!=='production' || query.mode!=='import' || !trackingKingIndia())return res.status(403).json({error:'Restricted refresh'});
+   const {day,html}=req.body||{};
+   if(!Number.isInteger(day)||typeof html!=='string'||Buffer.byteLength(html)>600000)return res.status(400).json({error:'Invalid report'});
+   try{
+    const status=await publishKingPage(database(),day,html);
+    readStored.clear();
+    return res.status(200).json({day,status});
+   }catch{return res.status(422).json({error:'Report rejected'});}
+  }
   if(query.target!=null){
    if(query.target!=='ramayana-inr' || language!=='Hindi' || query.movie || query.batch)return res.status(400).json({error:'Unsupported refresh target'});
    const sourceReport=req.body?.sourceReport;
