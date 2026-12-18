@@ -1,3 +1,4 @@
+import {isKingIndia} from './kingAdvance.js';
 import {hasPublishedCollections} from './boxOfficeCatalogView.js';
 import {latestOverseasAdvance,freshOverseasAdvance,standaloneOverseas} from './overseasAdvance.js';
 import type {AdvanceReport,AdvanceHeadline,BoxOfficeMovie} from '../services/boxOfficeService';
@@ -42,6 +43,14 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
         // the entire report bundle, including browser/PWA cached observations.
         if(old && old.source.advanceOnly && movie.source.advanceOnly && isRamayanaIndia(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate && selectRamayanaAdvance(old,[movie])===old)return old;
         if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate || old.source.canonicalUrl!==movie.source.canonicalUrl)return movie;
+        // King's opening-day headline and the separately tracked seat count
+        // can update independently. Reject older observations for each clock.
+        if(isKingIndia(movie) && movie.advanceReport?.dates && old.advanceReport?.dates){
+            const primary=observed(old.advanceReport)>observed(movie.advanceReport)?old:movie;
+            const left=old.advanceReport.excludingBlocked, right=movie.advanceReport.excludingBlocked;
+            const excludingBlocked=left && (!right || Date.parse(left.dataAsOf)>Date.parse(right.dataAsOf))?left:right;
+            return {...primary,advanceReport:{...primary.advanceReport!,excludingBlocked}};
+        }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;
         if(!old.advanceReport || observed(old.advanceReport)<=observed(movie.advanceReport))return next;

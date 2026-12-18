@@ -30,18 +30,18 @@ describe('prepared public box-office reads',()=>{
  });
 });
 
-it('opens each King detail from its own stored report without reading language catalogues',async()=>{
+it('opens each King detail from its own stored reports without reading language catalogues',async()=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T04:00:00Z');
  vi.stubEnv('VERCEL_ENV','production');
  try{
   const {readMovie,readAllReleases}=await import('../server/box-office/catalog-store.js');
   const {default:india}=await import('../server/box-office/king-india-snapshot.json');
   const {default:overseas}=await import('../server/box-office/king-snapshot.json');
-  const doc=vi.fn((path:string)=>({get:async()=>({data:()=>({snapshot:path.endsWith('-india')?india:overseas})})}));
+  const doc=vi.fn((path:string)=>({get:async()=>({data:()=>({snapshot:path.endsWith('-india-opening')?india:overseas})})}));
   for(const movie of [india,overseas]){
    expect((await readAllReleases({doc},{movie:movie.source.id})).source.id).toBe(movie.source.id);
    expect((await readMovie({doc},movie.source.id,'Hindi',{readOnly:true})).source.id).toBe(movie.source.id);
   }
-  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india','collection_pipeline/king-india','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
+  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india-opening','collection_pipeline/king-india-seats','collection_pipeline/king-india-opening','collection_pipeline/king-india-seats','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
  }finally{vi.unstubAllEnvs();}
 });

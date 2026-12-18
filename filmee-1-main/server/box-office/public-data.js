@@ -39,13 +39,8 @@ export function publicKingReport(movie){
   const regions=data.regions.map(r=>({...r,note:r.note.replace(/^Boxoffy presales/i,'Presales')}));
   return {...movie,source:{...identity,overseasBookingUrl:path},overseasAdvance:{...data,sourceUrl:path,regions}};
  }
- const reportPath=path+'#all';
- const report=r=>({...r,sourceUrl:r.showDate?path+'#'+r.showDate:reportPath,
-  ...(r.dates?{dates:r.dates.map(row=>row.reportUrl?{...row,reportUrl:path+'#'+row.showDate}:row)}:{})});
- return {...movie,source:{...identity,advanceBookingUrl:path,advanceReportUrl:reportPath},
-  records:movie.records.map(row=>({...row,id:[source.id,row.collectionDate,row.language,row.metric,row.scope].join('|'),
-   sourceUrl:row.sourceUrl===source.advanceBookingUrl?path:reportPath})),
-  ...(movie.advanceHeadline?{advanceHeadline:{...movie.advanceHeadline,sourceUrl:path}}:{}),
-  ...(movie.advanceReport?{advanceReport:report(movie.advanceReport)}:{}),
-  ...(movie.advanceDayReports?{advanceDayReports:movie.advanceDayReports.map(report)}:{})};
+ const reportPath=path+'#opening-day';
+ return {...movie,source:{...identity,advanceBookingUrl:reportPath,advanceReportUrl:reportPath},
+  records:movie.records.map(row=>({...row,id:[source.id,row.collectionDate,row.language,row.metric,row.scope].join('|'),sourceUrl:reportPath})),
+  advanceReport:{...movie.advanceReport,sourceUrl:reportPath},advanceDayReports:[]};
 }

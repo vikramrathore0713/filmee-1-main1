@@ -1,4 +1,4 @@
-import {collectKingIndia,readKingIndia,trackingKingIndia} from './king-india.js';
+import {collectKingIndia,readKingIndia,trackingKingIndia,KING_READER_REVISION} from './king-india.js';
 import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
 import {collectKing} from './king-overseas.js';
@@ -45,7 +45,7 @@ export async function readManualCollections(db,scope,{clock=()=>new Date(),previ
 async function refreshScope(db,scope,{fetcher,kingStore=db,ingest=ingestCatalog,detail=refreshDetail}={}){
  if(scope.movie===KING_INDIA_ID && trackingKingIndia()){
   const result=await collectKingIndia(kingStore,{fetcher});
-  if(result.status==='refreshed')return result.snapshot.advanceReportUnavailable || result.snapshot.advanceDayReportsUnavailable?'partial':'refreshed';
+  if(result.status==='refreshed' || result.status==='partial')return result.status;
   return {status:result.status==='running'?'partial':'failed',failure:{...(result.failure || {code:'source_cooldown'}),retryAfterMs:Math.max(result.failure?.retryAfterMs || 0,(result.retryAfter || 0)*1000)}};
  }
  if(scope.movie){
@@ -126,12 +126,14 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
  // Resolve unknown IDs before claiming a job or contacting any source.
  if(scope.movie && !(await prepared(db,scope))?.source)throw Object.assign(new Error('Unknown film'),{statusCode:404});
  const ref=db.doc(jobPath(preview,scope)),now=clock(),token=randomUUID();
- const adapterRevision=scope.movie===OVERSEAS_ID?OVERSEAS_ADAPTER_REVISION:null;
+ const adapterRevision=scope.movie===OVERSEAS_ID?OVERSEAS_ADAPTER_REVISION:scope.movie===KING_INDIA_ID?KING_READER_REVISION:null;
  const claim=await db.runTransaction(async tx=>{
   const old=(await tx.get(ref)).data();
   if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {...state(old,now,scope)};
   const parserRepair=adapterRevision && old?.adapterRevision!==adapterRevision && old?.status==='failed' && old?.failure?.category==='parser';
-  if(Date.parse(old?.nextAllowedAt)>+now && !parserRepair)return {...state(old,now,scope),status:'cooldown'};
+  const readerChanged=scope.movie===KING_INDIA_ID && !old?.adapterRevision && old?.status==='failed'
+   && old.failure?.code==='source_access_restricted';
+  if(Date.parse(old?.nextAllowedAt)>+now && !parserRepair && !readerChanged)return {...state(old,now,scope),status:'cooldown'};
   tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},...(adapterRevision?{adapterRevision}:{}),token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+COOLDOWN).toISOString()});return null;
  });
  if(claim)return {...claim,preview,...(claim.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};

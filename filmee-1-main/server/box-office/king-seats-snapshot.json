@@ -1,0 +1,20 @@
+{
+  "dataAsOf": "2026-12-18T11:32:16.000Z",
+  "importedAt": "2026-12-18T12:21:37.560Z",
+  "showDate": "2026-12-24",
+  "gross": 4.19,
+  "withBlockedGross": 5.73,
+  "net": 3.56,
+  "tickets": 99825,
+  "shows": 5160,
+  "cities": 196,
+  "averageTicketPrice": 420,
+  "occupancy": 9.8,
+  "seats": 1021671,
+  "chains": {
+    "tickets": 59524,
+    "gross": 3,
+    "net": 2.54,
+    "ticketShare": 60
+  }
+}

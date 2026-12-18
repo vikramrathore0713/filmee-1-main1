@@ -2,44 +2,51 @@ import {collectJob} from '../collection/runtime.js';
 import {sourceTransport} from '../collection/provider.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {isKingIndia} from '../../utils/kingAdvance.js';
-import {newestReport} from './advance-report.js';
-import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
+import {parseTrackKing} from './tracktollywood-ramayana.js';
+import {extractKingAdvancePage} from './tracktollywood-extraction.js';
+import {fetchKingSeats} from './king-excluding-blocked.js';
 import seed from './king-india-snapshot.json' with {type:'json'};
+import seatsSeed from './king-seats-snapshot.json' with {type:'json'};
 
-const job=(preview=process.env.VERCEL_ENV==='preview')=>preview?'preview-king-india':'king-india';
+const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-':'')+'king-india-'+name;
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
+export const KING_READER_REVISION='king-opening-basic-html-v1';
 
 export async function readKingIndia(db,preview){
- let record;
- try{if(db)record=(await db.doc('collection_pipeline/'+job(preview)).get()).data();}catch{/* Verified fallback below. */}
+ async function stored(name){
+  try{if(db)return (await db.doc('collection_pipeline/'+job(name,preview)).get()).data();}catch{/* Verified fallback below. */}
+ }
+ const [record,seats]=await Promise.all([stored('opening'),stored('seats')]);
  const saved=record?.snapshot;
  const movie=isKingIndia(saved)&&saved.source.advanceBookingUrl===seed.source.advanceBookingUrl
-  &&saved.source.releaseDate===seed.source.releaseDate&&saved.advanceReport?.dates
+  &&saved.source.releaseDate===seed.source.releaseDate&&saved.advanceReport?.chains
   &&Date.parse(saved.source.sourceUpdatedAt)>=Date.parse(seed.source.sourceUpdatedAt)?saved:seed;
+ const other=seats?.snapshot;
+ const excludingBlocked=other?.showDate===movie.advanceReport.showDate && other.chains
+  &&Date.parse(other.dataAsOf)>=Date.parse(seatsSeed.dataAsOf)?other:seatsSeed;
  return {...movie,storage:db?'firestore':'verified-snapshot',stale:!!record?.failure,
-  lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
+  advanceReport:{...movie.advanceReport,excludingBlocked},lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
 }
 
-// The catalogue lease and document size must not gate a single-film refresh.
-// The same leased collector serves the schedule, recovery and the refresh button.
-export function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){
- return collectJob(db,job(preview),async()=>{
-  const previous=await readKingIndia(db,preview);
-  const {movies:[movie]}=await fetchBookingRecoveryCatalog('Hindi',[previous],previous.source.id,fetcher,{force:true});
-  if(!movie || movie.advanceUnavailable || !movie.advanceReport?.dates){
-   const {tracker,report}=movie?.refreshDiagnostics || {};
-   throw [tracker,report].find(item=>item?.status==='failed') || {code:'missing_expected_data'};
-  }
-  if(!movie.source.sourceUpdatedAt || Date.parse(movie.source.sourceUpdatedAt)<Date.parse(previous.source.sourceUpdatedAt))throw {code:'source_timestamp_regression'};
-  // Headline, all-dates report and day reports can be published at different
-  // times. Preserve verified tables on a partial update or a rotated day.
-  movie.advanceHeadline=newestReport(movie.advanceHeadline,previous.advanceHeadline);
-  if(movie.advanceReportUnavailable)movie.advanceReport=previous.advanceReport;
-  const days=new Map(previous.advanceDayReports.map(day=>[day.sourceUrl,day]));
-  for(const day of movie.advanceDayReports || [])days.set(day.sourceUrl,newestReport(day,days.get(day.sourceUrl)));
-  movie.advanceDayReports=[...days.values()].sort((a,b)=>a.showDate.localeCompare(b.showDate));
-  delete movie.refreshDiagnostics;
-  if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
-  return movie;
- },{sourceTimestamp:m=>m.source.sourceUpdatedAt});
+// Coverage and clocks differ. Neither observation may replace the other, and a
+// failure in either job must not prevent publication by the other one.
+export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){
+ const [opening,seats]=await Promise.allSettled([
+  collectJob(db,job('opening',preview),async()=>{
+   const html=await extractKingAdvancePage(fetcher,AbortSignal.timeout(35000));
+   const movie=parseTrackKing(html,new Date().toISOString(),seed);
+   if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
+   return movie;
+  },{sourceTimestamp:m=>m.source.sourceUpdatedAt,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']}),
+  collectJob(db,job('seats',preview),async()=>{
+   const report=await fetchKingSeats(fetcher);
+   if(Date.parse(report.dataAsOf)<Date.parse(seatsSeed.dataAsOf))throw {code:'source_timestamp_regression'};
+   return report;
+  },{sourceTimestamp:r=>r.dataAsOf,records:()=>1})
+ ]);
+ const results=[opening,seats].map(r=>r.status==='fulfilled'?r.value:{status:'failed',failure:{code:'database_import'}});
+ const refreshed=results.filter(r=>r.status==='refreshed').length;
+ if(refreshed===2)return results[0];
+ if(refreshed===1)return {status:'partial',failure:results.find(r=>r.status!=='refreshed').failure};
+ return results.find(r=>r.status==='failed') || results[0];
 }

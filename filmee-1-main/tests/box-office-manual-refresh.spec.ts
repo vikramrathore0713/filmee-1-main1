@@ -362,17 +362,72 @@ it('keeps King India and overseas independent on preview, including when an Indi
   const fetcher=vi.fn(async (url:string)=>new Response('unavailable',{status:503}));
   const result=await manualCollections(db,india,{...options,fetcher});
   expect(fetcher.mock.calls.length).toBeGreaterThan(0);
-  expect(fetcher.mock.calls.every(([url])=>url.includes('King_2026_'))).toBe(true);
+  expect(fetcher.mock.calls.every(([url])=>url==='https://filmsdiscourse.com/advance-booking/?f=king' || url==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
   expect(result.failure).toMatchObject({code:'source_unavailable',httpStatus:503});
   expect(saved.has('box_office_public_refresh/preview-king-india')).toBe(true);
   expect(await readManualCollections(db,abroad,options)).toEqual(overseas);
   const movie=result.data!.movies[0];
   expect(movie.overseasAdvance).toBeUndefined();
-  expect(movie.advanceReport.summary).toMatchObject({cities:104,cinemas:353,tickets:{value:35923,withoutBlocked:19004}});
-  expect(movie.advanceReport.formats[0]).toMatchObject({averageTicketPrice:412,language:'hindi',format:'2D'});
-  expect(movie.advanceReport.cities.filter(row=>row.language==='all')).toHaveLength(11);
-  expect(movie.advanceReport.states).toHaveLength(11);
-  expect(movie.advanceDayReports[0].showDate).toBe('2026-12-24');
-  expect(JSON.stringify([cards,movie,overseas.data])).not.toMatch(/sacnilk|boxoffy/i);
+  expect(movie.advanceReport.summary).toMatchObject({cities:244,cinemas:818,tickets:{value:142123,withoutBlocked:null}});
+  expect(movie.advanceReport.formats[0]).toMatchObject({averageTicketPrice:421,label:'2D'});
+  expect(movie.advanceReport.cities.filter(row=>row.language==='all')).toHaveLength(20);
+  expect(movie.advanceReport.states).toHaveLength(28);
+  expect(movie.advanceReport.showDate).toBe('2026-12-24');
+  expect(JSON.stringify([cards,movie,overseas.data])).not.toMatch(/sacnilk|boxoffy|tracktollywood/i);
  }finally{vi.useRealTimers();}
+});
+
+describe('King opening day India report',()=>{
+ const html=readFileSync(new URL('./fixtures/box-office/king-india-opening.html',import.meta.url),'utf8');
+ const url='https://tracktollywood.com/box-office-collection/king/';
+ const scope={movie:'india-king-1145110',language:'Advance'};
+ const seats=readFileSync(new URL('./fixtures/box-office/king-excluding-blocked.html',import.meta.url),'utf8');
+ it.each(['both','opening','seats'])('updates independent King reports when %s succeeds',async success=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T12:30:00Z');
+  vi.stubEnv('VERCEL_ENV','preview');
+  try{
+   const {db,saved}=store();
+   const fetcher=vi.fn(async(input:string,options:RequestInit)=>{
+    if(input==='https://filmsdiscourse.com/advance-booking/?f=king')return new Response(success==='opening'?'wrong film':seats);
+    if(success==='seats')return new Response('denied',{status:403});
+    expect(input).toBe('https://api.firecrawl.dev/v2/scrape');
+    expect(JSON.parse(String(options.body))).toMatchObject({url,proxy:'basic',maxAge:0});
+    return Response.json({success:true,data:{metadata:{statusCode:200,sourceURL:url,url,proxyUsed:'basic'},rawHtml:html}});
+   });
+   const result=await manualCollections(db,scope,{preview:true,fetcher});
+   expect(result.status).toBe(success==='both'?'refreshed':'partial');
+   expect(fetcher).toHaveBeenCalledTimes(2);
+   const movie=result.data!.movies[0],report=movie.advanceReport;
+   expect(movie.records).toHaveLength(1);
+   expect(movie.advanceHeadline).toBeUndefined();
+   expect(report).toMatchObject({period:'day',showDate:'2026-12-24',dataAsOf:'2026-12-18T11:07:00.000Z',blockedSeatAdjustments:false,
+    summary:{gross:{value:5.99},tickets:{value:142123},averageTicketPrice:422,fastFilling:179,housefull:5},
+    chains:{tickets:{value:89046},sharePercent:71.5},areaTotal:{shows:114,tickets:{value:9289}}});
+   expect(report.excludingBlocked).toMatchObject({gross:4.19,withBlockedGross:5.73,net:3.56,tickets:99825,shows:5160,cities:196,
+    dataAsOf:'2026-12-18T11:32:16.000Z',chains:{gross:3,net:2.54,tickets:59524,ticketShare:60}});
+   expect(saved.get('collection_pipeline/preview-king-india-seats').status).toBe(success==='opening'?'failed':'refreshed');
+   expect(saved.get('collection_pipeline/preview-king-india-opening').status).toBe(success==='seats'?'failed':'refreshed');
+   expect(report.languageTotals).toHaveLength(4);
+   expect(report.formats).toHaveLength(2);
+   expect(report.areas).toHaveLength(8);
+   expect(report.cities[0]).toMatchObject({label:'Mumbai',averageTicketPrice:483});
+   expect(JSON.stringify(result.data)).not.toMatch(/tracktollywood|sacnilk|boxoffy|firecrawl|filmsdiscourse/i);
+   expect(saved.has('collection_pipeline/king-india-opening')).toBe(false);
+   expect(saved.has('collection_pipeline/preview-king-india-opening')).toBe(true);
+  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+ });
+ it('requires explicit excluded-seat coverage and matching PIC counts',async()=>{
+  const {parseKingSeats}=await import('../server/box-office/king-excluding-blocked.js');
+  for(const [from,to] of [['without blocked seats','with blocked seats'],['King Day 1','King Day 2'],['59,524','98,001'],['9.8%','20%']]){
+   expect(()=>parseKingSeats(seats.replaceAll(from,to),'2026-12-18T12:00:00Z')).toThrow();
+  }
+ });
+ it('rejects the wrong film, day, scope, revision and contradictory totals',async()=>{
+  const {parseTrackKing}=await import('../server/box-office/tracktollywood-ramayana.js');
+  const {default:seed}=await import('../server/box-office/king-india-snapshot.json');
+  for(const [from,to] of [['Siddharth Anand','Another director'],['2026-12-24','2026-12-25'],['India Advance','Worldwide'],['16:37','15:37'],['142,052','142,053'],['71.5%','12.0%'],['tt-ac-pic-name','unknown']]){
+   const invalid=html.replaceAll(from,to);expect(invalid).not.toBe(html);
+   expect(()=>parseTrackKing(invalid,'2026-12-18T12:00:00Z',seed)).toThrow();
+  }
+ });
 });

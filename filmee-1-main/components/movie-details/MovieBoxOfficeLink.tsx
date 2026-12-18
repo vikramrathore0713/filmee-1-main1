@@ -27,7 +27,7 @@ export function MovieBoxOfficeLink({navigate,movieId}:{navigate:NavigateFunction
  if(!sourceId)return null;
  if(sourceId===KING_ID)return <section aria-label="King advance bookings" className="mx-auto my-3 grid w-[calc(100%-2rem)] max-w-xl gap-2">
   {[
-   {id:KING_INDIA_ID,Icon:IndianRupee,label:'India advance · INR',amount:domestic && advanceGross(advanceBookingSummary(domestic).amount)},
+   {id:KING_INDIA_ID,Icon:IndianRupee,label:'India advance · INR',amount:domestic && advanceGross(advanceBookingSummary(domestic).amount)+' · Opening day'},
    {id:KING_ID,Icon:DollarSign,label:'Overseas advance · USD',amount:world && overseasMoney(world.estimatedGross,world.currency)+' estimated'},
   ].map(({id,Icon,label,amount})=><button key={id} onClick={()=>navigate(boxOfficePath(id)+'?language=Advance')} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left text-sm font-semibold text-foreground">
    <Icon size={20} className="shrink-0 text-primary"/><span>{label}{amount && <span className="mt-1 block text-xs font-normal text-muted-foreground">{amount}</span>}</span>

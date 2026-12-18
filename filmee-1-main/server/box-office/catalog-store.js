@@ -1,3 +1,4 @@
+import {KING_LEGACY_TRACKER} from './king-tracker.js';
 import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
 import {readKingIndia,trackingKingIndia} from './king-india.js';
 import {KING_ID} from '../../utils/overseasAdvance.js';
@@ -108,7 +109,7 @@ export async function readCatalog(db,language,options={}){
   baseCatalog(db,language,options),readKingOverseas(db),trackingKingIndia()?readKingIndia(db):null
  ]);
  const movies=catalog.movies.filter(m=>m.source.id!==KING_ID && (!india ||
-  m.source.id!==KING_INDIA_ID && m.source.advanceBookingUrl!==india.source.advanceBookingUrl));
+  m.source.id!==KING_INDIA_ID && ![KING_LEGACY_TRACKER,india.source.advanceBookingUrl].includes(m.source.advanceBookingUrl)));
  return {...catalog,movies:[...movies,overseas,...(india?[india]:[])]};
 }
 async function baseCatalog(db,language,{readOnly=false}={}){
