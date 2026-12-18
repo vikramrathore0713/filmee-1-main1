@@ -403,6 +403,14 @@ describe('King opening day India report',()=>{
    const result=await manualCollections(db,scope,{preview:true,fetcher});
    expect(result.status).toBe(success==='both'?'refreshed':'partial');
    expect(fetcher).toHaveBeenCalledTimes(4);
+   expect(result.retryAfter).toBe(60);
+   const requests=fetcher.mock.calls.filter(([url])=>url.includes('filmsdiscourse'));
+   expect(requests).toHaveLength(3);
+   for(const [,options] of requests)expect(options).toMatchObject({cache:'no-store',headers:{'Cache-Control':'no-cache'}});
+   if(success==='wrong-date'){
+    const failure=saved.get('collection_pipeline/preview-king-india-seats-2');
+    expect(Date.parse(failure.nextAllowedAt)-Date.now()).toBe(600_000);
+   }
    const movie=result.data!.movies[0],report=movie.advanceReport;
    expect(movie.records).toHaveLength(1);
    expect(movie.advanceHeadline).toBeUndefined();
@@ -454,6 +462,7 @@ it('accepts only verified workflow pages for the selected King date and protects
   expect(await publishKingPage(db,2,page)).toBe('refreshed');
   const record=saved.get('collection_pipeline/king-india-seats-2');
   expect(record.snapshot.chains.tickets).toBe(24544);
+  expect(Date.parse(record.nextAllowedAt)).toBe(Date.now());
   record.sourceTimestamp='2026-12-18T13:59:59Z';
   expect(await publishKingPage(db,2,page)).toBe('older');
  }finally{vi.useRealTimers();}

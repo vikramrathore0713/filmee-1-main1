@@ -113,12 +113,13 @@ async function main(){
   for(const day of days){
    try{
     const page='https://filmsdiscourse.com/advance-booking/'+(day?'king-day-'+day+'/':'?f=king');
-    const html=execFileSync('curl',['--fail','--silent','--max-time','14',page],{encoding:'utf8',maxBuffer:600000});
+    const html=execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:600000});
     const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({day,html})});
     if(!response.ok)throw Error();
     const result=await response.json();
     console.log({day,status:result.status});
+    if(!['refreshed','older'].includes(result.status))process.exitCode=1;
     if(day===0)for(const match of html.matchAll(/href="\/advance-booking\/king-day-(\d+)\/"/g)){
      if(+match[1]>=3 && +match[1]<=14)days.add(+match[1]);
     }

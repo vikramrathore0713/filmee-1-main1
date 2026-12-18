@@ -6,9 +6,15 @@ import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvan
 import {BOXOFFY_URL} from './boxoffy.js';
 import {ramayanaCheckDue} from '../../utils/ramayanaAdvance.js';
 
+// A new headline or combined report does not imply that every date was checked.
+function kingPeriodDue(report,now){
+ const periods=[report?.excludingBlocked,...(report?.seatPeriods||[])].filter(Boolean);
+ return periods.some(period=>!Number.isFinite(Date.parse(period.importedAt)) || now-Date.parse(period.importedAt)>=10*60_000);
+}
+
 export const createKingIndiaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{
  ...options,eligible:(movie,now)=>isKingIndia(movie) && movie.source.advanceOnly
-  && movie.source.releaseDate>boxOfficeToday(new Date(now)) && !freshAdvanceBookings(movie,now)
+  && movie.source.releaseDate>boxOfficeToday(new Date(now)) && (!freshAdvanceBookings(movie,now) || kingPeriodDue(movie.advanceReport,now))
 });
 
 export const createRamayanaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{

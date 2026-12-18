@@ -311,3 +311,21 @@ it('refreshes only King India after 30 minutes and stops on release day in India
  time=Date.parse('2026-12-24T00:00:00+05:30');
  expect(recover('Advance',saved)).toBe(false);
 });
+
+it('recovers a stale KING date even with a fresh headline and combined total',async()=>{
+ const time=Date.parse(kingIndia.source.advanceFetchedAt)+10*60_000;
+ const fresh={importedAt:new Date(time).toISOString()};
+ const older={importedAt:new Date(time-600_000).toISOString()};
+ for(const day of [0,1,2]){
+  const refresh=vi.fn(),retain=vi.fn();
+  const recover=createKingIndiaRecovery(refresh,retain,{clock:()=>time});
+  const dates=[fresh,fresh,fresh];
+  const movie=()=>({...kingIndia,storage:'firestore',advanceReport:{...kingIndia.advanceReport,
+   excludingBlocked:dates[1],seatPeriods:[dates[0],dates[2]]}});
+  expect(recover('Advance',movie())).toBe(false);
+  dates[day]=older;
+  expect(recover('Advance',movie())).toBe(true);
+  await retain.mock.calls[0][0];
+  expect(refresh).toHaveBeenCalledOnce();
+ }
+});

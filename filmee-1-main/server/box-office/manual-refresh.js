@@ -134,7 +134,7 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
   const readerChanged=scope.movie===KING_INDIA_ID && !old?.adapterRevision && old?.status==='failed'
    && old.failure?.code==='source_access_restricted';
   if(Date.parse(old?.nextAllowedAt)>+now && !parserRepair && !readerChanged)return {...state(old,now,scope),status:'cooldown'};
-  tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},...(adapterRevision?{adapterRevision}:{}),token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+COOLDOWN).toISOString()});return null;
+  tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},...(adapterRevision?{adapterRevision}:{}),token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+(scope.movie===KING_INDIA_ID?60_000:COOLDOWN)).toISOString()});return null;
  });
  if(claim)return {...claim,preview,...(claim.status==='running'?{}:{data:publicBoxOfficeData(await prepared(db,scope),scope)})};
  const work=(async()=>{
