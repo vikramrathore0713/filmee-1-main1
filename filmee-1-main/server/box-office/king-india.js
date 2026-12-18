@@ -2,11 +2,13 @@ import {collectJob} from '../collection/runtime.js';
 import {sourceTransport} from '../collection/provider.js';
 import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
 import {isKingIndia} from '../../utils/kingAdvance.js';
-import {newestReport} from './advance-report.js';
-import {fetchBookingRecoveryCatalog} from './upcoming-source.js';
+import {parseTrackKing} from './tracktollywood-ramayana.js';
+import {extractKingAdvancePage} from './tracktollywood-extraction.js';
+import {KING_ADVANCE_URL} from './king-tracker.js';
+import {requestSource} from './source-request.js';
 import seed from './king-india-snapshot.json' with {type:'json'};
 
-const job=(preview=process.env.VERCEL_ENV==='preview')=>preview?'preview-king-india':'king-india';
+const job=(preview=process.env.VERCEL_ENV==='preview')=>preview?'preview-king-india-opening':'king-india-opening';
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
 
 export async function readKingIndia(db,preview){
@@ -24,21 +26,19 @@ export async function readKingIndia(db,preview){
 // The same leased collector serves the schedule, recovery and the refresh button.
 export function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){
  return collectJob(db,job(preview),async()=>{
-  const previous=await readKingIndia(db,preview);
-  const {movies:[movie]}=await fetchBookingRecoveryCatalog('Hindi',[previous],previous.source.id,fetcher,{force:true});
-  if(!movie || movie.advanceUnavailable || !movie.advanceReport?.dates){
-   const {tracker,report}=movie?.refreshDiagnostics || {};
-   throw [tracker,report].find(item=>item?.status==='failed') || {code:'missing_expected_data'};
+  const deadline=AbortSignal.timeout(35000);
+  const parse=html=>parseTrackKing(html,new Date().toISOString(),seed);
+  let movie;
+  try{
+   const html=await requestSource(KING_ADVANCE_URL,{fetcher,deadline,timeoutMs:6000,
+    options:{headers:{Accept:'text/html','User-Agent':'FILMEE-BoxOffice/1.0 (authorized import)','Cache-Control':'no-cache'}}});
+   movie=parse(html);
+  }catch(error){
+   // Use Ramayana's free HTML reader for transient failures. Both paths
+   // validate the same opening-day page and respect access and rate limits.
+   if([401,403,429].includes(error.httpStatus) || error.retryAfterMs>0 || deadline.aborted)throw error;
+   movie=parse(await extractKingAdvancePage(fetcher,deadline));
   }
-  if(!movie.source.sourceUpdatedAt || Date.parse(movie.source.sourceUpdatedAt)<Date.parse(previous.source.sourceUpdatedAt))throw {code:'source_timestamp_regression'};
-  // Headline, all-dates report and day reports can be published at different
-  // times. Preserve verified tables on a partial update or a rotated day.
-  movie.advanceHeadline=newestReport(movie.advanceHeadline,previous.advanceHeadline);
-  if(movie.advanceReportUnavailable)movie.advanceReport=previous.advanceReport;
-  const days=new Map(previous.advanceDayReports.map(day=>[day.sourceUrl,day]));
-  for(const day of movie.advanceDayReports || [])days.set(day.sourceUrl,newestReport(day,days.get(day.sourceUrl)));
-  movie.advanceDayReports=[...days.values()].sort((a,b)=>a.showDate.localeCompare(b.showDate));
-  delete movie.refreshDiagnostics;
   if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
   return movie;
  },{sourceTimestamp:m=>m.source.sourceUpdatedAt});

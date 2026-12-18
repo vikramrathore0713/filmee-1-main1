@@ -1,3 +1,4 @@
+import {isKingIndia} from '../utils/kingAdvance.js';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Film } from 'lucide-react';
@@ -16,7 +17,7 @@ export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, statu
         <div ref={posterRef} className="bo-hero-poster">
             {posterPath && !failed
                 ? <img src={`https://image.tmdb.org/t/p/w342${posterPath}`} alt={`${boxOfficeTitle(movie)} poster`} onError={() => setFailed(true)} />
-                : <Film aria-label="Poster unavailable" size={28}/>}
+                : <Film aria-label={isKingIndia(movie)?undefined:"Poster unavailable"} aria-hidden={isKingIndia(movie)||undefined} size={28}/>}
         </div>
         <div className="min-w-0 flex-1">
             <h2 className="bo-movie-title">{boxOfficeTitle(movie)}</h2>

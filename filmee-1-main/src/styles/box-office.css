@@ -235,3 +235,8 @@ details[open] > summary .bo-chevron { transform: rotate(180deg); }
 .fc-line>strong{flex-shrink:0;font-size:.9rem;font-variant-numeric:tabular-nums}
 .fc-note{margin-top:.5rem}
 .fc-summary .bo-headline{font-size:clamp(2rem,8vw,3.7rem)}
+
+.bo-pic .bo-market-tag { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 35%, transparent); font-size: .8rem; }
+.bo-pic .bo-occupancy { width: 100%; margin: .5rem 0 1rem; height: .35rem; }
+.bo-pic .bo-row-metrics, .bo-india-details .bo-row-metrics { padding-bottom: 0; }
+.bo-pic .bo-row-metrics dd, .bo-india-details .bo-row-metrics dd { font-size: .95rem; }

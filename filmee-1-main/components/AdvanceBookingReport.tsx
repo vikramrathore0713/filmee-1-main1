@@ -21,8 +21,8 @@ function Metrics({ items }: { items: [string, string][] }) {
     return <dl className="bo-row-metrics">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function Breakdown({ heading, scope, rows, excluded, kind, regions = [] }: {
-    heading: string; scope: string; rows: AdvanceRow[]; excluded: boolean; kind?: 'format' | 'band' | 'date' | 'city'; regions?: string[];
+function Breakdown({ heading, scope, rows, excluded, kind, regions = [], openingDay = false }: {
+    heading: string; scope: string; rows: AdvanceRow[]; openingDay?: boolean; excluded: boolean; kind?: 'format' | 'band' | 'date' | 'city' | 'opening'; regions?: string[];
 }) {
     const [expanded, setExpanded] = useState(false);
     const [search, setSearch] = useState('');
@@ -43,15 +43,16 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [] }: {
             <ul className="bo-rows">{visible.map(row => {
                 const gross = observation(row.gross, excluded), tickets = observation(row.tickets, excluded), occupancy = observation(row.occupancy, excluded);
                 const items: [string, string][] = [
-                    ['Tickets sold', number(tickets)], ['Shows', number(row.shows)],
+                    [openingDay ? 'Tickets booked' : 'Tickets sold', number(tickets)], ['Shows', number(row.shows)],
                     ['Occupancy', occupancy == null ? 'Unavailable' : `${number(occupancy)}%`],
                 ];
                 if (row.soldOut != null) items.push(['Sold-out shows', number(row.soldOut)]);
                 if (row.housefull != null) items.push(['Housefull shows', number(row.housefull)]);
+                if (openingDay && row.averageTicketPrice != null) items.push(['Average ticket price', '₹'+number(row.averageTicketPrice)]);
                 if (kind === 'format') items.push(['Average ticket price', row.averageTicketPrice == null ? 'Unavailable' : `₹${number(row.averageTicketPrice)}`]);
-                if (row.sharePercent != null) items.push(['Share of shows', `${number(row.sharePercent)}%`]);
+                if (row.sharePercent != null) items.push([kind === 'band' || !openingDay ? 'Share of shows' : 'Share of gross', `${number(row.sharePercent)}%`]);
                 const rank = kind === 'city' && !groupedCity(row) ? namedCities.indexOf(row) + 1 : null;
-                const supporting = kind === 'format' || kind === 'date'
+                const supporting = kind === 'format' || kind === 'opening' || kind === 'date'
                     ? `${number(tickets)} tickets · ${number(row.shows)} shows`
                     : kind === 'band' ? `${number(row.shows)} shows · ${row.sharePercent == null ? 'Share unavailable' : `${number(row.sharePercent)}% of shows`}`
                         : `${number(row.shows)} shows · ${occupancy == null ? 'Occupancy unavailable' : `${number(occupancy)}% occupancy`}`;
@@ -80,12 +81,16 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [] }: {
     return kind === 'city' ? <section className="bo-card bo-section" data-report-section="city" aria-label="Top cities">
         <header className="bo-city-heading"><h2 className="bo-section-title">{heading}</h2>{rows.length > 0 && <button type="button" aria-label={expanded ? 'Show top cities' : 'View all cities'} aria-expanded={expanded} onClick={() => { setExpanded(value => !value); setSearch(''); }}>{expanded ? 'Show top' : 'View all'}<ChevronRight size={16} aria-hidden="true"/></button>}</header>
         <p className="bo-section-scope">{scope}</p>{content}
-    </section> : <details className="bo-card bo-section" data-report-section={kind || heading} open={kind === 'format'}>
+    </section> : <details className="bo-card bo-section" data-report-section={kind || heading} open={kind === 'format' || kind === 'opening'}>
         <summary><span><span className="bo-section-title">{heading}</span><span className="block bo-section-scope">{scope}</span></span><ChevronDown className="bo-chevron" size={17} aria-hidden="true"/></summary>{content}
     </details>;
 }
 
-export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
+export function AdvanceBookingReport(props: {movie: BoxOfficeMovie; initialLanguage: string}) {
+    return isKingIndia(props.movie) ? <KingOpeningDay {...props}/> : <StandardAdvanceReport {...props}/>;
+}
+
+function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
     const overall = movie.advanceReport!;
     const reports = [overall, ...(movie.advanceDayReports || [])];
     const [period, setPeriod] = useState('all'), [language, setLanguage] = useState(initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(false);
@@ -100,7 +105,6 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const cities = (report.cities || []).filter(row => row.language === activeLanguage);
     const sum = (field: 'gross' | 'tickets' | 'shows') => formats.length && formats.every(row => field === 'shows' ? row.shows != null : observation(row[field], excluded) != null)
         ? Number(formats.reduce((value, row) => value + (field === 'shows' ? row.shows! : observation(row[field], excluded)!), 0).toFixed(8)) : null;
-    const king = isKingIndia(movie);
     const all = activeLanguage === 'all';
     const headline = period === 'all' ? newerAdvanceHeadline(movie) : null;
     const headlineRow = headline ? advanceHeadlineForLanguage(movie,headline,activeLanguage) : null;
@@ -120,13 +124,13 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
     const scope = `${title(activeLanguage)} · ${report.periodLabel}`;
     const delayed = movie.stale || movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable;
     return <section aria-label="Detailed advance bookings">
-        <BoxOfficeHero movie={movie} language={title(activeLanguage)} artworkLanguage={initialLanguage} status="Advance booking" label={king ? 'India advance gross' : 'Total advance gross'} amount={advanceGross(gross)}
+        <BoxOfficeHero movie={movie} language={title(activeLanguage)} artworkLanguage={initialLanguage} status="Advance booking" label="Total advance gross" amount={advanceGross(gross)}
             metrics={[
-                ...(tickets != null ? [{ label: king ? 'Tickets booked' : 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }] : []),
+                ...(tickets != null ? [{ label: 'Tickets sold', value: number(tickets), displayValue: compactTickets(tickets) }] : []),
                 ...(shows != null ? [{ label: 'Shows', value: number(shows) }] : []),
                 ...(coverageMetric ? [coverageMetric] : []),
             ]}
-            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : king && report.blockedSeatAdjustments!==false ? ' · Includes blocked seats' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= advanceFreshnessMs(movie) : delayed}/>
+            scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= advanceFreshnessMs(movie) : delayed}/>
         {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}
         {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="bo-empty px-1">Detailed refresh delayed · Showing the last verified reports.</p>}
         <section className="bo-card bo-controls" aria-label="Explore bookings">
@@ -137,16 +141,6 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
                 {report.blockedSeatAdjustments!==false && <button className="bo-filter-button" type="button" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={excluded} onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>Filters{excluded && <span className="sr-only"> · Blocked seats excluded</span>}</button>}
             </div>
         </section>
-        {king && <section className="bo-card bo-section" aria-label="India booking details">
-            <h2 className="bo-section-title">India booking details</h2>
-            <p className="bo-section-scope">{['All languages', report.periodLabel, ...reportCoverage].join(' · ')}</p>
-            <Metrics items={[
-                ['Gross excluding blocked seats', advanceGross(report.summary.gross.withoutBlocked)],
-                ['Tickets excluding blocked seats', number(report.summary.tickets.withoutBlocked)],
-                ['Occupancy', observation(report.summary.occupancy, excluded) == null ? 'Unavailable' : number(observation(report.summary.occupancy, excluded))+'%'],
-                ['Housefull shows', number(report.summary.housefull)],
-            ]}/>
-        </section>}
         <Breakdown key={`formats:${period}:${activeLanguage}`} heading="Languages & formats" scope={scope} rows={formats} excluded={excluded} kind="format"/>
         {overall.breakdownDataAsOf && <p className="bo-empty px-1">Detailed breakdowns last verified {new Date(overall.breakdownDataAsOf).toLocaleString('en-IN', {timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} IST.</p>}
         {!overall.dates ? <section className="bo-card bo-section" role="status"><p className="bo-empty">Loading booking breakdowns…</p></section> : <>
@@ -168,5 +162,60 @@ export function AdvanceBookingReport({ movie, initialLanguage }: { movie: BoxOff
             ]}/>
         </div></details>
         <BoxOfficeFiltersSheet isOpen={filtersOpen} onClose={() => setFiltersOpen(false)} excluded={excluded} onExcludedChange={setExcluded}/>
+    </section>;
+}
+
+
+// Language, format and territory tables are parallel views of opening day.
+// No language-by-city or blocked-seat figures can be inferred from them.
+function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; initialLanguage: string}) {
+    const report = movie.advanceReport!;
+    const {summary, chains, cities, states, areas, areaTotal, languageTotals, formats} = report;
+    const scope = 'Opening day · ' + new Date(movie.source.releaseDate+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+    const metrics: [string, string][] = [];
+    if (summary.averageTicketPrice != null) metrics.push(['Average ticket price', '₹'+number(summary.averageTicketPrice)]);
+    if (summary.occupancy.value != null) metrics.push(['Occupancy', number(summary.occupancy.value)+'%']);
+    if (summary.cities != null) metrics.push(['Cities', number(summary.cities)]);
+    if (summary.fastFilling != null) metrics.push(['Fast-filling shows', number(summary.fastFilling)]);
+    if (summary.housefull != null) metrics.push(['Housefull shows', number(summary.housefull)]);
+    return <section aria-label="Detailed advance bookings">
+        <BoxOfficeHero movie={movie} language="All languages" artworkLanguage={initialLanguage}
+            status="Advance booking" label="India advance gross" amount={advanceGross(summary.gross.value)}
+            metrics={[
+                {label:'Tickets booked', value:number(summary.tickets.value)},
+                {label:'Shows', value:number(summary.shows)},
+                {label:'Theatres', value:number(summary.cinemas)},
+            ]} scope={scope} observedAt={report.dataAsOf} delayed={movie.stale}/>
+        {chains && <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
+            <header className="flex flex-wrap items-center gap-2">
+                <h2 className="bo-market-tag">PIC</h2>
+                <span className="text-sm font-semibold">{chains.label}</span>
+            </header>
+            <dl className="bo-headline-metrics">
+                <div><dt>Advance gross</dt><dd>{advanceGross(chains.gross.value)}</dd></div>
+                <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
+            </dl>
+            <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(chains.sharePercent)}%</strong> of India advance gross</p>
+            <progress className="bo-occupancy" max={100} value={chains.sharePercent ?? 0} aria-label="PIC share of India advance gross"/>
+            <Metrics items={[
+                ['Average ticket price', '₹'+number(chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
+                ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
+            ]}/>
+        </section>}
+        <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
+            <h2 className="bo-section-title">India booking details</h2>
+            <p className="bo-section-scope mb-2">{scope} · All languages</p>
+            <Metrics items={metrics}/>
+        </section>
+        {!!languageTotals?.length && <Breakdown openingDay heading="Languages" scope={scope} rows={languageTotals} excluded={false} kind="opening"/>}
+        {!!formats?.length && <Breakdown openingDay heading="Formats" scope={scope} rows={formats} excluded={false} kind="opening"/>}
+        {!!cities?.length && <Breakdown openingDay heading="Top cities" scope={`${cities.length} of ${number(summary.cities)} cities · All languages`} rows={cities} excluded={false} kind="city"/>}
+        {!!states?.length && <Breakdown openingDay heading="States" scope={scope+' · All languages'} rows={states} excluded={false}/>}
+        {!!areas?.length && areaTotal && <Breakdown openingDay heading="Andhra Pradesh & Telangana" rows={areas} excluded={false}
+            scope={`${advanceGross(areaTotal.gross.value)} · ${number(areaTotal.tickets.value)} tickets · ${number(areaTotal.shows)} shows`}/>}
+        <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
+            <div><p>India advance bookings for opening day, in INR. Cinema chains, languages, formats and regions cover overlapping sales. Their totals should not be added together.</p>
+            {areaTotal && <p>Territory shares are percentages of the combined Andhra Pradesh and Telangana gross.</p>}</div>
+        </details>
     </section>;
 }

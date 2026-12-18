@@ -14,7 +14,9 @@ export interface AdvanceRow {
 }
 export interface AdvanceReport {
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
- summary:AdvanceRow & {cinemas:number|null;cities:number|null};dateCount?:number;blockedSeatAdjustments?:boolean;
+ summary:AdvanceRow & {cinemas:number|null;cities:number|null;fastFilling?:number};
+ chains?:AdvanceRow & {cinemas:number};areas?:AdvanceRow[];areaTotal?:AdvanceRow;
+ dateCount?:number;blockedSeatAdjustments?:boolean;
  states?:AdvanceRow[];cities?:AdvanceRow[];formats?:AdvanceRow[];languageTotals?:AdvanceRow[];showTimes?:AdvanceRow[];fillBands?:AdvanceRow[];dates?:AdvanceRow[];missingSections?:string[];
 }
 export interface AdvanceHeadline {
