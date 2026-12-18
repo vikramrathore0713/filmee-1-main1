@@ -18,6 +18,10 @@ function validReport(value: any): boolean {
  const number=(n:unknown)=>n===null || typeof n==='number' && Number.isFinite(n) && n>=0;
  const observation=(v:any)=>v && number(v.value) && number(v.withoutBlocked);
  const row=(v:any)=>v && typeof v.label==='string' && observation(v.gross) && observation(v.tickets) && observation(v.occupancy) && number(v.shows) && number(v.soldOut);
+ const seats=value?.excludingBlocked;
+ if(seats && (!Number.isFinite(Date.parse(seats.dataAsOf)) || seats.showDate!==value.showDate ||
+  ![seats.gross,seats.net,seats.withBlockedGross,seats.shows,seats.tickets,seats.cities,seats.averageTicketPrice,seats.seats,seats.occupancy,
+    seats.chains?.gross,seats.chains?.net,seats.chains?.tickets,seats.chains?.ticketShare].every(n=>n!=null&&number(n))))return false;
  return value && typeof value.sourceUrl==='string' && typeof value.importedAt==='string' && ['all','day'].includes(value.period) && typeof value.periodLabel==='string' && row(value.summary)
   && ['states','cities','formats','languageTotals','showTimes','fillBands','dates','areas'].every(key=>value[key]===undefined || Array.isArray(value[key]) && value[key].length<=5000 && value[key].every(row));
 }

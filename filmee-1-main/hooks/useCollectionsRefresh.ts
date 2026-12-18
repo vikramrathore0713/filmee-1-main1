@@ -24,6 +24,7 @@ export function useCollectionsRefresh(language:string,movie?:string){
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(65000)]);
   try{
    const fingerprint=(movies:ReturnType<typeof getCachedBoxOffice>)=>JSON.stringify(movies?.flatMap(m=>[
+    ...(m.advanceReport?.excludingBlocked ? [[m.source.id,m.advanceReport.excludingBlocked.tickets,m.advanceReport.excludingBlocked.gross,m.advanceReport.excludingBlocked.chains.tickets]] : []),
     ...m.records.map(r=>[r.metric,r.scope,r.language,r.collectionDate,r.amount,r.tickets,r.shows]),
     ...(m.overseasAdvance?.regions.map(r=>[m.source.id,r.id,r.tickets,r.estimatedGross,r.shows,r.cinemas]) || [])
    ]).sort());

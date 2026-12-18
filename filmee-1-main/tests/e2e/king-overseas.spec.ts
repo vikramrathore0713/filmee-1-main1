@@ -42,6 +42,8 @@ test('King opening day shows only published India tables and metrics',async({pag
  const pic=page.getByLabel('PIC advance bookings');
  for(const value of ['PIC','PVR · INOX · Cinepolis','₹4.28 cr','89,046','₹481','15.4%','2,666','366'])await expect(pic).toContainText(value);
  await expect(pic.getByRole('progressbar')).toHaveAttribute('value','71.5');
+ const excluded=page.getByRole('region',{name:'Excluding blocked seats'});
+ for(const value of ['5,160 shows','196 cities','₹4.19 cr','99,825','₹420','9.8%','59,524','₹3 cr','₹2.54 cr','₹5.73 cr'])await expect(excluded).toContainText(value);
  await expect(page.getByRole('button',{name:'Filters'})).toHaveCount(0);
  await expect(page.getByText('Languages',{exact:true})).toBeVisible();
  await expect(page.getByText('Formats',{exact:true})).toBeVisible();
@@ -55,6 +57,6 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.getByText('Maharashtra',{exact:true})).toBeVisible();
  await page.getByText('Andhra Pradesh & Telangana',{exact:true}).click();
  await expect(page.getByText('Nizam',{exact:true})).toBeVisible();
- await expect(page.locator('body')).not.toContainText(/tracktollywood|sacnilk|boxoffy|unavailable|blocked seats|not published/i);
+ await expect(page.locator('body')).not.toContainText(/tracktollywood|sacnilk|boxoffy|filmsdiscourse|unavailable|not published/i);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

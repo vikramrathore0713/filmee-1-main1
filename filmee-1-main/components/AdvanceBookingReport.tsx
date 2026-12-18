@@ -1,8 +1,9 @@
+import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
 import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
+import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie, OpeningDaySeats } from '../services/boxOfficeService';
 import { advanceHeadlineForLanguage,newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
@@ -202,6 +203,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
             ]}/>
         </section>}
+        {report.excludingBlocked && <OpeningDayExcludingBlocked report={report.excludingBlocked}/>}
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>
             <p className="bo-section-scope mb-2">{scope} · All languages</p>
@@ -217,5 +219,33 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
             <div><p>India advance bookings for opening day, in INR. Cinema chains, languages, formats and regions cover overlapping sales. Their totals should not be added together.</p>
             {areaTotal && <p>Territory shares are percentages of the combined Andhra Pradesh and Telangana gross.</p>}</div>
         </details>
+    </section>;
+}
+
+function OpeningDayExcludingBlocked({report}: {report: OpeningDaySeats}) {
+    const {chains} = report;
+    return <section className="bo-card bo-section bo-india-details" aria-label="Excluding blocked seats">
+        <h2 className="bo-section-title">Excluding blocked seats</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Separate opening-day count across {number(report.shows)} shows in {number(report.cities)} cities. Coverage differs from the India total above.</p>
+        <dl className="bo-headline-metrics">
+            <div><dt>Advance gross</dt><dd>{advanceGross(report.gross)}</dd></div>
+            <div><dt>Tickets sold</dt><dd>{number(report.tickets)}</dd></div>
+        </dl>
+        <div className="mt-3">
+            <Metrics items={[
+                ['Net',advanceGross(report.net)], ['Average ticket price','₹'+number(report.averageTicketPrice)],
+                ['Seats tracked',number(report.seats)], ['Occupancy',number(report.occupancy)+'%'],
+            ]}/>
+        </div>
+        <div className="mt-4 border-t border-border pt-3">
+            <h3 className="text-sm font-semibold">PIC · Excluding blocked seats</h3>
+            <p className="bo-section-scope mb-2">PVR · INOX · Cinepolis</p>
+            <Metrics items={[
+                ['PIC tickets',number(chains.tickets)], ['Share of tickets',number(chains.ticketShare)+'%'],
+                ['PIC gross',advanceGross(chains.gross)], ['PIC net',advanceGross(chains.net)],
+            ]}/>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Including blocked seats, gross for these same shows was {advanceGross(report.withBlockedGross)}.</p>
+        <p className="bo-section-scope mt-2">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
     </section>;
 }

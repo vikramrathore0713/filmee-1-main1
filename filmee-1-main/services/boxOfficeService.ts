@@ -12,7 +12,14 @@ export interface AdvanceRow {
  label:string; gross:AdvanceObservation; tickets:AdvanceObservation; shows:number|null; occupancy:AdvanceObservation; soldOut:number|null;
  language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;housefull?:number|null;
 }
+export interface OpeningDaySeats {
+ dataAsOf:string;importedAt:string;showDate:string;
+ gross:number;withBlockedGross:number;net:number;tickets:number;averageTicketPrice:number;occupancy:number;
+ shows:number;cities:number;seats:number;
+ chains:{tickets:number;gross:number;net:number;ticketShare:number};
+}
 export interface AdvanceReport {
+ excludingBlocked?:OpeningDaySeats;
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
  summary:AdvanceRow & {cinemas:number|null;cities:number|null;fastFilling?:number};
  chains?:AdvanceRow & {cinemas:number};areas?:AdvanceRow[];areaTotal?:AdvanceRow;

@@ -30,7 +30,7 @@ describe('prepared public box-office reads',()=>{
  });
 });
 
-it('opens each King detail from its own stored report without reading language catalogues',async()=>{
+it('opens each King detail from its own stored reports without reading language catalogues',async()=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T04:00:00Z');
  vi.stubEnv('VERCEL_ENV','production');
  try{
@@ -42,6 +42,6 @@ it('opens each King detail from its own stored report without reading language c
    expect((await readAllReleases({doc},{movie:movie.source.id})).source.id).toBe(movie.source.id);
    expect((await readMovie({doc},movie.source.id,'Hindi',{readOnly:true})).source.id).toBe(movie.source.id);
   }
-  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india-opening','collection_pipeline/king-india-opening','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
+  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india-opening','collection_pipeline/king-india-seats','collection_pipeline/king-india-opening','collection_pipeline/king-india-seats','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
  }finally{vi.unstubAllEnvs();}
 });
