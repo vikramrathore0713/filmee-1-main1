@@ -1,3 +1,4 @@
+import {KING_LEGACY_TRACKER} from '../server/box-office/king-tracker.js';
 import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
@@ -109,10 +110,10 @@ async function main(){
   const {execFileSync}=await import('node:child_process');
   const url='https://filmee-1-main1.vercel.app/api/box-office?target=king-seats&mode=import';
   const token=await identity();
-  const days=new Set([0,1,2]);
+  const days=new Set([0,1,2,'opening-gross']);
   for(const day of days){
    try{
-    const page='https://filmsdiscourse.com/advance-booking/'+(day?'king-day-'+day+'/':'?f=king');
+    const page=day==='opening-gross'?KING_LEGACY_TRACKER:'https://filmsdiscourse.com/advance-booking/'+(day?'king-day-'+day+'/':'?f=king');
     const html=execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:600000});
     const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({day,html})});

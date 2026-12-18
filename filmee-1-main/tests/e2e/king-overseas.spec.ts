@@ -37,6 +37,8 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.locator('.bo-hero-total .bo-eyebrow')).toHaveText('All India advance gross (OPENING DAY 24th Dec)');
  await expect(page.getByLabel('Overseas market',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Opening day · 24 Dec',{exact:true}).first()).toBeVisible();
+ const gross=page.getByLabel('All India opening-day gross');
+ for(const value of ['With blocked seats','₹5.99 cr','1,42,123 tickets','Without blocked seats','₹5.08 cr','1,23,585 tickets','5,896 shows'])await expect(gross).toContainText(value);
  await expect(page.getByLabel('India booking details')).toContainText('244');
  const pic=page.getByLabel('PIC advance bookings');
  const sold=pic.getByRole('button',{name:'Without blocked seats'});
@@ -51,6 +53,7 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(totals).toContainText('1,56,677');
  await pic.getByRole('button',{name:'Day 2',exact:true}).click();
  await expect(pic).toContainText('24,544');
+ await expect(gross).toContainText('₹5.08 cr');
  await expect(totals).toContainText('52,382');
  await expect(pic.locator('summary')).toContainText('25 Dec');
  await pic.getByRole('button',{name:'Day 1',exact:true}).click();

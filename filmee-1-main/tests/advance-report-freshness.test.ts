@@ -51,6 +51,9 @@ it('keeps King opening-day and excluded-seat clocks independent regardless of re
  primaryNew.advanceReport!.excludingBlocked=seats;
  primaryNew.advanceReport!.seatPeriods=[all,second];
  const seatsNew=structuredClone(primaryNew);
+ const {default:gross}=await import("../server/box-office/king-gross-snapshot.json");
+ seatsNew.advanceReport!.indiaWithoutBlocked=gross;
+ primaryNew.advanceReport!.indiaWithoutBlocked={...gross,gross:4,dataAsOf:"2026-12-18T11:00:00Z"};
  primaryNew.advanceReport!.dataAsOf='2026-12-18T12:45:00Z';
  primaryNew.advanceReport!.summary.tickets.value=155000;
  seatsNew.advanceReport!.seatPeriods=[{...all,tickets:166000,dataAsOf:'2026-12-18T14:00:00Z'},{...second,tickets:45000,dataAsOf:'2026-12-18T12:00:00Z'}];
@@ -59,6 +62,7 @@ it('keeps King opening-day and excluded-seat clocks independent regardless of re
   const report=keepNewerBoxOfficeFigures([a],[b])[0].advanceReport!;
   expect(report.summary.tickets.value).toBe(155000);
   expect(report.excludingBlocked?.tickets).toBe(102000);
+  expect(report.indiaWithoutBlocked).toEqual(gross);
   expect(report.seatPeriods?.map(p=>p.tickets)).toEqual([166000,second.tickets]);
  }
 });
