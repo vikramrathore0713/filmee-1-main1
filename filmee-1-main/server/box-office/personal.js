@@ -4,10 +4,12 @@ import {isKingIndia} from '../../utils/kingAdvance.js';
 import {validVisit,visit,syncMs} from '../../shared/personalVisit.js';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('base64url');
+// Preview and production can use the same Firebase project. Isolate both proofs and records.
+const environment=()=>process.env.VERCEL_ENV==='production'?'production':'preview';
 function signingKey(){
   if(process.env.PERSONAL_TRACKER_DISABLED==='1')return null;
   const secret=process.env.PERSONAL_TRACKER_SECRET || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  return secret?.length>=32 ? createHmac('sha256',secret).update('filmee:visit:v1').digest() : null;
+  return secret?.length>=32 ? createHmac('sha256',secret).update('filmee:visit:v1:'+environment()).digest() : null;
 }
 const sign=(snapshot,key)=>createHmac('sha256',key).update(JSON.stringify(snapshot)).digest('base64url');
 const languages=rows=>[...new Set(['all',...(rows||[]).map(r=>r.language).filter(Boolean)])];
@@ -111,7 +113,7 @@ export async function syncVisit(req,res,database,verify){
     const identity=await verify(token).catch(()=>null);
     if(!identity?.uid)return res.status(401).end();
     const user=db.collection('users').doc(identity.uid);
-    const ref=user.collection('personal_visits').doc(digest(current.slot));
+    const ref=user.collection('personal_visits').doc(digest([environment(),current.slot]));
     const transfer=validVisit(anonymous,now)&&anonymous.latest.slot===current.slot&&
       verified(anonymous.latest,key)&&(!anonymous.previous||verified(anonymous.previous,key));
     const result=await db.runTransaction(async tx=>{

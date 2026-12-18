@@ -39,7 +39,9 @@ export async function observe(current:Snapshot,uid?:string,transfer=false):Promi
   const accountKey=uid+':'+key;
   const saved=visits.get(accountKey);
   if(!transfer&&saved&&now>=saved.seen&&now-saved.seen<syncMs&&saved.latest.scope===current.scope){
-    return visit(saved,current,now);
+    const next=visit(saved,current,now);
+    if(next)visits.set(accountKey,{...next,seen:saved.seen});
+    return next;
   }
   const requestKey=accountKey+current.proof;
   const pending=inFlight.get(requestKey);
@@ -51,7 +53,7 @@ export async function observe(current:Snapshot,uid?:string,transfer=false):Promi
     const response=await fetch('/api/box-office?personal=1',{
       method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
       body:JSON.stringify({current,anonymous:transfer?anonymous(current.slot,now):null}),
-      signal:AbortSignal.timeout(12000),
+      signal:AbortSignal.timeout?.(12000),
     });
     if(!response.ok||auth.currentUser?.uid!==uid)throw Error('Sync deferred');
     const result:Visit|null=(await response.json()).visit;

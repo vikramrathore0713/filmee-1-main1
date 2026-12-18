@@ -53,15 +53,22 @@ function Report({movie,current,kind,countLabel,children}:React.PropsWithChildren
   const [intent]=useState(()=>personalIntent());
   const returning=intent?.slot===current.slot;
   const collections=kind==='collections';
-  const data=state?.uid===uid&&state?.data?.latest.proof===current.proof?state.data:null;
+  const [mounted]=useState(Date.now);
   const stale=!!movie.stale||(kind==='overseas'?movie.overseasAdvanceUnavailable:!collections&&movie.advanceReportUnavailable);
+  const data=!stale&&state?.uid===uid&&state?.data?.latest.proof===current.proof?state.data:null;
   const delta=changes(data);
   const comparable=delta.some((n:number|null)=>n!=null);
   const variant=returning?intent.variant:uid?'active':comparable?'unlock':'start';
   const visitor=uid?'authenticated':comparable?'returning':'anonymous';
   const labels=collections?['India gross','India net','Worldwide gross']:['Advance gross',countLabel||'Tickets sold','Shows'];
   useEffect(()=>{
-    if(loading||!visible||stale)return;
+    if(loading||!visible)return;
+    if(uid&&returning&&personalIntent()?.slot===current.slot){
+      root.current?.scrollIntoView?.({block:'center'});
+      const created=Date.parse(auth.currentUser?.metadata.creationTime||'');
+      if(created>=intent.time-1000)track('signup_completed',current,'authenticated',intent.variant,intent.time);
+    }
+    if(stale)return;
     let disposed=false,busy=false,last=0;
     const update=async()=>{
       if(disposed||busy||document.hidden||Date.now()-last<syncMs)return;
@@ -73,12 +80,7 @@ function Report({movie,current,kind,countLabel,children}:React.PropsWithChildren
         if(disposed)return;
         last=Date.now();
         setState({uid,data:result});
-        if(transfer&&result){
-          const created=Date.parse(auth.currentUser?.metadata.creationTime||'');
-          if(intent&&created>=intent.time-1000)track('signup_completed',current,'authenticated',intent.variant,intent.time);
-          clearPersonal();
-          root.current?.scrollIntoView?.({block:'center'});
-        }
+        if(transfer&&result)clearPersonal();
       }catch{if(!disposed)setState({uid,data:null,failed:true});}
       finally{busy=false;}
     };
@@ -89,20 +91,20 @@ function Report({movie,current,kind,countLabel,children}:React.PropsWithChildren
     return ()=>{disposed=true;events.forEach(e=>document.removeEventListener(e,update));};
   },[current.proof,uid,loading,visible,stale]);
   useEffect(()=>{
-    if(!data||!root.current||!visible)return;
+    if((!data&&!stale)||loading||!root.current||!visible)return;
     const impression=()=>{
-      track('view',current,visitor,variant,data.started);
-      if(data.previous)track('return_visit',current,visitor,variant,data.started);
-      if(uid&&comparable)track('report_unlocked',current,visitor,variant,data.started);
+      track('view',current,visitor,variant,mounted);
+      if(data?.previous)track('return_visit',current,visitor,variant,data.started);
+      if(data&&uid&&comparable)track('report_unlocked',current,visitor,variant,data.started);
     };
     if(typeof IntersectionObserver==='undefined'){impression();return;}
     const observer=new IntersectionObserver(([entry])=>{if(entry.isIntersecting){impression();observer.disconnect();}});
     observer.observe(root.current);
     return ()=>observer.disconnect();
-  },[data,visible,uid,variant,visitor,comparable]);
+  },[data,visible,uid,variant,visitor,comparable,loading,stale]);
   function start(){
     haptic('selection');
-    const time=data?.started??Date.now();
+    const time=data?.started??mounted;
     track('cta_click',current,visitor,variant,time);
     beginPersonal(current.slot,variant);
     track('auth_started',current,visitor,variant,time);
@@ -110,7 +112,7 @@ function Report({movie,current,kind,countLabel,children}:React.PropsWithChildren
   }
   const growth=(delta[0]??0)>0||(!collections&&delta[0]==null&&(delta[1]??0)>0);
   const changed=delta.some((n:number|null)=>n!=null&&n!==0);
-  const message=stale?'Showing saved figures. Tracking will resume with a fresh report.':
+  const message=stale?'Showing saved figures. Your comparison will update when fresh figures arrive.':
     state?.uid===uid&&state?.failed?'Personal tracking couldn’t sync. We’ll retry on your next visit.':
     !data?state?.uid===uid&&state?.data===null?'Waiting for a newer report.':'Checking your last visit…':
     data.restarted?'Tracking restarted because the report changed.':
@@ -127,7 +129,7 @@ function Report({movie,current,kind,countLabel,children}:React.PropsWithChildren
       {children}
       {data?.lastVisit&&<p className="visit-time">{elapsed(data.lastVisit)}</p>}
       {message&&<p className="visit-note">{message}</p>}
-      {!stale&&data&&<>
+      {(data||(stale&&!uid&&!loading))&&<>
         <dl className={uid?"visit-grid":"visit-grid visit-locked"}>{[...labels,'Booking growth'].map((label,i)=>{
           const n=delta[i];
           if(i===3&&collections)return null;

@@ -79,3 +79,9 @@ it('avoids a growth claim for unchanged reports and handles a changed source',as
   page.rerender(widget({...s,scope:'new',proof:'new'}));
   expect(await screen.findByText(/Tracking restarted/)).toBeVisible();
 });
+it('keeps signup accessible during a delay without saving a stale baseline',async()=>{
+  const s=snapshot('delayed');
+  render(widget(s,true));
+  expect(await screen.findByText('Start Personal Tracking')).toBeVisible();
+  expect(localStorage.getItem('filmee:visit:v1:'+s.slot)).toBeNull();
+});

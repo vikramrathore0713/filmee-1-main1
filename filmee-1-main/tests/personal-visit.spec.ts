@@ -76,3 +76,14 @@ describe('personal visit snapshots',()=>{
     expect(docs.size).toBe(2);
   });
 });
+it('rejects a preview proof in production even when both use the same project',async()=>{
+  vi.stubEnv('VERCEL_ENV','preview');
+  const {report}=await king();
+  const current=report();
+  vi.stubEnv('VERCEL_ENV','production');
+  const res={status:vi.fn().mockReturnThis(),setHeader:vi.fn(),end:vi.fn()};
+  const db=vi.fn();
+  await syncVisit({method:'POST',headers:{authorization:'Bearer test'},body:{current}},res,db,vi.fn());
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(db).not.toHaveBeenCalled();
+});
