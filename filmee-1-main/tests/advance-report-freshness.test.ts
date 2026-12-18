@@ -46,16 +46,19 @@ describe('last verified browser advance observation',()=>{
 
 it('keeps King opening-day and excluded-seat clocks independent regardless of response order',async()=>{
  const {default:primary}=await import('../server/box-office/king-india-snapshot.json');
- const {default:seats}=await import('../server/box-office/king-seats-snapshot.json');
+ const {default:[all,seats,second]}=await import('../server/box-office/king-seats-snapshot.json');
  const primaryNew=structuredClone(primary) as unknown as BoxOfficeMovie;
  primaryNew.advanceReport!.excludingBlocked=seats;
+ primaryNew.advanceReport!.seatPeriods=[all,second];
  const seatsNew=structuredClone(primaryNew);
  primaryNew.advanceReport!.dataAsOf='2026-12-18T12:45:00Z';
  primaryNew.advanceReport!.summary.tickets.value=155000;
+ seatsNew.advanceReport!.seatPeriods=[{...all,tickets:166000,dataAsOf:'2026-12-18T14:00:00Z'},{...second,tickets:45000,dataAsOf:'2026-12-18T12:00:00Z'}];
  seatsNew.advanceReport!.excludingBlocked={...seats,tickets:102000,dataAsOf:new Date(Date.parse(seats.dataAsOf)+60000).toISOString()};
  for(const [a,b] of [[primaryNew,seatsNew],[seatsNew,primaryNew]]){
   const report=keepNewerBoxOfficeFigures([a],[b])[0].advanceReport!;
   expect(report.summary.tickets.value).toBe(155000);
   expect(report.excludingBlocked?.tickets).toBe(102000);
+  expect(report.seatPeriods?.map(p=>p.tickets)).toEqual([166000,second.tickets]);
  }
 });

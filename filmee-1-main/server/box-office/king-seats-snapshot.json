@@ -1,20 +1,75 @@
-{
-  "dataAsOf": "2026-12-18T13:03:24.000Z",
-  "importedAt": "2026-12-18T13:19:45.500Z",
-  "showDate": "2026-12-24",
-  "gross": 4.25,
-  "withBlockedGross": 5.78,
-  "net": 3.61,
-  "tickets": 101855,
-  "shows": 5176,
-  "cities": 196,
-  "averageTicketPrice": 418,
-  "occupancy": 9.9,
-  "seats": 1031238,
-  "chains": {
-    "tickets": 60740,
-    "gross": 3.04,
-    "net": 2.57,
-    "ticketShare": 60
+[
+  {
+    "dataAsOf": "2026-12-18T13:37:30.000Z",
+    "importedAt": "2026-12-18T13:47:58.895Z",
+    "day": 0,
+    "days": [
+      1,
+      2
+    ],
+    "showDate": null,
+    "gross": 6.47,
+    "withBlockedGross": 9.5,
+    "net": 5.48,
+    "tickets": 156677,
+    "shows": 9648,
+    "cities": 201,
+    "averageTicketPrice": 413,
+    "occupancy": 8.1,
+    "seats": 1943885,
+    "chains": {
+      "tickets": 87899,
+      "gross": 4.45,
+      "net": 3.77,
+      "ticketShare": 56
+    }
+  },
+  {
+    "dataAsOf": "2026-12-18T13:36:42.000Z",
+    "importedAt": "2026-12-18T13:47:58.997Z",
+    "day": 1,
+    "days": [
+      1
+    ],
+    "showDate": "2026-12-24",
+    "gross": 4.38,
+    "withBlockedGross": 5.91,
+    "net": 3.71,
+    "tickets": 104295,
+    "shows": 5198,
+    "cities": 196,
+    "averageTicketPrice": 420,
+    "occupancy": 10.1,
+    "seats": 1027712,
+    "chains": {
+      "tickets": 63355,
+      "gross": 3.16,
+      "net": 2.67,
+      "ticketShare": 61
+    }
+  },
+  {
+    "dataAsOf": "2026-12-18T13:37:30.000Z",
+    "importedAt": "2026-12-18T13:47:59.032Z",
+    "day": 2,
+    "days": [
+      2
+    ],
+    "showDate": "2026-12-25",
+    "gross": 2.09,
+    "withBlockedGross": 3.59,
+    "net": 1.77,
+    "tickets": 52382,
+    "shows": 4450,
+    "cities": 119,
+    "averageTicketPrice": 399,
+    "occupancy": 5.7,
+    "seats": 916173,
+    "chains": {
+      "tickets": 24544,
+      "gross": 1.29,
+      "net": 1.09,
+      "ticketShare": 47
+    }
   }
-}
+]
