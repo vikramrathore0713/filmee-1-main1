@@ -40,7 +40,7 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.getByLabel('India booking details')).toContainText('244');
  const pic=page.getByLabel('PIC advance bookings');
  const sold=pic.getByRole('button',{name:'Without blocked seats'});
- const indiaReport=pic.getByRole('button',{name:'India · Day 1'});
+ const indiaReport=pic.getByRole('button',{name:'With Blocked Seats'});
  await expect(sold).toHaveAttribute('aria-pressed','true');
  const totals=pic.getByRole('region',{name:'All cinemas breakdown'});
  await expect(totals).toBeHidden();
@@ -59,6 +59,7 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(pic).not.toContainText('89,046');
  await indiaReport.click();
  await expect(indiaReport).toHaveAttribute('aria-pressed','true');
+ await expect(pic).toContainText('Opening day');
  for(const value of ['₹4.28 cr','89,046','₹481','15.4%','2,666','366','4:37'])await expect(pic).toContainText(value);
  await expect(pic).not.toContainText('63,355');
  await expect(pic.getByRole('progressbar',{name:'PIC share of India advance gross'})).toHaveAttribute('value','71.5');
