@@ -14,11 +14,14 @@ const timestamp=(value,at)=>{const m=clean(value).match(/^(\d{4}-\d{2}-\d{2}) (\
 /** A fixed film/host and explicitly scoped advance panels; collection/news totals
  * and overlapping city/state/language/format views are never added together. */
 export function parseTrackRamayana(html,at,previous){
- const $=load(html),url=RAMAYANA_INDIA_ADVANCE_URL;
- requireValue($('link[rel="canonical"]').attr('href')===url&&clean($('h1').first().text())==='Ramayana: Part 1','identity changed');
+ return parseTrackAdvance(html,at,previous,{url:RAMAYANA_INDIA_ADVANCE_URL,title:'Ramayana: Part 1',director:'Nitesh Tiwari',slug:'ramayana-part-1'});
+}
+export function parseTrackAdvance(html,at,previous,{url,title,director,slug}){
+ const $=load(html);
+ requireValue($('link[rel="canonical"]').attr('href')===url&&clean($('h1').first().text())===title,'identity changed');
  const graph=$('script[type="application/ld+json"]').toArray().flatMap(n=>{try{const data=JSON.parse($(n).text());return data['@graph'] || [data];}catch{return [];}});
  const film=graph.find(n=>n['@type']==='Movie'&&n.url===url);
- requireValue(film?.name==='Ramayana: Part 1'&&film.dateCreated===previous.source.releaseDate&&film.director?.name==='Nitesh Tiwari','release identity changed');
+ requireValue(film?.name===title&&film.dateCreated===previous.source.releaseDate&&film.director?.name===director,'release identity changed');
  const card=JSON.parse($('#tt-mv-card-data').text() || '{}');
  requireValue(card.url===url&&card.title===film.name&&card.state==='advance'&&card.headlineLabel==='India Advance','scope changed');
  const updatedAt=timestamp(card.updated,at),panels=$('.tt-ac-section-group--advance .tt-ac-day-panel');
@@ -66,7 +69,7 @@ export function parseTrackRamayana(html,at,previous){
  }
  requireValue(updatedAt===report.dataAsOf,'revision disagrees');
  if(previous.source.advanceBookingUrl===url)requireValue(Date.parse(report.dataAsOf)>=Date.parse(previous.source.advanceUpdatedAt || 0),'revision regressed');
- const records=[{id:`tracktollywood|ramayana-part-1|${report.showDate}|India|all|advance_booking_gross`,movieId:previous.source.id,collectionDate:report.showDate,reportingPeriod:report.showDate,releaseDay:1,territory:'India',language:'all',currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:report.summary.gross.value,unit:'crore',status:null,sourceUrl:url,importedAt:at,tickets:report.summary.tickets.value,shows:report.summary.shows,occupancyPercent:report.summary.occupancy.value,periodLabel:report.periodLabel}];
+ const records=[{id:`tracktollywood|${slug}|${report.showDate}|India|all|advance_booking_gross`,movieId:previous.source.id,collectionDate:report.showDate,reportingPeriod:report.showDate,releaseDay:1,territory:'India',language:'all',currency:'INR',metric:'advance_booking_gross',scope:'daily',amount:report.summary.gross.value,unit:'crore',status:null,sourceUrl:url,importedAt:at,tickets:report.summary.tickets.value,shows:report.summary.shows,occupancyPercent:report.summary.occupancy.value,periodLabel:report.periodLabel}];
  const {advanceHeadline:_oldHeadline,...base}=previous;
  return {...base,source:{...previous.source,sourceName:'TrackTollywood',advanceBookingUrl:url,advanceReportUrl:url,verifiedTitle:film.name,availableLanguages:film.inLanguage,advanceFetchedAt:at,advanceUpdatedAt:report.dataAsOf,sourceUpdatedAt:report.dataAsOf,lastSuccessfulFetch:at,lastDetailSuccessfulFetch:at},records:[...previous.records.filter(r=>r.metric!=='advance_booking_gross'),...records],advanceReport:report,advanceDayReports:[],advanceUnavailable:false,advanceReportUnavailable:false,advanceDayReportsUnavailable:false,lastCheckedAt:at,stale:false};
 }
