@@ -181,7 +181,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
     if (summary.housefull != null) metrics.push(['Housefull shows', number(summary.housefull)]);
     return <section aria-label="Detailed advance bookings">
         <BoxOfficeHero movie={movie} language="All languages" artworkLanguage={initialLanguage}
-            status="Advance booking" label="India advance gross" amount={advanceGross(summary.gross.value)}
+            status="Advance booking" label={<>All India advance gross <span className="inline-block normal-case">(OPENING DAY 24th Dec)</span></>} amount={advanceGross(summary.gross.value)}
             metrics={[
                 {label:'Tickets booked', value:number(summary.tickets.value)},
                 {label:'Shows', value:number(summary.shows)},
