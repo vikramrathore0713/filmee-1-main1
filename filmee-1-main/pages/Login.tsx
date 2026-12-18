@@ -1,3 +1,4 @@
+import {personalDestination} from '../utils/personalIntent';
 import {predictAuthDestination,cancelPredictIntent,confirmPredictAuthentication} from '../utils/predictDraft';
 import {interestAuthDestination,cancelInterestIntent,confirmInterestAuthentication} from '../utils/interestIntent';
 import { navigateBackOrHome } from '../utils/navigation';
@@ -91,7 +92,7 @@ export default function Login() {
       confirmPredictAuthentication();
       confirmInterestAuthentication(mockDb.currentUser?.id);
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
-      const requestedPath = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination() ?? interestAuthDestination();
+      const requestedPath = routeState?.from ?? routeState?.returnTo ?? personalDestination() ?? predictAuthDestination() ?? interestAuthDestination();
       const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
         ? requestedPath
         : '/home';

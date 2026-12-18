@@ -1,3 +1,5 @@
+import {restoreFilters} from '../utils/personalIntent';
+import {PersonalTracker} from '../components/PersonalTracker';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
 import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
@@ -94,8 +96,9 @@ export function AdvanceBookingReport(props: {movie: BoxOfficeMovie; initialLangu
 function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
     const overall = movie.advanceReport!;
     const reports = [overall, ...(movie.advanceDayReports || [])];
-    const [period, setPeriod] = useState('all'), [language, setLanguage] = useState(initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(false);
-    useEffect(()=>setLanguage(initialLanguage.toLowerCase()),[initialLanguage]);
+    const [restored]=useState(()=>restoreFilters(movie.source.id,'advance'));
+    const [period, setPeriod] = useState<string>(restored?.period||'all'), [language, setLanguage] = useState<string>(restored?.language||initialLanguage.toLowerCase()), [excluded, setExcluded] = useState(!!restored?.excluded);
+    useEffect(()=>setLanguage(restored?.language||initialLanguage.toLowerCase()),[initialLanguage,restored]);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const report = reports.find(item => (item.showDate || 'all') === period) || overall;
     useEffect(()=>{if(report.blockedSeatAdjustments===false){setExcluded(false);setFiltersOpen(false);}},[report.blockedSeatAdjustments]);
@@ -132,6 +135,7 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
                 ...(coverageMetric ? [coverageMetric] : []),
             ]}
             scope={`${title(activeLanguage)} · ${report.showDate ? report.periodLabel : 'All dates'}${excluded ? ' · Blocked seats excluded' : ''}`} observedAt={headline?.dataAsOf || report.dataAsOf || report.updatedAt} delayed={headline ? Date.now() - Date.parse(headline.importedAt) >= advanceFreshnessMs(movie) : delayed}/>
+        <PersonalTracker movie={movie} kind="advance" language={activeLanguage} period={report.showDate||"all"} excluded={excluded} values={[gross,tickets,shows]}/>
         {headline && <p className="bo-empty px-1">Live total updated ahead of the detailed report. Breakdowns below are from {new Date(report.dataAsOf || report.updatedAt || report.importedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST.</p>}
         {(movie.advanceReportUnavailable || movie.advanceDayReportsUnavailable) && <p role="status" className="bo-empty px-1">Detailed refresh delayed · Showing the last verified reports.</p>}
         <section className="bo-card bo-controls" aria-label="Explore bookings">
@@ -204,6 +208,8 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 {label:'Shows', value:number(summary.shows)},
                 {label:'Theatres', value:number(summary.cinemas)},
              ]} scope={sold ? 'Show coverage and update times differ between reports.' : scope} observedAt={sold ? null : report.dataAsOf} delayed={movie.stale}/>
+        <PersonalTracker movie={movie} kind="advance" period="opening" values={[summary.gross.value,summary.tickets.value,summary.shows]}
+            alternate={sold&&[sold.gross,sold.tickets,sold.shows]}/>
         <KingPic report={report}/>
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>

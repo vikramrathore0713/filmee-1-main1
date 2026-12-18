@@ -1,3 +1,5 @@
+import {restoreFilters} from '../utils/personalIntent';
+import {PersonalTracker} from '../components/PersonalTracker';
 import {useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import type {BoxOfficeMovie,OverseasRow} from '../services/boxOfficeService';
@@ -11,7 +13,7 @@ function Rows({heading,scope,rows,countLabel='tickets'}:{heading:string;scope:st
 }
 export function OverseasAdvanceReport({movie,embedded=false}:{movie:BoxOfficeMovie;embedded?:boolean}){
  const data=movie.overseasAdvance!;
- const [market,setMarket]=useState('worldwide');
+ const [market,setMarket]=useState<string>(()=>restoreFilters(movie.source.id,'overseas')?.market||'worldwide');
  const region=data.regions.find(r=>r.id===market)||defaultOverseasRegion(data)!;
  const king=movie.source.id===KING_ID;
  const delayed=!freshOverseasAdvance(movie);
@@ -25,6 +27,7 @@ export function OverseasAdvanceReport({movie,embedded=false}:{movie:BoxOfficeMov
  return <section aria-label="Overseas advance bookings" className={embedded?'mt-5 space-y-4':'space-y-4'}>
   {embedded&&<h3 className="bo-section-title">Overseas bookings</h3>}
   <BoxOfficeHero movie={movie} status={world&&!king?'Worldwide advance booking':'Overseas advance booking'} ariaLabel="Overseas advance summary" label="Estimated ticket value" amount={overseasMoney(region.estimatedGross,region.currency)} metrics={metrics} scope={`${region.label} · ${region.scope}${(world||na||us)&&start&&end?` · ${day(start)}–${day(end)}`:''}`} observedAt={data.fetchedAt} delayed={!!delayed}/>
+  <PersonalTracker movie={movie} kind="overseas" market={region.id} countLabel={metrics[0].label} values={[region.estimatedGross,region.tickets,region.shows]}/>
   {delayed&&<p role="status" className="bo-empty px-1">Refresh delayed · Showing saved overseas figures.</p>}
   <section className="bo-card bo-section" aria-label="Overseas market selection"><label className="block"><span className="bo-section-title">Explore overseas bookings</span><span className="bo-select mt-3 block"><span className="sr-only">Overseas market</span><select aria-label="Overseas market" value={region.id} onChange={e=>setMarket(e.target.value)}>{data.regions.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></span></label><p className="bo-empty mt-3">{region.note.replace(/^Boxoffy presales/i,'Presales')}</p></section>
   {breakdown.length>0&&<section className="bo-card bo-section" aria-label={world?king?'Overseas by market':'Worldwide by market':'North America by country'}><h2 className="bo-section-title">{world?'By market':'By country'}</h2>{world&&<p className="bo-section-scope">Estimated values in $</p>}<ul className="divide-y divide-border/70">{breakdown.map(row=>{const amount=world&&row.currency!=='USD'?row.usdEquivalent:row.estimatedGross;return <li className="flex min-h-20 items-center justify-between gap-3 py-3" key={row.id}><div><h3 className="text-sm font-semibold">{row.label}</h3><p className="bo-row-sub">{number(row.tickets)} {row.countLabel ? row.countLabel.toLowerCase() : 'tickets'}{!king&&row.id==='uk'||row.scope.includes('estimate')?' · Source estimate':row.partial?' · Minimum counted':''}</p></div><div className="text-right"><p className="font-semibold tabular-nums">{amount==null?'—':overseasMoney(amount,world?'USD':row.currency)}</p><p className="bo-row-sub">Estimated value</p></div></li>;})}</ul></section>}

@@ -1,3 +1,4 @@
+import {PersonalTracker} from '../components/PersonalTracker';
 import {KING_INDIA_ID,isKingIndia} from '../utils/kingAdvance.js';
 import {FilmCollections} from '../components/FilmCollections';
 import {collectionView} from '../utils/collectionModel.js';
@@ -75,7 +76,7 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
     const label={worldwide_gross:'Worldwide gross',india_net:'India net',india_gross:'India gross',overseas_gross:'Overseas gross'};
     const booking = advanceBookingSummary(movie,language);
     const scope=['all','advance'].includes(language.toLowerCase()) ? 'All languages' : language;
-    return <BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
+    return <><BoxOfficeHero movie={movie} language={advance ? scope : undefined} artworkLanguage={language}
         status={advance ? 'Advance booking' : 'Box office collections'}
         label={advance ? 'Total advance gross' : label[headline?.metric as keyof typeof label] || 'Collections'}
         amount={advance ? advanceGross(booking.amount) : awaitingCollections(movie) ? 'Collections coming soon' : crore(headline ? total(movie,headline.metric) : undefined)}
@@ -90,6 +91,7 @@ function CollectionSummary({ movie,language='all' }: { movie: BoxOfficeMovie;lan
         ]}
         scope={advance ? `${scope} · All dates on sale` : `Cumulative · All languages · INR${headline?.status==='live_estimate'?' · Live estimate':''}`}
         observedAt={advance ? movie.source.sourceUpdatedAt : collectionFetchedAt(movie)} delayed={movie.stale}/>
+        {advance&&<PersonalTracker movie={movie} kind="advance" language={scope==='All languages'?'all':language.toLowerCase()} values={[booking.amount,booking.tickets,booking.shows]}/>}</>
 }
 
 function DailyCollections({ movie }: { movie: BoxOfficeMovie }) {

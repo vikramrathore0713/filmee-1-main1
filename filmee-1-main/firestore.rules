@@ -194,6 +194,8 @@ service cloud.firestore {
     // Read: Public (needed for profiles)
     // Write: Only the user themselves
     match /users/{userId} {
+      // Server-verified tracker records only. Account deletion recursively removes these.
+      match /personal_visits/{scope} { allow read, write: if false; }
       allow read: if true;
       allow create: if request.auth != null && request.auth.uid == userId
         && !exists(/databases/$(database)/documents/account_deletions/$(userId))

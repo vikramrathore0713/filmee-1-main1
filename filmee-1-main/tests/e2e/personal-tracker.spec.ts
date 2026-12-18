@@ -1,0 +1,42 @@
+import {expect,test} from '@playwright/test';
+import {boxOfficeFixture} from './helpers/box-office-fixture';
+import {personalReports} from '../../server/box-office/personal.js';
+
+test('KING personal report stays locked through reload and restores the previous session',async({page})=>{
+  const movie='india-king-1145110';
+  const data=await boxOfficeFixture('Advance',movie);
+  const m=data.movies[0];
+  const start=Date.parse('2026-12-18T16:30:00Z');
+  await page.clock.setFixedTime(start);
+  await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
+  await page.route('https://**/*',route=>route.abort());
+  await page.route('**/api/box-office?**',async route=>{
+    expect(route.request().method()).toBe('GET');
+    const previous=process.env.PERSONAL_TRACKER_SECRET;
+    process.env.PERSONAL_TRACKER_SECRET='test-only'.repeat(5);
+    const signed=personalReports(m,true);
+    if(previous)process.env.PERSONAL_TRACKER_SECRET=previous;
+    else delete process.env.PERSONAL_TRACKER_SECRET;
+    await route.fulfill({json:{...data,movies:[{...m,...signed}]}});
+  });
+  const open=()=>page.goto('/tests/e2e/fixtures/box-office.html?start='+encodeURIComponent('/box-office/'+movie+'?language=Advance'));
+  await open();
+  const card=page.getByRole('region',{name:'Since Your Last Visit'});
+  await expect(card.getByText('Start Personal Tracking')).toBeVisible();
+  await card.getByText('Without blocked seats').click();
+  await expect(card.getByText('Without blocked seats')).toHaveAttribute('aria-pressed','true');
+  await open();
+  await expect(card.getByText('Start Personal Tracking')).toBeVisible();
+  await page.clock.setFixedTime(start+3*3600000);
+  m.advanceReport.summary.gross.value+=1;
+  m.advanceReport.dataAsOf=new Date(start+2*3600000).toISOString();
+  await open();
+  await expect(card.getByText(/have grown/)).toBeVisible();
+  await expect(card.getByText('Unlock My Growth Report')).toBeVisible();
+  await expect(card.locator('dd')).toHaveCount(3);
+  await expect(card).not.toContainText('₹');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await card.getByRole('button',{name:'Since Your Last Visit'}).click();
+  await expect(card.getByRole('button',{name:'Unlock My Growth Report'})).toHaveCount(0);
+  await expect(page.getByLabel('All India opening-day gross')).toBeVisible();
+});

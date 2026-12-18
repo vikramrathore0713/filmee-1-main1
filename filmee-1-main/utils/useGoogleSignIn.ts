@@ -1,3 +1,4 @@
+import {personalDestination} from '../utils/personalIntent';
 import { useEffect, useState, type MutableRefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { mockDb } from '../mockDb';
@@ -29,7 +30,7 @@ export function useGoogleSignIn(requestPending: MutableRefObject<boolean>, setBu
       };
       const user = await mockDb.loginWithGoogle(stage => setStatus(labels[stage]));
       const routeState = location.state as { from?: unknown; returnTo?: unknown } | null;
-      const requested = routeState?.from ?? routeState?.returnTo ?? predictAuthDestination() ?? interestAuthDestination();
+      const requested = routeState?.from ?? routeState?.returnTo ?? personalDestination() ?? predictAuthDestination() ?? interestAuthDestination();
       const destination = safeAuthDestination(requested);
       if (needsProfileSetup(user)) {
         navigate(PROFILE_SETUP_ROUTE, { replace: true, state: { returnTo: destination } });

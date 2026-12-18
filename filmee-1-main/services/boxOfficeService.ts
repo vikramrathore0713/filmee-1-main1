@@ -33,6 +33,7 @@ export interface AdvanceHeadline {
  summary:AdvanceRow & {cinemas:number|null;cities:number|null};languageTotals:AdvanceRow[];
 }
 export interface BoxOfficeMovie {
+ personalReports?:import("../utils/personalTracker").Snapshot[];
  source:{id:string;aliasIds?:string[];sourceName:string;collectionSourceUrl?:string;collectionsUpdatedAt?:string;collectionSources?:Array<{name:string;url:string;observedAt?:string;role?:string}>;selectionRule?:string;sourceMovieId:string|null;canonicalUrl:string;overseasBookingUrl?:string;advanceBookingUrl?:string;advanceOnly?:boolean;advanceFetchedAt?:string|null;advanceUpdatedAt?:string|null;advanceCheckAt?:string;advanceNextCheckAt?:string;advanceCheckStatus?:'validated'|'not_published'|'failed';verifiedTitle:string;filmeeTitle?:string;releaseYear:number;releaseDate:string|null;filmeeMovieId:string|null;tmdbId:number|null;posterPath:string|null;availableLanguages?:string[];lastDetailSuccessfulFetch?:string|null;lastSuccessfulFetch:string;sourceUpdatedAt:string|null};
  collectionInsights?:Array<{savedReport?:boolean;date:string;language:string;footfalls?:number|null;tickets:number|null;shows:number|null;occupancyPercent:number|null;averageTicketPrice:number|null;financialUpdatedAt?:string;coverage?:string;breakdowns:Array<{kind:string;label:string;amount:number|null;tickets:number|null;shows:number|null;occupancyPercent:number|null}>}>;
  overseasAdvance?:OverseasAdvance;overseasAdvanceUnavailable?:boolean;

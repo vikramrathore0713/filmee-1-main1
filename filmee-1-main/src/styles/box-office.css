@@ -254,3 +254,41 @@ details[open] > summary .bo-chevron { transform: rotate(180deg); }
 .bo-pic .bo-occupancy { width: 100%; margin: .5rem 0 1rem; height: .35rem; }
 .bo-pic .bo-row-metrics, .bo-india-details .bo-row-metrics { padding-bottom: 0; }
 .bo-pic .bo-row-metrics dd, .bo-india-details .bo-row-metrics dd { font-size: .95rem; }
+
+.box-office-detail .visit-card {
+  --accent-visit: #c9adff;
+  margin-block: 1rem;
+  padding-block: .55rem .8rem;
+  background: color-mix(in srgb, var(--bo-surface) 94%, #af8be8);
+  border-color: color-mix(in srgb, var(--accent-visit) 23%, transparent);
+  font-size: .83rem;
+  line-height: 1.45;
+}
+.light .box-office-detail .visit-card { --accent-visit: #6b369f; }
+.visit-heading,.visit-grid div { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.visit-heading { width:100%; min-height:44px; font-weight:650; font-size:1rem; }
+.visit-heading svg,.visit-time,.visit-grid svg { color:var(--accent-visit); }
+.visit-heading[aria-expanded=true] svg { transform:rotate(180deg); }
+.visit-body { display:grid; grid-template-rows:1fr; }
+.visit-body>div { overflow:hidden; }
+.visit-body[aria-hidden=true] { grid-template-rows:0fr; }
+@media (prefers-reduced-motion:no-preference) {
+  .visit-body { transition:grid-template-rows .2s ease; }
+  .visit-heading svg { transition:transform .2s ease; }
+}
+.visit-grid { margin:.55rem 0; font-variant-numeric:tabular-nums; }
+.visit-grid div { padding:.32rem 0; border-top:1px solid var(--bo-divider); flex-wrap:wrap; }
+.visit-grid dd { font-weight:650; }
+.visit-grid [data-change=up] { color:#79dda8; }
+.visit-grid [data-change=down] { color:#f4a0ab; }
+.light .visit-grid [data-change=up] { color:#106c49; }
+.light .visit-grid [data-change=down] { color:#a3384a; }
+.visit-note { color:var(--muted-foreground); margin-block:.24rem; }
+.visit-cta { background:#c8acfa; color:#211331; width:100%; border-radius:.85rem; font-weight:650; min-height:44px; }
+.visit-switch { display:flex; padding:.18rem; background:var(--bo-divider); border-radius:.8rem; margin:.15rem 0 .5rem; }
+.visit-switch button { flex:1; padding:.35rem; min-height:40px; font-weight:550; font-size:.77rem; border-radius:.65rem; }
+.visit-switch [aria-pressed=true] { background:var(--bo-surface); color:var(--accent-visit); }
+.visit-card button:focus-visible { outline:2px solid var(--accent-visit); outline-offset:-2px; }
+.visit-placeholder { min-height:14rem; margin-block:1rem; }
+.visit-locked { display:flex; border-block:1px solid var(--bo-divider); }
+.visit-locked div { flex:1; flex-direction:column; text-align:center; font-size:.76rem; padding:.6rem .15rem; border:0; }

@@ -1,3 +1,5 @@
+import {restoreFilters} from '../utils/personalIntent';
+import {PersonalTracker} from '../components/PersonalTracker';
 import {OverseasAdvanceReport} from './OverseasAdvanceReport';
 import React,{useMemo,useState} from 'react';
 import {BoxOfficeMovieIdentity} from './BoxOfficeHero';
@@ -13,7 +15,7 @@ function Select({label,value,onChange,options}:{label:string;value:string;onChan
 function Fold({title,children}:{title:string;children:React.ReactNode}){return <details className="bo-card fc-fold"><summary>{title}<span aria-hidden="true">+</span></summary><div className="fc-fold-body">{children}</div></details>;}
 function Value({label,amount,note}:{label:string;amount?:number;note?:string}){return <div><dt>{label}</dt><dd title={exact(amount)}>{collectionMoney(amount)}</dd>{note&&<small>{note}</small>}</div>;}
 export function FilmCollections({movie}:{movie:BoxOfficeMovie}){
- const languages=collectionLanguages(movie),[chosen,setLanguage]=useState('all');
+ const languages=collectionLanguages(movie),[chosen,setLanguage]=useState<string>(()=>restoreFilters(movie.source.id,'collections')?.language||'all');
  const language=languages.includes(chosen)?chosen:languages[0]||'all';
  const metrics=['india_net','india_gross'].filter(m=>collectionView(movie,language,m).rows.length>0),[chosenMetric,setMetric]=useState('india_net');
  const metric=metrics.includes(chosenMetric)?chosenMetric:metrics[0]||'india_net';
@@ -40,6 +42,7 @@ export function FilmCollections({movie}:{movie:BoxOfficeMovie}){
    <p className="fc-note">{scope} · INR. Different reporting cutoffs are shown beside each figure.</p>
    <p className="fc-note">Last checked {boxOfficeTimestamp(collectionFetchedAt(movie))||'Not available'}{movie.stale?' · Refresh delayed; saved figures':''}</p>
   </section>
+  <PersonalTracker movie={movie} kind="collections" language={language} period="cumulative" values={[gross.amount,net.amount,world.amount]}/>
   <section className="bo-card bo-section" aria-labelledby="fc-daily"><h2 id="fc-daily" className="bo-section-title">Daily collections</h2><p className="fc-note capitalize">{scope} · {name}</p>
    <div className="fc-controls">{metrics.length>1&&<Select label="Collection metric" value={metric} onChange={setMetric} options={metrics.map(m=>({value:m,label:m==='india_net'?'Net':'Gross'}))}/ >}{rows.length>1&&<Select label="Chart view" value={chartMode} onChange={setChartMode} options={[{value:'daily',label:'Daily'},{value:'cumulative',label:'Cumulative'}]}/>}</div>
    {rows.length>0?<>

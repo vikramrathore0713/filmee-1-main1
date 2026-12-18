@@ -1,3 +1,4 @@
+import {personalDestination} from '../utils/personalIntent';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Camera, Loader2 } from 'lucide-react';
@@ -18,7 +19,7 @@ export default function CompleteProfile() {
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as { returnTo?: unknown; from?: unknown } | null;
-  const destination = safeAuthDestination(state?.returnTo ?? state?.from ?? predictAuthDestination() ?? interestAuthDestination());
+  const destination = safeAuthDestination(state?.returnTo ?? state?.from ?? personalDestination() ?? predictAuthDestination() ?? interestAuthDestination());
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [username, setUsername] = useState(user?.username ?? '');
   const [photoUrl, setPhotoUrl] = useState(user?.profileImageUrl ?? '');

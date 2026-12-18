@@ -149,7 +149,16 @@ export default defineConfig(({ mode }) => {
             }
             await predictHandler(req,response);
           });
-          server.middlewares.use('/api/box-office', (req,res)=>{
+          server.middlewares.use('/api/box-office', async (req,res)=>{
+            if(req.method==='POST'&&new URL(req.url||'/', 'http://localhost').searchParams.get('personal')==='1'){
+              let body='';
+              for await(const chunk of req){
+                body+=chunk;
+                if(body.length>8192){res.statusCode=413;res.end();return;}
+              }
+              try{Object.assign(req,{body:JSON.parse(body)});}
+              catch{res.statusCode=400;res.end();return;}
+            }
             const response = res as typeof res & {status:(code:number)=>typeof response;json:(body:unknown)=>void};
             response.status=code=>{res.statusCode=code;return response;};
             response.json=body=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body));};

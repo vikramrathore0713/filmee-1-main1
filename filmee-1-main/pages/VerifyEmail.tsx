@@ -1,3 +1,4 @@
+import {personalDestination} from '../utils/personalIntent';
 import {predictAuthDestination,cancelPredictIntent} from '../utils/predictDraft';
 import {interestAuthDestination,cancelInterestIntent} from '../utils/interestIntent';
 import React, { useEffect, useRef, useState } from 'react';
@@ -48,7 +49,7 @@ export default function VerifyEmail() {
     };
     if (loading) return <AuthLoadingScreen />;
     if (!user) return <Navigate to="/login" replace />;
-    if (user && !needsAccountAction(user)) return <Navigate to={predictAuthDestination() || interestAuthDestination() || "/home"} replace />;
+    if (user && !needsAccountAction(user)) return <Navigate to={personalDestination() || predictAuthDestination() || interestAuthDestination() || "/home"} replace />;
 
     return <AuthShell className="flex min-h-svh items-center justify-center px-5 py-10">
         <main className="w-full max-w-md" aria-labelledby="verify-email-heading">
