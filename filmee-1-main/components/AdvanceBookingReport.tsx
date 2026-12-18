@@ -3,7 +3,7 @@ import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import type { AdvanceObservation, AdvanceRow, BoxOfficeMovie, OpeningDaySeats } from '../services/boxOfficeService';
+import type { AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie, OpeningDaySeats } from '../services/boxOfficeService';
 import { advanceHeadlineForLanguage,newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
@@ -171,7 +171,7 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
 // No language-by-city or blocked-seat figures can be inferred from them.
 function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; initialLanguage: string}) {
     const report = movie.advanceReport!;
-    const {summary, chains, cities, states, areas, areaTotal, languageTotals, formats} = report;
+    const {summary, cities, states, areas, areaTotal, languageTotals, formats} = report;
     const scope = 'Opening day · ' + new Date(movie.source.releaseDate+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
     const metrics: [string, string][] = [];
     if (summary.averageTicketPrice != null) metrics.push(['Average ticket price', '₹'+number(summary.averageTicketPrice)]);
@@ -187,22 +187,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 {label:'Shows', value:number(summary.shows)},
                 {label:'Theatres', value:number(summary.cinemas)},
             ]} scope={scope} observedAt={report.dataAsOf} delayed={movie.stale}/>
-        {chains && <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
-            <header className="flex flex-wrap items-center gap-2">
-                <h2 className="bo-market-tag">PIC</h2>
-                <span className="text-sm font-semibold">{chains.label}</span>
-            </header>
-            <dl className="bo-headline-metrics">
-                <div><dt>Advance gross</dt><dd>{advanceGross(chains.gross.value)}</dd></div>
-                <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
-            </dl>
-            <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(chains.sharePercent)}%</strong> of India advance gross</p>
-            <progress className="bo-occupancy" max={100} value={chains.sharePercent ?? 0} aria-label="PIC share of India advance gross"/>
-            <Metrics items={[
-                ['Average ticket price', '₹'+number(chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
-                ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
-            ]}/>
-        </section>}
+        <KingPic report={report}/>
         {report.excludingBlocked && <OpeningDayExcludingBlocked report={report.excludingBlocked}/>}
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>
@@ -222,8 +207,49 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
     </section>;
 }
 
+function KingPic({report}: {report: AdvanceReport}) {
+    const {chains, excludingBlocked: seats} = report;
+    const [showIndia, setShowIndia] = useState(false);
+    if (!chains && !seats) return null;
+    const sold = chains && showIndia ? undefined : seats;
+    return <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
+        <header className="flex flex-wrap items-center gap-2">
+            <h2 className="bo-market-tag">PIC</h2>
+            <span className="text-sm font-semibold">PVR · INOX · Cinepolis</span>
+        </header>
+        {seats && chains && <div role="group" aria-label="PIC figures" className="bo-pic-switch">
+            <button type="button" aria-pressed={!showIndia} onClick={() => setShowIndia(false)}>Without blocked seats</button>
+            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>India report</button>
+        </div>}
+        <div aria-live="polite" aria-atomic="true">
+            {sold ? <>
+                {!chains && <p className="bo-section-scope">Without blocked seats</p>}
+                <dl className="bo-headline-metrics">
+                    <div><dt>Tickets sold</dt><dd>{number(sold.chains.tickets)}</dd></div>
+                    <div><dt>PIC gross</dt><dd>{advanceGross(sold.chains.gross)}</dd></div>
+                    <div><dt>PIC net</dt><dd>{advanceGross(sold.chains.net)}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(sold.chains.ticketShare)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
+                <progress className="bo-occupancy" max={100} value={sold.chains.ticketShare} aria-label="PIC share of tickets without blocked seats"/>
+                <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
+            </> : chains && <>
+                <dl className="bo-headline-metrics">
+                    <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
+                    <div><dt>PIC gross</dt><dd>{advanceGross(chains.gross.value)}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(chains.sharePercent)}%</strong> of India advance gross</p>
+                <progress className="bo-occupancy" max={100} value={chains.sharePercent ?? 0} aria-label="PIC share of India advance gross"/>
+                <Metrics items={[
+                    ['Average ticket price', '₹'+number(chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
+                    ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
+                ]}/>
+                <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
+            </>}
+        </div>
+    </section>;
+}
+
 function OpeningDayExcludingBlocked({report}: {report: OpeningDaySeats}) {
-    const {chains} = report;
     return <section className="bo-card bo-section bo-india-details" aria-label="Excluding blocked seats">
         <h2 className="bo-section-title">Excluding blocked seats</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Separate opening-day count across {number(report.shows)} shows in {number(report.cities)} cities. Coverage differs from the India total above.</p>
@@ -235,14 +261,6 @@ function OpeningDayExcludingBlocked({report}: {report: OpeningDaySeats}) {
             <Metrics items={[
                 ['Net',advanceGross(report.net)], ['Average ticket price','₹'+number(report.averageTicketPrice)],
                 ['Seats tracked',number(report.seats)], ['Occupancy',number(report.occupancy)+'%'],
-            ]}/>
-        </div>
-        <div className="mt-4 border-t border-border pt-3">
-            <h3 className="text-sm font-semibold">PIC · Excluding blocked seats</h3>
-            <p className="bo-section-scope mb-2">PVR · INOX · Cinepolis</p>
-            <Metrics items={[
-                ['PIC tickets',number(chains.tickets)], ['Share of tickets',number(chains.ticketShare)+'%'],
-                ['PIC gross',advanceGross(chains.gross)], ['PIC net',advanceGross(chains.net)],
             ]}/>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Including blocked seats, gross for these same shows was {advanceGross(report.withBlockedGross)}.</p>

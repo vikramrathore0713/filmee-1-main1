@@ -2,9 +2,9 @@ import {load} from 'cheerio';
 import {requestSource} from './source-request.js';
 import {trackAdvanceGross} from './tracktollywood-ramayana.js';
 
-// The shared link's "at" parameter is a snapshot hint. Always refresh the
-// canonical King page and use the publisher's explicit update clock.
-export const KING_DAY_ONE='https://filmsdiscourse.com/advance-booking/?f=king';
+// The film landing page combines all sale dates once Day 2 opens.
+// Pin this report to the opening day and verify its scope below.
+export const KING_DAY_ONE='https://filmsdiscourse.com/advance-booking/king-day-1/';
 const check=ok=>{if(!ok)throw Object.assign(new Error('Invalid King opening-day seat report'),{code:'parser_king_seats'});};
 const text=node=>node.text().replace(/\s+/g,' ').trim();
 const integer=value=>{
@@ -22,6 +22,8 @@ export function parseKingSeats(html,at){
  check(text(card.find('.abx-when'))==='Tracked shows · shows on Thu, 24 Dec · tickets, ATP and PIC are without blocked seats');
  const published=Date.parse($('.ab-report time').attr('datetime'));
  check(Number.isFinite(published)&&published<=Date.parse(at)+60000);
+ // Live change indicators sit inside the seat label and can include a percentage.
+ card.find('.abx-money .sub .gr').remove();
  const money=(label,scope)=>{
   const row=card.find('.abx-money .abx-m').filter((_,el)=>text($(el).find('.k'))===label && text($(el).find('.sub'))===scope);
   check(row.length===1);
