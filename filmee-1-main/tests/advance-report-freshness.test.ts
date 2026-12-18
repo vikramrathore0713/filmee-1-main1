@@ -52,7 +52,7 @@ it('keeps King opening-day and excluded-seat clocks independent regardless of re
  const seatsNew=structuredClone(primaryNew);
  primaryNew.advanceReport!.dataAsOf='2026-12-18T12:45:00Z';
  primaryNew.advanceReport!.summary.tickets.value=155000;
- seatsNew.advanceReport!.excludingBlocked={...seats,tickets:102000,dataAsOf:'2026-12-18T13:02:00Z'};
+ seatsNew.advanceReport!.excludingBlocked={...seats,tickets:102000,dataAsOf:new Date(Date.parse(seats.dataAsOf)+60000).toISOString()};
  for(const [a,b] of [[primaryNew,seatsNew],[seatsNew,primaryNew]]){
   const report=keepNewerBoxOfficeFigures([a],[b])[0].advanceReport!;
   expect(report.summary.tickets.value).toBe(155000);

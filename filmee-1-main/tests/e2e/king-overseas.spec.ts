@@ -27,7 +27,7 @@ test('King opens from Advance, switches markets and shows refreshed ticket count
 test('King opening day shows only published India tables and metrics',async({page})=>{
  await mockBoxOfficeFixture(page);
  await page.route('https://**/*',route=>route.abort());
- await page.clock.setFixedTime(new Date('2026-12-18T12:20:00Z'));
+ await page.clock.setFixedTime(new Date('2026-12-18T13:30:00Z'));
  await page.goto('/tests/e2e/fixtures/box-office.html?start=/box-office%3Flanguage%3DAdvance');
  const india=page.locator('a[href*="india-king-1145110"]');
  await expect(india).toContainText('India advance · INR');
@@ -38,12 +38,23 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.getByLabel('Overseas market',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Opening day · 24 Dec',{exact:true}).first()).toBeVisible();
  await expect(page.getByLabel('India booking details')).toContainText('244');
- await expect(page.getByLabel('PIC advance bookings')).toContainText('71.5%');
  const pic=page.getByLabel('PIC advance bookings');
- for(const value of ['PIC','PVR · INOX · Cinepolis','₹4.28 cr','89,046','₹481','15.4%','2,666','366'])await expect(pic).toContainText(value);
- await expect(pic.getByRole('progressbar')).toHaveAttribute('value','71.5');
+ const sold=pic.getByRole('button',{name:'Without blocked seats'});
+ const indiaReport=pic.getByRole('button',{name:'India report'});
+ await expect(sold).toHaveAttribute('aria-pressed','true');
+ for(const value of ['PVR · INOX · Cinepolis','60,740','₹3.04 cr','₹2.57 cr','60% of 1,01,855 tickets','6:33'])await expect(pic).toContainText(value);
+ await expect(pic.getByRole('progressbar',{name:'PIC share of tickets without blocked seats'})).toHaveAttribute('value','60');
+ await expect(pic).not.toContainText('89,046');
+ await indiaReport.click();
+ await expect(indiaReport).toHaveAttribute('aria-pressed','true');
+ for(const value of ['₹4.28 cr','89,046','₹481','15.4%','2,666','366','4:37'])await expect(pic).toContainText(value);
+ await expect(pic).not.toContainText('60,740');
+ await expect(pic.getByRole('progressbar',{name:'PIC share of India advance gross'})).toHaveAttribute('value','71.5');
+ await sold.click();
+ await expect(pic).toContainText('60,740');
+ await expect(pic).not.toContainText('71.5%');
  const excluded=page.getByRole('region',{name:'Excluding blocked seats'});
- for(const value of ['5,160 shows','196 cities','₹4.19 cr','99,825','₹420','9.8%','59,524','₹3 cr','₹2.54 cr','₹5.73 cr'])await expect(excluded).toContainText(value);
+ for(const value of ['5,176 shows','196 cities','₹4.25 cr','1,01,855','₹418','9.9%','₹5.78 cr'])await expect(excluded).toContainText(value);
  await expect(page.getByRole('button',{name:'Filters'})).toHaveCount(0);
  await expect(page.getByText('Languages',{exact:true})).toBeVisible();
  await expect(page.getByText('Formats',{exact:true})).toBeVisible();

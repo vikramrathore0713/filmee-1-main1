@@ -362,7 +362,7 @@ it('keeps King India and overseas independent on preview, including when an Indi
   const fetcher=vi.fn(async (url:string)=>new Response('unavailable',{status:503}));
   const result=await manualCollections(db,india,{...options,fetcher});
   expect(fetcher.mock.calls.length).toBeGreaterThan(0);
-  expect(fetcher.mock.calls.every(([url])=>url==='https://filmsdiscourse.com/advance-booking/?f=king' || url==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
+  expect(fetcher.mock.calls.every(([url])=>url==='https://filmsdiscourse.com/advance-booking/king-day-1/' || url==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
   expect(result.failure).toMatchObject({code:'source_unavailable',httpStatus:503});
   expect(saved.has('box_office_public_refresh/preview-king-india')).toBe(true);
   expect(await readManualCollections(db,abroad,options)).toEqual(overseas);
@@ -383,12 +383,14 @@ describe('King opening day India report',()=>{
  const scope={movie:'india-king-1145110',language:'Advance'};
  const seats=readFileSync(new URL('./fixtures/box-office/king-excluding-blocked.html',import.meta.url),'utf8');
  it.each(['both','opening','seats'])('updates independent King reports when %s succeeds',async success=>{
-  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T12:30:00Z');
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-18T13:30:00Z');
   vi.stubEnv('VERCEL_ENV','preview');
   try{
    const {db,saved}=store();
+   // A failed read of the old all-days page must not block the repaired Day 1 reader.
+   saved.set('collection_pipeline/preview-king-india-seats',{status:'failed',failure:{code:'parser_king_seats',category:'parser'},nextAllowedAt:'2026-12-19T12:30:00Z'});
    const fetcher=vi.fn(async(input:string,options:RequestInit)=>{
-    if(input==='https://filmsdiscourse.com/advance-booking/?f=king')return new Response(success==='opening'?'wrong film':seats);
+    if(input==='https://filmsdiscourse.com/advance-booking/king-day-1/')return new Response(success==='opening'?'wrong film':seats);
     if(success==='seats')return new Response('denied',{status:403});
     expect(input).toBe('https://api.firecrawl.dev/v2/scrape');
     expect(JSON.parse(String(options.body))).toMatchObject({url,proxy:'basic',maxAge:0});
@@ -403,8 +405,8 @@ describe('King opening day India report',()=>{
    expect(report).toMatchObject({period:'day',showDate:'2026-12-24',dataAsOf:'2026-12-18T11:07:00.000Z',blockedSeatAdjustments:false,
     summary:{gross:{value:5.99},tickets:{value:142123},averageTicketPrice:422,fastFilling:179,housefull:5},
     chains:{tickets:{value:89046},sharePercent:71.5},areaTotal:{shows:114,tickets:{value:9289}}});
-   expect(report.excludingBlocked).toMatchObject({gross:4.19,withBlockedGross:5.73,net:3.56,tickets:99825,shows:5160,cities:196,
-    dataAsOf:'2026-12-18T11:32:16.000Z',chains:{gross:3,net:2.54,tickets:59524,ticketShare:60}});
+   expect(report.excludingBlocked).toMatchObject({gross:4.25,withBlockedGross:5.78,net:3.61,tickets:101855,shows:5176,cities:196,
+    dataAsOf:'2026-12-18T13:03:24.000Z',chains:{gross:3.04,net:2.57,tickets:60740,ticketShare:60}});
    expect(saved.get('collection_pipeline/preview-king-india-seats').status).toBe(success==='opening'?'failed':'refreshed');
    expect(saved.get('collection_pipeline/preview-king-india-opening').status).toBe(success==='seats'?'failed':'refreshed');
    expect(report.languageTotals).toHaveLength(4);
@@ -418,8 +420,9 @@ describe('King opening day India report',()=>{
  });
  it('requires explicit excluded-seat coverage and matching PIC counts',async()=>{
   const {parseKingSeats}=await import('../server/box-office/king-excluding-blocked.js');
-  for(const [from,to] of [['without blocked seats','with blocked seats'],['King Day 1','King Day 2'],['59,524','98,001'],['9.8%','20%']]){
-   expect(()=>parseKingSeats(seats.replaceAll(from,to),'2026-12-18T12:00:00Z')).toThrow();
+  expect(parseKingSeats(seats,'2026-12-18T13:30:00Z').chains.tickets).toBe(60740);
+  for(const [from,to] of [['without blocked seats','with blocked seats'],['King Day 1','King Day 2'],['60,740','98,001'],['9.9%','20%'],['king-day-1/','?f=king'],['shows on Thu, 24 Dec','all 2 days added up (Day 1 + Day 2)']]){
+   expect(()=>parseKingSeats(seats.replaceAll(from,to),'2026-12-18T13:30:00Z')).toThrow();
   }
  });
  it('rejects the wrong film, day, scope, revision and contradictory totals',async()=>{

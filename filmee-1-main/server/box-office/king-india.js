@@ -10,7 +10,7 @@ import seatsSeed from './king-seats-snapshot.json' with {type:'json'};
 
 const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-':'')+'king-india-'+name;
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
-export const KING_READER_REVISION='king-opening-basic-html-v1';
+export const KING_READER_REVISION='king-opening-day-one-v2';
 
 export async function readKingIndia(db,preview){
  async function stored(name){
@@ -42,7 +42,7 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
    const report=await fetchKingSeats(fetcher);
    if(Date.parse(report.dataAsOf)<Date.parse(seatsSeed.dataAsOf))throw {code:'source_timestamp_regression'};
    return report;
-  },{sourceTimestamp:r=>r.dataAsOf,records:()=>1})
+  },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,adapterRevision:KING_READER_REVISION})
  ]);
  const results=[opening,seats].map(r=>r.status==='fulfilled'?r.value:{status:'failed',failure:{code:'database_import'}});
  const refreshed=results.filter(r=>r.status==='refreshed').length;

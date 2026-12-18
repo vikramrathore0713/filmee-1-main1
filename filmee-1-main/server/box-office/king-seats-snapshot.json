@@ -1,20 +1,20 @@
 {
-  "dataAsOf": "2026-12-18T11:32:16.000Z",
-  "importedAt": "2026-12-18T12:21:37.560Z",
+  "dataAsOf": "2026-12-18T13:03:24.000Z",
+  "importedAt": "2026-12-18T13:19:45.500Z",
   "showDate": "2026-12-24",
-  "gross": 4.19,
-  "withBlockedGross": 5.73,
-  "net": 3.56,
-  "tickets": 99825,
-  "shows": 5160,
+  "gross": 4.25,
+  "withBlockedGross": 5.78,
+  "net": 3.61,
+  "tickets": 101855,
+  "shows": 5176,
   "cities": 196,
-  "averageTicketPrice": 420,
-  "occupancy": 9.8,
-  "seats": 1021671,
+  "averageTicketPrice": 418,
+  "occupancy": 9.9,
+  "seats": 1031238,
   "chains": {
-    "tickets": 59524,
-    "gross": 3,
-    "net": 2.54,
+    "tickets": 60740,
+    "gross": 3.04,
+    "net": 2.57,
     "ticketShare": 60
   }
 }
