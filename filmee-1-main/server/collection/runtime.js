@@ -47,7 +47,7 @@ export async function recordOutcome(db,id,{status,failures=[],sourceTimestamp=nu
 
 /** A durable per-adapter lease, incident and last-good snapshot. The snapshot
  * and success metadata commit together, and late workers cannot publish. */
-export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,leaseMs=55000,log=console.log,sourceName=id,responseStatus=()=>null,adapterRevision=null,transportRevision=null,repairedTransportFailures=[],validationRevision=null,repairedValidationFailures=[]}={}){
+export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},publish,sourceTimestamp=value=>value.sourceTimestamp,records=value=>value.records?.length||0,cooldownMs=120000,maxFailureDelayMs=Infinity,leaseMs=55000,log=console.log,sourceName=id,responseStatus=()=>null,adapterRevision=null,transportRevision=null,repairedTransportFailures=[],validationRevision=null,repairedValidationFailures=[]}={}){
  if(!/^[a-z0-9_-]{1,120}$/.test(id))throw new Error('Invalid collector ID');
  const ref=db.doc(`collection_pipeline/${id}`),started=clock(),token=randomUUID();
  const claim=await db.runTransaction(async tx=>{
@@ -83,7 +83,7 @@ export async function collectJob(db,id,collect,{clock=Date.now,validate=()=>{},p
    const count=(old.failureCount||0)+1;
    const fingerprint=createHash('sha256').update(`${id}:${failure.category}:${failure.code}`).digest('hex').slice(0,16);
    const incident=old.incident?.fingerprint===fingerprint?old.incident:{fingerprint,firstSeenAt:new Date(clock()).toISOString()};
-   const next={...old,status:'failed',outcome:'failed',sourceName,failure,failureCount:count,recordsProcessed:0,recordsRetrieved:0,recordsUpdated:0,recordsRejected:null,sourceResponseStatus:responseStatus()??failure.httpStatus,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+nextBackoff(failure,count)).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
+   const next={...old,status:'failed',outcome:'failed',sourceName,failure,failureCount:count,recordsProcessed:0,recordsRetrieved:0,recordsUpdated:0,recordsRejected:null,sourceResponseStatus:responseStatus()??failure.httpStatus,retryCount,durationMs:clock()-started,leaseUntil:null,token:null,nextAllowedAt:new Date(clock()+Math.max(failure.retryAfterMs,Math.min(maxFailureDelayMs,nextBackoff(failure,count)))).toISOString(),incident:{...incident,lastSeenAt:new Date(clock()).toISOString()}};
    tx.set(ref,next);return next;
   });
   log(JSON.stringify({event:'collection_failed',pipeline:id,...jobState(record,clock())}));

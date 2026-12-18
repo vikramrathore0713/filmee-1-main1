@@ -79,6 +79,6 @@ export function parseKingSeats(html,at,day=1){
 
 export async function fetchKingSeats(fetcher,day=1){
  check(Number.isInteger(day)&&day>=0&&day<=14);
- const html=await requestSource(page(day),{fetcher,deadline:AbortSignal.timeout(16000)});
+ const html=await requestSource(page(day),{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
  return parseKingSeats(html,new Date().toISOString(),day);
 }

@@ -10,7 +10,7 @@ import seatsSeed from './king-seats-snapshot.json' with {type:'json'};
 
 const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-':'')+'king-india-'+name;
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
-export const KING_READER_REVISION='king-pic-periods-v3';
+export const KING_READER_REVISION='king-pic-refresh-v4';
 
 export async function readKingIndia(db,preview){
  async function stored(name){
@@ -41,7 +41,7 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
   const report=await fetchKingSeats(fetcher,day);
   if(Date.parse(report.dataAsOf)<Date.parse(seatsSeed[day]?.dataAsOf))throw {code:'source_timestamp_regression'};
   return report;
- },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,adapterRevision:KING_READER_REVISION,
+ },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,cooldownMs:60_000,maxFailureDelayMs:600_000,adapterRevision:KING_READER_REVISION,
   transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']});
  const combined=collectPeriod(0);
  const periods=combined.then(result=>result.snapshot?.days||seatsSeed[0].days,()=>seatsSeed[0].days);
@@ -51,7 +51,7 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
    const movie=parseTrackKing(html,new Date().toISOString(),seed);
    if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
    return movie;
-  },{sourceTimestamp:m=>m.source.sourceUpdatedAt,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']}),
+  },{sourceTimestamp:m=>m.source.sourceUpdatedAt,cooldownMs:60_000,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']}),
   combined,collectPeriod(1),collectPeriod(2)
  ]);
  const additional=Promise.allSettled((await periods).filter(day=>day>2).map(collectPeriod));
@@ -73,7 +73,7 @@ export async function publishKingPage(db,day,html){
   if(prior.status==='running' && Date.parse(prior.leaseUntil)>Date.now())return 'running';
   if([prior.sourceTimestamp,seatsSeed[day]?.dataAsOf].some(t=>Date.parse(t)>Date.parse(snapshot.dataAsOf)))return 'older';
   tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp:snapshot.dataAsOf,
-   lastAttemptAt:now,lastSuccessAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
+   lastAttemptAt:now,lastSuccessAt:now,nextAllowedAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
    recordsProcessed:1,recordsRetrieved:1,recordsUpdated:1,recordsRejected:0,sourceResponseStatus:200});
   return 'refreshed';
  });

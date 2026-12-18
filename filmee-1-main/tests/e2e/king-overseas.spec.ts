@@ -34,7 +34,7 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(india).toContainText('1,42,123');
  await expect(page.locator('a[href*="overseas-king-1145110"]')).toContainText('Overseas · $');
  await india.click();
- await expect(page.getByText('India advance gross',{exact:true})).toBeVisible();
+ await expect(page.locator('.bo-hero-total .bo-eyebrow')).toHaveText('All India advance gross (OPENING DAY 24th Dec)');
  await expect(page.getByLabel('Overseas market',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Opening day · 24 Dec',{exact:true}).first()).toBeVisible();
  await expect(page.getByLabel('India booking details')).toContainText('244');

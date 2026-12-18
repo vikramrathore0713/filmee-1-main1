@@ -32,7 +32,7 @@ export function BoxOfficeMovieIdentity({ movie, language, artworkLanguage, statu
 }
 
 export function BoxOfficeHero({ movie, language, artworkLanguage, status, label, amount, metrics, scope, observedAt, delayed = false, ariaLabel }: {
-    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: string; amount: string;
+    movie: BoxOfficeMovie; language?: string; artworkLanguage?: string; status: string; label: React.ReactNode; amount: string;
     metrics: { label: string; value: string; displayValue?: string; note?: string }[]; scope: string; observedAt?: string | null; delayed?: boolean; ariaLabel?:string;
 }) {
     const timestamp = boxOfficeTimestamp(observedAt);

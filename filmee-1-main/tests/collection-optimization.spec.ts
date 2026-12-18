@@ -27,7 +27,18 @@ describe('twice-daily UTC workflow and CI contracts',()=>{
     if(typeof timeout==='number')expect(timeout).toBeGreaterThan(0);
     else expect(timeout).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.full && 120 || 25 }}");
    }
-   if(workflow.on.schedule){scheduled.push(name);expect(workflow.on.schedule).toEqual([{cron:'0 10 * * *'},{cron:'0 22 * * *'}]);expect(workflow.on.push).toBeUndefined();expect(workflow.on.workflow_dispatch).not.toBeUndefined();}
+   if(workflow.on.schedule){
+    scheduled.push(name);
+    const expected=[{cron:'0 10 * * *'},{cron:'0 22 * * *'}];
+    if(name==='box-office-refresh.yml'){
+     const cron='4-59/10 * 18-23 12 *';
+     expected.push({cron});
+     expect(workflow.jobs.import.if).toContain("github.event.schedule != '"+cron+"'");
+     expect(workflow.jobs.king.if).toContain("github.event_name == 'schedule'");
+    }
+    expect(workflow.on.schedule).toEqual(expected);
+    expect(workflow.on.push).toBeUndefined();expect(workflow.on.workflow_dispatch).not.toBeUndefined();
+   }
   }
   expect(scheduled.sort()).toEqual(['bookmyshow-refresh.yml','box-office-refresh.yml','overseas-refresh.yml']);
   const workflow=parse(readFileSync(new URL('box-office-refresh.yml',dir),'utf8'));

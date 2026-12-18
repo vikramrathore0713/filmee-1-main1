@@ -3,6 +3,7 @@ import { useRouteVisible } from '../components/RouteVisibility';
 import { fetchBoxOffice, type BoxOfficeMovie } from '../services/boxOfficeService';
 import { cacheBoxOffice, getCachedBoxOffice, subscribeBoxOfficeCache } from '../utils/boxOfficeCache';
 import { keepNewerBoxOfficeFigures } from '../utils/advanceReportFreshness';
+import {KING_INDIA_ID} from '../utils/kingAdvance.js';
 import {ramayanaCheckDue} from '../utils/ramayanaAdvance.js';
 
 interface State { key: string; movies: BoxOfficeMovie[] | null; error: boolean; refreshing:boolean }
@@ -30,7 +31,7 @@ export function useBoxOffice(language: string, movie?: string, enabled=true) {
             pollTimer = setTimeout(() => {
                 if (document.visibilityState !== 'hidden') refresh();
                 poll();
-            }, 5 * 60_000);
+            }, movie === KING_INDIA_ID ? 60_000 : 5 * 60_000);
         };
         const refresh = (attempt=0) => {
             controller?.abort();
