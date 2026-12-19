@@ -204,7 +204,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 {label:'Shows', value:number(summary.shows)},
                 {label:'Theatres', value:number(summary.cinemas)},
              ]} scope={sold ? 'Show coverage and update times differ between reports.' : scope} observedAt={sold ? null : report.dataAsOf} delayed={movie.stale}/>
-        <KingPic report={report}/>
+        <KingPic report={report} scope={scope}/>
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>
             <p className="bo-section-scope mb-2">{scope} · All languages</p>
@@ -223,11 +223,9 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
     </section>;
 }
 
-function KingPic({report}: {report: AdvanceReport}) {
+function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
     const {chains, excludingBlocked: opening} = report;
-    const [day, setDay] = useState(0);
-    const periods = [...(report.seatPeriods || []), ...(opening ? [opening] : [])].sort((a,b) => (a.day ?? 1) - (b.day ?? 1));
-    const seats = periods.find(period => period.day === day) || opening;
+    const seats = opening?.day === 1 && opening.showDate === report.showDate ? opening : undefined;
     const [showIndia, setShowIndia] = useState(false);
     if (!chains && !seats) return null;
     const sold = chains && showIndia ? undefined : seats;
@@ -236,13 +234,10 @@ function KingPic({report}: {report: AdvanceReport}) {
             <h2 className="bo-market-tag">PIC</h2>
             <span className="text-sm font-semibold">PVR · INOX · Cinepolis</span>
         </header>
+        <p className="bo-section-scope">{scope}</p>
         {seats && chains && <div role="group" aria-label="PIC figures" className="bo-pic-switch">
             <button type="button" aria-pressed={!showIndia} onClick={() => setShowIndia(false)}>Without blocked seats</button>
             <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>With Blocked Seats</button>
-        </div>}
-        {sold && periods.length>1 && <div role="group" aria-label="Booking dates without blocked seats" className="bo-pic-days">
-            {periods.map(period => <button key={period.day ?? 1} type="button" aria-pressed={period === sold}
-                onClick={() => setDay(period.day ?? 1)}>{period.day===0?'All days':'Day '+(period.day ?? 1)}</button>)}
         </div>}
         <div aria-live="polite" aria-atomic="true">
             {sold ? <>
@@ -254,7 +249,7 @@ function KingPic({report}: {report: AdvanceReport}) {
                 </dl>
                 <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(sold.chains.ticketShare)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
                 <progress className="bo-occupancy" max={100} value={sold.chains.ticketShare} aria-label="PIC share of tickets without blocked seats"/>
-                <p className="bo-section-scope">{seatScope(sold)} · Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
+                <p className="bo-section-scope">Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
             </> : chains && <>
                 <dl className="bo-headline-metrics">
                     <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
@@ -266,22 +261,16 @@ function KingPic({report}: {report: AdvanceReport}) {
                     ['Average ticket price', '₹'+number(chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
                     ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
                 ]}/>
-                <p className="bo-section-scope">Opening day · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
+                <p className="bo-section-scope">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
             </>}
         </div>
-        {sold && <AllCinemas report={sold}/>}
+        {sold && <AllCinemas report={sold} scope={scope}/>}
     </section>;
 }
 
-function seatScope(report: OpeningDaySeats) {
-    if(report.day===0) return 'Days 1–'+report.days.length;
-    const date=new Date(report.showDate+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
-    return 'Day '+(report.day ?? 1)+' · '+date;
-}
-
-function AllCinemas({report}: {report: OpeningDaySeats}) {
+function AllCinemas({report, scope}: {report: OpeningDaySeats; scope: string}) {
     return <details className="bo-info">
-        <summary>All cinemas · {seatScope(report)}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
+        <summary>All cinemas · {scope}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
         <section aria-label="All cinemas breakdown" className="pb-3">
             <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC</p>
             <dl className="bo-headline-metrics">
