@@ -412,7 +412,7 @@ test('calendar title navigation removes its sentinel, and reopening keeps loaded
     expect(await page.evaluate(() => ({key:history.state.key,sentinel:history.state.__filmeeModalLayer}))).toEqual({key,sentinel:undefined});
     await page.getByRole('button',{name:'Open calendar',exact:true}).click();
     await expect(page.getByRole('button',{name:/Open Future film/})).toBeVisible();
-    await page.getByRole('button',{name:'Close release calendar'}).click();
+    await page.getByRole('dialog',{name:'Release calendar'}).getByRole('button',{name:'Back to Home'}).click();
     await expect(page.getByRole('dialog',{name:'Release calendar'})).toHaveCount(0); await restored(page);
 });
 

@@ -165,3 +165,22 @@ for (const width of [320, 360, 393, 1440]) {
         expect(requests).toHaveLength(8);
     });
 }
+
+test('Back to Home stays clear of the status bar and closes a filtered calendar', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.goto('/tests/e2e/fixtures/release-calendar.html');
+    await page.addStyleTag({ content: ':root { --safe-area-top: 59px; }' });
+    const calendar = page.getByRole('dialog', { name: 'Release calendar' });
+    await calendar.getByRole('button', { name: 'Movies', exact: true }).click();
+    const back = calendar.getByRole('button', { name: 'Back to Home' });
+    await expect(back).toBeInViewport();
+    const box = (await back.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(59);
+    expect(box.x).toBeGreaterThanOrEqual(22);
+    expect(box.x).toBeLessThan(40);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(calendar).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open calendar' })).toBeVisible();
+});
