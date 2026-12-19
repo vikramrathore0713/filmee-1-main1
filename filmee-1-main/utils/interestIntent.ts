@@ -2,7 +2,7 @@ import type { Movie } from '../types';
 import { readSessionStorage, writeSessionStorage, removeSessionStorage } from './browserStorage';
 
 const KEY = 'filmee:interest-intent:v1';
-export const INTEREST_RETURN = '/bms-tracker?interest=filmee';
+export const INTEREST_RETURN = '/filmee-interest';
 interface InterestIntent { movie: Movie; createdAt: number; owner: string | null }
 let memory: InterestIntent | null = null;
 function read(): InterestIntent | null {

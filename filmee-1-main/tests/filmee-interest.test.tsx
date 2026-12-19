@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { filmeeInterestMovies } from '../utils/filmeeInterest';
 import { beginInterestIntent, cancelInterestIntent, confirmInterestAuthentication, interestAuthDestination, takeInterestIntent } from '../utils/interestIntent';
-import type { TrackerMovie } from '../services/bmsTrackerService';
+import type { PredictMovie } from '../types/predict';
 import type { MovieInterestState } from '../services/movieInterestSubscription';
 const mocks = vi.hoisted(() => ({ subscribe: vi.fn(), save: vi.fn(), currentUser: { id: 'viewer' } }));
 vi.mock('../services/movieInterestSubscription', () => ({ subscribeMovieInterests: mocks.subscribe }));
@@ -16,15 +16,15 @@ beforeEach(() => {
 });
 afterEach(() => { cancelInterestIntent(); vi.useRealTimers(); });
 
-it('combines verified tracker/prediction movies by canonical ID without transferring BMS counts', () => {
-    const row = { movieId: '42', title: 'Movie', releaseDate: null, posterPath: '/poster.jpg', upcoming: true, totalInterested: 987654 } as TrackerMovie;
-    expect(filmeeInterestMovies([row], [{ ...row }, { ...row, movieId: '99', title: 'Another' }, { ...row, movieId: 'ET00000001' }, { ...row, movieId: '1', releaseDate: '2000-01-01' }]))
+it('combines verified prediction movies by canonical ID without transferring BMS counts', () => {
+    const row = { movieId: '42', title: 'Movie', releaseDate: null, posterPath: '/poster.jpg', upcoming: true, totalInterested: 987654 } as PredictMovie;
+    expect(filmeeInterestMovies([{ ...row }, { ...row, movieId: '99', title: 'Another' }, { ...row, movieId: 'ET00000001' }, { ...row, movieId: '1', releaseDate: '2000-01-01' }]))
         .toEqual([expect.objectContaining({ id: '42', releasePending: true }), expect.objectContaining({ id: '99' })]);
-    expect(filmeeInterestMovies([row], [])[0]).not.toHaveProperty('totalInterested');
+    expect(filmeeInterestMovies([row])[0]).not.toHaveProperty('totalInterested');
 });
 
 it('requires successful authentication for the one-use, account-bound interest intent', () => {
-    beginInterestIntent(movie); expect(interestAuthDestination()).toContain('/bms-tracker');
+    beginInterestIntent(movie); expect(interestAuthDestination()).toContain('/filmee-interest');
     expect(takeInterestIntent('viewer')).toBeNull();
     beginInterestIntent(movie); confirmInterestAuthentication('viewer');
     expect(takeInterestIntent('different-account')).toBeNull();

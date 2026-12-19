@@ -35,7 +35,7 @@ const CompleteProfile = lazy(() => import('./pages/CompleteProfile'));
 const Welcome = lazy(() => import('./pages/Welcome'));
 const Predict = lazy(() => import('./pages/Predict'));
 const BoxOffice = lazy(() => import('./pages/BoxOffice'));
-const BmsTracker = lazy(() => import('./pages/BmsTracker'));
+const FanInterest = lazy(() => import('./pages/FanInterest'));
 const MovieDetails = lazy(() => import('./pages/MovieDetails'));
 const PersonDetails = lazy(() => import('./pages/PersonDetails'));
 const Compose = lazy(() => import('./pages/Compose'));
@@ -151,7 +151,7 @@ function AppRoutes() {
         <Route path="/box-office" element={lazyPage('box-office', <BoxOffice />, true)} />
         <Route path="/leaderboard" element={lazyPage('leaderboard', <Leaderboard />, true)} />
         <Route path="/leaderboard/approval" element={lazyPage('leaderboard-approval', <LeaderboardApproval />, true)} />
-        <Route path="/bms-tracker" element={lazyPage('bms-tracker', <BmsTracker />, true)} />
+        <Route path="/filmee-interest" element={lazyPage('filmee-interest', <FanInterest />, true)} />
         <Route path="/box-office/predict/mine" element={lazyPage('predict-mine', <Predict />, true)} />
         <Route path="/box-office/predict/manage" element={lazyPage('predict-manage', <Predict />, true)} />
         <Route path="/box-office/predict/:movieId" element={lazyPage('predict-film', <Predict />, true)} />

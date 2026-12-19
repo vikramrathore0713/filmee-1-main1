@@ -8,7 +8,7 @@ async function setup(page: Page, publicFlow = false) {
     await page.route('**/api/tmdb**', route => route.fulfill({json: {results: []}}));
     // The shell warms actual app chunks; this fixture renders controlled route
     // contents instead, so keep unused prefetches independent of app services.
-    for (const name of ['Home', 'BmsTracker', 'BoxOffice']) await page.route(`**/pages/${name}.tsx*`, route => route.fulfill({
+    for (const name of ['Home', 'FanInterest', 'BoxOffice']) await page.route(`**/pages/${name}.tsx*`, route => route.fulfill({
         contentType: 'application/javascript', body: 'export default function PrefetchedScreen() { return null; }',
     }));
     await page.route('**/components/AuthProvider.tsx*', route => route.fulfill({contentType: 'application/javascript', body: `
@@ -70,8 +70,8 @@ async function restored(page: Page, pixelTolerance = 0) {
 
 test('Home, interest and collections switch in one paint with retained scroll, state and history', async ({page}) => {
     await setup(page); await remember(page);
-    const positions: Record<string, number> = {'/home': 850, '/bms-tracker': 620, '/box-office': 430};
-    for (const [name, path] of [['BMS Interest screen', '/bms-tracker'], ['Collections screen', '/box-office']]) {
+    const positions: Record<string, number> = {'/home': 850, '/filmee-interest': 620, '/box-office': 430};
+    for (const [name, path] of [['FILMEE Interest screen', '/filmee-interest'], ['Collections screen', '/box-office']]) {
         await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
         const draft = page.getByRole('textbox', {name: `${path} draft`});
         await draft.fill(`Saved ${path}`);
@@ -107,12 +107,12 @@ test('Home, interest and collections switch in one paint with retained scroll, s
         };
         requestAnimationFrame(sample);
     }, positions);
-    for (const [name, path] of [['BMS Interest screen', '/bms-tracker'], ['Collections screen', '/box-office'], ['BMS Interest screen', '/bms-tracker'], ['Home screen', '/home']]) {
+    for (const [name, path] of [['FILMEE Interest screen', '/filmee-interest'], ['Collections screen', '/box-office'], ['FILMEE Interest screen', '/filmee-interest'], ['Home screen', '/home']]) {
         await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
     }
     // The existing PUSH/POP behavior remains intact for header destinations.
-    for (const path of ['/bms-tracker', '/box-office', '/bms-tracker', '/home']) {
+    for (const path of ['/filmee-interest', '/box-office', '/filmee-interest', '/home']) {
         await page.goBack(); await settled(page, path);
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(positions[path]);
     }
@@ -127,10 +127,10 @@ test('Home, interest and collections switch in one paint with retained scroll, s
         expect(frame.views).toHaveLength(1);
         expect(frame.views[0]).toEqual({path: frame.path, sameNode: true, position: 'static', transform: 'none', headerTop: 0});
     }
-    await page.goForward(); await settled(page, '/bms-tracker');
-    await expect(page.getByRole('textbox', {name: '/bms-tracker draft'})).toHaveValue('Saved /bms-tracker');
+    await page.goForward(); await settled(page, '/filmee-interest');
+    await expect(page.getByRole('textbox', {name: '/filmee-interest draft'})).toHaveValue('Saved /filmee-interest');
     // Query tabs keep their own URL-based scroll policy and the same route DOM.
-    for (const [name, path, queryTab] of [['BMS Interest screen', '/bms-tracker', 'filmee'], ['Collections screen', '/box-office', 'predictions']]) {
+    for (const [name, path, queryTab] of [['FILMEE Interest screen', '/filmee-interest', 'filmee'], ['Collections screen', '/box-office', 'predictions']]) {
         await page.getByRole('button', {name, exact: true}).click(); await settled(page, path);
         await page.getByRole('button', {name: 'Change screen tab', exact: true}).click();
         await expect(page.locator('[data-test-screen-tab]').filter({visible: true})).toHaveText(queryTab);
@@ -148,7 +148,7 @@ test('a cold interest chunk keeps Home stable and can be cancelled without a sta
     const prepared = new Promise<void>(resolve => { release = resolve; });
     await page.route('**/root-screen-destination.tsx*', async route => { await prepared; await route.continue(); });
     await setup(page); await remember(page);
-    await page.getByRole('button', {name: 'BMS Interest screen', exact: true}).click();
+    await page.getByRole('button', {name: 'FILMEE Interest screen', exact: true}).click();
     await expect(page.locator('[data-app-route-viewport]')).toHaveAttribute('data-transition', 'preparing');
     await expect(page.locator('[data-test-feed]')).toBeVisible();
     expect(await page.locator('[data-route-path="/home"]').evaluate(node => ({position: getComputedStyle(node).position, transform: getComputedStyle(node).transform, scroll: scrollY})))
@@ -159,7 +159,7 @@ test('a cold interest chunk keeps Home stable and can be cancelled without a sta
     release();
     await page.getByRole('button', {name: 'Collections screen', exact: true}).click(); await settled(page, '/box-office');
     await page.getByRole('button', {name: 'Home screen', exact: true}).click(); await restored(page);
-    await expect(page.locator('[data-route-path="/bms-tracker"]')).toBeHidden();
+    await expect(page.locator('[data-route-path="/filmee-interest"]')).toBeHidden();
 });
 
 test('cold destination keeps Home painted; primary tabs retain DOM, filters, draft and scroll', async ({page}) => {

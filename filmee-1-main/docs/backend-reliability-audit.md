@@ -47,14 +47,10 @@ with the provider's authorized account diagnostics.
   Denials never trigger a different access route. A short process cache bounds
   health-document reads; in-flight requests can finish after another worker is
   denied, but subsequent work observes the shared backoff.
-* `server/bookmyshow/{cache-store,pipeline,provider}.js`, `service.js`: stage
+* `server/bookmyshow/{cache-store,provider}.js`, `service.js`: stage
   verified observations; publish counts, timed history, and job success
   atomically. Duplicate observations are idempotent. Decreases and large
   increases are quarantined for review, not silently smoothed or accepted.
-* `server/bookmyshow/tracker.js`: daily/weekly deltas now compare the same BMS
-  event and timed count basis as the displayed total. The third-party tracker
-  is discovery only. Missing comparable BMS history is unknown, never a copied
-  third-party delta or a fabricated zero. Existing ranking controls are retained.
 * BMS extraction is an explicitly selected, credentialed, authorized adapter.
   No automatic proxy/provider fallback follows a direct access denial. Missing
   access configuration is a configuration failure, not an apparently successful

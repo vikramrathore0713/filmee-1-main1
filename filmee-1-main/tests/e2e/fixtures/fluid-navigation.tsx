@@ -26,7 +26,7 @@ function Feed() {
     return <main className="min-h-dvh bg-background" data-test-feed data-test-instance={instance}>
         <header className="sticky top-0 bg-background p-5"><h1>Filmee Home</h1><button onClick={() => setFilter('For you')}>Filter: {filter}</button>
         <button onClick={() => navigate('/popular')}>Explore Popular</button>
-        <button onClick={() => navigate('/bms-tracker')}>BMS Interest screen</button>
+        <button onClick={() => navigate('/filmee-interest')}>FILMEE Interest screen</button>
         <button onClick={() => navigate('/box-office')}>Collections screen</button>
         <button onClick={() => navigate('/search?q=horizon')}>Search films</button>
         <button onClick={() => navigate('/movie/42')}>Open movie</button>
@@ -59,7 +59,7 @@ function Fixture() {
         </Route>
         <Route element={<Layout key={scope} />}>
             <Route path="/home" element={<Feed />} /><Route path="/popular" element={<Popular />} />
-            <Route path="/bms-tracker" element={<Interest />} /><Route path="/box-office" element={<Collections />} />
+            <Route path="/filmee-interest" element={<Interest />} /><Route path="/box-office" element={<Collections />} />
             <Route path="/profile" element={<Detail name="Profile" />} /><Route path="/notifications" element={<Detail name="Notifications" />} />
             <Route path="/search" element={<Detail name="Search" />} /><Route path="/movie/:id" element={<Detail name="Movie" />} />
             <Route path="/review" element={<Detail name="Write review" />} />

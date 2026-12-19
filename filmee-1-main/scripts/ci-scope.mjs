@@ -1,7 +1,7 @@
 import {appendFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {verifiedBrowserRun} from './ci-coverage.mjs';
-export const regressionSpecs=['predict','prediction-share','box-office-overseas','ramayana-india-advance','filmee-interest','bms-tracker','movie-interest-ticket','fluid-navigation','navigation-loading','scroll-memory'];
+export const regressionSpecs=['predict','prediction-share','box-office-overseas','ramayana-india-advance','filmee-interest','movie-interest-ticket','fluid-navigation','navigation-loading','scroll-memory'];
 export function browserScope(paths,{event='pull_request',full=false,draft=false}={}){
  if(event==='pull_request'&&draft)return {browser:false,fullCore:false,matrix:{include:[]}};
  const specs=new Set();
@@ -10,7 +10,7 @@ export function browserScope(paths,{event='pull_request',full=false,draft=false}
  for(const p of paths){
   if(/filmee-1-main\/(?:components|pages|services|utils|tests\/e2e)\//.test(p)){
    if(/predict|prediction/i.test(p))['predict','prediction-share'].forEach(s=>specs.add(s));
-   else if(/bms|bookmyshow|filmeeinterest|filmee-interest/i.test(p))['bms-tracker','filmee-interest'].forEach(s=>specs.add(s));
+   else if(/bms|bookmyshow|filmeeinterest|filmee-interest/i.test(p))specs.add('filmee-interest');
    else if(/boxoffice|box-office|overseas|ramayana|refreshschedule/i.test(p))['box-office-overseas','ramayana-india-advance'].forEach(s=>specs.add(s));
    else regressionSpecs.forEach(s=>specs.add(s));
   }

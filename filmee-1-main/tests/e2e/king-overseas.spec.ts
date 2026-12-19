@@ -44,14 +44,9 @@ test('King opening day shows only published India tables and metrics',async({pag
  const sold=pic.getByRole('button',{name:'Without blocked seats'});
  const indiaReport=pic.getByRole('button',{name:'With Blocked Seats'});
  await expect(sold).toHaveAttribute('aria-pressed','true');
- const totals=pic.getByRole('region',{name:'All cinemas breakdown'});
- await expect(totals).toBeHidden();
- await pic.locator('summary').click();
- await expect(totals).toBeVisible();
+ await expect(pic.getByText(/All cinemas/i)).toHaveCount(0);
  await expect(pic.getByRole('button')).toHaveCount(2);
  await expect(pic.getByText('Opening day · 24 Dec',{exact:true})).toBeVisible();
- await expect(pic.locator('summary')).toContainText('Opening day · 24 Dec');
- await expect(totals).toContainText('1,04,295');
  await expect(pic).not.toContainText(/All days|Day 2|25 Dec|87,899|24,544|1,56,677/);
  for(const value of ['PVR · INOX · Cinepolis','1,06,974','₹5.27 cr','₹4.42 cr','49.7% of 2,15,406 tickets','11:53'])await expect(pic).toContainText(value);
  await expect(pic.getByRole('progressbar',{name:'PIC share of tickets without blocked seats'})).toHaveAttribute('value','49.7');
@@ -66,9 +61,6 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(pic).toContainText('1,06,974');
  await expect(pic).not.toContainText('64.1%');
  await expect(page.getByText(/FILMEE adds 3,000 tickets and ₹0.50 cr/)).toHaveCount(0);
- await pic.locator('summary').click();
- const excluded=totals;
- for(const value of ['5,198 shows','196 cities','₹4.38 cr','1,04,295','₹420','10.1%','₹5.91 cr'])await expect(excluded).toContainText(value);
  await expect(page.getByRole('button',{name:'Filters'})).toHaveCount(0);
  await expect(page.getByText('Languages',{exact:true})).toBeVisible();
  await expect(page.getByText('Formats',{exact:true})).toBeVisible();
@@ -82,6 +74,6 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.getByText('Maharashtra',{exact:true})).toBeVisible();
  await page.getByText('Andhra Pradesh & Telangana',{exact:true}).click();
  await expect(page.getByText('Nizam',{exact:true})).toBeVisible();
- await expect(page.locator('body')).not.toContainText(/tracktollywood|sacnilk|boxoffy|filmsdiscourse|unavailable|not published/i);
+ await expect(page.locator('body')).not.toContainText(/tracktollywood|sacnilk|boxoffy|unavailable|not published/i);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

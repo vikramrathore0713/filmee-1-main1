@@ -14,17 +14,6 @@ export function validClaims(claims,now=Math.floor(Date.now()/1000)){
         && typeof claims.iat==='number' && claims.iat<=now+30 && claims.iat>=now-900
         && typeof claims.nbf==='number' && claims.nbf<=now+30;
 }
-export function validTrackerClaims(claims,now=Math.floor(Date.now()/1000)){
-    const ref=claims.ref;
-    return claims.iss===ISSUER && claims.aud==='filmee-bms-tracker' && claims.repository===REPOSITORY
-        && (['refs/heads/main','refs/heads/preview/bms-tracker','refs/heads/preview/bms-tracker-accuracy'].includes(ref)
-            && claims.workflow_ref===`${REPOSITORY}/.github/workflows/bms-tracker-refresh.yml@${ref}`
-            || ['refs/heads/main','refs/heads/preview/automatic-refresh-nov3'].includes(ref) && claims.workflow_ref===`${REPOSITORY}/.github/workflows/bookmyshow-refresh.yml@${ref}`)
-        && ['schedule','workflow_dispatch','push'].includes(claims.event_name)
-        && typeof claims.exp==='number' && claims.exp>now && claims.exp<=now+900
-        && typeof claims.iat==='number' && claims.iat<=now+30 && claims.iat>=now-900
-        && typeof claims.nbf==='number' && claims.nbf<=now+30;
-}
 export async function verifyGitHubToken(token,fetcher=fetch,acceptClaims=validClaims){
     try{
         if(token.length>16000)return false;

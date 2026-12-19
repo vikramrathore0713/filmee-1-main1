@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { AggregateField, FieldPath } from "firebase-admin/firestore";
-import { readTracker } from "../bookmyshow/tracker.js";
+import { readPredictionCatalogue } from "./catalogue.js";
 import {
   PREDICT_CONFIG,
   PREDICT_VERDICTS,
@@ -96,7 +96,7 @@ const nextCursor = (doc) =>
 export function createPredictService({
   db,
   authApp,
-  tracker = () => readTracker(db),
+  catalogue = () => readPredictionCatalogue(db,clock()),
   clock = () => new Date(),
   verify = (token) => require("firebase-admin/auth").getAuth(authApp).verifyIdToken(token, true),
 } = {}) {
@@ -187,7 +187,7 @@ export function createPredictService({
     });
   }
   async function rankedMovies(data) {
-    const pool = { ...data, windowDays: Number(process.env.BMS_TRACKER_WINDOW_DAYS || 120) }, now = clock();
+    const pool = { ...data, windowDays: Number(process.env.PREDICT_WINDOW_DAYS || 120) }, now = clock();
     const counts = Object.fromEntries(await Promise.all(eligiblePredictionMovies(pool, now).map(async movie => {
       const snapshot = await db.collection(`predict_communities/${movie.movieId}/entries`)
         .aggregate({ predictionCount: AggregateField.count() }).get();
@@ -199,9 +199,9 @@ export function createPredictService({
     return { movies: predictTopFive(pool, now, counts), counts };
   }
   async function discovery() {
-    const data = await tracker();
+    const data = await catalogue();
     if (!data)
-      throw fail(503, "BMS Tracker is temporarily unavailable. Please retry.");
+      throw fail(503, "The movie catalogue is temporarily unavailable. Please retry.");
     const { movies, counts } = await rankedMovies(data);
     const rows = await Promise.all(
       movies.map(async (movie, index) => ({
@@ -227,9 +227,9 @@ export function createPredictService({
     let challenge = (await db.doc(`predict_challenges/${id}`).get()).data();
     let data = null;
     try {
-      data = await tracker();
+      data = await catalogue();
     } catch {
-      /* Saved challenge identities remain reachable during tracker outages. */
+      /* Saved challenge identities remain reachable during catalogue outages. */
     }
     const current = data?.movies.find((movie) => movie.movieId === id);
     if (
@@ -287,7 +287,7 @@ export function createPredictService({
         throw fail(409, "This submission request has already been used.");
       return { ...prior.result, replayed: true };
     }
-    const data = await tracker();
+    const data = await catalogue();
     if (!data)
       throw fail(
         503,
@@ -561,11 +561,11 @@ export function createPredictService({
       body.evidence.length > 1000
     )
       throw fail(400, "Provide a verified movie cutoff and its source.");
-    const data = await tracker();
+    const data = await catalogue();
     const current = data?.movies.find(
       (movie) => movie.movieId === body.movieId,
     );
-    if (!current) throw fail(400, "Choose a verified BMS Tracker movie.");
+    if (!current) throw fail(400, "Choose a verified upcoming movie.");
     if (
       !["opensAt", "deadlineAt", "firstShowAt"].every(
         (key) =>

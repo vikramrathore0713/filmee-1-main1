@@ -5,7 +5,6 @@ import {failureInfo,nextBackoff} from '../collection/runtime.js';
 import { CATALOGUE_URLS, INTEREST_LANGUAGES, discoverListings, fetchPublicPage, parseListing, possibleListing } from './source.js';
 import { INTEREST_MAX_AGE_MS, upcomingInterestWindow, interestRefreshBoundary, nextInterestRefresh,bookMyShowMovieUrl,publishedInterestCount } from '../../utils/bookMyShow.js';
 import { LookupError, stageError } from './errors.js';
-import {saveBmsObservation} from './tracker-history.js';
 
 const LOOKUP_VERSION = 8;
 const FREE_SOURCE_METHOD='free-basic-v2';
@@ -129,7 +128,7 @@ export function createInterestService({ db = null, fetcher = fetch, clock = () =
         if(record.failed || !fresh(record,+clock(),INTEREST_MAX_AGE_MS))throw new LookupError(record.reason || 'source_catalogue_unavailable');
         return {status:'available',source:index,url:CATALOGUE_URLS[index].url,count:record.listings.length,checkedAt:record.checkedAt};
     };
-    // The scheduled tracker reuses this extractor, identity verification and
+    // Direct event lookups reuse this extractor, identity verification and
     // movie cache. One invocation per event stays within the serverless limit.
     getInterests.refreshTrackedMovie = async (movieId,eventId,sourceUrl,{force=false}={}) => {
         const previous=await read(`movie-${movieId}`);

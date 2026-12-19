@@ -18,7 +18,7 @@ import { readLocalStorage, writeLocalStorage } from '../utils/browserStorage';
 const routePrefetchers: Record<string, () => Promise<unknown>> = {
     Home: () => import('../pages/Home'),
     'Indian Box Office': () => import('../pages/BoxOffice'),
-    'BMS Interest': () => import('../pages/BmsTracker'),
+    'FILMEE Interest': () => import('../pages/FanInterest'),
     News: () => import('../pages/News'),
     Search: () => import('../pages/Search'),
     Popular: () => import('../pages/Videos'),
@@ -40,7 +40,7 @@ function prefetchRoute(label: string | null) {
 function getRouteLabel(pathname: string) {
     if (pathname === '/home') return 'Home';
     if (pathname.startsWith('/box-office')) return 'Indian Box Office';
-    if (pathname === '/bms-tracker') return 'BMS Interest';
+    if (pathname === '/filmee-interest') return 'FILMEE Interest';
     if (pathname === '/search') return 'Search';
     if (pathname === '/experience') return 'Experience';
     if (pathname === '/leaderboard') return 'Ramayana raffle';
@@ -104,7 +104,7 @@ export const Layout = () => {
             if (connection?.saveData || !user) return;
             // Warm common routes before the first tap; title data still waits for intent.
             prefetchRoute('Home');
-            prefetchRoute('BMS Interest');
+            prefetchRoute('FILMEE Interest');
             prefetchRoute('Indian Box Office');
             prefetchRoute('Search');
             prefetchRoute('Create');
