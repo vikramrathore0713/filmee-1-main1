@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { subscribeWithFeedRecovery } from '../utils/feedSubscription';
 import { homeFeedStore } from "../utils/homeFeedStore";
 import { useNavigate, useLocation } from "react-router-dom";
-import { AlertCircle, RefreshCw, CalendarDays, Trophy } from "lucide-react";
+import { AlertCircle, RefreshCw, CalendarDays } from "lucide-react";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { BoxOfficeButton } from "../components/BoxOfficeButton";
 import { FanInterestButton } from "../components/FanInterestButton";
@@ -983,11 +983,8 @@ export default function Home() {
         setCelebritySearchResults={setCelebritySearchResults}
         searchLeadingAction={
           <>
-          <FanInterestButton />
-          <button type="button" className="home-header-leaderboard" aria-label="Open Ramayana raffle" title="Ramayana raffle" onClick={() => navigate('/leaderboard')}>
-            <Trophy aria-hidden="true" />
-          </button>
-          <BoxOfficeButton />
+            <FanInterestButton />
+            <BoxOfficeButton />
           </>
         }
         actionButton={
