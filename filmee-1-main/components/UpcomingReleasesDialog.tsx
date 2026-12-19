@@ -1,6 +1,6 @@
 import { openTitle } from '../utils/titleNavigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Film, Flame, ImageOff, RotateCw, Tv, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Film, Flame, ImageOff, RotateCw, Tv } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getUpcomingReleases, RELEASE_CALENDAR_LANGUAGES, type ReleaseCalendarItem } from '../services/releaseCalendarService';
 import { Modal, ModalContent } from './ui';
@@ -218,27 +218,21 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
             backdropClassName="bg-black/75"
         >
             <ModalContent className="mx-auto h-[100dvh] max-h-none w-full max-w-none rounded-none border-0 bg-card p-0 text-card-foreground sm:my-auto sm:h-[min(92dvh,var(--visual-viewport-height))] sm:max-h-[min(92dvh,var(--visual-viewport-height))] sm:max-w-5xl sm:rounded-[18px] sm:border sm:border-border">
-                <header className="relative z-30 shrink-0 border-b border-border/80 bg-card/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-6 sm:pb-4 sm:pt-5">
-                    <div className="flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2.5">
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                    <CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" />
-                                </span>
-                                <div className="min-w-0">
-                                    <h2 className="truncate text-lg font-black tracking-tight sm:text-xl">Release calendar</h2>
-                                    <p className="truncate text-xs text-muted-foreground sm:text-sm">Movies &amp; new series · dates may change</p>
-                                </div>
-                            </div>
-                        </div>
+                <header className="relative z-30 shrink-0 border-b border-border/80 bg-card/95 px-4 pb-3 pt-[max(0.75rem,var(--safe-area-top))] backdrop-blur-xl sm:px-6 sm:pb-4 sm:pt-[max(1.25rem,var(--safe-area-top))]">
+                    <div className="flex items-center gap-3 pl-2 sm:pl-0">
                         <button
                             type="button"
                             onClick={onClose}
-                            aria-label="Close release calendar"
-                            className="icon-button pressable shrink-0 border-border bg-background/80 text-foreground hover:bg-muted"
+                            aria-label="Back to Home"
+                            title="Back to Home"
+                            className="icon-button pressable shrink-0 bg-primary/10 text-primary hover:bg-primary/20"
                         >
-                            <X className="h-5 w-5" aria-hidden="true" />
+                            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                         </button>
+                        <div className="min-w-0">
+                            <h2 className="truncate text-lg font-black tracking-tight sm:text-xl">Release calendar</h2>
+                            <p className="text-xs text-muted-foreground sm:text-sm">Movies &amp; new series · dates may change</p>
+                        </div>
                     </div>
 
                     <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted-foreground sm:text-sm">
