@@ -6,6 +6,7 @@ const firebase = vi.hoisted(() => ({
     getDocs: vi.fn(),
     deleteDoc: vi.fn(),
     addDoc: vi.fn(),
+    setDoc: vi.fn(),
     updateDoc: vi.fn(),
     runTransaction: vi.fn(),
 }));
@@ -18,10 +19,10 @@ vi.mock('firebase/auth', () => ({
 vi.mock('firebase/firestore', () => {
     const reference = (...parts: unknown[]) => ({ parts, id: String(parts.at(-1)) });
     return {
-        collection: reference, doc: reference, query: reference, where: reference,
+        collection: reference, doc: (...parts: unknown[]) => parts.length === 1 ? { parts, id: 'new-review' } : reference(...parts), query: reference, where: reference,
         orderBy: reference, limit: reference, startAfter: reference, documentId: () => '__name__',
         getDoc: firebase.getDoc, getDocs: firebase.getDocs, deleteDoc: firebase.deleteDoc,
-        onSnapshot: firebase.onSnapshot, setDoc: vi.fn(), addDoc: firebase.addDoc, updateDoc: firebase.updateDoc,
+        onSnapshot: firebase.onSnapshot, setDoc: firebase.setDoc, addDoc: firebase.addDoc, updateDoc: firebase.updateDoc,
         getCountFromServer: vi.fn(), increment: vi.fn(), runTransaction: firebase.runTransaction,
     };
 });
@@ -54,6 +55,7 @@ beforeEach(() => {
     firebase.getDocs.mockReset();
     firebase.deleteDoc.mockReset().mockResolvedValue(undefined);
     firebase.addDoc.mockReset().mockResolvedValue({ id: 'new-review' });
+    firebase.setDoc.mockReset().mockResolvedValue(undefined);
     firebase.updateDoc.mockReset().mockResolvedValue(undefined);
     firebase.runTransaction.mockReset();
     mockDb.currentUser = { id: 'author', username: 'authorname' } as User;
@@ -476,7 +478,7 @@ describe('review rating persistence', () => {
     it('writes a single half-star value and its method on create', async () => {
         const review = await mockDb.addReview({ movieId: 'king', movieTitle: 'King', moviePoster: '', text: 'A thoughtful take.',
             rating: 4.5, ratingMode: 'stars', userId: '', userDisplayName: 'Author', userUsername: 'authorname' });
-        expect(firebase.addDoc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ rating: 4.5, ratingMode: 'stars' }));
+        expect(firebase.setDoc).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ rating: 4.5, ratingMode: 'stars' }));
         expect(review).toMatchObject({ id: 'new-review', rating: 4.5, ratingMode: 'stars' });
     });
 
@@ -488,7 +490,7 @@ describe('review rating persistence', () => {
 
     it('rejects invalid increments before writing a review', async () => {
         await expect(mockDb.addReview({ rating: 3.25, ratingMode: 'stars' } as Review)).rejects.toThrow('valid review rating');
-        expect(firebase.addDoc).not.toHaveBeenCalled();
+        expect(firebase.setDoc).not.toHaveBeenCalled();
         firebase.getDoc.mockResolvedValue(document('original', original));
         await expect(mockDb.updateReview('original', 'Take', 5, undefined, undefined, false, 'reaction')).rejects.toThrow('valid review rating');
         expect(firebase.updateDoc).not.toHaveBeenCalled();
@@ -514,5 +516,61 @@ describe('review rating persistence', () => {
         ]));
         const result = await mockDb.getTopReviewedMovies(new Date('2026-10-01'), new Date('2026-10-02'));
         expect(result[0]).toMatchObject({ reviewCount: 2, ratingBreakdown: { terrible: 0, oneTimeWatch: 0, recommended: 1, thisIsCinema: 0 } });
+    });
+});
+
+describe('review save latency and permissions', () => {
+    it.each(['harry-session', 'prem007-session'])('starts an edit without any network reads for %s', async userId => {
+        mockDb.currentUser = { id: userId, username: userId } as User;
+        const base = { ...original, userId, rating: 3, ratingMode: 'stars' } as Review;
+        let acknowledge!: () => void;
+        firebase.updateDoc.mockReturnValue(new Promise<void>(resolve => { acknowledge = resolve; }));
+        const queued = vi.fn();
+        const finished = vi.fn();
+        const save = mockDb.updateReview(base.id, 'Edited immediately', 4.5, undefined, 'movie', false, 'stars', {
+            existingReview: base, onQueued: queued,
+        }).then(finished);
+        expect(firebase.getDoc).not.toHaveBeenCalled();
+        expect(firebase.updateDoc).toHaveBeenCalledOnce();
+        expect(queued).toHaveBeenCalledWith(expect.objectContaining({ id: base.id, text: 'Edited immediately', rating: 4.5 }));
+        expect(finished).not.toHaveBeenCalled();
+        acknowledge();
+        await save;
+        expect(finished).toHaveBeenCalledOnce();
+        expect(firebase.getDoc).not.toHaveBeenCalled();
+    });
+
+    it('uses only one read when no edit snapshot is supplied', async () => {
+        firebase.getDoc.mockResolvedValue(document('original', original));
+        const saved = await mockDb.updateReview('original', 'New take', 3);
+        expect(firebase.getDoc).toHaveBeenCalledOnce();
+        expect(saved).toMatchObject({ id: 'original', text: 'New take', rating: 3 });
+    });
+
+    it('preserves legacy ownership and rejects a mismatched UID even with a supplied snapshot', async () => {
+        const legacy = { ...original, userId: undefined } as unknown as Review;
+        await mockDb.updateReview('original', 'Legacy edit', 3, undefined, undefined, undefined, undefined, { existingReview: legacy });
+        expect(firebase.updateDoc).toHaveBeenCalledOnce();
+        await expect(mockDb.updateReview('original', 'Wrong owner', 3, undefined, undefined, undefined, undefined,
+            { existingReview: { ...legacy, userId: 'another-user' } })).rejects.toThrow('Not authorized');
+        expect(firebase.updateDoc).toHaveBeenCalledOnce();
+    });
+
+    it('allocates a create ID locally but announces posting only after server confirmation', async () => {
+        let acknowledge!: () => void;
+        firebase.setDoc.mockReturnValue(new Promise<void>(resolve => { acknowledge = resolve; }));
+        const queued = vi.fn();
+        const posted = vi.fn();
+        window.addEventListener('filmee:review-posted', posted);
+        try {
+            const save = mockDb.addReview({ movieId: 'king', movieTitle: 'King', moviePoster: '', text: 'My take',
+                rating: 4, userId: '', userDisplayName: '', userUsername: '' }, { onQueued: queued });
+            expect(queued).toHaveBeenCalledWith(expect.objectContaining({ id: 'new-review', text: 'My take' }));
+            expect(posted).not.toHaveBeenCalled();
+            expect(firebase.getDoc).not.toHaveBeenCalled();
+            acknowledge();
+            await save;
+            expect(posted).toHaveBeenCalledOnce();
+        } finally { window.removeEventListener('filmee:review-posted', posted); }
     });
 });

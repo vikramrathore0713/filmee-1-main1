@@ -8,6 +8,7 @@ import ReviewPage from '../pages/Review';
 import { draftStore } from '../utils/draftStore';
 
 const dbMocks = vi.hoisted(() => ({
+  currentUser: { id: 'user-1' },
   addReview: vi.fn(),
   getMe: vi.fn(),
   updateReview: vi.fn(),
@@ -129,11 +130,35 @@ describe("review composer wrappers", () => {
     expect(screen.getByRole("button", { name: /Posting/ })).toBeDisabled();
   });
 
+  it('closes an edited review at local enqueue and refreshes only after acknowledgement', async () => {
+    const user = userEvent.setup();
+    let acknowledge!: (value: Review) => void;
+    dbMocks.updateReview.mockImplementation((_id, text, rating, _backdrop, _mediaType, isSpoiler, ratingMode, options) => {
+      options.onQueued({ ...existingReview, text, rating, isSpoiler, ratingMode });
+      return new Promise<Review>(resolve => { acknowledge = resolve; });
+    });
+    const { onClose, onReviewPosted } = renderDialog(existingReview);
+    await user.click(await screen.findByRole('button', { name: 'Update review' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onReviewPosted).not.toHaveBeenCalled();
+    acknowledge(existingReview);
+    await waitFor(() => expect(onReviewPosted).toHaveBeenCalledOnce());
+  });
+
   const renderPage = (review?: Review) => render(<MemoryRouter initialEntries={[{ pathname: '/review', state: { movie, reviewToEdit: review } }]}>
     <Routes><Route path="/review" element={<ReviewPage />} /><Route path="/home" element={<p>Home</p>} /></Routes>
   </MemoryRouter>);
 
   describe.each([['dialog', renderDialog], ['page', renderPage]] as const)('%s star rating persistence', (_mode, open) => {
+    it('keeps edit drafts only after the content changes', async () => {
+      localStorage.setItem('cachedUser', JSON.stringify({ id: 'user-1' }));
+      open(existingReview);
+      const editor = await screen.findByRole('textbox', { name: 'Review text' });
+      expect(draftStore.read(`review-edit:${existingReview.id}`)).toBeNull();
+      fireEvent.change(editor, { target: { value: 'A changed take' } });
+      expect(draftStore.read(`review-edit:${existingReview.id}`)).toMatchObject({ text: 'A changed take' });
+    });
+
     it('posts a half-star rating as the only selected method', async () => {
       const user = userEvent.setup();
       open();
@@ -142,7 +167,7 @@ describe("review composer wrappers", () => {
       await user.keyboard('{End}{ArrowLeft}');
       fireEvent.change(screen.getByRole('textbox', { name: 'Review text' }), { target: { value: 'Beautifully paced.' } });
       await user.click(screen.getByRole('button', { name: 'Post review' }));
-      await waitFor(() => expect(dbMocks.addReview).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' })));
+      await waitFor(() => expect(dbMocks.addReview).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' }), expect.objectContaining({ onQueued: expect.any(Function) })));
     });
 
     it('recovers a 5-star draft without selecting the fourth Filmee reaction', async () => {
@@ -164,7 +189,7 @@ describe("review composer wrappers", () => {
       await user.click(reaction);
       await user.click(screen.getByRole('button', { name: 'Update review' }));
       await waitFor(() => expect(dbMocks.updateReview).toHaveBeenCalledWith(existingReview.id, existingReview.text, 3,
-        existingReview.movieBackdrop, 'movie', true, 'reaction'));
+        existingReview.movieBackdrop, 'movie', true, 'reaction', expect.objectContaining({ existingReview: expect.objectContaining({ id: existingReview.id }), onQueued: expect.any(Function) })));
     });
   });
 });

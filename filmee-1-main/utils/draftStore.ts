@@ -21,8 +21,8 @@ const getCachedUserId = (): string | null => {
 const storageKey = (scope: string, userId: string) => `${DRAFT_PREFIX}:${userId}:${scope}`;
 
 export const draftStore = {
-    read<T>(scope: string): T | null {
-        const userId = getCachedUserId();
+    read<T>(scope: string, ownerId?: string): T | null {
+        const userId = ownerId || getCachedUserId();
         if (!userId) return null;
 
         try {
@@ -38,8 +38,8 @@ export const draftStore = {
         }
     },
 
-    write<T>(scope: string, data: T): void {
-        const userId = getCachedUserId();
+    write<T>(scope: string, data: T, ownerId?: string): void {
+        const userId = ownerId || getCachedUserId();
         if (!userId) return;
 
         try {

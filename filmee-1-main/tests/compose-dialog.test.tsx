@@ -345,7 +345,7 @@ describe("ComposeDialog", () => {
       rating: 4,
       text: "Every choice still feels electric.",
       isSpoiler: true,
-    }));
+    }), expect.objectContaining({ onQueued: expect.any(Function) }));
     expect(addReviewMock.mock.calls[0][0].moviePoster).toContain("matrix");
     await waitFor(() => expect(onReviewPosted).toHaveBeenCalledOnce());
     expect(onClose).toHaveBeenCalledOnce();
@@ -363,7 +363,7 @@ describe("ComposeDialog", () => {
     expect(reaction).not.toBeChecked();
     fireEvent.change(screen.getByRole('textbox', { name: 'Review text' }), { target: { value: 'Still electric.' } });
     await user.click(screen.getByRole('button', { name: 'Post review' }));
-    await waitFor(() => expect(addReviewMock).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' })));
+    await waitFor(() => expect(addReviewMock).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5, ratingMode: 'stars' }), expect.objectContaining({ onQueued: expect.any(Function) })));
   });
 
   it("locks the whole quick Review flow while its submission is pending", async () => {
