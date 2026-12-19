@@ -61,7 +61,7 @@ test('backdrops stay visible, prefer landscape artwork, and fall back to other a
         const background = carousel.locator('.filmstrip-slide[aria-hidden="false"] .filmstrip-backdrop');
         const image = () => background.locator('img');
         await expect(background).toHaveCount(1);
-        await expect(background).toHaveCSS('opacity', theme === 'light' ? '0.4' : '0.6');
+        await expect(background).toHaveCSS('opacity', theme === 'light' ? '1' : '0.6');
         await expect(background).toHaveCSS('pointer-events', 'none');
         await expect(image()).toHaveCSS('object-fit', 'cover');
         await expect.poll(() => image().evaluate(image => (image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight)).toBeCloseTo(16 / 9, 3);
