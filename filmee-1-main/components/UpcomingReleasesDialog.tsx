@@ -225,9 +225,9 @@ export function UpcomingReleasesDialog({ isOpen, onClose }: UpcomingReleasesDial
                             onClick={onClose}
                             aria-label="Back to Home"
                             title="Back to Home"
-                            className="icon-button pressable shrink-0 bg-primary/10 text-primary hover:bg-primary/20"
+                            className="icon-button pressable shrink-0 bg-primary/10 text-card-foreground hover:bg-primary/20"
                         >
-                            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                            <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
                         </button>
                         <div className="min-w-0">
                             <h2 className="truncate text-lg font-black tracking-tight sm:text-xl">Release calendar</h2>
