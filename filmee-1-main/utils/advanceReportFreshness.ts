@@ -43,23 +43,15 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
         // the entire report bundle, including browser/PWA cached observations.
         if(old && old.source.advanceOnly && movie.source.advanceOnly && isRamayanaIndia(movie) && old.source.canonicalUrl===movie.source.canonicalUrl && old.source.releaseDate===movie.source.releaseDate && selectRamayanaAdvance(old,[movie])===old)return old;
         if(!old || old.source.advanceBookingUrl!==movie.source.advanceBookingUrl || old.source.releaseDate!==movie.source.releaseDate || old.source.canonicalUrl!==movie.source.canonicalUrl)return movie;
-        // King's opening-day headline and the separately tracked seat count
+        // King's opening-day headline, PIC and gross without blocked seats
         // can update independently. Reject older observations for each clock.
         if(isKingIndia(movie) && movie.advanceReport?.dates && old.advanceReport?.dates){
             const primary=observed(old.advanceReport)>observed(movie.advanceReport)?old:movie;
             const prevPic=old.advanceReport.pic,nextPic=movie.advanceReport.pic;
             const pic=prevPic && (!nextPic || Date.parse(prevPic.dataAsOf)>Date.parse(nextPic.dataAsOf))?prevPic:nextPic;
-            const left=old.advanceReport.excludingBlocked, right=movie.advanceReport.excludingBlocked;
-            const excludingBlocked=left && (!right || Date.parse(left.dataAsOf)>Date.parse(right.dataAsOf))?left:right;
             const previous=old.advanceReport.indiaWithoutBlocked, incoming=movie.advanceReport.indiaWithoutBlocked;
             const indiaWithoutBlocked=previous && (!incoming || Date.parse(previous.dataAsOf)>Date.parse(incoming.dataAsOf))?previous:incoming;
-            const periods=new Map<number,NonNullable<AdvanceReport['excludingBlocked']>>();
-            for(const period of [...old.advanceReport.seatPeriods||[],...movie.advanceReport.seatPeriods||[]]){
-                const prior=periods.get(period.day);
-                if(!prior || Date.parse(period.dataAsOf)>=Date.parse(prior.dataAsOf))periods.set(period.day,period);
-            }
-            const seatPeriods=[...periods.values()].sort((a,b)=>a.day-b.day);
-            return {...primary,advanceReport:{...primary.advanceReport!,pic,indiaWithoutBlocked,excludingBlocked,seatPeriods}};
+            return {...primary,advanceReport:{...primary.advanceReport!,pic,indiaWithoutBlocked}};
         }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;

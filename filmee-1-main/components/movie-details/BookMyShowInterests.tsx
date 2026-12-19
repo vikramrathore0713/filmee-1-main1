@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useRouteVisible } from '../RouteVisibility';
-import { getBookMyShowInterests, validateInterests, BMS_MANUAL_REFRESH_KEY, type BookMyShowInterests as InterestData } from '../../services/bookMyShowService';
+import { getBookMyShowInterests, validateInterests, type BookMyShowInterests as InterestData } from '../../services/bookMyShowService';
 import { upcomingInterestWindow, nextInterestRefresh, indiaCalendarDate } from '../../utils/bookMyShow.js';
 
 export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string; releaseDate?: string }) {
@@ -19,11 +19,8 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
         // Visible pages follow the shared twice-daily refresh and remove released films
         // at India midnight. Periodic reads pick up a delayed background job.
         const timer = setTimeout(reload, Math.max(1, Math.min(300_000, +nextInterestRefresh(now) - +now + 1, +midnight - +now + 1)));
-        const storageReload = (event: StorageEvent) => { if (event.key === BMS_MANUAL_REFRESH_KEY && event.newValue !== event.oldValue) reload(); };
         document.addEventListener('visibilitychange', reload);
         window.addEventListener('online', reload);
-        window.addEventListener('filmee:bms-counts-refreshed',reload);
-        window.addEventListener('storage',storageReload);
         void getBookMyShowInterests(movieId, controller.signal).then(data => {
             if (!controller.signal.aborted) setResult({ movieId, data });
         }).catch(() => {
@@ -33,8 +30,6 @@ export function BookMyShowInterests({ movieId, releaseDate }: { movieId: string;
             controller.abort(); clearTimeout(timer);
             document.removeEventListener('visibilitychange', reload);
             window.removeEventListener('online', reload);
-            window.removeEventListener('filmee:bms-counts-refreshed',reload);
-            window.removeEventListener('storage',storageReload);
         };
     }, [movieId, releaseDate, eligible, visible, revision]);
     if (!eligible) return null;

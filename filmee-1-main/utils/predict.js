@@ -1,5 +1,14 @@
-import { rankTracker, trackerEligible, validDate } from "./bmsTracker.js";
 import { indiaCalendarDate } from "./bookMyShow.js";
+export const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value+'T00:00:00Z')) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+export function releaseWindow(days=120,now=new Date()){
+ const start=indiaCalendarDate(now),end=new Date(start+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+days);
+ return {start,end:end.toISOString().slice(0,10),days};
+}
+export function upcomingMovie(movie,days=120,now=new Date()){
+ if(movie.releaseDate===null)return movie.upcoming===true;
+ if(!validDate(movie.releaseDate))return false;
+ const {start,end}=releaseWindow(days,now);return movie.releaseDate>=start && movie.releaseDate<=end;
+}
 export const PREDICT_CONFIG = Object.freeze({
   minLakh: 100,
   maxLakh: 30000,
@@ -36,31 +45,20 @@ export const boundedPrediction = (value) =>
       Math.round(value / PREDICT_CONFIG.stepLakh) * PREDICT_CONFIG.stepLakh,
     ),
   );
-export function eligiblePredictionMovies(tracker, now = new Date()) {
-  if (!tracker) return [];
+export function eligiblePredictionMovies(catalogue, now = new Date()) {
+  if (!catalogue) return [];
   const today = indiaCalendarDate(now);
-  return tracker.movies.filter(movie =>
-    trackerEligible(movie, tracker.windowDays || 120, now) &&
+  return catalogue.movies.filter(movie =>
+    upcomingMovie(movie, catalogue.windowDays || 120, now) &&
     (movie.releaseDate === null || movie.releaseDate > today));
 }
-export function predictTopFive(tracker, now = new Date(), predictionCounts = null) {
-  if (!tracker) return [];
-  const eligible = eligiblePredictionMovies(tracker, now);
-  if (predictionCounts) {
-    const count = movie => predictionCounts[movie.movieId] ?? 0;
-    // Keep the tracker's stable tie breaks within equal prediction counts.
-    // Select from the entire eligible pool before taking five films.
-    return [...new Set(eligible.map(count))].sort((a, b) => b - a)
-      .flatMap(value => rankTracker(eligible.filter(movie => count(movie) === value),
-        'daily', '', tracker.windowDays || 120, now)).slice(0, 5);
-  }
-  return rankTracker(
-    eligible,
-    "daily",
-    "",
-    tracker.windowDays || 120,
-    now,
-  );
+export function predictTopFive(catalogue, now = new Date(), predictionCounts = null) {
+  if (!catalogue) return [];
+  const eligible = eligiblePredictionMovies(catalogue, now);
+  // Stable sort keeps catalogue order for equal prediction counts.
+  return eligible.sort((a,b) =>
+    (predictionCounts?.[b.movieId] ?? 0) - (predictionCounts?.[a.movieId] ?? 0)
+  ).slice(0,5);
 }
 export const PREDICT_DEADLINE_POLICY = "previous_day_2359_IST";
 export const PREDICT_PENDING_RELEASE_POLICY = "pending_release_date";
@@ -76,7 +74,7 @@ export function challengeState(challenge, movie, now = new Date()) {
     return { accepting: false, reason: "Awaiting verified cutoff" };
   if (challenge.status !== "open")
     return { accepting: false, reason: "Predictions paused" };
-  if (!movie || !trackerEligible(movie, 3650, now))
+  if (!movie || !upcomingMovie(movie, 3650, now))
     return { accepting: false, reason: "Release information unavailable" };
   if (
     challenge.eventId !== movie.eventId ||

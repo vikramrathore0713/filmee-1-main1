@@ -6,7 +6,6 @@ import {
   challengeState,
   PREDICT_CONFIG,
 } from "../utils/predict.js";
-import { rankTracker } from "../utils/bmsTracker.js";
 import { predictStore } from "./helpers/predictStore";
 const at = "2026-10-16T15:00:00.000Z";
 const movie = (id: number) => ({
@@ -63,7 +62,7 @@ function setup() {
   });
   const service = createPredictService({
     db: store.db,
-    tracker: async () => pool,
+    catalogue: async () => pool,
     clock: () => time,
     verify,
   });
@@ -99,38 +98,32 @@ describe("canonical discovery and configured cutoffs", () => {
     const s = setup();
     for (const [id, count] of [['108', 10], ['106', 2], ['101', 1]] as const)
       for (let i = 0; i < count; i++) s.records.set(`predict_communities/${id}/entries/member-${i}`, { openingLakh: 6000 });
-    const before = rankTracker(movies, 'daily', '', 120, new Date(at)).map(m => m.movieId);
     const result = await s.service.discovery();
     expect(result.movies.map(row => [row.movie.movieId, row.rank, row.predictionCount])).toEqual([
       ['108', 1, 10], ['106', 2, 2], ['101', 3, 1], ['102', 4, 0], ['103', 5, 0],
     ]);
-    expect(rankTracker(movies, 'daily', '', 120, new Date(at)).map(m => m.movieId)).toEqual(before);
     s.records.delete('predict_challenges/108');
     expect((await s.service.movie('108')).challenge.accepting).toBe(true);
     expect(predictTopFive({ movies: movies.map(row => row.movieId === '108' ? { ...row, releaseDate: '2026-10-16' } : row) }, new Date(at), { '108': 100, '106': 2 })[0].movieId).toBe('106');
   });
-  it("uses the exact BMS default ranking and fills five eligible upcoming slots", () => {
+  it("keeps catalogue order and fills five eligible upcoming slots", () => {
     const released = {
       ...movie(100),
       releaseDate: "2026-10-16",
       dailyGain: 999999,
     };
     const pool = [...movies, released];
-    expect(predictTopFive({ movies: pool }, new Date(at))).toEqual(
-      rankTracker(movies, "daily", "", 120, new Date(at)),
-    );
+    expect(predictTopFive({ movies: pool }, new Date(at))).toEqual(movies.slice(0,5));
+
     expect(predictTopFive({ movies: pool }, new Date(at))).toHaveLength(5);
   });
-  it("retains canonical tie breaks, nullable gains and unknown release dates", () => {
+  it("retains canonical tie breaks, unknown release dates", () => {
     const pool = movies.slice(0, 4).map((row) => ({ ...row, dailyGain: null }));
     pool[0].releaseDate = null as any;
     expect(
       predictTopFive({ movies: pool }, new Date(at)).map((row) => row.movieId),
-    ).toEqual(
-      rankTracker(pool, "daily", "", 120, new Date(at)).map(
-        (row) => row.movieId,
-      ),
-    );
+    ).toEqual(['101','102','103','104']);
+
     expect(predictTopFive({ movies: pool }, new Date(at))).toHaveLength(4);
   });
   it("opens verified TBA films without fabricating a release date or cutoff", async () => {
@@ -345,7 +338,7 @@ describe("authenticated, idempotent partial batches", () => {
       ),
     ).toHaveLength(1);
   });
-  it("submits all five complete selections and never requires the other three tracker films", async () => {
+  it("submits all five complete selections and never requires the other three catalogue films", async () => {
     const s = setup();
     const result = await s.service.submit(
       account,
@@ -683,4 +676,22 @@ describe("public community averages", () => {
     await expect(s.service.averages(ids)).rejects.toMatchObject({ status: 400 });
     expect(s.queries).toEqual([]);
   });
+});
+
+it('reads only direct movie records and validates missing film identities with TMDB', async()=>{
+  const {readPredictionCatalogue}=await import('../server/predict/catalogue.js');
+  const paths:string[]=[];
+  const db={doc:(path:string)=>{
+    paths.push(path);
+    return {get:async()=>({data:()=>path.endsWith('movie-1145110')?{
+      movie:{id:'1145110',title:'King',releaseDate:'2026-12-24',updatedAt:at},
+      listings:[{eventId:'ET00455480',sourceUrl:'https://in.bookmyshow.com/movies/chandigarh/king/ET00455480',publishedCount:'100K+',checkedAt:at}]
+    }:undefined})};
+  }};
+  vi.stubEnv('TMDB_KEY','test');
+  try {
+    const result=await readPredictionCatalogue(db,new Date(at),async(url:URL)=>Response.json({id:881903,title:'Spirit',release_date:''}));
+    expect(paths.every(path=>path.startsWith('bookmyshow_interest_cache/movie-'))).toBe(true);
+    expect(result?.movies).toMatchObject([{movieId:'881903',totalInterested:null},{movieId:'1145110',totalInterested:100000}]);
+  }finally{vi.unstubAllEnvs();}
 });

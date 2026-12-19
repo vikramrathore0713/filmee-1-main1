@@ -6,9 +6,9 @@ import {freshOverseasAdvance,standaloneOverseas} from '../../utils/overseasAdvan
 import {BOXOFFY_URL} from './boxoffy.js';
 import {ramayanaCheckDue} from '../../utils/ramayanaAdvance.js';
 
-// A new headline or combined report does not imply that every date was checked.
+// PIC and all-India gross refresh independently of the headline.
 function kingPeriodDue(report,now){
- const periods=[report?.pic,report?.indiaWithoutBlocked,report?.excludingBlocked,...(report?.seatPeriods||[])].filter(Boolean);
+ const periods=[report?.pic,report?.indiaWithoutBlocked].filter(Boolean);
  return periods.some(period=>!Number.isFinite(Date.parse(period.importedAt)) || now-Date.parse(period.importedAt)>=10*60_000);
 }
 

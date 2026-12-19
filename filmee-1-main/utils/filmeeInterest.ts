@@ -1,12 +1,11 @@
 import type { Movie } from '../types';
-import type { TrackerMovie } from '../services/bmsTrackerService';
 import type { PredictMovie } from '../types/predict';
-import { trackerEligible } from './bmsTracker.js';
+import { upcomingMovie } from './predict.js';
 
-export function filmeeInterestMovies(tracker: TrackerMovie[], predictions: PredictMovie[], days = 120): Movie[] {
+export function filmeeInterestMovies(predictions: PredictMovie[], days = 120): Movie[] {
     const unique = new Map<string, Movie>();
-    for (const row of [...tracker, ...predictions]) {
-        if (!/^[1-9]\d*$/.test(row.movieId) || !trackerEligible({ ...row, upcoming: true }, days)) continue;
+    for (const row of predictions) {
+        if (!/^[1-9]\d*$/.test(row.movieId) || !upcomingMovie({ ...row, upcoming: true }, days)) continue;
         if (unique.has(row.movieId)) continue;
         unique.set(row.movieId, {
             id: row.movieId, title: row.title, poster: row.posterPath ? `https://image.tmdb.org/t/p/w185${row.posterPath}` : '',

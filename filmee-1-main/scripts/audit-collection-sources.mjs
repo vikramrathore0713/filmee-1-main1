@@ -31,7 +31,6 @@ for(const slug of ['Street_Fighter_2026','Jailer_2_2025']){
   await capture(`${slug}-${period}.html`,url,html=>{if(!source)throw new Error('Tracker identity unavailable; article was retrieved but not validated');const r=parseAdvanceReport(html,url,new Date().toISOString(),source);return {sourceTimestamp:r.dataAsOf||r.updatedAt,missingSections:r.missingSections,dates:r.dates.map(d=>d.showDate)};});
  }
 }
-await capture('published-bms.json','https://www.filmeeweb.com/api/bookmyshow-interests?tracker=1',raw=>{const r=JSON.parse(raw);return {status:r.status,sourceUpdatedAt:r.sourceUpdatedAt,movies:r.movies?.map(({movieId,observedAt})=>({movieId,observedAt}))};});
 await capture('published-overseas.json','https://www.filmeeweb.com/api/box-office?language=Hindi&movie=overseas-ramayana-656908',raw=>{const r=JSON.parse(raw),m=r.movies?.[0];return {refreshConfigured:r.refreshConfigured,sourceUpdatedAt:m?.overseasAdvance?.usScanAt,fetchedAt:m?.overseasAdvance?.fetchedAt,unavailable:m?.overseasAdvanceUnavailable};});
 console.log(JSON.stringify({event:'read_only_source_audit',attemptedAt:new Date().toISOString(),results},null,2));
 await writeFile('collection-audit/results.json',JSON.stringify(results,null,2));

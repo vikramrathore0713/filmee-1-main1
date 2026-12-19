@@ -8,7 +8,7 @@ const rows = [
 async function setup(page: Page, signedIn = false) {
     await mockPredict(page, { signedIn });
     await page.addInitScript(() => {
-        (window as any).__interest = { selected: JSON.parse(sessionStorage.getItem('fixture-interest-selected') || '[]'), base: { '656908': 17, '1003596': 7, '881903': 0 }, predictions: {}, writes: [], fail: false, delay: false };
+        (window as any).__interest = { readFail: sessionStorage.getItem('fixture-fail') === '1', selected: JSON.parse(sessionStorage.getItem('fixture-interest-selected') || '[]'), base: { '656908': 17, '1003596': 7, '881903': 0 }, predictions: {}, writes: [], fail: false, delay: false };
     });
     await page.route('**/services/movieInterestSubscription.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `
  export function subscribeMovieInterests(ids,uid,publish,fail){
@@ -23,7 +23,6 @@ async function setup(page: Page, signedIn = false) {
  getMovieInterestState:async(id)=>({count:(window.__interest.base[id]||0)+(window.__interest.selected.includes(id)?1:0),interested:window.__interest.selected.includes(id)}),
  setMovieInterest:async(movie,interested)=>{const state=window.__interest;state.writes.push({id:String(movie.id),interested});const old=[...state.selected];state.selected=state.selected.filter(id=>id!==String(movie.id));if(interested)state.selected.push(String(movie.id));sessionStorage.setItem('fixture-interest-selected',JSON.stringify(state.selected));window.dispatchEvent(new Event('fixture-interest'));if(state.delay)await new Promise(resolve=>state.finish=resolve);if(state.fail){state.selected=old;sessionStorage.setItem('fixture-interest-selected',JSON.stringify(old));window.dispatchEvent(new Event('fixture-interest'));throw new Error('save rejected');}},
  subscribeToUnreadNotificationCount:(_id,cb)=>{cb(0);return()=>{};},subscribeToDialogs:cb=>{cb([]);return()=>{};},subscribeToReviews:cb=>{cb([]);return()=>{};}};` }));
-    await page.route('**/api/bookmyshow-interests?tracker=1', route => route.fulfill({ json: { schemaVersion: 1, status: 'available', preparedAt: '2026-10-16T15:00:00.000Z', sourceUpdatedAt: '2026-10-16T15:00:00.000Z', lastFailure: false, windowDays: 120, movies: rows } }));
     await page.route('**/api/predict?action=discovery', route => route.fulfill({ json: { movies: rows.map((movie, rank) => ({ movie, rank: rank + 1, challenge: { accepting: true } })), status: 'available' } }));
     await page.route('**/api/tmdb*', route => {
         const endpoint = new URL(route.request().url()).searchParams.get('endpoint') || '';
@@ -31,9 +30,7 @@ async function setup(page: Page, signedIn = false) {
         return route.fulfill({ json: movie ? { id: Number(movie.movieId), title: movie.title, status: 'In Production', release_date: movie.releaseDate || '', poster_path: '/poster.jpg', genres: [], credits: { cast: [], crew: [] }, videos: { results: [] }, images: { backdrops: [], logos: [], posters: [] }, recommendations: { results: [] }, release_dates: { results: [] } } : { results: [] } });
     });
     await page.route('https://image.tmdb.org/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#171a36"/><stop offset=".5" stop-color="#73639b"/><stop offset="1" stop-color="#241923"/></linearGradient></defs><rect width="240" height="360" fill="url(#g)"/><circle cx="120" cy="150" r="63" fill="#bba8e6" opacity=".4"/></svg>' }));
-    await page.goto('/bms-tracker');
-    await expect(page.locator('[data-bms-movie]')).toHaveCount(3);
-    await page.getByRole('tab', { name: 'FILMEE Interest', exact: true }).click();
+    await page.goto('/filmee-interest');
     await expect(page.locator('[data-filmee-movie]')).toHaveCount(3);
 }
 const ramayana = (page: Page) => page.locator('[data-filmee-movie="656908"]');
@@ -48,9 +45,6 @@ for (const width of [320, 393, 1440]) test(`public FILMEE rankings and compact r
     await expect(add(page)).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.screenshot({ path: info.outputPath(`filmee-interest-${width}.png`), fullPage: true });
-    await page.getByRole('tab', { name: 'BMS Interest', exact: true }).click();
-    await expect(page.locator('[data-bms-movie="1003596"]')).toContainText('3,83,000');
-    await expect(page.getByRole('tab', { name: 'Today', exact: true })).toBeVisible();
 });
 
 test('guest logs in and saves the intended film exactly once without another tap', async ({ page }) => {
@@ -60,7 +54,7 @@ test('guest logs in and saves the intended film exactly once without another tap
     await dialog.getByRole('button', { name: 'Log in', exact: true }).click();
     await page.getByLabel('Email or username').fill('member'); await page.getByLabel('Password', { exact: true }).fill('secret123');
     await page.getByRole('button', { name: /Sign in/i, exact: true }).click();
-    await expect(page).toHaveURL(/bms-tracker\?interest=filmee/);
+    await expect(page).toHaveURL(/filmee-interest/);
     await expect(remove(page)).toHaveAttribute('aria-pressed', 'true');
     await expect(ramayana(page)).toContainText('18 fans interested');
     expect(await page.evaluate(() => (window as any).__interest.writes)).toEqual([{ id: '656908', interested: true }]);
@@ -81,7 +75,7 @@ test('signup waits for verification then completes the intended interest once', 
     await expect(page).toHaveURL(/verify-email/);
     expect(await page.evaluate(() => (window as any).__interest.writes)).toHaveLength(0);
     await page.getByRole('button', { name: 'I’ve verified my email' }).click();
-    await expect(page).toHaveURL(/bms-tracker\?interest=filmee/);
+    await expect(page).toHaveURL(/filmee-interest/);
     await expect(remove(page)).toBeVisible();
     expect(await page.evaluate(() => (window as any).__interest.writes)).toHaveLength(1);
 });
@@ -251,24 +245,21 @@ test('cancelled account choice, loading errors, search and reduced motion are sa
     expect(await add(page).evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
     await page.evaluate(() => { (window as any).__interest.readFail = true; window.dispatchEvent(new Event('fixture-interest')); });
     await expect(page.getByRole('alert')).toContainText('could not update');
-    await page.evaluate(() => { (window as any).__interest.readFail = false; });
+    await page.evaluate(() => { sessionStorage.removeItem('fixture-fail'); (window as any).__interest.readFail = false; });
     await page.getByRole('button', { name: 'Retry', exact: true }).click(); await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('standalone iOS-style layout fits, unavailable reads never invent counts, and empty catalogues are explicit', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }));
     await page.setViewportSize({ width: 393, height: 852 }); await setup(page);
-    await page.evaluate(() => { (window as any).__interest.readFail = true; });
-    await page.getByRole('tab', { name: 'BMS Interest', exact: true }).click();
-    await page.getByRole('tab', { name: 'FILMEE Interest', exact: true }).click();
+    await page.evaluate(() => sessionStorage.setItem('fixture-fail','1'));
+    await page.reload();
     await expect(page.getByText('FILMEE interest is temporarily unavailable.')).toBeVisible();
     await expect(page.locator('[data-filmee-movie]')).toHaveCount(0);
-    await page.evaluate(() => { (window as any).__interest.readFail = false; });
+    await page.evaluate(() => { sessionStorage.removeItem('fixture-fail'); (window as any).__interest.readFail = false; });
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.locator('[data-filmee-movie]')).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await page.route('**/api/bookmyshow-interests?tracker=1', route => route.fulfill({ json: { schemaVersion: 1, status: 'empty', preparedAt: '2026-10-16T15:00:00.000Z', sourceUpdatedAt: '2026-10-16T15:00:00.000Z', lastFailure: false, windowDays: 120, movies: [] } }));
     await page.route('**/api/predict?action=discovery', route => route.fulfill({ json: { movies: [], status: 'empty' } }));
-    await page.evaluate(() => localStorage.removeItem('filmee:bms-tracker:v1'));
     await page.reload(); await expect(page.getByText('No upcoming movies yet. Check back soon.')).toBeVisible();
 });

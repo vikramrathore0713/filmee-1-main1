@@ -8,7 +8,6 @@ import { MovieInterestButton } from './movie-details/MovieInterestButton';
 import { createMovieInterestBurst, MovieInterestTicket, type MovieInterestBurst } from './movie-details/MovieInterestTicket';
 import { Modal, ModalContent } from './ui';
 import { discoverPredictions } from '../services/predictService';
-import type { BmsTrackerData } from '../services/bmsTrackerService';
 import type { PredictMovie } from '../types/predict';
 import type { Movie } from '../types';
 import { useFilmeeInterest } from '../hooks/useFilmeeInterest';
@@ -17,9 +16,7 @@ import { beginInterestIntent, cancelInterestIntent, INTEREST_RETURN, takeInteres
 import { haptic } from '../utils/haptics';
 import '../src/styles/filmee-interest.css';
 
-export function FilmeeInterest({ tracker, trackerLoading, trackerError, query, retryTracker }: {
-    tracker: BmsTrackerData | null; trackerLoading: boolean; trackerError: boolean; query: string; retryTracker: () => void;
-}) {
+export function FilmeeInterest({ query }: {query:string}) {
     const { user, loading: authLoading } = useAuth(), visible = useRouteVisible(), navigate = useNavigate();
     const [predictions, setPredictions] = useState<PredictMovie[]>([]), [loading, setLoading] = useState(true);
     const [sourceError, setSourceError] = useState(false), [retry, setRetry] = useState(0);
@@ -44,7 +41,7 @@ export function FilmeeInterest({ tracker, trackerLoading, trackerError, query, r
         const timer = window.setTimeout(() => setFeedback(''), 2600);
         return () => window.clearTimeout(timer);
     }, [feedback]);
-    const movies = useMemo(() => filmeeInterestMovies(tracker?.movies || [], predictions, tracker?.windowDays), [tracker, predictions]);
+    const movies = useMemo(() => filmeeInterestMovies(predictions), [predictions]);
     // Keep the intended canonical ID subscribed even if rankings change during login.
     const interest = useFilmeeInterest([...movies.map(movie => movie.id), ...(resumed?.owner === user?.id && resumed ? [resumed.movie.id] : [])], user?.id, visible);
     const saveWithFeedback = async (movie: Movie, interested: boolean, origin: Element | null) => {
@@ -91,16 +88,16 @@ export function FilmeeInterest({ tracker, trackerLoading, trackerError, query, r
     const ranked = movies.slice().sort((a, b) => (interest.states[b.id]?.count || 0) - (interest.states[a.id]?.count || 0)
         || (a.release_date || '9999').localeCompare(b.release_date || '9999') || a.id.localeCompare(b.id));
     const filtered = ranked.filter(movie => movie.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-    const busy = loading || trackerLoading && !tracker;
-    const retryAll = () => { setRetry(n => n + 1); interest.retry(); retryTracker(); };
-    return <section ref={panelRef} id="filmee-interest-panel" role="tabpanel" aria-labelledby="interest-tab-filmee" className="filmee-interest" aria-busy={busy || interest.loading}>
+    const busy = loading;
+    const retryAll = () => { setRetry(n => n + 1); interest.retry(); };
+    return <section ref={panelRef} id="filmee-interest-panel" aria-label="FILMEE fan rankings" className="filmee-interest" aria-busy={busy || interest.loading}>
         <div className="filmee-interest-intro"><p>The movies FILMEE fans are most excited for.</p><TrendingUp size={20} aria-hidden="true" /></div>
-        {(sourceError || trackerError) && <p className="filmee-interest-notice" role="status">Some upcoming movies could not load. <button onClick={retryAll}>Try again</button></p>}
+        {(sourceError) && <p className="filmee-interest-notice" role="status">Some upcoming movies could not load. <button onClick={retryAll}>Try again</button></p>}
         {interest.error && <p className="filmee-interest-notice" role="alert">{interest.error} <button onClick={interest.retry}>Retry</button></p>}
         {(!movies.length && busy || movies.length > 0 && interest.loading && !interest.error) ? <div className="filmee-interest-loading" role="status">Loading FILMEE interest…</div>
-            : interest.loading && interest.error ? <div className="bms-tracker-state" role="status">FILMEE interest is temporarily unavailable.</div>
-            : !movies.length ? <div className="bms-tracker-state" role="status">{sourceError || trackerError ? 'Upcoming movies are temporarily unavailable.' : 'No upcoming movies yet. Check back soon.'}</div>
-            : !filtered.length ? <div className="bms-tracker-state" role="status">No upcoming movies match your search.</div>
+            : interest.loading && interest.error ? <div className="py-10 text-center text-muted-foreground" role="status">FILMEE interest is temporarily unavailable.</div>
+            : !movies.length ? <div className="py-10 text-center text-muted-foreground" role="status">{sourceError ? 'Upcoming movies are temporarily unavailable.' : 'No upcoming movies yet. Check back soon.'}</div>
+            : !filtered.length ? <div className="py-10 text-center text-muted-foreground" role="status">No upcoming movies match your search.</div>
             : <ol className="filmee-interest-list">{filtered.map(movie => {
                 const state = interest.states[movie.id], rank = ranked.indexOf(movie) + 1;
                 const selected = state?.interested === true, pending = interest.pending[movie.id] !== undefined;

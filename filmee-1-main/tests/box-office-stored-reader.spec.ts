@@ -42,6 +42,6 @@ it('opens each King detail from its own stored reports without reading language 
    expect((await readAllReleases({doc},{movie:movie.source.id})).source.id).toBe(movie.source.id);
    expect((await readMovie({doc},movie.source.id,'Hindi',{readOnly:true})).source.id).toBe(movie.source.id);
   }
-  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india-opening','collection_pipeline/king-india-seats-0','collection_pipeline/king-india-seats','collection_pipeline/king-india-seats-2','collection_pipeline/king-india-opening-gross','collection_pipeline/king-india-pic','collection_pipeline/king-india-opening','collection_pipeline/king-india-seats-0','collection_pipeline/king-india-seats','collection_pipeline/king-india-seats-2','collection_pipeline/king-india-opening-gross','collection_pipeline/king-india-pic','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
+  expect(doc.mock.calls.flat()).toEqual(['collection_pipeline/king-india-opening','collection_pipeline/king-india-opening-gross','collection_pipeline/king-india-pic','collection_pipeline/king-india-opening','collection_pipeline/king-india-opening-gross','collection_pipeline/king-india-pic','collection_pipeline/king-overseas','collection_pipeline/king-overseas']);
  }finally{vi.unstubAllEnvs();}
 });

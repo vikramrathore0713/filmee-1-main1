@@ -7,7 +7,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { AlertCircle, RefreshCw, CalendarDays, Trophy } from "lucide-react";
 import { Button, getDocumentScrollPosition, isDocumentScrollLocked } from "../components/ui";
 import { BoxOfficeButton } from "../components/BoxOfficeButton";
-import { BmsTrackerButton } from "../components/BmsTrackerButton";
+import { FanInterestButton } from "../components/FanInterestButton";
 import { AppHeader } from "../components/AppHeader";
 import type { CarouselMovie } from "../components/LiquidCarousel";
 import { HomeFeedPost, type HomeFeedAction } from "../components/HomeFeedPost";
@@ -983,7 +983,7 @@ export default function Home() {
         setCelebritySearchResults={setCelebritySearchResults}
         searchLeadingAction={
           <>
-          <BmsTrackerButton />
+          <FanInterestButton />
           <button type="button" className="home-header-leaderboard" aria-label="Open Ramayana raffle" title="Ramayana raffle" onClick={() => navigate('/leaderboard')}>
             <Trophy aria-hidden="true" />
           </button>

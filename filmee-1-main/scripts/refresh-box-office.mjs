@@ -110,10 +110,9 @@ async function main(){
   const {execFileSync}=await import('node:child_process');
   const url='https://filmee-1-main1.vercel.app/api/box-office?target=king-seats&mode=import';
   const token=await identity();
-  const days=new Set(['pic',0,1,2,'opening-gross']);
-  for(const day of days){
+  for(const day of ['pic','opening-gross']){
    try{
-    const page=day==='pic'?KING_PIC_URL:day==='opening-gross'?KING_LEGACY_TRACKER:'https://filmsdiscourse.com/advance-booking/'+(day?'king-day-'+day+'/':'?f=king');
+    const page=day==='pic'?KING_PIC_URL:KING_LEGACY_TRACKER;
     const html=execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:day==='pic'?2_000_000:600000});
     const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({day,html})});
@@ -121,9 +120,6 @@ async function main(){
     const result=await response.json();
     console.log({day,status:result.status});
     if(!['refreshed','older'].includes(result.status))process.exitCode=1;
-    if(day===0)for(const match of html.matchAll(/href="\/advance-booking\/king-day-(\d+)\/"/g)){
-     if(+match[1]>=3 && +match[1]<=14)days.add(+match[1]);
-    }
    }catch{console.error('Could not verify King period '+day);process.exitCode=1;}
   }
   return;

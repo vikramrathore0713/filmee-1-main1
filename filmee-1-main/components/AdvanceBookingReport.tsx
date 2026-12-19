@@ -4,7 +4,7 @@ import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import type { AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie, OpeningDaySeats } from '../services/boxOfficeService';
+import type { AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
 import { advanceHeadlineForLanguage,newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
@@ -225,10 +225,9 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
 }
 
 function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
-    const {pic, excludingBlocked: opening} = report;
+    const {pic} = report;
     const [withBlocked, setWithBlocked] = useState(false);
     if (!pic || pic.showDate !== report.showDate) return null;
-    const seats = opening?.day === 1 && opening.showDate === pic.showDate ? opening : undefined;
     const current = withBlocked ? pic.inclusive : pic.sold;
     const figures = kingPicFigures(current.tickets, current.gross);
     const share = withBlocked ? picShare(figures.gross, pic.trackedGross) : picShare(figures.tickets, pic.trackedTickets);
@@ -261,25 +260,5 @@ function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
             ]}/>}
             <p className="bo-section-scope">Updated {boxOfficeTimestamp(pic.dataAsOf)}</p>
         </div>
-        {!withBlocked && seats && <AllCinemas report={seats} scope={scope}/>}
     </section>;
-}
-
-function AllCinemas({report, scope}: {report: OpeningDaySeats; scope: string}) {
-    return <details className="bo-info">
-        <summary>All cinemas · {scope}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
-        <section aria-label="All cinemas breakdown" className="pb-3">
-            <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
-            <dl className="bo-headline-metrics">
-                <div><dt>Gross without blocked seats</dt><dd>{advanceGross(report.gross)}</dd></div>
-                <div><dt>Gross with blocked seats</dt><dd>{advanceGross(report.withBlockedGross)}</dd></div>
-            </dl>
-            <p className="mt-3 mb-1 text-xs font-semibold">Without blocked seats</p>
-            <Metrics items={[
-                ['Tickets sold',number(report.tickets)], ['Net',advanceGross(report.net)],
-                ['Average ticket price','₹'+number(report.averageTicketPrice)], ['Occupancy',number(report.occupancy)+'%'],
-                ['Seats tracked',number(report.seats)],
-            ]}/>
-        </section>
-    </details>;
 }

@@ -1,5 +1,5 @@
 import {publishedInterestCount} from '../../utils/bookMyShow.js';
-import {interestSnapshotPeriod} from './tracker-history.js';
+const interestSnapshotPeriod=timestamp=>new Date(Date.parse(timestamp)-5*3600000).toISOString().slice(0,10);
 import {interestCountFailure} from './count-verification.js';
 import {LookupError} from './errors.js';
 

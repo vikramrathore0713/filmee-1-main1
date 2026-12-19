@@ -26,8 +26,6 @@ export function useCollectionsRefresh(language:string,movie?:string){
    const fingerprint=(movies:ReturnType<typeof getCachedBoxOffice>)=>JSON.stringify(movies?.flatMap(m=>[
     ...(m.advanceReport?.pic ? [[m.source.id,'pic',m.advanceReport.pic.dataAsOf,m.advanceReport.pic.sold.tickets,m.advanceReport.pic.inclusive.tickets,m.advanceReport.pic.sold.gross,m.advanceReport.pic.inclusive.gross]] : []),
     ...(m.advanceReport?.indiaWithoutBlocked ? [[m.source.id,'opening-gross',m.advanceReport.indiaWithoutBlocked.gross]] : []),
-    ...(m.advanceReport?.seatPeriods||[]).map(s=>[m.source.id,s.day,s.tickets,s.gross,s.chains.tickets,s.chains.gross,s.chains.net]),
-    ...(m.advanceReport?.excludingBlocked ? [[m.source.id,m.advanceReport.excludingBlocked.tickets,m.advanceReport.excludingBlocked.gross,m.advanceReport.excludingBlocked.chains.tickets]] : []),
     ...m.records.map(r=>[r.metric,r.scope,r.language,r.collectionDate,r.amount,r.tickets,r.shows]),
     ...(m.overseasAdvance?.regions.map(r=>[m.source.id,r.id,r.tickets,r.estimatedGross,r.shows,r.cinemas]) || [])
    ]).sort());

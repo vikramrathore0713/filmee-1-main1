@@ -632,8 +632,7 @@ export default function PredictExperience({
       )}
       {stale && (
         <p className="predict-notice">
-          Showing the latest verified BMS Tracker snapshot. Some interest
-          updates are delayed.
+          Showing the latest saved movie details.
         </p>
       )}
       {message && (
@@ -783,8 +782,7 @@ export default function PredictExperience({
           )}
           {!loading && !rows.length && !error && (
             <p className="predict-empty">
-              No eligible upcoming films are available from BMS Tracker right
-              now.
+              No eligible upcoming films right now.
             </p>
           )}
           {ownError && (

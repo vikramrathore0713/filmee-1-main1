@@ -40,35 +40,6 @@ jobs:
       - name: Check ordinary logged-out browser access to BookMyShow
         working-directory: filmee-1-main
         run: node scripts/check-bookmyshow-browser.mjs
-  tracker:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/automatic-refresh-nov3'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Wait for the matching deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node filmee-1-main/scripts/wait-for-collection-deployment.mjs
-      - name: Check the scheduled tracker period without scraping
-        id: due
-        env:
-          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' }}
-        run: node filmee-1-main/scripts/check-bms-refresh.mjs
-      - name: Independently refresh and publish verified tracker observations
-        if: steps.due.outputs.due == 'true'
-        env:
-          BASE_URL: ${{ github.ref == 'refs/heads/main' && 'https://www.filmeeweb.com' || 'https://filmee-1-main1-git-preview-automatic-refresh-nov3-harry-team3.vercel.app' }}
-          GH_TOKEN: ${{ github.token }}
-        run: node filmee-1-main/scripts/collection-workflow.mjs bms-tracker bash filmee-1-main/scripts/refresh-bms-tracker.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: bms-tracker-collection-health
-          path: collection-results
-          retention-days: 14
   refresh:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/automatic-refresh-nov3'
     runs-on: ubuntu-latest

@@ -154,9 +154,4 @@ window and bounded stale observations continue to apply. The optional
 `browser-access` diagnostic is normally skipped and is not a refresh failure.
 
 
-The same scheduled workflow publishes the BMS tracker after the movie refresh.
-It also refreshes verified tracker events directly through the existing detail
-extractor, including TBA events whose movie identity and credits can be verified.
-Successful movie observations append timestamped fixed-EST daily history in
-`bookmyshow_daily_snapshots`; no old reference-table date is fabricated into a
-precise observation time. Tracker totals reuse these movie cache records.
+Verified movie observations still append timestamped history in `bookmyshow_daily_snapshots`.
