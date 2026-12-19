@@ -97,7 +97,7 @@ export default async function handler(req,res) {
    if(identity.ref!=='refs/heads/main' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@refs/heads/main') ||
       process.env.VERCEL_ENV!=='production' || query.mode!=='import' || !trackingKingIndia())return res.status(403).json({error:'Restricted refresh'});
    const {day,html}=req.body||{};
-   if((day!=='opening-gross'&&!Number.isInteger(day))||typeof html!=='string'||Buffer.byteLength(html)>600000)return res.status(400).json({error:'Invalid report'});
+   if((day!=='pic'&&day!=='opening-gross'&&!Number.isInteger(day))||typeof html!=='string'||Buffer.byteLength(html)>(day==='pic'?2_000_000:600000))return res.status(400).json({error:'Invalid report'});
    try{
     const status=await publishKingPage(database(),day,html);
     readStored.clear();
