@@ -1,5 +1,5 @@
 // Display only. Always start from the current, unmodified opening-day observation.
-export const picAddition = { tickets: 3_000, grossCr: 0.50 } as const;
+export const picAddition = { tickets: 1_500, grossCr: 0.06 } as const;
 
 export function kingPicFigures(tickets: number | null, grossCr: number | null) {
     const count = tickets != null && Number.isSafeInteger(tickets) && tickets > 0
