@@ -433,6 +433,39 @@
     padding-right: max(1rem, var(--safe-area-right));
   }
 
+  /* Safari can report a visual viewport ending above the keyboard accessory
+   * bar, or leave a shortfall after dismissal. Replies need an opaque canvas
+   * behind that entire area; only their writing surface follows the measured
+   * keyboard viewport. Keep the full panel over the canvas too, so tapping an
+   * empty strip cannot dismiss the reply as an outside click. */
+  @media not all and (min-width: 48rem) and (min-height: 42rem) and (hover: hover) and (pointer: fine) {
+    .conversation-reply-backdrop,
+    .modal-viewport:has(> .conversation-reply-panel) {
+      top: 0;
+      height: 100vh;
+      height: 100lvh;
+    }
+
+    .conversation-reply-backdrop {
+      background: var(--card) !important;
+    }
+
+    .conversation-reply-panel {
+      background: var(--card);
+    }
+
+    .conversation-reply-panel > div {
+      align-items: flex-start;
+      padding-top: var(--visual-viewport-offset-top, 0px);
+    }
+
+    .modal-viewport .conversation-reply-panel[data-fullscreen="true"] .conversation-composer-surface {
+      height: var(--visual-viewport-height, 100dvh) !important;
+      max-height: var(--visual-viewport-height, 100dvh) !important;
+      max-width: none !important;
+    }
+  }
+
   /* A wide phone in landscape still needs the edge-to-edge composer. Only
    * promote the surface to a floating desktop dialog when the viewport is
    * both roomy and controlled by a precise pointer. */

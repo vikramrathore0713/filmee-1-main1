@@ -127,8 +127,8 @@ export function ConversationComposer({
             isOpen={isOpen}
             onClose={closeAndRestoreFocus}
             ariaLabel={`Reply to ${target.author.displayName}`}
-            className="conversation-composer-panel h-full w-full"
-            backdropClassName="conversation-composer-backdrop"
+            className="conversation-composer-panel conversation-reply-panel h-full w-full"
+            backdropClassName="conversation-composer-backdrop conversation-reply-backdrop"
             fullScreen
         >
             <ModalContent className="conversation-composer-surface flex h-full max-h-full min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-card sm:h-auto sm:max-w-xl sm:rounded-[18px] sm:border">
