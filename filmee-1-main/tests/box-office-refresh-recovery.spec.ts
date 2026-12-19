@@ -316,12 +316,12 @@ it('recovers a stale KING date even with a fresh headline and combined total',as
  const time=Date.parse(kingIndia.source.advanceFetchedAt)+10*60_000;
  const fresh={importedAt:new Date(time).toISOString()};
  const older={importedAt:new Date(time-600_000).toISOString()};
- for(const day of [0,1,2]){
+ for(const day of [0,1,2,3]){
   const refresh=vi.fn(),retain=vi.fn();
   const recover=createKingIndiaRecovery(refresh,retain,{clock:()=>time});
-  const dates=[fresh,fresh,fresh];
+  const dates=[fresh,fresh,fresh,fresh];
   const movie=()=>({...kingIndia,storage:'firestore',advanceReport:{...kingIndia.advanceReport,
-   excludingBlocked:dates[1],seatPeriods:[dates[0],dates[2]]}});
+   pic:dates[3],excludingBlocked:dates[1],seatPeriods:[dates[0],dates[2]]}});
   expect(recover('Advance',movie())).toBe(false);
   dates[day]=older;
   expect(recover('Advance',movie())).toBe(true);

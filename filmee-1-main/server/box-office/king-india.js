@@ -1,5 +1,7 @@
 import {parseKingOpeningGross} from './advance.js';
-import {KING_LEGACY_TRACKER} from './king-tracker.js';
+import {parseKingPic} from './king-pic.js';
+import picSeed from './king-pic-snapshot.json' with {type:'json'};
+import {KING_PIC_URL,KING_LEGACY_TRACKER} from './king-tracker.js';
 import {requestSource} from './source-request.js';
 import grossSeed from './king-gross-snapshot.json' with {type:'json'};
 import {collectJob} from '../collection/runtime.js';
@@ -25,7 +27,10 @@ export async function readKingIndia(db,preview){
   return saved?.day===day && Array.isArray(saved.days) && saved.chains
    && Date.parse(saved.dataAsOf)>=Date.parse(seatsSeed[day]?.dataAsOf||'1970-01-01')?saved:seatsSeed[day];
  }
- const [record,total,excludingBlocked,second,gross]=await Promise.all([stored('opening'),period(0),period(1),period(2),stored('opening-gross')]);
+ const [record,total,excludingBlocked,second,gross,picRecord]=await Promise.all([stored('opening'),period(0),period(1),period(2),stored('opening-gross'),stored('pic')]);
+ const savedPic=picRecord?.snapshot;
+ const pic=savedPic?.showDate===picSeed.showDate && savedPic.sold && savedPic.inclusive
+  && Date.parse(savedPic.dataAsOf)>=Date.parse(picSeed.dataAsOf)?savedPic:picSeed;
  const value=gross?.snapshot;
  const indiaWithoutBlocked=value?.showDate===grossSeed.showDate && Number.isFinite(value.gross)
   && Date.parse(value.dataAsOf)>=Date.parse(grossSeed.dataAsOf)?value:grossSeed;
@@ -36,7 +41,7 @@ export async function readKingIndia(db,preview){
   &&saved.source.releaseDate===seed.source.releaseDate&&saved.advanceReport?.chains
   &&Date.parse(saved.source.sourceUpdatedAt)>=Date.parse(seed.source.sourceUpdatedAt)?saved:seed;
  return {...movie,storage:db?'firestore':'verified-snapshot',stale:!!record?.failure,
-  advanceReport:{...movie.advanceReport,indiaWithoutBlocked,excludingBlocked,seatPeriods},lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
+  advanceReport:{...movie.advanceReport,pic,indiaWithoutBlocked,excludingBlocked,seatPeriods},lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
 }
 
 const seatJob=day=>day===1?'seats':'seats-'+day;
@@ -65,6 +70,12 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
    if(Date.parse(report.dataAsOf)<Date.parse(grossSeed.dataAsOf))throw {code:'source_timestamp_regression'};
    return report;
   },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,cooldownMs:60_000,maxFailureDelayMs:600_000}),
+  collectJob(db,job('pic',preview),async()=>{
+   const html=await requestSource(KING_PIC_URL,{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
+   const pic=parseKingPic(html,new Date().toISOString());
+   if(Date.parse(pic.dataAsOf)<Date.parse(picSeed.dataAsOf))throw {code:'source_timestamp_regression'};
+   return pic;
+  },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,cooldownMs:60_000,maxFailureDelayMs:600_000}),
   combined,collectPeriod(1),collectPeriod(2)
  ]);
  const additional=Promise.allSettled((await periods).filter(day=>day>2).map(collectPeriod));
@@ -79,13 +90,13 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
 // host cannot retrieve it. Never replace a newer observation or a live lease.
 export async function publishKingPage(db,day,html){
  const now=new Date().toISOString();
- const gross=day==='opening-gross';
- const snapshot=gross?parseKingOpeningGross(html,now):parseKingSeats(html,now,day);
- const ref=db.doc('collection_pipeline/'+job(gross?'opening-gross':seatJob(day),false));
+ const gross=day==='opening-gross',pic=day==='pic';
+ const snapshot=pic?parseKingPic(html,now):gross?parseKingOpeningGross(html,now):parseKingSeats(html,now,day);
+ const ref=db.doc('collection_pipeline/'+job(pic||gross?day:seatJob(day),false));
  return db.runTransaction(async tx=>{
   const prior=(await tx.get(ref)).data()||{};
   if(prior.status==='running' && Date.parse(prior.leaseUntil)>Date.now())return 'running';
-  if([prior.sourceTimestamp,gross?grossSeed.dataAsOf:seatsSeed[day]?.dataAsOf].some(t=>Date.parse(t)>Date.parse(snapshot.dataAsOf)))return 'older';
+  if([prior.sourceTimestamp,pic?picSeed.dataAsOf:gross?grossSeed.dataAsOf:seatsSeed[day]?.dataAsOf].some(t=>Date.parse(t)>Date.parse(snapshot.dataAsOf)))return 'older';
   tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp:snapshot.dataAsOf,
    lastAttemptAt:now,lastSuccessAt:now,nextAllowedAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
    recordsProcessed:1,recordsRetrieved:1,recordsUpdated:1,recordsRejected:0,sourceResponseStatus:200});

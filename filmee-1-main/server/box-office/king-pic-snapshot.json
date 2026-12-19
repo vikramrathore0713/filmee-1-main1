@@ -1,0 +1,21 @@
+{
+  "showDate": "2026-12-24",
+  "dataAsOf": "2026-12-19T18:23:51.607Z",
+  "importedAt": "2026-12-19T19:24:45.229Z",
+  "shows": 2802,
+  "theatres": 387,
+  "sold": {
+    "gross": 5.2139785,
+    "net": 4.4188583,
+    "tickets": 105474,
+    "seats": 579154
+  },
+  "inclusive": {
+    "gross": 6.8897858,
+    "net": 5.8390783,
+    "tickets": 142099,
+    "seats": 615779
+  },
+  "trackedTickets": 215406,
+  "trackedGross": 10.8486405
+}

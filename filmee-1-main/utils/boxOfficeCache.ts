@@ -21,6 +21,9 @@ function validReport(value: any): boolean {
  const validSeats=(seats:any)=>Number.isFinite(Date.parse(seats.dataAsOf)) &&
   [seats.gross,seats.net,seats.withBlockedGross,seats.shows,seats.tickets,seats.cities,seats.averageTicketPrice,seats.seats,seats.occupancy,
     seats.chains?.gross,seats.chains?.net,seats.chains?.ticketShare,seats.chains?.tickets].every(n=>n!=null&&number(n));
+ const pic=value?.pic;
+ if(pic && (pic.showDate!==value.showDate || !Number.isFinite(Date.parse(pic.dataAsOf)) ||
+   ![pic.shows,pic.theatres,pic.trackedTickets,pic.trackedGross,...[pic.sold,pic.inclusive].flatMap(row=>[row?.gross,row?.net,row?.tickets,row?.seats])].every(n=>Number.isFinite(n)&&n>0)))return false;
  const gross=value?.indiaWithoutBlocked;
  if(gross && (gross.showDate!==value.showDate || !Number.isFinite(Date.parse(gross.dataAsOf)) ||
   ![gross.gross,gross.tickets,gross.shows].every(n=>n!=null&&number(n))))return false;

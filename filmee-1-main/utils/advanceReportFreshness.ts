@@ -47,6 +47,8 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
         // can update independently. Reject older observations for each clock.
         if(isKingIndia(movie) && movie.advanceReport?.dates && old.advanceReport?.dates){
             const primary=observed(old.advanceReport)>observed(movie.advanceReport)?old:movie;
+            const prevPic=old.advanceReport.pic,nextPic=movie.advanceReport.pic;
+            const pic=prevPic && (!nextPic || Date.parse(prevPic.dataAsOf)>Date.parse(nextPic.dataAsOf))?prevPic:nextPic;
             const left=old.advanceReport.excludingBlocked, right=movie.advanceReport.excludingBlocked;
             const excludingBlocked=left && (!right || Date.parse(left.dataAsOf)>Date.parse(right.dataAsOf))?left:right;
             const previous=old.advanceReport.indiaWithoutBlocked, incoming=movie.advanceReport.indiaWithoutBlocked;
@@ -57,7 +59,7 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
                 if(!prior || Date.parse(period.dataAsOf)>=Date.parse(prior.dataAsOf))periods.set(period.day,period);
             }
             const seatPeriods=[...periods.values()].sort((a,b)=>a.day-b.day);
-            return {...primary,advanceReport:{...primary.advanceReport!,indiaWithoutBlocked,excludingBlocked,seatPeriods}};
+            return {...primary,advanceReport:{...primary.advanceReport!,pic,indiaWithoutBlocked,excludingBlocked,seatPeriods}};
         }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;

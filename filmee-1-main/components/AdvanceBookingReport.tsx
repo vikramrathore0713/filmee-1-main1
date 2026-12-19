@@ -225,55 +225,43 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
 }
 
 function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
-    const {chains, excludingBlocked: opening} = report;
-    const seats = opening?.day === 1 && opening.showDate === report.showDate ? opening : undefined;
-    const [showIndia, setShowIndia] = useState(false);
-    if (!chains && !seats) return null;
-    const sold = chains && showIndia ? undefined : seats;
-    const figures = sold
-        ? kingPicFigures(sold.chains.tickets, sold.chains.gross)
-        : kingPicFigures(chains?.tickets.value ?? null, chains?.gross.value ?? null);
-    const share = sold ? picShare(figures.tickets, sold.tickets) : picShare(figures.gross, report.summary.gross.value);
+    const {pic, excludingBlocked: opening} = report;
+    const [withBlocked, setWithBlocked] = useState(false);
+    if (!pic || pic.showDate !== report.showDate) return null;
+    const seats = opening?.day === 1 && opening.showDate === pic.showDate ? opening : undefined;
+    const current = withBlocked ? pic.inclusive : pic.sold;
+    const figures = kingPicFigures(current.tickets, current.gross);
+    const share = withBlocked ? picShare(figures.gross, pic.trackedGross) : picShare(figures.tickets, pic.trackedTickets);
+    const money = (value: number | null) => advanceGross(value == null ? null : Number(value.toFixed(2)));
     return <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
         <header className="flex flex-wrap items-center gap-2">
             <h2 className="bo-market-tag">PIC</h2>
             <span className="text-sm font-semibold">PVR · INOX · Cinepolis</span>
         </header>
         <p className="bo-section-scope">{scope}</p>
-        {seats && chains && <div role="group" aria-label="PIC figures" className="bo-pic-switch">
-            <button type="button" aria-pressed={!showIndia} onClick={() => setShowIndia(false)}>Without blocked seats</button>
-            <button type="button" aria-pressed={showIndia} onClick={() => setShowIndia(true)}>With Blocked Seats</button>
-        </div>}
-        <div aria-live="polite" aria-atomic="true">
-            {sold ? <>
-                {!chains && <p className="bo-section-scope">Without blocked seats</p>}
-                <dl className="bo-headline-metrics">
-                    <div><dt>Tickets sold</dt><dd>{number(figures.tickets)}</dd></div>
-                    <div><dt>PIC gross</dt><dd>{advanceGross(figures.gross)}</dd></div>
-                    <div><dt>PIC net</dt><dd>{advanceGross(sold.chains.net)}</dd></div>
-                </dl>
-                {share != null && <>
-                    <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(share)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
-                    <progress className="bo-occupancy" max={100} value={share} aria-label="PIC share of tickets without blocked seats"/>
-                </>}
-                <p className="bo-section-scope">Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
-            </> : chains && <>
-                <dl className="bo-headline-metrics">
-                    <div><dt>Tickets booked</dt><dd>{number(figures.tickets)}</dd></div>
-                    <div><dt>PIC gross</dt><dd>{advanceGross(figures.gross)}</dd></div>
-                </dl>
-                {share != null && <>
-                    <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(share)}%</strong> of India advance gross</p>
-                    <progress className="bo-occupancy" max={100} value={share} aria-label="PIC share of India advance gross"/>
-                </>}
-                <Metrics items={[
-                    ['Average ticket price', '₹'+number(figures.averagePrice ?? chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
-                    ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
-                ]}/>
-                <p className="bo-section-scope">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
-            </>}
+        <div role="group" aria-label="PIC figures" className="bo-pic-switch">
+            <button type="button" aria-pressed={!withBlocked} onClick={() => setWithBlocked(false)}>Without blocked seats</button>
+            <button type="button" aria-pressed={withBlocked} onClick={() => setWithBlocked(true)}>With Blocked Seats</button>
         </div>
-        {sold && <AllCinemas report={sold} scope={scope}/>}
+        <div aria-live="polite" aria-atomic="true">
+            <dl className="bo-headline-metrics">
+                <div><dt>{withBlocked ? 'Tickets booked' : 'Tickets sold'}</dt><dd>{number(figures.tickets)}</dd></div>
+                <div><dt>PIC gross</dt><dd>{money(figures.gross)}</dd></div>
+                <div><dt>PIC net</dt><dd>{money(current.net)}</dd></div>
+            </dl>
+            {share != null && <>
+                <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(share)}%</strong>
+                    {withBlocked ? ' of India gross in tracked shows' : ' of '+number(pic.trackedTickets)+' tickets sold in tracked shows'}</p>
+                <progress className="bo-occupancy" max={100} value={share}
+                    aria-label={withBlocked ? 'PIC share of India advance gross' : 'PIC share of tickets without blocked seats'}/>
+            </>}
+            {withBlocked && <Metrics items={[
+                ['Average ticket price', '₹'+number(figures.averagePrice)], ['Occupancy', number(picShare(current.tickets,current.seats))+'%'],
+                ['Shows', number(pic.shows)], ['Theatres', number(pic.theatres)],
+            ]}/>}
+            <p className="bo-section-scope">Updated {boxOfficeTimestamp(pic.dataAsOf)}</p>
+        </div>
+        {!withBlocked && seats && <AllCinemas report={seats} scope={scope}/>}
     </section>;
 }
 
@@ -281,7 +269,7 @@ function AllCinemas({report, scope}: {report: OpeningDaySeats; scope: string}) {
     return <details className="bo-info">
         <summary>All cinemas · {scope}<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
         <section aria-label="All cinemas breakdown" className="pb-3">
-            <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC</p>
+            <p className="bo-section-scope">{number(report.shows)} shows in {number(report.cities)} cities, including PIC · Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
             <dl className="bo-headline-metrics">
                 <div><dt>Gross without blocked seats</dt><dd>{advanceGross(report.gross)}</dd></div>
                 <div><dt>Gross with blocked seats</dt><dd>{advanceGross(report.withBlockedGross)}</dd></div>

@@ -18,7 +18,9 @@ export interface OpeningDaySeats {
  shows:number;cities:number;seats:number;
  chains:{tickets:number;gross:number;net:number;ticketShare:number};
 }
+export interface PicTotals { gross:number;net:number;tickets:number;seats:number }
 export interface AdvanceReport {
+ pic?:{showDate:string;dataAsOf:string;importedAt:string;shows:number;theatres:number;sold:PicTotals;inclusive:PicTotals;trackedTickets:number;trackedGross:number};
  indiaWithoutBlocked?:{showDate:string;gross:number;tickets:number;shows:number;dataAsOf:string;importedAt:string};
  excludingBlocked?:OpeningDaySeats;
  seatPeriods?:OpeningDaySeats[];
