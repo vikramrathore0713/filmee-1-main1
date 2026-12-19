@@ -1,4 +1,4 @@
-import {kingPicFigures, picAddition, picShare} from '../utils/kingPic';
+import {kingPicFigures, picShare} from '../utils/kingPic';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
 import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
@@ -219,7 +219,6 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
             scope={`${advanceGross(areaTotal.gross.value)} · ${number(areaTotal.tickets.value)} tickets · ${number(areaTotal.shows)} shows`}/>}
         <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
             <div><p>India advance bookings for opening day, in INR. Cinema chains, languages, formats and regions cover overlapping sales. Their totals should not be added together.</p>
-            {(report.chains || report.excludingBlocked) && <p>FILMEE adds {number(picAddition.tickets)} tickets and ₹{picAddition.grossCr.toFixed(2)} cr to opening-day PIC figures in each blocked-seat view. PIC net, occupancy and all-India totals use the original figures.</p>}
             {areaTotal && <p>Territory shares are percentages of the combined Andhra Pradesh and Telangana gross.</p>}</div>
         </details>
     </section>;

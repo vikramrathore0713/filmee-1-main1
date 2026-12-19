@@ -65,7 +65,7 @@ test('King opening day shows only published India tables and metrics',async({pag
  await sold.click();
  await expect(pic).toContainText('66,355');
  await expect(pic).not.toContainText('79.8%');
- await expect(page.getByText(/FILMEE adds 3,000 tickets and ₹0.50 cr/)).toHaveCount(1);
+ await expect(page.getByText(/FILMEE adds 3,000 tickets and ₹0.50 cr/)).toHaveCount(0);
  await pic.locator('summary').click();
  const excluded=totals;
  for(const value of ['5,198 shows','196 cities','₹4.38 cr','1,04,295','₹420','10.1%','₹5.91 cr'])await expect(excluded).toContainText(value);
