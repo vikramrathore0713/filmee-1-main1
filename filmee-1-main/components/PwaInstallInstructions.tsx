@@ -54,15 +54,15 @@ export function PwaInstallInstructions({ compact = false }: { compact?: boolean 
             <ol aria-label="Android steps" className={listClass}>
                 <li className={itemClass}>
                     <span className={iconClass}><Compass className="h-5 w-5" aria-hidden="true" /></span>
-                    <span>1. Open Filmee in <strong>Chrome</strong>.</span>
+                    <span>1. Open Filmee in <strong>Chrome, Samsung Internet or Microsoft Edge</strong>.</span>
                 </li>
                 <li className={itemClass}>
                     <span className={iconClass}><MoreVertical className="h-5 w-5" aria-hidden="true" /></span>
-                    <span>2. Tap the <strong>three dots</strong> at the top right.</span>
+                    <span>2. Open your <strong>browser’s menu</strong>. Chrome: three dots at the top right. Samsung Internet: ☰ at the bottom right.</span>
                 </li>
                 <li className={itemClass}>
                     <span className={iconClass}><Smartphone className="h-5 w-5" aria-hidden="true" /></span>
-                    <span>3. Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span>
+                    <span>3. Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. Samsung Internet: <strong>Add page to</strong> → <strong>Home screen</strong>.</span>
                 </li>
                 <li className={itemClass}>
                     <span className={iconClass}><Download className="h-5 w-5" aria-hidden="true" /></span>

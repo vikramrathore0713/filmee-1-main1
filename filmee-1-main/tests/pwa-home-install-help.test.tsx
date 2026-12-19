@@ -47,7 +47,7 @@ describe('homepage phone install instructions', () => {
 
     it.each([
         ['iPhone', 'Mozilla/5.0 (iPhone)', 'iPhone and iPad steps', 'Safari'],
-        ['Android', 'Mozilla/5.0 (Linux; Android 15)', 'Android steps', 'Chrome'],
+        ['Android', 'Mozilla/5.0 (Linux; Android 15)', 'Android steps', 'Chrome, Samsung Internet or Microsoft Edge'],
     ])('shows %s steps on the first home visit and remembers Got it across reloads', async (_phone, agent, label, browser) => {
         vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
         const view = render(app());
