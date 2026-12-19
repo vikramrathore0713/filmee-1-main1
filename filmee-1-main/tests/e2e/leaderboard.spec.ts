@@ -95,14 +95,24 @@ test('failed reads retry and retain the last participant list', async ({ page })
     await expect(page.getByRole('list', { name: 'Approved participants' }).getByRole('listitem')).toHaveCount(4);
 });
 
-test('Home trophy opens the raffle at narrow phone width', async ({ page }) => {
+test('Home keeps four evenly spaced actions when the raffle ends', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto('/tests/e2e/fixtures/leaderboard.html?page=home');
     const skip = page.getByRole('button', { name: 'Skip app tour' }); if (await skip.isVisible()) await skip.click();
-    const trophy = page.getByRole('button', { name: 'Open Ramayana raffle', exact: true });
-    await expect(trophy).toBeVisible(); expect((await trophy.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    await trophy.click(); await expect(page.getByRole('heading', { name: 'Approved participants' })).toBeVisible();
+    const header = page.locator('.home-feed-header');
+    await expect(header.getByRole('link', { name: 'FILMEE Interest' })).toBeVisible();
+    await expect(header.getByRole('button', { name: /raffle/i })).toHaveCount(0);
+    const actions = header.locator('[data-header-leading-actions] > *, .home-header-search, button.home-header-action');
+    await expect(actions).toHaveCount(4);
+    for (const width of [320, 350, 375, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        const boxes = await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+        const gaps = boxes.slice(1).map((box, index) => box.left - boxes[index].right);
+        expect(boxes.every(box => box.width >= 44 && box.height >= 44 && box.right <= width)).toBe(true);
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+        await expect(header.locator('[data-header-wordmark]')).toBeVisible({visible:width >= 350});
+    }
 });
 
 test('team profile three-dot Approval requires all X checks', async ({ page }, testInfo) => {
@@ -164,7 +174,7 @@ test('failed draw does not announce a winner and requires refresh', async ({ pag
 test('Ramayana sharing shows X tag/link intent and Filmee team handoff', async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/leaderboard.html?page=home');
     const skip = page.getByRole('button', { name: 'Skip app tour' }); if (await skip.isVisible()) await skip.click();
-    await expect(page.getByRole('button', { name: 'Open Ramayana raffle' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'View upcoming releases' })).toBeVisible();
     await page.evaluate(({ owner }) => window.dispatchEvent(new CustomEvent('filmee:review-posted', { detail: {
         id: 'posted-review', userId: owner, userDisplayName: 'Team Filmee', userUsername: 'teamfilmee', movieId: '656908', movieTitle: 'Ramayana', moviePoster: '', text: 'A great film', rating: 4,
         createdAt: new Date().toISOString(), likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],

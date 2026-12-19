@@ -35,7 +35,7 @@
     line-height: 1.2;
   }
 
-  .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action) {
+  .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action) {
     display: grid;
     flex: 0 0 2.75rem;
     width: 2.75rem;
@@ -53,21 +53,21 @@
       transform var(--filmee-motion-fast) ease;
   }
 
-  .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action):hover {
+  .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action):hover {
     background: color-mix(in srgb, var(--muted) 60%, transparent);
     color: var(--foreground);
   }
 
-  .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action):active {
+  .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action):active {
     transform: scale(0.93);
   }
 
-  .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action):focus-visible {
+  .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action):focus-visible {
     outline: 2px solid var(--cinema-accent, #a78bda);
     outline-offset: 2px;
   }
 
-  .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action) > svg {
+  .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action) > svg {
     width: 1.25rem;
     height: 1.25rem;
     stroke-width: 1.75;
@@ -77,15 +77,15 @@
     .home-feed-header[data-search-open="true"] [data-header-wordmark],
     .home-feed-header[data-search-open="true"] [data-header-leading-actions] { display: none; }
   }
-  @media (max-width: 389px) {
+  @media (max-width: 349px) {
     .home-feed-header [data-header-wordmark] { display: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action) {
+    .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action) {
       transition: none;
     }
-    .home-feed-header :is(.home-header-leaderboard, .home-header-experience, .home-header-search, .home-header-action):active {
+    .home-feed-header :is(.home-header-experience, .home-header-search, .home-header-action):active {
       transform: none;
     }
   }
