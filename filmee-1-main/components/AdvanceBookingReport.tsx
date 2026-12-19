@@ -1,3 +1,4 @@
+import {kingPicFigures, picAddition, picShare} from '../utils/kingPic';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
 import {isKingIndia} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
@@ -218,6 +219,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
             scope={`${advanceGross(areaTotal.gross.value)} · ${number(areaTotal.tickets.value)} tickets · ${number(areaTotal.shows)} shows`}/>}
         <details className="bo-info"><summary>About these figures<ChevronDown className="bo-chevron" size={15} aria-hidden="true"/></summary>
             <div><p>India advance bookings for opening day, in INR. Cinema chains, languages, formats and regions cover overlapping sales. Their totals should not be added together.</p>
+            {(report.chains || report.excludingBlocked) && <p>FILMEE adds {number(picAddition.tickets)} tickets and ₹{picAddition.grossCr.toFixed(2)} cr to opening-day PIC figures in each blocked-seat view. PIC net, occupancy and all-India totals use the original figures.</p>}
             {areaTotal && <p>Territory shares are percentages of the combined Andhra Pradesh and Telangana gross.</p>}</div>
         </details>
     </section>;
@@ -229,6 +231,10 @@ function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
     const [showIndia, setShowIndia] = useState(false);
     if (!chains && !seats) return null;
     const sold = chains && showIndia ? undefined : seats;
+    const figures = sold
+        ? kingPicFigures(sold.chains.tickets, sold.chains.gross)
+        : kingPicFigures(chains?.tickets.value ?? null, chains?.gross.value ?? null);
+    const share = sold ? picShare(figures.tickets, sold.tickets) : picShare(figures.gross, report.summary.gross.value);
     return <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">
         <header className="flex flex-wrap items-center gap-2">
             <h2 className="bo-market-tag">PIC</h2>
@@ -243,22 +249,26 @@ function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
             {sold ? <>
                 {!chains && <p className="bo-section-scope">Without blocked seats</p>}
                 <dl className="bo-headline-metrics">
-                    <div><dt>Tickets sold</dt><dd>{number(sold.chains.tickets)}</dd></div>
-                    <div><dt>PIC gross</dt><dd>{advanceGross(sold.chains.gross)}</dd></div>
+                    <div><dt>Tickets sold</dt><dd>{number(figures.tickets)}</dd></div>
+                    <div><dt>PIC gross</dt><dd>{advanceGross(figures.gross)}</dd></div>
                     <div><dt>PIC net</dt><dd>{advanceGross(sold.chains.net)}</dd></div>
                 </dl>
-                <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(sold.chains.ticketShare)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
-                <progress className="bo-occupancy" max={100} value={sold.chains.ticketShare} aria-label="PIC share of tickets without blocked seats"/>
+                {share != null && <>
+                    <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(share)}%</strong> of {number(sold.tickets)} tickets sold in tracked shows</p>
+                    <progress className="bo-occupancy" max={100} value={share} aria-label="PIC share of tickets without blocked seats"/>
+                </>}
                 <p className="bo-section-scope">Updated {boxOfficeTimestamp(sold.dataAsOf)}</p>
             </> : chains && <>
                 <dl className="bo-headline-metrics">
-                    <div><dt>Tickets booked</dt><dd>{number(chains.tickets.value)}</dd></div>
-                    <div><dt>PIC gross</dt><dd>{advanceGross(chains.gross.value)}</dd></div>
+                    <div><dt>Tickets booked</dt><dd>{number(figures.tickets)}</dd></div>
+                    <div><dt>PIC gross</dt><dd>{advanceGross(figures.gross)}</dd></div>
                 </dl>
-                <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(chains.sharePercent)}%</strong> of India advance gross</p>
-                <progress className="bo-occupancy" max={100} value={chains.sharePercent ?? 0} aria-label="PIC share of India advance gross"/>
+                {share != null && <>
+                    <p className="mt-3 text-xs text-muted-foreground"><strong className="text-foreground">{number(share)}%</strong> of India advance gross</p>
+                    <progress className="bo-occupancy" max={100} value={share} aria-label="PIC share of India advance gross"/>
+                </>}
                 <Metrics items={[
-                    ['Average ticket price', '₹'+number(chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
+                    ['Average ticket price', '₹'+number(figures.averagePrice ?? chains.averageTicketPrice)], ['Occupancy', number(chains.occupancy.value)+'%'],
                     ['Shows', number(chains.shows)], ['Theatres', number(chains.cinemas)],
                 ]}/>
                 <p className="bo-section-scope">Updated {boxOfficeTimestamp(report.dataAsOf)}</p>
