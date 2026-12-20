@@ -131,8 +131,8 @@ export async function manualCollections(db,scope,{clock=()=>new Date(),fetcher=f
   const old=(await tx.get(ref)).data();
   if(old?.status==='running' && Date.parse(old.leaseUntil)>+now)return {...state(old,now,scope)};
   const parserRepair=adapterRevision && old?.adapterRevision!==adapterRevision && old?.status==='failed' && old?.failure?.category==='parser';
-  const readerChanged=scope.movie===KING_INDIA_ID && !old?.adapterRevision && old?.status==='failed'
-   && old.failure?.code==='source_access_restricted';
+  const readerChanged=scope.movie===KING_INDIA_ID && old?.adapterRevision!==adapterRevision && old?.status==='failed'
+   && ['source_access_restricted','source_http_403'].includes(old.failure?.code);
   if(Date.parse(old?.nextAllowedAt)>+now && !parserRepair && !readerChanged)return {...state(old,now,scope),status:'cooldown'};
   tx.set(ref,{status:'running',scope:{language:scope.language,movie:scope.movie || null},...(adapterRevision?{adapterRevision}:{}),token,startedAt:now.toISOString(),leaseUntil:new Date(+now+LEASE).toISOString(),nextAllowedAt:new Date(+now+(scope.movie===KING_INDIA_ID?0:COOLDOWN)).toISOString()});return null;
  });

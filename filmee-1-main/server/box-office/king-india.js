@@ -14,7 +14,7 @@ import seed from './king-india-snapshot.json' with {type:'json'};
 
 const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-':'')+'king-india-'+name;
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
-export const KING_READER_REVISION='king-opening-refresh-v5';
+export const KING_READER_REVISION='king-opening-refresh-v6';
 
 export async function readKingIndia(db,preview){
  async function stored(name){
@@ -49,18 +49,24 @@ async function fetchOpening(fetcher){
   html=await requestSource(KING_ADVANCE_URL,{fetcher,deadline:AbortSignal.timeout(7500),
    options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}}});
  }catch(error){
-  if(error.httpStatus===429 || error.retryAfterMs>0)throw error;
+  // A local 403 hold applies only to direct HTML, not the independent reader.
+  const directHold=error.code==='source_http_403' && error.httpStatus===403;
+  if(!directHold && (error.httpStatus===429 || error.retryAfterMs>0))throw error;
  }
  if(!html || !html.includes('tt-mv-card-data'))html=await extractKingAdvancePage(fetcher,deadline);
  return openingReport(html,new Date().toISOString());
 }
 
+export function collectKingOpening(db,{fetcher=sourceTransport(db,fetch),preview}={}){
+ return collectJob(db,job('opening',preview),()=>fetchOpening(fetcher),{
+   sourceTimestamp:m=>m.source.sourceUpdatedAt,cooldownMs:0,maxFailureDelayMs:30_000,
+   adapterRevision:KING_READER_REVISION,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted','source_http_403']
+  });
+}
+
 export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){
  const initial=Promise.allSettled([
-  collectJob(db,job('opening',preview),()=>fetchOpening(fetcher),{
-   sourceTimestamp:m=>m.source.sourceUpdatedAt,cooldownMs:0,maxFailureDelayMs:30_000,
-   adapterRevision:KING_READER_REVISION,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']
-  }),
+  collectKingOpening(db,{fetcher,preview}),
   collectJob(db,job('opening-gross',preview),async()=>{
    const html=await requestSource(KING_LEGACY_TRACKER,{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
    const report=parseKingOpeningGross(html,new Date().toISOString());

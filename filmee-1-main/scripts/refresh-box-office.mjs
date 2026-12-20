@@ -1,4 +1,4 @@
-import {KING_ADVANCE_URL,KING_LEGACY_TRACKER,KING_PIC_URL} from '../server/box-office/king-tracker.js';
+import {KING_LEGACY_TRACKER,KING_PIC_URL} from '../server/box-office/king-tracker.js';
 import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {ADVANCE_BATCH_COUNT} from '../server/box-office/advance-batch.js';
@@ -112,9 +112,9 @@ async function main(){
   const token=await identity();
   for(const day of ['opening','pic','opening-gross']){
    try{
-    const page=day==='opening'?KING_ADVANCE_URL:day==='pic'?KING_PIC_URL:KING_LEGACY_TRACKER;
-    const html=execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:day==='opening-gross'?600000:2_000_000});
-    const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+    const page=day==='pic'?KING_PIC_URL:KING_LEGACY_TRACKER;
+    const html=day==='opening'?undefined:execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:day==='opening-gross'?600000:2_000_000});
+    const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(day==='opening'?50000:12000),
      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({day,html})});
     if(!response.ok)throw Error();
     const result=await response.json();
