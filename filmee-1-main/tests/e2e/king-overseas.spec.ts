@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {mockBoxOfficeFixture} from './helpers/box-office-fixture';
+import {boxOfficeFixture,mockBoxOfficeFixture} from './helpers/box-office-fixture';
 import king from '../../server/box-office/king-snapshot.json' with {type:'json'};
 
 test('King opens from Advance, switches markets and shows refreshed ticket counts',async({page})=>{
@@ -76,4 +76,30 @@ test('King opening day shows only published India tables and metrics',async({pag
  await expect(page.getByText('Nizam',{exact:true})).toBeVisible();
  await expect(page.locator('body')).not.toContainText(/tracktollywood|sacnilk|boxoffy|unavailable|not published/i);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('KING India applies two immediate opening-day corrections without reloading',async({page})=>{
+ await mockBoxOfficeFixture(page);
+ await page.route('https://**/*',route=>route.abort());
+ await page.clock.setFixedTime(new Date('2026-12-20T14:00:00Z'));
+ const id='india-king-1145110';
+ const data=await boxOfficeFixture('Advance',id);
+ const movie=data.movies[0];
+ let requests=0;
+ await page.route('**/api/box-office?**',route=>{
+  if(route.request().method()!=='POST')return route.fallback();
+  const amount=++requests===1?12.01:12.73;
+  movie.advanceReport.summary.gross.value=amount;
+  movie.records[0].amount=amount;
+  movie.source.sourceUpdatedAt=movie.advanceReport.dataAsOf='2026-12-20T13:0'+requests+':00Z';
+  return route.fulfill({json:{status:'refreshed',scopeMatched:true,retryAfter:0,data}});
+ });
+ await page.goto('/tests/e2e/fixtures/box-office.html?start=/box-office/india-king-1145110%3Flanguage%3DAdvance');
+ const gross=page.getByLabel('All India opening-day gross');
+ await expect(gross).toContainText('₹5.99 cr');
+ for(const amount of ['₹12.01 cr','₹12.73 cr']){
+  await page.locator('.box-office-detail').getByRole('button',{name:'Refresh box office collections'}).click();
+  await expect(gross).toContainText(amount);
+ }
+ expect(requests).toBe(2);
 });
