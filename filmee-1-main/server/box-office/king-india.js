@@ -1,7 +1,7 @@
 import {parseKingOpeningGross} from './advance.js';
 import {parseKingPic} from './king-pic.js';
 import picSeed from './king-pic-snapshot.json' with {type:'json'};
-import {KING_PIC_URL,KING_LEGACY_TRACKER} from './king-tracker.js';
+import {KING_ADVANCE_URL,KING_PIC_URL,KING_LEGACY_TRACKER} from './king-tracker.js';
 import {requestSource} from './source-request.js';
 import grossSeed from './king-gross-snapshot.json' with {type:'json'};
 import {collectJob} from '../collection/runtime.js';
@@ -14,7 +14,7 @@ import seed from './king-india-snapshot.json' with {type:'json'};
 
 const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-':'')+'king-india-'+name;
 export const trackingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
-export const KING_READER_REVISION='king-pic-refresh-v4';
+export const KING_READER_REVISION='king-opening-refresh-v5';
 
 export async function readKingIndia(db,preview){
  async function stored(name){
@@ -35,14 +35,32 @@ export async function readKingIndia(db,preview){
   advanceReport:{...movie.advanceReport,pic,indiaWithoutBlocked},lastCheckedAt:record?.lastAttemptAt || movie.source.advanceFetchedAt};
 }
 
+function openingReport(html,now){
+ const movie=parseTrackKing(html,now,seed);
+ if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
+ return movie;
+}
+
+async function fetchOpening(fetcher){
+ // Prefer the publisher's HTML. Some hosts only receive the extractor version.
+ const deadline=AbortSignal.timeout(35000);
+ let html;
+ try{
+  html=await requestSource(KING_ADVANCE_URL,{fetcher,deadline:AbortSignal.timeout(7500),
+   options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}}});
+ }catch(error){
+  if(error.httpStatus===429 || error.retryAfterMs>0)throw error;
+ }
+ if(!html || !html.includes('tt-mv-card-data'))html=await extractKingAdvancePage(fetcher,deadline);
+ return openingReport(html,new Date().toISOString());
+}
+
 export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),preview}={}){
  const initial=Promise.allSettled([
-  collectJob(db,job('opening',preview),async()=>{
-   const html=await extractKingAdvancePage(fetcher,AbortSignal.timeout(35000));
-   const movie=parseTrackKing(html,new Date().toISOString(),seed);
-   if(Buffer.byteLength(JSON.stringify(movie))>900000)throw {code:'database_report_size'};
-   return movie;
-  },{sourceTimestamp:m=>m.source.sourceUpdatedAt,cooldownMs:60_000,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']}),
+  collectJob(db,job('opening',preview),()=>fetchOpening(fetcher),{
+   sourceTimestamp:m=>m.source.sourceUpdatedAt,cooldownMs:0,maxFailureDelayMs:30_000,
+   adapterRevision:KING_READER_REVISION,transportRevision:KING_READER_REVISION,repairedTransportFailures:['source_access_restricted']
+  }),
   collectJob(db,job('opening-gross',preview),async()=>{
    const html=await requestSource(KING_LEGACY_TRACKER,{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
    const report=parseKingOpeningGross(html,new Date().toISOString());
@@ -57,9 +75,10 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
   },{sourceTimestamp:r=>r.dataAsOf,records:()=>1,cooldownMs:60_000,maxFailureDelayMs:600_000}),
  ]);
  const results=(await initial).map(r=>r.status==='fulfilled'?r.value:{status:'failed',failure:{code:'database_import'}});
- const refreshed=results.filter(r=>r.status==='refreshed').length;
- if(refreshed===results.length)return results[0];
- if(refreshed)return {status:'partial',failure:results.find(r=>r.status!=='refreshed').failure};
+ // Separate supporting reports can still be fresh during a repeat headline check.
+ const delayed=results.find((r,i)=>r.status!=='refreshed' && !(i>0 && r.status==='cooldown' && r.snapshot && !r.failure));
+ if(!delayed)return results[0];
+ if(results.some(r=>r.status==='refreshed'))return {status:'partial',failure:delayed.failure};
  return results.find(r=>r.status==='failed') || results[0];
 }
 
@@ -67,15 +86,17 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
 // host cannot retrieve it. Never replace a newer observation or a live lease.
 export async function publishKingPage(db,day,html){
  const now=new Date().toISOString();
- if(day!=='pic' && day!=='opening-gross')throw new Error('Invalid KING report');
- const pic=day==='pic';
- const snapshot=pic?parseKingPic(html,now):parseKingOpeningGross(html,now);
+ if(day!=='opening' && day!=='pic' && day!=='opening-gross')throw new Error('Invalid KING report');
+ const pic=day==='pic',opening=day==='opening';
+ const snapshot=opening?openingReport(html,now):pic?parseKingPic(html,now):parseKingOpeningGross(html,now);
+ const sourceTimestamp=opening?snapshot.source.sourceUpdatedAt:snapshot.dataAsOf;
+ const baseline=opening?seed.source.sourceUpdatedAt:pic?picSeed.dataAsOf:grossSeed.dataAsOf;
  const ref=db.doc('collection_pipeline/'+job(day,false));
  return db.runTransaction(async tx=>{
   const prior=(await tx.get(ref)).data()||{};
   if(prior.status==='running' && Date.parse(prior.leaseUntil)>Date.now())return 'running';
-  if([prior.sourceTimestamp,pic?picSeed.dataAsOf:grossSeed.dataAsOf].some(t=>Date.parse(t)>Date.parse(snapshot.dataAsOf)))return 'older';
-  tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp:snapshot.dataAsOf,
+  if([prior.sourceTimestamp,baseline].some(t=>Date.parse(t)>Date.parse(sourceTimestamp)))return 'older';
+  tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp,
    lastAttemptAt:now,lastSuccessAt:now,nextAllowedAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
    recordsProcessed:1,recordsRetrieved:1,recordsUpdated:1,recordsRejected:0,sourceResponseStatus:200});
   return 'refreshed';

@@ -362,7 +362,7 @@ it('keeps King India and overseas independent on preview, including when an Indi
   const fetcher=vi.fn(async (url:string)=>new Response('unavailable',{status:503}));
   const result=await manualCollections(db,india,{...options,fetcher});
   expect(fetcher.mock.calls.length).toBeGreaterThan(0);
-  expect(fetcher.mock.calls.every(([url])=>url==='https://nexaboxoffice.com/movie/king/india/' || url==='https://www.sacnilk.com/livetracker/King_2026_Advance-Booking-Live' || url==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
+  expect(fetcher.mock.calls.every(([url])=>url==='https://tracktollywood.com/box-office-collection/king/' || url==='https://nexaboxoffice.com/movie/king/india/' || url==='https://www.sacnilk.com/livetracker/King_2026_Advance-Booking-Live' || url==='https://api.firecrawl.dev/v2/scrape')).toBe(true);
   expect(result.failure).toMatchObject({code:'source_unavailable',httpStatus:503});
   expect(saved.has('box_office_public_refresh/preview-king-india')).toBe(true);
   expect(await readManualCollections(db,abroad,options)).toEqual(overseas);
@@ -392,6 +392,7 @@ describe('King opening day India report',()=>{
    const fetcher=vi.fn(async(input:string,options:RequestInit)=>{
     if(input==='https://nexaboxoffice.com/movie/king/india/')return new Response(pic);
     if(input==='https://www.sacnilk.com/livetracker/King_2026_Advance-Booking-Live')return new Response(success==='opening'?'bad data':gross);
+    if(input===url)return new Response('no card');
     if(success==='gross')return new Response('denied',{status:403});
     expect(input).toBe('https://api.firecrawl.dev/v2/scrape');
     expect(JSON.parse(String(options.body))).toMatchObject({url,proxy:'basic',maxAge:0});
@@ -399,12 +400,12 @@ describe('King opening day India report',()=>{
    });
    const result=await manualCollections(db,scope,{preview:true,fetcher});
    expect(result.status).toBe(success==='both'?'refreshed':'partial');
-   expect(fetcher).toHaveBeenCalledTimes(3);
+   expect(fetcher).toHaveBeenCalledTimes(4);
    expect(result.data!.movies[0].advanceReport.pic.sold.tickets).toBe(105474);
    expect(saved.get('collection_pipeline/preview-king-india-pic').status).toBe('refreshed');
    expect(saved.get('collection_pipeline/preview-king-india-opening-gross').status).toBe(success==='opening'?'failed':'refreshed');
    expect(result.data!.movies[0].advanceReport.indiaWithoutBlocked).toMatchObject({gross:5.0827877,showDate:'2026-12-24',tickets:123585});
-   expect(result.retryAfter).toBe(60);
+   expect(result.retryAfter).toBe(0);
    const movie=result.data!.movies[0],report=movie.advanceReport;
    expect(movie.records).toHaveLength(1);
    expect(movie.advanceHeadline).toBeUndefined();
@@ -421,6 +422,37 @@ describe('King opening day India report',()=>{
    expect(JSON.stringify(result.data)).not.toMatch(/tracktollywood|sacnilk|boxoffy|firecrawl|nexaboxoffice/i);
    expect(saved.has('collection_pipeline/king-india-opening')).toBe(false);
    expect(saved.has('collection_pipeline/preview-king-india-opening')).toBe(true);
+  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+ });
+ it('repairs both parser cooldowns and reads again immediately, including unclassified shows',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-20T14:00:00Z');
+  vi.stubEnv('VERCEL_ENV','preview');
+  try{
+   const {db,saved}=store();
+   const failed={status:'failed',adapterRevision:'old',failure:{category:'parser',code:'parser_king_language_changed'},nextAllowedAt:'2026-12-20T19:00:00Z'};
+   saved.set('box_office_public_refresh/preview-king-india',{...failed,scope});
+   saved.set('collection_pipeline/preview-king-india-opening',failed);
+   const page=html.replace('>Bengali<','>Unknown<');
+   expect(page).not.toBe(html);
+   let reads=0;
+   const fetcher=async(input:string,options:RequestInit)=>{
+    if(input===url){
+     expect(options.cache).toBe('no-store');
+     reads++;
+     return new Response(reads===1?page:html);
+    }
+    return new Response(input.includes('nexaboxoffice')?pic:gross);
+   };
+   const first=await manualCollections(db,scope,{preview:true,fetcher});
+   expect(first.data!.movies[0].advanceReport.languageTotals.at(-1).label).toBe('Unknown');
+   expect(first.retryAfter).toBe(0);
+   const second=await manualCollections(db,scope,{preview:true,fetcher});
+   expect(second.status).toBe('refreshed');
+   expect(second.data!.movies[0].advanceReport.languageTotals.at(-1).label).toBe('Bengali');
+   expect(reads).toBe(2);
+   const {publishKingPage}=await import('../server/box-office/king-india.js');
+   expect(await publishKingPage(db,'opening',page)).toBe('refreshed');
+   expect(saved.get('collection_pipeline/king-india-opening').snapshot.advanceReport.summary.gross.value).toBe(5.99);
   }finally{vi.useRealTimers();vi.unstubAllEnvs();}
  });
  it('rejects the wrong film, day, scope, revision and contradictory totals',async()=>{

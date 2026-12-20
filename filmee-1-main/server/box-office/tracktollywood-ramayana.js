@@ -99,9 +99,9 @@ function parseTrackAdvance(html,at,previous,{url,title,director,slug}){
    requireValue(rows.reduce((v,r)=>v+r.tickets.value,0)===summary.tickets.value&&rows.reduce((v,r)=>v+r.shows,0)===summary.shows,'breakdown counts disagree');
    requireValue(Math.abs(rows.reduce((v,r)=>v+r.gross.value,0)-summary.gross.value)<.005*(rows.length+1),'breakdown gross disagrees');
   }
-  // King also lists Bengali shows in the reconciled ticket table.
+  // The reconciled opening-day table includes unclassified shows outside the film metadata.
   requireValue(languageTotals.every(row=>film.inLanguage?.some(language=>language.toLowerCase()===row.language)
-   || king && row.language==='bengali'),'language changed');
+   || king && ['bengali','unknown'].includes(row.language)),'language changed');
   const extra={};
   if(king){
    requireValue(cities.length<=summary.cities && cities.reduce((sum,row)=>sum+row.tickets.value,0)<=summary.tickets.value,'city counts invalid');
