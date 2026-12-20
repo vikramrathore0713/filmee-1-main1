@@ -1,6 +1,6 @@
 import {KING_INDIA_ID} from '../utils/kingAdvance.js';
 import {KING_ID} from '../utils/overseasAdvance.js';
-import {collectKingIndia,trackingKingIndia,publishKingPage} from '../server/box-office/king-india.js';
+import {collectKingIndia,collectKingOpening,trackingKingIndia,publishKingPage} from '../server/box-office/king-india.js';
 import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
 import {collectKing} from '../server/box-office/king-overseas.js';
 import {withVerifiedRamayanaAudience} from '../server/box-office/ramayana-audience-fallback.js';
@@ -97,6 +97,11 @@ export default async function handler(req,res) {
    if(identity.ref!=='refs/heads/main' || !identity.workflow_ref?.endsWith('/box-office-refresh.yml@refs/heads/main') ||
       process.env.VERCEL_ENV!=='production' || query.mode!=='import' || !trackingKingIndia())return res.status(403).json({error:'Restricted refresh'});
    const {day,html}=req.body||{};
+   if(day==='opening' && html===undefined){
+    const {status}=await collectKingOpening(database(),{preview:false});
+    readStored.clear();
+    return res.status(200).json({day,status});
+   }
    if((day!=='opening'&&day!=='pic'&&day!=='opening-gross')||typeof html!=='string'||Buffer.byteLength(html)>(day==='opening-gross'?600000:2_000_000))return res.status(400).json({error:'Invalid report'});
    try{
     const status=await publishKingPage(database(),day,html);

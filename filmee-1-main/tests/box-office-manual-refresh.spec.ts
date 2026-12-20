@@ -424,6 +424,30 @@ describe('King opening day India report',()=>{
    expect(saved.has('collection_pipeline/preview-king-india-opening')).toBe(true);
   }finally{vi.useRealTimers();vi.unstubAllEnvs();}
  });
+ it('keeps the direct 403 hold while retrying the independent opening reader',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-20T14:00:00Z');
+  vi.stubEnv('VERCEL_ENV','preview');
+  try{
+   const {db,saved}=store();
+   const failed={status:'failed',adapterRevision:'king-opening-refresh-v5',transportRevision:'king-opening-refresh-v5',
+    failure:{category:'access_denied',code:'source_http_403',httpStatus:403},nextAllowedAt:'2026-12-20T19:00:00Z'};
+   saved.set('collection_source_health/tracktollywood',failed);
+   saved.set('box_office_public_refresh/preview-king-india',{...failed,scope});
+   saved.set('collection_pipeline/preview-king-india-opening',failed);
+   const fetcher=vi.fn(async(input:string)=>{
+    if(input.includes('firecrawl'))return Response.json({success:true,data:{metadata:{statusCode:200,sourceURL:url,url,proxyUsed:'basic'},rawHtml:html}});
+    return new Response(input.includes('nexaboxoffice')?pic:gross);
+   });
+   for(let n=0;n<2;n++){
+    const result=await manualCollections(db,scope,{preview:true,fetcher});
+    expect(result.status).toBe('refreshed');
+    expect(result.retryAfter).toBe(0);
+   }
+   expect(fetcher.mock.calls.filter(([input])=>input.includes('firecrawl'))).toHaveLength(2);
+   expect(fetcher.mock.calls.some(([input])=>input===url)).toBe(false);
+   expect(saved.get('collection_source_health/tracktollywood')).toEqual(failed);
+  }finally{vi.useRealTimers();vi.unstubAllEnvs();}
+ });
  it('repairs both parser cooldowns and reads again immediately, including unclassified shows',async()=>{
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime('2026-12-20T14:00:00Z');
   vi.stubEnv('VERCEL_ENV','preview');
