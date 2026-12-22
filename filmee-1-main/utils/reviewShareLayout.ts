@@ -2,7 +2,7 @@ import type { Review } from '../types';
 import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
-import { FONT, fit, lightCanvas, paint } from './reviewShareEditorial';
+import { FONT, fit, fitPosterReview, lightCanvas, paint } from './reviewShareEditorial';
 
 
 type Dimensions = { width: number; height: number };
@@ -349,15 +349,12 @@ function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, labe
         const leading = compact ? 1.3 : 1.38;
         const minimum = story ? 30 : 24;
         const room = available - bodyOffset;
-        // Preserve the approved column if it ends at the poster or within
-        // a line of it. Otherwise try the wider lines at full size first.
-        const canFlow = aspect && (story || format === 'portrait');
-        let body = fit(ctx, review.text, infoWidth, room, 450, canFlow ? preferred : minimum, preferred, leading);
-        if (canFlow && (!body || bodyOffset + body.height > posterHeight + body.lineHeight)) {
-            const clearAt = posterHeight - bodyOffset + Math.ceil(gap * 0.75);
-            body = fit(ctx, review.text, infoWidth, room, 450, minimum, preferred, leading,
-                { clearAt: Math.max(1, clearAt), extraWidth: infoX - margin });
-        }
+        const body = aspect && (story || format === 'portrait')
+            ? fitPosterReview(ctx, review.text, infoWidth, room, minimum, preferred, leading, {
+                clearAt: Math.max(1, posterHeight - bodyOffset + Math.ceil(gap * 0.75)),
+                extraWidth: infoX - margin,
+            })
+            : fit(ctx, review.text, infoWidth, room, 450, minimum, preferred, leading);
         if (!body || (!compact && body.size < (story ? 34 : 29))) continue;
         const spare = available - Math.max(posterHeight, bodyOffset + body.height);
         const y = top + Math.round(spare * 0.43);

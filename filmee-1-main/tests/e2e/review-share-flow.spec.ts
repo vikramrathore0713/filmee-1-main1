@@ -80,3 +80,33 @@ test('standalone long reviews keep the exact preview bytes in both tall download
         expect([...createHash('sha256').update(bytes).digest()]).toEqual(result.hash);
     }
 });
+
+test('short tails stay beside the poster unless widening protects readability or saves space', async ({ page }) => {
+    await page.route('https://**/*', route => route.abort());
+    await page.goto('/tests/e2e/fixtures/review-share.html');
+    const outcomes = await page.evaluate(async () => {
+        const { fitPosterReview, fit, FONT } = await import('/utils/reviewShareEditorial.ts');
+        const { loadShareFonts } = await import('/utils/reviewShareCard.ts');
+        await loadShareFonts();
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = '450 40px ' + FONT;
+        const width = ctx.measureText('Cinema').width + 16;
+        const flow = { clearAt: 45, extraWidth: width };
+        return ['Cinema Cinema', 'Cinema Cinema Cinema Cinema', 'One\nTwo\nThree',
+            'Cinema Cinema Cinema Cinema Cinema Cinema', 'One\nTwo\nThree\nFour', 'Cinema Cinema Cinema Cinema']
+            .map((tail, i) => {
+                const text = 'Start\n' + tail;
+                const room = i === 5 ? 180 : 800;
+                const candidate = fit(ctx, text, width, room, 450, 40, 40, 1.4, flow);
+                const chosen = fitPosterReview(ctx, text, width, room, 30, 40, 1.4, flow);
+                return {
+                    count: candidate.lines.filter(line => line.shift).length,
+                    wide: chosen.lines.some(line => line.shift), size: chosen.size,
+                    complete: chosen.lines.map(line => line.text).join(' ') === text.replaceAll('\n', ' '),
+                };
+            });
+    });
+    expect(outcomes.map(item => item.count)).toEqual([1, 2, 3, 3, 4, 2]);
+    expect(outcomes.map(item => item.wide)).toEqual([false, false, false, true, true, true]);
+    expect(outcomes.every(item => item.complete && item.size === 40)).toBe(true);
+});

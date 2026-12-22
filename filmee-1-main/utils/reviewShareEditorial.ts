@@ -85,6 +85,27 @@ export function fit(ctx: Context, text: string, width: number, height: number, w
     return best;
 }
 
+// Compare complete layouts at the same size. Blank paragraphs add height
+// but don't count as visible lines below the poster.
+export function fitPosterReview(ctx: Context, text: string, width: number, room: number,
+    minimum: number, preferred: number, leading: number, flow: Flow) {
+    const column = measure(ctx, text, width, room, 450, preferred, leading);
+    if (column && column.height <= flow.clearAt) return column;
+
+    const wrapped = fit(ctx, text, width, room, 450, minimum, preferred, leading, flow);
+    if (!wrapped || (column && column.size > wrapped.size)) return column;
+    const below = wrapped.lines.filter(line => line.shift).length;
+    if (below >= 4) return wrapped;
+
+    const straight = column ?? (wrapped.size < preferred
+        ? measure(ctx, text, width, room, 450, wrapped.size, leading) : null);
+    if (!straight) return wrapped;
+    // Three wide lines earn the change of alignment only when they save
+    // roughly two rows of vertical space over keeping the original column.
+    return below === 3 && straight.height - wrapped.height >= 1.5 * wrapped.lineHeight
+        ? wrapped : straight;
+}
+
 export function paint(ctx: Context, block: Block, x: number, y: number, color: string) {
     ctx.font = block.font;
     ctx.fillStyle = color;
