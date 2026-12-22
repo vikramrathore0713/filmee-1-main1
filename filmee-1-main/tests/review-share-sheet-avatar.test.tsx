@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Review } from '../types';
 import { ReviewShareSheet } from '../components/ReviewShareSheet';
 
-const mocks = vi.hoisted(() => ({ author: vi.fn(), image: vi.fn(), artwork: vi.fn() }));
+const mocks = vi.hoisted(() => ({ author: vi.fn(), image: vi.fn(), artwork: vi.fn(), event: vi.fn() }));
+vi.mock('../utils/performanceMetrics', () => ({ trackReviewImage: mocks.event }));
 vi.mock('../services/reviewShareAuthor', () => ({ resolveReviewShareAuthor: mocks.author }));
 vi.mock('../utils/reviewShareCard', async importOriginal => ({
     ...await importOriginal<typeof import('../utils/reviewShareCard')>(),
@@ -20,9 +21,9 @@ vi.mock('../components/ui', () => ({
 
 const review = { id: 'old', movieId: 'film', userId: 'author', userUsername: 'zemo', userDisplayName: 'ZeMo', movieTitle: 'Other Mommy', text: 'My review', userAvatar: '/old.jpg' } as Review;
 beforeEach(() => {
-    mocks.author.mockReset(); mocks.image.mockReset(); mocks.artwork.mockReset();
+    mocks.event.mockReset(); mocks.author.mockReset(); mocks.image.mockReset(); mocks.artwork.mockReset();
     mocks.image.mockResolvedValue(new Blob(['image'], { type: 'image/png' }));
-    mocks.artwork.mockResolvedValue({ square: {}, story: {}, portrait: {}, landscape: {} });
+    mocks.artwork.mockResolvedValue({ square: {}, story: {}, portrait: {}, landscape: {}, landscape43: {} });
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 });
@@ -85,4 +86,19 @@ it('keeps save and share unavailable until the selected preview is fully prepare
     fireEvent.click(screen.getByRole('button', { name: 'Save review image' }));
     await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce());
     expect(mocks.image).toHaveBeenCalledOnce();
+});
+
+it('reuses the prepared 4:3 image and tracks generation separately from a successful download', async () => {
+    mocks.author.mockResolvedValue(review);
+    render(<ReviewShareSheet isOpen onClose={() => {}} review={review} isSpoilerRevealed />);
+    const save = screen.getByRole('button', { name: 'Save review image' });
+    await waitFor(() => expect(save).toBeEnabled());
+    for (const format of [/^4:3 Landscape/, /^Story/, /^4:3 Landscape/]) {
+        fireEvent.click(screen.getByRole('radio', { name: format }));
+        await waitFor(() => expect(save).toBeEnabled());
+    }
+    expect(mocks.event.mock.calls.filter(([, format]) => format === '4:3')).toEqual([['generated', '4:3']]);
+    expect(mocks.image).toHaveBeenCalledTimes(3);
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.event).toHaveBeenLastCalledWith('downloaded', '4:3'));
 });

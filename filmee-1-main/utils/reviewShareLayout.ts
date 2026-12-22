@@ -1,13 +1,14 @@
 import type { Review } from '../types';
-import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
+import type { ReviewShareFormat as ShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
+type ReviewShareFormat = Exclude<ShareFormat, 'landscape43'>;
 type Ctx = CanvasRenderingContext2D;
-type Artwork = { backdrop?: HTMLImageElement | null; poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
+export type Artwork = { backdrop?: HTMLImageElement | null; poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
 type Box = { x: number; y: number; width: number; height: number };
 type TextBlock = { size: number; lineHeight: number; lines: string[]; offsets?: number[]; height: number; complete: boolean };
 
-const FONT = '"Manrope", "Inter", system-ui, sans-serif';
+export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 const REVIEW_TRACKING = -0.45;
 const PALETTE = {
     dark: { background: '#0b0b0d', surface: '#141316', ink: '#f3efe8', author: '#d9d5dc', muted: '#949099', border: 'rgba(239,232,242,0.13)', avatar: '#211f24', brand: '#a78bda', continuation: '#9b88bd' },
@@ -29,7 +30,7 @@ const POSTER_FRAME_ASPECT: Record<ReviewShareFormat, number> = {
     landscape: 0.763,
 };
 
-function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
+export function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
     const r = Math.min(radius, width / 2, height / 2);
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + width, y, x + width, y + height, r);
     ctx.arcTo(x + width, y + height, x, y + height, r); ctx.arcTo(x, y + height, x, y, r);
@@ -106,6 +107,8 @@ function drawTrackedText(ctx: Ctx, text: string, x: number, baseline: number, tr
     Array.from(text).forEach((character) => { ctx.fillText(character, cursor, baseline); cursor += ctx.measureText(character).width + tracking; });
 }
 
+export const TICKET_HEIGHT = 74;
+
 function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: number) {
     ctx.letterSpacing = '0px';
     const text = label.toUpperCase();
@@ -119,7 +122,7 @@ function measureVerdictBadge(ctx: Ctx, label: string, size: number, width: numbe
     ctx.font = `900 ${size}px ${FONT}`;
     const tracking = size * trackingRatio;
     const badgeWidth = Math.min(width, Math.ceil(trackedTextWidth(ctx, text, tracking) + 58));
-    return { text, size, tracking, width: badgeWidth, height: 74 };
+    return { text, size, tracking, width: badgeWidth, height: TICKET_HEIGHT };
 }
 
 /** Small concave corners and semicircle notches, shared by every verdict and star ticket. */
@@ -163,7 +166,7 @@ function measureStarRating(size: number) {
 
 function measureStarTicket(size: number) {
     const row = measureStarRating(size);
-    return { width: row.width + 58, height: 74 };
+    return { width: row.width + 58, height: TICKET_HEIGHT };
 }
 
 function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: number, theme: ReviewShareTheme) {
@@ -183,6 +186,17 @@ function drawStarRating(ctx: Ctx, rating: number, x: number, y: number, size: nu
         ctx.restore();
     }
     return row;
+}
+
+export function drawShareTicket(ctx: Ctx, review: Review, label: string, accent: string, x: number, y: number, size: number, width: number) {
+    if (review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars')) {
+        const ticket = measureStarTicket(size);
+        drawRatingTicket(ctx, getStarRatingAccent(review.rating), x, y, ticket.width, ticket.height);
+        const row = measureStarRating(size);
+        drawStarRating(ctx, review.rating, x + 40, y + (ticket.height - row.height) / 2, size, 'dark');
+        return;
+    }
+    if (label) drawVerdictBadge(ctx, label, accent, x, y, size, width, PALETTE.dark.ink);
 }
 
 function truncateAtBoundary(ctx: Ctx, text: string, width: number, maxLines: number) {
@@ -331,7 +345,7 @@ export function reviewFitsShareFormat(ctx: Ctx, review: Review, format: ReviewSh
     return createLayoutPlan(ctx, review, format, verdictLabel, false).complete;
 }
 
-function drawAvatar(ctx: Ctx, review: Review, artwork: Artwork, box: Box, color: typeof PALETTE.dark | typeof PALETTE.light) {
+export function drawAvatar(ctx: Ctx, review: Review, artwork: Artwork, box: Box, color: typeof PALETTE.dark | typeof PALETTE.light = PALETTE.dark) {
     ctx.save(); ctx.beginPath(); ctx.arc(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, 0, Math.PI * 2); ctx.clip();
     if (artwork.avatar) drawCover(ctx, artwork.avatar, box); else { ctx.fillStyle = color.avatar; ctx.fillRect(box.x, box.y, box.width, box.height);
         ctx.fillStyle = color.muted; ctx.font = `700 ${box.width * 0.4}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -349,7 +363,7 @@ export function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, si
     ctx.fillStyle = gradient; drawTrackedText(ctx, 'FILMEE', wordX, top + size * 0.68, size * 0.08);
 }
 
-function brandWidth(ctx: Ctx, size: number) {
+export function brandWidth(ctx: Ctx, size: number) {
     ctx.save(); ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`; ctx.letterSpacing = '0px';
     const width = size + 16 + trackedTextWidth(ctx, 'FILMEE', size * 0.08);
     ctx.restore(); return width;
@@ -357,7 +371,7 @@ function brandWidth(ctx: Ctx, size: number) {
 
 export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, _theme: ReviewShareTheme = 'dark', posterGlow: string | null = null) {
     const layout = createLayoutPlan(ctx, review, format, verdictLabel);
-    const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
+    const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
     const theme: ReviewShareTheme = 'dark';
     const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
     if (format === 'story' && posterGlow) {
@@ -401,13 +415,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     title.lines.forEach((line, index) => ctx.fillText(line, headerCenterX - ctx.measureText(line).width / 2, titleTop + title.size + index * title.lineHeight)); ctx.restore();
     ctx.fillStyle = color.muted; ctx.font = `450 ${token.metadataSize}px ${FONT}`; ctx.letterSpacing = '0px';
     ctx.fillText(metadata, metadataX, metadataTop + token.metadataSize);
-    if (ratingBox) {
-        if (usesStars) {
-            drawRatingTicket(ctx, getStarRatingAccent(review.rating), ratingX, ratingTop, ratingBox.width, ratingBox.height);
-            const row = measureStarRating(ratingSize);
-            drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ratingBox.height - row.height) / 2, ratingSize, theme);
-        } else drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, color.ink);
-    }
+    if (ratingBox) drawShareTicket(ctx, review, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth);
     ctx.fillStyle = 'rgba(167,139,218,0.78)';
     ctx.fillRect(format === 'story' ? dividerX : 0, dividerY, format === 'story' ? width - token.margin - dividerX : width, 1.5);
     const avatar = { x: authorX, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);

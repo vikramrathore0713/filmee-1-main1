@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
 });
 
-test('all four ratios keep the reference hierarchy and text, with poster tint limited to Story', async ({ page }) => {
+test('the original four ratios keep the reference hierarchy and text, with poster tint limited to Story', async ({ page }) => {
     const cards = await page.evaluate(async review => {
         const { createReviewShareImage, REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -158,7 +158,7 @@ test('long reviews keep readable type and announce truncation; long titles and m
     }
 });
 
-test('a mobile viewport downloads every selected PNG at full export resolution', async ({ page }) => {
+test('a mobile viewport downloads each original PNG at full export resolution', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
     const { readFile } = await import('node:fs/promises');

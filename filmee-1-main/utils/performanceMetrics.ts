@@ -19,6 +19,10 @@ const sendEvent = async (name: string, params: AnalyticsParams) => {
     }
 };
 
+export function trackReviewImage(action: 'generated' | 'downloaded' | 'shared' | 'save_sheet', format: string) {
+    void sendEvent(`review_image_${action}`, { share_format: format });
+}
+
 const reportMetrics = () => {
     if (reported) return;
     reported = true;

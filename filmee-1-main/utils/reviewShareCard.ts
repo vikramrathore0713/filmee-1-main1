@@ -8,7 +8,7 @@ import { tmdbArtworkRequest } from '../shared/tmdbArtwork.js';
 import { limitedImageBytes } from '../shared/limitedImage';
 import { recordArtworkDiagnostic } from './artworkDiagnostics';
 
-export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape';
+export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape' | 'landscape43';
 export type ReviewShareTheme = 'dark' | 'light';
 
 export function getReviewShareTheme(): ReviewShareTheme {
@@ -26,6 +26,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
     landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
+    landscape43: { label: '4:3 Landscape', detail: '4:3', width: 2400, height: 1800 },
 };
 
 type LoadedImage = { image: HTMLImageElement; source: string; release: () => void };
@@ -103,6 +104,7 @@ export function chooseReviewShareArtworkSources(
         portrait: { backdrop: primaryBackdrop, poster: primaryPoster },
         story: { backdrop: primaryBackdrop, poster: primaryPoster },
         landscape: { backdrop: primaryBackdrop, poster: primaryPoster },
+        landscape43: { poster: primaryPoster },
     };
 }
 
@@ -290,30 +292,40 @@ async function renderReviewShareImage({
     const verdictLabel = verdict?.label || '';
     const posters = [review.moviePoster, artwork?.poster];
     const backdrops = [review.movieBackdrop, artwork?.backdrop];
-    const posterSources = posters.some(Boolean) ? posters : backdrops;
+    const editorial = format === 'landscape43';
+    const needsBackdrop = !editorial && format !== 'story';
+    const posterSources = editorial || posters.some(Boolean) ? posters : backdrops;
     const [posterAsset, avatarAsset, markAsset, backdropAsset] = await Promise.all([
-        loadFirstImage(posterSources, { tmdbArtwork: true }),
+        loadFirstImage(posterSources, { tmdbArtwork: true, tmdbSize: editorial ? 'w1280' : undefined }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
-        format === 'story' ? null : loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }),
+        needsBackdrop ? loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }) : null,
     ]);
 
     void url;
 
     try {
         const missingPoster = posterSources.some(Boolean) && !posterAsset;
-        const missingBackdrop = format !== 'story' && backdrops.some(Boolean) && !backdropAsset;
+        const missingBackdrop = needsBackdrop && backdrops.some(Boolean) && !backdropAsset;
         const unresolvedArtwork = artwork?.metadataUnavailable
-            && (!posterSources.some(Boolean) || (format !== 'story' && !backdrops.some(Boolean)));
+            && (!posterSources.some(Boolean) || (needsBackdrop && !backdrops.some(Boolean)));
         if (missingPoster || missingBackdrop || unresolvedArtwork) {
             throw new Error('Movie artwork couldn’t load. Please try again.');
         }
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, {
+        const assets = {
             poster: posterAsset?.image || null,
             backdrop: backdropAsset?.image || null,
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
-        }, theme, format === 'story' ? getPosterGlow(posterAsset?.image || null, posterAsset?.source) : null);
+        };
+        const glow = !needsBackdrop ? getPosterGlow(assets.poster, posterAsset?.source) : null;
+        if (format === 'landscape43') {
+            if (!assets.mark) throw new Error('FILMEE logo could not load.');
+            const { drawEditorialReview } = await import('./reviewShareEditorial');
+            drawEditorialReview(context, review, assets, glow, accent, verdictLabel);
+        } else {
+            drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow);
+        }
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });
@@ -322,6 +334,7 @@ async function renderReviewShareImage({
         avatarAsset?.release();
         markAsset?.release();
         backdropAsset?.release();
+        canvas.width = canvas.height = 0;
     }
 }
 
@@ -333,5 +346,5 @@ export async function createReviewShareImage(options: ReviewShareImageOptions): 
 
 export function reviewShareFileName(review: Review, format: ReviewShareFormat, page?: number) {
     const safeMovie = review.movieTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'movie';
-    return `filmee-${safeMovie}-${format}${page ? `-${page}` : ''}.png`;
+    return `filmee-${safeMovie}-${format === 'landscape43' ? 'landscape-4x3' : format}${page ? `-${page}` : ''}.png`;
 }
