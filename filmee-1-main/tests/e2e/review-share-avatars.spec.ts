@@ -17,7 +17,7 @@ for (const mime of ['image/jpeg', 'image/png', 'image/webp']) {
                 const draw = CanvasRenderingContext2D.prototype.drawImage;
                 CanvasRenderingContext2D.prototype.drawImage = function(...args: any[]) {
                     if (this.canvas.width >= 1080 && args.length === 9 && args[7] === 60 && args[8] === 60) {
-                        draws.push({ x: args[5] + 30, y: args[6] + 30 });
+                        draws.push({ x: (args[5] + 30) * this.getTransform().a, y: (args[6] + 30) * this.getTransform().d });
                     }
                     return draw.apply(this, args as any);
                 };

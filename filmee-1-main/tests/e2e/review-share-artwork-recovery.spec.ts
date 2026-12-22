@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 
-test('exports real poster and backdrop through Filmee when the external image domain is blocked',async({page})=>{
+test('exports the portrait poster alone through Filmee when the external image domain is blocked',async({page})=>{
     await page.route('https://**/*',route=>route.abort());
     await page.goto('/tests/e2e/fixtures/review-share.html');
     const images=await page.evaluate(()=>{
@@ -28,8 +28,8 @@ test('exports real poster and backdrop through Filmee when the external image do
         return {draws,type:blob.type,size:blob.size};
     });
     expect(result.draws).toContainEqual([600,900]);
-    expect(result.draws).toContainEqual([1600,900]);
-    expect(recovered).toContain('/recovery-poster.jpg');expect(recovered).toContain('/recovery-backdrop.jpg');
+    expect(result.draws).not.toContainEqual([1600,900]);
+    expect(recovered).toContain('/recovery-poster.jpg');expect(recovered).not.toContain('/recovery-backdrop.jpg');
     expect(result.type).toBe('image/png');
 });
 

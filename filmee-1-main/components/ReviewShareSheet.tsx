@@ -14,9 +14,11 @@ import {
     reviewShareFileName,
     type ReviewShareArtworkByFormat,
     type ReviewShareFormat,
+    type SharePlans,
 } from '../utils/reviewShareCard';
 import { Button, Modal, ModalContent } from './ui';
 import '../src/styles/review-share.css';
+import { trackReviewImage } from '../utils/performanceMetrics';
 import {sharePreparedImage} from '../utils/imageShareActions';
 
 interface ReviewShareSheetProps {
@@ -43,7 +45,10 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [status, setStatus] = useState<ShareStatus>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
-    const [previewError, setPreviewError] = useState(false);
+    const [previewError, setPreviewError] = useState<'fit' | 'artwork' | null>(null);
+    const imageCache = useRef(new Map<ReviewShareFormat, { review: Review; request: Promise<Blob> }>());
+    const scrollArea = useRef<HTMLDivElement>(null);
+    const manualChoice = useRef<ReviewShareFormat | null>(null);
     const [previewAttempt, setPreviewAttempt] = useState(0);
     const [preparedImage, setPreparedImage] = useState<{ review: Review; format: ReviewShareFormat; theme: ReturnType<typeof getReviewShareTheme>; blob: Blob } | null>(null);
     const [artworkByFormat, setArtworkByFormat] = useState<ReviewShareArtworkByFormat | null>(null);
@@ -66,27 +71,34 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             : review
     ), [isSpoilerRevealed, review]);
     const preparedReview = preparedShare?.source === shareableReview ? preparedShare.review : null;
+    const plans = useMemo<SharePlans>(() => new Map(), [preparedReview]);
+    const [unavailable, setUnavailable] = useState<ReviewShareFormat[]>([]);
     const readyImage = preparedImage?.review === preparedReview && preparedImage?.format === format && preparedImage?.theme === theme ? preparedImage.blob : null;
 
     useEffect(() => {
+        setUnavailable([]);
         if (!isOpen) {
             setStatus('idle');
             setErrorMessage('');
             setArtworkByFormat(null);
             setAutomaticFormat(null);
             setPreparedShare(null);
+            setPreviewAttempt(0);
+            manualChoice.current = null;
+            imageCache.current.clear();
             return;
         }
         let cancelled = false;
         void Promise.all([
             getReviewShareArtworkSources(shareableReview),
-            getAutomaticReviewShareFormat(shareableReview),
+            getAutomaticReviewShareFormat(shareableReview).catch(() => 'story' as const),
             resolveReviewShareAuthor(shareableReview),
         ]).then(([artwork, selectedFormat, resolvedReview]) => {
             if (cancelled) return;
             setArtworkByFormat(artwork);
             setAutomaticFormat(selectedFormat);
-            setFormat(selectedFormat);
+            const chosen = manualChoice.current;
+            setFormat(chosen && !(chosen === 'square' && selectedFormat === 'story') ? chosen : selectedFormat);
             setPreparedShare({ source: shareableReview, review: resolvedReview });
         });
         return () => { cancelled = true; };
@@ -95,25 +107,53 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     useEffect(() => {
         setPreviewUrl('');
         setPreparedImage(null);
-        setPreviewError(false);
+        setPreviewError(null);
         if (!isOpen || !artworkByFormat || !preparedReview) return undefined;
         let cancelled = false;
         let objectUrl = '';
         void (async () => {
             const sources = previewAttempt ? await getReviewShareArtworkSources(preparedReview) : artworkByFormat;
             if (cancelled) return null;
-            return createReviewShareImage({ review: preparedReview, format, theme, url: canonicalUrl, artwork: sources[format] });
+            const cached = imageCache.current.get(format);
+            if (cached?.review === preparedReview) return cached.request;
+            const request = createReviewShareImage({ review: preparedReview, format, theme, url: canonicalUrl, artwork: sources[format], plans,
+                onUnavailable: choices => {
+                    if (!cancelled) setUnavailable(choices);
+                },
+            })
+                .then(blob => {
+                    trackReviewImage('generated', REVIEW_SHARE_FORMATS[format].detail);
+                    return blob;
+                });
+            if (format !== 'story') {
+                imageCache.current.set(format, { review: preparedReview, request });
+                void request.catch(() => {
+                    if (imageCache.current.get(format)?.request === request) imageCache.current.delete(format);
+                });
+            }
+            return request;
         })().then((blob) => {
             if (cancelled || !blob) return;
             objectUrl = URL.createObjectURL(blob);
             setPreviewUrl(objectUrl);
             setPreparedImage({ review: preparedReview, format, theme, blob });
-        }).catch(() => { if (!cancelled) setPreviewError(true); });
+        }).catch(error => {
+            if (!cancelled) setPreviewError(error instanceof RangeError ? 'fit' : 'artwork');
+        });
         return () => {
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [artworkByFormat, canonicalUrl, format, isOpen, preparedReview, theme, previewAttempt]);
+    }, [artworkByFormat, canonicalUrl, format, isOpen, preparedReview, theme, previewAttempt, plans]);
+
+    const chooseFormat = (option: ReviewShareFormat) => {
+        manualChoice.current = option;
+        setFormat(option);
+        setStatus('idle');
+        setErrorMessage('');
+        // On a short screen, reaching the last option can scroll the artwork out of view.
+        if (scrollArea.current) scrollArea.current.scrollTop = 0;
+    };
 
     const handleImageAction = async (action: 'share' | 'save') => {
         if (imageActionLockRef.current || status === 'working' || !preparedReview || !readyImage) return;
@@ -128,6 +168,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                 text: `A FILMEE review of ${review.movieTitle}${isRaffleMovie(review) ? ' @filmeeweb' : ''}`,
                 url: canonicalUrl,
             });
+            trackReviewImage(result === 'downloaded' ? 'downloaded' : result === 'save-sheet' ? 'save_sheet' : 'shared', REVIEW_SHARE_FORMATS[format].detail);
             setStatus(result === 'downloaded' || action === 'save' ? 'saved' : 'shared');
         } catch (error) {
             if (error instanceof DOMException && error.name === 'AbortError') setStatus('idle');
@@ -150,9 +191,10 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         }
     };
 
+    const editorial = format !== 'story';
     const previewAspect = {
         square: 'aspect-square max-w-[18rem]', portrait: 'aspect-[4/5] max-w-[16rem]',
-        story: 'aspect-[9/16] max-w-[12rem]', landscape: 'aspect-[16/9] max-w-[20rem]',
+        story: 'aspect-[9/16] max-w-[12rem]', landscape: 'aspect-[4/3] max-w-[23rem]',
     }[format];
     const successMessage = status === 'shared' ? 'Review card shared' : status === 'saved' ? 'Review card saved' : status === 'copied' ? 'Review link copied' : '';
 
@@ -167,14 +209,20 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                     <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close share options" className="h-11 w-11 rounded-full border-transparent bg-transparent shadow-none"><X className="h-5 w-5" aria-hidden="true" /></Button>
                 </header>
 
-                <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5" data-modal-scroll>
-                    <div className={`review-share-preview relative mx-auto w-full overflow-hidden rounded-[1.35rem] border border-border bg-background shadow-[0_20px_54px_rgba(0,0,0,0.15)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
+                <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5" data-modal-scroll>
+                    <div className={`review-share-preview relative mx-auto w-full overflow-hidden ${editorial ? '' : 'rounded-[1.35rem] border border-border'} bg-background shadow-[0_20px_54px_rgba(0,0,0,0.15)] ${previewAspect}`} role="region" aria-label={`${REVIEW_SHARE_FORMATS[format].label} share card preview`}>
                         {previewUrl
                             ? <img src={previewUrl} alt="Preview of the FILMEE review image" className="h-full w-full object-contain" />
-                            : <div className="flex h-full items-center justify-center text-muted-foreground">{previewError ? <span className="px-5 text-center text-xs">Preview unavailable</span> : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}</div>}
+                            : <div className="flex h-full items-center justify-center text-muted-foreground">
+                                {previewError === 'fit'
+                                    ? <p role="alert" className="px-5 text-center text-sm">This review is too long for {REVIEW_SHARE_FORMATS[format].label} at a readable size. {unavailable.includes('story') ? 'Copy the review link to share the full text.' : 'Try Story instead.'}</p>
+                                    : previewError
+                                        ? <span className="px-5 text-center text-xs">Preview unavailable</span>
+                                        : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}
+                            </div>}
                     </div>
 
-                    {previewError && <div role="alert" className="mt-3 text-center text-sm text-muted-foreground">
+                    {previewError === 'artwork' && <div role="alert" className="mt-3 text-center text-sm text-muted-foreground">
                         <p>Movie artwork couldn’t load. Check your connection, then try again.</p>
                         <button type="button" className="mt-2 min-h-11 rounded-xl px-4 font-bold text-primary" onClick={() => { setStatus('idle'); setErrorMessage(''); setPreviewAttempt(attempt => attempt + 1); }}>Try again</button>
                     </div>}
@@ -187,13 +235,13 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                                 const details = REVIEW_SHARE_FORMATS[option];
                                 const Icon = FORMAT_ICONS[option];
                                 const isSelected = format === option;
-                                const isUnavailable = option === 'square' && automaticFormat === 'story';
+                                const isUnavailable = unavailable.includes(option) || (option === 'square' && automaticFormat === 'story');
                                 return (
-                                    <button key={option} type="button" role="radio" aria-checked={isSelected} disabled={isUnavailable} onClick={() => setFormat(option)}
+                                    <button key={option} type="button" role="radio" aria-checked={isSelected} disabled={isUnavailable} onClick={() => chooseFormat(option)}
                                         className={`pressable flex min-h-[4.25rem] flex-col items-center justify-center rounded-2xl border px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${isSelected ? 'border-primary/45 bg-primary/10 text-foreground' : 'border-border/75 bg-muted/35 text-muted-foreground hover:bg-muted/65 hover:text-foreground'}`}>
                                         <Icon className="h-4 w-4" aria-hidden="true" />
                                         <span className="mt-1 text-xs font-extrabold">{details.label}</span>
-                                        <span className="text-[9px] font-bold opacity-65">{isUnavailable ? 'Review needs Story' : `${details.detail} · ${details.width} × ${details.height}`}</span>
+                                        <span className="text-[9px] font-bold opacity-65">{isUnavailable ? (unavailable.includes('story') ? 'Review too long' : 'Review needs Story') : `${details.detail} · ${details.width} × ${details.height}`}</span>
                                     </button>
                                 );
                             })}
@@ -210,7 +258,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                     <div className="grid grid-cols-[1fr_auto] gap-2">
                         <Button onClick={() => handleImageAction('share')} disabled={status === 'working' || !readyImage} className="min-h-12 gap-2 rounded-xl">
                             {previewError ? <ImageIcon className="h-4 w-4" aria-hidden="true" /> : status === 'working' || !readyImage ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : status === 'shared' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-                            {previewError ? 'Artwork unavailable' : status === 'working' || !readyImage ? 'Preparing artwork' : 'Share image'}
+                            {previewError === 'fit' ? 'Choose another format' : previewError ? 'Artwork unavailable' : status === 'working' || !readyImage ? 'Preparing artwork' : 'Share image'}
                         </Button>
                         <Button variant="outline" size="icon" onClick={() => handleImageAction('save')} disabled={status === 'working' || !readyImage} aria-label="Save review image" className="h-12 w-12 rounded-xl"><Download className="h-4 w-4" aria-hidden="true" /></Button>
                     </div>

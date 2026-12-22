@@ -2,7 +2,7 @@ import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
-import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
+import { createLayoutPlan, drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 import { getPosterGlow } from './posterGlow';
 import { tmdbArtworkRequest } from '../shared/tmdbArtwork.js';
 import { limitedImageBytes } from '../shared/limitedImage';
@@ -25,7 +25,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
     portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
-    landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
+    landscape: { label: 'Landscape', detail: '4:3', width: 2400, height: 1800 },
 };
 
 type LoadedImage = { image: HTMLImageElement; source: string; release: () => void };
@@ -264,7 +264,10 @@ export async function getAutomaticReviewShareFormat(review: Review): Promise<Rev
     return reviewFitsShareFormat(context, review, 'square', verdictLabel) ? 'square' : 'story';
 }
 
+export type SharePlans = Map<string, ReturnType<typeof createLayoutPlan>>;
+
 async function renderReviewShareImage({
+    plans, onUnavailable,
     review,
     format,
     url,
@@ -276,6 +279,8 @@ async function renderReviewShareImage({
     url: string;
     artwork?: ReviewShareArtworkSource;
     theme?: ReviewShareTheme;
+    plans?: SharePlans;
+    onUnavailable?: (formats: ReviewShareFormat[]) => void;
 }): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
@@ -290,30 +295,46 @@ async function renderReviewShareImage({
     const verdictLabel = verdict?.label || '';
     const posters = [review.moviePoster, artwork?.poster];
     const backdrops = [review.movieBackdrop, artwork?.backdrop];
-    const posterSources = posters.some(Boolean) ? posters : backdrops;
-    const [posterAsset, avatarAsset, markAsset, backdropAsset] = await Promise.all([
-        loadFirstImage(posterSources, { tmdbArtwork: true }),
+    const posterSources = format === 'story' && !posters.some(Boolean) ? backdrops : posters;
+    const [posterAsset, avatarAsset, markAsset] = await Promise.all([
+        loadFirstImage(posterSources, { tmdbArtwork: true, tmdbSize: format === 'landscape' ? 'w1280' : undefined }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
-        format === 'story' ? null : loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }),
     ]);
 
     void url;
 
     try {
         const missingPoster = posterSources.some(Boolean) && !posterAsset;
-        const missingBackdrop = format !== 'story' && backdrops.some(Boolean) && !backdropAsset;
-        const unresolvedArtwork = artwork?.metadataUnavailable
-            && (!posterSources.some(Boolean) || (format !== 'story' && !backdrops.some(Boolean)));
-        if (missingPoster || missingBackdrop || unresolvedArtwork) {
+        if (missingPoster || (artwork?.metadataUnavailable && !posterSources.some(Boolean))) {
             throw new Error('Movie artwork couldn’t load. Please try again.');
         }
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, {
+        const assets = {
             poster: posterAsset?.image || null,
-            backdrop: backdropAsset?.image || null,
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
-        }, theme, format === 'story' ? getPosterGlow(posterAsset?.image || null, posterAsset?.source) : null);
+        };
+        const glow = getPosterGlow(assets.poster, posterAsset?.source);
+        if (format !== 'story' && !assets.mark) throw new Error('FILMEE logo could not load.');
+        // Reuse the loaded poster and font metrics. No additional export canvases
+        // or image downloads are needed to check the remaining formats.
+        const aspect = assets.poster ? assets.poster.naturalWidth / assets.poster.naturalHeight : 0;
+        const measure = (choice: ReviewShareFormat) => {
+            const key = `${choice}:${aspect}`;
+            if (plans?.has(key)) return plans.get(key)!;
+            context.save();
+            try {
+                const result = createLayoutPlan(context, review, choice, verdictLabel, false, aspect, REVIEW_SHARE_FORMATS[choice]);
+                plans?.set(key, result);
+                return result;
+            } finally { context.restore(); }
+        };
+        const selected = measure(format);
+        if (onUnavailable) {
+            const choices = Object.keys(REVIEW_SHARE_FORMATS) as ReviewShareFormat[];
+            onUnavailable(choices.filter(choice => !(choice === format ? selected : measure(choice))));
+        }
+        drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow, selected);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });
@@ -321,7 +342,7 @@ async function renderReviewShareImage({
         posterAsset?.release();
         avatarAsset?.release();
         markAsset?.release();
-        backdropAsset?.release();
+        canvas.width = canvas.height = 0;
     }
 }
 

@@ -80,7 +80,7 @@ try {
 
     const cards = await Promise.all(formats.map(async format => {
         const data = await readFile(path.join(outputDir, `lanterns-${format}.png`));
-        const label = format === 'square' ? '1:1' : format === 'portrait' ? '4:5' : format === 'story' ? '9:16' : '16:9';
+        const label = format === 'square' ? '1:1' : format === 'portrait' ? '4:5' : format === 'story' ? '9:16' : '4:3';
         return `<figure><figcaption>${label}</figcaption><img src="data:image/png;base64,${data.toString('base64')}"></figure>`;
     }));
     await page.setViewportSize({ width: 1530, height: 900 });

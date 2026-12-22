@@ -25,7 +25,7 @@ describe('review share formats', () => {
       square: { label: 'Square', detail: '1:1', width: 1080, height: 1080 },
       portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
       story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
-      landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
+      landscape: { label: 'Landscape', detail: '4:3', width: 2400, height: 1800 },
     });
   });
 

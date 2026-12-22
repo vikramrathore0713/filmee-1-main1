@@ -43,38 +43,42 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
                     const ctx = canvas.getContext('2d')!; ctx.drawImage(bitmap, 0, 0); bitmap.close();
                     const verdict = getReviewVerdictOption(rating);
-                    const plan = createLayoutPlan(ctx, review, format, verdict?.label || '', true, 600 / 960);
+                    const plan = createLayoutPlan(ctx, review, format, verdict?.label || '', true, format === 'story' ? undefined : 600 / 960);
                     const { poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token } = plan;
                     let labelWidth = 0;
                     if (verdict) {
                         const badge = ratingBox as { size: number; tracking: number; text: string };
+                        ctx.letterSpacing = "0px";
                         ctx.font = `900 ${badge.size}px "Manrope", "Inter", system-ui, sans-serif`;
                         const characters = Array.from(badge.text);
                         labelWidth = characters.reduce((sum, character) => sum + ctx.measureText(character).width, 0)
                             + (characters.length - 1) * badge.tracking;
                     }
-                    const fill = [...ctx.getImageData(Math.round(ratingX + 24), Math.round(ratingTop + ratingBox!.height / 2), 1, 1).data].slice(0, 3);
-                    const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+                    const scale = plan.scale || 1;
+                    const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data].slice(0, 3);
+                    const fill = pixel(ratingX + 24, ratingTop + ratingBox!.height / 2);
                     const notch = pixel(ratingX + 2, ratingTop + ratingBox!.height / 2);
                     const surface = pixel(ratingX + 16, ratingTop + ratingBox!.height / 2);
-                    results.push({ rating, words, poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token, fill, labelWidth, width: canvas.width, height: canvas.height,
+                    results.push({ rating, words, poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token, fill, labelWidth, width: plan.width, height: plan.height,
                         accent: verdict?.accent || getStarRatingAccent(rating), notch, surface, image: canvas.toDataURL() });
                 }
                 return results;
             }, { base, format, theme });
             expect(new Set(results.map(result => result.ratingBox!.height)).size).toBe(1);
             expect(new Set(results.map(result => result.ratingTop)).size).toBe(1);
+            const editorial = format !== 'story';
             for (const result of results) {
-                if (format !== 'story') expect(result.ratingX).toBe(result.infoX);
-                expect(result.poster.width / result.poster.height).toBeCloseTo(600 / 960, 6);
+                if (editorial) expect(result.ratingX).toBe(result.infoX);
+                else expect(result.ratingX + result.ratingBox!.width / 2).toBeCloseTo(result.infoX + result.infoWidth / 2, 5);
+                expect(result.poster.width / result.poster.height).toBeCloseTo(editorial ? 600 / 960 : 0.763, 6);
                 expect(result.title.lines.length).toBeLessThanOrEqual(2);
                 expect(result.title.size).toBeGreaterThan(result.body.size);
                 expect(result.authorTop - result.dividerY).toBeGreaterThanOrEqual(22);
-                expect(result.authorTop - result.dividerY).toBeLessThanOrEqual(28);
-                expect(result.body.size).toBeGreaterThanOrEqual(format === 'square' ? 34 : 36);
-                expect(result.body.size).toBeLessThanOrEqual(format === 'story' ? 44 : 42);
+                expect(result.authorTop - result.dividerY).toBeLessThanOrEqual(editorial ? 32 : 28);
+                expect(result.body.size).toBeGreaterThanOrEqual(editorial ? 29 : 36);
+                expect(result.body.size).toBeLessThanOrEqual(result.token.bodySize);
                 expect(result.body.lineHeight / result.body.size).toBeGreaterThanOrEqual(1.35);
-                expect(result.reviewTop + result.body.height).toBeLessThan(result.brandTop - 24);
+                expect(result.reviewTop + result.body.height).toBeLessThan((editorial ? result.height : result.brandTop) - 24);
                 expect(result.words.some(word => word.text === '@filmfan' && word.top > result.dividerY)).toBe(true);
                 expect(result.words.some(word => /7 Oct 2023|SOCIAL CINEMA/.test(word.text))).toBe(false);
                 if (result.rating !== 4.5) {
@@ -96,18 +100,17 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     expect(result.ratingX + result.ratingBox!.width / 2).toBeCloseTo(result.width / 2, 5);
                     expect(result.dividerY).toBeGreaterThan(result.ratingTop + result.ratingBox!.height);
                     expect(result.brandTop - result.reviewTop - result.body.height).toBeLessThan(300);
-                } else if (format === 'landscape') {
-                    expect(result.reviewX).toBe(result.token.margin);
-                    expect(result.authorX).toBe(result.reviewX);
-                    expect(result.dividerY).toBeGreaterThan(result.ratingTop + result.ratingBox!.height);
                 } else {
                     const ratingBottom = result.ratingTop + result.ratingBox!.height;
                     expect(ratingBottom).toBeLessThanOrEqual(result.poster.y + result.poster.height);
-                    expect(result.poster.y + result.poster.height - ratingBottom).toBeLessThanOrEqual(result.poster.height * 0.5);
-                    expect(result.dividerY).toBeGreaterThan(result.poster.y + result.poster.height);
-                    expect(result.titleTop).toBeGreaterThanOrEqual(result.poster.y);
+                    expect(result.dividerY).toBeGreaterThan(ratingBottom);
+                    expect(result.dividerY).toBeLessThan(result.poster.y + result.poster.height);
+                    expect(result.titleTop).toBe(result.poster.y);
+                    expect(result.reviewX).toBe(result.infoX);
+                    expect(result.authorX).toBe(result.infoX);
+                    expect(result.reviewWidth).toBe(result.infoWidth);
                 }
-                if (format !== 'landscape') {
+                if (format === 'story') {
                     expect(result.reviewWidth / result.width).toBeGreaterThanOrEqual(0.84);
                     expect(result.reviewWidth / result.width).toBeLessThanOrEqual(0.88);
                 }
@@ -117,31 +120,23 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
     }
 }
 
-test('Story density progressively reduces header scale and moves upward; extreme reviews truncate at the approved minimum', async ({ page }) => {
+test('Story keeps short reviews stacked and rejects extreme overflow', async ({ page }) => {
     const plans = await page.evaluate(async ({ base, short }) => {
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
-        await document.fonts.load('450 42px Manrope'); await document.fonts.load('800 70px Manrope');
+        await document.fonts.load('450 42px Manrope');
         const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1920;
-        return [short, short.repeat(3), short.repeat(6), short.repeat(30)].map(text => {
+        return [short, short.repeat(4), short.repeat(30)].map(text => {
             const p = createLayoutPlan(canvas.getContext('2d')!, { ...base, text }, 'story', 'Recommended');
-            return { text, width: p.poster.width, top: p.poster.y, size: p.body.size, lines: p.body.lines,
-                truncated: p.truncated, reviewBottom: p.reviewTop + p.body.height, readMoreTop: p.readMoreTop, brandTop: p.brandTop };
+            return p && { stacked: p.titleTop > p.poster.y + p.poster.height, size: p.body.size };
         });
     }, { base, short });
-    for (let index = 1; index < plans.length; index++) {
-        expect(plans[index].width).toBeLessThanOrEqual(plans[index - 1].width);
-        expect(plans[index].top).toBeLessThanOrEqual(plans[index - 1].top);
-    }
-    expect(plans[0].size).toBeGreaterThan(36);
-    const extreme = plans.at(-1)!;
-    expect(extreme.truncated).toBe(true);
-    expect(extreme.size).toBe(36);
-    expect(extreme.readMoreTop).toBeGreaterThan(extreme.reviewBottom);
-    expect(extreme.readMoreTop + 40).toBeLessThan(extreme.brandTop);
-    expect(extreme.text.replace(/\s+/g, ' ').startsWith(extreme.lines.join(' ').replace(/…$/, ''))).toBe(true);
+    expect(plans[0].stacked).toBe(true);
+    expect(plans[1].stacked).toBe(false);
+    expect(plans[1].size).toBeGreaterThanOrEqual(30);
+    expect(plans[2]).toBeNull();
 });
 
-test('long movie titles stay within two lines without obscuring the rating or review', async ({ page }) => {
+test('long movie titles follow each format’s wrapping rules without obscuring the rating or review', async ({ page }) => {
     const results = await page.evaluate(async base => {
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
         const { REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
@@ -151,13 +146,24 @@ test('long movie titles stay within two lines without obscuring the rating or re
             const p = createLayoutPlan(canvas.getContext('2d')!, { ...base,
                 movieTitle: 'An Extraordinary Journey Through the Endless Horizon and the Last Forgotten City of Dreams '.repeat(2),
             }, format, 'Recommended');
-            return { lines: p.title.lines, titleBottom: p.titleTop + p.title.height, metadataTop: p.metadataTop,
-                ratingTop: p.ratingTop, metadataBottom: p.metadataTop + p.token.metadataSize, reviewBottom: p.reviewTop + p.body.height, brandTop: p.brandTop };
+            // A very long title can exceed the existing compact formats on WebKit.
+            if (!p) return { unavailable: format };
+            const editorial = 'scale' in p;
+            return { editorial, lines: editorial ? p.title.lines.map(line => line.text) : p.title.lines, titleBottom: p.titleTop + p.title.height, metadataTop: p.metadataTop,
+                ratingTop: p.ratingTop, metadataBottom: p.metadataTop + p.token.metadataSize, reviewBottom: p.reviewTop + p.body.height, brandTop: editorial ? p.height - p.token.margin + 1 : p.brandTop };
         });
     }, base);
     for (const result of results) {
-        expect(result.lines.length).toBeLessThanOrEqual(2);
-        expect(result.lines.join(' ')).toContain('…');
+        if (result.unavailable) {
+            expect(['square', 'landscape', 'portrait']).toContain(result.unavailable);
+            continue;
+        }
+        if (result.editorial) {
+            expect(result.lines.join(' ')).toBe('An Extraordinary Journey Through the Endless Horizon and the Last Forgotten City of Dreams '.repeat(2).trim());
+        } else {
+            expect(result.lines.length).toBeLessThanOrEqual(2);
+            expect(result.lines.join(' ')).toContain('…');
+        }
         expect(result.titleBottom).toBeLessThan(result.metadataTop);
         expect(result.metadataBottom).toBeLessThan(result.ratingTop);
         expect(result.reviewBottom).toBeLessThan(result.brandTop);

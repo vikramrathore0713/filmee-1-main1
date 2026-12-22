@@ -25,42 +25,6 @@ test('automatic format uses measured composition as well as word count', async (
     expect(formats).toEqual({ short: 'square', long: 'story', paragraphHeavy: 'story' });
 });
 
-test('extreme Story reviews keep the minimum font, end on a word, and show the FILMEE continuation', async ({ page }) => {
-    const result = await page.evaluate(async () => {
-        const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
-        const source = Array.from({ length: 600 }, (_, index) => `word${index + 1}`).join(' ');
-        const review = {
-            id: 'qa', movieId: 'qa', movieTitle: 'An Extremely Long Review', moviePoster: '', movieYear: 2026,
-            userId: 'qa', userDisplayName: 'Film fan', userUsername: 'filmfan', rating: 3,
-            text: source, createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
-        };
-        const body: { text: string; size: number }[] = [];
-        const labels: string[] = [];
-        let continuation: { size: number; color: string } | null = null;
-        const original = CanvasRenderingContext2D.prototype.fillText;
-        CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
-            const size = Number(this.font.match(/([\d.]+)px/)?.[1] || 0);
-            if (this.font.startsWith('450 ') && text !== 'Movie • 2026') body.push({ text, size });
-            if (text === 'Read full review on FILMEE') { labels.push(text); continuation = { size, color: String(this.fillStyle) }; }
-            return original.call(this, text, x, y, ...args);
-        };
-        let blob: Blob;
-        try { blob = await createReviewShareImage({ review, format: 'story', url: location.origin }); }
-        finally { CanvasRenderingContext2D.prototype.fillText = original; }
-        const bitmap = await createImageBitmap(blob);
-        const dimensions = [bitmap.width, bitmap.height]; bitmap.close();
-        return { source, rendered: body.map(line => line.text).join(' '), sizes: body.map(line => line.size), labels, dimensions, continuation };
-    });
-    expect(result.dimensions).toEqual([1080, 1920]);
-    expect(result.labels).toEqual(['Read full review on FILMEE']);
-    expect(result.continuation!.size).toBeLessThan(30);
-    expect(result.continuation!.color).toBe('#9b88bd');
-    expect(result.sizes.every(size => size >= 36)).toBe(true);
-    const withoutEllipsis = result.rendered.replace(/…$/, '');
-    expect(result.source.startsWith(withoutEllipsis)).toBe(true);
-    expect(result.rendered).toMatch(/word\d+…$/);
-});
-
 test('a dense 100-word review selects Story when the larger Square poster leaves too little room', async ({ page }, info) => {
     const result = await page.evaluate(async () => {
         const { getAutomaticReviewShareFormat, createReviewShareImage } = await import('/utils/reviewShareCard.ts');
@@ -74,23 +38,21 @@ test('a dense 100-word review selects Story when the larger Square poster leaves
         const format = await getAutomaticReviewShareFormat(review);
         const overflow = await getAutomaticReviewShareFormat({ ...review, text: text + ' Wonderful.' });
         const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1080;
-        const plan = createLayoutPlan(canvas.getContext('2d')!, review, 'square', 'Recommended');
+        const plan = createLayoutPlan(canvas.getContext('2d')!, review, 'square', 'Recommended', false, 2 / 3);
         const blob = await createReviewShareImage({ review, format: 'story', url: location.origin });
         const bitmap = await createImageBitmap(blob);
         const dimensions = [bitmap.width, bitmap.height]; canvas.getContext('2d')!.drawImage(bitmap, 0, 0); bitmap.close();
-        return { format, overflow, wordCount: text.split(/\s+/).length, text, lines: plan.body.lines,
-            minimumSize: plan.body.size, complete: plan.complete, truncated: plan.truncated,
-            reviewBottom: plan.reviewTop + plan.body.height, brandTop: plan.brandTop, dimensions, image: canvas.toDataURL() };
+        return { format, overflow, wordCount: text.split(/\s+/).length, text, dimensions, image: canvas.toDataURL(),
+            rendered: plan.body.lines.map(line => line.text).join(' '), size: plan.body.size, complete: plan.complete };
     });
     expect(result.wordCount).toBe(100);
     expect(result.format).toBe('story');
     expect(result.overflow).toBe('story');
     expect(result.dimensions).toEqual([1080, 1920]);
-    expect(result.complete).toBe(false);
-    expect(result.truncated).toBe(true);
-    expect(result.minimumSize).toBeGreaterThanOrEqual(34);
-    expect(result.text.replace(/\s/g, '').startsWith(result.lines.join(' ').replace(/…$/, '').replace(/\s/g, ''))).toBe(true);
-    expect(result.reviewBottom).toBeLessThan(result.brandTop);
+    expect(result.complete).toBe(true);
+    expect(result.size).toBeLessThan(32);
+    expect(result.size).toBeGreaterThanOrEqual(24);
+    expect(result.rendered).toBe(result.text);
     const { writeFile } = await import('node:fs/promises');
     await writeFile(info.outputPath('story-100-words.png'), Buffer.from(result.image.split(',')[1], 'base64'));
 });
