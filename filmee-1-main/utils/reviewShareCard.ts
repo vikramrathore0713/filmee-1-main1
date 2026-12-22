@@ -8,7 +8,7 @@ import { tmdbArtworkRequest } from '../shared/tmdbArtwork.js';
 import { limitedImageBytes } from '../shared/limitedImage';
 import { recordArtworkDiagnostic } from './artworkDiagnostics';
 
-export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape';
+export type ReviewShareFormat = 'square' | 'portrait' | 'story' | 'landscape' | 'landscape-4-3';
 export type ReviewShareTheme = 'dark' | 'light';
 
 export function getReviewShareTheme(): ReviewShareTheme {
@@ -26,6 +26,7 @@ export const REVIEW_SHARE_FORMATS: Record<ReviewShareFormat, {
     portrait: { label: 'Portrait', detail: '4:5', width: 1080, height: 1350 },
     story: { label: 'Story', detail: '9:16', width: 1080, height: 1920 },
     landscape: { label: 'Landscape', detail: '16:9', width: 1920, height: 1080 },
+    'landscape-4-3': { label: '4:3 Landscape', detail: 'PNG', width: 2400, height: 1800 },
 };
 
 type LoadedImage = { image: HTMLImageElement; source: string; release: () => void };
@@ -102,6 +103,7 @@ export function chooseReviewShareArtworkSources(
         square: { backdrop: squareBackdrop, poster: posters[1] || posters[0] },
         portrait: { backdrop: primaryBackdrop, poster: primaryPoster },
         story: { backdrop: primaryBackdrop, poster: primaryPoster },
+        'landscape-4-3': { poster: review.moviePoster ? posters[1] || primaryPoster : primaryPoster },
         landscape: { backdrop: primaryBackdrop, poster: primaryPoster },
     };
 }
@@ -277,6 +279,7 @@ async function renderReviewShareImage({
     artwork?: ReviewShareArtworkSource;
     theme?: ReviewShareTheme;
 }): Promise<Blob> {
+    await loadShareFonts();
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
     canvas.width = dimensions.width;
@@ -284,40 +287,50 @@ async function renderReviewShareImage({
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Image creation is unavailable on this device.');
 
-    await loadShareFonts();
     const verdict = review.ratingMode === 'stars' ? null : getReviewVerdictOption(review.rating);
     const accent = getReviewRatingAccent(review.rating, review.ratingMode);
     const verdictLabel = verdict?.label || '';
     const posters = [review.moviePoster, artwork?.poster];
     const backdrops = [review.movieBackdrop, artwork?.backdrop];
-    const posterSources = posters.some(Boolean) ? posters : backdrops;
+    const editorial = format === 'landscape-4-3';
+    const needsBackdrop = !editorial && format !== 'story';
+    const posterSources = editorial || posters.some(Boolean) ? posters : backdrops;
     const [posterAsset, avatarAsset, markAsset, backdropAsset] = await Promise.all([
         loadFirstImage(posterSources, { tmdbArtwork: true }),
         loadImage(review.userAvatar),
         loadImage('/filmee-mark.svg'),
-        format === 'story' ? null : loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }),
+        !needsBackdrop ? null : loadFirstImage(backdrops, { tmdbArtwork: true, tmdbSize: 'w1280' }),
     ]);
 
     void url;
 
     try {
-        const missingPoster = posterSources.some(Boolean) && !posterAsset;
-        const missingBackdrop = format !== 'story' && backdrops.some(Boolean) && !backdropAsset;
-        const unresolvedArtwork = artwork?.metadataUnavailable
-            && (!posterSources.some(Boolean) || (format !== 'story' && !backdrops.some(Boolean)));
-        if (missingPoster || missingBackdrop || unresolvedArtwork) {
-            throw new Error('Movie artwork couldn’t load. Please try again.');
+        if (format === 'landscape-4-3') {
+            if (!posterAsset || !markAsset) throw new Error('Required artwork unavailable.');
+            const { drawLandscapeReview } = await import('./reviewShareLandscape');
+            drawLandscapeReview(context, review, accent, verdictLabel, {
+                poster: posterAsset.image, avatar: avatarAsset?.image || null, mark: markAsset.image,
+            }, getPosterGlow(posterAsset.image, posterAsset.source));
+        } else {
+            const missingPoster = posterSources.some(Boolean) && !posterAsset;
+            const missingBackdrop = format !== 'story' && backdrops.some(Boolean) && !backdropAsset;
+            const unresolvedArtwork = artwork?.metadataUnavailable
+                && (!posterSources.some(Boolean) || (format !== 'story' && !backdrops.some(Boolean)));
+            if (missingPoster || missingBackdrop || unresolvedArtwork) {
+                throw new Error('Movie artwork couldn’t load. Please try again.');
+            }
+            drawReviewShareLayout(context, review, format, accent, verdictLabel, {
+                poster: posterAsset?.image || null,
+                backdrop: backdropAsset?.image || null,
+                avatar: avatarAsset?.image || null,
+                mark: markAsset?.image || null,
+            }, theme, format === 'story' ? getPosterGlow(posterAsset?.image || null, posterAsset?.source) : null);
         }
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, {
-            poster: posterAsset?.image || null,
-            backdrop: backdropAsset?.image || null,
-            avatar: avatarAsset?.image || null,
-            mark: markAsset?.image || null,
-        }, theme, format === 'story' ? getPosterGlow(posterAsset?.image || null, posterAsset?.source) : null);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });
     } finally {
+        if (editorial) canvas.width = canvas.height = 0;
         posterAsset?.release();
         avatarAsset?.release();
         markAsset?.release();

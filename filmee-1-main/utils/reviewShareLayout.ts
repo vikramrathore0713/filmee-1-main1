@@ -2,14 +2,15 @@ import type { Review } from '../types';
 import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
+type StandardFormat = Exclude<ReviewShareFormat, 'landscape-4-3'>;
 type Ctx = CanvasRenderingContext2D;
 type Artwork = { backdrop?: HTMLImageElement | null; poster: HTMLImageElement | null; avatar: HTMLImageElement | null; mark: HTMLImageElement | null };
 type Box = { x: number; y: number; width: number; height: number };
 type TextBlock = { size: number; lineHeight: number; lines: string[]; offsets?: number[]; height: number; complete: boolean };
 
-const FONT = '"Manrope", "Inter", system-ui, sans-serif';
+export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 const REVIEW_TRACKING = -0.45;
-const PALETTE = {
+export const PALETTE = {
     dark: { background: '#0b0b0d', surface: '#141316', ink: '#f3efe8', author: '#d9d5dc', muted: '#949099', border: 'rgba(239,232,242,0.13)', avatar: '#211f24', brand: '#a78bda', continuation: '#9b88bd' },
     light: { background: '#ffffff', surface: '#f3f3f5', ink: '#1b1920', author: '#35303c', muted: '#625d69', border: 'rgba(35,28,38,0.12)', avatar: '#f3f3f5', brand: '#6743a6', continuation: '#72559a' },
 } as const;
@@ -22,14 +23,14 @@ const TOKENS = {
 
 // The supplied reference uses a compact 3:4-ish poster frame. Keep that frame
 // across exports and crop the original poster into it without altering its art.
-const POSTER_FRAME_ASPECT: Record<ReviewShareFormat, number> = {
+const POSTER_FRAME_ASPECT: Record<StandardFormat, number> = {
     square: 0.763,
     portrait: 0.763,
     story: 0.763,
     landscape: 0.763,
 };
 
-function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
+export function roundedRectPath(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number) {
     const r = Math.min(radius, width / 2, height / 2);
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + width, y, x + width, y + height, r);
     ctx.arcTo(x + width, y + height, x, y + height, r); ctx.arcTo(x, y + height, x, y, r);
@@ -237,7 +238,7 @@ function fitMovieTitle(ctx: Ctx, text: string, width: number, maxHeight: number,
 }
 
 /** Shared editorial rhythm, recomposed for stacked, compact and horizontal canvases. */
-export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictLabel: string, truncate = true, posterAspect = POSTER_FRAME_ASPECT[format]) {
+export function createLayoutPlan(ctx: Ctx, review: Review, format: StandardFormat, verdictLabel: string, truncate = true, posterAspect = POSTER_FRAME_ASPECT[format]) {
     const base = TOKENS[format]; const { width, height } = ctx.canvas;
     const stacked = format === 'story'; const horizontal = format === 'landscape';
     const fullWidth = width - base.margin * 2;
@@ -327,11 +328,11 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
 }
 
 /** Uses the same measured composition as export, including paragraph and title height. */
-export function reviewFitsShareFormat(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictLabel: string) {
+export function reviewFitsShareFormat(ctx: Ctx, review: Review, format: StandardFormat, verdictLabel: string) {
     return createLayoutPlan(ctx, review, format, verdictLabel, false).complete;
 }
 
-function drawAvatar(ctx: Ctx, review: Review, artwork: Artwork, box: Box, color: typeof PALETTE.dark | typeof PALETTE.light) {
+export function drawAvatar(ctx: Ctx, review: Review, artwork: Artwork, box: Box, color: typeof PALETTE.dark | typeof PALETTE.light) {
     ctx.save(); ctx.beginPath(); ctx.arc(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, 0, Math.PI * 2); ctx.clip();
     if (artwork.avatar) drawCover(ctx, artwork.avatar, box); else { ctx.fillStyle = color.avatar; ctx.fillRect(box.x, box.y, box.width, box.height);
         ctx.fillStyle = color.muted; ctx.font = `700 ${box.width * 0.4}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -349,15 +350,28 @@ export function drawBrand(ctx: Ctx, artwork: Artwork, x: number, top: number, si
     ctx.fillStyle = gradient; drawTrackedText(ctx, 'FILMEE', wordX, top + size * 0.68, size * 0.08);
 }
 
-function brandWidth(ctx: Ctx, size: number) {
+export function brandWidth(ctx: Ctx, size: number) {
     ctx.save(); ctx.font = `800 ${Math.round(size * 0.56)}px ${FONT}`; ctx.letterSpacing = '0px';
     const width = size + 16 + trackedTextWidth(ctx, 'FILMEE', size * 0.08);
     ctx.restore(); return width;
 }
 
-export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewShareFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, _theme: ReviewShareTheme = 'dark', posterGlow: string | null = null) {
+export function drawShareRating(ctx: Ctx, review: Review, verdictAccent: string, verdictLabel: string,
+    ratingX: number, ratingTop: number, ratingSize: number, infoWidth: number) {
+    const usesStars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
+    if (usesStars) {
+        const ticket = measureStarTicket(ratingSize);
+        drawRatingTicket(ctx, getStarRatingAccent(review.rating), ratingX, ratingTop, ticket.width, ticket.height);
+        const row = measureStarRating(ratingSize);
+        drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ticket.height - row.height) / 2, ratingSize, 'dark');
+    } else if (verdictLabel) {
+        drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, PALETTE.dark.ink);
+    }
+}
+
+export function drawReviewShareLayout(ctx: Ctx, review: Review, format: StandardFormat, verdictAccent: string, verdictLabel: string, artwork: Artwork, _theme: ReviewShareTheme = 'dark', posterGlow: string | null = null) {
     const layout = createLayoutPlan(ctx, review, format, verdictLabel);
-    const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, usesStars, ratingBox, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
+    const { token, width, height, poster, infoWidth, headerCenterX, titleTop, title, metadata, metadataX, metadataTop, ratingX, ratingTop, ratingSize, dividerX, dividerY, authorX, authorTop, author, authorTextTop, reviewX, reviewTop, body, truncated, readMoreTop, stacked, brandMarkTop } = layout;
     const theme: ReviewShareTheme = 'dark';
     const color = PALETTE.dark; ctx.clearRect(0, 0, width, height); ctx.fillStyle = color.background; ctx.fillRect(0, 0, width, height);
     if (format === 'story' && posterGlow) {
@@ -401,13 +415,7 @@ export function drawReviewShareLayout(ctx: Ctx, review: Review, format: ReviewSh
     title.lines.forEach((line, index) => ctx.fillText(line, headerCenterX - ctx.measureText(line).width / 2, titleTop + title.size + index * title.lineHeight)); ctx.restore();
     ctx.fillStyle = color.muted; ctx.font = `450 ${token.metadataSize}px ${FONT}`; ctx.letterSpacing = '0px';
     ctx.fillText(metadata, metadataX, metadataTop + token.metadataSize);
-    if (ratingBox) {
-        if (usesStars) {
-            drawRatingTicket(ctx, getStarRatingAccent(review.rating), ratingX, ratingTop, ratingBox.width, ratingBox.height);
-            const row = measureStarRating(ratingSize);
-            drawStarRating(ctx, review.rating, ratingX + 40, ratingTop + (ratingBox.height - row.height) / 2, ratingSize, theme);
-        } else drawVerdictBadge(ctx, verdictLabel, verdictAccent, ratingX, ratingTop, ratingSize, infoWidth, color.ink);
-    }
+    drawShareRating(ctx, review, verdictAccent, verdictLabel, ratingX, ratingTop, ratingSize, infoWidth);
     ctx.fillStyle = 'rgba(167,139,218,0.78)';
     ctx.fillRect(format === 'story' ? dividerX : 0, dividerY, format === 'story' ? width - token.margin - dividerX : width, 1.5);
     const avatar = { x: authorX, y: authorTop, width: token.avatarSize, height: token.avatarSize }; drawAvatar(ctx, review, artwork, avatar, color);

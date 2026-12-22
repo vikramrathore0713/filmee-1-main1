@@ -156,7 +156,7 @@ for (const [label, filename, dimensions] of [
 ] as const) {
     test(`${label} can be selected, previewed and downloaded at its native ratio`, async ({ page }) => {
         await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-        const choice = page.getByRole('radio', { name: label, exact: false });
+        const choice = page.getByRole('radio', { name: new RegExp('^' + label) });
         await expect(choice).toBeEnabled(); await choice.click();
         await expect(choice).toHaveAttribute('aria-checked', 'true');
         await expect(page.getByRole('region', { name: `${label} share card preview` }).locator('img')).toBeVisible();

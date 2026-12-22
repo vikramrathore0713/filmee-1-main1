@@ -146,7 +146,7 @@ test('long movie titles stay within two lines without obscuring the rating or re
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
         const { REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
         await document.fonts.load('800 76px Manrope');
-        return Object.entries(REVIEW_SHARE_FORMATS).map(([format, dimensions]) => {
+        return Object.entries(REVIEW_SHARE_FORMATS).filter(([key]) => key !== 'landscape-4-3').map(([format, dimensions]) => {
             const canvas = document.createElement('canvas'); Object.assign(canvas, dimensions);
             const p = createLayoutPlan(canvas.getContext('2d')!, { ...base,
                 movieTitle: 'An Extraordinary Journey Through the Endless Horizon and the Last Forgotten City of Dreams '.repeat(2),
