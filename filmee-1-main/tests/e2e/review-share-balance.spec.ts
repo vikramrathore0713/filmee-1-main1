@@ -48,6 +48,7 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     let labelWidth = 0;
                     if (verdict) {
                         const badge = ratingBox as { size: number; tracking: number; text: string };
+                        ctx.letterSpacing = "0px";
                         ctx.font = `900 ${badge.size}px "Manrope", "Inter", system-ui, sans-serif`;
                         const characters = Array.from(badge.text);
                         labelWidth = characters.reduce((sum, character) => sum + ctx.measureText(character).width, 0)
