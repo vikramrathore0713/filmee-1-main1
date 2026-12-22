@@ -1,26 +1,41 @@
 export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 
 type Context = CanvasRenderingContext2D;
-type Line = { text: string; baseline: number };
+type Flow = { clearAt: number; extraWidth: number };
+type Line = { shift?: number; text: string; baseline: number };
 type Block = { lineHeight: number; font: string; lines: Line[]; height: number; size: number };
 
 let graphemes: Intl.Segmenter | undefined;
 
 // Measure whole lines (including shaping and kerning). Only split a word if it
 // cannot fit on its own, and keep emoji sequences and Indic clusters together.
-function measure(ctx: Context, text: string, width: number, height: number, weight: number, size: number, leading: number): Block | null {
+function measure(ctx: Context, text: string, width: number, height: number, weight: number, size: number, leading: number, flow?: Flow): Block | null {
     const font = `${weight} ${size}px ${FONT}`;
     ctx.font = font;
     const lines: Line[] = [];
     let bottom = 0;
+    // bottom is the next line box's top, relative to the start of the review.
+    // Both the width and the paint origin change on the same baseline.
+    const shift = () => flow && bottom >= flow.clearAt ? flow.extraWidth : 0;
+    const ink = flow ? ctx.measureText(text) : null;
+    const ascent = Math.max(size * 0.81, ink?.actualBoundingBoxAscent || 0);
+    const descent = Math.max(size * 0.2, ink?.actualBoundingBoxDescent || 0);
+    const advance = Math.max(size * leading, ascent + descent + size * 0.08);
     const fits = (value: string) => {
         const m = ctx.measureText(value);
-        return Math.max(m.width, m.actualBoundingBoxRight) <= width - 4;
+        return Math.max(m.width, m.actualBoundingBoxRight) <= width + shift() - 4;
     };
     const append = (value: string) => {
         if (!value) {
             bottom += size * leading * 0.58;
             return bottom <= height;
+        }
+        if (flow) {
+            const baseline = bottom + ascent;
+            if (baseline + descent > height) return false;
+            lines.push({ text: value, baseline, shift: shift() });
+            bottom += advance;
+            return true;
         }
         const m = ctx.measureText(value);
         const baseline = bottom + Math.max(size * 0.81, m.actualBoundingBoxAscent);
@@ -53,14 +68,15 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
         }
         if (!append(line.trimEnd())) return null;
     }
-    return { font, lines, lineHeight: size * leading, height: bottom - size * (leading - 1.01), size };
+    const used = flow ? Math.max(0, bottom - advance + ascent + descent) : bottom - size * (leading - 1.01);
+    return { font, lines, lineHeight: advance, height: used, size };
 }
 
-export function fit(ctx: Context, text: string, width: number, height: number, weight: number, min: number, max: number, leading: number) {
+export function fit(ctx: Context, text: string, width: number, height: number, weight: number, min: number, max: number, leading: number, flow?: Flow) {
     let best: Block | null = null;
     while (min <= max) {
         const size = Math.floor((min + max) / 2);
-        const block = measure(ctx, text, width, height, weight, size, leading);
+        const block = measure(ctx, text, width, height, weight, size, leading, flow);
         if (block) {
             best = block;
             min = size + 1;
@@ -72,7 +88,7 @@ export function fit(ctx: Context, text: string, width: number, height: number, w
 export function paint(ctx: Context, block: Block, x: number, y: number, color: string) {
     ctx.font = block.font;
     ctx.fillStyle = color;
-    for (const line of block.lines) ctx.fillText(line.text, x, y + line.baseline);
+    for (const line of block.lines) ctx.fillText(line.text, x - (line.shift || 0), y + line.baseline);
 }
 
 export function lightCanvas(target: Context, glow: string | null) {

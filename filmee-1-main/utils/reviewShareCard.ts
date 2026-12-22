@@ -2,7 +2,7 @@ import type { Review } from '../types';
 import { fetchTMDB } from '../services/tmdbService';
 import { getReviewVerdictOption } from './reviewVerdict';
 import { getReviewRatingAccent } from './reviewRating';
-import { drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
+import { createLayoutPlan, drawReviewShareLayout, reviewFitsShareFormat } from './reviewShareLayout';
 import { getPosterGlow } from './posterGlow';
 import { tmdbArtworkRequest } from '../shared/tmdbArtwork.js';
 import { limitedImageBytes } from '../shared/limitedImage';
@@ -264,7 +264,10 @@ export async function getAutomaticReviewShareFormat(review: Review): Promise<Rev
     return reviewFitsShareFormat(context, review, 'square', verdictLabel) ? 'square' : 'story';
 }
 
+export type SharePlans = Map<string, ReturnType<typeof createLayoutPlan>>;
+
 async function renderReviewShareImage({
+    plans, onUnavailable,
     review,
     format,
     url,
@@ -276,6 +279,8 @@ async function renderReviewShareImage({
     url: string;
     artwork?: ReviewShareArtworkSource;
     theme?: ReviewShareTheme;
+    plans?: SharePlans;
+    onUnavailable?: (formats: ReviewShareFormat[]) => void;
 }): Promise<Blob> {
     const dimensions = REVIEW_SHARE_FORMATS[format];
     const canvas = document.createElement('canvas');
@@ -311,7 +316,25 @@ async function renderReviewShareImage({
         };
         const glow = getPosterGlow(assets.poster, posterAsset?.source);
         if (format !== 'story' && !assets.mark) throw new Error('FILMEE logo could not load.');
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow);
+        // Reuse the loaded poster and font metrics. No additional export canvases
+        // or image downloads are needed to check the remaining formats.
+        const aspect = assets.poster ? assets.poster.naturalWidth / assets.poster.naturalHeight : 0;
+        const measure = (choice: ReviewShareFormat) => {
+            const key = `${choice}:${aspect}`;
+            if (plans?.has(key)) return plans.get(key)!;
+            context.save();
+            try {
+                const result = createLayoutPlan(context, review, choice, verdictLabel, false, aspect, REVIEW_SHARE_FORMATS[choice]);
+                plans?.set(key, result);
+                return result;
+            } finally { context.restore(); }
+        };
+        const selected = measure(format);
+        if (onUnavailable) {
+            const choices = Object.keys(REVIEW_SHARE_FORMATS) as ReviewShareFormat[];
+            onUnavailable(choices.filter(choice => !(choice === format ? selected : measure(choice))));
+        }
+        drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow, selected);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });

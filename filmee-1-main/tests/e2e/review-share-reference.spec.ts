@@ -127,7 +127,7 @@ test('glow choice is cached and unsuitable or absent posters use charcoal', asyn
     expect(Math.max(...result.missing) - Math.min(...result.missing)).toBeLessThan(10);
 });
 
-test('oversized reviews offer another format or an explicit continuation', async ({ page }) => {
+test('oversized reviews cannot export a partial PNG in any format', async ({ page }) => {
     const results = await page.evaluate(async review => {
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -140,33 +140,13 @@ test('oversized reviews offer another format or an explicit continuation', async
             canvas.height = format === 'square' ? 1080 : format === 'portrait' ? 1350 : format === 'story' ? 1920 : 1800;
             const input = { ...review, movieTitle: title, moviePoster: '', text: long };
             const plan = createLayoutPlan(canvas.getContext('2d')!, input, format, 'This is cinema');
-            if (format !== 'story') {
-                if (plan) throw Error('Oversized text must not be clipped');
-                let rejected = false;
-                try { await createReviewShareImage({ review: input, format, url: location.origin }); }
-                catch (error) { rejected = error instanceof RangeError; }
-                if (!rejected) throw Error('Expected an explicit format recommendation');
-                continue;
-            }
-            const labels: string[] = [];
-            const original = CanvasRenderingContext2D.prototype.fillText;
-            CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === 'Read full review on FILMEE') labels.push(value); return original.call(this, value, x, y, ...args); };
+            if (plan) throw Error('Oversized text must not be clipped');
             try { await createReviewShareImage({ review: input, format, url: location.origin }); }
-            finally { CanvasRenderingContext2D.prototype.fillText = original; }
-            cards.push({ format, titleLines: plan.title.lines.length, titleBottom: plan.titleTop + plan.title.height,
-                ratingTop: plan.ratingTop, bodySize: plan.body.size, truncated: plan.truncated,
-                readMoreTop: plan.readMoreTop, bottomLimit: plan.brandTop, labels });
+            catch (error) { if (error instanceof RangeError) cards.push(format); }
         }
         return cards;
     }, review);
-    for (const card of results) {
-        expect(card.titleLines).toBeLessThanOrEqual(2);
-        expect(card.titleBottom).toBeLessThan(card.ratingTop);
-        expect(card.bodySize).toBeGreaterThanOrEqual(card.format === 'square' ? 34 : 36);
-        expect(card.truncated).toBe(true);
-        expect(card.labels).toEqual(['Read full review on FILMEE']);
-        expect(card.readMoreTop).toBeLessThan(card.bottomLimit);
-    }
+    expect(results).toEqual(['square', 'portrait', 'story', 'landscape']);
 });
 
 test('a mobile viewport downloads every selected PNG at full export resolution', async ({ page }) => {

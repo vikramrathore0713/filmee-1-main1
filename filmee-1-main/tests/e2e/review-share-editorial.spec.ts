@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
 });
 
-for (const format of ['square', 'portrait', 'landscape'] as const) test(`${format} draws only the supplied text, native ticket and brand, within the right column`, async ({ page }) => {
+for (const format of ['square', 'portrait', 'landscape'] as const) test(`${format} draws only the supplied text, native ticket and brand, within the content bounds`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
     const results = await page.evaluate(async format => {
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
@@ -61,7 +61,8 @@ for (const format of ['square', 'portrait', 'landscape'] as const) test(`${forma
         expect(result.marks).toBe(result.rating === 2 ? 'FILMEEONE-TIME WATCH' : 'FILMEE');
         let previous = 0;
         for (const [left, top, right, bottom] of result.bounds) {
-            expect(left).toBeGreaterThanOrEqual(428);
+            if (format === 'portrait' && left === 40) expect(top).toBeGreaterThan(211 + 410 * 1.5);
+            else expect(left).toBeGreaterThanOrEqual(428);
             expect(top).toBeGreaterThanOrEqual(previous);
             expect(right).toBeLessThanOrEqual(format === 'landscape' ? 1248 : 1050);
             expect(bottom).toBeLessThanOrEqual(format === 'square' ? 1048 : format === 'portrait' ? 1318 : 928);
@@ -70,14 +71,12 @@ for (const format of ['square', 'portrait', 'landscape'] as const) test(`${forma
     }
 });
 
-test('an oversized review offers Story without a partial export', async ({ page }) => {
+test('an oversized review disables every export and explains link sharing', async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html?long');
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-    await page.getByRole('radio', { name: /^Portrait/ }).click();
-    await expect(page.getByRole('alert')).toContainText('Try Story');
+    await expect(page.getByRole('alert')).toContainText('Copy the review link');
     await expect(page.getByRole('button', { name: 'Save review image' })).toBeDisabled();
-    await page.getByRole('radio', { name: /^Story/ }).click();
-    await expect(page.getByRole('button', { name: 'Save review image' })).toBeEnabled();
+    await expect(page.locator('[role="radio"]:disabled')).toHaveCount(4);
 });
 
 for (const [label, height] of [['Portrait', 1350], ['Landscape', 1800]] as const)
