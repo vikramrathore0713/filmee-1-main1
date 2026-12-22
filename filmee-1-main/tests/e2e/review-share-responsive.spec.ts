@@ -74,23 +74,21 @@ test('a dense 100-word review selects Story when the larger Square poster leaves
         const format = await getAutomaticReviewShareFormat(review);
         const overflow = await getAutomaticReviewShareFormat({ ...review, text: text + ' Wonderful.' });
         const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1080;
-        const plan = createLayoutPlan(canvas.getContext('2d')!, review, 'square', 'Recommended');
+        const plan = createLayoutPlan(canvas.getContext('2d')!, review, 'square', 'Recommended', false, 2 / 3);
         const blob = await createReviewShareImage({ review, format: 'story', url: location.origin });
         const bitmap = await createImageBitmap(blob);
         const dimensions = [bitmap.width, bitmap.height]; canvas.getContext('2d')!.drawImage(bitmap, 0, 0); bitmap.close();
-        return { format, overflow, wordCount: text.split(/\s+/).length, text, lines: plan.body.lines,
-            minimumSize: plan.body.size, complete: plan.complete, truncated: plan.truncated,
-            reviewBottom: plan.reviewTop + plan.body.height, brandTop: plan.brandTop, dimensions, image: canvas.toDataURL() };
+        return { format, overflow, wordCount: text.split(/\s+/).length, text, dimensions, image: canvas.toDataURL(),
+            rendered: plan.body.lines.map(line => line.text).join(' '), size: plan.body.size, complete: plan.complete };
     });
     expect(result.wordCount).toBe(100);
     expect(result.format).toBe('story');
     expect(result.overflow).toBe('story');
     expect(result.dimensions).toEqual([1080, 1920]);
-    expect(result.complete).toBe(false);
-    expect(result.truncated).toBe(true);
-    expect(result.minimumSize).toBeGreaterThanOrEqual(34);
-    expect(result.text.replace(/\s/g, '').startsWith(result.lines.join(' ').replace(/…$/, '').replace(/\s/g, ''))).toBe(true);
-    expect(result.reviewBottom).toBeLessThan(result.brandTop);
+    expect(result.complete).toBe(true);
+    expect(result.size).toBeLessThan(32);
+    expect(result.size).toBeGreaterThanOrEqual(24);
+    expect(result.rendered).toBe(result.text);
     const { writeFile } = await import('node:fs/promises');
     await writeFile(info.outputPath('story-100-words.png'), Buffer.from(result.image.split(',')[1], 'base64'));
 });

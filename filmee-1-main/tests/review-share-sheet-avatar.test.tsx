@@ -23,7 +23,7 @@ const review = { id: 'old', movieId: 'film', userId: 'author', userUsername: 'ze
 beforeEach(() => {
     mocks.event.mockReset(); mocks.author.mockReset(); mocks.image.mockReset(); mocks.artwork.mockReset();
     mocks.image.mockResolvedValue(new Blob(['image'], { type: 'image/png' }));
-    mocks.artwork.mockResolvedValue({ square: {}, story: {}, portrait: {}, landscape: {}, landscape43: {} });
+    mocks.artwork.mockResolvedValue({ square: {}, story: {}, portrait: {}, landscape: {} });
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }));
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 });
@@ -88,17 +88,17 @@ it('keeps save and share unavailable until the selected preview is fully prepare
     expect(mocks.image).toHaveBeenCalledOnce();
 });
 
-it('reuses the prepared 4:3 image and tracks generation separately from a successful download', async () => {
+it('reuses the prepared portrait image and tracks generation separately from a successful download', async () => {
     mocks.author.mockResolvedValue(review);
     render(<ReviewShareSheet isOpen onClose={() => {}} review={review} isSpoilerRevealed />);
     const save = screen.getByRole('button', { name: 'Save review image' });
     await waitFor(() => expect(save).toBeEnabled());
-    for (const format of [/^4:3 Landscape/, /^Story/, /^4:3 Landscape/]) {
+    for (const format of [/^Portrait/, /^Story/, /^Portrait/]) {
         fireEvent.click(screen.getByRole('radio', { name: format }));
         await waitFor(() => expect(save).toBeEnabled());
     }
-    expect(mocks.event.mock.calls.filter(([, format]) => format === '4:3')).toEqual([['generated', '4:3']]);
+    expect(mocks.event.mock.calls.filter(([, format]) => format === '4:5')).toEqual([['generated', '4:5']]);
     expect(mocks.image).toHaveBeenCalledTimes(3);
     fireEvent.click(save);
-    await waitFor(() => expect(mocks.event).toHaveBeenLastCalledWith('downloaded', '4:3'));
+    await waitFor(() => expect(mocks.event).toHaveBeenLastCalledWith('downloaded', '4:5'));
 });

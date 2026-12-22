@@ -35,7 +35,6 @@ const FORMAT_ICONS: Record<ReviewShareFormat, React.ComponentType<{ className?: 
     portrait: RectangleVertical,
     story: Smartphone,
     landscape: RectangleHorizontal,
-    landscape43: RectangleHorizontal,
 };
 
 export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoilerRevealed }: ReviewShareSheetProps) {
@@ -46,7 +45,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
     const [errorMessage, setErrorMessage] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewError, setPreviewError] = useState<'fit' | 'artwork' | null>(null);
-    const landscapeCache = useRef<{ review: Review; request: Promise<Blob> } | null>(null);
+    const imageCache = useRef(new Map<ReviewShareFormat, { review: Review; request: Promise<Blob> }>());
     const scrollArea = useRef<HTMLDivElement>(null);
     const manualChoice = useRef<ReviewShareFormat | null>(null);
     const [previewAttempt, setPreviewAttempt] = useState(0);
@@ -82,7 +81,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             setPreparedShare(null);
             setPreviewAttempt(0);
             manualChoice.current = null;
-            landscapeCache.current = null;
+            imageCache.current.clear();
             return;
         }
         let cancelled = false;
@@ -111,18 +110,17 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         void (async () => {
             const sources = previewAttempt ? await getReviewShareArtworkSources(preparedReview) : artworkByFormat;
             if (cancelled) return null;
-            if (format === 'landscape43' && landscapeCache.current?.review === preparedReview) {
-                return landscapeCache.current.request;
-            }
+            const cached = imageCache.current.get(format);
+            if (cached?.review === preparedReview) return cached.request;
             const request = createReviewShareImage({ review: preparedReview, format, theme, url: canonicalUrl, artwork: sources[format] })
                 .then(blob => {
                     trackReviewImage('generated', REVIEW_SHARE_FORMATS[format].detail);
                     return blob;
                 });
-            if (format === 'landscape43') {
-                landscapeCache.current = { review: preparedReview, request };
+            if (format !== 'story') {
+                imageCache.current.set(format, { review: preparedReview, request });
                 void request.catch(() => {
-                    if (landscapeCache.current?.request === request) landscapeCache.current = null;
+                    if (imageCache.current.get(format)?.request === request) imageCache.current.delete(format);
                 });
             }
             return request;
@@ -132,7 +130,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
             setPreviewUrl(objectUrl);
             setPreparedImage({ review: preparedReview, format, theme, blob });
         }).catch(error => {
-            if (!cancelled) setPreviewError(format === 'landscape43' && error instanceof RangeError ? 'fit' : 'artwork');
+            if (!cancelled) setPreviewError(format !== 'story' && error instanceof RangeError ? 'fit' : 'artwork');
         });
         return () => {
             cancelled = true;
@@ -146,7 +144,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         setStatus('idle');
         setErrorMessage('');
         // On a short screen, reaching the last option can scroll the artwork out of view.
-        if (option === 'landscape43' && scrollArea.current) scrollArea.current.scrollTop = 0;
+        if (scrollArea.current) scrollArea.current.scrollTop = 0;
     };
 
     const handleImageAction = async (action: 'share' | 'save') => {
@@ -185,11 +183,10 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
         }
     };
 
-    const editorial = format === 'landscape43';
+    const editorial = format !== 'story';
     const previewAspect = {
         square: 'aspect-square max-w-[18rem]', portrait: 'aspect-[4/5] max-w-[16rem]',
-        story: 'aspect-[9/16] max-w-[12rem]', landscape: 'aspect-[16/9] max-w-[20rem]',
-        landscape43: 'aspect-[4/3] max-w-[23rem]',
+        story: 'aspect-[9/16] max-w-[12rem]', landscape: 'aspect-[4/3] max-w-[23rem]',
     }[format];
     const successMessage = status === 'shared' ? 'Review card shared' : status === 'saved' ? 'Review card saved' : status === 'copied' ? 'Review link copied' : '';
 
@@ -210,7 +207,7 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                             ? <img src={previewUrl} alt="Preview of the FILMEE review image" className="h-full w-full object-contain" />
                             : <div className="flex h-full items-center justify-center text-muted-foreground">
                                 {previewError === 'fit'
-                                    ? <p role="alert" className="px-5 text-center text-sm">This review is too long for 4:3 Landscape at a readable size. Try Story instead.</p>
+                                    ? <p role="alert" className="px-5 text-center text-sm">This review is too long for {REVIEW_SHARE_FORMATS[format].label} at a readable size. Try Story instead.</p>
                                     : previewError
                                         ? <span className="px-5 text-center text-xs">Preview unavailable</span>
                                         : <Loader2 className="h-6 w-6 animate-spin" aria-label="Creating preview" />}
@@ -222,24 +219,21 @@ export function ReviewShareSheet({ isOpen, onClose, onAfterClose, review, isSpoi
                         <button type="button" className="mt-2 min-h-11 rounded-xl px-4 font-bold text-primary" onClick={() => { setStatus('idle'); setErrorMessage(''); setPreviewAttempt(attempt => attempt + 1); }}>Try again</button>
                     </div>}
 
-                    <fieldset className={editorial ? 'mt-3' : 'mt-5'}>
+                    <fieldset className="mt-5">
                         <legend className="text-xs font-extrabold text-foreground">Choose a format</legend>
-                        {automaticFormat && !editorial && <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-5 text-muted-foreground"><Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />{REVIEW_SHARE_FORMATS[automaticFormat].label} was selected from the rendered review length.</p>}
+                        {automaticFormat && <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-5 text-muted-foreground"><Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />{REVIEW_SHARE_FORMATS[automaticFormat].label} was selected from the rendered review length.</p>}
                         <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Review image format">
                             {(Object.keys(REVIEW_SHARE_FORMATS) as ReviewShareFormat[]).map((option) => {
                                 const details = REVIEW_SHARE_FORMATS[option];
                                 const Icon = FORMAT_ICONS[option];
                                 const isSelected = format === option;
-                                const wide = option === 'landscape43';
-                                const buttonLayout = wide ? 'col-span-2 min-h-12 gap-2'
-                                    : editorial ? 'min-h-12 flex-col' : 'min-h-[4.25rem] flex-col';
                                 const isUnavailable = option === 'square' && automaticFormat === 'story';
                                 return (
                                     <button key={option} type="button" role="radio" aria-checked={isSelected} disabled={isUnavailable} onClick={() => chooseFormat(option)}
-                                        className={`pressable ${buttonLayout} flex items-center justify-center rounded-2xl border px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${isSelected ? 'border-primary/45 bg-primary/10 text-foreground' : 'border-border/75 bg-muted/35 text-muted-foreground hover:bg-muted/65 hover:text-foreground'}`}>
-                                        {(!editorial || wide) && <Icon className="h-4 w-4" aria-hidden="true" />}
-                                        <span className={`text-xs font-extrabold ${wide || editorial ? '' : 'mt-1'}`}>{details.label}</span>
-                                        <span className="text-[9px] font-bold opacity-65">{isUnavailable ? 'Review needs Story' : `${wide ? 'PNG' : details.detail} · ${details.width} × ${details.height}`}</span>
+                                        className={`pressable flex min-h-[4.25rem] flex-col items-center justify-center rounded-2xl border px-2 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${isSelected ? 'border-primary/45 bg-primary/10 text-foreground' : 'border-border/75 bg-muted/35 text-muted-foreground hover:bg-muted/65 hover:text-foreground'}`}>
+                                        <Icon className="h-4 w-4" aria-hidden="true" />
+                                        <span className="mt-1 text-xs font-extrabold">{details.label}</span>
+                                        <span className="text-[9px] font-bold opacity-65">{isUnavailable ? 'Review needs Story' : `${details.detail} · ${details.width} × ${details.height}`}</span>
                                     </button>
                                 );
                             })}

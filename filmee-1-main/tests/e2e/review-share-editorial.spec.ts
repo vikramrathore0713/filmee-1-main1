@@ -7,14 +7,14 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
 });
 
-test('4:3 draws only the supplied text, native ticket and brand, within the right column', async ({ page }) => {
+for (const format of ['square', 'portrait', 'landscape'] as const) test(`${format} draws only the supplied text, native ticket and brand, within the right column`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
-    const results = await page.evaluate(async () => {
+    const results = await page.evaluate(async format => {
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
         const cases = [
             { title: 'The Crossing', color: '#fff900', rating: 3.5, text: '“What a ride!” 👩🏽‍🚀\nदूसरी बार भी शानदार।\n\nਦਿਲ ਨੂੰ ਛੂਹ ਗਈ।' },
             { title: 'The Incredibly Strange Story of the City That Came Back to Life After Midnight', color: '#030303', rating: 5,
-                text: 'I kept thinking about the quiet pauses and the final scene. '.repeat(7) + 'Fin.' },
+                text: 'I kept thinking about the quiet pauses and the final scene. '.repeat(5) + 'Fin.' },
             { title: 'A New Day', color: '#19894f', rating: 2, text: 'Yes!' },
         ];
         const results = [];
@@ -35,8 +35,8 @@ test('4:3 draws only the supplied text, native ticket and brand, within the righ
             const bounds: number[][] = [];
             const original = CanvasRenderingContext2D.prototype.fillText;
             CanvasRenderingContext2D.prototype.fillText = function(value, x, y) {
-                if (this.canvas.width === 2400) {
-                    if (this.getTransform().a !== 1 || y < 230) marks.push(value);
+                if (this.canvas.width === 1080 || this.canvas.width === 2400) {
+                    if (this.font.startsWith('900 ') || String(this.fillStyle) === '[object CanvasGradient]') marks.push(value);
                     else {
                         const m = this.measureText(value);
                         text.push(value);
@@ -46,25 +46,25 @@ test('4:3 draws only the supplied text, native ticket and brand, within the righ
                 return original.call(this, value, x, y);
             };
             try {
-                const blob = await createReviewShareImage({ format: 'landscape43', url: '', review });
+                const blob = await createReviewShareImage({ format, url: '', review });
                 results.push({ ...item, rendered: text.join(''), marks: marks.join(''), bounds, type: blob.type });
             } finally {
                 CanvasRenderingContext2D.prototype.fillText = original;
             }
         }
         return results;
-    });
+    }, format);
     for (const result of results) {
         expect(result.type).toBe('image/png');
         const compact = (text: string) => text.replace(/\s/g, '');
         expect(compact(result.rendered)).toBe(compact(result.title + 'TV Series • 2026@sam' + result.text));
-        expect(result.marks).toBe(result.rating === 2 ? 'ONE-TIME WATCHFILMEE' : 'FILMEE');
+        expect(result.marks).toBe(result.rating === 2 ? 'FILMEEONE-TIME WATCH' : 'FILMEE');
         let previous = 0;
         for (const [left, top, right, bottom] of result.bounds) {
-            expect(left).toBeGreaterThanOrEqual(930);
+            expect(left).toBeGreaterThanOrEqual(428);
             expect(top).toBeGreaterThanOrEqual(previous);
-            expect(right).toBeLessThanOrEqual(2320);
-            expect(bottom).toBeLessThanOrEqual(1720);
+            expect(right).toBeLessThanOrEqual(format === 'landscape' ? 1248 : 1050);
+            expect(bottom).toBeLessThanOrEqual(format === 'square' ? 1048 : format === 'portrait' ? 1318 : 928);
             previous = bottom;
         }
     }
@@ -73,14 +73,15 @@ test('4:3 draws only the supplied text, native ticket and brand, within the righ
 test('an oversized review offers Story without a partial export', async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html?long');
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-    await page.getByRole('radio', { name: /^4:3 Landscape/ }).click();
+    await page.getByRole('radio', { name: /^Portrait/ }).click();
     await expect(page.getByRole('alert')).toContainText('Try Story');
     await expect(page.getByRole('button', { name: 'Save review image' })).toBeDisabled();
     await page.getByRole('radio', { name: /^Story/ }).click();
     await expect(page.getByRole('button', { name: 'Save review image' })).toBeEnabled();
 });
 
-test('standalone 4:3 waits for artwork, reuses the exact preview for native share and repeated downloads', async ({ page }, info) => {
+for (const [label, height] of [['Portrait', 1350], ['Landscape', 1800]] as const)
+test(`standalone ${label} waits for artwork, reuses the exact preview for native share and repeated downloads`, async ({ page }, info) => {
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'standalone', { value: true });
         Object.defineProperty(navigator, 'canShare', { value: () => true });
@@ -98,20 +99,21 @@ test('standalone 4:3 waits for artwork, reuses the exact preview for native shar
     });
     await page.goto('/tests/e2e/fixtures/review-share.html?artwork');
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-    const option = page.getByRole('radio', { name: /^4:3 Landscape/ });
+    await expect(page.getByRole('radio')).toHaveCount(4);
+    const option = page.getByRole('radio', { name: new RegExp('^' + label) });
     await option.click();
     const save = page.getByRole('button', { name: 'Save review image' });
     await expect(save).toBeDisabled();
     await expect.poll(() => count).toBeGreaterThan(0);
     const start = await page.evaluate(() => performance.now());
     release();
-    const preview = page.getByRole('region', { name: /^4:3 Landscape/ }).locator('img');
+    const preview = page.getByRole('region', { name: label + ' share card preview' }).locator('img');
     await expect(preview).toBeVisible();
     const size = await preview.evaluate(async (img: HTMLImageElement) => {
         await img.decode();
         return [img.naturalWidth, img.naturalHeight, img.width, innerWidth, performance.now()];
     });
-    expect(size.slice(0, 2)).toEqual([2400, 1800]);
+    expect(size.slice(0, 2)).toEqual([label === 'Portrait' ? 1080 : 2400, height]);
     expect(size[2]).toBeLessThan(size[3]);
     await page.getByRole('button', { name: 'Share image', exact: true }).click();
     const expected = await preview.evaluate(async (img: HTMLImageElement) => {
@@ -122,23 +124,23 @@ test('standalone 4:3 waits for artwork, reuses the exact preview for native shar
         Object.defineProperty(navigator, 'share', { value: undefined });
         return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
     });
-    await page.getByRole('radio', { name: /^Portrait/ }).click();
-    await expect(page.getByRole('region', { name: /^Portrait/ }).locator('img')).toBeVisible();
+    await page.getByRole('radio', { name: /^Square/ }).click();
+    await expect(page.getByRole('region', { name: /^Square/ }).locator('img')).toBeVisible();
     const before = count;
-    const cached = await option.evaluate(async el => {
+    const cached = await option.evaluate(async (el, height) => {
         const start = performance.now();
         (el as HTMLElement).click();
         await new Promise<void>(resolve => {
             const check = () => {
-                const img = document.querySelector<HTMLImageElement>('[aria-label^="4:3 Landscape share card"] img');
-                if (img?.naturalWidth === 2400) resolve();
+                const img = document.querySelector<HTMLImageElement>('.review-share-preview img');
+                if (img?.naturalHeight === height) resolve();
                 else requestAnimationFrame(check);
             };
             check();
         });
         return performance.now() - start;
-    });
-    console.log(info.project.name, '4:3 preview ms (after artwork released / cached)', Math.round(size[4] - start), Math.round(cached));
+    }, height);
+    console.log(info.project.name, label, 'preview ms (after artwork released / cached)', Math.round(size[4] - start), Math.round(cached));
     for (let i = 0; i < 2; i++) {
         const next = page.waitForEvent('download');
         await save.click();
@@ -159,12 +161,12 @@ test('a failed poster fetch blocks incomplete exports and can be retried at high
     });
     await page.goto('/tests/e2e/fixtures/review-share.html?artwork');
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-    await page.getByRole('radio', { name: /^4:3 Landscape/ }).click();
+    await page.getByRole('radio', { name: /^Portrait/ }).click();
     await expect(page.getByRole('alert')).toContainText('Movie artwork');
     const save = page.getByRole('button', { name: 'Save review image' });
     await expect(save).toBeDisabled();
     available = true;
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(save).toBeEnabled();
-    expect(sizes).toEqual(['w1280']);
+    expect(sizes).toEqual(['w780']);
 });

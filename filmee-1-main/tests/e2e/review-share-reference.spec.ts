@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
 });
 
-test('the original four ratios keep the reference hierarchy and text, with poster tint limited to Story', async ({ page }) => {
+test('all four ratios keep the reference hierarchy and text, with poster tint on every format', async ({ page }) => {
     const cards = await page.evaluate(async review => {
         const { createReviewShareImage, REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -40,11 +40,12 @@ test('the original four ratios keep the reference hierarchy and text, with poste
                 const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
                 const ctx = canvas.getContext('2d')!; ctx.drawImage(bitmap, 0, 0); bitmap.close();
                 const plan = createLayoutPlan(ctx, input, format, 'This is cinema');
-                const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+                const scale = plan.scale || 1;
+                const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data].slice(0, 3);
                 results.push({ format, poster, dimensions: [canvas.width, canvas.height], expected: [REVIEW_SHARE_FORMATS[format].width, REVIEW_SHARE_FORMATS[format].height],
-                    heading: pixel(canvas.width * 0.88, plan.poster.y + plan.poster.height * 0.25),
+                    heading: format !== 'story' ? pixel(155, 105) : pixel(canvas.width * 0.88, plan.poster.y + plan.poster.height * 0.25),
                     reviewBackground: pixel(8, plan.reviewTop + 20),
-                    divider: pixel(canvas.width * 0.5, plan.dividerY),
+                    divider: pixel(plan.width * 0.5, plan.dividerY),
                     body: lines.join('').replace(/\s/g, ''),
                     source: review.text.replace(/\s/g, ''),
                     titleSize: plan.title.size, bodySize: plan.body.size, posterX: plan.poster.x, posterWidth: plan.poster.width,
@@ -66,18 +67,24 @@ test('the original four ratios keep the reference hierarchy and text, with poste
         expect(card.bodySize).toBeGreaterThanOrEqual(card.format === 'square' ? 34 : 36);
         expect(card.markTop).toBeGreaterThanOrEqual(48);
         expect(card.markBottom).toBeLessThan(card.posterTop);
-        expect(card.metadataTop - card.titleBottom).toBe(22);
-        expect(card.ratingTop - card.metadataBottom).toBe(card.format === 'square' ? 34 : 24);
-        if (card.format !== 'story') {
-            expect(card.metadataX).toBeGreaterThan(card.infoX + 20);
-            expect(card.ratingX + card.ratingWidth! / 2).toBeCloseTo(card.infoX + card.infoWidth / 2, 5);
+        const editorial = card.format !== 'story';
+        if (editorial) {
+            expect(card.metadataX).toBe(card.infoX);
+            expect(card.ratingX).toBe(card.infoX);
+            expect(card.metadataTop).toBeGreaterThan(card.titleBottom);
+            expect(card.ratingTop).toBeGreaterThan(card.metadataBottom);
+            expect(Math.max(...card.reviewBackground)).toBeLessThan(100);
+            expect(Math.min(...card.divider)).toBeGreaterThan(50);
+        } else {
+            expect(card.metadataTop - card.titleBottom).toBe(22);
+            expect(card.ratingTop - card.metadataBottom).toBe(24);
+            expect(card.reviewBackground).toEqual([11, 11, 13]);
+            expect(card.divider[2]).toBeGreaterThan(card.divider[0]);
+            expect(card.divider[0]).toBeGreaterThan(card.divider[1]);
         }
         expect(card.dividerY).toBeLessThan(card.avatarTop);
         expect(card.avatarTop).toBeLessThan(card.reviewTop);
-        expect(card.reviewBackground).toEqual([11, 11, 13]);
         expect(card.heading.every(channel => channel < 92)).toBe(true);
-        expect(card.divider[2]).toBeGreaterThan(card.divider[0]);
-        expect(card.divider[0]).toBeGreaterThan(card.divider[1]);
         if (card.format === 'story') {
             expect(card.posterX + card.posterWidth / 2).toBeCloseTo(card.width / 2, 5);
             expect(card.ratingX + card.ratingWidth! / 2).toBeCloseTo(card.width / 2, 5);
@@ -86,18 +93,13 @@ test('the original four ratios keep the reference hierarchy and text, with poste
     for (const format of ['square', 'portrait', 'story', 'landscape']) {
         const green = cards.find(card => card.format === format && card.poster === 'green')!.heading;
         const blue = cards.find(card => card.format === format && card.poster === 'blue')!.heading;
-        if (format === 'story') {
-            expect(green[1]).toBeGreaterThan(green[0]);
-            expect(blue[2]).toBeGreaterThan(blue[0]);
-            expect(green).not.toEqual(blue);
-        } else {
-            expect(green).toEqual([11, 11, 13]);
-            expect(blue).toEqual([11, 11, 13]);
-        }
+        expect(green[1]).toBeGreaterThan(green[0]);
+        expect(blue[2]).toBeGreaterThan(blue[0]);
+        expect(green).not.toEqual(blue);
     }
 });
 
-test('glow choice is cached and unsuitable or absent posters use plain near-black', async ({ page }) => {
+test('glow choice is cached and unsuitable or absent posters use charcoal', async ({ page }) => {
     const result = await page.evaluate(async review => {
         const { getPosterGlow } = await import('/utils/posterGlow.ts');
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
@@ -121,10 +123,11 @@ test('glow choice is cached and unsuitable or absent posters use plain near-blac
     expect(result.first).toBeTruthy(); expect(result.second).toBe(result.first);
     expect(result.reads).toBe(2); // One read per distinct poster key.
     expect(result.unsuitable).toBeNull();
-    expect(result.missing).toEqual([11, 11, 13]);
+    expect(Math.max(...result.missing)).toBeLessThan(50);
+    expect(Math.max(...result.missing) - Math.min(...result.missing)).toBeLessThan(10);
 });
 
-test('long reviews keep readable type and announce truncation; long titles and missing posters remain bounded', async ({ page }) => {
+test('oversized reviews offer another format or an explicit continuation', async ({ page }) => {
     const results = await page.evaluate(async review => {
         const { createReviewShareImage } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -133,10 +136,18 @@ test('long reviews keep readable type and announce truncation; long titles and m
         const cards = [];
         for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
             const canvas = document.createElement('canvas');
-            canvas.width = format === 'landscape' ? 1920 : 1080;
-            canvas.height = format === 'square' ? 1080 : format === 'portrait' ? 1350 : format === 'story' ? 1920 : 1080;
+            canvas.width = format === 'landscape' ? 2400 : 1080;
+            canvas.height = format === 'square' ? 1080 : format === 'portrait' ? 1350 : format === 'story' ? 1920 : 1800;
             const input = { ...review, movieTitle: title, moviePoster: '', text: long };
             const plan = createLayoutPlan(canvas.getContext('2d')!, input, format, 'This is cinema');
+            if (format !== 'story') {
+                if (plan) throw Error('Oversized text must not be clipped');
+                let rejected = false;
+                try { await createReviewShareImage({ review: input, format, url: location.origin }); }
+                catch (error) { rejected = error instanceof RangeError; }
+                if (!rejected) throw Error('Expected an explicit format recommendation');
+                continue;
+            }
             const labels: string[] = [];
             const original = CanvasRenderingContext2D.prototype.fillText;
             CanvasRenderingContext2D.prototype.fillText = function(value, x, y, ...args) { if (value === 'Read full review on FILMEE') labels.push(value); return original.call(this, value, x, y, ...args); };
@@ -158,11 +169,11 @@ test('long reviews keep readable type and announce truncation; long titles and m
     }
 });
 
-test('a mobile viewport downloads each original PNG at full export resolution', async ({ page }) => {
+test('a mobile viewport downloads every selected PNG at full export resolution', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
     const { readFile } = await import('node:fs/promises');
-    for (const [format, size] of [['Square', [1080, 1080]], ['Portrait', [1080, 1350]], ['Story', [1080, 1920]], ['Landscape', [1920, 1080]]] as const) {
+    for (const [format, size] of [['Square', [1080, 1080]], ['Portrait', [1080, 1350]], ['Story', [1080, 1920]], ['Landscape', [2400, 1800]]] as const) {
         await page.getByRole('radio', { name: new RegExp(`^${format}\\b`) }).click();
         await expect(page.getByRole('region', { name: `${format} share card preview` }).locator('img')).toBeVisible();
         const download = page.waitForEvent('download');

@@ -54,7 +54,7 @@ for (const format of ['story', 'square'] as const) {
                 const width = canvas.width, height = canvas.height;
                 const posterBox = images.find(box => box.width >= 300 && box.width < canvas.width)!;
                 const avatarBox = images.find(box => box.width === 60 && box.height === 60)!;
-                const logo = images.find(box => box.width === 54 && box.height === 54)!;
+                const logo = images.find(box => box.width === (format === 'story' ? 54 : 64) && box.height === box.width)!;
                 const authorTop = avatarBox.y;
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
                 const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
@@ -71,7 +71,7 @@ for (const format of ['story', 'square'] as const) {
         if (format === 'story') {
             expect(Math.max(...result.background)).toBeGreaterThan(22);
             expect(result.background[2]).toBeGreaterThan(result.background[0]);
-        } else expect(result.background).toEqual([11, 11, 13]);
+        } else expect(result.background[2]).toBeGreaterThan(result.background[0]);
         expect(result.poster).toEqual([48, 67, 101]);
         expect(result.avatar).toEqual([203, 128, 82]);
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
@@ -84,7 +84,7 @@ for (const format of ['story', 'square'] as const) {
         expect(result.verdictRail).toEqual([34, 211, 238]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
-        expect(result.logo.width).toBe(54);
+        expect(result.logo.width).toBe(format === 'story' ? 54 : 64);
         expect(result.logo.y + result.logo.height).toBeLessThan(result.posterTop);
         expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
         for (const record of result.records) {
@@ -120,7 +120,7 @@ test('light app mode still exports Filmee near-black cards with readable native 
         const context = canvas.getContext('2d')!; context.drawImage(bitmap, 0, 0); bitmap.close();
         return { background: [...context.getImageData(1, 1, 1, 1).data].slice(0, 3), colors };
     });
-    expect(result.background).toEqual([11, 11, 13]);
+    expect(Math.max(...result.background)).toBeLessThan(60);
     expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#f3efe8')).toBe(true);
     expect(result.colors.map(record => record.text).join('')).toContain('FILMEE');
 });
@@ -152,15 +152,14 @@ test('a broken profile photo falls back without blocking the PNG download', asyn
 
 for (const [label, filename, dimensions] of [
     ['Portrait', 'portrait', [1080, 1350]],
-    ['Landscape', 'landscape', [1920, 1080]],
-    ['4:3 Landscape', 'landscape-4x3', [2400, 1800]],
+    ['Landscape', 'landscape', [2400, 1800]],
 ] as const) {
     test(`${label} can be selected, previewed and downloaded at its native ratio`, async ({ page }) => {
         await page.getByRole('button', { name: 'Share review 1', exact: true }).click();
-        const choice = page.getByRole('radio', { name: new RegExp(`^${label}`) });
+        const choice = page.getByRole('radio', { name: label, exact: false });
         await expect(choice).toBeEnabled(); await choice.click();
         await expect(choice).toHaveAttribute('aria-checked', 'true');
-        await expect(page.getByRole('region', { name: `${label} share card preview`, exact: true }).locator('img')).toBeVisible();
+        await expect(page.getByRole('region', { name: `${label} share card preview` }).locator('img')).toBeVisible();
         const download = page.waitForEvent('download');
         await page.getByRole('button', { name: 'Save review image', exact: true }).click();
         const file = await download;

@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/review-share.html');
 });
 
-test('reported titles, metadata and both rating modes share one center in every ratio', async ({ page }) => {
+test('titles, metadata and both rating modes share their format’s alignment', async ({ page }) => {
     const cards = await page.evaluate(async reported => {
         const { createReviewShareImage, REVIEW_SHARE_FORMATS } = await import('/utils/reviewShareCard.ts');
         const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
@@ -32,11 +32,11 @@ test('reported titles, metadata and both rating modes share one center in every 
                     text: 'The performances give every scene a human center.',
                     createdAt: '', likes: 0, likedBy: [], comments: 0, reposts: 0, repostedBy: [],
                 };
-                const words: { text: string; center: number; size: number }[] = [];
+                const words: { text: string; x: number; center: number; size: number }[] = [];
                 const original = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
                     if (this.font.startsWith('800 ') || text === 'Movie • 2026') {
-                        words.push({ text, center: x + this.measureText(text).width / 2,
+                        words.push({ text, x, center: x + this.measureText(text).width / 2,
                             size: Number(this.font.match(/([\d.]+)px/)?.[1]) });
                     }
                     return original.call(this, text, x, y, ...args);
@@ -52,7 +52,7 @@ test('reported titles, metadata and both rating modes share one center in every 
                 const center = plan.infoX + plan.infoWidth / 2;
                 const titles = words.filter(word => word.size >= 44 && word.text !== 'Movie • 2026');
                 const metadata = words.find(word => word.text === 'Movie • 2026')!;
-                results.push({ format, source: example.movieTitle, titles, metadata, center,
+                results.push({ format, source: example.movieTitle, titles, metadata, center, left: plan.infoX, ratingX: plan.ratingX,
                     ratingCenter: plan.ratingX + plan.ratingBox!.width / 2,
                     titleSize: plan.title.size, titleLines: plan.title.lines.length,
                     titleBottom: plan.titleTop + plan.title.height, metadataTop: plan.metadataTop,
@@ -64,9 +64,15 @@ test('reported titles, metadata and both rating modes share one center in every 
     }, reported);
     for (const card of cards) {
         expect(card.titles.map(line => line.text).join(' ')).toBe(card.source);
-        for (const line of card.titles) expect(line.center).toBeCloseTo(card.center, 3);
-        expect(card.metadata.center).toBeCloseTo(card.center, 3);
-        expect(card.ratingCenter).toBeCloseTo(card.center, 3);
+        if (card.format !== 'story') {
+            for (const line of card.titles) expect(line.x).toBe(card.left);
+            expect(card.metadata.x).toBe(card.left);
+            expect(card.ratingX).toBe(card.left);
+        } else {
+            for (const line of card.titles) expect(line.center).toBeCloseTo(card.center, 3);
+            expect(card.metadata.center).toBeCloseTo(card.center, 3);
+            expect(card.ratingCenter).toBeCloseTo(card.center, 3);
+        }
         expect(card.metadataTop).toBeGreaterThan(card.titleBottom);
         expect(card.ratingTop).toBeGreaterThan(card.metadataTop);
         expect(card.ratingBottom).toBeLessThan(card.divider);
@@ -74,17 +80,17 @@ test('reported titles, metadata and both rating modes share one center in every 
         if (card.format === 'square') {
             if (card.source === 'Lanterns' || card.source === 'Digger') {
                 expect(card.titleLines).toBe(1);
-                expect(card.titleSize).toBeGreaterThanOrEqual(84);
+                expect(card.titleSize).toBeGreaterThanOrEqual(58);
             } else {
                 expect(card.titleLines).toBe(2);
-                expect(card.titleSize).toBeGreaterThanOrEqual(64);
-                expect(card.titleSize).toBeLessThanOrEqual(72);
+                expect(card.titleSize).toBeGreaterThanOrEqual(44);
+                expect(card.titleSize).toBeLessThanOrEqual(56);
             }
         }
     }
 });
 
-test('non-story backgrounds stay neutral even with poster colors and unavailable filters', async ({ page }) => {
+test('square uses a single uncropped poster and soft lighting without CSS filters', async ({ page }) => {
     const result = await page.evaluate(async () => {
         const { drawReviewShareLayout } = await import('/utils/reviewShareLayout.ts');
         const image = new Image(); image.src = '/__header/poster.svg'; await image.decode();
@@ -97,15 +103,15 @@ test('non-story backgrounds stay neutral even with poster colors and unavailable
         const draws: number[][] = [];
         const original = ctx.drawImage.bind(ctx);
         ctx.drawImage = ((...args: any[]) => {
-            draws.push(args.slice(5)); original(...args as Parameters<typeof original>);
+            if (args[0] === image) draws.push(args.slice(1)); original(...args as Parameters<typeof original>);
         }) as typeof ctx.drawImage;
         drawReviewShareLayout(ctx, review, 'square', '#22d3ee', 'This is cinema',
             { poster: image, avatar: null, mark: null }, 'dark', '107,137,93');
         return { draws, background: [...ctx.getImageData(930, 150, 1, 1).data].slice(0, 3) };
     });
     expect(result.draws).toHaveLength(1);
-    expect(result.draws[0][2]).toBe(380);
-    expect(result.background).toEqual([11, 11, 13]);
+    expect(result.draws[0][2] / result.draws[0][3]).toBeCloseTo(2 / 3, 5);
+    expect(result.background[1]).toBeGreaterThan(result.background[0]);
 });
 
 test('ticket surface and empty stars retain contrast over bright poster hues', async ({ page }) => {
