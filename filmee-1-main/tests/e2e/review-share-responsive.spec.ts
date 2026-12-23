@@ -43,14 +43,14 @@ test('a dense 100-word review selects Story when the larger Square poster leaves
         const bitmap = await createImageBitmap(blob);
         const dimensions = [bitmap.width, bitmap.height]; canvas.getContext('2d')!.drawImage(bitmap, 0, 0); bitmap.close();
         return { format, overflow, wordCount: text.split(/\s+/).length, text, dimensions, image: canvas.toDataURL(),
-            rendered: plan.body.lines.map(line => line.text).join(' '), size: plan.body.size, complete: plan.complete };
+            rendered: plan.body.lines.map(line => line.text).join(' '), expanded: plan.body.lines.some(line => line.shift), size: plan.body.size, complete: plan.complete };
     });
     expect(result.wordCount).toBe(100);
     expect(result.format).toBe('story');
     expect(result.overflow).toBe('story');
     expect(result.dimensions).toEqual([1080, 1920]);
     expect(result.complete).toBe(true);
-    expect(result.size).toBeLessThan(32);
+    expect(result.expanded).toBe(true);
     expect(result.size).toBeGreaterThanOrEqual(24);
     expect(result.rendered).toBe(result.text);
     const { writeFile } = await import('node:fs/promises');

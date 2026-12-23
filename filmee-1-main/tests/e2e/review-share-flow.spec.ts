@@ -81,7 +81,7 @@ test('standalone long reviews keep the exact preview bytes in both tall download
     }
 });
 
-test('short tails stay beside the poster unless widening protects readability or saves space', async ({ page }) => {
+test('two or more narrow trailing rows always expand, even if they collapse into one wide row', async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     await page.goto('/tests/e2e/fixtures/review-share.html');
     const outcomes = await page.evaluate(async () => {
@@ -107,6 +107,75 @@ test('short tails stay beside the poster unless widening protects readability or
             });
     });
     expect(outcomes.map(item => item.count)).toEqual([1, 2, 3, 3, 4, 2]);
-    expect(outcomes.map(item => item.wide)).toEqual([false, false, false, true, true, true]);
+    expect(outcomes.map(item => item.wide)).toEqual([true, true, true, true, true, true]);
     expect(outcomes.every(item => item.complete && item.size === 40)).toBe(true);
+});
+
+test('Portrait counts narrow lines before widening and protects the visible bottom edge', async ({ page }) => {
+    await page.route('https://**/*', route => route.abort());
+    await page.goto('/tests/e2e/fixtures/review-share.html');
+    const results = await page.evaluate(async () => {
+        const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
+        const { fitPosterReview, FONT } = await import('/utils/reviewShareEditorial.ts');
+        const { loadShareFonts } = await import('/utils/reviewShareCard.ts');
+        await loadShareFonts();
+        const canvas = document.createElement('canvas');
+        canvas.width = 1080;
+        canvas.height = 1350;
+        const ctx = canvas.getContext('2d')!;
+        ctx.font = '450 36px ' + FONT;
+        const width = ctx.measureText('Cinema').width + 16;
+        const tails = ['Cinema', 'Cinema Cinema', 'Cinema Cinema Cinema', 'One\nTwo'].map(tail => {
+            const body = fitPosterReview(ctx, 'Start\n' + tail, width, 500, 24, 36, 1.4,
+                { clearAt: 44, extraWidth: width });
+            return body.lines.map(line => Boolean(line.shift));
+        });
+        const safety = [8, 15, 19, 22, 25, 30, 33, 40, 50, 100].map(count => {
+            const text = 'A quiet night, a long journey and a final goodbye. '.repeat(count) + 'Why? 🥲';
+            const review = { movieTitle: 'The last train', userUsername: 'sam', movieYear: 2026, text, rating: 3.5, ratingMode: 'stars' };
+            const plan = createLayoutPlan(ctx, review, 'portrait', '', false, 2 / 3);
+            if (!plan) return null;
+            ctx.font = plan.body.font;
+            const lines = plan.body.lines;
+            const bottom = Math.max(...lines.map(line => plan.reviewTop + line.baseline + ctx.measureText(line.text).actualBoundingBoxDescent));
+            return { space: canvas.height - bottom, size: plan.body.size,
+                complete: lines.map(line => line.text).join('').replace(/\s/g, '') === text.replace(/\s/g, '') };
+        });
+        return { tails, safety };
+    });
+    expect(results.tails).toEqual([[false, false], [false, true], [false, true, true], [false, true, true]]);
+    expect(results.safety[0]).not.toBeNull();
+    expect(results.safety.at(-1)).toBeNull();
+    for (const row of results.safety) if (row) {
+        expect(row.complete).toBe(true);
+        expect(row.size).toBeGreaterThanOrEqual(24);
+        expect(row.space).toBeGreaterThanOrEqual(64);
+    }
+});
+
+test('Portrait softens saturated red and lime without muting teal and copper', async ({ page }) => {
+    await page.route('https://**/*', route => route.abort());
+    await page.goto('/tests/e2e/fixtures/review-share.html');
+    const values = await page.evaluate(async () => {
+        const { portraitPalette } = await import('/utils/portraitLighting.ts');
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d')!;
+        const result = [];
+        for (const color of ['#e90b09', '#bcdd19', '#008f91', '#b46a39', '#ffffff']) {
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const image = new Image();
+            image.src = canvas.toDataURL();
+            await image.decode();
+            const palette = portraitPalette(image, color);
+            result.push([palette.lavender, palette === portraitPalette(image, color)]);
+        }
+        return result;
+    });
+    for (const [level, cached] of values.slice(0, 2)) {
+        expect(level).toBeLessThan(0.65);
+        expect(level).toBeGreaterThan(0.34);
+        expect(cached).toBe(true);
+    }
+    for (const [level] of values.slice(2)) expect(level).toBeGreaterThan(0.85);
 });

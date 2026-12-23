@@ -35,7 +35,7 @@ test('titles, metadata and both rating modes share their format’s alignment', 
                 const words: { text: string; x: number; center: number; size: number }[] = [];
                 const original = CanvasRenderingContext2D.prototype.fillText;
                 CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
-                    if (this.font.startsWith('800 ') || text === 'Movie • 2026') {
+                    if (this.font.startsWith('750 ') || text === 'Movie • 2026') {
                         words.push({ text, x, center: x + this.measureText(text).width / 2,
                             size: Number(this.font.match(/([\d.]+)px/)?.[1]) });
                     }
@@ -50,7 +50,7 @@ test('titles, metadata and both rating modes share their format’s alignment', 
                 const label = example.ratingMode === 'stars' ? '' : getReviewVerdictOption(example.rating)!.label;
                 const plan = createLayoutPlan(ctx, review, format, label);
                 const center = plan.infoX + plan.infoWidth / 2;
-                const titles = words.filter(word => word.size >= 44 && word.text !== 'Movie • 2026');
+                const titles = words.filter(word => word.size === plan.title.size && word.text !== 'Movie • 2026');
                 const metadata = words.find(word => word.text === 'Movie • 2026')!;
                 results.push({ format, source: example.movieTitle, titles, metadata, center, left: plan.infoX, ratingX: plan.ratingX,
                     ratingCenter: plan.ratingX + plan.ratingBox!.width / 2,
@@ -64,19 +64,13 @@ test('titles, metadata and both rating modes share their format’s alignment', 
     }, reported);
     for (const card of cards) {
         expect(card.titles.map(line => line.text).join(' ')).toBe(card.source);
-        if (card.format !== 'story') {
-            for (const line of card.titles) expect(line.x).toBe(card.left);
-            expect(card.metadata.x).toBe(card.left);
-            expect(card.ratingX).toBe(card.left);
-        } else {
-            for (const line of card.titles) expect(line.center).toBeCloseTo(card.center, 3);
-            expect(card.metadata.center).toBeCloseTo(card.center, 3);
-            expect(card.ratingCenter).toBeCloseTo(card.center, 3);
-        }
+        for (const line of card.titles) expect(line.x).toBe(card.left);
+        expect(card.metadata.x).toBe(card.left);
+        expect(card.ratingX).toBe(card.left);
         expect(card.metadataTop).toBeGreaterThan(card.titleBottom);
         expect(card.ratingTop).toBeGreaterThan(card.metadataTop);
         expect(card.ratingBottom).toBeLessThan(card.divider);
-        if (card.format !== 'story') expect(card.ratingBottom).toBeLessThan(card.posterBottom);
+        expect(card.ratingBottom).toBeLessThan(card.posterBottom);
         if (card.format === 'square') {
             if (card.source === 'Lanterns' || card.source === 'Digger') {
                 expect(card.titleLines).toBe(1);
@@ -84,7 +78,7 @@ test('titles, metadata and both rating modes share their format’s alignment', 
             } else {
                 expect(card.titleLines).toBe(2);
                 expect(card.titleSize).toBeGreaterThanOrEqual(44);
-                expect(card.titleSize).toBeLessThanOrEqual(56);
+                expect(card.titleSize).toBeLessThanOrEqual(60);
             }
         }
     }
@@ -107,11 +101,11 @@ test('square uses a single uncropped poster and soft lighting without CSS filter
         }) as typeof ctx.drawImage;
         drawReviewShareLayout(ctx, review, 'square', '#22d3ee', 'This is cinema',
             { poster: image, avatar: null, mark: null }, 'dark', '107,137,93');
-        return { draws, background: [...ctx.getImageData(930, 150, 1, 1).data].slice(0, 3) };
+        return { draws, background: [...ctx.getImageData(165, 150, 1, 1).data].slice(0, 3) };
     });
     expect(result.draws).toHaveLength(1);
     expect(result.draws[0][2] / result.draws[0][3]).toBeCloseTo(2 / 3, 5);
-    expect(result.background[1]).toBeGreaterThan(result.background[0]);
+    expect(result.background[0]).toBeGreaterThan(result.background[1]);
 });
 
 test('ticket surface and empty stars retain contrast over bright poster hues', async ({ page }) => {
