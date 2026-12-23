@@ -179,3 +179,40 @@ test('Portrait softens saturated red and lime without muting teal and copper', a
     }
     for (const [level] of values.slice(2)) expect(level).toBeGreaterThan(0.85);
 });
+
+test('review spacing keeps conclusions together and centres Story within safe margins', async ({ page }) => {
+    await page.route('https://**/*', route => route.abort());
+    await page.goto('/tests/e2e/fixtures/review-share.html');
+    const cards = await page.evaluate(async () => {
+        const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
+        const { loadShareFonts } = await import('/utils/reviewShareCard.ts');
+        await loadShareFonts();
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d')!;
+        const text = 'PEAK IS THE WORD WHICH IS EVEN UNDERSTATEMENT FOR KING! SRK’s Performance, Action and Princess Suhana at their top of their game. Abhishek is the highlight villian, though Anil sir and other were good too. 100% Recommended.';
+        return ['story', 'portrait', 'landscape', 'square'].map(format => {
+            canvas.width = format === 'landscape' ? 2400 : 1080;
+            canvas.height = { story: 1920, portrait: 1350, landscape: 1800, square: 1080 }[format]!;
+            const layout = (text: string) => createLayoutPlan(ctx, { movieTitle: 'King', movieYear: 2026,
+                userUsername: 'iamharryghai', ratingMode: 'stars', rating: 5, text }, format, '', false, 2 / 3);
+            const plan = layout(text);
+            const { poster, brandMarkTop, body, reviewTop, token } = plan;
+            return { format, top: brandMarkTop, gap: poster.y - brandMarkTop - token.brandSize,
+                width: poster.width, size: body.size, text, lines: body.lines.map(line => line.text),
+                bottom: plan.height - Math.max(poster.y + poster.height, reviewTop + body.height),
+                explicit: layout('A last word.\nRecommended.').body.lines.at(-1).text };
+        });
+    });
+    for (const card of cards) {
+        expect(card.lines.join(' ')).toBe(card.text);
+        expect(card.lines.at(-1)).toContain('100% Recommended.');
+        expect(card.explicit).toBe('Recommended.');
+        if (card.format === 'story') {
+            expect(card.width).toBeGreaterThan(414);
+            expect(card.size).toBeGreaterThan(46);
+            expect(card.gap).toBeGreaterThanOrEqual(60);
+            expect(card.gap).toBeLessThanOrEqual(100);
+            expect(Math.abs(card.top - card.bottom)).toBeLessThan(2);
+        }
+    }
+});

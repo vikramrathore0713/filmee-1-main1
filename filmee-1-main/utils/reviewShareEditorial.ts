@@ -2,8 +2,8 @@ export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 
 type Context = CanvasRenderingContext2D;
 type Flow = { clearAt: number; extraWidth: number };
-type Line = { shift?: number; text: string; baseline: number };
-type Block = { lineHeight: number; font: string; lines: Line[]; height: number; size: number };
+type Line = { paragraphEnd?: boolean; shift?: number; text: string; baseline: number };
+type Block = { splitWord: boolean; lineHeight: number; font: string; lines: Line[]; height: number; size: number };
 
 let graphemes: Intl.Segmenter | undefined;
 
@@ -14,6 +14,7 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
     ctx.font = font;
     const lines: Line[] = [];
     let bottom = 0;
+    let splitWord = false;
     // bottom is the next line box's top, relative to the start of the review.
     // Both the width and the paint origin change on the same baseline.
     const shift = () => flow && bottom >= flow.clearAt ? flow.extraWidth : 0;
@@ -58,6 +59,7 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
             if (line && !append(line.trimEnd())) return null;
             line = word.trimStart();
             if (fits(line)) continue;
+            splitWord = true;
             if (typeof Intl.Segmenter === 'function') graphemes ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
             const units = graphemes ? Array.from(graphemes.segment(line), part => part.segment) : Array.from(line);
             line = '';
@@ -70,9 +72,10 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
             }
         }
         if (!append(line.trimEnd())) return null;
+        if (lines.length) lines[lines.length - 1].paragraphEnd = true;
     }
     const used = flow ? Math.max(0, bottom - advance + ascent + descent) : bottom - size * (leading - 1.01);
-    return { font, lines, lineHeight: advance, height: used, size };
+    return { splitWord, font, lines, lineHeight: advance, height: used, size };
 }
 
 export function fit(ctx: Context, text: string, width: number, height: number, weight: number, min: number, max: number, leading: number, flow?: Flow) {
@@ -102,33 +105,44 @@ export function fitPosterReview(ctx: Context, text: string, width: number, room:
             return narrow;
         }
     }
-    const wrapped = fit(ctx, text, width, room, 450, minimum, preferred, leading, flow);
-    if (!wrapped) return narrow;
-    const below = wrapped.lines.filter(line => line.shift).length;
-    // A complete two-line paragraph is a natural change of measure.
-    if (below === 2) {
-        const firstWide = wrapped.lines.findIndex(line => line.shift);
-        const first = wrapped.lines[firstWide], last = wrapped.lines[firstWide + 1];
-        if (firstWide > 0 && first.baseline - wrapped.lines[firstWide - 1].baseline > wrapped.lineHeight * 1.4) {
-            // Keep the last two rows of a single paragraph balanced without
-            // crossing explicit breaks or changing any of the supplied text.
-            const paragraph = first.text + ' ' + last.text;
-            if (text.endsWith(paragraph)) {
-                ctx.font = wrapped.font;
-                const limit = width + flow.extraWidth - 4;
-                const split = first.text.lastIndexOf(' ');
-                const tail = paragraph.slice(split + 1);
-                const head = first.text.slice(0, split);
-                const ink = ctx.measureText(tail);
-                if (split > 0 && Math.max(ink.width, ink.actualBoundingBoxRight) <= Math.min(limit, ctx.measureText(head).width)) {
-                    first.text = head;
-                    last.text = tail;
-                }
+    return fit(ctx, text, width, room, 450, minimum, preferred, leading, flow) ?? narrow;
+}
+
+// Move a break, never a baseline. Only reconsider soft wraps in the final
+// paragraph, and respect each line's own measure across the poster boundary.
+export function balanceEnding(ctx: Context, block: Block, original: string, width: number) {
+    if (block.lines.length < 2) return;
+    ctx.font = block.font;
+    const limit = (line: Line) => width + (line.shift || 0) - 4;
+    const short = (line: Line) => !/\s/u.test(line.text) || !/[\p{L}\p{N}]/u.test(line.text)
+        || ctx.measureText(line.text).width < limit(line) * 0.3;
+    let suffix = block.lines[block.lines.length - 1].text;
+    for (let i = block.lines.length - 1; i >= Math.max(1, block.lines.length - 2); i--) {
+        const head = block.lines[i - 1], tail = block.lines[i];
+        if (head.paragraphEnd || (!short(tail) && !/\d%$/u.test(head.text))) break;
+        suffix = head.text + ' ' + suffix;
+        if (!original.trimEnd().endsWith(suffix)) break;
+        const pair = head.text + ' ' + tail.text;
+        const bottom = i === block.lines.length - 1 ? block.height
+            : tail.baseline + ctx.measureText(tail.text).actualBoundingBoxDescent;
+        let best = Infinity;
+        for (const match of head.text.matchAll(/\S (?=\S)/gu)) {
+            const cut = match.index! + match[0].length - 1;
+            const a = pair.slice(0, cut), b = pair.slice(cut + 1);
+            const left = ctx.measureText(a), right = ctx.measureText(b);
+            if (Math.max(right.width, right.actualBoundingBoxRight) > limit(tail)
+                || Math.max(left.width, left.actualBoundingBoxRight) > limit(head)
+                || tail.baseline + right.actualBoundingBoxDescent > bottom
+                || right.actualBoundingBoxAscent > tail.baseline - head.baseline - left.actualBoundingBoxDescent) continue;
+            const score = Math.abs(left.width / limit(head) - right.width / limit(tail))
+                + (/\d%$/u.test(a) ? 1 : 0) + (/[.!?]$/u.test(a) ? 0 : 0.18);
+            if (score < best) {
+                best = score;
+                head.text = a;
+                tail.text = b;
             }
-            return wrapped;
         }
     }
-    return wrapped;
 }
 
 export function paint(ctx: Context, block: Block, x: number, y: number, color: string) {
