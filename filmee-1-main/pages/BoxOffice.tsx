@@ -170,7 +170,7 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
     if(movie.overseasAdvance && showsAdvanceSummary(movie) && !hasIndiaAdvance(movie))return null;
     const advance = showsAdvanceSummary(movie);
     const model=collectionView(movie,'all','india_net');
-    const checked=boxOfficeTimestamp(collectionFetchedAt(movie));
+    const checked=boxOfficeTimestamp(isKingIndia(movie) ? movie.lastCheckedAt || movie.source.advanceFetchedAt : collectionFetchedAt(movie));
     const cutoff=model.cutoff;
     return <footer className="mt-4 px-1 text-xs leading-relaxed text-muted-foreground">
         {detailed?<details className="bo-info"><summary>Data freshness<ChevronDown size={15}/></summary><div>

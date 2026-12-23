@@ -186,7 +186,7 @@ function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initi
     const day = days.find(row => row.showDate === selected);
     const opening = movie.source.releaseDate!;
     return <>
-        {days.length > 0 && <section className="bo-card bo-controls" aria-label="Explore bookings">
+        {days.length > 0 && <section className="bo-card bo-controls mb-3" aria-label="Explore bookings">
             <h2 className="bo-control-title">Day-wise bookings</h2>
             <label className="bo-select mt-2 block">
                 <select aria-label="Advance report period" value={day?.showDate || opening}
