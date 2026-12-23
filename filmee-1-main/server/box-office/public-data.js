@@ -42,5 +42,7 @@ export function publicKingReport(movie){
  const reportPath=path+'#opening-day';
  return {...movie,source:{...identity,advanceBookingUrl:reportPath,advanceReportUrl:reportPath},
   records:movie.records.map(row=>({...row,id:[source.id,row.collectionDate,row.language,row.metric,row.scope].join('|'),sourceUrl:reportPath})),
-  advanceReport:{...movie.advanceReport,sourceUrl:reportPath},advanceDayReports:[]};
+  advanceReport:{...movie.advanceReport,sourceUrl:reportPath},advanceDayReports:(movie.advanceDayReports||[]).map(report=>({
+   ...report,sourceUrl:path+'#day-'+report.summary.releaseDay,dates:[],summary:{...report.summary,reportUrl:null}
+  }))};
 }
