@@ -529,7 +529,8 @@ it('refreshes KING show dates and date-specific PIC together after release',asyn
   const {publicBoxOfficeData}=await import('../server/box-office/public-data.js');
   const {boxOfficeCatalogView}=await import('../utils/boxOfficeCatalogView.js');
   const {kingNextDay}=await import('../utils/kingAdvance.js');
-  const rows=[{label:'Day 2',sd:'2026-12-25',gross:18,wob:15,tickets:550000,ticketsWob:400000,shows:15000,occ:16,occWob:12}];
+  const link='/quicknews/King_2026_Second_Day_Advance_Booking_Report';
+  const rows=[{label:'Day 2',url:link,sd:'2026-12-25',gross:18,wob:15,tickets:550000,ticketsWob:400000,shows:15000,occ:16,occWob:12}];
   const html='<h1>King</h1><span id="metaDate">Thu 24 Dec 2026</span><span id="metaUpdated">12:03 AM IST</span><script>const FILM = {"name":"King","release":"Thu 24 Dec 2026","langs":"Hindi, Tamil, Telugu"}; const DAYS = [{"headKind":"day"}]; const DATES = '+JSON.stringify(rows)+';</script>';
   const midnight=html.replace('12:03 AM IST','11:00 PM IST').replace('[{"headKind":"day"}]',
    '[{"headKind":"overall","isLive":false},{"headKind":"day","isLive":true,"date":"Thu 24 Dec","year":"2026","figDate":"23 Dec","figAt":"11:00 PM IST","updated":"11:00 PM IST"}]');
@@ -539,10 +540,13 @@ it('refreshes KING show dates and date-specific PIC together after release',asyn
   const day=JSON.parse(page.match(/<script[^>]+>(.+)<\/script>/)![1]).days[0];
   const second={...day,s:'day2',slug:'2',l:'Day 2',dt:'Fri 25 Dec'};
   const expanded=page.replace('"days":[','"days":['+JSON.stringify(second)+',');
-  const fetcher=vi.fn(async(input:string)=>new Response(input.includes('nexaboxoffice')?expanded:html));
+  const detail=readFileSync(new URL('./fixtures/box-office/sacnilk-second-day-advance.html',import.meta.url),'utf8')
+   .replaceAll('Jailer 2','King').replaceAll('Jailer_2_2025','King_2026').replaceAll('15 Oct','24 Dec').replaceAll('16 Oct','25 Dec')
+   .replace('October 11','December 23').replaceAll('8:20 PM','11:28 PM').replaceAll('7:20 PM','11:25 PM');
+  const fetcher=vi.fn(async(input:string)=>new Response(input.includes('nexaboxoffice')?expanded:input.endsWith(link)?detail:html));
   const result=await collectKingIndia(db,{preview:false,fetcher});
   expect(result.status).toBe('refreshed');
-  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenCalledTimes(3);
   expect(fetcher.mock.calls.map(call=>call[0])).toEqual(expect.arrayContaining([expect.stringContaining('/livetracker/King_2026'),expect.stringContaining('nexaboxoffice')]));
   const {parseKingPicDays}=await import('../server/box-office/king-pic.js');
   expect(parseKingPicDays(page.replace('"n":{','"absent":{'),new Date().toISOString()).reports).toEqual([]);
@@ -551,6 +555,9 @@ it('refreshes KING show dates and date-specific PIC together after release',asyn
   }
   expect(saved.has('collection_pipeline/king-india-days')).toBe(true);
   const movie=await readKingIndia(db,false);
+  const response=publicBoxOfficeData(movie,{language:'Advance',movie:movie.source.id}).movies[0];
+  expect(response.advanceDayReports[0]).toMatchObject({showDate:'2026-12-25',summary:{shows:1804}});
+  expect(JSON.stringify(response)).not.toMatch(/sacnilk|tracktollywood|nexaboxoffice/i);
   expect(movie.advanceReport.pic.showDate).toBe('2026-12-24');
   expect(movie.advanceReport.picDays.reports.find(row=>row.showDate==='2026-12-25').sold.tickets).toBe(105474);
   const visible=publicBoxOfficeData({movies:[movie]},{language:'Advance'}).movies;

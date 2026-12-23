@@ -55,7 +55,10 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
             const indiaWithoutBlocked=previous && (!incoming || Date.parse(previous.dataAsOf)>Date.parse(incoming.dataAsOf))?previous:incoming;
             const prevDays=old.advanceReport.kingDays,nextDays=movie.advanceReport.kingDays;
             const kingDays=prevDays && (!nextDays || Date.parse(prevDays.dataAsOf)>Date.parse(nextDays.dataAsOf))?prevDays:nextDays;
-            return {...primary,advanceReport:{...primary.advanceReport!,pic,picDays,indiaWithoutBlocked,kingDays}};
+            const reports=[...(movie.advanceDayReports || []),...(old.advanceDayReports || [])];
+            const advanceDayReports=kingDays?.days.flatMap(day=>reports.filter(report=>report.showDate===day.showDate)
+                .sort((a,b)=>observed(b)-observed(a)).slice(0,1));
+            return {...primary,advanceDayReports,advanceReport:{...primary.advanceReport!,pic,picDays,indiaWithoutBlocked,kingDays}};
         }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;

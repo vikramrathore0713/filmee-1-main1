@@ -1,5 +1,7 @@
 import daysSeed from './king-days-snapshot.json' with {type:'json'};
-import {parseKingDays,parseKingOpeningGross} from './advance.js';
+import detailSeed from './king-details-snapshot.json' with {type:'json'};
+import {parseAdvanceReport,reportUrl} from './advance-report.js';
+import {advanceDateReportLinks,parseKingDays,parseKingOpeningGross} from './advance.js';
 import {parseKingPicDays} from './king-pic.js';
 import picSeed from './king-pic-snapshot.json' with {type:'json'};
 import {KING_ADVANCE_URL,KING_PIC_URL,KING_LEGACY_TRACKER} from './king-tracker.js';
@@ -17,15 +19,46 @@ const job=(name,preview=process.env.VERCEL_ENV==='preview')=>(preview?'preview-'
 const openingKingIndia=()=>boxOfficeToday()<seed.source.releaseDate;
 // Match the standard 30-day post-release tracking window.
 export const trackingKingIndia=()=>Date.parse(boxOfficeToday())<=Date.parse(seed.source.releaseDate)+30*86400000;
-export const KING_READER_REVISION='king-daywise-v7';
+export const KING_READER_REVISION='king-daywise-v8';
+
+// The tracker and the linked breakdowns have independent publication clocks.
+function latestDetails(days,...feeds){
+ const reports=feeds.flat().filter(r=>r?.period==='day' && Date.parse(r.dataAsOf)<=Date.now()+60000);
+ return days.filter(d=>d.day>1).flatMap(d=>reports.filter(r=>r.showDate===d.showDate && r.summary.releaseDay===d.day)
+  .sort((a,b)=>Date.parse(b.dataAsOf)-Date.parse(a.dataAsOf)).slice(0,1));
+}
+
+async function loadDays(html,now,fetcher){
+ const tracker=parseKingDays(html,now);
+ const links=new Map(advanceDateReportLinks(html).map(row=>[row.showDate,reportUrl(row.url,KING_LEGACY_TRACKER)]));
+ const deadline=AbortSignal.timeout(9000);
+ const source={...seed.source,advanceBookingUrl:KING_LEGACY_TRACKER};
+ const targets=tracker.days.filter(d=>d.day>1 && links.get(d.showDate)).slice(0,10);
+ const results=await Promise.allSettled(targets.map(async day=>{
+  const url=links.get(day.showDate);
+  const page=await requestSource(url,{fetcher,deadline,options:{cache:'no-store',redirect:'error'}});
+  const {dates,sourceUrl,...detail}=parseAdvanceReport(page,url,now,source);
+  if(detail.showDate!==day.showDate)throw new Error('Mismatched booking date');
+  delete detail.summary.reportUrl;
+  return detail;
+ }));
+ return {...tracker,details:results.flatMap(result=>result.status==='fulfilled'?[result.value]:[])};
+}
+
+function retainDetails(snapshot,prior){
+ snapshot.details=latestDetails(snapshot.days,snapshot.details,prior?.details);
+}
 
 export async function readKingIndia(db,preview){
  async function stored(name){
   try{if(db)return (await db.doc('collection_pipeline/'+job(name,preview)).get()).data();}catch{/* Verified fallback below. */}
  }
  const [record,gross,picRecord,daily]=await Promise.all([stored('opening'),stored('opening-gross'),stored('pic'),openingKingIndia()?null:stored('days')]);
- const kingDays=[daily?.snapshot,gross?.snapshot?.kingDays,daysSeed].filter(item=>item?.days?.length && Date.parse(item.dataAsOf)<=Date.now()+60000)
+ const latest=[daily?.snapshot,gross?.snapshot?.kingDays,daysSeed].filter(item=>item?.days?.length && Date.parse(item.dataAsOf)<=Date.now()+60000)
   .sort((a,b)=>Date.parse(b.dataAsOf)-Date.parse(a.dataAsOf))[0];
+ const kingDays=latest && {days:latest.days,dataAsOf:latest.dataAsOf,importedAt:latest.importedAt};
+ const advanceDayReports=latestDetails(kingDays?.days || [],daily?.snapshot?.details,detailSeed)
+  .map(report=>({...report,sourceUrl:'/box-office/'+seed.source.id+'#day-'+report.summary.releaseDay}));
  const picDays=picRecord?.snapshot?.reports ? picRecord.snapshot : undefined;
  const savedPic=picDays?picDays.reports.find(row=>row.showDate===picSeed.showDate):picRecord?.snapshot;
  const pic=savedPic?.showDate===picSeed.showDate && savedPic.sold && savedPic.inclusive
@@ -39,7 +72,7 @@ export async function readKingIndia(db,preview){
   &&Date.parse(saved.source.sourceUpdatedAt)>=Date.parse(seed.source.sourceUpdatedAt)?saved:seed;
  const released=!openingKingIndia() && !!kingDays;
  const source=released?{...movie.source,advanceFetchedAt:kingDays.importedAt,advanceUpdatedAt:kingDays.dataAsOf}:movie.source;
- return {...movie,source,storage:db?'firestore':'verified-snapshot',stale:!!(released?daily:record)?.failure,
+ return {...movie,source,advanceDayReports,storage:db?'firestore':'verified-snapshot',stale:!!(released?daily:record)?.failure,
   advanceReport:{...movie.advanceReport,pic,...(picDays?{picDays}:{}),indiaWithoutBlocked,...(kingDays?{kingDays}:{})},
   lastCheckedAt:(released?daily:record)?.lastAttemptAt || source.advanceFetchedAt};
 }
@@ -82,8 +115,8 @@ export async function collectKingIndia(db,{fetcher=sourceTransport(db,fetch),pre
   },{sourceTimestamp:r=>r.dataAsOf,records:r=>r.reports.length,cooldownMs:0,maxFailureDelayMs:60_000});
  const jobs=!openingKingIndia()?[collectJob(db,job('days',preview),async()=>{
   const html=await requestSource(KING_LEGACY_TRACKER,{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
-  return parseKingDays(html,new Date().toISOString());
- },{sourceTimestamp:r=>r.dataAsOf,records:r=>r.days.length,cooldownMs:0,maxFailureDelayMs:60_000}),collectPic()]:[
+  return loadDays(html,new Date().toISOString(),fetcher);
+ },{sourceTimestamp:r=>r.dataAsOf,publish:(_,value,old)=>retainDetails(value,old),records:r=>r.days.length,cooldownMs:0,maxFailureDelayMs:60_000}),collectPic()]:[
   collectKingOpening(db,{fetcher,preview}),
   collectJob(db,job('opening-gross',preview),async()=>{
    const html=await requestSource(KING_LEGACY_TRACKER,{fetcher,options:{cache:'no-store',headers:{'Cache-Control':'no-cache'}},deadline:AbortSignal.timeout(16000)});
@@ -108,7 +141,7 @@ export async function publishKingPage(db,day,html){
  const now=new Date().toISOString();
  if(day!=='days' && day!=='opening' && day!=='pic' && day!=='opening-gross')throw new Error('Invalid KING report');
  const pic=day==='pic',opening=day==='opening';
- const snapshot=opening?openingReport(html,now):pic?parseKingPicDays(html,now):day==='days'?parseKingDays(html,now)
+ const snapshot=opening?openingReport(html,now):pic?parseKingPicDays(html,now):day==='days'?await loadDays(html,now,sourceTransport(db,fetch))
   :{...parseKingOpeningGross(html,now),kingDays:parseKingDays(html,now)};
  const sourceTimestamp=opening?snapshot.source.sourceUpdatedAt:snapshot.dataAsOf;
  const baseline=day==='days'?daysSeed.dataAsOf:opening?seed.source.sourceUpdatedAt:pic?picSeed.dataAsOf:grossSeed.dataAsOf;
@@ -117,6 +150,7 @@ export async function publishKingPage(db,day,html){
   const prior=(await tx.get(ref)).data()||{};
   if(prior.status==='running' && Date.parse(prior.leaseUntil)>Date.now())return 'running';
   if([prior.sourceTimestamp,baseline].some(t=>Date.parse(t)>Date.parse(sourceTimestamp)))return 'older';
+  if(day==='days')retainDetails(snapshot,prior.snapshot);
   tx.set(ref,{...prior,status:'refreshed',outcome:'complete',snapshot,sourceTimestamp,
    lastAttemptAt:now,lastSuccessAt:now,nextAllowedAt:now,failure:null,failureCount:0,incident:null,leaseUntil:null,token:null,
    recordsProcessed:1,recordsRetrieved:1,recordsUpdated:1,recordsRejected:0,sourceResponseStatus:200});

@@ -24,8 +24,8 @@ function Metrics({ items }: { items: [string, string][] }) {
     return <dl className="bo-row-metrics">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function Breakdown({ heading, scope, rows, excluded, kind, regions = [], openingDay = false }: {
-    heading: string; scope: string; rows: AdvanceRow[]; openingDay?: boolean; excluded: boolean; kind?: 'format' | 'band' | 'date' | 'city' | 'opening'; regions?: string[];
+function Breakdown({ heading, scope, rows, excluded, kind, regions = [], hideMissing = false, openingDay = false }: {
+    heading: string; scope: string; rows: AdvanceRow[]; hideMissing?: boolean; openingDay?: boolean; excluded: boolean; kind?: 'format' | 'band' | 'date' | 'city' | 'opening'; regions?: string[];
 }) {
     const [expanded, setExpanded] = useState(false);
     const [search, setSearch] = useState('');
@@ -55,7 +55,12 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [], opening
                 if (kind === 'format') items.push(['Average ticket price', row.averageTicketPrice == null ? 'Unavailable' : `₹${number(row.averageTicketPrice)}`]);
                 if (row.sharePercent != null) items.push([kind === 'band' || !openingDay ? 'Share of shows' : 'Share of gross', `${number(row.sharePercent)}%`]);
                 const rank = kind === 'city' && !groupedCity(row) ? namedCities.indexOf(row) + 1 : null;
-                const supporting = kind === 'format' || kind === 'opening' || kind === 'date'
+                const supporting = hideMissing ? [
+                    ...((kind === 'opening' && tickets != null) ? [number(tickets)+' tickets'] : []),
+                    ...(row.shows != null ? [number(row.shows)+' shows'] : []),
+                    ...(occupancy != null ? [number(occupancy)+'% occupancy'] : []),
+                    ...(kind === 'band' && row.sharePercent != null ? [number(row.sharePercent)+'% of shows'] : []),
+                ].join(' · ') : kind === 'format' || kind === 'opening' || kind === 'date'
                     ? `${number(tickets)} tickets · ${number(row.shows)} shows`
                     : kind === 'band' ? `${number(row.shows)} shows · ${row.sharePercent == null ? 'Share unavailable' : `${number(row.sharePercent)}% of shows`}`
                         : `${number(row.shows)} shows · ${occupancy == null ? 'Occupancy unavailable' : `${number(occupancy)}% occupancy`}`;
@@ -67,12 +72,12 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [], opening
                                 <div className="min-w-0"><h3 className="bo-row-name">{kind === 'city' ? cityName(row) : row.label}</h3><p className="bo-row-sub">{supporting}</p>
                                     {row.showDate && <p className="bo-row-sub">{date(row.showDate)}{row.status ? ` · ${row.status}` : ''}</p>}
                                 </div>
-                                {kind !== 'band' && <p className="bo-row-gross">{kind === 'city' && advanceGross(gross).includes(' lakh') ? <><span aria-hidden="true">{advanceGross(gross).replace(' lakh', 'L')}</span><span className="sr-only">{advanceGross(gross)}</span></> : advanceGross(gross)}</p>}
+                                {kind !== 'band' && (!hideMissing || gross != null) && <p className="bo-row-gross">{kind === 'city' && advanceGross(gross).includes(' lakh') ? <><span aria-hidden="true">{advanceGross(gross).replace(' lakh', 'L')}</span><span className="sr-only">{advanceGross(gross)}</span></> : advanceGross(gross)}</p>}
                                 <ChevronRight className="bo-row-arrow" size={14} aria-hidden="true"/>
                             </div>
                             {kind === 'city' && occupancy != null && <progress className="bo-occupancy" max={100} value={Math.max(0, Math.min(100, occupancy))} aria-label={`${row.label} occupancy`}>{number(occupancy)}%</progress>}
                         </summary>
-                        <Metrics items={kind === 'band' ? items.filter(([label]) => label === 'Shows' || label === 'Share of shows') : items}/>
+                        <Metrics items={kind === 'band' ? items.filter(([label]) => label === 'Shows' || label === 'Share of shows') : hideMissing ? items.filter(([,value])=>value !== 'Unavailable') : items}/>
                         {kind === 'city' && cityName(row) !== row.label && <p className="bo-row-sub pb-3">{row.label}</p>}
                         {row.status && !row.showDate && <p className="bo-row-sub pb-3">{row.status}</p>}
                     </details>
@@ -169,6 +174,49 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
 }
 
 
+function KingDailyDetails({report}: {report: AdvanceReport}) {
+    const [excluded, setExcluded] = useState(false);
+    const [language, setLanguage] = useState('all');
+    const {summary, cities = [], states = [], formats = [], languageTotals = [], showTimes = [], fillBands = []} = report;
+    const languages = [...new Set(cities.map(row => row.language || 'all'))];
+    const selected = languages.includes(language) ? language : languages[0];
+    const ranked = cities.filter(row => (row.language || 'all') === selected);
+    const scope = report.periodLabel + (report.showDate ? ' · ' + date(report.showDate) : '');
+    const metrics: [string, string][] = [];
+    const coverage: [string, number | null | undefined][] = [
+        ['Cities',summary.cities], ['Theatres',summary.cinemas], ['Shows',summary.shows],
+        ['Sold-out shows',summary.soldOut], ['Housefull shows',summary.housefull],
+    ];
+    for (const [label, value] of coverage) if (value != null) metrics.push([label,number(value)]);
+    const labels = (rows: AdvanceRow[]) => rows.map(row => ({...row,label:title(row.label)}));
+    const hasSplit = [...cities,...states,...formats,...languageTotals,...showTimes].some(row => row.gross.withoutBlocked != null);
+    const details = {scope, excluded:hasSplit && excluded, hideMissing:true};
+    return <>
+        <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
+            <h2 className="bo-section-title">India booking details</h2>
+            <p className="bo-section-scope mb-2">{scope} · All languages</p>
+            <Metrics items={metrics}/>
+            {report.dataAsOf && <p className="bo-section-scope">Breakdown updated {boxOfficeTimestamp(report.dataAsOf)}</p>}
+            {hasSplit && <div role="group" aria-label="Breakdown figures" className="bo-pic-switch">
+                <button type="button" aria-pressed={!excluded} onClick={() => setExcluded(false)}>With blocked seats</button>
+                <button type="button" aria-pressed={excluded} onClick={() => setExcluded(true)}>Without blocked seats</button>
+            </div>}
+        </section>
+        {!!languageTotals.length && <Breakdown {...details} heading="Languages" rows={labels(languageTotals)} kind="opening"/>}
+        {!!formats.length && <Breakdown {...details} heading="Formats" rows={labels(formats)} kind="opening"/>}
+        {languages.length > 1 && <label className="bo-select block">
+            <select aria-label="City language" value={selected} onChange={event => setLanguage(event.target.value)}>
+                {languages.map(value => <option key={value} value={value}>Cities · {title(value)}</option>)}
+            </select><ChevronDown size={16} aria-hidden="true"/>
+        </label>}
+        {!!ranked.length && <Breakdown {...details} key={selected} heading="Top cities" scope={scope+' · '+title(selected)}
+            rows={ranked} kind="city" regions={states.map(row=>row.label)}/>}
+        {!!states.length && <Breakdown {...details} heading="States" rows={states}/>}
+        {!!showTimes.length && <Breakdown {...details} heading="Show times" rows={showTimes}/>}
+        {!!fillBands.length && <Breakdown {...details} heading="Show occupancy" rows={fillBands} kind="band" excluded={false}/>}
+    </>;
+}
+
 function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initialLanguage: string}) {
     const [today, setToday] = useState(() => boxOfficeToday());
     const [choice, setChoice] = useState<{date:string; today:string}>();
@@ -181,9 +229,10 @@ function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initi
     }, [today]);
     const tracker = movie.advanceReport?.kingDays;
     const next = kingNextDay(movie, today);
-    const days = tracker?.days.filter(row => row.day > 1 && (row.showDate <= today || row === next)) || [];
+    const days = tracker?.days.filter(row => row.day > 1) || [];
     const selected = choice?.today === today ? choice.date : next?.showDate;
     const day = days.find(row => row.showDate === selected);
+    const detail = day && movie.advanceDayReports?.find(report=>report.showDate===day.showDate);
     const opening = movie.source.releaseDate!;
     return <>
         {days.length > 0 && <section className="bo-card bo-controls mb-3" aria-label="Explore bookings">
@@ -219,6 +268,7 @@ function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initi
                 </dl>}/>
             <KingPic key={day.showDate} pic={movie.advanceReport?.picDays?.reports.find(row=>row.showDate===day.showDate)}
                 scope={`Day ${day.day} · ${date(day.showDate)}`}/>
+            {detail && <KingDailyDetails key={day.showDate+'-details'} report={detail}/> }
         </section> : <KingOpeningDay movie={movie} initialLanguage={initialLanguage}/>}
     </>;
 }

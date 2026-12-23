@@ -104,7 +104,7 @@ test('KING India applies two immediate opening-day corrections without reloading
  expect(requests).toBe(2);
 });
 
-test('KING India unlocks the following show date at each IST midnight',async({page})=>{
+test('KING India lists all published dates and defaults to the following show date at each IST midnight',async({page})=>{
  await mockBoxOfficeFixture(page);
  await page.route('https://**/*',route=>route.abort());
  await page.clock.install({time:new Date('2026-12-23T18:29:00Z')});
@@ -113,10 +113,10 @@ test('KING India unlocks the following show date at each IST midnight',async({pa
  await card.click();
  const picker=page.getByLabel('Advance report period');
  await expect(page.getByLabel('PIC advance bookings')).toBeVisible();
- await expect(picker).toHaveCount(0);
+ await expect(picker).toHaveValue('2026-12-24');
  await page.clock.fastForward(60000);
  await expect(picker).toHaveValue('2026-12-25');
- await expect(picker.locator('option')).toHaveCount(2);
+ await expect(picker.locator('option')).toHaveCount(5);
  const daily=page.getByLabel('All India daily gross');
  for(const value of ['₹17.1 cr','5,04,610 tickets','₹12.95 cr','3,89,184 tickets','16% occupancy','12% occupancy'])await expect(daily).toContainText(value);
  await expect(page.getByLabel('PIC advance bookings')).toHaveCount(0);
@@ -124,8 +124,20 @@ test('KING India unlocks the following show date at each IST midnight',async({pa
  await expect(page.getByLabel('PIC advance bookings')).toBeVisible();
  await page.clock.fastForward(86400000);
  await expect(picker).toHaveValue('2026-12-26');
- await expect(picker.locator('option')).toHaveCount(3);
+ await expect(picker.locator('option')).toHaveCount(5);
  await expect(daily).toContainText('₹11.01 cr');
+ for(const day of [25,26,27,28]){
+  await picker.selectOption('2026-12-'+day);
+  await expect(page.getByLabel('India booking details')).toContainText('Day '+(day-23));
+  await expect(page.locator('body')).not.toContainText(/unavailable|sacnilk|N\/A/i);
+  await page.getByRole('button',{name:'View all cities'}).click();
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Others');
+  await page.getByPlaceholder('Search reported cities').fill('Chennai');
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Chennai');
+  await page.getByLabel('City language').selectOption('hindi');
+  await page.getByRole('group',{name:'Breakdown figures'}).getByText('Without blocked seats').click();
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Hindi');
+ }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
