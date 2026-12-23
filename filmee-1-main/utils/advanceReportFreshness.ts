@@ -48,12 +48,14 @@ export function keepNewerAdvanceReports(previous:BoxOfficeMovie[]|null,incoming:
         if(isKingIndia(movie) && movie.advanceReport && old.advanceReport){
             const primary=observed(old.advanceReport)>observed(movie.advanceReport)?old:movie;
             const prevPic=old.advanceReport.pic,nextPic=movie.advanceReport.pic;
-            const pic=prevPic && (!nextPic || Date.parse(prevPic.dataAsOf)>Date.parse(nextPic.dataAsOf))?prevPic:nextPic;
+            const prevFeed=old.advanceReport.picDays, nextFeed=movie.advanceReport.picDays;
+            const picDays=prevFeed && (!nextFeed || Date.parse(prevFeed.dataAsOf)>Date.parse(nextFeed.dataAsOf)) ? prevFeed : nextFeed;
+            const pic=picDays ? picDays.reports.find(row=>row.showDate===movie.source.releaseDate) : prevPic && (!nextPic || Date.parse(prevPic.dataAsOf)>Date.parse(nextPic.dataAsOf))?prevPic:nextPic;
             const previous=old.advanceReport.indiaWithoutBlocked, incoming=movie.advanceReport.indiaWithoutBlocked;
             const indiaWithoutBlocked=previous && (!incoming || Date.parse(previous.dataAsOf)>Date.parse(incoming.dataAsOf))?previous:incoming;
             const prevDays=old.advanceReport.kingDays,nextDays=movie.advanceReport.kingDays;
             const kingDays=prevDays && (!nextDays || Date.parse(prevDays.dataAsOf)>Date.parse(nextDays.dataAsOf))?prevDays:nextDays;
-            return {...primary,advanceReport:{...primary.advanceReport!,pic,indiaWithoutBlocked,kingDays}};
+            return {...primary,advanceReport:{...primary.advanceReport!,pic,picDays,indiaWithoutBlocked,kingDays}};
         }
         const keepHeadline=!!old.advanceHeadline && observed(old.advanceHeadline)>observed(movie.advanceHeadline);
         const next=keepHeadline ? {...movie,advanceHeadline:old.advanceHeadline,stale:true} : movie;

@@ -18,8 +18,11 @@ function validReport(value: any): boolean {
  const number=(n:unknown)=>n===null || typeof n==='number' && Number.isFinite(n) && n>=0;
  const observation=(v:any)=>v && number(v.value) && number(v.withoutBlocked);
  const row=(v:any)=>v && typeof v.label==='string' && observation(v.gross) && observation(v.tickets) && observation(v.occupancy) && number(v.shows) && number(v.soldOut);
- const pic=value?.pic;
- if(pic && (pic.showDate!==value.showDate || !Number.isFinite(Date.parse(pic.dataAsOf)) ||
+ const feed=value?.picDays;
+ if(feed && (!Array.isArray(feed.reports) || !Number.isFinite(Date.parse(feed.dataAsOf)) ||
+  !feed.reports.every((row:any)=>row && typeof row.showDate==='string' && row.dataAsOf===feed.dataAsOf)))return false;
+ if(value?.pic && value.pic.showDate!==value.showDate)return false;
+ for(const pic of [value?.pic,...(feed?.reports || [])])if(pic && (!Number.isFinite(Date.parse(pic.dataAsOf)) ||
    ![pic.shows,pic.theatres,pic.trackedTickets,pic.trackedGross,...[pic.sold,pic.inclusive].flatMap(row=>[row?.gross,row?.net,row?.tickets,row?.seats])].every(n=>Number.isFinite(n)&&n>0)))return false;
  const daily=value?.kingDays;
  if(daily && (!Number.isFinite(Date.parse(daily.dataAsOf)) || !Number.isFinite(Date.parse(daily.importedAt)) ||

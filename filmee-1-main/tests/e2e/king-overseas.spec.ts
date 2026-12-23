@@ -128,3 +128,25 @@ test('KING India unlocks the following show date at each IST midnight',async({pa
  await expect(daily).toContainText('₹11.01 cr');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('KING shows only the selected date’s verified PIC figures',async({page})=>{
+ await page.route('https://**/*',route=>route.abort());
+ await page.clock.setFixedTime(new Date('2026-12-25T03:00:00Z'));
+ const data=await boxOfficeFixture('Advance','india-king-1145110');
+ const report=data.movies[0].advanceReport;
+ const second={...report.pic,showDate:'2026-12-25',sold:{...report.pic.sold,tickets:99999}};
+ report.picDays={dataAsOf:second.dataAsOf,importedAt:second.importedAt,reports:[report.pic,second]};
+ await page.route('**/api/box-office?**',route=>route.fulfill({json:data}));
+ await page.goto('/tests/e2e/fixtures/box-office.html?start=/box-office/india-king-1145110%3Flanguage%3DAdvance');
+ const picker=page.getByLabel('Advance report period');
+ await expect(picker).toHaveValue('2026-12-26');
+ const pic=page.getByLabel('PIC advance bookings');
+ await expect(pic).toHaveCount(0);
+ await picker.selectOption('2026-12-25');
+ await expect(pic).toContainText('99,999');
+ await pic.getByRole('button',{name:'With Blocked Seats'}).click();
+ await expect(pic).toContainText('1,42,099');
+ await picker.selectOption('2026-12-26');
+ await expect(pic).toHaveCount(0);
+ await expect(page.locator('body')).not.toContainText(/unavailable/i);
+});

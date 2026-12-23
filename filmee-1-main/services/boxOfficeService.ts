@@ -14,9 +14,11 @@ export interface AdvanceRow {
  language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;housefull?:number|null;
 }
 export interface PicTotals { gross:number;net:number;tickets:number;seats:number }
+export type KingPicReport = {showDate:string;dataAsOf:string;importedAt:string;shows:number;theatres:number;sold:PicTotals;inclusive:PicTotals;trackedTickets:number;trackedGross:number};
 export interface AdvanceReport {
  kingDays?:{dataAsOf:string;importedAt:string;days:{day:number;showDate:string;gross:number;tickets:number;occupancy:number;shows:number;soldGross:number;soldTickets:number;soldOccupancy:number;final:boolean}[]};
- pic?:{showDate:string;dataAsOf:string;importedAt:string;shows:number;theatres:number;sold:PicTotals;inclusive:PicTotals;trackedTickets:number;trackedGross:number};
+ pic?:KingPicReport;
+ picDays?:{dataAsOf:string;importedAt:string;reports:KingPicReport[]};
  indiaWithoutBlocked?:{showDate:string;gross:number;tickets:number;shows:number;dataAsOf:string;importedAt:string};
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
  summary:AdvanceRow & {cinemas:number|null;cities:number|null;fastFilling?:number};
