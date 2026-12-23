@@ -57,7 +57,8 @@ export async function readKingIndia(db,preview){
  const latest=[daily?.snapshot,gross?.snapshot?.kingDays,daysSeed].filter(item=>item?.days?.length && Date.parse(item.dataAsOf)<=Date.now()+60000)
   .sort((a,b)=>Date.parse(b.dataAsOf)-Date.parse(a.dataAsOf))[0];
  const kingDays=latest && {days:latest.days,dataAsOf:latest.dataAsOf,importedAt:latest.importedAt};
- const advanceDayReports=latestDetails(kingDays?.days || [],daily?.snapshot?.details,detailSeed);
+ const advanceDayReports=latestDetails(kingDays?.days || [],daily?.snapshot?.details,detailSeed)
+  .map(report=>({...report,sourceUrl:'/box-office/'+seed.source.id+'#day-'+report.summary.releaseDay}));
  const picDays=picRecord?.snapshot?.reports ? picRecord.snapshot : undefined;
  const savedPic=picDays?picDays.reports.find(row=>row.showDate===picSeed.showDate):picRecord?.snapshot;
  const pic=savedPic?.showDate===picSeed.showDate && savedPic.sold && savedPic.inclusive

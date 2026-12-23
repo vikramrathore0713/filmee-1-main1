@@ -131,12 +131,12 @@ test('KING India lists all published dates and defaults to the following show da
   await expect(page.getByLabel('India booking details')).toContainText('Day '+(day-23));
   await expect(page.locator('body')).not.toContainText(/unavailable|sacnilk|N\/A/i);
   await page.getByRole('button',{name:'View all cities'}).click();
-  await expect(page.getByLabel('Top cities')).toContainText('Others');
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Others');
   await page.getByPlaceholder('Search reported cities').fill('Chennai');
-  await expect(page.getByLabel('Top cities')).toContainText('Chennai');
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Chennai');
   await page.getByLabel('City language').selectOption('hindi');
   await page.getByRole('group',{name:'Breakdown figures'}).getByText('Without blocked seats').click();
-  await expect(page.getByLabel('Top cities')).toContainText('Hindi');
+  await expect(page.getByRole('region',{name:'Top cities'})).toContainText('Hindi');
  }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

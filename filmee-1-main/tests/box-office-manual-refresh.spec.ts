@@ -555,7 +555,7 @@ it('refreshes KING show dates and date-specific PIC together after release',asyn
   }
   expect(saved.has('collection_pipeline/king-india-days')).toBe(true);
   const movie=await readKingIndia(db,false);
-  const response=publicBoxOfficeData({movies:[movie]},{language:'Advance',movie:movie.source.id}).movies[0];
+  const response=publicBoxOfficeData(movie,{language:'Advance',movie:movie.source.id}).movies[0];
   expect(response.advanceDayReports[0]).toMatchObject({showDate:'2026-12-25',summary:{shows:1804}});
   expect(JSON.stringify(response)).not.toMatch(/sacnilk|tracktollywood|nexaboxoffice/i);
   expect(movie.advanceReport.pic.showDate).toBe('2026-12-24');
