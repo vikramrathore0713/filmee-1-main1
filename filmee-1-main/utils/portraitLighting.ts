@@ -1,8 +1,37 @@
 // Native 1080 × 1350 canvas. All light sources are behind the original artwork.
 type Context = CanvasRenderingContext2D;
-type Palette = { main: string; accent: string; edge: string };
-const neutral = { main: '94,97,132', accent: '149,128,158', edge: '197,185,214' };
+type Palette = { main: string; accent: string; edge: string; lavender: number; rim: string };
+const neutral = { main: '94,97,132', accent: '149,128,158', edge: '197,185,214', lavender: 1, rim: '#ce87f4bd' };
 const palettes = new Map<string, Palette>();
+
+// Grade only the two representative swatches, never the artwork itself.
+// OKLab hue is circular, so neighboring hues interpolate across 0 degrees.
+function tension(bin: { weight: number; rgb: number[] }) {
+    const [r, g, b] = bin.rgb.map(sum => {
+        const c = sum / bin.weight / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const l = Math.cbrt(0.41222 * r + 0.53633 * g + 0.05145 * b);
+    const m = Math.cbrt(0.21190 * r + 0.68070 * g + 0.10740 * b);
+    const s = Math.cbrt(0.08830 * r + 0.28172 * g + 0.62998 * b);
+    const a = 1.978 * l - 2.42859 * m + 0.45059 * s;
+    const blueYellow = 0.0259 * l + 0.78277 * m - 0.80867 * s;
+    const hue = Math.atan2(blueYellow, a) * 180 / Math.PI;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const saturation = Math.hypot(a, blueYellow) / (0.1 + Math.cbrt(luminance));
+    const peak = (center: number, radius: number) => {
+        const distance = Math.abs((hue - center + 540) % 360 - 180);
+        return Math.exp(-((distance / radius) ** 2));
+    };
+    const red = peak(26, 16) * Math.min(1, saturation / 0.31) ** 2;
+    const yellowGreen = peak(116, 34) * Math.min(1, saturation / 0.17);
+    return Math.max(red, yellowGreen);
+}
+
+function lavenderTone(rgb: number[], amount: number) {
+    const charcoal = [68, 59, 76];
+    return rgb.map((c, i) => Math.round(charcoal[i] + (c - charcoal[i]) * amount)).join(',');
+}
 
 export function portraitPalette(image: HTMLImageElement | null, key?: string): Palette {
     if (!image) return neutral;
@@ -39,7 +68,9 @@ export function portraitPalette(image: HTMLImageElement | null, key?: string): P
             const low = Math.min(...bin.rgb);
             return bin.rgb.map(c => Math.round(floor + range * (c - low) / (Math.max(...bin.rgb) - low))).join(',');
         };
-        const result = { main: tone(primary, 42, 135), accent: tone(secondary, 72, 142), edge: tone(secondary, 134, 120) };
+        const lavender = 1 - 0.62 * (0.8 * tension(primary) + 0.2 * tension(secondary));
+        const rim = `rgba(${lavenderTone([206, 135, 244], 0.55 + 0.45 * lavender)},0.74)`;
+        const result = { lavender, rim, main: tone(primary, 42, 135), accent: tone(secondary, 72, 142), edge: tone(secondary, 134, 120) };
         if (key && key.length < 1024) {
             if (palettes.size >= 64) palettes.delete(palettes.keys().next().value!);
             palettes.set(key, result);
@@ -112,11 +143,14 @@ export function portraitLighting(ctx: Context, colors: Palette, poster: { x: num
     pool(ctx, 180, y - 14, 450, 262, colors.accent, 0.24);
     pool(ctx, x + width * 0.42, y, 284, 65, colors.edge, 0.32);
     pool(ctx, 193, y + height, 560, 520, colors.main, 0.28);
-    pool(ctx, 991, 18, 267, 232, '151,75,197', 0.34);
+    const { lavender } = colors;
+    pool(ctx, 991, 18, 267, 232, lavenderTone([151, 75, 197], lavender), 0.34 * lavender);
     pool(ctx, 411, 1105, 689, 385, colors.main, 0.09);
-    pool(ctx, 728, 1180, 580, 410, '129,61,165', 0.18);
+    pool(ctx, 728, 1180, 580, 410, lavenderTone([129, 61, 165], lavender), 0.18 * lavender);
     pool(ctx, 907, 610, 529, 552, '8,6,12', 0.66);
 
+    ctx.save();
+    ctx.globalAlpha = lavender;
     for (const upper of [true, false]) {
         const surface = new Path2D();
         if (upper) {
@@ -137,12 +171,13 @@ export function portraitLighting(ctx: Context, colors: Palette, poster: { x: num
         ctx.lineWidth = 1;
         ctx.stroke(surface);
     }
+    ctx.restore();
     const shade = ctx.createRadialGradient(512, 636, 370, 512, 636, 890);
     shade.addColorStop(0, '#04010700');
     shade.addColorStop(1, '#0401078a');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, 1080, 1350);
-    film(ctx, Math.min(1, Math.max(0, (1210 - bottom) / 156)));
+    film(ctx, lavender * Math.min(1, Math.max(0, (1210 - bottom) / 156)));
 }
 
 export function brandRules(ctx: Context, left: number, centerY: number) {

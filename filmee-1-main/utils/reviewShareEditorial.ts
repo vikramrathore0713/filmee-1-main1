@@ -1,7 +1,7 @@
 export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 
 type Context = CanvasRenderingContext2D;
-type Flow = { clearAt: number; extraWidth: number; paragraphFlow?: boolean };
+type Flow = { clearAt: number; extraWidth: number; portrait?: boolean };
 type Line = { shift?: number; text: string; baseline: number };
 type Block = { lineHeight: number; font: string; lines: Line[]; height: number; size: number };
 
@@ -27,13 +27,15 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
     };
     const append = (value: string) => {
         if (!value) {
-            const atEdge = flow?.paragraphFlow && bottom < flow.clearAt && bottom + advance >= flow.clearAt;
+            const atEdge = flow?.portrait && bottom < flow.clearAt && bottom + advance >= flow.clearAt;
             bottom += size * leading * (atEdge ? 0.81 : 0.58);
             return bottom <= height;
         }
         if (flow) {
             const baseline = bottom + ascent;
-            if (baseline + descent > height) return false;
+            const bounds = flow.portrait ? ctx.measureText(value) : null;
+            if (baseline + Math.max(descent, bounds?.actualBoundingBoxDescent || 0) > height) return false;
+            if (bounds && shift() && baseline - bounds.actualBoundingBoxAscent < flow.clearAt) return false;
             lines.push({ text: value, baseline, shift: shift() });
             bottom += advance;
             return true;
@@ -90,7 +92,19 @@ export function fit(ctx: Context, text: string, width: number, height: number, w
 // but don't count as visible lines below the poster.
 export function fitPosterReview(ctx: Context, text: string, width: number, room: number,
     minimum: number, preferred: number, leading: number, flow: Flow) {
-    const column = measure(ctx, text, width, room, 450, preferred, leading);
+    // Count baselines in the original measure. Two narrow rows may collapse
+    // into just one wide row, so the reflowed count cannot decide this.
+    if (flow.portrait) {
+        const narrow = measure(ctx, text, width, room, 450, preferred, leading, { ...flow, extraWidth: 0 });
+        if (narrow) {
+            ctx.font = narrow.font;
+            const penultimate = narrow.lines.at(-2);
+            if (!penultimate || penultimate.baseline - ctx.measureText(penultimate.text).actualBoundingBoxAscent < flow.clearAt) {
+                return narrow;
+            }
+        }
+    }
+    const column = flow.portrait ? null : measure(ctx, text, width, room, 450, preferred, leading);
     if (column && column.height <= flow.clearAt) return column;
 
     const wrapped = fit(ctx, text, width, room, 450, minimum, preferred, leading, flow);
@@ -98,7 +112,7 @@ export function fitPosterReview(ctx: Context, text: string, width: number, room:
     const below = wrapped.lines.filter(line => line.shift).length;
     if (below >= 4) return wrapped;
     // A complete two-line paragraph is a natural change of measure.
-    if (flow.paragraphFlow && below === 2) {
+    if (flow.portrait && below === 2) {
         const firstWide = wrapped.lines.findIndex(line => line.shift);
         const first = wrapped.lines[firstWide], last = wrapped.lines[firstWide + 1];
         if (firstWide > 0 && first.baseline - wrapped.lines[firstWide - 1].baseline > wrapped.lineHeight * 1.4) {
@@ -121,6 +135,7 @@ export function fitPosterReview(ctx: Context, text: string, width: number, room:
         }
     }
 
+    if (flow.portrait) return wrapped;
     const straight = column ?? (wrapped.size < preferred
         ? measure(ctx, text, width, room, 450, wrapped.size, leading) : null);
     if (!straight) return wrapped;
