@@ -135,23 +135,27 @@ function film(ctx: Context, opacity: number) {
     ctx.restore();
 }
 
-export function portraitLighting(ctx: Context, colors: Palette, poster: { x: number; y: number; width: number; height: number }, bottom: number) {
+export function portraitLighting(ctx: Context, colors: Palette, poster: { x: number; y: number; width: number; height: number }, bottom: number, canvasWidth: number, canvasHeight: number) {
+    const dx = canvasWidth - 1080;
+    const dy = canvasHeight - 1350;
     const { x, y, width, height } = poster;
     ctx.fillStyle = '#100b12';
-    ctx.fillRect(0, 0, 1080, 1350);
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
     pool(ctx, 230, y + 140, 780, 695, colors.main, 0.35);
     pool(ctx, 180, y - 14, 450, 262, colors.accent, 0.24);
     pool(ctx, x + width * 0.42, y, 284, 65, colors.edge, 0.32);
     pool(ctx, 193, y + height, 560, 520, colors.main, 0.28);
     const { lavender } = colors;
-    pool(ctx, 991, 18, 267, 232, lavenderTone([151, 75, 197], lavender), 0.34 * lavender);
-    pool(ctx, 411, 1105, 689, 385, colors.main, 0.09);
-    pool(ctx, 728, 1180, 580, 410, lavenderTone([129, 61, 165], lavender), 0.18 * lavender);
-    pool(ctx, 907, 610, 529, 552, '8,6,12', 0.66);
+    pool(ctx, 991 + dx, 18, 267, 232, lavenderTone([151, 75, 197], lavender), 0.34 * lavender);
+    pool(ctx, 411, 1105 + dy, 689, 385, colors.main, 0.09);
+    pool(ctx, 728 + dx, 1180 + dy, 580, 410, lavenderTone([129, 61, 165], lavender), 0.18 * lavender);
+    pool(ctx, 907 + dx, 610 + dy / 2, 529, 552, '8,6,12', 0.66);
 
     ctx.save();
     ctx.globalAlpha = lavender;
     for (const upper of [true, false]) {
+        ctx.save();
+        ctx.translate(dx, upper ? 0 : dy);
         const surface = new Path2D();
         if (upper) {
             surface.moveTo(645, -12);
@@ -170,19 +174,31 @@ export function portraitLighting(ctx: Context, colors: Palette, poster: { x: num
         ctx.strokeStyle = upper ? '#ce88ec1a' : '#eda1c20c';
         ctx.lineWidth = 1;
         ctx.stroke(surface);
+        ctx.restore();
     }
     ctx.restore();
+    ctx.save();
+    ctx.scale(canvasWidth / 1080, canvasHeight / 1350);
     const shade = ctx.createRadialGradient(512, 636, 370, 512, 636, 890);
     shade.addColorStop(0, '#04010700');
     shade.addColorStop(1, '#0401078a');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, 1080, 1350);
-    film(ctx, lavender * Math.min(1, Math.max(0, (1210 - bottom) / 156)));
+    ctx.restore();
+    // Anchor to the lower right without distorting the sprocket holes.
+    ctx.save();
+    ctx.translate(canvasWidth, canvasHeight);
+    const scale = Math.min(1, canvasHeight / 1350);
+    ctx.scale(scale, scale);
+    ctx.translate(-1080, -1350);
+    const clearance = (canvasHeight - bottom) / scale;
+    film(ctx, lavender * Math.min(1, Math.max(0, (clearance - 140) / 156)));
+    ctx.restore();
 }
 
-export function brandRules(ctx: Context, left: number, centerY: number) {
+export function brandRules(ctx: Context, left: number, centerY: number, width: number) {
     for (const side of [-1, 1]) {
-        const inner = 540 + side * (540 - left + 42);
+        const inner = width / 2 + side * (width / 2 - left + 42);
         const outer = inner + side * 143;
         const rule = ctx.createLinearGradient(inner, 0, outer, 0);
         rule.addColorStop(0, '#efe3ffba');

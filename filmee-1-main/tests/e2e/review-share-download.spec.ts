@@ -54,15 +54,14 @@ for (const format of ['story', 'square'] as const) {
                 const width = canvas.width, height = canvas.height;
                 const posterBox = images.find(box => box.width >= 300 && box.width < canvas.width)!;
                 const avatarBox = images.find(box => box.width === 60 && box.height === 60)!;
-                const logo = images.find(box => box.width === (format === 'story' ? 54 : 64) && box.height === box.width)!;
+                const logo = images.find(box => box.width === (format === 'story' ? 66 : 64) && box.height === box.width)!;
                 const authorTop = avatarBox.y;
                 const verdictText = records.filter(record => record.font.startsWith('900 ') && /Manrope/.test(record.font));
-                const verdictCenter = (Math.min(...verdictText.map(record => record.top)) + Math.max(...verdictText.map(record => record.bottom))) / 2;
                 const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
                 return { width, height, records, review, logo, posterTop: posterBox.y,
-                    background: pixel(2, 2), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
+                    background: pixel(156, posterBox.y - 46), poster: pixel(posterBox.x + posterBox.width / 2, posterBox.y + posterBox.height / 2),
                     avatar: pixel(avatarBox.x + avatarBox.width / 2, avatarBox.y + avatarBox.height / 2),
-                    verdictRail: pixel(plan.ratingX + 24, verdictCenter),
+                    verdictOutline: pixel(plan.ratingX + 80, plan.ratingTop),
                     verdictText,
                     image: canvas.toDataURL('image/png'), authorTop };
             } finally { URL.revokeObjectURL(url); }
@@ -77,14 +76,14 @@ for (const format of ['story', 'square'] as const) {
         const text = result.records.filter(record => record.font.startsWith('450 ') && record.text !== 'Reviewed recently' && !record.text.startsWith('Movie •'));
         expect(text.map(record => record.text).join('').replace(/\s/g, '')).toBe(result.review.text.replace(/\s/g, ''));
         const metadata = result.records.find(record => record.text === 'Movie • 2026')!;
-        const title = result.records.filter(record => record.font.startsWith('800 ') && Number(record.font.match(/([\d.]+)px/)?.[1]) >= 44);
+        const title = result.records.filter(record => record.font.startsWith('750 ') && Number(record.font.match(/([\d.]+)px/)?.[1]) >= 44);
         expect(title.map(record => record.text).join(' ')).toBe(result.review.movieTitle);
         expect(result.verdictText.map(record => record.text).join('')).toBe('THIS IS CINEMA');
-        expect(result.verdictText.every(record => record.color === '#f3efe8')).toBe(true);
-        expect(result.verdictRail).toEqual([34, 211, 238]);
+        expect(result.verdictText.every(record => record.color === '#faf9ff')).toBe(true);
+        expect(result.verdictOutline).toEqual([34, 211, 238]);
         expect(result.records.some(record => record.text === '@alexmorgan')).toBe(true);
         expect(result.records.some(record => record.text === 'Movie • 2026')).toBe(true);
-        expect(result.logo.width).toBe(format === 'story' ? 54 : 64);
+        expect(result.logo.width).toBe(format === 'story' ? 66 : 64);
         expect(result.logo.y + result.logo.height).toBeLessThan(result.posterTop);
         expect(text.every(record => /Manrope/.test(record.font) && record.top > result.authorTop)).toBe(true);
         for (const record of result.records) {
@@ -121,7 +120,7 @@ test('light app mode still exports Filmee near-black cards with readable native 
         return { background: [...context.getImageData(1, 1, 1, 1).data].slice(0, 3), colors };
     });
     expect(Math.max(...result.background)).toBeLessThan(60);
-    expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#f3efe8')).toBe(true);
+    expect(result.colors.some(record => record.text.startsWith('A warm') && record.color === '#f3f1f5')).toBe(true);
     expect(result.colors.map(record => record.text).join('')).toContain('FILMEE');
 });
 

@@ -63,7 +63,7 @@ for (const format of ['square', 'portrait', 'landscape'] as const) test(`${forma
         expect(result.marks).toBe(result.rating === 2 ? 'FILMEEONE-TIME WATCH' : 'FILMEE');
         let previous = 0;
         for (const [left, top, right, bottom] of result.bounds) {
-            if (format === 'portrait' && left === result.poster.x) expect(top).toBeGreaterThan(result.poster.y + result.poster.height + 8);
+            if (left === result.poster.x) expect(top).toBeGreaterThan(result.poster.y + result.poster.height + 8);
             else expect(left).toBeGreaterThanOrEqual(428);
             expect(top).toBeGreaterThanOrEqual(previous);
             expect(right).toBeLessThanOrEqual(format === 'landscape' ? 1248 : 1050);

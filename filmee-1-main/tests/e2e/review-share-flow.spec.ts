@@ -81,7 +81,7 @@ test('standalone long reviews keep the exact preview bytes in both tall download
     }
 });
 
-test('short tails stay beside the poster unless widening protects readability or saves space', async ({ page }) => {
+test('two or more narrow trailing rows always expand, even if they collapse into one wide row', async ({ page }) => {
     await page.route('https://**/*', route => route.abort());
     await page.goto('/tests/e2e/fixtures/review-share.html');
     const outcomes = await page.evaluate(async () => {
@@ -107,7 +107,7 @@ test('short tails stay beside the poster unless widening protects readability or
             });
     });
     expect(outcomes.map(item => item.count)).toEqual([1, 2, 3, 3, 4, 2]);
-    expect(outcomes.map(item => item.wide)).toEqual([false, false, false, true, true, true]);
+    expect(outcomes.map(item => item.wide)).toEqual([true, true, true, true, true, true]);
     expect(outcomes.every(item => item.complete && item.size === 40)).toBe(true);
 });
 
@@ -127,7 +127,7 @@ test('Portrait counts narrow lines before widening and protects the visible bott
         const width = ctx.measureText('Cinema').width + 16;
         const tails = ['Cinema', 'Cinema Cinema', 'Cinema Cinema Cinema', 'One\nTwo'].map(tail => {
             const body = fitPosterReview(ctx, 'Start\n' + tail, width, 500, 24, 36, 1.4,
-                { clearAt: 44, extraWidth: width, portrait: true });
+                { clearAt: 44, extraWidth: width });
             return body.lines.map(line => Boolean(line.shift));
         });
         const safety = [8, 15, 19, 22, 25, 30, 33, 40, 50, 100].map(count => {
