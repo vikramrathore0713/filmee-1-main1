@@ -181,3 +181,29 @@ export function parseKingOpeningGross(html,importedAt){
  }
  return {showDate:row.sd,gross:row.wob,tickets:row.ticketsWob,shows:row.shows,dataAsOf:live.dataAsOf,importedAt};
 }
+
+// DATES are show dates. DAYS can be a countdown or a record of collection
+// days, so only use it to verify the observation clock, never to add sales.
+export function parseKingDays(html,importedAt){
+ const film=advanceMetadata(html);
+ const dataAsOf=film.sourceUpdatedAt;
+ const rows=embeddedJson(html,'DATES');
+ const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+ const validPct=n=>Number.isFinite(n)&&n>=0&&n<=100;
+ if(film.name!=='King'||film.releaseDate!=='2026-12-24'||film.language!=='all'||
+   !dataAsOf||!Number.isFinite(Date.parse(importedAt))||Date.parse(dataAsOf)>Date.parse(importedAt)+60000||
+   !Array.isArray(rows)||!rows.length)throw new Error('Invalid King booking tracker');
+ const seen=new Set();
+ const days=rows.map(row=>{
+  const day=1+(Date.parse(row.sd)-Date.parse(film.releaseDate))/86400000;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(row.sd)||!Number.isInteger(day)||new Date(row.sd).toISOString().slice(0,10)!==row.sd||day<1||row.label!=='Day '+day||seen.has(day)
+   ||!Number.isFinite(row.gross)||!Number.isFinite(row.wob)||row.wob<0||row.wob>row.gross
+   ||!validCount(row.tickets)||!validCount(row.ticketsWob)||row.ticketsWob>row.tickets||
+   !validCount(row.shows)||!row.shows||!validPct(row.occ)||!validPct(row.occWob)||row.occWob>row.occ)
+   throw new Error('Invalid King show date');
+  seen.add(day);
+  return {day,showDate:row.sd,gross:row.gross,tickets:row.tickets,occupancy:row.occ,shows:row.shows,
+   soldGross:row.wob,soldTickets:row.ticketsWob,soldOccupancy:row.occWob,final:row.final===true};
+ }).sort((a,b)=>a.day-b.day);
+ return {days,dataAsOf,importedAt};
+}

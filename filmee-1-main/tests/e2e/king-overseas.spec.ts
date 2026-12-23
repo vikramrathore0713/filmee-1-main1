@@ -103,3 +103,28 @@ test('KING India applies two immediate opening-day corrections without reloading
  }
  expect(requests).toBe(2);
 });
+
+test('KING India unlocks the following show date at each IST midnight',async({page})=>{
+ await mockBoxOfficeFixture(page);
+ await page.route('https://**/*',route=>route.abort());
+ await page.clock.install({time:new Date('2026-12-23T18:29:00Z')});
+ await page.goto('/tests/e2e/fixtures/box-office.html?start=/box-office%3Flanguage%3DAdvance');
+ const card=page.locator('a[href*="india-king-1145110"]');
+ await card.click();
+ const picker=page.getByLabel('Advance report period');
+ await expect(page.getByLabel('PIC advance bookings')).toBeVisible();
+ await expect(picker).toHaveCount(0);
+ await page.clock.fastForward(60000);
+ await expect(picker).toHaveValue('2026-12-25');
+ await expect(picker.locator('option')).toHaveCount(2);
+ const daily=page.getByLabel('All India daily gross');
+ for(const value of ['₹17.1 cr','5,04,610 tickets','₹12.95 cr','3,89,184 tickets','16% occupancy','12% occupancy'])await expect(daily).toContainText(value);
+ await expect(page.getByLabel('PIC advance bookings')).toHaveCount(0);
+ await picker.selectOption('2026-12-24');
+ await expect(page.getByLabel('PIC advance bookings')).toBeVisible();
+ await page.clock.fastForward(86400000);
+ await expect(picker).toHaveValue('2026-12-26');
+ await expect(picker.locator('option')).toHaveCount(3);
+ await expect(daily).toContainText('₹11.01 cr');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -38,7 +38,7 @@ export function coalesceReleasedMovies(movies,today=boxOfficeToday()){
   canonical.set(primary,merged);
  }
  for(const movie of movies){
-  if(canonical.has(movie) || absorbed.has(movie) || !movie.source.advanceBookingUrl || !movie.source.releaseDate || movie.source.releaseDate>today)continue;
+  if(movie.advanceReport?.kingDays || canonical.has(movie) || absorbed.has(movie) || !movie.source.advanceBookingUrl || !movie.source.releaseDate || movie.source.releaseDate>today)continue;
   const matches=[...canonical.keys()].filter(other=>sameBoxOfficeRelease(movie.source,other.source));
   // A shared title is insufficient when multiple source identities claim the release.
   if(matches.length!==1)continue;

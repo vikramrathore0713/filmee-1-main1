@@ -48,8 +48,11 @@ it('keeps King opening-day, PIC and gross clocks independent regardless of respo
  const {default:primary}=await import('../server/box-office/king-india-snapshot.json');
  const primaryNew=structuredClone(primary) as unknown as BoxOfficeMovie;
  const {default:pic}=await import('../server/box-office/king-pic-snapshot.json');
+ const {default:days}=await import('../server/box-office/king-days-snapshot.json');
  primaryNew.advanceReport!.pic=pic;
  const picNew=structuredClone(primaryNew);
+ picNew.advanceReport!.kingDays=days;
+ primaryNew.advanceReport!.kingDays={...days,dataAsOf:'2026-12-23T16:00:00Z'};
  picNew.advanceReport!.pic={...pic,dataAsOf:'2026-12-19T20:00:00Z',sold:{...pic.sold,tickets:110000}};
  const {default:gross}=await import("../server/box-office/king-gross-snapshot.json");
  picNew.advanceReport!.indiaWithoutBlocked=gross;
@@ -61,5 +64,6 @@ it('keeps King opening-day, PIC and gross clocks independent regardless of respo
   expect(report.summary.tickets.value).toBe(155000);
   expect(report.pic?.sold.tickets).toBe(110000);
   expect(report.indiaWithoutBlocked).toEqual(gross);
+  expect(report.kingDays).toEqual(days);
  }
 });

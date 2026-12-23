@@ -1,6 +1,7 @@
 import {kingPicFigures, picShare} from '../utils/kingPic';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
-import {isKingIndia} from '../utils/kingAdvance.js';
+import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
+import {isKingIndia,kingNextDay} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
@@ -89,7 +90,7 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [], opening
 }
 
 export function AdvanceBookingReport(props: {movie: BoxOfficeMovie; initialLanguage: string}) {
-    return isKingIndia(props.movie) ? <KingOpeningDay {...props}/> : <StandardAdvanceReport {...props}/>;
+    return isKingIndia(props.movie) ? <KingIndiaReport {...props}/> : <StandardAdvanceReport {...props}/>;
 }
 
 function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
@@ -167,6 +168,58 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
     </section>;
 }
 
+
+function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initialLanguage: string}) {
+    const [today, setToday] = useState(() => boxOfficeToday());
+    const [choice, setChoice] = useState<{date:string; today:string}>();
+    useEffect(() => {
+        const sync = () => setToday(boxOfficeToday());
+        const midnight = Date.parse(today+'T00:00:00+05:30') + 86400000;
+        const timer = setTimeout(sync, Math.max(0, midnight - Date.now()));
+        document.addEventListener('visibilitychange', sync);
+        return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
+    }, [today]);
+    const tracker = movie.advanceReport?.kingDays;
+    const next = kingNextDay(movie, today);
+    const days = tracker?.days.filter(row => row.day > 1 && (row.showDate <= today || row === next)) || [];
+    const selected = choice?.today === today ? choice.date : next?.showDate;
+    const day = days.find(row => row.showDate === selected);
+    const opening = movie.source.releaseDate!;
+    return <>
+        {days.length > 0 && <section className="bo-card bo-controls" aria-label="Explore bookings">
+            <h2 className="bo-control-title">Day-wise bookings</h2>
+            <label className="bo-select mt-2 block">
+                <select aria-label="Advance report period" value={day?.showDate || opening}
+                    onChange={event => setChoice({date:event.target.value,today})}>
+                    <option value={opening}>Day 1 · {date(opening)}</option>
+                    {days.map(row => <option key={row.showDate} value={row.showDate}>Day {row.day} · {date(row.showDate)}</option>)}
+                </select>
+                <ChevronDown size={16} aria-hidden="true"/>
+            </label>
+        </section>}
+        {day && tracker ? <section aria-label="Detailed advance bookings">
+            <BoxOfficeHero movie={movie} language="All languages" artworkLanguage={initialLanguage}
+                status="Advance booking" label={<>All India advance gross · Day {day.day} · {date(day.showDate)}</>}
+                amount={advanceGross(day.gross)} metrics={[]} observedAt={tracker.dataAsOf}
+                delayed={movie.stale || Date.now()-Date.parse(tracker.importedAt)>=advanceFreshnessMs(movie)}
+                scope={number(day.shows)+' shows · All languages'}
+                comparison={<dl className="bo-india-gross" aria-label="All India daily gross">
+                    <div>
+                        <dt>With blocked seats</dt>
+                        <dd className="bo-headline" data-box-office-headline>{advanceGross(+day.gross.toFixed(2))}</dd>
+                        <dd>{number(day.tickets)} tickets</dd>
+                        <dd>{number(day.occupancy)}% occupancy</dd>
+                    </div>
+                    <div>
+                        <dt>Without blocked seats</dt>
+                        <dd className="bo-headline">{advanceGross(+day.soldGross.toFixed(2))}</dd>
+                        <dd>{number(day.soldTickets)} tickets</dd>
+                        <dd>{number(day.soldOccupancy)}% occupancy</dd>
+                    </div>
+                </dl>}/>
+        </section> : <KingOpeningDay movie={movie} initialLanguage={initialLanguage}/>}
+    </>;
+}
 
 // Language, format and territory tables are parallel views of opening day.
 // No language-by-city or blocked-seat figures can be inferred from them.
