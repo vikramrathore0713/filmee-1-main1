@@ -314,7 +314,7 @@ async function renderReviewShareImage({
             avatar: avatarAsset?.image || null,
             mark: markAsset?.image || null,
         };
-        const glow = getPosterGlow(assets.poster, posterAsset?.source);
+        const glow = format === 'portrait' ? null : getPosterGlow(assets.poster, posterAsset?.source);
         if (format !== 'story' && !assets.mark) throw new Error('FILMEE logo could not load.');
         // Reuse the loaded poster and font metrics. No additional export canvases
         // or image downloads are needed to check the remaining formats.
@@ -334,7 +334,7 @@ async function renderReviewShareImage({
             const choices = Object.keys(REVIEW_SHARE_FORMATS) as ReviewShareFormat[];
             onUnavailable(choices.filter(choice => !(choice === format ? selected : measure(choice))));
         }
-        drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow, selected);
+        drawReviewShareLayout(context, review, format, accent, verdictLabel, assets, theme, glow, selected, posterAsset?.source);
         return await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image creation failed.')), 'image/png', 0.96);
         });

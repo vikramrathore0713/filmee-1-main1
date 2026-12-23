@@ -164,3 +164,32 @@ test('a mobile viewport downloads every selected PNG at full export resolution',
         expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(size);
     }
 });
+
+test('Portrait keeps a full paragraph below the illuminated poster and exports opaque pixels', async ({ page }) => {
+    const result = await page.evaluate(async base => {
+        const { createReviewShareImage, loadShareFonts } = await import('/utils/reviewShareCard.ts');
+        const { createLayoutPlan } = await import('/utils/reviewShareLayout.ts');
+        await loadShareFonts();
+        const input = { ...base, movieTitle: 'A Journey Through the Valley', moviePoster: '/__card-visual/green.svg',
+            text: 'One\nTwo\nThree\nFour\n\nThe journey continues.\nOne last scene. 🎞️' };
+        const bitmap = await createImageBitmap(await createReviewShareImage({ review: input, format: 'portrait', url: '' }));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const plan = createLayoutPlan(ctx, input, 'portrait', 'This is cinema');
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let opaque = true;
+        for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) opaque = false;
+        return { opaque, dimensions: [canvas.width, canvas.height], poster: plan.poster, reviewTop: plan.reviewTop,
+            lines: plan.body.lines.map(line => ({ text: line.text, x: plan.infoX - (line.shift || 0), baseline: line.baseline })) };
+    }, review);
+    expect(result.dimensions).toEqual([1080, 1350]);
+    expect(result.opaque).toBe(true);
+    expect(result.poster).toMatchObject({ x: 48, width: 426, height: 639 });
+    expect(result.lines.map(line => line.x)).toEqual([516, 516, 516, 516, 48, 48]);
+    expect(result.lines[4].baseline + result.reviewTop).toBeGreaterThan(result.poster.y + result.poster.height + 30);
+    expect(result.lines[5].text).toBe('One last scene. 🎞️');
+});

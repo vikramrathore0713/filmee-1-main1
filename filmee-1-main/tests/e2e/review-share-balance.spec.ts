@@ -56,7 +56,7 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     }
                     const scale = plan.scale || 1;
                     const pixel = (x: number, y: number) => [...ctx.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data].slice(0, 3);
-                    const fill = pixel(ratingX + 24, ratingTop + ratingBox!.height / 2);
+                    const fill = pixel(ratingX + (format === 'portrait' && verdict ? 80 : 24), ratingTop + (format === 'portrait' && verdict ? 0 : ratingBox!.height / 2));
                     const notch = pixel(ratingX + 2, ratingTop + ratingBox!.height / 2);
                     const surface = pixel(ratingX + 16, ratingTop + ratingBox!.height / 2);
                     results.push({ rating, words, poster, ratingX, ratingTop, ratingBox, dividerY, authorTop, reviewTop, body, brandTop, infoX, infoWidth, reviewWidth, titleTop, title, reviewX, authorX, token, fill, labelWidth, width: plan.width, height: plan.height,
@@ -86,7 +86,8 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     expect(result.ratingBox!.width - result.labelWidth).toBeGreaterThanOrEqual(58);
                     expect(result.ratingBox!.width - result.labelWidth).toBeLessThan(59);
                 }
-                expect(result.fill).toEqual(result.accent.match(/[\da-f]{2}/gi)!.map(hex => parseInt(hex, 16)));
+                const rgb = result.accent.match(/[\da-f]{2}/gi)!.map(hex => parseInt(hex, 16));
+                expect(result.fill).toEqual(rgb);
                 expect(result.notch.reduce((difference, value, index) => difference + Math.abs(value - result.surface[index]), 0)).toBeGreaterThan(5);
                 for (const word of result.words) {
                     expect(word.x, word.text).toBeGreaterThanOrEqual(0);
@@ -105,7 +106,7 @@ for (const format of ['square', 'portrait', 'story', 'landscape'] as const) {
                     expect(ratingBottom).toBeLessThanOrEqual(result.poster.y + result.poster.height);
                     expect(result.dividerY).toBeGreaterThan(ratingBottom);
                     expect(result.dividerY).toBeLessThan(result.poster.y + result.poster.height);
-                    expect(result.titleTop).toBe(result.poster.y);
+                    expect(result.titleTop).toBe(result.poster.y + (format === 'portrait' ? 15 : 0));
                     expect(result.reviewX).toBe(result.infoX);
                     expect(result.authorX).toBe(result.infoX);
                     expect(result.reviewWidth).toBe(result.infoWidth);

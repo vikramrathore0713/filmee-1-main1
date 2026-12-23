@@ -1,7 +1,7 @@
 export const FONT = '"Manrope", "Inter", system-ui, sans-serif';
 
 type Context = CanvasRenderingContext2D;
-type Flow = { clearAt: number; extraWidth: number };
+type Flow = { clearAt: number; extraWidth: number; paragraphFlow?: boolean };
 type Line = { shift?: number; text: string; baseline: number };
 type Block = { lineHeight: number; font: string; lines: Line[]; height: number; size: number };
 
@@ -27,7 +27,8 @@ function measure(ctx: Context, text: string, width: number, height: number, weig
     };
     const append = (value: string) => {
         if (!value) {
-            bottom += size * leading * 0.58;
+            const atEdge = flow?.paragraphFlow && bottom < flow.clearAt && bottom + advance >= flow.clearAt;
+            bottom += size * leading * (atEdge ? 0.81 : 0.58);
             return bottom <= height;
         }
         if (flow) {
@@ -96,6 +97,29 @@ export function fitPosterReview(ctx: Context, text: string, width: number, room:
     if (!wrapped || (column && column.size > wrapped.size)) return column;
     const below = wrapped.lines.filter(line => line.shift).length;
     if (below >= 4) return wrapped;
+    // A complete two-line paragraph is a natural change of measure.
+    if (flow.paragraphFlow && below === 2) {
+        const firstWide = wrapped.lines.findIndex(line => line.shift);
+        const first = wrapped.lines[firstWide], last = wrapped.lines[firstWide + 1];
+        if (firstWide > 0 && first.baseline - wrapped.lines[firstWide - 1].baseline > wrapped.lineHeight * 1.4) {
+            // Keep the last two rows of a single paragraph balanced without
+            // crossing explicit breaks or changing any of the supplied text.
+            const paragraph = first.text + ' ' + last.text;
+            if (text.endsWith(paragraph)) {
+                ctx.font = wrapped.font;
+                const limit = width + flow.extraWidth - 4;
+                const split = first.text.lastIndexOf(' ');
+                const tail = paragraph.slice(split + 1);
+                const head = first.text.slice(0, split);
+                const ink = ctx.measureText(tail);
+                if (split > 0 && Math.max(ink.width, ink.actualBoundingBoxRight) <= Math.min(limit, ctx.measureText(head).width)) {
+                    first.text = head;
+                    last.text = tail;
+                }
+            }
+            return wrapped;
+        }
+    }
 
     const straight = column ?? (wrapped.size < preferred
         ? measure(ctx, text, width, room, 450, wrapped.size, leading) : null);
