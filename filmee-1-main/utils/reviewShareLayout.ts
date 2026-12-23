@@ -3,7 +3,7 @@ import type { ReviewShareFormat, ReviewShareTheme } from './reviewShareCard';
 import { getStarRatingAccent, isValidReviewRating, REVIEW_STAR_POINTS } from './reviewRating';
 
 import { brandRules, portraitLighting, portraitPalette } from './portraitLighting';
-import { FONT, fit, fitPosterReview, paint } from './reviewShareEditorial';
+import { FONT, balanceEnding, fit, fitPosterReview, paint } from './reviewShareEditorial';
 
 
 type Dimensions = { width: number; height: number };
@@ -141,12 +141,49 @@ const EDITORIAL = {
     landscape:{ width: 1280, margin: 51, top: 148, poster: 448, gutter: 46, gap: 23, brand: 76, title: 64, body: 42 },
 };
 
-function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, label: string, aspect: number, dimensions: Dimensions, cinematic = false) {
+// Logical pixels, scaled once at paint time. Keep the original fit budgets
+// separate from optical placement so a new preference cannot disable a format.
+const CLEARANCE = {
+    story: { bottom: 150, header: 96 },
+    portrait: { bottom: 64, header: 92 },
+    landscape: { bottom: 48, header: 0 },
+    square: { bottom: 48, header: 0 },
+};
+
+function composition(format: ReviewShareFormat, height: number, top: number, brand: number, content: number, cinematic: boolean, shortCopySpace: number) {
+    const { bottom, header } = CLEARANCE[format];
+    const spare = height - bottom - top - content;
+    if (header) {
+        // Centre the lockup as a unit. Compact the gap only when both safe
+        // margins and the preferred separation cannot coexist.
+        const free = height - brand - content;
+        const gap = Math.min(header, Math.max(format === 'story' ? 60 : 42, free - 2 * bottom));
+        const brandMarkTop = Math.floor(Math.min((free - gap) / 2, free - gap - bottom));
+        return { brandMarkTop, y: brandMarkTop + brand + gap };
+    }
+    const offset = Math.round(Math.min(cinematic ? 32 + shortCopySpace * 0.33 : Infinity, spare * 0.43));
+    const lift = format === 'landscape' ? Math.max(0, 60 - bottom - spare + offset) : 0;
+    const y = top + offset - Math.ceil(lift);
+    return { y, brandMarkTop: Math.round((y - brand) / 2) };
+}
+
+function sectionSpacing(gap: number, compact: boolean, cinematic: boolean) {
+    return {
+        titleToMeta: Math.round(gap / 2), metaToTicket: gap, ticketToDivider: gap,
+        dividerToAuthor: gap, authorToReview: Math.round(gap * 0.86),
+        leading: compact ? 1.3 : cinematic ? 1.42 : 1.38,
+    };
+}
+
+function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, label: string, aspect: number, dimensions: Dimensions, cinematic = false, expanded = false) {
     ctx.letterSpacing = '0px';
-    const grid = cinematic && format === 'portrait'
+    const base = cinematic && format === 'portrait'
         ? { ...EDITORIAL.portrait, margin: 48, top: 231, poster: 426, gutter: 42, title: 52, body: 36, brand: 66 }
         : EDITORIAL[format];
     const story = format === 'story';
+    const grid = !expanded ? base : story
+        ? { ...base, poster: 456, margin: 52, body: 50 }
+        : { ...base, body: 39 };
     const width = grid.width;
     const scale = dimensions.width / width;
     const height = dimensions.height / scale;
@@ -155,12 +192,12 @@ function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, labe
     const stars = review.ratingMode === 'stars' && isValidReviewRating(review.rating, 'stars');
 
     // Exhaust the room available at the preferred size before shrinking type.
-    const passes = ['normal', 'tight', 'raised', 'compact'];
+    const passes = expanded ? ['normal'] : ['normal', 'tight', 'raised', 'compact'];
     for (const pass of passes) {
         const compact = pass === 'compact';
         const margin = compact && !story ? 32 : grid.margin;
         const top = compact ? (story ? 254 : 138) : pass === 'raised' ? (story ? 288 : Math.min(166, grid.top)) : grid.top;
-        const bottomInset = story ? 150 : format === 'portrait' ? 64 : 48;
+        const bottomInset = CLEARANCE[format].bottom;
         const available = height - top - bottomInset;
         const posterWidth = Math.min(compact ? width * 0.335 : grid.poster, available * aspect);
         const posterHeight = aspect ? posterWidth / aspect : 0;
@@ -190,13 +227,14 @@ function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, labe
         const ratingBox: ReturnType<typeof measureVerdictBadge> | ReturnType<typeof measureStarTicket> | null =
             stars ? measureStarTicket(ratingSize) : label ? measureVerdictBadge(ctx, label, ratingSize, infoWidth) : null;
         const titleInset = cinematic ? 15 : 0;
-        const metaOffset = titleInset + title.height + Math.round(gap / 2);
-        const ratingOffset = metaOffset + meta.height + gap;
-        const dividerOffset = ratingOffset + (ratingBox ? ratingBox.height + gap : 0);
-        const authorOffset = dividerOffset + gap;
-        const bodyOffset = authorOffset + avatarSize + Math.round(gap * 0.86);
+        const spacing = sectionSpacing(gap, compact, cinematic);
+        const metaOffset = titleInset + title.height + spacing.titleToMeta;
+        const ratingOffset = metaOffset + meta.height + spacing.metaToTicket;
+        const dividerOffset = ratingOffset + (ratingBox ? ratingBox.height + spacing.ticketToDivider : 0);
+        const authorOffset = dividerOffset + spacing.dividerToAuthor;
+        const bodyOffset = authorOffset + avatarSize + spacing.authorToReview;
         const preferred = Math.max(story ? 30 : 24, Math.min(title.size - 4, grid.body));
-        const leading = compact ? 1.3 : cinematic ? 1.42 : 1.38;
+        const leading = spacing.leading;
         const minimum = !compact ? preferred : story ? 30 : 24;
         const room = available - bodyOffset;
         const body = aspect
@@ -206,14 +244,13 @@ function editorialPlan(ctx: Ctx, review: Review, format: ReviewShareFormat, labe
             })
             : fit(ctx, review.text, infoWidth, room, 450, minimum, preferred, leading);
         if (!body || (!compact && body.size < (story ? 34 : 29))) continue;
-        const spare = available - Math.max(posterHeight, bodyOffset + body.height);
-        const shortCopySpace = Math.max(0, posterHeight - bodyOffset - body.height);
-        const offset = story ? spare * 0.48 : cinematic ? Math.min(32 + shortCopySpace * 0.33, spare * 0.43) : spare * 0.43;
-        const y = top + Math.round(offset);
+        const content = Math.max(posterHeight, bodyOffset + body.height);
+        const { y, brandMarkTop } = composition(format, height, top, brandSize, content, cinematic,
+            Math.max(0, posterHeight - bodyOffset - body.height));
         const poster = { x: margin, y, width: posterWidth, height: posterHeight };
         return {
             width, height, scale, token: { margin, brandSize, avatarSize, metadataSize: meta.height, bodySize: grid.body },
-            brandMarkTop: Math.round((y - brandSize) / 2),
+            brandMarkTop,
             poster, infoX, infoWidth, title, titleTop: y + titleInset, meta, metadataX: infoX, metadataTop: y + metaOffset,
             ratingBox, ratingSize, ratingX: infoX, ratingTop: y + ratingOffset, dividerY: y + dividerOffset,
             author, authorX: infoX, authorTop: y + authorOffset,
@@ -295,7 +332,25 @@ export function createLayoutPlan(ctx: Ctx, review: Review, format: ReviewShareFo
     const plan = ratio === 0 && format === 'portrait' ? null
         : editorialPlan(ctx, review, format, verdictLabel, ratio, dimensions, true);
     // Retain the extended title fit for unusually long titles.
-    return plan ?? editorialPlan(ctx, review, format, verdictLabel, ratio, dimensions);
+    let chosen = plan ?? editorialPlan(ctx, review, format, verdictLabel, ratio, dimensions);
+    if (!chosen) return null;
+    // Try a larger setting only after the regular composition has qualified.
+    // Reject gains that cost a broken word, smaller heading or cramped footer.
+    if (plan && ratio && CLEARANCE[format].header && plan.brandMarkTop > CLEARANCE[format].bottom + 32) {
+        const larger = editorialPlan(ctx, review, format, verdictLabel, ratio, dimensions, true, true);
+        // Avoid stranding a paragraph ending under the poster when the
+        // original size lets the next paragraph start there instead.
+        const cleanBreak = (body: typeof chosen.body) => {
+            const first = body.lines.findIndex(line => line.shift);
+            return first > 0 && body.lines[first - 1].paragraphEnd;
+        };
+        if (larger && !(cleanBreak(plan.body) && !cleanBreak(larger.body))
+            && !larger.body.splitWord && !larger.title.splitWord
+            && larger.body.size > plan.body.size && larger.title.size >= plan.title.size
+            && larger.brandMarkTop >= CLEARANCE[format].bottom) chosen = larger;
+    }
+    balanceEnding(ctx, chosen.body, review.text, chosen.infoWidth);
+    return chosen;
 }
 
 /** Uses the same measured composition as export, including paragraph and title height. */
