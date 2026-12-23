@@ -531,6 +531,10 @@ it('refreshes KING show dates and date-specific PIC together after release',asyn
   const {kingNextDay}=await import('../utils/kingAdvance.js');
   const rows=[{label:'Day 2',sd:'2026-12-25',gross:18,wob:15,tickets:550000,ticketsWob:400000,shows:15000,occ:16,occWob:12}];
   const html='<h1>King</h1><span id="metaDate">Thu 24 Dec 2026</span><span id="metaUpdated">12:03 AM IST</span><script>const FILM = {"name":"King","release":"Thu 24 Dec 2026","langs":"Hindi, Tamil, Telugu"}; const DAYS = [{"headKind":"day"}]; const DATES = '+JSON.stringify(rows)+';</script>';
+  const midnight=html.replace('12:03 AM IST','11:00 PM IST').replace('[{"headKind":"day"}]',
+   '[{"headKind":"overall","isLive":false},{"headKind":"day","isLive":true,"date":"Thu 24 Dec","year":"2026","figDate":"23 Dec","figAt":"11:00 PM IST","updated":"11:00 PM IST"}]');
+  expect(parseKingDays(midnight,new Date().toISOString()).dataAsOf).toBe('2026-12-23T17:30:00.000Z');
+  expect(()=>parseKingDays(midnight.replace('23 Dec','22 Dec'),new Date().toISOString())).toThrow();
   const page=readFileSync(new URL('./fixtures/box-office/king-pic.html',import.meta.url),'utf8');
   const day=JSON.parse(page.match(/<script[^>]+>(.+)<\/script>/)![1]).days[0];
   const second={...day,s:'day2',slug:'2',l:'Day 2',dt:'Fri 25 Dec'};

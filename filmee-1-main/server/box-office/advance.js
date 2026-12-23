@@ -32,17 +32,22 @@ function releasedTrackerTimestamp(html) {
  const hour=(+clock[1]%12)+(clock[3]==='PM'?12:0);
  return new Date(Date.parse(`${date}T00:00:00Z`)+(hour*60 + +clock[2]-330)*60_000).toISOString();
 }
-function trackerTimestamp(html) {
+function trackerTimestamp(html,kind='overall') {
  const days=embeddedJson(html,'DAYS');if(!Array.isArray(days))return null;
- const live=days.filter(day=>day?.isLive===true && day.headKind==='overall');
+ const live=days.filter(day=>day?.isLive===true && day.headKind===kind);
  if(live.length!==1)throw new Error('Advance tracker live observation ambiguous');
  const day=live[0];const $=load(html);
  if(!/^\d{4}$/.test(String(day.year)) || !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}$/.test(day.date || '') || !/^\d{1,2} [A-Z][a-z]{2}$/.test(day.figDate || ''))throw new Error('Advance tracker observation date missing');
  const clock=clean(day.figAt).match(/^(\d{1,2}):(\d{2}) (AM|PM) IST$/);
  if(!clock || +clock[1]<1 || +clock[1]>12 || +clock[2]>59 || clean($('#metaUpdated').text())!==clean(day.updated))throw new Error('Advance tracker observation clock changed');
  const labelled=day.date.replace(/^\w+ /,'');
- if(day.figDate!==labelled)throw new Error('Advance tracker observation date mismatch');
- const date=releaseDate(`${day.figDate} ${day.year}`);
+ // At IST midnight the release-day tab can still show yesterday's last
+ // observation. Keep its actual date instead of dating it a day ahead.
+ let date=releaseDate(`${day.figDate} ${day.year}`);
+ if(day.figDate!==labelled){
+  if(kind!=='day')throw new Error('Advance tracker observation date mismatch');
+  date=new Date(Date.parse(releaseDate(`${labelled} ${day.year}`))-86400000).toISOString().slice(0,10);
+ }
  const roundtrip=new Date(`${date}T12:00:00Z`);
  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
  if(`${roundtrip.getUTCDate()} ${months[roundtrip.getUTCMonth()]}`!==day.figDate)throw new Error('Advance tracker observation date invalid');
@@ -186,7 +191,8 @@ export function parseKingOpeningGross(html,importedAt){
 // days, so only use it to verify the observation clock, never to add sales.
 export function parseKingDays(html,importedAt){
  const film=advanceMetadata(html);
- const dataAsOf=film.sourceUpdatedAt;
+ const live=embeddedJson(html,'DAYS')?.filter(day=>day?.isLive);
+ const dataAsOf=live?.some(day=>day.headKind==='day') ? trackerTimestamp(html,'day').dataAsOf : film.sourceUpdatedAt;
  const rows=embeddedJson(html,'DATES');
  const validCount=n=>Number.isSafeInteger(n)&&n>=0;
  const validPct=n=>Number.isFinite(n)&&n>=0&&n<=100;
