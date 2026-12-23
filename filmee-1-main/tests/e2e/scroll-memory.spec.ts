@@ -19,6 +19,12 @@ test.beforeEach(async ({ page }) => {
         contentType: 'application/javascript',
         body: 'export const resolveReviewShareAuthor = async review => review;',
     }));
+    // Importing the real analytics client would initialize Firebase Auth
+    // before this offline fixture can mount the review share sheet.
+    await page.route('**/utils/performanceMetrics.ts*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: 'export const trackReviewImage = () => {};',
+    }));
     // Scroll/history checks render real share images with deterministic local
     // artwork rather than depending on a live movie catalogue response.
     await page.route('**/api/tmdb*', route => route.fulfill({ json: { posters: [], backdrops: [] } }));
