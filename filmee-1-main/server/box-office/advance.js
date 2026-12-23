@@ -32,17 +32,22 @@ function releasedTrackerTimestamp(html) {
  const hour=(+clock[1]%12)+(clock[3]==='PM'?12:0);
  return new Date(Date.parse(`${date}T00:00:00Z`)+(hour*60 + +clock[2]-330)*60_000).toISOString();
 }
-function trackerTimestamp(html) {
+function trackerTimestamp(html,kind='overall') {
  const days=embeddedJson(html,'DAYS');if(!Array.isArray(days))return null;
- const live=days.filter(day=>day?.isLive===true && day.headKind==='overall');
+ const live=days.filter(day=>day?.isLive===true && day.headKind===kind);
  if(live.length!==1)throw new Error('Advance tracker live observation ambiguous');
  const day=live[0];const $=load(html);
  if(!/^\d{4}$/.test(String(day.year)) || !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}$/.test(day.date || '') || !/^\d{1,2} [A-Z][a-z]{2}$/.test(day.figDate || ''))throw new Error('Advance tracker observation date missing');
  const clock=clean(day.figAt).match(/^(\d{1,2}):(\d{2}) (AM|PM) IST$/);
  if(!clock || +clock[1]<1 || +clock[1]>12 || +clock[2]>59 || clean($('#metaUpdated').text())!==clean(day.updated))throw new Error('Advance tracker observation clock changed');
  const labelled=day.date.replace(/^\w+ /,'');
- if(day.figDate!==labelled)throw new Error('Advance tracker observation date mismatch');
- const date=releaseDate(`${day.figDate} ${day.year}`);
+ // At IST midnight the release-day tab can still show yesterday's last
+ // observation. Keep its actual date instead of dating it a day ahead.
+ let date=releaseDate(`${day.figDate} ${day.year}`);
+ if(day.figDate!==labelled){
+  if(kind!=='day')throw new Error('Advance tracker observation date mismatch');
+  date=new Date(Date.parse(releaseDate(`${labelled} ${day.year}`))-86400000).toISOString().slice(0,10);
+ }
  const roundtrip=new Date(`${date}T12:00:00Z`);
  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
  if(`${roundtrip.getUTCDate()} ${months[roundtrip.getUTCMonth()]}`!==day.figDate)throw new Error('Advance tracker observation date invalid');
@@ -180,4 +185,31 @@ export function parseKingOpeningGross(html,importedAt){
   throw Object.assign(new Error('Invalid King opening gross'),{code:'parser_king_opening_gross'});
  }
  return {showDate:row.sd,gross:row.wob,tickets:row.ticketsWob,shows:row.shows,dataAsOf:live.dataAsOf,importedAt};
+}
+
+// DATES are show dates. DAYS can be a countdown or a record of collection
+// days, so only use it to verify the observation clock, never to add sales.
+export function parseKingDays(html,importedAt){
+ const film=advanceMetadata(html);
+ const live=embeddedJson(html,'DAYS')?.filter(day=>day?.isLive);
+ const dataAsOf=live?.some(day=>day.headKind==='day') ? trackerTimestamp(html,'day').dataAsOf : film.sourceUpdatedAt;
+ const rows=embeddedJson(html,'DATES');
+ const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+ const validPct=n=>Number.isFinite(n)&&n>=0&&n<=100;
+ if(film.name!=='King'||film.releaseDate!=='2026-12-24'||film.language!=='all'||
+   !dataAsOf||!Number.isFinite(Date.parse(importedAt))||Date.parse(dataAsOf)>Date.parse(importedAt)+60000||
+   !Array.isArray(rows)||!rows.length)throw new Error('Invalid King booking tracker');
+ const seen=new Set();
+ const days=rows.map(row=>{
+  const day=1+(Date.parse(row.sd)-Date.parse(film.releaseDate))/86400000;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(row.sd)||!Number.isInteger(day)||new Date(row.sd).toISOString().slice(0,10)!==row.sd||day<1||row.label!=='Day '+day||seen.has(day)
+   ||!Number.isFinite(row.gross)||!Number.isFinite(row.wob)||row.wob<0||row.wob>row.gross
+   ||!validCount(row.tickets)||!validCount(row.ticketsWob)||row.ticketsWob>row.tickets||
+   !validCount(row.shows)||!row.shows||!validPct(row.occ)||!validPct(row.occWob)||row.occWob>row.occ)
+   throw new Error('Invalid King show date');
+  seen.add(day);
+  return {day,showDate:row.sd,gross:row.gross,tickets:row.tickets,occupancy:row.occ,shows:row.shows,
+   soldGross:row.wob,soldTickets:row.ticketsWob,soldOccupancy:row.occWob,final:row.final===true};
+ }).sort((a,b)=>a.day-b.day);
+ return {days,dataAsOf,importedAt};
 }

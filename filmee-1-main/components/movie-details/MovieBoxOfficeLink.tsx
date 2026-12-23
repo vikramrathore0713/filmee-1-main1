@@ -1,4 +1,5 @@
-import {KING_INDIA_ID} from '../../utils/kingAdvance.js';
+import {boxOfficeToday} from '../../utils/boxOfficeRelease.js';
+import {KING_INDIA_ID,kingNextDay} from '../../utils/kingAdvance.js';
 import {advanceGross} from '../../utils/advanceGross';
 import {useEffect,useState} from 'react';
 import type {NavigateFunction} from 'react-router-dom';
@@ -24,10 +25,11 @@ export function MovieBoxOfficeLink({navigate,movieId}:{navigate:NavigateFunction
  const world=overseas&&movie&&showsAdvanceSummary(movie)?movie.overseasAdvance?.regions.find(region=>region.id==='worldwide'):undefined;
  const {movies:india}=useBoxOffice('Advance',KING_INDIA_ID,sourceId===KING_ID);
  const domestic=india?.find(item=>item.source.id===KING_INDIA_ID);
+ const next=domestic && kingNextDay(domestic,boxOfficeToday());
  if(!sourceId)return null;
  if(sourceId===KING_ID)return <section aria-label="King advance bookings" className="mx-auto my-3 grid w-[calc(100%-2rem)] max-w-xl gap-2">
   {[
-   {id:KING_INDIA_ID,Icon:IndianRupee,label:'India advance · INR',amount:domestic && advanceGross(advanceBookingSummary(domestic).amount)+' · Opening day'},
+   {id:KING_INDIA_ID,Icon:IndianRupee,label:'India advance · INR',amount:domestic && advanceGross(advanceBookingSummary(domestic).amount)+(next?' · Day '+next.day:' · Opening day')},
    {id:KING_ID,Icon:DollarSign,label:'Overseas advance · USD',amount:world && overseasMoney(world.estimatedGross,world.currency)+' estimated'},
   ].map(({id,Icon,label,amount})=><button key={id} onClick={()=>navigate(boxOfficePath(id)+'?language=Advance')} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left text-sm font-semibold text-foreground">
    <Icon size={20} className="shrink-0 text-primary"/><span>{label}{amount && <span className="mt-1 block text-xs font-normal text-muted-foreground">{amount}</span>}</span>

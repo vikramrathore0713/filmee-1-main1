@@ -3,8 +3,8 @@ on:
   schedule:
     - cron: '0 10 * * *'
     - cron: '0 22 * * *'
-    # KING advance sales only. The importer stops at release midnight IST.
-    - cron: '4-59/10 * 18-23 12 *'
+    # KING advance sales only. Switch to daily India reports at release midnight IST.
+    - cron: '4-59/10 * 18-31 12 *'
   workflow_dispatch:
     inputs:
       mode:
@@ -24,7 +24,7 @@ permissions:
   actions: read
   issues: write
 concurrency:
-  group: filmee-box-office-2026-${{ (github.event.schedule == '4-59/10 * 18-23 12 *' || inputs.target == 'king') && 'king-' || '' }}${{ github.ref }}
+  group: filmee-box-office-2026-${{ (github.event.schedule == '4-59/10 * 18-31 12 *' || inputs.target == 'king') && 'king-' || '' }}${{ github.ref }}
   cancel-in-progress: false
 jobs:
   king:
@@ -46,7 +46,7 @@ jobs:
           REFRESH_TARGET: king
           REFRESH_MODE: import
   import:
-    if: inputs.target != 'king' && github.event.schedule != '4-59/10 * 18-23 12 *'
+    if: inputs.target != 'king' && github.event.schedule != '4-59/10 * 18-31 12 *'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

@@ -18,9 +18,16 @@ function validReport(value: any): boolean {
  const number=(n:unknown)=>n===null || typeof n==='number' && Number.isFinite(n) && n>=0;
  const observation=(v:any)=>v && number(v.value) && number(v.withoutBlocked);
  const row=(v:any)=>v && typeof v.label==='string' && observation(v.gross) && observation(v.tickets) && observation(v.occupancy) && number(v.shows) && number(v.soldOut);
- const pic=value?.pic;
- if(pic && (pic.showDate!==value.showDate || !Number.isFinite(Date.parse(pic.dataAsOf)) ||
+ const feed=value?.picDays;
+ if(feed && (!Array.isArray(feed.reports) || !Number.isFinite(Date.parse(feed.dataAsOf)) ||
+  !feed.reports.every((row:any)=>row && typeof row.showDate==='string' && row.dataAsOf===feed.dataAsOf)))return false;
+ if(value?.pic && value.pic.showDate!==value.showDate)return false;
+ for(const pic of [value?.pic,...(feed?.reports || [])])if(pic && (!Number.isFinite(Date.parse(pic.dataAsOf)) ||
    ![pic.shows,pic.theatres,pic.trackedTickets,pic.trackedGross,...[pic.sold,pic.inclusive].flatMap(row=>[row?.gross,row?.net,row?.tickets,row?.seats])].every(n=>Number.isFinite(n)&&n>0)))return false;
+ const daily=value?.kingDays;
+ if(daily && (!Number.isFinite(Date.parse(daily.dataAsOf)) || !Number.isFinite(Date.parse(daily.importedAt)) ||
+  !Array.isArray(daily.days) || !daily.days.every((item:any)=>item && Number.isSafeInteger(item.day) && item.day>0 &&
+   typeof item.showDate==='string' && [item.gross,item.tickets,item.shows,item.occupancy,item.soldGross,item.soldTickets,item.soldOccupancy].every(n=>n!=null&&number(n)))))return false;
  const gross=value?.indiaWithoutBlocked;
  if(gross && (gross.showDate!==value.showDate || !Number.isFinite(Date.parse(gross.dataAsOf)) ||
   ![gross.gross,gross.tickets,gross.shows].every(n=>n!=null&&number(n))))return false;
@@ -65,7 +72,7 @@ function summaryOf(movie:BoxOfficeMovie):BoxOfficeMovie {
     if(!advanceReport)return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross')};
     const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,formats,languageTotals}=advanceReport;
     return {...summary,records:movie.records.filter(row=>row.scope==='cumulative' || row.metric==='advance_booking_gross'),
-        advanceReport:{sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,...(advanceReport.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),formats,languageTotals,dateCount:advanceReport.dates?.length || advanceReport.dateCount || 0}};
+        advanceReport:{kingDays:advanceReport.kingDays,sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary:totals,...(advanceReport.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),formats,languageTotals,dateCount:advanceReport.dates?.length || advanceReport.dateCount || 0}};
 }
 
 /** Public API figures only. Browser receipt time never replaces source timestamps. */

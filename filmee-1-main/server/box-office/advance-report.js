@@ -195,7 +195,7 @@ export function reportRecords(report,source) {
 export function compactReport(report) {
  if(!report)return null;
  const {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,formats,languageTotals}=report;
- return {sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,...(report.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),...(formats ? {formats} : {}),...(languageTotals ? {languageTotals} : {}),dateCount:report.dates?.length || report.dateCount || 0};
+ return {...(report.kingDays?{kingDays:report.kingDays}:{}),sourceUrl,importedAt,updatedAt,dataAsOf,period,periodLabel,showDate,summary,...(report.blockedSeatAdjustments===false?{blockedSeatAdjustments:false}:{}),...(formats ? {formats} : {}),...(languageTotals ? {languageTotals} : {}),dateCount:report.dates?.length || report.dateCount || 0};
 }
 export function newestReport(...reports) {
  const time=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;

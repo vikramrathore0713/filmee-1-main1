@@ -14,7 +14,9 @@ function kingPeriodDue(report,now){
 
 export const createKingIndiaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{
  ...options,eligible:(movie,now)=>isKingIndia(movie) && movie.source.advanceOnly
-  && movie.source.releaseDate>boxOfficeToday(new Date(now)) && (!freshAdvanceBookings(movie,now) || kingPeriodDue(movie.advanceReport,now))
+  && (movie.source.releaseDate>boxOfficeToday(new Date(now)) ? !freshAdvanceBookings(movie,now) || kingPeriodDue(movie.advanceReport,now)
+   : !!movie.advanceReport?.kingDays && (now-Date.parse(movie.advanceReport.kingDays.importedAt)>=600000
+     || now-(Date.parse(movie.advanceReport.picDays?.importedAt || movie.advanceReport.pic?.importedAt)||0)>=60000))
 });
 
 export const createRamayanaRecovery=(refresh,retain,options={})=>createOverseasRecovery(refresh,retain,{

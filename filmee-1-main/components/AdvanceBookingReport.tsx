@@ -1,10 +1,11 @@
 import {kingPicFigures, picShare} from '../utils/kingPic';
 import {boxOfficeTimestamp} from '../utils/boxOfficeFreshness';
-import {isKingIndia} from '../utils/kingAdvance.js';
+import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
+import {isKingIndia,kingNextDay} from '../utils/kingAdvance.js';
 import {advanceFreshnessMs} from '../utils/ramayanaAdvance.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import type { AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
+import type { KingPicReport, AdvanceObservation, AdvanceReport, AdvanceRow, BoxOfficeMovie } from '../services/boxOfficeService';
 import { advanceHeadlineForLanguage,newerAdvanceHeadline } from '../services/boxOfficeService';
 import { BoxOfficeHero } from './BoxOfficeHero';
 import { BoxOfficeFiltersSheet } from './BoxOfficeFiltersSheet';
@@ -89,7 +90,7 @@ function Breakdown({ heading, scope, rows, excluded, kind, regions = [], opening
 }
 
 export function AdvanceBookingReport(props: {movie: BoxOfficeMovie; initialLanguage: string}) {
-    return isKingIndia(props.movie) ? <KingOpeningDay {...props}/> : <StandardAdvanceReport {...props}/>;
+    return isKingIndia(props.movie) ? <KingIndiaReport {...props}/> : <StandardAdvanceReport {...props}/>;
 }
 
 function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMovie; initialLanguage: string }) {
@@ -168,6 +169,60 @@ function StandardAdvanceReport({ movie, initialLanguage }: { movie: BoxOfficeMov
 }
 
 
+function KingIndiaReport({movie, initialLanguage}: {movie: BoxOfficeMovie; initialLanguage: string}) {
+    const [today, setToday] = useState(() => boxOfficeToday());
+    const [choice, setChoice] = useState<{date:string; today:string}>();
+    useEffect(() => {
+        const sync = () => setToday(boxOfficeToday());
+        const midnight = Date.parse(today+'T00:00:00+05:30') + 86400000;
+        const timer = setTimeout(sync, Math.max(0, midnight - Date.now()));
+        document.addEventListener('visibilitychange', sync);
+        return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
+    }, [today]);
+    const tracker = movie.advanceReport?.kingDays;
+    const next = kingNextDay(movie, today);
+    const days = tracker?.days.filter(row => row.day > 1 && (row.showDate <= today || row === next)) || [];
+    const selected = choice?.today === today ? choice.date : next?.showDate;
+    const day = days.find(row => row.showDate === selected);
+    const opening = movie.source.releaseDate!;
+    return <>
+        {days.length > 0 && <section className="bo-card bo-controls mb-3" aria-label="Explore bookings">
+            <h2 className="bo-control-title">Day-wise bookings</h2>
+            <label className="bo-select mt-2 block">
+                <select aria-label="Advance report period" value={day?.showDate || opening}
+                    onChange={event => setChoice({date:event.target.value,today})}>
+                    <option value={opening}>Day 1 · {date(opening)}</option>
+                    {days.map(row => <option key={row.showDate} value={row.showDate}>Day {row.day} · {date(row.showDate)}</option>)}
+                </select>
+                <ChevronDown size={16} aria-hidden="true"/>
+            </label>
+        </section>}
+        {day && tracker ? <section aria-label="Detailed advance bookings">
+            <BoxOfficeHero movie={movie} language="All languages" artworkLanguage={initialLanguage}
+                status="Advance booking" label={<>All India advance gross · Day {day.day} · {date(day.showDate)}</>}
+                amount={advanceGross(day.gross)} metrics={[]} observedAt={tracker.dataAsOf}
+                delayed={movie.stale || Date.now()-Date.parse(tracker.importedAt)>=advanceFreshnessMs(movie)}
+                scope={number(day.shows)+' shows · All languages'}
+                comparison={<dl className="bo-india-gross" aria-label="All India daily gross">
+                    <div>
+                        <dt>With blocked seats</dt>
+                        <dd className="bo-headline" data-box-office-headline>{advanceGross(+day.gross.toFixed(2))}</dd>
+                        <dd>{number(day.tickets)} tickets</dd>
+                        <dd>{number(day.occupancy)}% occupancy</dd>
+                    </div>
+                    <div>
+                        <dt>Without blocked seats</dt>
+                        <dd className="bo-headline">{advanceGross(+day.soldGross.toFixed(2))}</dd>
+                        <dd>{number(day.soldTickets)} tickets</dd>
+                        <dd>{number(day.soldOccupancy)}% occupancy</dd>
+                    </div>
+                </dl>}/>
+            <KingPic key={day.showDate} pic={movie.advanceReport?.picDays?.reports.find(row=>row.showDate===day.showDate)}
+                scope={`Day ${day.day} · ${date(day.showDate)}`}/>
+        </section> : <KingOpeningDay movie={movie} initialLanguage={initialLanguage}/>}
+    </>;
+}
+
 // Language, format and territory tables are parallel views of opening day.
 // No language-by-city or blocked-seat figures can be inferred from them.
 function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; initialLanguage: string}) {
@@ -205,7 +260,7 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
                 {label:'Shows', value:number(summary.shows)},
                 {label:'Theatres', value:number(summary.cinemas)},
              ]} scope={sold ? 'Show coverage and update times differ between reports.' : scope} observedAt={sold ? null : report.dataAsOf} delayed={movie.stale}/>
-        <KingPic report={report} scope={scope}/>
+        <KingPic opening pic={report.pic?.showDate===report.showDate ? report.pic : undefined} scope={scope}/>
         <section className="bo-card bo-section bo-india-details" aria-label="India booking details">
             <h2 className="bo-section-title">India booking details</h2>
             <p className="bo-section-scope mb-2">{scope} · All languages</p>
@@ -224,12 +279,13 @@ function KingOpeningDay({ movie, initialLanguage }: {movie: BoxOfficeMovie; init
     </section>;
 }
 
-function KingPic({report, scope}: {report: AdvanceReport; scope: string}) {
-    const {pic} = report;
+function KingPic({pic, scope, opening=false}: {pic?: KingPicReport; scope: string; opening?: boolean}) {
     const [withBlocked, setWithBlocked] = useState(false);
-    if (!pic || pic.showDate !== report.showDate) return null;
+    if (!pic || ![pic.shows,pic.theatres,pic.trackedGross,pic.trackedTickets,
+        ...[pic.sold,pic.inclusive].flatMap(row=>[row?.gross,row?.net,row?.tickets,row?.seats])].every(n=>Number.isFinite(n)&&n>0)) return null;
     const current = withBlocked ? pic.inclusive : pic.sold;
-    const figures = kingPicFigures(current.tickets, current.gross);
+    const figures = opening ? kingPicFigures(current.tickets, current.gross)
+        : {...current, averagePrice: Math.round(current.gross * 1e7 / current.tickets)};
     const share = withBlocked ? picShare(figures.gross, pic.trackedGross) : picShare(figures.tickets, pic.trackedTickets);
     const money = (value: number | null) => advanceGross(value == null ? null : Number(value.toFixed(2)));
     return <section className="bo-card bo-section bo-pic" aria-label="PIC advance bookings">

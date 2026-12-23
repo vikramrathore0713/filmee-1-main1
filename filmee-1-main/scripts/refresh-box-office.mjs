@@ -106,11 +106,11 @@ async function main(){
   console.log(`::add-mask::${data.value}`);return data.value;
  };
  if(process.env.REFRESH_TARGET==='king'){
-  if(mode!=='import'||process.env.GITHUB_REF!=='refs/heads/main'||Date.now()>=Date.parse('2026-12-24T00:00:00+05:30'))return;
+  if(mode!=='import'||process.env.GITHUB_REF!=='refs/heads/main'||Date.now()>=Date.parse('2026-12-24T00:00:00+05:30')+31*86400000)return;
   const {execFileSync}=await import('node:child_process');
   const url='https://filmee-1-main1.vercel.app/api/box-office?target=king-seats&mode=import';
   const token=await identity();
-  for(const day of ['opening','pic','opening-gross']){
+  for(const day of Date.now()>=Date.parse('2026-12-24T00:00:00+05:30')?['days','pic']:['opening','pic','opening-gross']){
    try{
     const page=day==='pic'?KING_PIC_URL:KING_LEGACY_TRACKER;
     const html=day==='opening'?undefined:execFileSync('curl',['--fail','--silent','--max-time','14','--header','Cache-Control: no-cache',page],{encoding:'utf8',maxBuffer:day==='opening-gross'?600000:2_000_000});

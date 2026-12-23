@@ -1,3 +1,4 @@
+import {kingNextDay,isKingIndia} from '../utils/kingAdvance.js';
 import {collectionView} from '../utils/collectionModel.js';
 export interface OverseasRow {label:string;tickets:number;seats:number|null;shows:number|null;estimatedGross?:number}
 export interface OverseasRegion {cities?:OverseasRow[];id:string;label:string;currency:'USD'|'AUD'|'GBP';tickets:number;estimatedGross:number;partial:boolean;scope:string;note:string;countryCount?:number;usdEquivalent?:number;shows?:number;cinemas?:number;listedShows?:number;listedCinemas?:number;dates?:OverseasRow[];countLabel?:string;datesScope?:string}
@@ -13,8 +14,11 @@ export interface AdvanceRow {
  language?:string;format?:string|null;averageTicketPrice?:number|null;sharePercent?:number|null;showDate?:string;releaseDay?:number;status?:string|null;reportUrl?:string|null;housefull?:number|null;
 }
 export interface PicTotals { gross:number;net:number;tickets:number;seats:number }
+export type KingPicReport = {showDate:string;dataAsOf:string;importedAt:string;shows:number;theatres:number;sold:PicTotals;inclusive:PicTotals;trackedTickets:number;trackedGross:number};
 export interface AdvanceReport {
- pic?:{showDate:string;dataAsOf:string;importedAt:string;shows:number;theatres:number;sold:PicTotals;inclusive:PicTotals;trackedTickets:number;trackedGross:number};
+ kingDays?:{dataAsOf:string;importedAt:string;days:{day:number;showDate:string;gross:number;tickets:number;occupancy:number;shows:number;soldGross:number;soldTickets:number;soldOccupancy:number;final:boolean}[]};
+ pic?:KingPicReport;
+ picDays?:{dataAsOf:string;importedAt:string;reports:KingPicReport[]};
  indiaWithoutBlocked?:{showDate:string;gross:number;tickets:number;shows:number;dataAsOf:string;importedAt:string};
  sourceUrl:string;importedAt:string;updatedAt:string|null;dataAsOf:string|null;breakdownDataAsOf?:string|null;period:'all'|'day';periodLabel:string;showDate:string|null;
  summary:AdvanceRow & {cinemas:number|null;cities:number|null;fastFilling?:number};
@@ -43,7 +47,7 @@ export function crore(amount:number|undefined) {return amount===undefined ? 'Una
 export function total(movie:BoxOfficeMovie,metric:BoxOfficeRecord['metric']) {return collectionView(movie,'all',metric).amount;}
 
 export const isUpcomingBoxOfficeMovie=(movie:BoxOfficeMovie,today=boxOfficeToday())=>Boolean(movie.source.releaseDate && movie.source.releaseDate>today);
-export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>isUpcomingBoxOfficeMovie(movie) || !!movie.source.advanceOnly && !movie.source.releaseDate;
+export const showsAdvanceSummary=(movie:BoxOfficeMovie)=>isKingIndia(movie) && !!movie.advanceReport?.kingDays || isUpcomingBoxOfficeMovie(movie) || !!movie.source.advanceOnly && !movie.source.releaseDate;
 export function newerAdvanceHeadline(movie:BoxOfficeMovie):AdvanceHeadline|null {
  const headline=movie.advanceHeadline;
  if(!headline || !Number.isFinite(Date.parse(headline.dataAsOf)))return null;
@@ -61,6 +65,8 @@ export function advanceHeadlineForLanguage(movie:BoxOfficeMovie,headline:Advance
   ? headline.summary : row || null;
 }
 export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
+ const daily=kingNextDay(movie,boxOfficeToday());
+ if(daily)return {amount:daily.gross,tickets:daily.tickets,shows:daily.shows,dates:1};
  const headline=newerAdvanceHeadline(movie);
  if(headline){
   const row=advanceHeadlineForLanguage(movie,headline,language);
@@ -89,7 +95,7 @@ export function advanceBookingSummary(movie:BoxOfficeMovie,language='all') {
 
 export function sortBoxOfficeMovies(movies:BoxOfficeMovie[],today=boxOfficeToday()) {
  // Active advance trackers must not be buried beyond the first 30 released films.
- const group=(movie:BoxOfficeMovie)=>{const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : (movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) ? 0 : 2;};
+ const group=(movie:BoxOfficeMovie)=>{if(kingNextDay(movie,today))return 0;const date=movie.source.releaseDate;return !date || !/^2026-\d{2}-\d{2}$/.test(date) ? 3 : date<=today ? 1 : (movie.source.advanceBookingUrl || movie.source.overseasBookingUrl) ? 0 : 2;};
  return (coalesceReleasedMovies(movies,today) as BoxOfficeMovie[]).sort((a,b)=>group(a)-group(b) || (group(a)===1 ? (b.source.releaseDate || '').localeCompare(a.source.releaseDate || '') : group(a)<3 ? (a.source.releaseDate || '').localeCompare(b.source.releaseDate || '') : 0) || (a.source.filmeeTitle || a.source.verifiedTitle).localeCompare(b.source.filmeeTitle || b.source.verifiedTitle));
 }
 

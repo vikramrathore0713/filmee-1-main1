@@ -102,7 +102,7 @@ export default async function handler(req,res) {
     readStored.clear();
     return res.status(200).json({day,status});
    }
-   if((day!=='opening'&&day!=='pic'&&day!=='opening-gross')||typeof html!=='string'||Buffer.byteLength(html)>(day==='opening-gross'?600000:2_000_000))return res.status(400).json({error:'Invalid report'});
+   if((day!=='days'&&day!=='opening'&&day!=='pic'&&day!=='opening-gross')||typeof html!=='string'||Buffer.byteLength(html)>(day==='opening-gross'?600000:2_000_000))return res.status(400).json({error:'Invalid report'});
    try{
     const status=await publishKingPage(database(),day,html);
     readStored.clear();

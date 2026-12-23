@@ -518,3 +518,49 @@ it('publishes only KING Day 1 national chains, keeps both modes together and rej
   expect((await readKingIndia(db,false)).advanceReport.pic.dataAsOf).toBe('2026-12-19T20:23:51.607Z');
  }finally{vi.useRealTimers();}
 });
+
+it('refreshes KING show dates and date-specific PIC together after release',async()=>{
+ vi.useFakeTimers();
+ try{
+  vi.setSystemTime(new Date('2026-12-24T00:05:00+05:30'));
+  const {db,saved}=store();
+  const {collectKingIndia,readKingIndia}=await import('../server/box-office/king-india.js');
+  const {parseKingDays}=await import('../server/box-office/advance.js');
+  const {publicBoxOfficeData}=await import('../server/box-office/public-data.js');
+  const {boxOfficeCatalogView}=await import('../utils/boxOfficeCatalogView.js');
+  const {kingNextDay}=await import('../utils/kingAdvance.js');
+  const rows=[{label:'Day 2',sd:'2026-12-25',gross:18,wob:15,tickets:550000,ticketsWob:400000,shows:15000,occ:16,occWob:12}];
+  const html='<h1>King</h1><span id="metaDate">Thu 24 Dec 2026</span><span id="metaUpdated">12:03 AM IST</span><script>const FILM = {"name":"King","release":"Thu 24 Dec 2026","langs":"Hindi, Tamil, Telugu"}; const DAYS = [{"headKind":"day"}]; const DATES = '+JSON.stringify(rows)+';</script>';
+  const midnight=html.replace('12:03 AM IST','11:00 PM IST').replace('[{"headKind":"day"}]',
+   '[{"headKind":"overall","isLive":false},{"headKind":"day","isLive":true,"date":"Thu 24 Dec","year":"2026","figDate":"23 Dec","figAt":"11:00 PM IST","updated":"11:00 PM IST"}]');
+  expect(parseKingDays(midnight,new Date().toISOString()).dataAsOf).toBe('2026-12-23T17:30:00.000Z');
+  expect(()=>parseKingDays(midnight.replace('23 Dec','22 Dec'),new Date().toISOString())).toThrow();
+  const page=readFileSync(new URL('./fixtures/box-office/king-pic.html',import.meta.url),'utf8');
+  const day=JSON.parse(page.match(/<script[^>]+>(.+)<\/script>/)![1]).days[0];
+  const second={...day,s:'day2',slug:'2',l:'Day 2',dt:'Fri 25 Dec'};
+  const expanded=page.replace('"days":[','"days":['+JSON.stringify(second)+',');
+  const fetcher=vi.fn(async(input:string)=>new Response(input.includes('nexaboxoffice')?expanded:html));
+  const result=await collectKingIndia(db,{preview:false,fetcher});
+  expect(result.status).toBe('refreshed');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls.map(call=>call[0])).toEqual(expect.arrayContaining([expect.stringContaining('/livetracker/King_2026'),expect.stringContaining('nexaboxoffice')]));
+  const {parseKingPicDays}=await import('../server/box-office/king-pic.js');
+  expect(parseKingPicDays(page.replace('"n":{','"absent":{'),new Date().toISOString()).reports).toEqual([]);
+  for(const invalid of [expanded.replace('Fri 25 Dec','Thu 24 Dec'),expanded.replace('105474','999999'),expanded.replace('day2','day3')]){
+   expect(parseKingPicDays(invalid,new Date().toISOString()).reports.map(row=>row.showDate)).toEqual(['2026-12-24']);
+  }
+  expect(saved.has('collection_pipeline/king-india-days')).toBe(true);
+  const movie=await readKingIndia(db,false);
+  expect(movie.advanceReport.pic.showDate).toBe('2026-12-24');
+  expect(movie.advanceReport.picDays.reports.find(row=>row.showDate==='2026-12-25').sold.tickets).toBe(105474);
+  const visible=publicBoxOfficeData({movies:[movie]},{language:'Advance'}).movies;
+  expect(visible).toHaveLength(1);
+  expect(JSON.stringify(visible)).not.toMatch(/sacnilk|tracktollywood|nexaboxoffice/i);
+  expect(kingNextDay(visible[0],'2026-12-24')).toMatchObject({gross:18,soldGross:15,tickets:550000});
+  expect(boxOfficeCatalogView([movie],'All')).toHaveLength(0);
+  expect(boxOfficeCatalogView([movie],'Advance','2026-12-25')).toHaveLength(0);
+  for(const invalid of [html.replace('Day 2','Day 3'),html.replace('400000','600000'),html.replaceAll('King','Other'),html.replace('2026-12-25','2026-12-24')]){
+   expect(()=>parseKingDays(invalid,new Date().toISOString())).toThrow();
+  }
+ }finally{vi.useRealTimers();}
+});

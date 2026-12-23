@@ -1,4 +1,5 @@
-import {KING_INDIA_ID,isKingIndia} from '../utils/kingAdvance.js';
+import {boxOfficeToday} from '../utils/boxOfficeRelease.js';
+import {KING_INDIA_ID,isKingIndia,kingNextDay} from '../utils/kingAdvance.js';
 import {FilmCollections} from '../components/FilmCollections';
 import {collectionView} from '../utils/collectionModel.js';
 import {OverseasAdvanceReport} from '../components/OverseasAdvanceReport';
@@ -45,7 +46,8 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
     const headline=collectionHeadline(movie);
     const metricLabels={worldwide_gross:'Worldwide gross',india_net:'India net',india_gross:'India gross',overseas_gross:'Overseas gross'};
     const booking = advance ? advanceBookingSummary(movie, language.toLowerCase()) : null;
-    const observed=boxOfficeTimestamp(overseas ? movie.overseasAdvance!.fetchedAt : advance ? newerAdvanceHeadline(movie)?.dataAsOf || movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || movie.source.sourceUpdatedAt : collectionFetchedAt(movie));
+    const daily=kingNextDay(movie,boxOfficeToday());
+    const observed=boxOfficeTimestamp(daily ? movie.advanceReport?.kingDays?.dataAsOf : overseas ? movie.overseasAdvance!.fetchedAt : advance ? newerAdvanceHeadline(movie)?.dataAsOf || movie.advanceReport?.dataAsOf || movie.advanceReport?.updatedAt || movie.source.sourceUpdatedAt : collectionFetchedAt(movie));
     const release = movie.source.releaseDate
         ? new Date(`${movie.source.releaseDate.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
         : 'Release date unavailable';
@@ -57,7 +59,7 @@ function CatalogueCard({ movie, language }: { movie: BoxOfficeMovie; language: s
                 <p className="bo-catalog-date">{release}{isUpcomingBoxOfficeMovie(movie) && ' · Upcoming'}</p>
                 <div className="bo-catalog-figures">
                     {(overseas || isRamayanaIndia(movie) || isKingIndia(movie)) && <span className={`bo-market-tag${overseas?' is-overseas':''}`}>{overseas?'Overseas · $':advance?'India advance · INR':'India · INR'}</span>}
-                    <p className="bo-catalog-metric">{overseas?`${overseas.label} advance`:advance ? `${isKingIndia(movie)?'Opening day':'Advance booking'} · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
+                    <p className="bo-catalog-metric">{overseas?`${overseas.label} advance`:advance ? `${daily?'Day '+daily.day+' · '+dateLabel(daily.showDate,{day:'numeric',month:'short'}):isKingIndia(movie)?'Opening day':'Advance booking'} · ${['All','Advance'].includes(language)?'All languages':language}` : metricLabels[headline?.metric as keyof typeof metricLabels] || 'Collections'}</p>
                     <p className="bo-catalog-gross">{pending?(advance?'Coming soon':'Collections coming soon'):overseas?overseasMoney(overseas.estimatedGross,overseas.currency):advance ? advanceGross(booking?.amount) : crore(headline ? total(movie,headline.metric) : undefined)}</p>
                     {overseas&&<p className="bo-catalog-net">Estimated ticket value · {count(overseas.tickets)} tickets</p>}
                     {!overseas && !advance && <p className="bo-catalog-net">India net <span>{crore(total(movie, 'india_net'))}</span></p>}
@@ -168,7 +170,7 @@ function Freshness({ movie, detailed = false }: { movie: BoxOfficeMovie; detaile
     if(movie.overseasAdvance && showsAdvanceSummary(movie) && !hasIndiaAdvance(movie))return null;
     const advance = showsAdvanceSummary(movie);
     const model=collectionView(movie,'all','india_net');
-    const checked=boxOfficeTimestamp(collectionFetchedAt(movie));
+    const checked=boxOfficeTimestamp(isKingIndia(movie) ? movie.lastCheckedAt || movie.source.advanceFetchedAt : collectionFetchedAt(movie));
     const cutoff=model.cutoff;
     return <footer className="mt-4 px-1 text-xs leading-relaxed text-muted-foreground">
         {detailed?<details className="bo-info"><summary>Data freshness<ChevronDown size={15}/></summary><div>

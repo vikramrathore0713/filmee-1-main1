@@ -1,0 +1,66 @@
+{
+  "days": [
+    {
+      "day": 1,
+      "showDate": "2026-12-24",
+      "gross": 32.2946066,
+      "tickets": 953794,
+      "occupancy": 24,
+      "shows": 18298,
+      "soldGross": 26.8275125,
+      "soldTickets": 799894,
+      "soldOccupancy": 20,
+      "final": false
+    },
+    {
+      "day": 2,
+      "showDate": "2026-12-25",
+      "gross": 17.1043262,
+      "tickets": 504610,
+      "occupancy": 16,
+      "shows": 14541,
+      "soldGross": 12.9463819,
+      "soldTickets": 389184,
+      "soldOccupancy": 12,
+      "final": false
+    },
+    {
+      "day": 3,
+      "showDate": "2026-12-26",
+      "gross": 11.0113386,
+      "tickets": 345601,
+      "occupancy": 12,
+      "shows": 13174,
+      "soldGross": 7.6779912,
+      "soldTickets": 251950,
+      "soldOccupancy": 9,
+      "final": false
+    },
+    {
+      "day": 4,
+      "showDate": "2026-12-27",
+      "gross": 10.2482396,
+      "tickets": 337279,
+      "occupancy": 12,
+      "shows": 12940,
+      "soldGross": 6.9982466,
+      "soldTickets": 244839,
+      "soldOccupancy": 9,
+      "final": false
+    },
+    {
+      "day": 5,
+      "showDate": "2026-12-28",
+      "gross": 1.2211815,
+      "tickets": 80233,
+      "occupancy": 14,
+      "shows": 2286,
+      "soldGross": 1.0109629,
+      "soldTickets": 69246,
+      "soldOccupancy": 12,
+      "final": false
+    }
+  ],
+  "dataAsOf": "2026-12-23T17:30:00.000Z",
+  "importedAt": "2026-12-23T18:06:05.728Z"
+}
